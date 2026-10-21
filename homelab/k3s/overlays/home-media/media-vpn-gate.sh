@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 set -u
 
-# Holds the K3s media acquisitions deployments at the replica count the hub's
-# VPN tunnel allows (ADR 020): deployments scale to 1 while the default route
-# resolves through a tunnel interface (utun*) and to 0 while it does not, so
-# the startup wrapper prevents a boot race and a later outage stops acquisition
-# within one gate cycle. Jellyfin stays out of the acquisition path and remains
-# available on the LAN and tailnet when acquisition is paused.
-# Recyclarr stays running: it only talks to Sonarr and Radarr.
+# Reconciles the home media deployments after the migration from the host VPN
+# gate in ADR 017. qBittorrent now shares a network namespace with Gluetun, so
+# its firewall blocks non-tunnel egress. Jellyfin and management services no
+# longer disappear when the Mac's interactive VPN client is disconnected.
 #
 # K3s owns restarts, probes, and reconciliation; this script only reconciles
 # the replica field, cycle by cycle, under launchd (10-second interval). It
@@ -46,11 +43,7 @@ for app in $ALWAYS_ON_APPS; do
   fi
 done
 
-VPN_IFACE="$(route -n get 1.1.1.1 2>/dev/null | awk '/^ *interface:/{print $2}')"
-case "$VPN_IFACE" in
-  utun*) desired=1 ;;
-  *) desired=0 ;;
-esac
+desired=1
 
 for app in $ACQUISITION_APPS; do
   current="$("$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
@@ -58,7 +51,7 @@ for app in $ACQUISITION_APPS; do
   if [[ "$current" != "$desired" ]]; then
     if "$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
         scale deployment "$app" --replicas "$desired" >/dev/null 2>&1; then
-      echo "$(date "$LOG_TS") $app scaled to $desired (tunnel: ${VPN_IFACE:-none})"
+      echo "$(date "$LOG_TS") $app scaled to $desired"
     else
       echo "$(date "$LOG_TS") failed to scale $app to $desired" >&2
     fi
