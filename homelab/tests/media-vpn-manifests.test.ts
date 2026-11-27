@@ -207,6 +207,8 @@ test("the host starts K3s without an interactive VPN and no longer scales media 
   assert.match(wrapper, /MEDIA_DISK_UUID/);
   assert.match(wrapper, /get --raw=\/readyz/);
   assert.match(wrapper, /kubernetes start --profile/);
+  assert.match(wrapper, /"\$COLIMA" start "\$PROFILE"/);
+  assert.doesNotMatch(wrapper, /start "\$PROFILE" --foreground/);
   assert.doesNotMatch(reconciler, /route -n get|utun/);
   assert.doesNotMatch(provisioner, /route -n get|utun/);
   assert.match(reconciler, /desired=1/);
