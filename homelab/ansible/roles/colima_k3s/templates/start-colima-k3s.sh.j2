@@ -27,10 +27,10 @@ done
 # cluster must start without a host-wide VPN so Jellyfin and management remain
 # available after an unattended reboot.
 if ! "$COLIMA" status "$PROFILE" >/dev/null 2>&1; then
-  exec "$COLIMA" start "$PROFILE" --foreground
+  "$COLIMA" start "$PROFILE"
 fi
 
-# A failed boot-time start can leave the Lima VM running before Colima enables
+# A stopped profile can return with the Lima VM running before Colima enables
 # K3s. Repair that partial state, then keep checking it until the VM stops and
 # launchd restarts this wrapper.
 while "$COLIMA" status "$PROFILE" >/dev/null 2>&1; do
