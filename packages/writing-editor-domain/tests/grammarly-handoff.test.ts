@@ -448,6 +448,17 @@ describe("supervised Grammarly extension handoff", () => {
     ])).resolves.toBeUndefined();
   });
 
+  it("detaches a live browser opener when the review completes", async () => {
+    const controller = new AbortController();
+    const opener = runBrowserOpener(process.execPath, [
+      "-e",
+      "setTimeout(() => undefined, 2000)",
+    ], controller.signal);
+
+    controller.abort();
+    await expect(opener).resolves.toBeUndefined();
+  });
+
   it.each([
     { label: "missing source", args: [] },
     { label: "unknown option", args: ["--unknown", "value"] },
