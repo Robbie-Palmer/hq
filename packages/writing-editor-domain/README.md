@@ -134,8 +134,8 @@ mise //packages/writing-editor-domain:grammarly-handoff -- \
 
 The author reviews every suggestion in their normal browser, checks that the
 extension is active, and returns the draft to the terminal. The command shows a
-unified diff and asks for confirmation before an atomic write. It refuses the
-write if the source changed during the browser session.
+unified diff but never writes the returned draft to the source. The author must
+apply any wanted edits separately.
 
 The loopback server uses no persistent storage and sends `Cache-Control:
 no-store`. The optional receipt contains hashes and timing, not draft text. The

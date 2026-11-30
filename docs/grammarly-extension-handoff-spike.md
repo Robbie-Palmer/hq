@@ -14,7 +14,7 @@ pixels. The extension also needs a field at least 38 pixels high.
 The spike adds a loopback review page with a large plain `textarea`. The author
 starts the command, supervises each Grammarly choice in their normal browser,
 and returns the result to the terminal. The command shows an exact unified diff
-before it can replace the source file.
+but never replaces the source file.
 
 The supervised product run on 30 November 2026 rejected this route. After the
 author logged in to the browser extension, Grammarly did not underline or
@@ -79,10 +79,10 @@ unguessable path. It rejects cross-origin submissions, sends `no-store`, and
 keeps the draft only in process memory. The command closes the server when the
 session ends.
 
-The source stays untouched when the browser cannot open, the extension is not
-visible, the author aborts, the submission is invalid, or the source changes
-during review. A returned draft still needs a second confirmation in the
-terminal after the diff appears.
+The command never writes the returned draft to the source. Browser-open
+failures, aborted sessions, and invalid submissions close the local server
+without changing the source. A returned draft appears only in the terminal
+diff and is discarded when the command exits.
 
 Raw before-and-after capture is deliberately absent. A later capture option
 must require explicit consent and write only to the private writing-evaluation

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -14,7 +14,6 @@ import {
 import {
   main as handoffCommand,
   runBrowserOpener,
-  writeIfUnchanged,
 } from "../src/grammarly-handoff-cli";
 
 const sessions: Array<{ close: () => Promise<void> }> = [];
@@ -106,6 +105,28 @@ describe("supervised Grammarly extension handoff", () => {
     expect(browserInitialValue).toBe(source);
   });
 
+  it("restores CRLF line endings after browser form normalization", async () => {
+    const source = "# Draft\r\n\r\nOriginal.\r\n";
+    const session = await startLocalReviewSession({ source, displayPath: "draft.md" });
+    sessions.push(session);
+    const token = new URL(session.url).pathname.slice(1);
+    const response = await fetch(`${session.url}/submit`, {
+      method: "POST",
+      headers: { Origin: new URL(session.url).origin },
+      body: new URLSearchParams({
+        token,
+        revised: "# Draft\n\nRevised.\n",
+        extensionObserved: "yes",
+        action: "return",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(session.result).resolves.toMatchObject({
+      revised: "# Draft\r\n\r\nRevised.\r\n",
+    });
+  });
+
   it("renders an exact Markdown diff and a non-content timing receipt", () => {
     const before = "# Heading\n\nThis are a test.\n";
     const after = "# Heading\n\nThis is a test.\n";
@@ -128,7 +149,7 @@ describe("supervised Grammarly extension handoff", () => {
     expect(formatTiming(receipt)).toContain("saved 30.0s");
   });
 
-  it("shows the diff before atomically applying the returned draft", async () => {
+  it("shows the diff and receipt without changing the source", async () => {
     const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
     try {
       const sourcePath = join(directory, "draft.md");
@@ -139,7 +160,6 @@ describe("supervised Grammarly extension handoff", () => {
       output.on("data", (chunk: Buffer) => {
         rendered += chunk.toString("utf8");
       });
-      const input = new PassThrough();
       const openBrowser = vi.fn(async (url: string) => {
         const token = new URL(url).pathname.slice(1);
         const response = await fetch(`${url}/submit`, {
@@ -153,7 +173,6 @@ describe("supervised Grammarly extension handoff", () => {
           }),
         });
         expect(response.status).toBe(200);
-        setTimeout(() => input.end("y\n"), 10);
       });
 
       await handoffCommand([
@@ -164,7 +183,6 @@ describe("supervised Grammarly extension handoff", () => {
         "--receipt",
         receiptPath,
       ], {
-        input,
         output,
         openBrowser,
       });
@@ -172,9 +190,10 @@ describe("supervised Grammarly extension handoff", () => {
       expect(openBrowser).toHaveBeenCalledOnce();
       expect(rendered).toContain("-This are a test.");
       expect(rendered).toContain("+This is a test.");
-      expect(await readFile(sourcePath, "utf8")).toBe("This is a test.\n");
+      expect(rendered).toContain("Reviewed draft discarded after diff.");
+      expect(await readFile(sourcePath, "utf8")).toBe("This are a test.\n");
       const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
-      expect(receipt.outcome).toBe("applied");
+      expect(receipt.outcome).toBe("discarded");
       expect(JSON.stringify(receipt)).not.toContain("This is a test");
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -196,7 +215,6 @@ describe("supervised Grammarly extension handoff", () => {
         "--receipt",
         receiptPath,
       ], {
-        input: new PassThrough(),
         output: new PassThrough(),
         openBrowser,
       })).rejects.toThrow("receipt path must not be a symbolic link");
@@ -208,37 +226,25 @@ describe("supervised Grammarly extension handoff", () => {
     }
   });
 
-  it("rejects an editor save after staging and removes the temporary draft", async () => {
+  it("rejects a baseline that rounds to zero before opening the browser", async () => {
     const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
     try {
       const sourcePath = join(directory, "draft.md");
-      await writeFile(sourcePath, "Before\n", "utf8");
+      await writeFile(sourcePath, "Draft\n", "utf8");
+      const openBrowser = vi.fn(async () => undefined);
 
-      await expect(writeIfUnchanged(sourcePath, "Before\n", "Reviewed\n", {
-        beforeFinalCheck: async () => writeFile(sourcePath, "Editor save\n", "utf8"),
-      })).rejects.toThrow("source changed during review");
+      await expect(handoffCommand([
+        "--source",
+        sourcePath,
+        "--manual-baseline-seconds",
+        "0.0001",
+      ], {
+        output: new PassThrough(),
+        openBrowser,
+      })).rejects.toThrow("usage:");
 
-      expect(await readFile(sourcePath, "utf8")).toBe("Editor save\n");
-      expect(await readdir(directory)).toEqual(["draft.md"]);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it("removes the temporary draft when replacement fails", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
-    try {
-      const sourcePath = join(directory, "draft.md");
-      await writeFile(sourcePath, "Before\n", "utf8");
-
-      await expect(writeIfUnchanged(sourcePath, "Before\n", "Reviewed\n", {
-        replace: async () => {
-          throw new Error("replacement failed");
-        },
-      })).rejects.toThrow("replacement failed");
-
-      expect(await readFile(sourcePath, "utf8")).toBe("Before\n");
-      expect(await readdir(directory)).toEqual(["draft.md"]);
+      expect(openBrowser).not.toHaveBeenCalled();
+      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
