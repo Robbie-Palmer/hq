@@ -165,8 +165,7 @@ export async function runBrowserOpener(
   signal?: AbortSignal,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
+    const child = spawn(command, args, { stdio: "ignore" });
     let settled = false;
     const finish = (callback: () => void): void => {
       if (settled) return;
@@ -175,22 +174,18 @@ export async function runBrowserOpener(
       callback();
     };
     const detach = (): void => {
-      child.stderr.destroy();
       child.unref();
       finish(resolve);
     };
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => {
-      if (stderr.length < 4_096) stderr += chunk;
-    });
     child.once("error", (error) => finish(() => reject(error)));
     child.once("close", (code) => {
       if (code === 0) {
         finish(resolve);
         return;
       }
-      const detail = stderr.trim() || `exit code ${code ?? "unknown"}`;
-      finish(() => reject(new Error(`could not open the local review page: ${detail}`)));
+      finish(() => reject(new Error(
+        `could not open the local review page: exit code ${code ?? "unknown"}`,
+      )));
     });
     if (signal?.aborted) detach();
     else signal?.addEventListener("abort", detach, { once: true });
