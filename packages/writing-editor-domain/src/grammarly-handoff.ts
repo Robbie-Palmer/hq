@@ -256,7 +256,7 @@ function renderReviewPage(options: {
     <form method="post" action="/${options.token}/submit" autocomplete="off">
       <input type="hidden" name="token" value="${options.token}">
       <label for="revised">Markdown draft</label>
-      <textarea id="revised" name="revised" spellcheck="true" required>${escapeHtml(options.source)}</textarea>
+      <textarea id="revised" name="revised" spellcheck="true" required>\n${escapeHtml(options.source)}</textarea>
       <fieldset>
         <label><input type="checkbox" name="extensionObserved" value="yes" required> I saw Grammarly active in the editor and supervised every accepted change.</label>
       </fieldset>

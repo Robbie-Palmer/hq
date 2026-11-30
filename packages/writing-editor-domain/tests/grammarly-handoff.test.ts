@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -11,7 +11,11 @@ import {
   renderRoundTripDiff,
   startLocalReviewSession,
 } from "../src/grammarly-handoff";
-import { main as handoffCommand } from "../src/grammarly-handoff-cli";
+import {
+  main as handoffCommand,
+  runBrowserOpener,
+  writeIfUnchanged,
+} from "../src/grammarly-handoff-cli";
 
 const sessions: Array<{ close: () => Promise<void> }> = [];
 
@@ -89,6 +93,19 @@ describe("supervised Grammarly extension handoff", () => {
     await expect(session.result).resolves.toMatchObject({ status: "aborted" });
   });
 
+  it("preserves a leading newline under textarea parsing rules", async () => {
+    const source = "\n# Draft\n";
+    const session = await startLocalReviewSession({ source, displayPath: "draft.md" });
+    sessions.push(session);
+    const html = await fetch(session.url).then((response) => response.text());
+    const rawTextareaValue = html.match(/<textarea[^>]*>([\s\S]*?)<\/textarea>/)?.[1];
+    expect(rawTextareaValue).toBeDefined();
+    const browserInitialValue = rawTextareaValue?.startsWith("\n")
+      ? rawTextareaValue.slice(1)
+      : rawTextareaValue;
+    expect(browserInitialValue).toBe(source);
+  });
+
   it("renders an exact Markdown diff and a non-content timing receipt", () => {
     const before = "# Heading\n\nThis are a test.\n";
     const after = "# Heading\n\nThis is a test.\n";
@@ -162,5 +179,75 @@ describe("supervised Grammarly extension handoff", () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  });
+
+  it("rejects a receipt symlink to the source before opening the browser", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
+    try {
+      const sourcePath = join(directory, "draft.md");
+      const receiptPath = join(directory, "receipt.json");
+      await writeFile(sourcePath, "Draft\n", "utf8");
+      await symlink(sourcePath, receiptPath);
+      const openBrowser = vi.fn(async () => undefined);
+
+      await expect(handoffCommand([
+        "--source",
+        sourcePath,
+        "--receipt",
+        receiptPath,
+      ], {
+        input: new PassThrough(),
+        output: new PassThrough(),
+        openBrowser,
+      })).rejects.toThrow("receipt path must not be a symbolic link");
+
+      expect(openBrowser).not.toHaveBeenCalled();
+      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an editor save after staging and removes the temporary draft", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
+    try {
+      const sourcePath = join(directory, "draft.md");
+      await writeFile(sourcePath, "Before\n", "utf8");
+
+      await expect(writeIfUnchanged(sourcePath, "Before\n", "Reviewed\n", {
+        beforeFinalCheck: async () => writeFile(sourcePath, "Editor save\n", "utf8"),
+      })).rejects.toThrow("source changed during review");
+
+      expect(await readFile(sourcePath, "utf8")).toBe("Editor save\n");
+      expect(await readdir(directory)).toEqual(["draft.md"]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("removes the temporary draft when replacement fails", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
+    try {
+      const sourcePath = join(directory, "draft.md");
+      await writeFile(sourcePath, "Before\n", "utf8");
+
+      await expect(writeIfUnchanged(sourcePath, "Before\n", "Reviewed\n", {
+        replace: async () => {
+          throw new Error("replacement failed");
+        },
+      })).rejects.toThrow("replacement failed");
+
+      expect(await readFile(sourcePath, "utf8")).toBe("Before\n");
+      expect(await readdir(directory)).toEqual(["draft.md"]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("reports a browser opener that exits unsuccessfully", async () => {
+    await expect(runBrowserOpener(process.execPath, [
+      "-e",
+      "process.stderr.write('no browser configured'); process.exit(7)",
+    ])).rejects.toThrow("could not open the local review page: no browser configured");
   });
 });
