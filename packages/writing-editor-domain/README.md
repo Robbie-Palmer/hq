@@ -119,3 +119,33 @@ preservation, voice preservation, useful-edit yield, and review time. It also
 keeps each failing case visible when aggregate rates look acceptable. A passage
 producer is eligible for the default loop only when every declared gate passes;
 `reject` and `gather-more-evidence` decisions keep it review-only.
+
+## Supervised Grammarly extension handoff
+
+The experimental extension baseline opens a tokenized page on `127.0.0.1` with
+the source in a plain `textarea`:
+
+```sh
+mise //packages/writing-editor-domain:grammarly-handoff -- \
+  --source ../../path/to/document.mdx \
+  --manual-baseline-seconds 180 \
+  --receipt /tmp/grammarly-handoff-receipt.json
+```
+
+The author reviews every suggestion in their normal browser, checks that the
+extension is active, and returns the draft to the terminal. The command shows a
+unified diff and asks for confirmation before an atomic write. It refuses the
+write if the source changed during the browser session.
+
+The loopback server uses no persistent storage and sends `Cache-Control:
+no-store`. The optional receipt contains hashes and timing, not draft text. The
+command does not automate the Grammarly website, inspect suggestions, or keep
+browser credentials. See the
+[spike record](../../docs/grammarly-extension-handoff-spike.md) for the terms
+review and failure behavior.
+
+The supervised run on 30 November 2026 rejected this route. Grammarly did not
+show its normal inline proofreading suggestions in the loopback field, although
+the same Markdown did receive suggestions after a manual copy into Grammarly's
+Coda surface. Keep the command only as a reproducible spike. It is not the
+recommended review workflow.

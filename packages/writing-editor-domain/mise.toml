@@ -17,6 +17,11 @@ description = "Review writing editor findings and proposals"
 depends = ["install"]
 run = "pnpm review"
 
+[tasks.grammarly-handoff]
+description = "Run a supervised Grammarly browser-extension handoff"
+depends = ["install"]
+run = "pnpm grammarly-handoff"
+
 [tasks."test:coverage"]
 description = "Test the writing editor domain package with LCOV coverage"
 depends = ["install"]
