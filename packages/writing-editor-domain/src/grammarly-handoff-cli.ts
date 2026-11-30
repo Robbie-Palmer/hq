@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import { lstat, mkdir, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline/promises";
 import type { Readable, Writable } from "node:stream";
@@ -23,8 +24,11 @@ export async function main(
   },
 ): Promise<void> {
   const parsed = parseArgs(args);
-  const sourcePath = resolve(parsed.sourcePath);
-  const displayPath = relative(process.cwd(), sourcePath) || parsed.sourcePath;
+  const requestedSourcePath = resolve(parsed.sourcePath);
+  const sourcePath = await realpath(requestedSourcePath);
+  const displayPath = relative(process.cwd(), requestedSourcePath) || parsed.sourcePath;
+  const receiptPath = parsed.receiptPath ? resolve(parsed.receiptPath) : undefined;
+  if (receiptPath) await assertDistinctReceiptPath(sourcePath, receiptPath);
   const source = await readFile(sourcePath, "utf8");
   const io = dependencies ?? {
     input: process.stdin,
@@ -69,14 +73,8 @@ export async function main(
       outcome,
     });
     io.output.write(`${formatTiming(receipt)}\n`);
-    if (parsed.receiptPath) {
-      const receiptPath = resolve(parsed.receiptPath);
-      if (receiptPath === sourcePath) throw new Error("the receipt must not overwrite the source");
-      await mkdir(dirname(receiptPath), { recursive: true });
-      await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-      });
+    if (receiptPath) {
+      await writeReceipt(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
       io.output.write(`Non-content receipt: ${receiptPath}\n`);
     }
   } finally {
@@ -93,26 +91,171 @@ async function confirmApply(prompts: ReturnType<typeof createInterface>): Promis
   }
 }
 
-async function writeIfUnchanged(path: string, before: string, after: string): Promise<void> {
-  const current = await readFile(path, "utf8");
-  if (current !== before) {
-    throw new Error("the source changed during review; the returned draft was not written");
+type SourceWriteDependencies = {
+  beforeFinalCheck?: () => Promise<void>;
+  replace?: typeof rename;
+};
+
+export async function writeIfUnchanged(
+  path: string,
+  before: string,
+  after: string,
+  dependencies: SourceWriteDependencies = {},
+): Promise<void> {
+  const initial = await readSourceSnapshot(path);
+  assertSourceUnchanged(initial, before);
+  const temporaryPath = temporarySibling(path, "grammarly-handoff");
+  try {
+    const handle = await open(temporaryPath, "wx", initial.mode);
+    try {
+      await handle.writeFile(after, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await dependencies.beforeFinalCheck?.();
+    const final = await readSourceSnapshot(path);
+    assertSourceUnchanged(final, before, initial);
+    await (dependencies.replace ?? rename)(temporaryPath, path);
+  } finally {
+    await rm(temporaryPath, { force: true });
   }
-  const sourceStats = await stat(path);
-  const temporaryPath = `${path}.grammarly-handoff-${process.pid}.tmp`;
-  await writeFile(temporaryPath, after, { encoding: "utf8", mode: sourceStats.mode });
-  await rename(temporaryPath, path);
 }
 
-async function openInDefaultBrowser(url: string): Promise<void> {
+async function readSourceSnapshot(path: string): Promise<{
+  content: string;
+  dev: number;
+  ino: number;
+  mode: number;
+  mtimeMs: number;
+  size: number;
+}> {
+  const handle = await open(path, "r");
+  try {
+    const fileStats = await handle.stat();
+    const content = await handle.readFile("utf8");
+    return {
+      content,
+      dev: fileStats.dev,
+      ino: fileStats.ino,
+      mode: fileStats.mode,
+      mtimeMs: fileStats.mtimeMs,
+      size: fileStats.size,
+    };
+  } finally {
+    await handle.close();
+  }
+}
+
+function assertSourceUnchanged(
+  current: Awaited<ReturnType<typeof readSourceSnapshot>>,
+  expectedContent: string,
+  expectedIdentity?: Awaited<ReturnType<typeof readSourceSnapshot>>,
+): void {
+  const sameIdentity = !expectedIdentity || (
+    current.dev === expectedIdentity.dev
+    && current.ino === expectedIdentity.ino
+    && current.mtimeMs === expectedIdentity.mtimeMs
+    && current.size === expectedIdentity.size
+  );
+  if (current.content !== expectedContent || !sameIdentity) {
+    throw new Error("the source changed during review; the returned draft was not written");
+  }
+}
+
+async function assertDistinctReceiptPath(sourcePath: string, receiptPath: string): Promise<void> {
+  const sourceStats = await stat(sourcePath);
+  const receiptLinkStats = await lstatIfExists(receiptPath);
+  if (receiptLinkStats?.isSymbolicLink()) {
+    throw new Error("the receipt path must not be a symbolic link");
+  }
+  const receiptStats = await statIfExists(receiptPath);
+  const sameFile = receiptStats
+    && receiptStats.dev === sourceStats.dev
+    && receiptStats.ino === sourceStats.ino;
+  const canonicalReceiptPath = await canonicalTargetPath(receiptPath);
+  if (sameFile || canonicalReceiptPath === sourcePath) {
+    throw new Error("the receipt must not overwrite the source");
+  }
+}
+
+async function writeReceipt(path: string, content: string): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temporaryPath = temporarySibling(path, "receipt");
+  try {
+    const handle = await open(temporaryPath, "wx", 0o600);
+    try {
+      await handle.writeFile(content, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporaryPath, path);
+  } finally {
+    await rm(temporaryPath, { force: true });
+  }
+}
+
+async function canonicalTargetPath(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+    const parent = dirname(path);
+    if (parent === path) return path;
+    return join(await canonicalTargetPath(parent), basename(path));
+  }
+}
+
+async function lstatIfExists(path: string): Promise<Awaited<ReturnType<typeof lstat>> | undefined> {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if (isNotFound(error)) return undefined;
+    throw error;
+  }
+}
+
+async function statIfExists(path: string): Promise<Awaited<ReturnType<typeof stat>> | undefined> {
+  try {
+    return await stat(path);
+  } catch (error) {
+    if (isNotFound(error)) return undefined;
+    throw error;
+  }
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+function temporarySibling(path: string, label: string): string {
+  const nonce = randomBytes(8).toString("hex");
+  return join(dirname(path), `.${basename(path)}.${label}-${process.pid}-${nonce}.tmp`);
+}
+
+export async function openInDefaultBrowser(url: string): Promise<void> {
   const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  await runBrowserOpener(command, args);
+}
+
+export async function runBrowserOpener(command: string, args: string[]): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { detached: true, stdio: "ignore" });
+    const child = spawn(command, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      if (stderr.length < 4_096) stderr += chunk;
+    });
     child.once("error", reject);
-    child.once("spawn", () => {
-      child.unref();
-      resolve();
+    child.once("close", (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      const detail = stderr.trim() || `exit code ${code ?? "unknown"}`;
+      reject(new Error(`could not open the local review page: ${detail}`));
     });
   });
 }
