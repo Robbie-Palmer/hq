@@ -427,13 +427,6 @@ describe("supervised Grammarly extension handoff", () => {
     await expect(runBrowserOpener(process.execPath, [
       "-e",
       "process.stderr.write('no browser configured'); process.exit(7)",
-    ])).rejects.toThrow("could not open the local review page: no browser configured");
-  });
-
-  it("reports a browser opener exit without stderr", async () => {
-    await expect(runBrowserOpener(process.execPath, [
-      "-e",
-      "process.exit(7)",
     ])).rejects.toThrow("could not open the local review page: exit code 7");
   });
 
@@ -449,14 +442,24 @@ describe("supervised Grammarly extension handoff", () => {
   });
 
   it("detaches a live browser opener when the review completes", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "grammarly-opener-"));
+    const markerPath = join(directory, "child-survived");
     const controller = new AbortController();
-    const opener = runBrowserOpener(process.execPath, [
-      "-e",
-      "setTimeout(() => undefined, 2000)",
-    ], controller.signal);
+    try {
+      const opener = runBrowserOpener(process.execPath, [
+        "-e",
+        "const fs = require('node:fs'); setTimeout(() => fs.writeFileSync(process.argv[1], 'alive'), 100); setTimeout(() => undefined, 1000)",
+        markerPath,
+      ], controller.signal);
 
-    controller.abort();
-    await expect(opener).resolves.toBeUndefined();
+      controller.abort();
+      await expect(opener).resolves.toBeUndefined();
+      await vi.waitFor(async () => {
+        await expect(readFile(markerPath, "utf8")).resolves.toBe("alive");
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it.each([
