@@ -33,12 +33,18 @@ export async function main(
     openBrowser: openInDefaultBrowser,
   };
   const session = await startLocalReviewSession({ source, displayPath });
+  const submissionPromise = session.result;
 
   try {
     io.output.write(`Local review page: ${session.url}\n`);
-    if (!parsed.noOpen) await io.openBrowser(session.url);
+    if (!parsed.noOpen) {
+      await Promise.race([
+        io.openBrowser(session.url),
+        submissionPromise.then(() => undefined),
+      ]);
+    }
     io.output.write("Waiting for the supervised browser review. The source file is unchanged.\n");
-    const submission = await session.result;
+    const submission = await submissionPromise;
     if (submission.status === "aborted") {
       io.output.write("Review discarded. The source file is unchanged.\n");
       return;

@@ -288,6 +288,8 @@ async function readRequestBody(request: NodeJS.ReadableStream): Promise<string> 
 
 function restoreSourceNewlines(value: string, source: string): string {
   const normalized = value.replace(/\r\n?/g, "\n");
+  const normalizedSource = source.replace(/\r\n?/g, "\n");
+  if (normalized === normalizedSource) return source;
   const sourceUsesOnlyCrLf = source.includes("\r\n") && !/(^|[^\r])\n/.test(source);
   return sourceUsesOnlyCrLf ? normalized.replaceAll("\n", "\r\n") : normalized;
 }

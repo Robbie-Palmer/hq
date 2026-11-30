@@ -80,9 +80,10 @@ keeps the draft only in process memory. The command closes the server when the
 session ends.
 
 The command never writes the returned draft to the source. Browser-open
-failures, aborted sessions, and invalid submissions close the local server
-without changing the source. A returned draft appears only in the terminal
-diff and is discarded when the command exits.
+failures and aborted sessions close the local server without changing the
+source. After an invalid submission, the author can retry or abort. A returned
+draft appears only in the terminal diff and is discarded when the command
+exits.
 
 Raw before-and-after capture is deliberately absent. A later capture option
 must require explicit consent and write only to the private writing-evaluation
