@@ -79,8 +79,7 @@ async function assertDistinctReceiptPath(sourcePath: string, receiptPath: string
     throw new Error("the receipt path must not be a symbolic link");
   }
   const receiptStats = await statIfExists(receiptPath);
-  const sameFile = receiptStats
-    && receiptStats.dev === sourceStats.dev
+  const sameFile = receiptStats?.dev === sourceStats.dev
     && receiptStats.ino === sourceStats.ino;
   const canonicalReceiptPath = await canonicalTargetPath(receiptPath);
   if (sameFile || canonicalReceiptPath === sourcePath) {
@@ -144,7 +143,9 @@ function temporarySibling(path: string, label: string): string {
 }
 
 export async function openInDefaultBrowser(url: string): Promise<void> {
-  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+  let command = "xdg-open";
+  if (process.platform === "darwin") command = "open";
+  else if (process.platform === "win32") command = "cmd";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   await runBrowserOpener(command, args);
 }
