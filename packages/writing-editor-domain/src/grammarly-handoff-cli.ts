@@ -190,7 +190,9 @@ function parseArgs(args: string[]): ParsedArgs {
     throw new Error(usage());
   }
   const manualBaselineMs = baselineSeconds === undefined ? undefined : Math.round(baselineSeconds * 1000);
-  if (manualBaselineMs !== undefined && manualBaselineMs <= 0) throw new Error(usage());
+  if (manualBaselineMs !== undefined && (!Number.isSafeInteger(manualBaselineMs) || manualBaselineMs <= 0)) {
+    throw new Error(usage());
+  }
   return {
     sourcePath,
     ...(receiptPath ? { receiptPath } : {}),

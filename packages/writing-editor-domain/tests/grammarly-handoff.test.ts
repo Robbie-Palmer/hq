@@ -226,29 +226,32 @@ describe("supervised Grammarly extension handoff", () => {
     }
   });
 
-  it("rejects a baseline that rounds to zero before opening the browser", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
-    try {
-      const sourcePath = join(directory, "draft.md");
-      await writeFile(sourcePath, "Draft\n", "utf8");
-      const openBrowser = vi.fn(async () => undefined);
+  it.each(["0.0001", "1e20", "1e306"])(
+    "rejects invalid converted baseline %s before opening the browser",
+    async (baseline) => {
+      const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
+      try {
+        const sourcePath = join(directory, "draft.md");
+        await writeFile(sourcePath, "Draft\n", "utf8");
+        const openBrowser = vi.fn(async () => undefined);
 
-      await expect(handoffCommand([
-        "--source",
-        sourcePath,
-        "--manual-baseline-seconds",
-        "0.0001",
-      ], {
-        output: new PassThrough(),
-        openBrowser,
-      })).rejects.toThrow("usage:");
+        await expect(handoffCommand([
+          "--source",
+          sourcePath,
+          "--manual-baseline-seconds",
+          baseline,
+        ], {
+          output: new PassThrough(),
+          openBrowser,
+        })).rejects.toThrow("usage:");
 
-      expect(openBrowser).not.toHaveBeenCalled();
-      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
+        expect(openBrowser).not.toHaveBeenCalled();
+        expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("reports a browser opener that exits unsuccessfully", async () => {
     await expect(runBrowserOpener(process.execPath, [
