@@ -297,6 +297,7 @@ describe("supervised Grammarly extension handoff", () => {
         openBrowser: async (url) => {
           const token = new URL(url).pathname.slice(1);
           expect((await submitReview(url, { token, action: "abort" })).status).toBe(200);
+          return new Promise<void>(() => undefined);
         },
       });
 
@@ -312,7 +313,8 @@ describe("supervised Grammarly extension handoff", () => {
     try {
       const sourcePath = join(directory, "draft.md");
       const receiptPath = join(directory, "receipt.json");
-      await writeFile(sourcePath, "Draft\n", "utf8");
+      const source = "# Draft\r\nMixed ending.\n";
+      await writeFile(sourcePath, source, "utf8");
       const output = new PassThrough();
       let rendered = "";
       output.on("data", (chunk: Buffer) => {
@@ -325,7 +327,7 @@ describe("supervised Grammarly extension handoff", () => {
           const token = new URL(url).pathname.slice(1);
           expect((await submitReview(url, {
             token,
-            revised: "Draft\n",
+            revised: "# Draft\nMixed ending.\n",
             extensionObserved: "yes",
           })).status).toBe(200);
         },
@@ -333,6 +335,7 @@ describe("supervised Grammarly extension handoff", () => {
 
       expect(rendered).toContain("The returned draft is unchanged.");
       expect(JSON.parse(await readFile(receiptPath, "utf8")).outcome).toBe("unchanged");
+      expect(await readFile(sourcePath, "utf8")).toBe(source);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
