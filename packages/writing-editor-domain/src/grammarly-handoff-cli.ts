@@ -18,7 +18,7 @@ export async function main(
   args = process.argv.slice(2),
   dependencies?: {
     output: Writable;
-    openBrowser: (url: string) => Promise<void>;
+    openBrowser: (url: string, signal?: AbortSignal) => Promise<void>;
   },
 ): Promise<void> {
   const parsed = parseArgs(args);
@@ -34,17 +34,19 @@ export async function main(
   };
   const session = await startLocalReviewSession({ source, displayPath });
   const submissionPromise = session.result;
+  const browserController = new AbortController();
 
   try {
     io.output.write(`Local review page: ${session.url}\n`);
     if (!parsed.noOpen) {
       await Promise.race([
-        io.openBrowser(session.url),
+        io.openBrowser(session.url, browserController.signal),
         submissionPromise.then(() => undefined),
       ]);
     }
     io.output.write("Waiting for the supervised browser review. The source file is unchanged.\n");
     const submission = await submissionPromise;
+    browserController.abort();
     if (submission.status === "aborted") {
       io.output.write("Review discarded. The source file is unchanged.\n");
       return;
@@ -74,6 +76,7 @@ export async function main(
       io.output.write(`Non-content receipt: ${receiptPath}\n`);
     }
   } finally {
+    browserController.abort();
     await session.close();
   }
 }
@@ -148,31 +151,49 @@ function temporarySibling(path: string, label: string): string {
   return join(dirname(path), `.${basename(path)}.${label}-${process.pid}-${nonce}.tmp`);
 }
 
-export async function openInDefaultBrowser(url: string): Promise<void> {
+export async function openInDefaultBrowser(url: string, signal?: AbortSignal): Promise<void> {
   let command = "xdg-open";
   if (process.platform === "darwin") command = "open";
   else if (process.platform === "win32") command = "cmd";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
-  await runBrowserOpener(command, args);
+  await runBrowserOpener(command, args, signal);
 }
 
-export async function runBrowserOpener(command: string, args: string[]): Promise<void> {
+export async function runBrowserOpener(
+  command: string,
+  args: string[],
+  signal?: AbortSignal,
+): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(command, args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
+    let settled = false;
+    const finish = (callback: () => void): void => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener("abort", detach);
+      callback();
+    };
+    const detach = (): void => {
+      child.stderr.destroy();
+      child.unref();
+      finish(resolve);
+    };
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
       if (stderr.length < 4_096) stderr += chunk;
     });
-    child.once("error", reject);
+    child.once("error", (error) => finish(() => reject(error)));
     child.once("close", (code) => {
       if (code === 0) {
-        resolve();
+        finish(resolve);
         return;
       }
       const detail = stderr.trim() || `exit code ${code ?? "unknown"}`;
-      reject(new Error(`could not open the local review page: ${detail}`));
+      finish(() => reject(new Error(`could not open the local review page: ${detail}`)));
     });
+    if (signal?.aborted) detach();
+    else signal?.addEventListener("abort", detach, { once: true });
   });
 }
 
