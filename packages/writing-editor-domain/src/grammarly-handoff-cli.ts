@@ -5,8 +5,7 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createInterface } from "node:readline/promises";
-import type { Readable, Writable } from "node:stream";
+import type { Writable } from "node:stream";
 
 import {
   createHandoffReceipt,
@@ -18,7 +17,6 @@ import {
 export async function main(
   args = process.argv.slice(2),
   dependencies?: {
-    input: Readable;
     output: Writable;
     openBrowser: (url: string) => Promise<void>;
   },
@@ -31,12 +29,10 @@ export async function main(
   if (receiptPath) await assertDistinctReceiptPath(sourcePath, receiptPath);
   const source = await readFile(sourcePath, "utf8");
   const io = dependencies ?? {
-    input: process.stdin,
     output: process.stdout,
     openBrowser: openInDefaultBrowser,
   };
   const session = await startLocalReviewSession({ source, displayPath });
-  const prompts = createInterface({ input: io.input, output: io.output });
 
   try {
     io.output.write(`Local review page: ${session.url}\n`);
@@ -52,14 +48,8 @@ export async function main(
     if (changed) io.output.write(`${renderRoundTripDiff(source, submission.revised, displayPath)}\n`);
     else io.output.write("The returned draft is unchanged.\n");
 
-    let outcome: "applied" | "discarded" | "unchanged" = changed ? "discarded" : "unchanged";
-    if (changed && await confirmApply(prompts)) {
-      await writeIfUnchanged(sourcePath, source, submission.revised);
-      outcome = "applied";
-      io.output.write(`Applied the reviewed draft to ${displayPath}.\n`);
-    } else if (changed) {
-      io.output.write("Reviewed draft discarded. The source file is unchanged.\n");
-    }
+    const outcome = changed ? "discarded" : "unchanged";
+    if (changed) io.output.write("Reviewed draft discarded after diff. The source file is unchanged.\n");
 
     const receipt = createHandoffReceipt({
       sourcePath: displayPath,
@@ -78,88 +68,7 @@ export async function main(
       io.output.write(`Non-content receipt: ${receiptPath}\n`);
     }
   } finally {
-    prompts.close();
     await session.close();
-  }
-}
-
-async function confirmApply(prompts: ReturnType<typeof createInterface>): Promise<boolean> {
-  for (;;) {
-    const answer = (await prompts.question("Apply this exact diff to the repository file? [y/N] ")).trim().toLowerCase();
-    if (answer === "y" || answer === "yes") return true;
-    if (answer === "" || answer === "n" || answer === "no") return false;
-  }
-}
-
-type SourceWriteDependencies = {
-  beforeFinalCheck?: () => Promise<void>;
-  replace?: typeof rename;
-};
-
-export async function writeIfUnchanged(
-  path: string,
-  before: string,
-  after: string,
-  dependencies: SourceWriteDependencies = {},
-): Promise<void> {
-  const initial = await readSourceSnapshot(path);
-  assertSourceUnchanged(initial, before);
-  const temporaryPath = temporarySibling(path, "grammarly-handoff");
-  try {
-    const handle = await open(temporaryPath, "wx", initial.mode);
-    try {
-      await handle.writeFile(after, "utf8");
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    await dependencies.beforeFinalCheck?.();
-    const final = await readSourceSnapshot(path);
-    assertSourceUnchanged(final, before, initial);
-    await (dependencies.replace ?? rename)(temporaryPath, path);
-  } finally {
-    await rm(temporaryPath, { force: true });
-  }
-}
-
-async function readSourceSnapshot(path: string): Promise<{
-  content: string;
-  dev: number;
-  ino: number;
-  mode: number;
-  mtimeMs: number;
-  size: number;
-}> {
-  const handle = await open(path, "r");
-  try {
-    const fileStats = await handle.stat();
-    const content = await handle.readFile("utf8");
-    return {
-      content,
-      dev: fileStats.dev,
-      ino: fileStats.ino,
-      mode: fileStats.mode,
-      mtimeMs: fileStats.mtimeMs,
-      size: fileStats.size,
-    };
-  } finally {
-    await handle.close();
-  }
-}
-
-function assertSourceUnchanged(
-  current: Awaited<ReturnType<typeof readSourceSnapshot>>,
-  expectedContent: string,
-  expectedIdentity?: Awaited<ReturnType<typeof readSourceSnapshot>>,
-): void {
-  const sameIdentity = !expectedIdentity || (
-    current.dev === expectedIdentity.dev
-    && current.ino === expectedIdentity.ino
-    && current.mtimeMs === expectedIdentity.mtimeMs
-    && current.size === expectedIdentity.size
-  );
-  if (current.content !== expectedContent || !sameIdentity) {
-    throw new Error("the source changed during review; the returned draft was not written");
   }
 }
 
@@ -281,6 +190,7 @@ function parseArgs(args: string[]): ParsedArgs {
     throw new Error(usage());
   }
   const manualBaselineMs = baselineSeconds === undefined ? undefined : Math.round(baselineSeconds * 1000);
+  if (manualBaselineMs !== undefined && manualBaselineMs <= 0) throw new Error(usage());
   return {
     sourcePath,
     ...(receiptPath ? { receiptPath } : {}),

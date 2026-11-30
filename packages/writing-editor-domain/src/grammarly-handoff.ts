@@ -155,7 +155,7 @@ async function handleSubmission(
   ));
   context.settle({
     status: "submitted",
-    revised: normalizeTextareaNewlines(revised),
+    revised: restoreSourceNewlines(revised, context.source),
     extensionObserved: true,
     completedAt,
   });
@@ -286,8 +286,10 @@ async function readRequestBody(request: NodeJS.ReadableStream): Promise<string> 
   return Buffer.concat(chunks).toString("utf8");
 }
 
-function normalizeTextareaNewlines(value: string): string {
-  return value.replace(/\r\n?/g, "\n");
+function restoreSourceNewlines(value: string, source: string): string {
+  const normalized = value.replace(/\r\n?/g, "\n");
+  const sourceUsesOnlyCrLf = source.includes("\r\n") && !/(^|[^\r])\n/.test(source);
+  return sourceUsesOnlyCrLf ? normalized.replaceAll("\n", "\r\n") : normalized;
 }
 
 function escapeHtml(value: string): string {
