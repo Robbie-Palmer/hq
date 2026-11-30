@@ -441,22 +441,48 @@ describe("supervised Grammarly extension handoff", () => {
     ])).resolves.toBeUndefined();
   });
 
-  it("detaches a live browser opener when the review completes", async () => {
+  it("lets the CLI process exit while its detached opener survives", async () => {
     const directory = await mkdtemp(join(tmpdir(), "grammarly-opener-"));
+    const sourcePath = join(directory, "draft.md");
     const markerPath = join(directory, "child-survived");
-    const controller = new AbortController();
+    const cliModuleUrl = new URL("../src/grammarly-handoff-cli.ts", import.meta.url).href;
+    const openerScript = "const fs = require('node:fs'); setTimeout(() => fs.writeFileSync(process.argv[1], 'alive'), 1200); setTimeout(() => undefined, 3000)";
+    const cliScript = `
+      const { main, runBrowserOpener } = await import(${JSON.stringify(cliModuleUrl)});
+      await main(["--source", ${JSON.stringify(sourcePath)}], {
+        output: process.stdout,
+        openBrowser: async (url, signal) => {
+          const opener = runBrowserOpener(
+            process.execPath,
+            ["-e", ${JSON.stringify(openerScript)}, ${JSON.stringify(markerPath)}],
+            signal,
+          );
+          const token = new URL(url).pathname.slice(1);
+          const response = await fetch(url + "/submit", {
+            method: "POST",
+            headers: { Origin: new URL(url).origin },
+            body: new URLSearchParams({ token, action: "abort" }),
+          });
+          if (!response.ok) throw new Error("submission failed with " + response.status);
+          await opener;
+        },
+      });
+    `;
     try {
-      const opener = runBrowserOpener(process.execPath, [
+      await writeFile(sourcePath, "Draft\n", "utf8");
+      const startedAt = Date.now();
+      await runBrowserOpener(process.execPath, [
+        "--import",
+        "tsx",
+        "--input-type=module",
         "-e",
-        "const fs = require('node:fs'); setTimeout(() => fs.writeFileSync(process.argv[1], 'alive'), 100); setTimeout(() => undefined, 1000)",
-        markerPath,
-      ], controller.signal);
+        cliScript,
+      ]);
 
-      controller.abort();
-      await expect(opener).resolves.toBeUndefined();
+      expect(Date.now() - startedAt).toBeLessThan(1_200);
       await vi.waitFor(async () => {
         await expect(readFile(markerPath, "utf8")).resolves.toBe("alive");
-      });
+      }, { timeout: 2_500 });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
