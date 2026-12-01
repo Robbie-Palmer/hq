@@ -4,6 +4,10 @@ Ticket: `writing-editor-09-grammarly-handoff`
 
 Status: loopback extension route rejected after supervised product run
 
+The executable command now uses the successful Grammarly Docs clipboard route.
+See [`grammarly-docs-handoff.md`](grammarly-docs-handoff.md) for the current
+workflow. This file retains the rejected extension trial as product evidence.
+
 ## Extension-first result
 
 The repository review command runs in a terminal, so the Grammarly browser
@@ -24,25 +28,10 @@ proofreading suggestions. The author then copied the same Markdown into a
 Grammarly Coda document. That surface highlighted issues and offered the
 expected suggestions.
 
-The extension-first prototype therefore does not remove the manual round trip.
+The extension-first prototype did not remove the manual round trip.
 Do not treat the AI rewrite action as a substitute for the proofreading pass.
 The local session was stopped without returning a draft, and the repository
 source remained unchanged.
-
-Run it from the repository root. The task executes in the package directory, so
-repository paths start with `../../`:
-
-```bash
-mise //packages/writing-editor-domain:grammarly-handoff -- \
-  --source ../../path/to/draft.md \
-  --manual-baseline-seconds 180 \
-  --receipt /tmp/grammarly-handoff-receipt.json
-```
-
-The baseline value is the time for the same author's existing manual Grammarly
-pass over a comparable document. The receipt contains hashes, timestamps,
-duration, the comparison, and the import outcome. It never contains either
-version of the draft.
 
 ## Terms check
 

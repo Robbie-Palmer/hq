@@ -18,7 +18,7 @@ depends = ["install"]
 run = "pnpm review"
 
 [tasks.grammarly-handoff]
-description = "Run a supervised Grammarly browser-extension handoff"
+description = "Run a supervised Grammarly Docs clipboard handoff"
 depends = ["install"]
 run = "pnpm grammarly-handoff"
 

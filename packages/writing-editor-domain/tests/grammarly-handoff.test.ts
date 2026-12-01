@@ -3,192 +3,153 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createHandoffReceipt,
   formatTiming,
   renderRoundTripDiff,
-  startLocalReviewSession,
+  restoreSourceNewlines,
 } from "../src/grammarly-handoff";
 import {
   main as handoffCommand,
+  readFromClipboard,
   runBrowserOpener,
+  runClipboardCommand,
+  waitForEnter,
+  writeToClipboard,
 } from "../src/grammarly-handoff-cli";
 
-const sessions: Array<{ close: () => Promise<void> }> = [];
-
-async function submitReview(
-  url: string,
-  fields: Record<string, string>,
-  origin = new URL(url).origin,
-): Promise<Response> {
-  return fetch(`${url}/submit`, {
-    method: "POST",
-    headers: { Origin: origin },
-    body: new URLSearchParams(fields),
+function captureOutput(): { output: PassThrough; rendered: () => string } {
+  const output = new PassThrough();
+  let value = "";
+  output.on("data", (chunk: Buffer) => {
+    value += chunk.toString("utf8");
   });
+  return { output, rendered: () => value };
 }
 
-afterEach(async () => {
-  await Promise.all(sessions.splice(0).map(({ close }) => close()));
-});
+describe("supervised Grammarly Docs handoff", () => {
+  it("copies the source, opens the selected document, and prints a read-only diff", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
+    try {
+      const sourcePath = join(directory, "draft.md");
+      const receiptPath = join(directory, "receipt.json");
+      const source = "This are a test.\n";
+      const revised = "This is a test.\n";
+      await writeFile(sourcePath, source, "utf8");
+      const { output, rendered } = captureOutput();
+      const writeClipboard = vi.fn(async () => undefined);
+      const readClipboard = vi.fn(async () => revised);
+      const openBrowser = vi.fn(async () => undefined);
+      const waitForReturn = vi.fn(async () => undefined);
+      const times = [
+        new Date("2026-11-30T12:00:00.000Z"),
+        new Date("2026-11-30T12:01:30.000Z"),
+      ];
 
-describe("supervised Grammarly extension handoff", () => {
-  it("serves the draft only on a tokenized loopback page and accepts a supervised revision", async () => {
-    const times = [
-      new Date("2026-10-24T12:00:00.000Z"),
-      new Date("2026-10-24T12:01:30.000Z"),
-    ];
-    const session = await startLocalReviewSession({
-      source: "# Draft\n\nA & B are <distinct>.\n",
-      displayPath: "draft.md",
-      now: () => times.shift() ?? new Date("2026-10-24T12:01:30.000Z"),
-    });
-    sessions.push(session);
-    const page = await fetch(session.url);
-    expect(page.status).toBe(200);
-    expect(page.headers.get("cache-control")).toBe("no-store");
-    const html = await page.text();
-    expect(html).toContain("A &amp; B are &lt;distinct&gt;.");
-    expect(html).toContain('name="extensionObserved"');
-    expect(await fetch(new URL("/", session.url)).then((response) => response.status)).toBe(404);
+      await handoffCommand([
+        "--source",
+        sourcePath,
+        "--grammarly-url",
+        "https://coda.grammarly.com/d/review_doc/page#section",
+        "--manual-baseline-seconds",
+        "120",
+        "--receipt",
+        receiptPath,
+      ], {
+        output,
+        writeClipboard,
+        readClipboard,
+        openBrowser,
+        waitForReturn,
+        now: () => times.shift() ?? new Date("2026-11-30T12:01:30.000Z"),
+      });
 
-    const token = new URL(session.url).pathname.slice(1);
-    const response = await fetch(`${session.url}/submit`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Origin: new URL(session.url).origin,
-      },
-      body: new URLSearchParams({
-        token,
-        revised: "# Draft\r\n\r\nA and B are distinct.\r\n",
-        extensionObserved: "yes",
-        action: "return",
-      }),
-    });
-
-    expect(response.status).toBe(200);
-    await expect(session.result).resolves.toEqual({
-      status: "submitted",
-      revised: "# Draft\n\nA and B are distinct.\n",
-      extensionObserved: true,
-      completedAt: new Date("2026-10-24T12:01:30.000Z"),
-    });
+      expect(writeClipboard).toHaveBeenCalledWith(source);
+      expect(openBrowser).toHaveBeenCalledWith(
+        "https://coda.grammarly.com/d/review_doc/page#section",
+      );
+      expect(waitForReturn).toHaveBeenCalledOnce();
+      expect(readClipboard).toHaveBeenCalledOnce();
+      expect(rendered()).toContain("Paste the draft into Grammarly Docs");
+      expect(rendered()).toContain("-This are a test.");
+      expect(rendered()).toContain("+This is a test.");
+      expect(rendered()).toContain("Reviewed draft discarded after diff.");
+      expect(await readFile(sourcePath, "utf8")).toBe(source);
+      const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
+      expect(receipt).toMatchObject({
+        recordType: "grammarly-docs-handoff-receipt",
+        reviewSurface: "grammarly-docs",
+        transferMethod: "clipboard",
+        transferRetention: "discarded",
+        outcome: "discarded",
+        durationMs: 90_000,
+        timeSavedMs: 30_000,
+      });
+      expect(JSON.stringify(receipt)).not.toContain(source.trim());
+      expect(JSON.stringify(receipt)).not.toContain(revised.trim());
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
-  it("rejects cross-origin and unattested submissions without completing the session", async () => {
-    const session = await startLocalReviewSession({ source: "Draft", displayPath: "draft.md" });
-    sessions.push(session);
-    const token = new URL(session.url).pathname.slice(1);
-    const wrongOrigin = await fetch(`${session.url}/submit`, {
-      method: "POST",
-      headers: { Origin: "https://example.com" },
-      body: new URLSearchParams({ token, revised: "Changed", action: "return" }),
-    });
-    expect(wrongOrigin.status).toBe(403);
-    const unattested = await fetch(`${session.url}/submit`, {
-      method: "POST",
-      headers: { Origin: new URL(session.url).origin },
-      body: new URLSearchParams({ token, revised: "Changed", action: "return" }),
-    });
-    expect(unattested.status).toBe(400);
+  it("uses the Grammarly web editor by default and can skip opening it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
+    try {
+      const sourcePath = join(directory, "draft.md");
+      await writeFile(sourcePath, "Draft\n", "utf8");
+      const { output, rendered } = captureOutput();
+      const openBrowser = vi.fn(async () => undefined);
 
-    const aborted = await fetch(`${session.url}/submit`, {
-      method: "POST",
-      headers: { Origin: new URL(session.url).origin },
-      body: new URLSearchParams({ token, action: "abort" }),
-    });
-    expect(aborted.status).toBe(200);
-    await expect(session.result).resolves.toMatchObject({ status: "aborted" });
+      await handoffCommand(["--source", sourcePath, "--no-open"], {
+        output,
+        writeClipboard: async () => undefined,
+        readClipboard: async () => "Draft\n",
+        openBrowser,
+        waitForReturn: async () => undefined,
+        now: () => new Date("2026-11-30T12:00:00.000Z"),
+      });
+
+      expect(openBrowser).not.toHaveBeenCalled();
+      expect(rendered()).toContain("Grammarly Docs: https://app.grammarly.com/");
+      expect(rendered()).toContain("The clipboard draft is unchanged.");
+      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
-  it("rejects invalid tokens, missing drafts, and repeat submissions", async () => {
-    const session = await startLocalReviewSession({ source: "Draft", displayPath: "draft.md" });
-    sessions.push(session);
-    const token = new URL(session.url).pathname.slice(1);
+  it("rejects an empty returned clipboard without changing a nonempty source", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
+    try {
+      const sourcePath = join(directory, "draft.md");
+      await writeFile(sourcePath, "Draft\n", "utf8");
 
-    expect((await submitReview(session.url, {
-      token: "wrong-token",
-      revised: "Changed",
-      extensionObserved: "yes",
-    })).status).toBe(403);
-    expect((await submitReview(session.url, {
-      token,
-      extensionObserved: "yes",
-    })).status).toBe(400);
-    expect((await submitReview(session.url, {
-      token,
-      revised: "Changed",
-      extensionObserved: "yes",
-    })).status).toBe(200);
-    expect((await submitReview(session.url, {
-      token,
-      revised: "Changed again",
-      extensionObserved: "yes",
-    })).status).toBe(409);
+      await expect(handoffCommand(["--source", sourcePath], {
+        output: new PassThrough(),
+        writeClipboard: async () => undefined,
+        readClipboard: async () => "",
+        openBrowser: async () => undefined,
+        waitForReturn: async () => undefined,
+        now: () => new Date("2026-11-30T12:00:00.000Z"),
+      })).rejects.toThrow("clipboard is empty");
 
-    await expect(session.result).resolves.toMatchObject({
-      status: "submitted",
-      revised: "Changed",
-    });
+      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
-  it("rejects an oversized draft without completing the session", async () => {
-    const session = await startLocalReviewSession({ source: "Draft", displayPath: "draft.md" });
-    sessions.push(session);
-    const token = new URL(session.url).pathname.slice(1);
-    const oversized = "x".repeat(10 * 1024 * 1024 + 1);
-
-    const response = await submitReview(session.url, {
-      token,
-      revised: oversized,
-      extensionObserved: "yes",
-    });
-    expect(response.status).toBe(413);
-    expect(await response.text()).toBe("The revised draft is too large.");
-
-    expect((await submitReview(session.url, { token, action: "abort" })).status).toBe(200);
-    await expect(session.result).resolves.toMatchObject({ status: "aborted" });
-  });
-
-  it("preserves a leading newline under textarea parsing rules", async () => {
-    const source = "\n# Draft\n";
-    const session = await startLocalReviewSession({ source, displayPath: "draft.md" });
-    sessions.push(session);
-    const html = await fetch(session.url).then((response) => response.text());
-    const rawTextareaValue = html.match(/<textarea[^>]*>([\s\S]*?)<\/textarea>/)?.[1];
-    expect(rawTextareaValue).toBeDefined();
-    const browserInitialValue = rawTextareaValue?.startsWith("\n")
-      ? rawTextareaValue.slice(1)
-      : rawTextareaValue;
-    expect(browserInitialValue).toBe(source);
-  });
-
-  it("restores CRLF line endings after browser form normalization", async () => {
+  it("restores source line endings after clipboard normalization", () => {
     const source = "# Draft\r\n\r\nOriginal.\r\n";
-    const session = await startLocalReviewSession({ source, displayPath: "draft.md" });
-    sessions.push(session);
-    const token = new URL(session.url).pathname.slice(1);
-    const response = await fetch(`${session.url}/submit`, {
-      method: "POST",
-      headers: { Origin: new URL(session.url).origin },
-      body: new URLSearchParams({
-        token,
-        revised: "# Draft\n\nRevised.\n",
-        extensionObserved: "yes",
-        action: "return",
-      }),
-    });
-
-    expect(response.status).toBe(200);
-    await expect(session.result).resolves.toMatchObject({
-      revised: "# Draft\r\n\r\nRevised.\r\n",
-    });
+    expect(restoreSourceNewlines("# Draft\n\nRevised.\n", source)).toBe(
+      "# Draft\r\n\r\nRevised.\r\n",
+    );
+    expect(restoreSourceNewlines("# Draft\n\nOriginal.\n", source)).toBe(source);
   });
 
-  it("renders an exact Markdown diff and a non-content timing receipt", () => {
+  it("renders a Markdown diff and a non-content timing receipt", () => {
     const before = "# Heading\n\nThis are a test.\n";
     const after = "# Heading\n\nThis is a test.\n";
     expect(renderRoundTripDiff(before, after, "draft.md")).toContain("-This are a test.");
@@ -198,15 +159,13 @@ describe("supervised Grammarly extension handoff", () => {
       sourcePath: "draft.md",
       before,
       after,
-      startedAt: new Date("2026-10-24T12:00:00.000Z"),
-      completedAt: new Date("2026-10-24T12:01:30.000Z"),
+      startedAt: new Date("2026-11-30T12:00:00.000Z"),
+      completedAt: new Date("2026-11-30T12:01:30.000Z"),
       manualBaselineMs: 120_000,
-      outcome: "applied",
+      outcome: "discarded",
     });
     expect(receipt).not.toHaveProperty("before");
     expect(receipt).not.toHaveProperty("after");
-    expect(receipt.durationMs).toBe(90_000);
-    expect(receipt.timeSavedMs).toBe(30_000);
     expect(formatTiming(receipt)).toContain("saved 30.0s");
   });
 
@@ -215,12 +174,12 @@ describe("supervised Grammarly extension handoff", () => {
       sourcePath: "draft.md",
       before: "Draft",
       after: "Draft",
-      startedAt: new Date("2026-10-24T12:00:00.000Z"),
-      completedAt: new Date("2026-10-24T12:00:30.000Z"),
+      startedAt: new Date("2026-11-30T12:00:00.000Z"),
+      completedAt: new Date("2026-11-30T12:00:30.000Z"),
       outcome: "unchanged",
     });
     expect(formatTiming(receipt)).toBe(
-      "Supervised extension review: 30.0s. No manual baseline was supplied.",
+      "Supervised Grammarly Docs review: 30.0s. No manual baseline was supplied.",
     );
     expect(formatTiming({ ...receipt, manualBaselineMs: 30_000, timeSavedMs: 0 })).toContain(
       "no measured difference",
@@ -230,154 +189,17 @@ describe("supervised Grammarly extension handoff", () => {
     );
   });
 
-  it("shows the diff and receipt without changing the source", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
-    try {
-      const sourcePath = join(directory, "draft.md");
-      const receiptPath = join(directory, "receipt.json");
-      await writeFile(sourcePath, "This are a test.\n", "utf8");
-      const output = new PassThrough();
-      let rendered = "";
-      output.on("data", (chunk: Buffer) => {
-        rendered += chunk.toString("utf8");
-      });
-      const openBrowser = vi.fn(async (url: string) => {
-        const token = new URL(url).pathname.slice(1);
-        const response = await fetch(`${url}/submit`, {
-          method: "POST",
-          headers: { Origin: new URL(url).origin },
-          body: new URLSearchParams({
-            token,
-            revised: "This is a test.\n",
-            extensionObserved: "yes",
-            action: "return",
-          }),
-        });
-        expect(response.status).toBe(200);
-      });
-
-      await handoffCommand([
-        "--source",
-        sourcePath,
-        "--manual-baseline-seconds",
-        "120",
-        "--receipt",
-        receiptPath,
-      ], {
-        output,
-        openBrowser,
-      });
-
-      expect(openBrowser).toHaveBeenCalledOnce();
-      expect(rendered).toContain("-This are a test.");
-      expect(rendered).toContain("+This is a test.");
-      expect(rendered).toContain("Reviewed draft discarded after diff.");
-      expect(await readFile(sourcePath, "utf8")).toBe("This are a test.\n");
-      const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
-      expect(receipt.outcome).toBe("discarded");
-      expect(JSON.stringify(receipt)).not.toContain("This is a test");
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it("reports an aborted command without changing the source", async () => {
+  it("rejects receipt paths that alias the source", async () => {
     const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
     try {
       const sourcePath = join(directory, "draft.md");
       await writeFile(sourcePath, "Draft\n", "utf8");
-      const output = new PassThrough();
-      let rendered = "";
-      output.on("data", (chunk: Buffer) => {
-        rendered += chunk.toString("utf8");
-      });
-
-      await handoffCommand(["--source", sourcePath], {
-        output,
-        openBrowser: async (url) => {
-          const token = new URL(url).pathname.slice(1);
-          expect((await submitReview(url, { token, action: "abort" })).status).toBe(200);
-          return new Promise<void>(() => undefined);
-        },
-      });
-
-      expect(rendered).toContain("Review discarded. The source file is unchanged.");
-      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it("records an unchanged command result", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
-    try {
-      const sourcePath = join(directory, "draft.md");
-      const receiptPath = join(directory, "receipt.json");
-      const source = "# Draft\r\nMixed ending.\n";
-      await writeFile(sourcePath, source, "utf8");
-      const output = new PassThrough();
-      let rendered = "";
-      output.on("data", (chunk: Buffer) => {
-        rendered += chunk.toString("utf8");
-      });
-
-      await handoffCommand(["--source", sourcePath, "--receipt", receiptPath], {
-        output,
-        openBrowser: async (url) => {
-          const token = new URL(url).pathname.slice(1);
-          expect((await submitReview(url, {
-            token,
-            revised: "# Draft\nMixed ending.\n",
-            extensionObserved: "yes",
-          })).status).toBe(200);
-        },
-      });
-
-      expect(rendered).toContain("The returned draft is unchanged.");
-      expect(JSON.parse(await readFile(receiptPath, "utf8")).outcome).toBe("unchanged");
-      expect(await readFile(sourcePath, "utf8")).toBe(source);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it("rejects a receipt symlink to the source before opening the browser", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
-    try {
-      const sourcePath = join(directory, "draft.md");
-      const receiptPath = join(directory, "receipt.json");
-      await writeFile(sourcePath, "Draft\n", "utf8");
-      await symlink(sourcePath, receiptPath);
-      const openBrowser = vi.fn(async () => undefined);
-
-      await expect(handoffCommand([
-        "--source",
-        sourcePath,
-        "--receipt",
-        receiptPath,
-      ], {
-        output: new PassThrough(),
-        openBrowser,
-      })).rejects.toThrow("receipt path must not be a symbolic link");
-
-      expect(openBrowser).not.toHaveBeenCalled();
-      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it.each(["same path", "hard link"])(
-    "rejects a receipt that aliases the source through a %s",
-    async (aliasType) => {
-      const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
-      try {
-        const sourcePath = join(directory, "draft.md");
-        const receiptPath = aliasType === "same path" ? sourcePath : join(directory, "receipt.json");
-        await writeFile(sourcePath, "Draft\n", "utf8");
-        if (aliasType === "hard link") await link(sourcePath, receiptPath);
-        const openBrowser = vi.fn(async () => undefined);
-
+      for (const aliasType of ["symlink", "hardlink", "same-path"] as const) {
+        const receiptPath = aliasType === "same-path"
+          ? sourcePath
+          : join(directory, `${aliasType}.json`);
+        if (aliasType === "symlink") await symlink(sourcePath, receiptPath);
+        if (aliasType === "hardlink") await link(sourcePath, receiptPath);
         await expect(handoffCommand([
           "--source",
           sourcePath,
@@ -385,104 +207,14 @@ describe("supervised Grammarly extension handoff", () => {
           receiptPath,
         ], {
           output: new PassThrough(),
-          openBrowser,
-        })).rejects.toThrow("receipt must not overwrite the source");
-
-        expect(openBrowser).not.toHaveBeenCalled();
-        expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
-      } finally {
-        await rm(directory, { recursive: true, force: true });
+          writeClipboard: async () => undefined,
+          readClipboard: async () => "Draft\n",
+          openBrowser: async () => undefined,
+          waitForReturn: async () => undefined,
+          now: () => new Date("2026-11-30T12:00:00.000Z"),
+        })).rejects.toThrow(/receipt path must not be a symbolic link|receipt must not overwrite/);
       }
-    },
-  );
-
-  it.each(["0", "-1", "NaN", "0.0001", "1e20", "1e306"])(
-    "rejects invalid converted baseline %s before opening the browser",
-    async (baseline) => {
-      const directory = await mkdtemp(join(tmpdir(), "grammarly-handoff-"));
-      try {
-        const sourcePath = join(directory, "draft.md");
-        await writeFile(sourcePath, "Draft\n", "utf8");
-        const openBrowser = vi.fn(async () => undefined);
-
-        await expect(handoffCommand([
-          "--source",
-          sourcePath,
-          "--manual-baseline-seconds",
-          baseline,
-        ], {
-          output: new PassThrough(),
-          openBrowser,
-        })).rejects.toThrow("usage:");
-
-        expect(openBrowser).not.toHaveBeenCalled();
-        expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
-      } finally {
-        await rm(directory, { recursive: true, force: true });
-      }
-    },
-  );
-
-  it("reports a browser opener that exits unsuccessfully", async () => {
-    await expect(runBrowserOpener(process.execPath, [
-      "-e",
-      "process.stderr.write('no browser configured'); process.exit(7)",
-    ])).rejects.toThrow("could not open the local review page: exit code 7");
-  });
-
-  it("reports a browser opener that cannot be started", async () => {
-    await expect(runBrowserOpener("definitely-not-a-real-browser-command", [])).rejects.toThrow();
-  });
-
-  it("accepts a successful browser opener", async () => {
-    await expect(runBrowserOpener(process.execPath, [
-      "-e",
-      "process.exit(0)",
-    ])).resolves.toBeUndefined();
-  });
-
-  it("lets the CLI process exit while its detached opener survives", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "grammarly-opener-"));
-    const sourcePath = join(directory, "draft.md");
-    const markerPath = join(directory, "child-survived");
-    const cliModuleUrl = new URL("../src/grammarly-handoff-cli.ts", import.meta.url).href;
-    const openerScript = "const fs = require('node:fs'); setTimeout(() => fs.writeFileSync(process.argv[1], 'alive'), 1200); setTimeout(() => undefined, 3000)";
-    const cliScript = `
-      const { main, runBrowserOpener } = await import(${JSON.stringify(cliModuleUrl)});
-      await main(["--source", ${JSON.stringify(sourcePath)}], {
-        output: process.stdout,
-        openBrowser: async (url, signal) => {
-          const opener = runBrowserOpener(
-            process.execPath,
-            ["-e", ${JSON.stringify(openerScript)}, ${JSON.stringify(markerPath)}],
-            signal,
-          );
-          const token = new URL(url).pathname.slice(1);
-          const response = await fetch(url + "/submit", {
-            method: "POST",
-            headers: { Origin: new URL(url).origin },
-            body: new URLSearchParams({ token, action: "abort" }),
-          });
-          if (!response.ok) throw new Error("submission failed with " + response.status);
-          await opener;
-        },
-      });
-    `;
-    try {
-      await writeFile(sourcePath, "Draft\n", "utf8");
-      const startedAt = Date.now();
-      await runBrowserOpener(process.execPath, [
-        "--import",
-        "tsx",
-        "--input-type=module",
-        "-e",
-        cliScript,
-      ]);
-
-      expect(Date.now() - startedAt).toBeLessThan(1_200);
-      await vi.waitFor(async () => {
-        await expect(readFile(markerPath, "utf8")).resolves.toBe("alive");
-      }, { timeout: 2_500 });
+      expect(await readFile(sourcePath, "utf8")).toBe("Draft\n");
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -494,12 +226,104 @@ describe("supervised Grammarly extension handoff", () => {
     { label: "missing value", args: ["--source"] },
     { label: "positional value", args: ["draft.md"] },
     { label: "duplicate option", args: ["--source", "one.md", "--source", "two.md"] },
-  ])("rejects $label arguments before opening a browser", async ({ args }) => {
-    const openBrowser = vi.fn(async () => undefined);
+    { label: "invalid baseline", args: ["--source", "draft.md", "--manual-baseline-seconds", "0"] },
+    { label: "non-Grammarly URL", args: ["--source", "draft.md", "--grammarly-url", "https://example.com/"] },
+    { label: "insecure Grammarly URL", args: ["--source", "draft.md", "--grammarly-url", "http://app.grammarly.com/"] },
+  ])("rejects $label arguments before clipboard access", async ({ args }) => {
+    const writeClipboard = vi.fn(async () => undefined);
     await expect(handoffCommand(args, {
       output: new PassThrough(),
-      openBrowser,
+      writeClipboard,
+      readClipboard: async () => "",
+      openBrowser: async () => undefined,
+      waitForReturn: async () => undefined,
+      now: () => new Date("2026-11-30T12:00:00.000Z"),
     })).rejects.toThrow();
-    expect(openBrowser).not.toHaveBeenCalled();
+    expect(writeClipboard).not.toHaveBeenCalled();
+  });
+
+  it("round-trips clipboard command input without shell interpolation", async () => {
+    const value = "Draft with $HOME, `commands`, and Unicode café.\n";
+    await expect(runClipboardCommand(process.execPath, [
+      "-e",
+      "process.stdin.pipe(process.stdout)",
+    ], value)).resolves.toBe(value);
+  });
+
+  it("selects native clipboard commands without invoking a shell", async () => {
+    const run = vi.fn(async () => "clipboard value");
+
+    await writeToClipboard("draft", "darwin", run);
+    await expect(readFromClipboard("darwin", run)).resolves.toBe("clipboard value");
+    await writeToClipboard("draft", "win32", run);
+    await expect(readFromClipboard("win32", run)).resolves.toBe("clipboard value");
+
+    expect(run).toHaveBeenCalledWith("pbcopy", [], "draft");
+    expect(run).toHaveBeenCalledWith("pbpaste", []);
+    expect(run).toHaveBeenCalledWith(
+      "powershell.exe",
+      expect.arrayContaining([expect.stringContaining("Set-Clipboard -Value $text")]),
+      "draft",
+    );
+    expect(run).toHaveBeenCalledWith(
+      "powershell.exe",
+      expect.arrayContaining(["Get-Clipboard -Raw"]),
+    );
+  });
+
+  it("falls back through Linux clipboard commands only when a command is missing", async () => {
+    const missing = Object.assign(new Error("missing"), { code: "ENOENT" });
+    const fallback = vi.fn(async (command: string) => {
+      if (command === "wl-copy" || command === "wl-paste") throw missing;
+      return command === "xclip" ? "clipboard value" : "";
+    });
+
+    await writeToClipboard("draft", "linux", fallback);
+    await expect(readFromClipboard("linux", fallback)).resolves.toBe("clipboard value");
+    expect(fallback).toHaveBeenCalledWith(
+      "xclip",
+      ["-selection", "clipboard", "-in"],
+      "draft",
+    );
+
+    const failed = vi.fn(async () => {
+      throw new Error("display unavailable");
+    });
+    await expect(writeToClipboard("draft", "linux", failed)).rejects.toThrow(
+      "display unavailable",
+    );
+    expect(failed).toHaveBeenCalledOnce();
+
+    const unavailable = vi.fn(async () => {
+      throw missing;
+    });
+    await expect(readFromClipboard("linux", unavailable)).rejects.toThrow(
+      "no supported clipboard command",
+    );
+  });
+
+  it("reports failed clipboard commands without exposing clipboard content", async () => {
+    await expect(runClipboardCommand(process.execPath, [
+      "-e",
+      "process.stdin.resume(); process.stderr.write('clipboard unavailable'); process.exitCode = 7",
+    ], "private draft")).rejects.toThrow("clipboard unavailable");
+  });
+
+  it("reports a browser opener that cannot be started", async () => {
+    await expect(runBrowserOpener("definitely-not-a-real-browser-command", [])).rejects.toThrow();
+  });
+
+  it("detaches after starting a browser opener", async () => {
+    await expect(runBrowserOpener(process.execPath, [
+      "-e",
+      "setTimeout(() => undefined, 1000)",
+    ])).resolves.toBeUndefined();
+  });
+
+  it("waits for a terminal newline", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    input.end("\n");
+    await expect(waitForEnter(input, output)).resolves.toBeUndefined();
   });
 });

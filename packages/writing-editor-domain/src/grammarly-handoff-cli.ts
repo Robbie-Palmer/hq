@@ -4,22 +4,37 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+import type { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import type { Writable } from "node:stream";
 
 import {
   createHandoffReceipt,
   formatTiming,
   renderRoundTripDiff,
-  startLocalReviewSession,
+  restoreSourceNewlines,
 } from "./grammarly-handoff";
+
+const DEFAULT_GRAMMARLY_URL = "https://app.grammarly.com/";
+
+type HandoffDependencies = {
+  output: Writable;
+  writeClipboard: (value: string) => Promise<void>;
+  readClipboard: () => Promise<string>;
+  openBrowser: (url: string) => Promise<void>;
+  waitForReturn: () => Promise<void>;
+  now: () => Date;
+};
+
+type ClipboardRunner = (
+  command: string,
+  args: string[],
+  input?: string,
+) => Promise<string>;
 
 export async function main(
   args = process.argv.slice(2),
-  dependencies?: {
-    output: Writable;
-    openBrowser: (url: string, signal?: AbortSignal) => Promise<void>;
-  },
+  dependencies?: HandoffDependencies,
 ): Promise<void> {
   const parsed = parseArgs(args);
   const requestedSourcePath = resolve(parsed.sourcePath);
@@ -28,57 +43,154 @@ export async function main(
   const receiptPath = parsed.receiptPath ? resolve(parsed.receiptPath) : undefined;
   if (receiptPath) await assertDistinctReceiptPath(sourcePath, receiptPath);
   const source = await readFile(sourcePath, "utf8");
-  const io = dependencies ?? {
-    output: process.stdout,
-    openBrowser: openInDefaultBrowser,
-  };
-  const session = await startLocalReviewSession({ source, displayPath });
-  const submissionPromise = session.result;
-  const browserController = new AbortController();
+  const io = dependencies ?? defaultDependencies();
+  const startedAt = io.now();
 
-  try {
-    io.output.write(`Local review page: ${session.url}\n`);
-    if (!parsed.noOpen) {
-      await Promise.race([
-        io.openBrowser(session.url, browserController.signal),
-        submissionPromise.then(() => undefined),
-      ]);
-    }
-    io.output.write("Waiting for the supervised browser review. The source file is unchanged.\n");
-    const submission = await submissionPromise;
-    browserController.abort();
-    if (submission.status === "aborted") {
-      io.output.write("Review discarded. The source file is unchanged.\n");
-      return;
-    }
+  await io.writeClipboard(source);
+  io.output.write(`Copied ${displayPath} to the clipboard.\n`);
+  io.output.write(`Grammarly Docs: ${parsed.grammarlyUrl}\n`);
+  if (!parsed.noOpen) await io.openBrowser(parsed.grammarlyUrl);
+  io.output.write(
+    "Paste the draft into Grammarly Docs, review every suggestion, then copy the full edited draft.\n",
+  );
+  io.output.write("Return to this terminal and press Enter when the edited draft is on the clipboard.\n");
+  await io.waitForReturn();
 
-    const changed = submission.revised !== source;
-    if (changed) io.output.write(`${renderRoundTripDiff(source, submission.revised, displayPath)}\n`);
-    else io.output.write("The returned draft is unchanged.\n");
-
-    const outcome = changed ? "discarded" : "unchanged";
-    if (changed) io.output.write("Reviewed draft discarded after diff. The source file is unchanged.\n");
-
-    const receipt = createHandoffReceipt({
-      sourcePath: displayPath,
-      before: source,
-      after: submission.revised,
-      startedAt: session.startedAt,
-      completedAt: submission.completedAt,
-      ...(parsed.manualBaselineMs === undefined
-        ? {}
-        : { manualBaselineMs: parsed.manualBaselineMs }),
-      outcome,
-    });
-    io.output.write(`${formatTiming(receipt)}\n`);
-    if (receiptPath) {
-      await writeReceipt(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-      io.output.write(`Non-content receipt: ${receiptPath}\n`);
-    }
-  } finally {
-    browserController.abort();
-    await session.close();
+  const clipboardValue = await io.readClipboard();
+  if (clipboardValue.length === 0 && source.length > 0) {
+    throw new Error("the clipboard is empty; the source file is unchanged");
   }
+  const revised = restoreSourceNewlines(clipboardValue, source);
+  const completedAt = io.now();
+  const changed = revised !== source;
+  if (changed) io.output.write(`${renderRoundTripDiff(source, revised, displayPath)}\n`);
+  else io.output.write("The clipboard draft is unchanged.\n");
+  if (changed) io.output.write("Reviewed draft discarded after diff. The source file is unchanged.\n");
+
+  const receipt = createHandoffReceipt({
+    sourcePath: displayPath,
+    before: source,
+    after: revised,
+    startedAt,
+    completedAt,
+    ...(parsed.manualBaselineMs === undefined
+      ? {}
+      : { manualBaselineMs: parsed.manualBaselineMs }),
+    outcome: changed ? "discarded" : "unchanged",
+  });
+  io.output.write(`${formatTiming(receipt)}\n`);
+  if (receiptPath) {
+    await writeReceipt(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+    io.output.write(`Non-content receipt: ${receiptPath}\n`);
+  }
+}
+
+function defaultDependencies(): HandoffDependencies {
+  return {
+    output: process.stdout,
+    writeClipboard: writeToClipboard,
+    readClipboard: readFromClipboard,
+    openBrowser: openInDefaultBrowser,
+    waitForReturn: () => waitForEnter(process.stdin, process.stdout),
+    now: () => new Date(),
+  };
+}
+
+export async function waitForEnter(input: Readable, output: Writable): Promise<void> {
+  const prompt = createInterface({ input, output, terminal: Boolean(process.stdout.isTTY) });
+  try {
+    await prompt.question("");
+  } finally {
+    prompt.close();
+  }
+}
+
+export async function writeToClipboard(
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+  run: ClipboardRunner = runClipboardCommand,
+): Promise<void> {
+  if (platform === "darwin") {
+    await run("pbcopy", [], value);
+    return;
+  }
+  if (platform === "win32") {
+    await run("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-STA",
+      "-Command",
+      "$text = [Console]::In.ReadToEnd(); Set-Clipboard -Value $text",
+    ], value);
+    return;
+  }
+  await runFirstAvailable([
+    { command: "wl-copy", args: [] },
+    { command: "xclip", args: ["-selection", "clipboard", "-in"] },
+    { command: "xsel", args: ["--clipboard", "--input"] },
+  ], run, value);
+}
+
+export async function readFromClipboard(
+  platform: NodeJS.Platform = process.platform,
+  run: ClipboardRunner = runClipboardCommand,
+): Promise<string> {
+  if (platform === "darwin") return run("pbpaste", []);
+  if (platform === "win32") {
+    return run("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-STA",
+      "-Command",
+      "Get-Clipboard -Raw",
+    ]);
+  }
+  return runFirstAvailable([
+    { command: "wl-paste", args: ["--no-newline"] },
+    { command: "xclip", args: ["-selection", "clipboard", "-out"] },
+    { command: "xsel", args: ["--clipboard", "--output"] },
+  ], run);
+}
+
+async function runFirstAvailable(
+  candidates: Array<{ command: string; args: string[] }>,
+  run: ClipboardRunner,
+  input?: string,
+): Promise<string> {
+  for (const candidate of candidates) {
+    try {
+      return await run(candidate.command, candidate.args, input);
+    } catch (error) {
+      if (!isCommandMissing(error)) throw error;
+    }
+  }
+  throw new Error("no supported clipboard command is installed");
+}
+
+export async function runClipboardCommand(
+  command: string,
+  args: string[],
+  input?: string,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code === 0) {
+        resolve(Buffer.concat(stdout).toString("utf8"));
+        return;
+      }
+      const detail = Buffer.concat(stderr).toString("utf8").trim();
+      reject(new Error(
+        `clipboard command ${command} failed with exit code ${code ?? "unknown"}${detail ? `: ${detail}` : ""}`,
+      ));
+    });
+    child.stdin.end(input);
+  });
 }
 
 async function assertDistinctReceiptPath(sourcePath: string, receiptPath: string): Promise<void> {
@@ -146,49 +258,31 @@ function isNotFound(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
+function isCommandMissing(error: unknown): boolean {
+  return isNotFound(error);
+}
+
 function temporarySibling(path: string, label: string): string {
   const nonce = randomBytes(8).toString("hex");
   return join(dirname(path), `.${basename(path)}.${label}-${process.pid}-${nonce}.tmp`);
 }
 
-export async function openInDefaultBrowser(url: string, signal?: AbortSignal): Promise<void> {
+export async function openInDefaultBrowser(url: string): Promise<void> {
   let command = "xdg-open";
   if (process.platform === "darwin") command = "open";
   else if (process.platform === "win32") command = "cmd";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
-  await runBrowserOpener(command, args, signal);
+  await runBrowserOpener(command, args);
 }
 
-export async function runBrowserOpener(
-  command: string,
-  args: string[],
-  signal?: AbortSignal,
-): Promise<void> {
+export async function runBrowserOpener(command: string, args: string[]): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(command, args, { stdio: "ignore" });
-    let settled = false;
-    const finish = (callback: () => void): void => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", detach);
-      callback();
-    };
-    const detach = (): void => {
+    child.once("error", reject);
+    child.once("spawn", () => {
       child.unref();
-      finish(resolve);
-    };
-    child.once("error", (error) => finish(() => reject(error)));
-    child.once("close", (code) => {
-      if (code === 0) {
-        finish(resolve);
-        return;
-      }
-      finish(() => reject(new Error(
-        `could not open the local review page: exit code ${code ?? "unknown"}`,
-      )));
+      resolve();
     });
-    if (signal?.aborted) detach();
-    else signal?.addEventListener("abort", detach, { once: true });
   });
 }
 
@@ -196,12 +290,18 @@ type ParsedArgs = {
   sourcePath: string;
   receiptPath?: string;
   manualBaselineMs?: number;
+  grammarlyUrl: string;
   noOpen: boolean;
 };
 
 function parseArgs(args: string[]): ParsedArgs {
   const { values, noOpen } = parseRawArgs(args);
-  const allowed = new Set(["--source", "--receipt", "--manual-baseline-seconds"]);
+  const allowed = new Set([
+    "--source",
+    "--receipt",
+    "--manual-baseline-seconds",
+    "--grammarly-url",
+  ]);
   const unknown = [...values.keys()].find((argument) => !allowed.has(argument));
   if (unknown) throw new Error(`unknown argument ${unknown}\n${usage()}`);
   const sourcePath = values.get("--source");
@@ -216,12 +316,30 @@ function parseArgs(args: string[]): ParsedArgs {
   if (manualBaselineMs !== undefined && (!Number.isSafeInteger(manualBaselineMs) || manualBaselineMs <= 0)) {
     throw new Error(usage());
   }
+  const grammarlyUrl = validateGrammarlyUrl(
+    values.get("--grammarly-url") ?? DEFAULT_GRAMMARLY_URL,
+  );
   return {
     sourcePath,
     ...(receiptPath ? { receiptPath } : {}),
     ...(manualBaselineMs === undefined ? {} : { manualBaselineMs }),
+    grammarlyUrl,
     noOpen,
   };
+}
+
+function validateGrammarlyUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`invalid Grammarly Docs URL\n${usage()}`);
+  }
+  const allowedHosts = new Set(["app.grammarly.com", "coda.grammarly.com"]);
+  if (url.protocol !== "https:" || !allowedHosts.has(url.hostname)) {
+    throw new Error(`the Grammarly Docs URL must use app.grammarly.com or coda.grammarly.com\n${usage()}`);
+  }
+  return url.href;
 }
 
 function parseRawArgs(args: string[]): { values: Map<string, string>; noOpen: boolean } {
@@ -245,7 +363,7 @@ function parseRawArgs(args: string[]): { values: Map<string, string>; noOpen: bo
 }
 
 function usage(): string {
-  return "usage: mise //packages/writing-editor-domain:grammarly-handoff -- --source <file> [--manual-baseline-seconds <seconds>] [--receipt <receipt.json>] [--no-open]";
+  return "usage: mise //packages/writing-editor-domain:grammarly-handoff -- --source <file> [--grammarly-url <https://coda.grammarly.com/...>] [--manual-baseline-seconds <seconds>] [--receipt <receipt.json>] [--no-open]";
 }
 
 const invokedPath = process.argv[1];
