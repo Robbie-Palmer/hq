@@ -84,6 +84,9 @@ peerDependencyRules:
 # Their consumers use the public matching API retained by 11.x; the owning
 # checks exercise each path after installation.
 #
+# Pin cross-spawn to 7.1.0 for GHSA-ghv9-86vm-4v8m. The affected 7.0.6
+# release is transitive through tooling whose declared ranges accept 7.1.x.
+#
 # Keep vulnerable transitive packages on their patched releases when their
 # parents still cap the accepted range below the security fix. These overrides
 # cover the remaining Dependabot alerts after a normal compatible lock refresh.
@@ -94,6 +97,7 @@ overrides:
   '@esbuild-kit/core-utils>esbuild': '^0.28.0'
   '@vitest/mocker@>=2.1.0-beta.7 <4.1.12': '4.1.12'
   'compression@<1.8.2': '1.8.2'
+  'cross-spawn@<7.1.0': '7.1.0'
   'glob@>=9.0.0 <14.0.2': '14.0.2'
   'katex@<0.18.2': '0.18.2'
   'lighthouse>@sentry/node': '^11.0.0'
