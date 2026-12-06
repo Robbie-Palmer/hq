@@ -9,6 +9,7 @@
     "./canonical-json": "./src/canonical-json.ts",
     "./decisions": "./src/decisions.ts",
     "./findings": "./src/findings.ts",
+    "./grammarly-handoff": "./src/grammarly-handoff.ts",
     "./passage-context": "./src/passage-context.ts",
     "./passage-evaluation": "./src/passage-evaluation.ts",
     "./passage-rewrite": "./src/passage-rewrite.ts",
@@ -20,6 +21,7 @@
     "./vale-producer": "./src/vale-producer.ts"
   },
   "scripts": {
+    "grammarly-handoff": "tsx src/grammarly-handoff-cli.ts",
     "review": "tsx src/review-cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
