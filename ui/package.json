@@ -111,7 +111,7 @@
     "@cloudflare/workers-types": "^5.0.0",
     "@codecov/nextjs-webpack-plugin": "2.0.1",
     "@playwright/test": "^1.62.1",
-    "@shadcn/lint": "0.2.3",
+    "@shadcn/lint": "0.2.5",
     "@t3-oss/env-core": "^0.13.8",
     "@tailwindcss/postcss": "^4",
     "@tanstack/react-query-devtools": "^5.91.3",
