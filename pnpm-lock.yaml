@@ -993,8 +993,8 @@ importers:
         specifier: 0.1.3
         version: 0.1.3(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))(posthog-node@5.60.1(@opentelemetry/api@1.9.1)(rxjs@7.8.2))
       '@posthog/openfeature-web-provider':
-        specifier: 0.1.1
-        version: 0.1.1(@openfeature/core@1.12.0)(@openfeature/web-sdk@1.10.0(@openfeature/core@1.12.0))(posthog-js@1.442.1(@types/react@19.3.0)(react@19.3.0))
+        specifier: 0.1.3
+        version: 0.1.3(@openfeature/core@1.12.0)(@openfeature/web-sdk@1.10.0(@openfeature/core@1.12.0))(posthog-js@1.442.1(@types/react@19.3.0)(react@19.3.0))
       '@types/node':
         specifier: ^24
         version: 24.19.1
@@ -4900,8 +4900,8 @@ packages:
       '@openfeature/server-sdk': ^1.17.0
       posthog-node: '>=5.21.2'
 
-  '@posthog/openfeature-web-provider@0.1.1':
-    resolution: {integrity: sha512-XBd4oxYB7/U8jC8cHYCTu7F2ISUu4mZM5vW6RZIqv1SCdRCXnpIblDWNUCIpMpJJ4hBxtAimllituiCqdageNA==}
+  '@posthog/openfeature-web-provider@0.1.3':
+    resolution: {integrity: sha512-TSudnerKXkisgwFDRjciD/2u0CPtGWjg1hTqoATzqKDvHHIw+flqBOkL533xgD38ubxzN6KQoNDVhGP/S4mZRQ==}
     engines: {node: ^20.20.0 || >=22.22.0}
     peerDependencies:
       '@openfeature/core': ^1.11.0
@@ -14018,7 +14018,7 @@ snapshots:
       '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
       posthog-node: 5.60.1(@opentelemetry/api@1.9.1)(rxjs@7.8.2)
 
-  '@posthog/openfeature-web-provider@0.1.1(@openfeature/core@1.12.0)(@openfeature/web-sdk@1.10.0(@openfeature/core@1.12.0))(posthog-js@1.442.1(@types/react@19.3.0)(react@19.3.0))':
+  '@posthog/openfeature-web-provider@0.1.3(@openfeature/core@1.12.0)(@openfeature/web-sdk@1.10.0(@openfeature/core@1.12.0))(posthog-js@1.442.1(@types/react@19.3.0)(react@19.3.0))':
     dependencies:
       '@openfeature/core': 1.12.0
       '@openfeature/web-sdk': 1.10.0(@openfeature/core@1.12.0)
