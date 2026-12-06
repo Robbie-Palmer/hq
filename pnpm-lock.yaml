@@ -893,7 +893,7 @@ importers:
     dependencies:
       openai:
         specifier: ^7.0.0
-        version: 7.23.0(undici@7.30.1)(ws@8.22.0)(zod@4.6.7)
+        version: 7.23.0(undici@7.30.1)(ws@8.23.0)(zod@4.6.7)
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^5.0.0
@@ -1891,7 +1891,7 @@ importers:
         version: 4.146.0(@cloudflare/workers-types@5.20261002.1)(@types/node@24.19.1)
       ws:
         specifier: ^8.18.3
-        version: 8.22.0
+        version: 8.23.0
 
   workers/recipe-ingest:
     dependencies:
@@ -11511,8 +11511,8 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.0:
+    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -19450,10 +19450,10 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openai@7.23.0(undici@7.30.1)(ws@8.22.0)(zod@4.6.7):
+  openai@7.23.0(undici@7.30.1)(ws@8.23.0)(zod@4.6.7):
     optionalDependencies:
       undici: 7.30.1
-      ws: 8.22.0
+      ws: 8.23.0
       zod: 4.6.7
 
   openapi3-ts@4.6.1:
@@ -19849,7 +19849,7 @@ snapshots:
       devtools-protocol: 0.0.1687809
       typed-query-selector: 2.12.2
       webdriver-bidi-protocol: 0.4.3
-      ws: 8.22.0
+      ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -21826,7 +21826,7 @@ snapshots:
 
   ws@8.21.0: {}
 
-  ws@8.22.0: {}
+  ws@8.23.0: {}
 
   wsl-utils@0.3.1:
     dependencies:
