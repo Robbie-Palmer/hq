@@ -1145,7 +1145,7 @@ importers:
         version: 2.5.0
       numeric-quantity:
         specifier: ^3.2.1
-        version: 3.3.3
+        version: 3.3.9
       openrouter-client:
         specifier: workspace:*
         version: link:../openrouter-client
@@ -9508,8 +9508,8 @@ packages:
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
 
-  numeric-quantity@3.3.3:
-    resolution: {integrity: sha512-XICjnIs8Q8vUlOvVOFI8Xe3kte8fknfpzASHjwy4R2GtRm4Q5lI+d62JqFe54X4kqj/xdsucWxYe8G+OD9O8Uw==}
+  numeric-quantity@3.3.9:
+    resolution: {integrity: sha512-BwcAE196+lJOjIBc3+eI1phbnJOIwrBNPKdwn+6jmqGn1yrL0y1pU0yVBEzQlUxqvwnjxlyIECzEX8LoGPP7pg==}
     engines: {node: '>=16'}
 
   object-assign@4.1.1:
@@ -19395,7 +19395,7 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  numeric-quantity@3.3.3: {}
+  numeric-quantity@3.3.9: {}
 
   object-assign@4.1.1: {}
 
