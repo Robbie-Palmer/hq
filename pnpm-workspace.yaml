@@ -70,6 +70,9 @@ peerDependencyRules:
 # (memory exhaustion from unbounded automatic pong responses). Keep Lighthouse
 # on the patched 7.x backport instead of forcing its tooling onto ws 8.x.
 #
+# Miniflare pins ws 8.21.0 for Wrangler and Cloudflare's Vitest pool. Keep that
+# tooling on the first patched 8.x release for the same advisory.
+#
 # Force sharp >=0.35.0 to fix GHSA-f88m-g3jw-g9cj (HIGH: libvips CVE-2026-33327,
 # -33328, -35590, -35591, inherited via the bundled libvips). next@15.5.x pins
 # sharp 0.34.5 in optionalDependencies for image optimization, which lock file
@@ -108,6 +111,7 @@ overrides:
   'lighthouse>ws': '7.5.14'
   'lodash-es@<4.18.1': '4.18.1'
   js-yaml: '^5.0.0'
+  'miniflare>ws': '8.23.0'
   'minimatch@<11.0.8': '11.0.8'
   postcss: '^8.5.10'
   'postcss-selector-parser@<6.1.5': '6.1.5'
