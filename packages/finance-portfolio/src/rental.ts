@@ -331,7 +331,7 @@ function workingMonths(plan: HouseholdPlan, id: string, year: string) {
 
 // Keep the nominal owner allocations from the annual assessment. The ledger
 // uses their real equivalents, while tax reports can group the original pence.
-type OwnerTax = { memberId: string; fraction: number; incomeTax: number; cgt: number };
+type OwnerTax = { memberId: string; fraction: number; incomeTax: number; cgt: number; taxableProfitPence: number };
 function settleRent(row: RentalRow, ownerTaxes: OwnerTax[]) {
   const reserve = sumAmounts(...ownerTaxes.map(o => o.incomeTax));
   const disposal = sumAmounts(...ownerTaxes.map(o => o.cgt));
@@ -354,6 +354,40 @@ function settleRent(row: RentalRow, ownerTaxes: OwnerTax[]) {
   };
 }
 export type RentalMonth = ReturnType<typeof settleRent>;
+
+/** Rental profits are annual. Add each disposal and its prepaid CGT once,
+ * in the first fund assessment on or after the sale in the same UK tax year.
+ * An April ledger row can precede the actual sale on or after 6 April. */
+export function propertyTaxForInvestor(calendar: Map<string, RentalMonth[]>, owner: string) {
+  type Sale = { date: string; gain: number; tax: number };
+  type Year = { taxableProfitPence: number; sales: Sale[]; gain: number };
+  const years = new Map<string, Year>();
+  for (const entries of calendar.values()) {
+    for (const row of entries) {
+      const share = row.ownerTaxes.find(o => o.memberId === owner);
+      if (!share) continue;
+      const year: Year = years.get(row.year) ?? { taxableProfitPence: share.taxableProfitPence, sales: [], gain: 0 };
+      years.set(row.year, year);
+      if (row.sale) year.sales.push({ date: row.date, gain: row.gain * share.fraction, tax: share.cgt });
+    }
+  }
+  for (const year of years.values()) year.sales.sort((a, b) => a.date.localeCompare(b.date));
+  return (date: string) => {
+    const year = years.get(ukTaxYearForDate(date));
+    if (!year) return;
+    const prior = year.gain;
+    let paidPence = 0;
+    while (year.sales[0] && year.sales[0].date <= date) {
+      const sale = year.sales[0];
+      year.sales.shift();
+      year.gain = sumAmounts(year.gain, sale.gain);
+      paidPence += minorUnits(sale.tax);
+    }
+    // Round the cumulative ownership share once, as in the annual property assessment.
+    const gainPence = prior === year.gain ? 0 : minorUnits(year.gain) - minorUnits(prior);
+    return { taxableProfitPence: year.taxableProfitPence, gainPence, paidPence };
+  };
+}
 
 type Carry = Map<string, ReturnType<typeof landlordTax>["carry"]>;
 type RowShare = { row: RentalRow; fraction: number };
@@ -434,6 +468,7 @@ function taxCalendar(
         owners.push({
           memberId: business.owner.memberId,
           fraction,
+          taxableProfitPence: tax.taxableProfitPence,
           incomeTax: reserve.get(row) ?? 0,
           cgt: disposals.get(row) ?? 0,
         });
