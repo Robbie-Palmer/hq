@@ -238,6 +238,7 @@ if grep -Fq 'postgresql://' "$temp_dir/stdout" "$temp_dir/stderr"; then
 fi
 unlink "$preview_context"
 
+production_origin=https://example.invalid
 common_production=(
   PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1
   BETTER_AUTH_SECRET=sentinel-secret
@@ -249,7 +250,7 @@ common_production=(
   GOOGLE_CLIENT_ID=sentinel-id
   GOOGLE_CLIENT_SECRET=sentinel-secret
   PERSONAL_FINANCE_HYPERDRIVE_ID=sentinel-id
-  PERSONAL_FINANCE_PRODUCTION_URL=https://example.invalid
+  PERSONAL_FINANCE_PRODUCTION_URL="$production_origin"
   PERSONAL_FINANCE_SITE_URL=https://site.example.invalid
   PRODUCTION_DATABASE_URL=postgresql://production.invalid/database
 )
@@ -258,8 +259,13 @@ for operation in production-migrate production-deploy production-smoke; do
   assert_succeeds env "${common_production[@]}" bash "$provider" "$operation"
 done
 
-assert_fails env "${common_production[@]}" PERSONAL_FINANCE_PRODUCTION_URL=http://example.invalid bash "$provider" production-smoke
-grep -Fq 'HTTPS origin' "$temp_dir/stderr"
+# Mutate the accepted origin in check-only mode. Reject a downgrade, a
+# different scheme and a URL with a path before preparing Access headers.
+for invalid_origin in "${production_origin/https:/http:}" "${production_origin/https:/wss:}" "$production_origin/api"; do
+  assert_fails env "${common_production[@]}" PERSONAL_FINANCE_PRODUCTION_URL="$invalid_origin" \
+    bash "$provider" production-smoke
+  grep -Fq 'HTTPS origin' "$temp_dir/stderr"
+done
 assert_fails env "${common_production[@]}" PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY=1 bash "$provider" production-deploy
 assert_fails env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 bash "$operations_driver" production-apply
 grep -Fq 'Validation-only' "$temp_dir/stderr"
@@ -306,6 +312,7 @@ chmod 700 "$worker/node_modules/.bin/wrangler"
 cat >"$fake_api_bin/curl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+[[ "$1" == --disable && "$2" == --proto && "$3" == '=https' && "${!#}" == https://* ]]
 while [[ "$1" != --output ]]; do shift; done
 case "${!#}" in
   */health) printf '%s\n' '{"status":"ok"}' >"$2" ;;
