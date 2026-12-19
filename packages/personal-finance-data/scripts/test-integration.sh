@@ -2,11 +2,13 @@
 set -euo pipefail
 
 container_id=""
-container_name=""
+cid_dir=""
 
 cleanup() {
-  container_ref="${container_id:-$container_name}"
-  if [[ -n "$container_ref" ]]; then
+  if [[ -z "$cid_dir" ]]; then return; fi
+  local container_ref=""
+  if [[ -f "$cid_dir/id" ]]; then container_ref="$(cat "$cid_dir/id")"; fi
+  if [[ "$container_ref" =~ ^[a-f0-9]{64}$ ]]; then
     integration_label=$(
       docker inspect \
         --format '{{ index .Config.Labels "personal-site.personal-finance-integration" }}' \
@@ -16,8 +18,12 @@ cleanup() {
       docker rm --force "$container_ref" >/dev/null 2>&1 || true
     fi
   fi
+  rm -f -- "$cid_dir/id"
+  rmdir -- "$cid_dir"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
   if [[ "${ALLOW_INTEGRATION_DATABASE:-}" != "1" ]]; then
@@ -33,9 +39,9 @@ else
   fi
 
   db_password="$(head -c 24 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
-  container_name="personal-site-personal-finance-integration-$$"
+  cid_dir="$(mktemp -d)"
   container_id=$(docker run --detach --rm \
-    --name "$container_name" \
+    --cidfile "$cid_dir/id" \
     --env POSTGRES_DB=personal_finance_integration \
     --env POSTGRES_PASSWORD="$db_password" \
     --label personal-site.personal-finance-integration=true \
@@ -47,7 +53,7 @@ else
   fi
 
   for attempt in {1..30}; do
-    if docker exec "$container_id" pg_isready --username postgres --dbname personal_finance_integration >/dev/null 2>&1; then
+    if docker exec "$container_id" pg_isready -h 127.0.0.1 --username postgres --dbname personal_finance_integration >/dev/null 2>&1; then
       break
     fi
     if [[ "$attempt" -eq 30 ]]; then

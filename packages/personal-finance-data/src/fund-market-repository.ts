@@ -1,5 +1,5 @@
 import { and, desc, eq, lte, sql } from "drizzle-orm";
-import type { FundMarket } from "personal-finance-contracts/fund-market";
+import { FundMarketSchema, type FundMarket } from "personal-finance-contracts/fund-market";
 import type { RuntimeDatabase, RuntimeTransaction } from "./connection";
 import { fundPrice, fundRefresh, fundWeight } from "./project-schema";
 
@@ -12,8 +12,9 @@ type Providers = {
 const day = 86_400_000;
 
 async function storeWeights(tx: RuntimeTransaction, isin: string, { date, weights }: Snapshot) {
+  const checked = FundMarketSchema.shape.weights.nonempty().parse(weights);
   await tx.delete(fundWeight).where(and(eq(fundWeight.isin, isin), eq(fundWeight.date, date)));
-  const rows = weights.map((weight, ordinal) => ({ isin, date, ordinal, ...weight }));
+  const rows = checked.map((weight, ordinal) => ({ isin, date, ordinal, ...weight }));
   for (let offset = 0; offset < rows.length; offset += 500)
     await tx.insert(fundWeight).values(rows.slice(offset, offset + 500));
 }
@@ -48,16 +49,21 @@ async function refresh<T>(
       return "unavailable";
     return existing?.state ?? "unavailable";
   }
+  const reservation = and(key, eq(fundRefresh.retryAt, retryAt), eq(fundRefresh.state, "refreshing"));
   try {
     const value = await load();
-    await db.transaction(async (tx) => {
+    return await db.transaction(async (tx) => {
+      // The conditional update locks this reservation until the cache write
+      // commits. If the write fails, the status change rolls back with it.
+      const [owned] = await tx.update(fundRefresh).set({ state: "available" })
+        .where(reservation).returning({ state: fundRefresh.state });
+      if (!owned) return "unavailable" as const;
       await store(tx, value);
-      await tx.update(fundRefresh).set({ state: "available" }).where(key);
+      return "available" as const;
     });
-    return "available";
   } catch {
     // Do not log request URLs, which may contain provider credentials.
-    await db.update(fundRefresh).set({ state: "unavailable" }).where(key);
+    await db.update(fundRefresh).set({ state: "unavailable" }).where(reservation);
     return "unavailable";
   }
 }
@@ -77,7 +83,7 @@ export async function loadFundMarket(
     refresh(db, isin, "prices", now, providers.prices, async (tx, prices) => {
       await tx
         .insert(fundPrice)
-        .values(prices.map((row) => ({ isin, ...row })))
+        .values(FundMarketSchema.shape.prices.nonempty().parse(prices).map((row) => ({ isin, ...row })))
         .onConflictDoUpdate({
           target: [fundPrice.isin, fundPrice.date],
           set: { price: sql`excluded.price` },

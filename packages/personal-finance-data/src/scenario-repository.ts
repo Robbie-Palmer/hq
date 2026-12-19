@@ -278,8 +278,9 @@ export async function saveJobMoveScenarios(
   const versions = await planRows(tx, householdId, "job_move_scenario");
   const current = await readJobMoveScenarios(tx, householdId, versions);
   const currentById = allById(current, "job scenario");
-  const desired = input.map((scenario) =>
-    JobMoveScenarioSchema.parse({
+  const desired = input.map((value) => {
+    const scenario = JobMoveScenarioSchema.parse(value);
+    return {
       ...scenario,
       // Older clients submit the whole job move without the comparison settings.
       consultancyComparison:
@@ -289,8 +290,8 @@ export async function saveJobMoveScenarios(
       includedFutureCashFlowIds: scenario.includedFutureCashFlowIds?.length
         ? scenario.includedFutureCashFlowIds
         : undefined,
-    }),
-  );
+    };
+  });
   allById(desired, "job scenario");
   await validateScenarioFlowReferences(tx, householdId, desired);
   await saveChangedPlans(
@@ -552,7 +553,8 @@ async function writeFxDecision(
 }
 
 function canonicalFxDecision(data: ForeignExchangeDecisionRecord) {
-  const timestamp = (value: string) => new Date(value).toISOString();
+  // Validate each date before conversion, then compare source times in the same time zone.
+  const timestamp = (value: string) => new Date(ForeignExchangeDecisionRecordSchema.shape.savedAt.parse(value)).toISOString();
   const { assumptions, reconciliation } = data;
   const rate = <T extends typeof assumptions.referenceRate>(value: T) => ({
     ...value,
@@ -824,7 +826,11 @@ export async function saveFundScenarios(
   tx: FinanceCommandDatabase, householdId: string, actorUserId: string,
   input: FundScenario[], accounts: Accounts, people: People,
 ) {
-  const desired = input.map(item => FundScenarioSchema.parse(item));
+  const desired = input.map(item => {
+    const scenario = FundScenarioSchema.parse(item);
+    for (const entry of scenario.entries ?? []) entry.units = new Decimal(entry.units).toFixed();
+    return scenario;
+  });
   allById(desired,"fund scenario");
   const issue = fundLinkIssue(desired);
   if (issue) throw new FinanceValidationError(issue);

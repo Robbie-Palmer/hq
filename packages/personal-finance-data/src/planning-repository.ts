@@ -1,3 +1,4 @@
+import { Decimal } from "finance-money";
 import type { FundScenario, SavingScenario, HouseholdScenario, PlannerDraft, RetirementStressDraft } from "personal-finance-contracts/planner-drafts";
 import type { PropertyIndexHistoryDefinition } from "personal-finance-contracts/property-history";
 import type { ForeignExchangeDecisionRecord } from "personal-finance-contracts/foreign-exchange";
@@ -528,10 +529,6 @@ function endpoint(stage: FutureCashFlow["stages"][number]) {
 
 function validateCashFlowStages(flow: FutureCashFlow, accounts: Accounts) {
   allById<FutureCashFlow["stages"][number]>(flow.stages, "cash-flow stage");
-  allById(
-    flow.stages.flatMap((stage) => stage.actuals),
-    "actual cash flow",
-  );
   const groups = allById(flow.kind === "decision" ? (flow.groups ?? []) : [], "decision group");
   for (const stage of flow.stages) {
     const account = requirePlanningAccount(accounts, endpoint(stage));
@@ -541,13 +538,12 @@ function validateCashFlowStages(flow: FutureCashFlow, accounts: Accounts) {
     const expected = "expectedAmount" in stage ? stage.expectedAmount : stage.amount;
     const settled = stage.actuals.reduce(
       (sum, actual) =>
-        sum +
-        (actual.direction === "payment" || actual.direction === "receipt" ? actual.amount : -actual.amount),
-      0,
+        sum.plus(actual.direction === "payment" || actual.direction === "receipt" ? actual.amount : -actual.amount),
+      new Decimal(0),
     );
     if (
       (flow.status === "active" || flow.status === "selected") &&
-      settled < expected &&
+      settled.lt(expected) &&
       (account.closedOn != null ||
         account.liquidity === "illiquid" ||
         account.assetType === "mortgage" ||
@@ -594,11 +590,8 @@ function validateCashFlowPlanning(planning: CashFlowPlanning, accounts: Accounts
     }
     validateCashFlowStages(flow, accounts);
   }
-  const actualIds = new Set(
-    planning.futureCashFlows.flatMap((flow) =>
-      flow.stages.flatMap((stage) => stage.actuals.map(({ id }) => id)),
-    ),
-  );
+  const actuals = planning.futureCashFlows.flatMap((flow) => flow.stages.flatMap((stage) => stage.actuals));
+  const actualIds = new Set(allById(actuals, "actual cash flow").keys());
   for (const plan of cases.values()) validateChecklist(plan, flows, actualIds, reconciliationIds);
 }
 
@@ -800,8 +793,9 @@ function canonicalCashFlow(flow: FutureCashFlow): FutureCashFlow {
   });
 }
 
-function canonicalPlanningCase(plan: PlanningCase): PlanningCase {
-  return PlanningCaseSchema.parse({
+function canonicalPlanningCase(input: PlanningCase): PlanningCase {
+  const plan = PlanningCaseSchema.parse(input);
+  return {
     ...plan,
     checklistItems: plan.checklistItems.map((item) => ({
       ...item,
@@ -810,7 +804,7 @@ function canonicalPlanningCase(plan: PlanningCase): PlanningCase {
         changedAt: new Date(change.changedAt).toISOString(),
       })),
     })),
-  });
+  };
 }
 
 async function saveCashFlowPlanning(

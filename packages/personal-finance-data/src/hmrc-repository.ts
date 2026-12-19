@@ -1,5 +1,5 @@
 import { HmrcMoneySchema } from "personal-finance-contracts/currency";
-import { hmrcSourceSchema, type HouseholdProjection } from "personal-finance-contracts/household-projection";
+import { hmrcObservationSchema, hmrcSourceSchema, type HouseholdProjection } from "personal-finance-contracts/household-projection";
 import { runImportCommand } from "./household-command";
 import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -104,7 +104,7 @@ function validateRow(
   return `${memberId}\0${row.taxYear}\0${payeReference}`;
 }
 
-function validateCommand(command: AcceptHmrcImportCommand): void {
+function validateCommand(command: AcceptHmrcImportCommand) {
   if (!UUID_PATTERN.test(command.batchId) || !UUID_PATTERN.test(command.idempotencyKey)) {
     throw new FinanceValidationError("HMRC batch and idempotency IDs must be UUIDs");
   }
@@ -123,10 +123,15 @@ function validateCommand(command: AcceptHmrcImportCommand): void {
     if (series.has(key)) throw new FinanceValidationError("HMRC rows must be unique");
     series.add(key);
   }
+  const labels = new Map<string, string>();
   for (const [reference, label] of Object.entries(command.labels)) {
-    requiredText(reference, "PAYE reference");
+    const key = requiredText(reference, "PAYE reference").toUpperCase();
+    if (labels.has(key) && labels.get(key) !== label.trim())
+      throw new FinanceValidationError("Conflicting labels for the same PAYE reference");
+    labels.set(key, label.trim());
     if (label.trim().length > 120) throw new FinanceValidationError("HMRC label is too long");
   }
+  return labels;
 }
 
 function observationSeriesKey(value: {
@@ -134,7 +139,7 @@ function observationSeriesKey(value: {
   payeReference: string;
   taxYear: string;
 }): string {
-  return `${value.memberEntityId}\0${value.taxYear}\0${value.payeReference}`;
+  return `${value.memberEntityId}\0${value.taxYear}\0${value.payeReference.trim().toUpperCase()}`;
 }
 
 async function resolveMembers(
@@ -297,11 +302,14 @@ function observationChange(
 }
 
 function observationSources(row: ImportRow, prior: HmrcImportSource[]) {
-  return deduplicateSources([
+  const merged = deduplicateSources([
     ...(row.observedTaxablePay == null ? prior.filter(s => s.api === "individual-income") : []),
     ...(row.observedIncomeTax == null ? prior.filter(s => s.api === "individual-tax") : []),
     ...row.sources,
   ]);
+  const parsed = hmrcObservationSchema.shape.sources.safeParse(merged);
+  if (!parsed.success) throw new FinanceValidationError("Check the merged HMRC sources (maximum 10)");
+  return parsed.data;
 }
 
 export async function acceptHmrcImport(
@@ -310,7 +318,8 @@ export async function acceptHmrcImport(
   actorUserId: string,
   command: AcceptHmrcImportCommand,
 ): Promise<HmrcImportCommandResult> {
-  validateCommand(command);
+  const labels = validateCommand(command);
+  command = { ...command, rows: command.rows.map(row => ({ ...row, memberId: row.memberId.trim() })) };
   const result = await runImportCommand(
     db, householdId, actorUserId, command, "hmrc_import_batch", 201,
     async (tx) => {
@@ -363,7 +372,7 @@ export async function acceptHmrcImport(
           );
         }
 
-        const label = command.labels[payeReference]?.trim();
+        const label = labels.get(payeReference);
         const priorLabel = currentLabels.get(key);
         if (label && label !== priorLabel?.label) {
           const id = crypto.randomUUID();

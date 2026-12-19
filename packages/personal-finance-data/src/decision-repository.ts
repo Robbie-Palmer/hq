@@ -648,9 +648,13 @@ export async function saveDecisionLedger(
 ) {
   const ledger = {
     decisionRecords: input.decisionRecords.map((record) =>
-      FinancialDecisionRecordSchema.parse(canonicalDecision(record)),
+      canonicalDecision(FinancialDecisionRecordSchema.parse(record)),
     ),
-    mortgageScenarios: input.mortgageScenarios.map((scenario) => MortgageScenarioSchema.parse(scenario)),
+    mortgageScenarios: input.mortgageScenarios.map((scenario) => {
+      const parsed = MortgageScenarioSchema.parse(scenario);
+      if (!parsed.assumptions.additionalRateChanges?.length) delete parsed.assumptions.additionalRateChanges;
+      return parsed;
+    }),
   };
   const [decisionVersions, mortgageVersions] = await Promise.all([
     planRows(tx, householdId, "financial_decision"),

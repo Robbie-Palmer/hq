@@ -5,12 +5,25 @@ import {
   type PostgresClient,
   resolvePostgresConnectionString,
 } from "drizzle-postgres";
+import type { PgInsertValue, PgTable } from "drizzle-orm/pg-core";
 import { schema } from "./schema";
 
 export type RuntimeDatabase = DrizzlePostgresDatabase<typeof schema>;
 export type RuntimeTransaction = Parameters<Parameters<RuntimeDatabase["transaction"]>[0]>[0];
 export type RuntimeWriter = RuntimeDatabase | RuntimeTransaction;
 export type RuntimeDatabaseClient = PostgresClient;
+
+export async function insertRows<Table extends PgTable>(
+  tx: Pick<RuntimeDatabase, "insert">,
+  table: Table,
+  rows: PgInsertValue<Table>[],
+) {
+  // Keep large histories and child collections below the driver parameter limit.
+  const batchSize = 1000;
+  for (let start = 0; start < rows.length; start += batchSize) {
+    await tx.insert(table).values(rows.slice(start, start + batchSize));
+  }
+}
 
 export type RuntimeDatabaseEnv = {
   HYPERDRIVE?: { connectionString: string };

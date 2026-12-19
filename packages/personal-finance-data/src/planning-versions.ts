@@ -1,6 +1,6 @@
 import type { RiskMix } from "personal-finance-contracts/planner-drafts";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { alias, type AnyPgColumn, type PgInsertValue, type PgTable } from "drizzle-orm/pg-core";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { RuntimeDatabase } from "./connection";
 import { FinanceValidationError, type FinanceCommandDatabase } from "./finance-repository";
 import { accountPlan, financialAccount, planRecord } from "./project-schema";
@@ -32,17 +32,7 @@ type WithId = { id: string };
 
 export type PlanRow = Awaited<ReturnType<typeof planRows>>[number];
 
-export async function insertPlanningRows<Table extends PgTable>(
-  tx: FinanceCommandDatabase,
-  table: Table,
-  rows: PgInsertValue<Table>[],
-) {
-  // Child collections can span several stages or checklist items.
-  const batchSize = 1000;
-  for (let start = 0; start < rows.length; start += batchSize) {
-    await tx.insert(table).values(rows.slice(start, start + batchSize));
-  }
-}
+export { insertRows as insertPlanningRows } from "./connection";
 
 export function planRows(db: ReadDatabase, householdId: string, kind: PlanningKind) {
   const successor = alias(planRecord, "planning_successor");

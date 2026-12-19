@@ -41,6 +41,20 @@ it("preserves the original history across checkpoints and refuses to discard edi
   writeFileSync(old, saved);
   await archiveSnapshots(dir, true);
 
+  // Simulate losing power just after publishing the archive. An edited
+  // superseded file must stop recovery before any other file is replaced.
+  const newest = join(meta, "0004_snapshot.json");
+  const pending = originals.get("0004_snapshot.json");
+  if (!pending) throw new Error("Missing fixture");
+  writeFileSync(newest, pending);
+  writeFileSync(old, `${saved} `);
+  await expect(archiveSnapshots(dir, true)).rejects.toThrow("Active checkpoint differs");
+  expect(readFileSync(newest, "utf8")).toEqual(pending);
+  writeFileSync(old, saved);
+  expect(await archiveSnapshots(dir)).toContain("Resume checkpoint");
+  expect(await archiveSnapshots(dir, true)).toContain("Applied");
+  writeFileSync(old, saved);
+  await archiveSnapshots(dir, true);
   expect(readdirSync(meta).sort()).toEqual([
     "0000_snapshot.json", "0001_snapshot.json", "0004_snapshot.json", "_journal.json",
   ]);

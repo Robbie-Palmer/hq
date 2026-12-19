@@ -22,7 +22,7 @@ import { recurringFlowDefinitionIssues } from "personal-finance-contracts/recurr
 import { and, inArray, desc, eq, gt, isNull, lte, notExists, sql } from "drizzle-orm";
 import { SetHouseholdRelationshipSchema, type SetHouseholdRelationship } from "personal-finance-contracts/household-relationships";
 import { alias } from "drizzle-orm/pg-core";
-import { householdSnapshot, type RuntimeDatabase, type RuntimeTransaction, type RuntimeWriter } from "./connection";
+import { insertRows, householdSnapshot, type RuntimeDatabase, type RuntimeTransaction, type RuntimeWriter } from "./connection";
 import { futureCashFlowActual, futureCashFlowPlan, futureCashFlowStage } from "./planning-schema";
 import { jobMoveFlowLink } from "./scenario-schema";
 import {
@@ -327,6 +327,7 @@ export type ReplaceIncomeHistoryCommand = {
   idempotencyKey: string;
   importId: string;
   income: Array<{
+    memberId?: string;
     amount: number;
     currency: FinanceCurrency;
     date: string;
@@ -493,7 +494,7 @@ async function loadFounderHouseholdReplay(
   if (!matches) throw new IdempotencyKeyConflictError();
   if (
     receipt.status !== "completed"
-    || receipt.resultResourceId !== command.householdId
+    || receipt.resultResourceId !== command.householdId.toLowerCase()
     || receipt.resultRevision == null
   ) {
     throw new Error("The household command is already in progress");
@@ -1272,12 +1273,8 @@ async function persistBalanceHistoryReplacement(
     accounts,
     command.operation === "balance_history.merge",
   );
-  for (let offset = 0; offset < changes.records.length; offset += 1000) {
-    await db.insert(financialRecord).values(changes.records.slice(offset, offset + 1000));
-  }
-  for (let offset = 0; offset < changes.facts.length; offset += 1000) {
-    await db.insert(balanceFact).values(changes.facts.slice(offset, offset + 1000));
-  }
+  await insertRows(db, financialRecord, changes.records);
+  await insertRows(db, balanceFact, changes.facts);
 }
 
 export async function replaceBalanceHistory(
@@ -1416,7 +1413,7 @@ export async function voidAccountBalanceHistory(
       }).returning({ id: factSource.id });
       if (!source) throw new Error("Balance history deletion source creation failed");
       if (targets.length > 0) {
-        await tx.insert(financialRecord).values(targets.map((target) => ({
+        await insertRows(tx, financialRecord, targets.map((target) => ({
           correctsRecordId: target.recordId,
           createdByUserId: actorUserId,
           householdId,
@@ -1493,6 +1490,7 @@ async function insertBalanceFact(
   db: FinanceCommandDatabase,
   input: BalanceFactInput & { sourceId: string },
 ): Promise<void> {
+  if (!Number.isFinite(input.amount)) throw new FinanceValidationError("Balance must be finite");
   const correctsRecordId = await currentBalanceRecordId(
     db,
     input.householdId,
@@ -1993,8 +1991,9 @@ async function persistAccountPlanVersion(
     ...changes,
   });
   if (account.assetType==="property" || profile) {
-    const data=profile===undefined ? (await readProfiles(db,householdId,[account.planId])).get(account.planId) : profile;
-    if(data) await saveProfile(db,householdId,version.id,account,data);
+    const previous = (await readProfiles(db, householdId, [account.planId])).get(account.planId);
+    const data = profile === undefined ? previous : profile;
+    if (data) await saveProfile(db, householdId, version.id, account, data, previous);
   }
 }
 
@@ -2046,14 +2045,15 @@ async function saveProfile(
   planId: string,
   account: { assetType: string; currency: string },
   input: PropertyProfile,
+  previous?: PropertyProfile,
 ) {
   const parsed = PropertyProfileSchema.safeParse(input);
   if (!parsed.success || account.assetType !== "property")
     throw new FinanceValidationError("Check the property details and dates.");
-  async function cashId(id?: string) {
+  async function cashId(id?: string, priorId?: string) {
     if (!id) return null;
     const cash = await currentAccount(db, householdId, id);
-    if (cash?.assetType !== "cash" || cash.closedOn || cash.currency !== account.currency)
+    if (cash?.assetType !== "cash" || (cash.closedOn && id !== priorId) || cash.currency !== account.currency)
       throw new FinanceValidationError("Choose open cash accounts in the property currency.");
     return cash.accountId;
   }
@@ -2064,8 +2064,8 @@ async function saveProfile(
       ...profile,
       planId,
       householdId,
-      receiptId: await cashId(receiptId),
-      expenseId: await cashId(expenseId),
+      receiptId: await cashId(receiptId, previous?.receiptId),
+      expenseId: await cashId(expenseId, previous?.expenseId),
     });
   await db.insert(propertyPeriod).values(history.map((h) => ({ ...h, planId, householdId })));
 }
@@ -2382,8 +2382,10 @@ export async function saveHouseholdRelationship(
   actorUserId: string,
   command: RevisionCommand & { operation: "household_relationship.set" } & SetHouseholdRelationship,
 ) {
-  if (!SetHouseholdRelationshipSchema.safeParse(command).success)
+  const parsed = SetHouseholdRelationshipSchema.safeParse(command);
+  if (!parsed.success)
     throw new FinanceValidationError("Check the relationship and proposed change.");
+  command = { ...command, ...parsed.data };
   if (command.memberId === command.otherMemberId) {
     throw new FinanceValidationError("Choose two different household members");
   }
@@ -2408,7 +2410,14 @@ export async function saveHouseholdRelationship(
       householdId, firstEntityId, secondEntityId, kind: command.kind, ...plan,
     }).onConflictDoUpdate({
       target: [householdRelationship.householdId, householdRelationship.firstEntityId, householdRelationship.secondEntityId],
-      set: { kind: command.kind, ...(command.plannedChange === undefined ? {} : plan) },
+      set: {
+        kind: command.kind,
+        // Old clients omit the plan. Retain it only while it is still in the future.
+        ...(command.plannedChange === undefined ? {
+          plannedFor: sql`case when ${householdRelationship.plannedKind} = ${command.kind} then null else ${householdRelationship.plannedFor} end`,
+          plannedKind: sql`nullif(${householdRelationship.plannedKind}, ${command.kind})`,
+        } : plan),
+      },
     });
   });
 }
@@ -3045,6 +3054,8 @@ function validateIncomeHistoryCommand(
   const dates = new Set<string>();
   const recordIds = new Set<string>();
   for (const row of command.income) {
+    if (row.memberId != null && row.memberId !== (command.memberId ?? "primary"))
+      throw new FinanceValidationError("Income must belong to the selected member");
     if (!Number.isFinite(row.amount) || row.amount < 0) {
       throw new FinanceValidationError("Income amounts cannot be negative");
     }
@@ -3063,11 +3074,20 @@ function incomeHistoryChanges(
   householdId: string,
   actorUserId: string,
   sourceId: string,
-  personId: string | null,
+  personId: string,
   current: Awaited<ReturnType<typeof currentIncomeHistoryRows>>,
   command: ReplaceIncomeHistoryCommand,
 ) {
   const incoming = new Map(command.income.map((row) => [row.date, row]));
+  function fact(row: ReplaceIncomeHistoryCommand["income"][number]) {
+    return {
+      personId: command.memberId || row.memberId ? personId : null,
+      amount: String(row.amount),
+      currency: row.currency,
+      householdId,
+      recordId: row.recordId,
+    };
+  }
   const records: Array<typeof financialRecord.$inferInsert> = [];
   const facts: Array<typeof incomeFact.$inferInsert> = [];
   for (const prior of current) {
@@ -3088,14 +3108,7 @@ function incomeHistoryChanges(
       sourceId,
       validFrom: prior.date,
     });
-    if (next != null) {
-      facts.push({
-        personId, amount: String(next.amount),
-        currency: next.currency,
-        householdId,
-        recordId,
-      });
-    }
+    if (next) facts.push(fact(next));
   }
   for (const next of incoming.values()) {
     records.push({
@@ -3106,12 +3119,7 @@ function incomeHistoryChanges(
       sourceId,
       validFrom: next.date,
     });
-    facts.push({
-      personId, amount: String(next.amount),
-      currency: next.currency,
-      householdId,
-      recordId: next.recordId,
-    });
+    facts.push(fact(next));
   }
   return { facts, records };
 }
@@ -3151,14 +3159,12 @@ async function persistIncomeHistoryReplacement(
     householdId,
     actorUserId,
     command.importId,
-    command.memberId ? person.id : null,
+    person.id,
     current,
     command,
   );
-  if (changes.records.length > 0) {
-    await db.insert(financialRecord).values(changes.records);
-  }
-  if (changes.facts.length > 0) await db.insert(incomeFact).values(changes.facts);
+  await insertRows(db, financialRecord, changes.records);
+  await insertRows(db, incomeFact, changes.facts);
 }
 
 export async function replaceIncomeHistory(
@@ -3400,12 +3406,8 @@ async function persistCapitalFlowHistoryReplacement(
     command.flows,
     accounts,
   );
-  if (changes.records.length > 0) {
-    await db.insert(financialRecord).values(changes.records);
-  }
-  if (changes.facts.length > 0) {
-    await db.insert(capitalFlowFact).values(changes.facts);
-  }
+  await insertRows(db, financialRecord, changes.records);
+  await insertRows(db, capitalFlowFact, changes.facts);
 }
 
 export async function replaceCapitalFlowHistory(
@@ -3612,7 +3614,7 @@ export async function replaceHousehold(
       },
       result: () => ({}),
     });
-    return { householdId: command.replacementId, revision };
+    return { householdId: command.replacementId.toLowerCase(), revision };
   } catch (error) {
     if (!(error instanceof HouseholdAccessDeniedError)) throw error;
     const [receipt] = await db.select().from(commandReceipt).where(and(
@@ -3620,7 +3622,7 @@ export async function replaceHousehold(
     )).limit(1);
     if (receipt?.status !== "completed") throw error;
     if (receipt.actorUserId !== actorUserId || receipt.operation !== command.operation
-      || receipt.requestSha256 !== command.requestSha256 || receipt.resultResourceId !== command.replacementId
+      || receipt.requestSha256 !== command.requestSha256 || receipt.resultResourceId !== command.replacementId.toLowerCase()
       || receipt.resultRevision == null) throw new IdempotencyKeyConflictError();
     return { householdId: receipt.resultResourceId, revision: receipt.resultRevision };
   }

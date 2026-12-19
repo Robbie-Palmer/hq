@@ -271,9 +271,10 @@ export async function saveForecastAssumptionSets(
   accounts: Accounts,
   people: Awaited<ReturnType<typeof forecastInputOwners>>,
 ) {
-  const sets = input.map((set) =>
-    ForecastAssumptionSetSchema.parse({ ...set, createdAt: new Date(set.createdAt).toISOString() }),
-  );
+  const sets = input.map((inputSet) => {
+    const set = ForecastAssumptionSetSchema.parse(inputSet);
+    return { ...set, createdAt: new Date(set.createdAt).toISOString() };
+  });
   const desired = allById(sets, "forecast assumption set");
   const assumptions = sets.flatMap((set) => set.assumptions);
   allById(assumptions, "forecast assumption");
