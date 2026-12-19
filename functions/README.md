@@ -83,6 +83,15 @@ Function requests. The API proxy injects W3C `traceparent` and `tracestate`
 headers into the request to `recipe-api`, and the browser supplies PostHog
 person/session IDs so correlated backend logs can link to session replay.
 
+For a failed `GET /api/pantry/realtime`, use the trace ID to find the
+`recipe-pages` client log named `HTTP GET recipe-api`. It records whether
+Pages saw the WebSocket upgrade (`app.websocket.requested`) and passed it on
+(`app.websocket.forwarded`). Compare `http.response.status_code` and
+`app.websocket.attached` on that log with the API and Pages server logs.
+The client log captures the response before it returns through Pages middleware.
+A `101` with an attached socket at that point still needs a successful browser
+handshake and a `subscription.ready` message to confirm the connection works.
+
 Pages Functions export OTLP/protobuf traces and logs directly to PostHog using:
 
 - `POSTHOG_KEY` - the `phc_…` project token
