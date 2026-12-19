@@ -19,6 +19,46 @@ spec:
       automountServiceAccountToken: false
       nodeSelector:
         homelab.dev/storage-media: "true"
+      initContainers:
+        - name: verify-egress-isolation
+          image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -c
+            - |
+              import socket
+              import time
+
+              host = "flaresolverr-policy-sentinel"
+              deadline = time.monotonic() + 120
+              while time.monotonic() < deadline:
+                  try:
+                      with socket.create_connection((host, 8080), 3):
+                          pass
+                  except OSError:
+                      time.sleep(1)
+                      continue
+
+                  try:
+                      with socket.create_connection((host, 8081), 3):
+                          pass
+                  except OSError:
+                      try:
+                          with socket.create_connection((host, 8080), 3):
+                              pass
+                      except OSError:
+                          time.sleep(1)
+                          continue
+                      raise SystemExit(0)
+
+                  time.sleep(1)
+
+              raise SystemExit("FlareSolverr egress policy was not proven within 120 seconds")
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: flaresolverr
           image: ghcr.io/flaresolverr/flaresolverr:v3.5.2

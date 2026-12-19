@@ -28,10 +28,11 @@ particular indexer works.
 Run a pinned FlareSolverr deployment as an internal-only K3s service. Route its
 browser traffic through Gluetun's cluster-only HTTP proxy and deny direct
 public egress with a Kubernetes network policy. Restrict callers to Prowlarr,
-and allow FlareSolverr egress only to Gluetun's proxy port and cluster DNS. An
-apply-time barrier must prove that the policy distinguishes an isolated probe
-from an otherwise identical control probe before the browser Deployment is
-created. Do not publish port 8191 to the LAN or tailnet.
+and allow FlareSolverr egress only to Gluetun's proxy port, cluster DNS, and a
+policy sentinel's control port. Before every browser container start, an init
+container must reach the sentinel's allowed port, observe its second port as
+blocked, and then re-confirm the allowed port. Do not publish port 8191 to the
+LAN or tailnet.
 
 Configure FlareSolverr in Prowlarr only for explicitly tagged indexers. Keep an
 indexer disabled when its current challenge still fails an end-to-end test;
@@ -67,11 +68,12 @@ indexers.
 Prowlarr can use sources that require a browser challenge without bypassing
 the Proton egress boundary. The declarative deployment, probes, resource
 limits, and network policy make the service observable and fail closed. The
-deployment task applies the FlareSolverr policies first, proves that an
-unselected control pod can reach a temporary in-cluster probe server while a
-pod selected by the FlareSolverr egress policy cannot reach that same pod IP
-and port, and only then applies the browser workload. A timeout against an
-arbitrary public endpoint is not treated as proof of policy enforcement.
+deployment task applies the FlareSolverr policies before the workload. A small
+internal sentinel serves an allowed and a blocked port from the same process.
+Every FlareSolverr pod proves its own policy enforcement by reaching the
+control port, observing the second port as blocked, and reaching the control
+port again before Kubernetes starts the browser container. A timeout against
+an arbitrary public endpoint is not treated as proof of policy enforcement.
 
 The stack now runs a headless browser with up to 1 GiB of memory and inherits
 FlareSolverr's upstream compatibility and security risks. Indexer provisioning

@@ -4,3 +4,4 @@ namespace: media
 resources:
   - flaresolverr-egress-network-policy.yaml
   - flaresolverr-ingress-network-policy.yaml
+  - flaresolverr-policy-sentinel-ingress-network-policy.yaml

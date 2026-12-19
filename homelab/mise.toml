@@ -548,7 +548,7 @@ pnpm exec tsx --test tests/media-vpn-manifests.test.ts
 
 [tasks.k3s-lint-home-media-scripts]
 description = "Statically analyze the home media VPN scripts"
-run = "shellcheck k3s/overlays/home-media/scripts/*.sh scripts/verify-flaresolverr-policy-enforcement.sh"
+run = "shellcheck k3s/overlays/home-media/scripts/*.sh"
 
 [tasks.k3s-render-remote]
 description = "Render the remote-development t3-code overlay"
@@ -625,8 +625,6 @@ bash scripts/apply-kustomize-overlay.sh \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   home \
   apply
-bash scripts/verify-flaresolverr-policy-enforcement.sh \
-  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}"
 bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \

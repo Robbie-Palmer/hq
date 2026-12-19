@@ -199,6 +199,12 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
       template: {
         spec: {
           automountServiceAccountToken: boolean;
+          initContainers: Array<{
+            name: string;
+            image: string;
+            command: string[];
+            securityContext: Record<string, unknown>;
+          }>;
           containers: Array<{ name: string; image: string; env: Array<Record<string, string>> }>;
         };
       };
@@ -212,6 +218,19 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
     { name: "TZ", value: "UTC" },
     { name: "PROXY_URL", value: "http://media-vpn-proxy:8888" },
   ]);
+  const isolationGate = deployment.spec.template.spec.initContainers.find(
+    (candidate) => candidate.name === "verify-egress-isolation",
+  );
+  assert.ok(isolationGate);
+  assert.equal(isolationGate.image, "ghcr.io/flaresolverr/flaresolverr:v3.5.2");
+  assert.deepEqual(isolationGate.command.slice(0, 2), ["python", "-c"]);
+  assert.match(isolationGate.command[2] ?? "", /flaresolverr-policy-sentinel/);
+  assert.match(isolationGate.command[2] ?? "", /\(host, 8080\)/);
+  assert.match(isolationGate.command[2] ?? "", /\(host, 8081\)/);
+  assert.deepEqual(isolationGate.securityContext, {
+    allowPrivilegeEscalation: false,
+    capabilities: { drop: ["ALL"] },
+  });
 
   const service = resource(resources, "Service", "flaresolverr") as Resource & {
     spec: { type: string };
@@ -239,6 +258,16 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
         },
       ],
       ports: [{ port: 8888, protocol: "TCP" }],
+    },
+    {
+      to: [
+        {
+          podSelector: {
+            matchLabels: { "app.kubernetes.io/name": "flaresolverr-policy-sentinel" },
+          },
+        },
+      ],
+      ports: [{ port: 8080, protocol: "TCP" }],
     },
     {
       to: [
@@ -282,21 +311,74 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
       ports: [{ port: 8191, protocol: "TCP" }],
     },
   ]);
+
+  const sentinel = resource(
+    resources,
+    "Deployment",
+    "flaresolverr-policy-sentinel",
+  ) as Resource & {
+    spec: {
+      template: {
+        spec: {
+          automountServiceAccountToken: boolean;
+          containers: Array<{ image: string; command: string[]; ports: Array<Record<string, unknown>> }>;
+        };
+      };
+    };
+  };
+  const sentinelContainer = sentinel.spec.template.spec.containers[0];
+  assert.equal(sentinel.spec.template.spec.automountServiceAccountToken, false);
+  assert.equal(sentinelContainer?.image, "ghcr.io/flaresolverr/flaresolverr:v3.5.2");
+  assert.match(sentinelContainer?.command[2] ?? "", /for port in \(8080, 8081\)/);
+  assert.deepEqual(sentinelContainer?.ports, [
+    { name: "control", containerPort: 8080, protocol: "TCP" },
+    { name: "blocked", containerPort: 8081, protocol: "TCP" },
+  ]);
+
+  const sentinelService = resource(
+    resources,
+    "Service",
+    "flaresolverr-policy-sentinel",
+  ) as Resource & { spec: { type: string; ports: Array<Record<string, unknown>> } };
+  assert.equal(sentinelService.spec.type, "ClusterIP");
+  assert.deepEqual(sentinelService.spec.ports, [
+    { name: "control", port: 8080, targetPort: "control", protocol: "TCP" },
+    { name: "blocked", port: 8081, targetPort: "blocked", protocol: "TCP" },
+  ]);
+
+  const sentinelIngress = resource(
+    resources,
+    "NetworkPolicy",
+    "flaresolverr-policy-sentinel-ingress",
+  ) as Resource & { spec: { ingress: Array<Record<string, unknown>> } };
+  assert.deepEqual(sentinelIngress.spec.ingress, [
+    {
+      from: [
+        {
+          podSelector: {
+            matchLabels: { "app.kubernetes.io/name": "flaresolverr" },
+          },
+        },
+      ],
+      ports: [
+        { port: 8080, protocol: "TCP" },
+        { port: 8081, protocol: "TCP" },
+      ],
+    },
+  ]);
 });
 
-test("the deployment path proves FlareSolverr policy enforcement before creating the browser", () => {
+test("the deployment path applies FlareSolverr policies before creating the browser", () => {
   const tasks = readFileSync(new URL("../mise.toml", import.meta.url), "utf8");
   const deployTask = tasks.slice(
     tasks.indexOf("[tasks.k3s-deploy-home-media]"),
     tasks.indexOf("[tasks.media-k3s-provision]"),
   );
   const policyApply = deployTask.indexOf("k3s/overlays/home-media/flaresolverr-policies");
-  const enforcementProbe = deployTask.indexOf("verify-flaresolverr-policy-enforcement.sh");
   const workloadApply = deployTask.lastIndexOf("k3s/overlays/home-media");
 
   assert.ok(policyApply >= 0, "the FlareSolverr policies must be applied separately");
-  assert.ok(enforcementProbe > policyApply, "policy enforcement must be tested after policy apply");
-  assert.ok(workloadApply > enforcementProbe, "the browser workload must be applied after enforcement");
+  assert.ok(workloadApply > policyApply, "the browser workload must be applied after its policies");
 });
 
 test("the media namespace receives only the Proton WireGuard private key", () => {
