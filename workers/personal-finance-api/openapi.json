@@ -9106,10 +9106,20 @@
                         "holdings"
                       ],
                       "additionalProperties": false
+                    },
+                    "revision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 64,
+                      "maxLength": 64,
+                      "description": "Opaque version of the saved holdings, or null if none are saved."
                     }
                   },
                   "required": [
-                    "snapshot"
+                    "snapshot",
+                    "revision"
                   ]
                 }
               }
@@ -9177,13 +9187,14 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "expectedDate": {
+                  "expectedRevision": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "maxLength": 10,
-                    "format": "date"
+                    "minLength": 64,
+                    "maxLength": 64,
+                    "description": "Opaque version of the saved holdings, or null if none are saved."
                   },
                   "snapshot": {
                     "type": [
@@ -9248,7 +9259,7 @@
                   }
                 },
                 "required": [
-                  "expectedDate",
+                  "expectedRevision",
                   "snapshot"
                 ],
                 "additionalProperties": false
@@ -9266,10 +9277,20 @@
                   "properties": {
                     "saved": {
                       "type": "boolean"
+                    },
+                    "revision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 64,
+                      "maxLength": 64,
+                      "description": "Opaque version of the saved holdings, or null if none are saved."
                     }
                   },
                   "required": [
-                    "saved"
+                    "saved",
+                    "revision"
                   ]
                 }
               }

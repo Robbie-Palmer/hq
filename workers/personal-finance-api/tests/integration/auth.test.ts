@@ -251,12 +251,26 @@ it("persists a private holdings import in workerd without changing other users' 
   const init = {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ snapshot, expectedDate: null }),
+    body: JSON.stringify({ snapshot, expectedRevision: null }),
   };
   expect((await request(path, undefined, init)).status).toBe(401);
-  expect((await request(path, owner, init)).status).toBe(200);
-  expect(await (await request(path, owner)).json()).toEqual({ snapshot });
-  expect(await (await request(path, other)).json()).toEqual({ snapshot: null });
+  const saved = await request(path, owner, init);
+  expect(saved.status).toBe(200);
+  const { revision } = await saved.json() as { revision: string };
+  expect(revision).toMatch(/^[a-f0-9]{64}$/);
+  expect(await (await request(path, owner)).json()).toEqual({ snapshot, revision });
+  expect(await (await request(path, other)).json()).toEqual({ snapshot: null, revision: null });
+
+  const replace = (value: typeof snapshot | null, expectedRevision: string) =>
+    request(path, owner, { ...init, body: JSON.stringify({ snapshot: value, expectedRevision }) });
+  const revised = { ...snapshot, holdings: snapshot.holdings.slice(0, 1) };
+  const updated = await replace(revised, revision);
+  expect(updated.status).toBe(200);
+  const latest = await updated.json() as { revision: string };
+  expect(latest.revision).not.toBe(revision);
+  expect((await replace(null, revision)).status).toBe(400);
+  expect(await (await request(path, owner)).json()).toEqual({ snapshot: revised, revision: latest.revision });
+  expect(await (await replace(null, latest.revision)).json()).toEqual({ saved: true, revision: null });
 });
 
 it("isolates private catalogue revisions, allocations and disclosures without enabling provider calls", async () => {
@@ -280,11 +294,11 @@ it("isolates private catalogue revisions, allocations and disclosures without en
   expect((await request(`/api/v1/funds/${isin}`, owner)).status).toBe(400);
   const url = `/api/v1/funds/${isin}/personal-disclosure`;
   const snapshot = { date: '2025-04-30', holdings: [{ name: 'Test', country: null, sector: null, weight: 0.5 }] };
-  expect((await request(url, owner, put({ expectedDate: null, snapshot }))).status).toBe(200);
+  expect((await request(url, owner, put({ expectedRevision: null, snapshot }))).status).toBe(200);
   expect((await request(path, owner, put({ ...list, revision: 1, allocations: [] }))).status).toBe(200);
   expect(await (await request(path, owner)).json()).toMatchObject({positions:[position]});
   expect((await request(path, owner, put({...list,revision:2,positions:[position,position]}))).status).toBe(400);
-  expect(await (await request(url, owner)).json()).toEqual({snapshot});
-  expect(await (await request(url, other)).json()).toEqual({snapshot:null});
-  expect(await (await request('/api/v1/funds/GB00BD3RZ582/personal-disclosure', owner)).json()).toEqual({snapshot:null});
+  expect(await (await request(url, owner)).json()).toEqual({ snapshot, revision: expect.any(String) });
+  expect(await (await request(url, other)).json()).toEqual({ snapshot: null, revision: null });
+  expect(await (await request('/api/v1/funds/GB00BD3RZ582/personal-disclosure', owner)).json()).toEqual({ snapshot: null, revision: null });
 });

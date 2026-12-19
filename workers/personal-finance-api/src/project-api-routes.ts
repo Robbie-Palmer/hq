@@ -1473,6 +1473,8 @@ export function registerProjectApiRoutes(
     return context.json(await fundMarket(context.var.db, isin, context.env), 200);
   });
 
+  const disclosureRevision = z.string().length(64).nullable()
+    .describe("Opaque version of the saved holdings, or null if none are saved.");
   const disclosure = {
     path: "/api/v1/funds/{isin}/personal-disclosure",
     security: [{ sessionCookie: [] }],
@@ -1494,7 +1496,7 @@ export function registerProjectApiRoutes(
         200: {
           description: "Latest personal disclosure or null.",
           content: {
-            "application/json": { schema: z.object({ snapshot: PersonalDisclosure.nullable() }) },
+            "application/json": { schema: z.object({ snapshot: PersonalDisclosure.nullable(), revision: disclosureRevision }) },
           },
         },
         ...errors,
@@ -1502,9 +1504,9 @@ export function registerProjectApiRoutes(
     }),
     async (context) => {
       const { user } = requireAuthenticatedSession(context);
-      const snapshot = await readPersonalDisclosure(context.var.db, user.id, context.req.valid("param").isin);
+      const result = await readPersonalDisclosure(context.var.db, user.id, context.req.valid("param").isin);
       context.header("cache-control", "private, no-store");
-      return context.json({ snapshot }, 200);
+      return context.json(result, 200);
     },
   );
   app.use(
@@ -1529,7 +1531,7 @@ export function registerProjectApiRoutes(
             "application/json": {
               schema: z
                 .object({
-                  expectedDate: z.iso.date().max(10).nullable(),
+                  expectedRevision: disclosureRevision,
                   snapshot: PersonalDisclosure.nullable(),
                 })
                 .strict(),
@@ -1541,7 +1543,7 @@ export function registerProjectApiRoutes(
         200: {
           description: "Disclosure updated.",
           content: {
-            "application/json": { schema: z.object({ saved: z.boolean() }) },
+            "application/json": { schema: z.object({ saved: z.boolean(), revision: disclosureRevision }) },
           },
         },
         ...errors,
@@ -1550,16 +1552,16 @@ export function registerProjectApiRoutes(
     }),
     async (context) => {
       const { user } = requireAuthenticatedSession(context);
-      const { expectedDate, snapshot } = context.req.valid("json");
-      await replacePersonalDisclosure(
+      const { expectedRevision, snapshot } = context.req.valid("json");
+      const revision = await replacePersonalDisclosure(
         context.var.db,
         user.id,
         context.req.valid("param").isin,
-        expectedDate,
+        expectedRevision,
         snapshot,
       );
       context.header("cache-control", "private, no-store");
-      return context.json({ saved: true }, 200);
+      return context.json({ saved: true, revision }, 200);
     },
   );
 
