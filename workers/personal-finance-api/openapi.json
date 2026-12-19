@@ -9116,7 +9116,7 @@
                       ],
                       "minLength": 64,
                       "maxLength": 64,
-                      "description": "Opaque version of the saved holdings, or null if none are saved."
+                      "description": "Opaque version of the disclosure. A clear returns a new version. Only a never-saved disclosure has a null version."
                     }
                   },
                   "required": [
@@ -9196,7 +9196,7 @@
                     ],
                     "minLength": 64,
                     "maxLength": 64,
-                    "description": "Opaque version of the saved holdings, or null if none are saved."
+                    "description": "Opaque version of the disclosure. A clear returns a new version. Only a never-saved disclosure has a null version."
                   },
                   "snapshot": {
                     "type": [
@@ -9287,7 +9287,7 @@
                       ],
                       "minLength": 64,
                       "maxLength": 64,
-                      "description": "Opaque version of the saved holdings, or null if none are saved."
+                      "description": "Opaque version of the disclosure. A clear returns a new version. Only a never-saved disclosure has a null version."
                     }
                   },
                   "required": [

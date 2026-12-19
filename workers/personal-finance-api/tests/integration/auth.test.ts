@@ -270,7 +270,11 @@ it("persists a private holdings import in workerd without changing other users' 
   expect(latest.revision).not.toBe(revision);
   expect((await replace(null, revision)).status).toBe(400);
   expect(await (await request(path, owner)).json()).toEqual({ snapshot: revised, revision: latest.revision });
-  expect(await (await replace(null, latest.revision)).json()).toEqual({ saved: true, revision: null });
+  const cleared = await (await replace(null, latest.revision)).json() as { saved: boolean; revision: string };
+  expect(cleared).toEqual({ saved: true, revision: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect((await request(path, owner, init)).status).toBe(400);
+  expect(await (await request(path, owner)).json()).toEqual({ snapshot: null, revision: cleared.revision });
+  expect((await replace(revised, cleared.revision)).status).toBe(200);
 });
 
 it("isolates private catalogue revisions, allocations and disclosures without enabling provider calls", async () => {

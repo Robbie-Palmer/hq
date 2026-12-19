@@ -1493,7 +1493,7 @@ export function registerProjectApiRoutes(
   });
 
   const disclosureRevision = z.string().length(64).nullable()
-    .describe("Opaque version of the saved holdings, or null if none are saved.");
+    .describe("Opaque version of the disclosure. A clear returns a new version. Only a never-saved disclosure has a null version.");
   const disclosure = {
     path: "/api/v1/funds/{isin}/personal-disclosure",
     security: [{ sessionCookie: [] }],
