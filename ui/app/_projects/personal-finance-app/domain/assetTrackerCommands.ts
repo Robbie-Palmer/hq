@@ -2435,7 +2435,8 @@ export function applySaveMortgageScenario(
   );
   const scenarioId = uniqueId(
     takenScenarioIds,
-    normalizeSlug(parsed.name) || "mortgage-scenario",
+    // Leave space in the 500-character ID for duplicate suffixes and "-decision".
+    normalizeSlug(parsed.name).slice(0, 480) || "mortgage-scenario",
   );
   if (parsed.source.mortgageAccountId != null) {
     requireAccount(data, parsed.source.mortgageAccountId);
