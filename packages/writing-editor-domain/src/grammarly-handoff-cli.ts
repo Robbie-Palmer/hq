@@ -157,13 +157,15 @@ async function runFirstAvailable(
   run: ClipboardRunner,
   input?: string,
 ): Promise<string> {
+  let firstOperationalFailure: { error: unknown } | undefined;
   for (const candidate of candidates) {
     try {
       return await run(candidate.command, candidate.args, input);
     } catch (error) {
-      if (!isCommandMissing(error)) throw error;
+      if (!isCommandMissing(error)) firstOperationalFailure ??= { error };
     }
   }
+  if (firstOperationalFailure) throw firstOperationalFailure.error;
   throw new Error("no supported clipboard command is installed");
 }
 

@@ -291,7 +291,7 @@ describe("supervised Grammarly Docs handoff", () => {
     );
   });
 
-  it("falls back through Linux clipboard commands only when a command is missing", async () => {
+  it("falls back through Linux clipboard commands when a command is missing", async () => {
     const missing = Object.assign(new Error("missing"), { code: "ENOENT" });
     const fallback = vi.fn(async (command: string) => {
       if (command === "wl-copy" || command === "wl-paste") throw missing;
@@ -306,19 +306,42 @@ describe("supervised Grammarly Docs handoff", () => {
       "draft",
     );
 
-    const failed = vi.fn(async () => {
-      throw new Error("display unavailable");
+    const failed = vi.fn(async (command: string) => {
+      if (command === "wl-copy") throw new Error("display unavailable");
+      throw missing;
     });
     await expect(writeToClipboard("draft", "linux", failed)).rejects.toThrow(
       "display unavailable",
     );
-    expect(failed).toHaveBeenCalledOnce();
+    expect(failed).toHaveBeenCalledTimes(3);
 
     const unavailable = vi.fn(async () => {
       throw missing;
     });
     await expect(readFromClipboard("linux", unavailable)).rejects.toThrow(
       "no supported clipboard command",
+    );
+  });
+
+  it("falls back to X11 when Wayland clipboard commands cannot connect", async () => {
+    const fallback = vi.fn(async (command: string) => {
+      if (command === "wl-copy" || command === "wl-paste") {
+        throw new Error("failed to connect to a Wayland server");
+      }
+      return command === "xclip" ? "clipboard value" : "";
+    });
+
+    await writeToClipboard("draft", "linux", fallback);
+    await expect(readFromClipboard("linux", fallback)).resolves.toBe("clipboard value");
+    expect(fallback).toHaveBeenCalledWith(
+      "xclip",
+      ["-selection", "clipboard", "-in"],
+      "draft",
+    );
+    expect(fallback).toHaveBeenCalledWith(
+      "xclip",
+      ["-selection", "clipboard", "-out"],
+      undefined,
     );
   });
 
