@@ -18,6 +18,23 @@ export type RecipeApiProxyEnv = AuthProxyRoutingEnv &
     RECIPE_API_URL?: string;
   };
 
+export function proxyTraceTarget(path: string, destination = path) {
+  // Pages shares one telemetry provider per isolate. Keep the service name
+  // used by existing alerts and distinguish Finance by its redacted route.
+  return {
+    serviceName: "recipe-pages",
+    path: path.startsWith("/api/finance/") ? "/api/finance/*" : destination,
+  };
+}
+
+export type PersonalFinanceApiProxyEnv = PostHogObservabilityEnv & {
+  CF_ACCESS_CLIENT_ID?: string;
+  CF_ACCESS_CLIENT_SECRET?: string;
+  CF_PAGES_HOST?: string;
+  PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE?: string;
+  PERSONAL_FINANCE_API_URL?: string;
+};
+
 export type RecipeApiProxyContext = {
   request: Request;
   env: RecipeApiProxyEnv;
@@ -176,6 +193,21 @@ function logProxyResponse(
   );
 }
 
+function withoutUpstreamAccessCookie(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.delete("set-cookie");
+  for (const cookie of response.headers.getSetCookie()) {
+    if (!cookie.toLowerCase().startsWith("cf_authorization=")) {
+      headers.append("set-cookie", cookie);
+    }
+  }
+  return new Response(response.body, {
+    headers,
+    status: response.status,
+    statusText: response.statusText,
+  });
+}
+
 function hasWebSocketUpgrade(headers: Headers): boolean {
   return headers.get("upgrade")?.toLowerCase() === "websocket";
 }
@@ -204,11 +236,65 @@ function pantryRealtimeResponseAttributes(response: Response) {
   };
 }
 
+async function fetchUpstream(apiLabel: string, request: Request) {
+  try {
+    return await fetch(request);
+  } catch (error) {
+    // The telemetry wrapper records exceptions, including URLs in network errors.
+    if (apiLabel === "Personal Finance") throw new Error("Finance upstream request failed");
+    throw error;
+  }
+}
+
+// Cloudflare's ingress limit depends on the zone plan (100 MB on Free/Pro).
+// https://developers.cloudflare.com/workers/platform/limits/#request-limits
+// Count the actual bytes before forwarding, including chunked requests.
+async function financeRequestBody(request: Request, path: string) {
+  const bulk = path.endsWith("/balance-history") || path.endsWith("/capital-flow-history");
+  const limit = (bulk ? 20 : 4) * 1024 * 1024;
+  const tooLarge = () => Response.json({
+    error: { code: "REQUEST_TOO_LARGE", message: "The Finance request is too large." },
+  }, { status: 413 });
+  if (Number(request.headers.get("content-length")) > limit) return tooLarge();
+  if (!request.body) return undefined;
+  const reader = request.body.getReader();
+  let bytes = new Uint8Array(0);
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return bytes.subarray(0, length);
+      const total = length + value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        return tooLarge();
+      }
+      if (total > bytes.length) {
+        const expanded = new Uint8Array(Math.min(limit, Math.max(total, bytes.length * 2)));
+        expanded.set(bytes);
+        bytes = expanded;
+      }
+      bytes.set(value, length);
+      length = total;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function proxyRequestBody(request: Request, label: string, path: string) {
+  if (["GET", "HEAD"].includes(request.method)) return undefined;
+  if (label === "Personal Finance") return financeRequestBody(request, path);
+  return request.arrayBuffer();
+}
+
 export async function proxyRecipeApiRequest(
   context: RecipeApiProxyContext,
   invalidPreviewMessage: string,
   logLabel?: string,
   rewritePath?: (path: string) => string,
+  apiLabel = "Recipe",
+  upstreamHeaders?: HeadersInit,
 ): Promise<Response> {
   const url = new URL(context.request.url);
   const previewBase = previewApiBase(url, context.env);
@@ -219,7 +305,7 @@ export async function proxyRecipeApiRequest(
   const apiBase = previewBase || context.env.RECIPE_API_URL;
   if (!apiBase) {
     return Response.json(
-      { error: "Recipe API URL is not configured" },
+      { error: `${apiLabel} API URL is not configured` },
       { status: 503 },
     );
   }
@@ -233,11 +319,14 @@ export async function proxyRecipeApiRequest(
   try {
     destinationUrl = new URL(apiBase);
   } catch {
-    return Response.json({ error: "Invalid Recipe API URL" }, { status: 503 });
+    return Response.json(
+      { error: `Invalid ${apiLabel} API URL` },
+      { status: 503 },
+    );
   }
   if (destinationUrl.protocol !== "https:") {
     return Response.json(
-      { error: "Recipe API URL must use HTTPS" },
+      { error: `${apiLabel} API URL must use HTTPS` },
       { status: 503 },
     );
   }
@@ -245,6 +334,10 @@ export async function proxyRecipeApiRequest(
   destinationUrl.search = url.search;
   const destination = destinationUrl.toString();
   const headers = forwardedHeaders(context.request);
+  for (const [name, value] of new Headers(upstreamHeaders)) {
+    headers.set(name, value);
+  }
+  const target = proxyTraceTarget(url.pathname, destinationPath);
   const isPantryRealtime = destinationPath === "/pantry/realtime";
 
   logProxyRequest(
@@ -254,17 +347,16 @@ export async function proxyRecipeApiRequest(
     `${apiBase}${destinationPath}`,
   );
 
-  const body = ["GET", "HEAD"].includes(context.request.method)
-    ? undefined
-    : await context.request.arrayBuffer();
+  const body = await proxyRequestBody(context.request, apiLabel, destinationPath);
+  if (body instanceof Response) return body;
 
   let response: Response;
   try {
     response = await withPostHogSpan(
       {
         env: context.env,
-        serviceName: "recipe-pages",
-        spanName: `HTTP ${context.request.method} recipe-api`,
+        serviceName: target.serviceName,
+        spanName: `HTTP ${context.request.method} ${apiLabel.toLowerCase()}-api`,
         kind: SpanKind.CLIENT,
         traceCarrier:
           context.data?.posthogTraceCarrier ??
@@ -272,7 +364,7 @@ export async function proxyRecipeApiRequest(
         attributes: {
           "http.request.method": context.request.method,
           "server.address": destinationUrl.hostname,
-          "url.path": destinationPath,
+          "url.path": target.path,
           ...(isPantryRealtime && {
             "app.websocket.requested": hasWebSocketUpgrade(
               context.request.headers,
@@ -290,7 +382,8 @@ export async function proxyRecipeApiRequest(
           : undefined,
       },
       async (span) =>
-        fetch(
+        fetchUpstream(
+          apiLabel,
           new Request(destination, {
             method: context.request.method,
             headers: injectTraceContext(
@@ -305,12 +398,60 @@ export async function proxyRecipeApiRequest(
   } catch (error) {
     logProxyFailure(logLabel, error);
     return Response.json(
-      { error: "Failed to reach the recipe API" },
+      { error: `Failed to reach the ${apiLabel.toLowerCase()} API` },
       { status: 502 },
     );
   }
 
   logProxyResponse(logLabel, response);
 
-  return response;
+  return apiLabel === "Recipe" ? response : withoutUpstreamAccessCookie(response);
+}
+
+function financeDestinationPath(path: string): string {
+  const prefix = "/api/finance";
+  if (path === `${prefix}/auth` || path.startsWith(`${prefix}/auth/`)) {
+    return path;
+  }
+  if (path === `${prefix}/v1` || path.startsWith(`${prefix}/v1/`)) {
+    return `/api${path.slice(prefix.length)}`;
+  }
+  return "";
+}
+
+export function proxyPersonalFinanceApiRequest(
+  context: RecipeApiProxyContext & { env: PersonalFinanceApiProxyEnv },
+): Promise<Response> | Response {
+  const accessClientId = context.env.CF_ACCESS_CLIENT_ID;
+  const accessClientSecret = context.env.CF_ACCESS_CLIENT_SECRET;
+  const deployment = context.env.DEPLOYMENT_ENV;
+  const deployed = deployment === "preview" || deployment === "production";
+  if ((deployed || accessClientId || accessClientSecret) && (!accessClientId || !accessClientSecret)) {
+    return Response.json(
+      { error: "Personal Finance upstream authentication is incomplete" },
+      { status: 503 },
+    );
+  }
+
+  return proxyRecipeApiRequest(
+    {
+      ...context,
+      env: {
+        ...context.env,
+        RECIPE_API_URL: deployment === "preview" ? undefined : context.env.PERSONAL_FINANCE_API_URL,
+        RECIPE_API_PREVIEW_ORIGIN_TEMPLATE:
+          deployment === "production" ? undefined : context.env.PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE,
+      },
+    },
+    "Personal Finance is available on the canonical PR preview URL only",
+    undefined, // Finance paths and upstream errors may contain private account identifiers.
+    financeDestinationPath,
+    "Personal Finance",
+    accessClientId && accessClientSecret
+      ? {
+          "CF-Access-Client-Id": accessClientId,
+          "CF-Access-Client-Secret": accessClientSecret,
+        }
+      : undefined,
+  );
 }

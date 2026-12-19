@@ -411,7 +411,7 @@ export async function withPostHogRequest<T extends Response>(
         state,
         response.status >= 500 ? SeverityNumber.ERROR : SeverityNumber.INFO,
         response.status >= 500 ? "ERROR" : "INFO",
-        `${options.request.method} ${new URL(options.request.url).pathname}`,
+        `${options.request.method} ${attributes["url.path"]}`,
         { ...attributes, "http.response.status_code": response.status },
         spanContext,
       );

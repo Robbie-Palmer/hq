@@ -133,6 +133,18 @@ describe("disabled telemetry", () => {
 });
 
 describe("enabled telemetry", () => {
+  it("honours a redacted path in both exported logs and spans", async () => {
+    await withPostHogRequest({
+      env: enabledEnv,
+      serviceName: "test-service",
+      spanName: "GET /api/finance/*",
+      request: new Request("https://example.test/api/finance/households/private-identifier"),
+      attributes: { "url.path": "/api/finance/*" },
+    }, () => new Response("ok"));
+    expect(exported.logs.at(-1)?.body).toBe("GET /api/finance/*");
+    expect(exported.spans.at(-1)).toMatchObject({ attributes: { "url.path": "/api/finance/*" } });
+  });
+
   it("exports a correlated server span and log", async () => {
     const deferred: Promise<unknown>[] = [];
     const request = new Request("https://example.test/recipes?ignored=true", {

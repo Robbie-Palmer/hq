@@ -552,7 +552,7 @@ async function validateCorrectionGraph(
       const previous = accepted.get(target);
       if (previous == null) {
         const reason = used.has(target) ? "is no longer current" : "was not found";
-        throw new FinanceValidationError(`Corrected salary record ${target} ${reason}`);
+        throw new FinanceValidationError(`The salary record to correct ${reason}`);
       }
       if (time <= previous) {
         throw new FinanceValidationError("A salary correction must be accepted after the record it corrects");

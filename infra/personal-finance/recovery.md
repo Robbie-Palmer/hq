@@ -76,3 +76,41 @@ The runtime ticket may add workload providers and resources only after:
 Remove or replace the `test:foundation` guard in the same reviewed change that
 adds the first workload declaration. Document provider permissions, imports,
 backup ownership, and state-sensitive values before that apply.
+
+## Roll back an application release
+
+Apply committed database migrations before deploying the Worker that consumes
+them. Migrations must remain compatible with the previously deployed Worker so
+an application rollback never requires reversing persisted data. For the
+normalized finance schema, use the production operations workflow's rollback
+option. Supply the reviewed 40-character Git revision. The workflow sets
+`ROLLBACK_REVISION` and requires a matching `PERSONAL_FINANCE_ROLLBACK_GIT_REVISION`
+and `PERSONAL_FINANCE_ROLLBACK_VERSION_ID` in the production apply configuration.
+Before switching traffic, verify the reviewed revision supports the deployed
+Pages client's sign-in and v1 routes, including the approved email check.
+The smoke test checks the active version, health, canary authentication,
+Google sign-in capabilities and rejection of anonymous v1 requests.
+
+If only a pre-v1 Worker is available, withdraw the dependent Pages client and
+disable its Finance proxy first. Verify that the proxy is unavailable before
+setting `PERSONAL_FINANCE_PAGES_CLIENT_WITHDRAWN=1` for this rollback only.
+That setting allows health and canary checks without the browser routes.
+Clear the setting and verify the full smoke test on a compatible Worker before
+restoring Pages access.
+
+For direct recovery with the same production bindings, set
+`ROLLBACK_REVISION` to the reviewed Git revision and run both commands.
+
+```bash
+export ROLLBACK_REVISION="${REVIEWED_GIT_SHA:?Set the independently reviewed Git revision}"
+mise //infra/personal-finance:rollback:production
+mise //infra/personal-finance:smoke:production
+unset ROLLBACK_REVISION
+```
+
+Leave the additive tables and migration journal in place. Diagnose and repair a failed
+migration forward from a fresh backup rather than dropping finance tables.
+
+Migration failures emit only a deployment label and stable error code. Keep
+database URLs, SQL values, household identifiers, and financial content out of
+telemetry and incident notes.

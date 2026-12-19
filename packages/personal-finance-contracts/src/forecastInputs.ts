@@ -23,7 +23,8 @@ export const ForecastAmountRangeSchema = z
         message: "Forecast amounts must run from minimum to expected to maximum",
       });
     }
-  });
+  })
+  .describe("Amounts must satisfy minimum ≤ expected ≤ maximum. Equal values are valid.");
 export type ForecastAmountRange = z.infer<typeof ForecastAmountRangeSchema>;
 
 export const ForecastAssumptionSourceSchema = z.discriminatedUnion("kind", [

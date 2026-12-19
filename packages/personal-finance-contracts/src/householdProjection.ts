@@ -261,7 +261,7 @@ export const hmrcLabelSchema = z.object({
 
 export const householdSettingsSchema = z.object({
   baseCurrency: CurrencySchema,
-  expectedAnnualInflation: z.number().min(-0.999999999999),
+  expectedAnnualInflation: z.number().min(-0.999999999999).lt(100_000_000),
   targetIsReal: z.boolean(),
   targetNetWorth: positiveDecimal.nullable(),
   valuationMaxAgeDays: z

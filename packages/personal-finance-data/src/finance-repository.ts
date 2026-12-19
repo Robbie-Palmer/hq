@@ -1181,6 +1181,22 @@ function resolvedBalanceHistoryAccount(
   return account;
 }
 
+// Only new facts reach this helper. Unchanged rows and command replays keep
+// their original IDs. The revision transaction rolls the entire batch back.
+async function insertHistoryRecords(db: FinanceCommandDatabase, rows: (typeof financialRecord.$inferInsert)[]) {
+  const message = "Use a fresh recordId for each new or corrected history row";
+  for (let offset = 0; offset < rows.length; offset += 1000) {
+    const batch = rows.slice(offset, offset + 1000);
+    if (batch.some(row => row.id && row.id.toLowerCase() === row.correctsRecordId?.toLowerCase())) {
+      throw new FinanceValidationError(message);
+    }
+    const inserted = await db.insert(financialRecord).values(batch)
+      .onConflictDoNothing({ target: [financialRecord.householdId, financialRecord.id] })
+      .returning({ id: financialRecord.id });
+    if (inserted.length !== batch.length) throw new FinanceValidationError(message);
+  }
+}
+
 function balanceHistoryChanges(
   householdId: string,
   actorUserId: string,
@@ -1245,6 +1261,27 @@ function balanceHistoryChanges(
   return { facts, records };
 }
 
+async function insertHistorySource(
+  db: FinanceCommandDatabase,
+  householdId: string,
+  actorUserId: string,
+  command: { importId: string; requestSha256: string },
+  revision: number,
+  label: string,
+) {
+  const [source] = await db.insert(factSource).values({
+    contentSha256: command.requestSha256,
+    createdByUserId: actorUserId,
+    externalKey: command.importId,
+    householdId,
+    id: command.importId,
+    kind: "file_import",
+    label,
+    sourceRevision: String(revision),
+  }).onConflictDoNothing({ target: [factSource.householdId, factSource.id] }).returning({ id: factSource.id });
+  if (!source) throw new FinanceValidationError("Use a fresh importId for each new history import");
+}
+
 async function persistBalanceHistoryReplacement(
   db: FinanceCommandDatabase,
   householdId: string,
@@ -1253,16 +1290,8 @@ async function persistBalanceHistoryReplacement(
   revision: number,
   accounts: Awaited<ReturnType<typeof resolveBalanceHistoryAccounts>>,
 ): Promise<void> {
-  await db.insert(factSource).values({
-    contentSha256: command.requestSha256,
-    createdByUserId: actorUserId,
-    externalKey: command.importId,
-    householdId,
-    id: command.importId,
-    kind: "file_import",
-    label: command.operation === "balance_history.merge" ? "Balance history import" : "Balance history replacement",
-    sourceRevision: String(revision),
-  });
+  await insertHistorySource(db, householdId, actorUserId, command, revision,
+    command.operation === "balance_history.merge" ? "Balance history import" : "Balance history replacement");
   const current = await currentBalanceHistoryRows(db, householdId);
   const changes = balanceHistoryChanges(
     householdId,
@@ -1273,7 +1302,7 @@ async function persistBalanceHistoryReplacement(
     accounts,
     command.operation === "balance_history.merge",
   );
-  await insertRows(db, financialRecord, changes.records);
+  await insertHistoryRecords(db, changes.records);
   await insertRows(db, balanceFact, changes.facts);
 }
 
@@ -1355,7 +1384,7 @@ export async function voidBalance(
         label: "Balance deletion",
       }).returning({ id: factSource.id });
       if (!source) throw new Error("Balance deletion source creation failed");
-      await tx.insert(financialRecord).values({
+      await insertHistoryRecords(tx, [{
         correctsRecordId,
         createdByUserId: actorUserId,
         householdId,
@@ -1364,7 +1393,7 @@ export async function voidBalance(
         recordKind: "balance",
         sourceId: source.id,
         validFrom: command.date,
-      });
+      }]);
       return { resourceId: command.recordId };
     },
     result: ({ resourceId }) => ({ recordId: resourceId }),
@@ -1410,8 +1439,8 @@ export async function voidAccountBalanceHistory(
         kind: "manual",
         label: "Balance history deletion",
         sourceRevision: String(revision),
-      }).returning({ id: factSource.id });
-      if (!source) throw new Error("Balance history deletion source creation failed");
+      }).onConflictDoNothing({ target: [factSource.householdId, factSource.id] }).returning({ id: factSource.id });
+      if (!source) throw new FinanceValidationError("Use a fresh recordId for each balance history deletion");
       if (targets.length > 0) {
         await insertRows(tx, financialRecord, targets.map((target) => ({
           correctsRecordId: target.recordId,
@@ -1498,7 +1527,7 @@ async function insertBalanceFact(
     input.date,
   );
   const recordId = input.recordId ?? crypto.randomUUID();
-  await db.insert(financialRecord).values({
+  await insertHistoryRecords(db, [{
     correctsRecordId,
     createdByUserId: input.userId,
     householdId: input.householdId,
@@ -1506,7 +1535,7 @@ async function insertBalanceFact(
     recordKind: "balance",
     sourceId: input.sourceId,
     validFrom: input.date,
-  });
+  }]);
   await db.insert(balanceFact).values({
     accountId: input.accountId,
     balance: String(input.amount),
@@ -1600,6 +1629,9 @@ function validateTransferCommand(command: Omit<RecordTransferCommand, keyof Revi
   }
   if (command.fromAccountId === command.toAccountId) {
     throw new FinanceValidationError("Transfer endpoints must differ");
+  }
+  if (command.fromAccountId == null && command.feeAmount > 0) {
+    throw new FinanceValidationError("A transfer fee requires a source account");
   }
   if (command.amount <= 0 || command.feeAmount < 0) {
     throw new FinanceValidationError("Transfer amounts are invalid");
@@ -3131,16 +3163,8 @@ async function persistIncomeHistoryReplacement(
   command: ReplaceIncomeHistoryCommand,
   revision: number,
 ): Promise<void> {
-  await db.insert(factSource).values({
-    contentSha256: command.requestSha256,
-    createdByUserId: actorUserId,
-    externalKey: command.importId,
-    householdId,
-    id: command.importId,
-    kind: "file_import",
-    label: "Income history replacement",
-    sourceRevision: String(revision),
-  });
+  await insertHistorySource(db, householdId, actorUserId, command, revision,
+    "Income history replacement");
   const memberId = command.memberId ?? "primary";
   const person = await findHouseholdPerson(db, householdId, memberId);
   if (!person) throw new FinanceValidationError("Choose a member of this household");
@@ -3163,7 +3187,7 @@ async function persistIncomeHistoryReplacement(
     current,
     command,
   );
-  await insertRows(db, financialRecord, changes.records);
+  await insertHistoryRecords(db, changes.records);
   await insertRows(db, incomeFact, changes.facts);
 }
 
@@ -3387,16 +3411,8 @@ async function persistCapitalFlowHistoryReplacement(
   revision: number,
   accounts: Awaited<ReturnType<typeof resolveCapitalFlowAccounts>>,
 ): Promise<void> {
-  await db.insert(factSource).values({
-    contentSha256: command.requestSha256,
-    createdByUserId: actorUserId,
-    externalKey: command.importId,
-    householdId,
-    id: command.importId,
-    kind: "file_import",
-    label: "Capital flow history replacement",
-    sourceRevision: String(revision),
-  });
+  await insertHistorySource(db, householdId, actorUserId, command, revision,
+    "Capital flow history replacement");
   const current = await currentCapitalFlowHistoryRows(db, householdId);
   const changes = capitalFlowHistoryChanges(
     householdId,
@@ -3406,7 +3422,7 @@ async function persistCapitalFlowHistoryReplacement(
     command.flows,
     accounts,
   );
-  await insertRows(db, financialRecord, changes.records);
+  await insertHistoryRecords(db, changes.records);
   await insertRows(db, capitalFlowFact, changes.facts);
 }
 
@@ -3472,9 +3488,7 @@ async function persistAccountHistoryChanges(
     kind: "file_import",
     label: "Account history import",
   });
-  for (let index = 0; index < records.length; index += 1_000) {
-    await tx.insert(financialRecord).values(records.slice(index, index + 1_000));
-  }
+  await insertHistoryRecords(tx, records);
   for (let index = 0; index < balanceChanges.facts.length; index += 1_000) {
     await tx.insert(balanceFact).values(balanceChanges.facts.slice(index, index + 1_000));
   }
