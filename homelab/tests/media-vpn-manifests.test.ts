@@ -219,12 +219,32 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
   assert.equal(service.spec.type, "ClusterIP");
 
   const policy = resource(resources, "NetworkPolicy", "flaresolverr-egress") as Resource & {
-    spec: { podSelector: { matchLabels: Record<string, string> }; policyTypes: string[] };
+    spec: {
+      podSelector: { matchLabels: Record<string, string> };
+      policyTypes: string[];
+      egress: Array<Record<string, unknown>>;
+    };
   };
   assert.deepEqual(policy.spec.podSelector.matchLabels, {
     "app.kubernetes.io/name": "flaresolverr",
   });
   assert.deepEqual(policy.spec.policyTypes, ["Egress"]);
+  assert.deepEqual(policy.spec.egress, [
+    { to: [{ podSelector: {} }] },
+    {
+      to: [
+        {
+          namespaceSelector: {
+            matchLabels: { "kubernetes.io/metadata.name": "kube-system" },
+          },
+        },
+      ],
+      ports: [
+        { port: 53, protocol: "UDP" },
+        { port: 53, protocol: "TCP" },
+      ],
+    },
+  ]);
 });
 
 test("the media namespace receives only the Proton WireGuard private key", () => {
