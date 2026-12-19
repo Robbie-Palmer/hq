@@ -687,7 +687,20 @@ describe("normalized Personal Finance store", () => {
         { accountId: "cash", accountName: "Cash", expectedBalance: 220, currency: "GBP" },
       ] }],
     });
-    const original = { ...legacy, id: "first", fiProjection: { target: 200, through: "2026-02-01", expectedDate: "2026-02-01" } };
+    const original = {
+      ...legacy, id: "first",
+      fiProjection: { target: 200, through: "2026-02-01", expectedDate: "2026-02-01" },
+      undecidedDecisions: [{ id: "move", name: "Move home", planningCaseId: "housing" }],
+      planningCases: [{ id: "housing", name: "Housing" }],
+      commitments: [{ id: "deposit", name: "Hotel deposit" }],
+      assumptionSets: [
+        { id: "work", seriesId: "career", name: "Job", version: 2,
+          incomeAssumptionIds: ["salary", "bonus"], expenditureAssumptionIds: ["commute"] },
+        { id: "rent", seriesId: "home", name: "Rent", version: 1,
+          incomeAssumptionIds: [], expenditureAssumptionIds: ["rent", "utilities"] },
+      ],
+      reviews: [{ id: "check", decisionId: "travel", requestedAt: "2026-01-03T12:00:00.000Z", reason: "New quote" }],
+    };
     const revised = { ...legacy, id: "next", calculationVersion: "forecast-2",
       fiProjection: { ...original.fiProjection, target: 300, expectedDate: null } };
     const save = (expectedRevision: number, decisionRecords: (typeof legacy)[]) =>
@@ -2729,21 +2742,20 @@ it("preserves source quotes and original assumptions when reconciling a foreign 
 
 it("distinguishes zero tax from missing figures, accepts penny precision and skips repeated observations", async () => {
   const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const source = {
+    api: "individual-income",
+    version: "1.2",
+    fingerprint: digestA,
+    objectPath: "income",
+    importedAt: "2026-01-01T00:00:00.000Z",
+  } as const;
   const row: AcceptHmrcImportCommand["rows"][number] = {
     memberId: "primary",
     memberName: "Owner",
     taxYear: "2025-26",
     payeReference: "123/EX",
     observedTaxablePay: 0.29,
-    sources: [
-      {
-        api: "individual-income",
-        version: "1.2",
-        fingerprint: digestA,
-        objectPath: "income",
-        importedAt: "2026-01-01T00:00:00.000Z",
-      },
-    ],
+    sources: [source],
   };
   const accept = (expectedRevision: number, ...rows: AcceptHmrcImportCommand["rows"]) =>
     acceptHmrcImport(db, householdId, ownerId, {
@@ -2760,7 +2772,7 @@ it("distinguishes zero tax from missing figures, accepts penny precision and ski
     { observedTaxablePay: -1 },
     { observedTaxablePay: undefined },
     { sources: [] },
-    { sources: [{ ...row.sources[0]!, fingerprint: "bad" }] },
+    { sources: [{ ...source, fingerprint: "bad" }] },
     { memberName: " " },
     { taxYear: "2024-26" },
   ]) {
@@ -2775,7 +2787,7 @@ it("distinguishes zero tax from missing figures, accepts penny precision and ski
     observedIncomeTax: 0,
     sources: [
       {
-        ...row.sources[0]!,
+        ...source,
         api: "individual-tax" as const,
         version: "1.1" as const,
         objectPath: "tax",

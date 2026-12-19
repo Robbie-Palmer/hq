@@ -97,6 +97,35 @@ it.each([
   );
 });
 
+it("keeps pension transfers and sickness assumptions tied to the right household member", () => {
+  const sipp = {
+    accountId: "personal", transferAmount: 500, intervalMonths: 6, fee: 20,
+    cashMonth: true, workplaceFee: 0.4, sippFee: 0.2,
+  };
+  const partner = { ...member, memberId: "two", pensionAccountId: "second" };
+  const protection = {
+    memberId: "one", type: "Income protection", incident: "2028-01-01", absent: 12,
+    wait: 3, limit: 24, monthly: 1200, premium: 30, lump: 0,
+    sickness: { annualPay: 40000, weeklyEarnings: 770, jurisdiction: "wales", esa: "none" },
+    retirementTest: { memberId: "two", until: "2045-01-01" },
+  };
+  const household = {
+    ...plan, members: [{ ...member, sipp }, partner], protection,
+    savings: { ...savings, transfers: true },
+  };
+  expect(HouseholdScenarioSchema.parse(household)).toEqual(household);
+  for (const [patch, reason] of [
+    [{ members: [{ ...member, sipp }, { ...partner, sipp }] }, "separate SIPP"],
+    [{ members: [{ ...member, sipp: { ...sipp, fee: 500 } }, partner] }, "exceed its fee"],
+    [{ protection: { ...protection, sickPay: 500 } }, "manual sick pay"],
+    [{ protection: { ...protection, memberId: "two" } }, "another person"],
+    [{ protection: { ...protection, memberId: "unknown" } }, "in this scenario"],
+  ] as const) {
+    const result = HouseholdScenarioSchema.safeParse({ ...household, ...patch });
+    expect(result.error?.issues.map(issue => issue.message)).toContainEqual(expect.stringContaining(reason));
+  }
+});
+
 it("keeps cash reserves unique and requires evidence for any protection limit", () => {
   const policy = {
     accountId: "cash",
