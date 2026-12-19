@@ -169,8 +169,23 @@ if [[ "$DISRUPTIVE" == true ]]; then
     echo "Prowlarr retained proxy egress after the tunnel was dropped" >&2
     exit 1
   fi
+  # Wait past a Gluetun readiness interval. Tunnel loss must not remove the
+  # shared pod from qBittorrent's LoadBalancer endpoints.
+  sleep 12
+  [[ "$("${KUBECTL[@]}" get pod "$pod" \
+    --output jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" == "True" ]] || {
+    echo "qBittorrent pod became unready after tunnel loss" >&2
+    exit 1
+  }
+  management_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+    http://127.0.0.1:8080/api/v2/app/version)"
+  case "$management_code" in
+    200|401|403) ;;
+    *) echo "qBittorrent management endpoint disappeared after tunnel loss" >&2; exit 1 ;;
+  esac
   echo "Fail-closed: qBittorrent had no internet route after tunnel loss"
   echo "Fail-closed: Prowlarr had no public proxy route after tunnel loss"
+  echo "Management: qBittorrent remained reachable after tunnel loss"
   release_tunnel_hold
 
   recovered=false

@@ -15,6 +15,7 @@ configMapGenerator:
       - remove-wireguard-policy-rules.sh=scripts/remove-wireguard-policy-rules.sh
       - set-forwarded-port.sh=scripts/set-forwarded-port.sh
       - clear-forwarded-port.sh=scripts/clear-forwarded-port.sh
+      - check-firewall-ready.sh=scripts/check-firewall-ready.sh
       - check-tunnel-ready.sh=scripts/check-tunnel-ready.sh
 patches:
   - path: qbittorrent-gluetun-patch.yaml

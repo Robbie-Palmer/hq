@@ -86,10 +86,10 @@ test("qBittorrent shares its pod network with a fail-closed Gluetun sidecar", ()
   assert.equal(gluetun.image, "ghcr.io/qdm12/gluetun:v3.41.3");
   assert.equal(gluetun.restartPolicy, "Always");
   assert.deepEqual(gluetun.startupProbe.exec.command, [
-    "/opt/homelab/check-tunnel-ready.sh",
+    "/opt/homelab/check-firewall-ready.sh",
   ]);
   assert.deepEqual(gluetun.readinessProbe.exec.command, [
-    "/opt/homelab/check-tunnel-ready.sh",
+    "/opt/homelab/check-firewall-ready.sh",
   ]);
   assert.deepEqual(gluetun.livenessProbe.exec.command, [
     "/opt/homelab/check-tunnel-ready.sh",
@@ -258,6 +258,14 @@ test("qBittorrent local API access is limited to the shared pod loopback", () =>
   assert.match(scripts.data?.["set-forwarded-port.sh"] ?? "", /listen_port.*port/);
   assert.match(scripts.data?.["set-forwarded-port.sh"] ?? "", /attempt.*30/);
   assert.match(scripts.data?.["clear-forwarded-port.sh"] ?? "", /listen_port.*0/);
+  assert.match(
+    scripts.data?.["check-firewall-ready.sh"] ?? "",
+    /iptables -S OUTPUT.*-P OUTPUT DROP/,
+  );
+  assert.match(
+    scripts.data?.["check-firewall-ready.sh"] ?? "",
+    /iptables -C INPUT.*--dport 8080.*ACCEPT/,
+  );
   assert.match(scripts.data?.["check-tunnel-ready.sh"] ?? "", /ip link show tun0/);
   assert.match(scripts.data?.["check-tunnel-ready.sh"] ?? "", /ip link set tun0 up/);
   assert.match(
@@ -326,6 +334,8 @@ test("the live verifier avoids early-exit pipelines under pipefail", () => {
   assert.doesNotMatch(verifier, /https:\/\/ip\.me/);
   assert.match(verifier, /TUNNEL_HOLD_FILE="\/tmp\/gluetun\/hold-tunnel-down"/);
   assert.match(verifier, /trap release_tunnel_hold EXIT/);
+  assert.match(verifier, /qBittorrent pod became unready after tunnel loss/);
+  assert.match(verifier, /qBittorrent management endpoint disappeared after tunnel loss/);
   assert.doesNotMatch(verifier, /\bss -lntu/);
   assert.doesNotMatch(verifier, /logs[^\n]*\|\s*grep/);
   assert.doesNotMatch(verifier, /tailscale ip -4\s*\|\s*head/);

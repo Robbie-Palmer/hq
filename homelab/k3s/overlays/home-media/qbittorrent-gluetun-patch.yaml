@@ -104,13 +104,13 @@ spec:
                   key: DNS_UPSTREAM_RESOLVERS
           readinessProbe:
             exec:
-              command: ["/opt/homelab/check-tunnel-ready.sh"]
+              command: ["/opt/homelab/check-firewall-ready.sh"]
             initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
           startupProbe:
             exec:
-              command: ["/opt/homelab/check-tunnel-ready.sh"]
+              command: ["/opt/homelab/check-firewall-ready.sh"]
             failureThreshold: 30
             periodSeconds: 2
             timeoutSeconds: 5
