@@ -322,6 +322,8 @@ test("the live verifier avoids early-exit pipelines under pipefail", () => {
   assert.match(verifier, /seq 1 45/);
   assert.match(verifier, /recovery_deadline=.*SECONDS.*180/);
   assert.match(verifier, /recovery_pod=/);
+  assert.match(verifier, /MEDIA_IP_CHECK_URL:-https:\/\/api\.ipify\.org/);
+  assert.doesNotMatch(verifier, /https:\/\/ip\.me/);
   assert.doesNotMatch(verifier, /\bss -lntu/);
   assert.doesNotMatch(verifier, /logs[^\n]*\|\s*grep/);
   assert.doesNotMatch(verifier, /tailscale ip -4\s*\|\s*head/);

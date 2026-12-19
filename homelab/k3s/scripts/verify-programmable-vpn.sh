@@ -6,6 +6,7 @@ CONTEXT="${HOME_KUBE_CONTEXT:-colima-homelab-k3s}"
 NAMESPACE="${MEDIA_NAMESPACE:-media}"
 DISRUPTIVE=false
 TAILNET_PEER="${TAILNET_TEST_PEER:-pi@raspberrypi.tailaa0e46.ts.net}"
+IP_CHECK_URL="${MEDIA_IP_CHECK_URL:-https://api.ipify.org}"
 
 usage() {
   cat <<'EOF'
@@ -54,8 +55,8 @@ echo "qBittorrent pod: $pod"
 echo "Gluetun health: ready"
 
 pod_ip="$("${KUBECTL[@]}" exec "$pod" -c gluetun -- \
-  wget -qO- --timeout=10 https://ip.me | tr -d '\r\n')"
-host_ip="$(curl -fsS --max-time 10 https://ip.me | tr -d '\r\n')"
+  wget -qO- --timeout=10 "$IP_CHECK_URL" | tr -d '\r\n')"
+host_ip="$(curl -fsS --max-time 10 "$IP_CHECK_URL" | tr -d '\r\n')"
 [[ -n "$pod_ip" && -n "$host_ip" ]] || { echo "could not resolve egress addresses" >&2; exit 1; }
 if [[ "$pod_ip" == "$host_ip" ]]; then
   echo "qBittorrent and the host use the same public address; isolated Proton egress is not proven" >&2
@@ -78,7 +79,7 @@ jq -e '
   and .proxyBypassLocalAddresses == true
 ' >/dev/null <<<"$prowlarr_config"
 prowlarr_proxy_ip="$("${KUBECTL[@]}" exec deployment/prowlarr -- \
-  curl -fsS --max-time 10 --proxy http://media-vpn-proxy:8888 https://ip.me \
+  curl -fsS --max-time 10 --proxy http://media-vpn-proxy:8888 "$IP_CHECK_URL" \
   | tr -d '\r\n')"
 [[ "$prowlarr_proxy_ip" == "$pod_ip" ]] || {
   echo "Prowlarr proxy and qBittorrent do not share Proton egress" >&2
@@ -86,7 +87,7 @@ prowlarr_proxy_ip="$("${KUBECTL[@]}" exec deployment/prowlarr -- \
 }
 echo "Egress: Prowlarr public requests use qBittorrent's Gluetun tunnel"
 if "${KUBECTL[@]}" exec deployment/prowlarr -- \
-    curl -fsS --max-time 5 --noproxy '*' https://ip.me >/dev/null 2>&1; then
+    curl -fsS --max-time 5 --noproxy '*' "$IP_CHECK_URL" >/dev/null 2>&1; then
   echo "Prowlarr retained direct public egress outside Gluetun" >&2
   exit 1
 fi
@@ -144,13 +145,13 @@ echo "Tailnet: Jellyfin and media management surfaces are reachable from $TAILNE
 if [[ "$DISRUPTIVE" == true ]]; then
   "${KUBECTL[@]}" exec "$pod" -c gluetun -- ip link set tun0 down
   if "${KUBECTL[@]}" exec "$pod" -c qbittorrent -- \
-      curl -fsS --max-time 5 https://ip.me >/dev/null 2>&1; then
+      curl -fsS --max-time 5 "$IP_CHECK_URL" >/dev/null 2>&1; then
     echo "qBittorrent retained internet access after the tunnel was dropped" >&2
     exit 1
   fi
   if "${KUBECTL[@]}" exec deployment/prowlarr -- \
       curl -fsS --max-time 5 --proxy http://media-vpn-proxy:8888 \
-      https://ip.me >/dev/null 2>&1; then
+      "$IP_CHECK_URL" >/dev/null 2>&1; then
     echo "Prowlarr retained proxy egress after the tunnel was dropped" >&2
     exit 1
   fi
@@ -168,10 +169,10 @@ if [[ "$DISRUPTIVE" == true ]]; then
       && "${KUBECTL[@]}" exec "$recovery_pod" -c gluetun -- \
         /gluetun-entrypoint healthcheck >/dev/null 2>&1 \
       && "${KUBECTL[@]}" exec "$recovery_pod" -c qbittorrent -- \
-        curl -fsS --max-time 5 https://ip.me >/dev/null 2>&1 \
+        curl -fsS --max-time 5 "$IP_CHECK_URL" >/dev/null 2>&1 \
       && "${KUBECTL[@]}" exec deployment/prowlarr -- \
         curl -fsS --max-time 5 --proxy http://media-vpn-proxy:8888 \
-        https://ip.me >/dev/null 2>&1; then
+        "$IP_CHECK_URL" >/dev/null 2>&1; then
       recovered=true
       break
     fi
