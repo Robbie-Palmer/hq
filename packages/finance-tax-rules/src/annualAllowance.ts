@@ -1,3 +1,5 @@
+import { taxYearStart } from "./payrollPeriods";
+import { Decimal, applyBasisPoints } from "finance-money";
 import { ruleDataset } from "./data";
 import type { Jurisdiction } from "./schema";
 
@@ -225,14 +227,6 @@ type SchemePaysAssessment = {
 const isMoney = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
-function taxYearStart(taxYear: string): number | null {
-  const match = /^(\d{4})-(\d{2})$/.exec(taxYear);
-  if (match == null) return null;
-  const start = Number(match[1]);
-  const end = Number(match[2]);
-  return (start + 1) % 100 === end ? start : null;
-}
-
 function ruleFor(taxYear: string): PensionRule | null {
   const rules = ruleDataset.pensions.filter(
     (rule) => rule.taxYear === taxYear && rule.legalStatus === "enacted",
@@ -267,8 +261,28 @@ function missingIncomeIssues(
     }));
 }
 
+// Payroll knows the gross amount, which cannot always be recovered from
+// the rounded cash deduction alone.
+type AllowanceIncome = PensionAnnualAllowanceIncome & {
+  reliefAtSourceGrossContributionsPence?: number;
+};
+
+function grossReliefAtSource(income: AllowanceIncome, rule: PensionRule) {
+  const reliefAtSourceRate =
+    rule.methods.find(({ method }) => method === "relief-at-source")
+      ?.providerReliefBasisPoints ?? 0;
+  const netReliefAtSource = income.reliefAtSourceNetContributionsPence ?? 0;
+  const gross = income.reliefAtSourceGrossContributionsPence;
+  if (gross !== undefined && (!isMoney(gross) ||
+    gross - applyBasisPoints(gross, reliefAtSourceRate) !== netReliefAtSource)) {
+    return null;
+  }
+  return gross ?? new Decimal(netReliefAtSource)
+    .times(10_000).div(10_000 - reliefAtSourceRate).round().toNumber();
+}
+
 function calculateIncomeMeasures(
-  income: PensionAnnualAllowanceIncome,
+  income: AllowanceIncome,
   pensionInputs: readonly PensionInput[],
   rule: PensionRule,
 ): IncomeMeasures | PensionAnnualAllowanceIssue[] {
@@ -285,13 +299,13 @@ function calculateIncomeMeasures(
   ];
   if (issues.length > 0) return issues;
 
-  const reliefAtSourceRate =
-    rule.methods.find(({ method }) => method === "relief-at-source")
-      ?.providerReliefBasisPoints ?? 0;
-  const netReliefAtSource = income.reliefAtSourceNetContributionsPence ?? 0;
-  const reliefAtSourceGrossContributionsPence = Math.round(
-    (netReliefAtSource * 10_000) / (10_000 - reliefAtSourceRate),
-  );
+  const reliefAtSourceGrossContributionsPence = grossReliefAtSource(income, rule);
+  if (reliefAtSourceGrossContributionsPence === null) {
+    return [{
+      code: "invalid-statutory-input",
+      detail: "Gross relief-at-source contributions must reconcile to the net deduction.",
+    }];
+  }
   const totalPensionInputPence = pensionInputs.reduce(
     (total, input) => total + input.inputPence,
     0,
@@ -334,7 +348,7 @@ function calculateIncomeMeasures(
 
 export function calculatePensionAnnualAllowanceIncome(
   taxYear: string,
-  income: PensionAnnualAllowanceIncome,
+  income: AllowanceIncome,
   pensionInputs: readonly PensionInput[],
 ): PensionAnnualAllowanceIncomeResult {
   const rule = ruleFor(taxYear);
@@ -486,9 +500,7 @@ function chargeFor(
       slices.push({
         amountPence,
         rateBasisPoints: band.rateBasisPoints,
-        taxPence: Math.round(
-          (amountPence * band.rateBasisPoints) / 10_000,
-        ),
+        taxPence: applyBasisPoints(amountPence, band.rateBasisPoints),
       });
       position += amountPence;
       remaining -= amountPence;
@@ -744,9 +756,7 @@ function mandatorySchemePaysMaximum(
   let maximumPence = 0;
   for (const slice of [...defaultTestCharge.slices].reverse()) {
     const amountPence = Math.min(remainingSchemeExcess, slice.amountPence);
-    maximumPence += Math.round(
-      (amountPence * slice.rateBasisPoints) / 10_000,
-    );
+    maximumPence += applyBasisPoints(amountPence, slice.rateBasisPoints);
     remainingSchemeExcess -= amountPence;
     if (remainingSchemeExcess === 0) break;
   }

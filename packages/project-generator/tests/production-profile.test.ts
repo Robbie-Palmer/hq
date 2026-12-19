@@ -75,6 +75,11 @@ describe("Personal Finance production profile", () => {
         path: "packages/finance-inflation-indices",
       },
       {
+        id: "finance-money",
+        kind: "typescript-package",
+        path: "packages/finance-money",
+      },
+      {
         id: "finance-tax-rules",
         kind: "typescript-package",
         path: "packages/finance-tax-rules",
@@ -223,15 +228,17 @@ describe("Personal Finance production profile", () => {
     ]);
     const receipt = parse(receiptSource) as {
       blueprint: {
-        components: Array<{ id: string; path: string }>;
+        components: Array<{ id: string; path: string; stable_id: string }>;
         repository_paths: typeof blueprint.repository_paths;
       };
     };
 
-    expect(
-      blueprint.components.map(({ id, path }) => ({ id, path })),
-    ).toEqual(
-      receipt.blueprint.components.map(({ id, path }) => ({ id, path })),
+    expect(blueprint.components).toMatchObject(
+      receipt.blueprint.components.map(({ id, path, stable_id }) => ({
+        id,
+        path,
+        stable_id,
+      })),
     );
     expect(blueprint.repository_paths).toEqual(
       receipt.blueprint.repository_paths,
@@ -313,6 +320,7 @@ describe("Personal Finance production profile", () => {
       "infra/personal-finance",
       "packages/finance-housing-indices",
       "packages/finance-inflation-indices",
+      "packages/finance-money",
       "packages/finance-tax-rules",
       "packages/personal-finance-contracts",
       "packages/personal-finance-data",
