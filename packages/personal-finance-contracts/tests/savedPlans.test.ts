@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { HouseholdScenarioSchema } from "../src/plannerDrafts";
+import { HouseholdScenarioSchema, SavingScenarioSchema } from "../src/plannerDrafts";
 import { EmergencyFundPlanInputSchema } from "../src/emergencyFund";
 import { CashFlowDecisionSchema } from "../src/futureCashFlow";
 import { PersonalCatalogue, globalAllCap, sp500Tracker } from "../src/fundMarket";
@@ -65,10 +65,29 @@ const plan = {
   events: [leave],
   savings,
 };
+const job = { id: "return", label: "Return to work", kind: "job", memberId: "one", jobId: "offer", date: "2027-09-01" };
+const letHome = {
+  propertyId: "home", use: "rental", date: "2028-01-01", rent: 900, vacancy: 5,
+  management: 10, repairs: 500, insurance: 200, saleFees: 0,
+};
+const sellHome = { ...letHome, use: "sell", date: "2035-01-01", saleFees: 3000 };
+
 it("allows negative equity on an existing rental and adjacent saving periods", () => {
   expect(HouseholdScenarioSchema.parse(plan)).toMatchObject(plan);
 });
+it("validates changes in calendar order even when the sale and return to work were entered first", () => {
+  const input = { ...plan, events: [job, leave], propertyChanges: [sellHome, letHome] };
+  expect(HouseholdScenarioSchema.parse(input)).toEqual(input);
+});
 it.each([
+  [{ propertyChanges: [sellHome, { ...letHome, date: "2036-01-01" }] }, "before sale"],
+  [{ propertyChanges: [letHome, { ...sellHome, date: "2028-01-25" }] }, "one change per property"],
+  [{ propertyChanges: [{ ...sellHome, date: "2071-01-01" }] }, "within the forecast"],
+  [{ events: [job, { ...job, id: "again", date: "2028-01-01" }] }, "Job already included"],
+  [{ events: [leave, { ...job, date: leave.through }] }, "cannot overlap"],
+  [{ riskMix: { stocks: 90, cash: 11, cashRate: 2 } }, "cannot exceed 100%"],
+  [{ members: [{ ...member, pensionAccountId: undefined }] }, "pension for contributions"],
+  [{ members: [{ ...member, monthlyLaterIncome: 500 }] }, "first payment date"],
   [{ rental: { ...rental, existing: false } }, "purchase price"],
   [{ rental: { ...rental, costBasis: 0 } }, "acquisition cost"],
   [{ rental: { ...rental, owners: [owner, owner] } }, "distinct owners"],
@@ -94,6 +113,22 @@ it.each([
   const result = HouseholdScenarioSchema.safeParse({ ...plan, ...patch });
   expect(result.error?.issues.map((issue) => issue.message)).toContainEqual(
     expect.stringContaining(reason),
+  );
+});
+
+it("identifies invalid saving months and the exact employer match tier to correct", () => {
+  const tier = { employeeRateUpToBasisPoints: 300, matchRatioBasisPoints: 10000 };
+  const saving = {
+    id: "extra", name: "Extra saving", memberId: member.memberId, startDate: "2027-04-06",
+    allowanceDate: "2027-04-06", retirementDate: "2027-05-01", annualExtra: 500,
+    isaUsed: 0, shockPercent: 0, tiers: [tier, { ...tier, employeeRateUpToBasisPoints: 500 }],
+  };
+  expect(SavingScenarioSchema.parse(saving)).toEqual(saving);
+  const invalid = SavingScenarioSchema.safeParse({
+    ...saving, retirementDate: "2027-04-30", tiers: [tier, tier],
+  });
+  expect(invalid.error?.issues.map(issue => issue.path)).toEqual(
+    expect.arrayContaining([["retirementDate"], ["tiers", 1]]),
   );
 });
 
