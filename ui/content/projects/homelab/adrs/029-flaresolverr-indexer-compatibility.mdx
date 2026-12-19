@@ -27,8 +27,10 @@ particular indexer works.
 
 Run a pinned FlareSolverr deployment as an internal-only K3s service. Route its
 browser traffic through Gluetun's cluster-only HTTP proxy and deny direct
-public egress with a Kubernetes network policy. Do not publish port 8191 to the
-LAN or tailnet.
+public egress with a Kubernetes network policy. Restrict callers to Prowlarr,
+and allow FlareSolverr egress only to Gluetun's proxy port and cluster DNS. An
+init container must prove direct public egress is unavailable before the
+browser process can start. Do not publish port 8191 to the LAN or tailnet.
 
 Configure FlareSolverr in Prowlarr only for explicitly tagged indexers. Keep an
 indexer disabled when its current challenge still fails an end-to-end test;
@@ -71,3 +73,8 @@ must test the complete Prowlarr-to-FlareSolverr-to-indexer path, and must leave
 failed sources disabled. Revisit this decision when maintained non-browser
 sources cover the same content or FlareSolverr stops passing the required
 challenge.
+
+Rollback must disable affected Prowlarr indexers, withdraw the FlareSolverr
+Service, stop its Deployment, and only then remove its network policies.
+Applying an older Kustomize revision does not prune resources that revision no
+longer declares.

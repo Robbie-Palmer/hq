@@ -9,6 +9,7 @@ resources:
   - media-vpn-proxy-service.yaml
   - prowlarr-egress-network-policy.yaml
   - flaresolverr-egress-network-policy.yaml
+  - flaresolverr-ingress-network-policy.yaml
 configMapGenerator:
   - name: qbittorrent-vpn-scripts
     files:

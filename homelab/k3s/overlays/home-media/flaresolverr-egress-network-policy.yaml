@@ -11,7 +11,12 @@ spec:
     - Egress
   egress:
     - to:
-        - podSelector: {}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: qbittorrent
+      ports:
+        - port: 8888
+          protocol: TCP
     - to:
         - namespaceSelector:
             matchLabels:

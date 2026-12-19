@@ -199,6 +199,7 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
       template: {
         spec: {
           automountServiceAccountToken: boolean;
+          initContainers: Array<Record<string, unknown>>;
           containers: Array<{ name: string; image: string; env: Array<Record<string, string>> }>;
         };
       };
@@ -212,6 +213,15 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
     { name: "TZ", value: "UTC" },
     { name: "PROXY_URL", value: "http://media-vpn-proxy:8888" },
   ]);
+  const isolationGate = deployment.spec.template.spec.initContainers.find(
+    (candidate) => candidate.name === "verify-egress-isolation",
+  ) as { command: string[]; securityContext: Record<string, unknown> };
+  assert.deepEqual(isolationGate.command.slice(0, 2), ["python", "-c"]);
+  assert.match(isolationGate.command[2] ?? "", /connect_ex\(\("1\.1\.1\.1", 443\)\)/);
+  assert.deepEqual(isolationGate.securityContext, {
+    allowPrivilegeEscalation: false,
+    capabilities: { drop: ["ALL"] },
+  });
 
   const service = resource(resources, "Service", "flaresolverr") as Resource & {
     spec: { type: string };
@@ -230,7 +240,16 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
   });
   assert.deepEqual(policy.spec.policyTypes, ["Egress"]);
   assert.deepEqual(policy.spec.egress, [
-    { to: [{ podSelector: {} }] },
+    {
+      to: [
+        {
+          podSelector: {
+            matchLabels: { "app.kubernetes.io/name": "qbittorrent" },
+          },
+        },
+      ],
+      ports: [{ port: 8888, protocol: "TCP" }],
+    },
     {
       to: [
         {
@@ -243,6 +262,34 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
         { port: 53, protocol: "UDP" },
         { port: 53, protocol: "TCP" },
       ],
+    },
+  ]);
+
+  const ingressPolicy = resource(
+    resources,
+    "NetworkPolicy",
+    "flaresolverr-ingress",
+  ) as Resource & {
+    spec: {
+      podSelector: { matchLabels: Record<string, string> };
+      policyTypes: string[];
+      ingress: Array<Record<string, unknown>>;
+    };
+  };
+  assert.deepEqual(ingressPolicy.spec.podSelector.matchLabels, {
+    "app.kubernetes.io/name": "flaresolverr",
+  });
+  assert.deepEqual(ingressPolicy.spec.policyTypes, ["Ingress"]);
+  assert.deepEqual(ingressPolicy.spec.ingress, [
+    {
+      from: [
+        {
+          podSelector: {
+            matchLabels: { "app.kubernetes.io/name": "prowlarr" },
+          },
+        },
+      ],
+      ports: [{ port: 8191, protocol: "TCP" }],
     },
   ]);
 });
