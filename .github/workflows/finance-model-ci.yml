@@ -11,7 +11,11 @@ on:
       - "packages/finance-portfolio/**"
       - "packages/finance-money/**"
       - "packages/finance-tax-rules/**"
+      - "packages/personal-finance-contracts/**"
+      - "packages/personal-finance-data/**"
       - "packages/ts-base/**"
+      - "patches/postgres*.patch"
+      - "workers/personal-finance-api/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "scripts/testing/financeProperties.ts"
@@ -36,6 +40,9 @@ jobs:
 
       - name: Check domain packages and reference scenarios
         run: mise run //:finance:check
+
+      - name: Exercise the Finance Worker in workerd with disposable PostgreSQL
+        run: mise run //workers/personal-finance-api:test:integration
 
       - name: Check reproducible property cases
         if: github.event_name == 'pull_request'

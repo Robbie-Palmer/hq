@@ -14,7 +14,7 @@ export default defineConfig({
     include: ["tests/*.test.ts"],
     coverage: {
       provider: "v8",
-      reporter: ["text", "lcovonly"],
+      reporter: ["text", ["lcovonly", { projectRoot: "../.." }]],
       reportsDirectory: "coverage",
       thresholds: {
         branches: 80,

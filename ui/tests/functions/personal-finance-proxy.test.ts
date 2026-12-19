@@ -101,20 +101,35 @@ describe("Personal Finance API proxy", () => {
     ]);
   });
 
-  it("rejects partially configured upstream authentication", async () => {
-    const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
-    globalThis.fetch = fetchMock as typeof fetch;
-
-    const response = await onRequest(
-      context("/api/finance/auth/capabilities", {
+  it.each([
+    [{}, "Personal Finance API URL is not configured"],
+    [
+      { PERSONAL_FINANCE_API_URL: "broken" },
+      "Invalid Personal Finance API URL",
+    ],
+    [
+      { PERSONAL_FINANCE_API_URL: "http://finance.example.test" },
+      "Personal Finance API URL must use HTTPS",
+    ],
+    [
+      {
         PERSONAL_FINANCE_API_URL: "https://personal-finance-api.example.test",
         CF_ACCESS_CLIENT_ID: "pages-proxy-client",
-      }),
-    );
-
-    expect(response.status).toBe(503);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+      },
+      "Personal Finance upstream authentication is incomplete",
+    ],
+  ] as const)(
+    "rejects invalid Finance configuration %j before forwarding",
+    async (env, error) => {
+      globalThis.fetch = vi.fn();
+      const response = await onRequest(
+        context("/api/finance/auth/capabilities", env),
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error });
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects unknown Finance paths", async () => {
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));

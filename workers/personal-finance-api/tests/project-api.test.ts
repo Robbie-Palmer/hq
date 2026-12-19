@@ -102,7 +102,7 @@ function dependencies(): ProjectApiDependencies {
       revision: 0,
     })),
     loadProjection: vi.fn(),
-    savePosition: vi.fn(),
+    savePosition: vi.fn(async () => ({ revision: 2, replayed: false })),
     restoreHousehold: vi.fn(async () => ({ householdId: "30000000-0000-4000-8000-000000000001", revision: 2 })),
     archiveHousehold: vi.fn(async () => ({ householdId: "30000000-0000-4000-8000-000000000001", revision: 0 })),
     materializeFlow: vi.fn(async () => ({ replayed: false, revision: 2 })),
@@ -675,44 +675,6 @@ describe("Personal Finance API v1", () => {
     );
   });
 
-  it("replaces income history as one revisioned command", async () => {
-    const projectDependencies = dependencies();
-    const app = runtime(session("user:one"), projectDependencies);
-
-    const response = await app.request(
-      "/api/v1/households/30000000-0000-4000-8000-000000000001/income-history",
-      {
-        body: JSON.stringify({
-          expectedRevision: 1,
-          importId: "b0000000-0000-4000-8000-000000000001",
-          income: [{
-            amount: 2_500,
-            currency: "GBP",
-            date: "2026-11-30",
-            recordId: "b0000000-0000-4000-8000-000000000002",
-          }],
-        }),
-        headers: {
-          "content-type": "application/json",
-          "idempotency-key": "40000000-0000-4000-8000-000000000001",
-        },
-        method: "PUT",
-      },
-    );
-
-    expect(response.status).toBe(200);
-    expect(projectDependencies.replaceIncomeHistory).toHaveBeenCalledWith(
-      expect.anything(),
-      "30000000-0000-4000-8000-000000000001",
-      "user:one",
-      expect.objectContaining({
-        income: [expect.objectContaining({ amount: 2_500 })],
-        operation: "income_history.replace",
-        requestSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
-      }),
-    );
-  });
-
   it.each([["PUT", "balance_history.replace"], ["PATCH", "balance_history.merge"]])("%s balance history as one revisioned command", async (method, operation) => {
     const projectDependencies = dependencies();
     const app = runtime(session("user:one"), projectDependencies);
@@ -898,6 +860,64 @@ describe("authenticated household operations", () => {
   const headers = { "content-type": "application/json", "idempotency-key": id };
   const accountId = "current-account";
 
+  const replacementId = "30000000-0000-4000-8000-000000000002";
+  const backup = {
+    members: [{ id: "primary", displayName: "Owner" }],
+    accounts: [], balances: [], income: [], capitalFlows: [], salary: [], transfers: [],
+    recurringFlows: [], hmrcObservations: [], hmrcLabels: [],
+    settings: {
+      baseCurrency: "GBP", expectedAnnualInflation: 0.025, targetIsReal: false,
+      targetNetWorth: null, valuationMaxAgeDays: 7, withdrawalRate: 0.04,
+    },
+    planning: {
+      futureCashFlows: [], planningCases: [], emergencyFundPlans: [], forecastAssumptionSets: [],
+      spendingBaselines: [], decisionRecords: [], mortgageScenarios: [], foreignExchangeDecisions: [],
+      jobMoveScenarios: [],
+    },
+  };
+
+  it.each([
+    ["POST", "archives", { replacementId }, "archiveHousehold", "household.archive", 201],
+    ["POST", "restores", { replacementId, data: backup }, "restoreHousehold", "household.restore", 201],
+    ["DELETE", "accounts/current-account/balances", { recordId: id }, "voidAccountBalanceHistory", "balance_history.void", 200],
+    ["PUT", "positions", { change: { action: "remove", positionId: id } }, "savePosition", "position.save", 200],
+    ["POST", "transfer-batches", {
+      flowId: "salary", transfers: [{
+        transferId: "pay", amount: 500, date: "2026-11-30", toAccountId: accountId, feeAmount: 0,
+      }],
+    }, "materializeFlow", "transfer.materialize", 201],
+  ] as const)("requires a session and scopes %s %s to the selected household", async (
+    method, path, change, writer, operation, status,
+  ) => {
+    const deps = dependencies();
+    const body = { expectedRevision: 1, ...change };
+    const send = (user: AuthenticatedSession | null) => runtime(user, deps).request(root + "/" + path, {
+      method, headers, body: JSON.stringify(body),
+    });
+    expect((await send(null)).status).toBe(401);
+    expect(deps[writer]).not.toHaveBeenCalled();
+    expect((await send(session("user:one"))).status).toBe(status);
+    expect(deps[writer]).toHaveBeenCalledWith(expect.anything(), household, "user:one",
+      expect.objectContaining({
+        ...body, operation, idempotencyKey: id, requestSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        ...(writer === "voidAccountBalanceHistory" ? { accountId } : {}),
+      }));
+  });
+
+  it.each([["create", 201], ["rename", 200]] as const)("routes a planning member %s without granting access", async (action, status) => {
+    const deps = dependencies();
+    const response = await runtime(session("user:one"), deps).request(root + "/planning-members/taylor", {
+      method: "PUT", headers,
+      body: JSON.stringify({ action, displayName: " Taylor ", birthMonth: "1990-04", expectedRevision: 1, role: "owner" }),
+    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ memberId: "taylor", revision: 2 });
+    expect(deps.saveHouseholdPerson).toHaveBeenCalledWith(expect.anything(), household, "user:one", {
+      memberId: "taylor", displayName: "Taylor", birthMonth: "1990-04", expectedRevision: 1,
+      operation: `household_person.${action}`, idempotencyKey: id, requestSha256: expect.any(String),
+    });
+  });
+
   it.each([
     ["accounts", "listAccounts", { accounts: [] }],
     ["balances", "listBalances", { balances: [] }],
@@ -980,21 +1000,27 @@ describe("authenticated household operations", () => {
     expect(await closed.json()).toEqual({ accountId, revision: 3 });
   });
 
-  it.each([["PUT", "balance_history.replace"], ["PATCH", "balance_history.merge"]])(
-    "rejects duplicate dates and IDs before %s of balance history", async (method, operation) => {
-      const deps = dependencies();
-      const app = runtime(session("user:one"), deps);
-      const record = { accountId, date: "2026-01-01", balance: 100, recordId: id };
-      const submit = (balances: typeof record[]) => app.request(root + "/balance-history", {
-        method, headers, body: JSON.stringify({ expectedRevision: 1, importId: id, balances }),
-      });
-      expect((await submit([record, { ...record, recordId: crypto.randomUUID() }])).status).toBe(400);
-      expect((await submit([record, { ...record, date: "2026-02-01" }])).status).toBe(400);
-      expect(deps.replaceBalanceHistory).not.toHaveBeenCalled();
-      expect((await submit([record])).status).toBe(200);
-      expect(deps.replaceBalanceHistory).toHaveBeenCalledWith(expect.anything(), household, "user:one",
-        expect.objectContaining({ operation, balances: [record] }));
+  it.each([
+    ["PUT", "balance-history", "balances", "replaceBalanceHistory", "balance_history.replace"],
+    ["PATCH", "balance-history", "balances", "replaceBalanceHistory", "balance_history.merge"],
+    ["PUT", "income-history", "income", "replaceIncomeHistory", "income_history.replace"],
+  ] as const)("rejects duplicate dates and IDs before %s of %s", async (method, path, field, writer, operation) => {
+    const deps = dependencies();
+    const app = runtime(session("user:one"), deps);
+    const amounts = field === "income" ? { amount: 2500, currency: "GBP" } : { accountId, balance: 100 };
+    const record = { ...amounts, date: "2026-01-01", recordId: id };
+    const submit = (rows: object[]) => app.request(root + "/" + path, {
+      method, headers, body: JSON.stringify({ expectedRevision: 1, importId: id, [field]: rows }),
     });
+    expect((await submit([record, { ...record, recordId: crypto.randomUUID() }])).status).toBe(400);
+    expect((await submit([record, { ...record, date: "2026-02-01" }])).status).toBe(400);
+    expect(deps[writer]).not.toHaveBeenCalled();
+    expect((await submit([record])).status).toBe(200);
+    expect(deps[writer]).toHaveBeenCalledWith(expect.anything(), household, "user:one",
+      expect.objectContaining({
+        operation, expectedRevision: 1, [field]: [record], requestSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }));
+  });
 });
 
 it.each([
