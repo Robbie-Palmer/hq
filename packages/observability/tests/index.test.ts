@@ -299,6 +299,31 @@ describe("enabled telemetry", () => {
     });
   });
 
+  it("adds result fields to the span and correlated log without changing the result", async () => {
+    const response = new Response(null, { status: 426 });
+    const result = await withPostHogSpan(
+      {
+        env: enabledEnv,
+        serviceName: "test-service",
+        spanName: "HTTP GET upstream",
+        attributes: { "url.path": "/realtime" },
+        resultAttributes: (res: Response) => ({
+          "http.response.status_code": res.status,
+          "app.websocket.attached": false,
+        }),
+      },
+      () => response,
+    );
+    expect(result).toBe(response);
+    const attributes = {
+      "url.path": "/realtime",
+      "http.response.status_code": 426,
+      "app.websocket.attached": false,
+    };
+    expect(exported.spans.at(-1)?.attributes).toEqual(attributes);
+    expect(exported.logs.at(-1)?.attributes).toEqual(attributes);
+  });
+
   it("exports a successful internal span without optional attributes", async () => {
     await expect(
       withPostHogSpan(
