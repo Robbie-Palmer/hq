@@ -22,6 +22,17 @@ Worker. `RECIPE_API_URL` configures the deployed Worker URL.
 Proxies same-origin diet profile reads and writes to the recipe API Worker so
 the browser can use the same session cookies and CSRF origin checks as auth.
 
+### `/api/finance/*` - Personal Finance API Proxy
+
+**File:** `api/finance/[[path]].ts`
+
+Proxies Personal Finance authentication and versioned data requests through
+the site origin. `/api/finance/auth/*` retains its path for Better Auth;
+`/api/finance/v1/*` maps to the Worker's `/api/v1/*` contract. Production and
+canonical PR aliases use separate Worker origins configured by
+`PERSONAL_FINANCE_API_URL` and
+`PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`.
+
 ### `/api/notifications/*` - Recipe Notifications Proxy
 
 **File:** `api/notifications/[[path]].ts`

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createAuth } from "../src/auth";
+import {
+  createAuth,
+  financeAuthMethods,
+  isFinancePreviewAuthEnabled,
+} from "../src/auth";
 import { AuthorizationDeniedError, requireAuthorization } from "../src/authorization";
 import {
   authorizeProjectRequest,
@@ -13,7 +17,7 @@ describe("authenticated Worker runtime", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ status: "ok" });
-    expect(app.getOpenAPIDocument({
+    expect(app.getOpenAPI31Document({
       openapi: "3.1.0",
       info: { title: "Test", version: "1" },
     }).paths).toHaveProperty("/health");
@@ -88,7 +92,11 @@ describe("authenticated Worker runtime", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ id: "test" });
-    const authResponse = await app.request("/api/auth/session", {}, {} as never);
+    const authResponse = await app.request(
+      "/api/finance/auth/session",
+      {},
+      {} as never,
+    );
     await expect(authResponse.text()).resolves.toBe("auth");
     expect(closeDatabase).toHaveBeenCalledTimes(2);
   });
@@ -102,5 +110,66 @@ describe("authenticated Worker runtime", () => {
     });
 
     expect(auth.api).toHaveProperty("getSession");
+  });
+
+  it("enables deterministic password auth only on isolated previews", () => {
+    const bindings = {
+      BETTER_AUTH_SECRET: "test-only-better-auth-secret-00000000",
+      GOOGLE_CLIENT_ID: "google-client-test",
+      GOOGLE_CLIENT_SECRET: "google-secret-test",
+    };
+    expect(isFinancePreviewAuthEnabled({
+      ...bindings,
+      BETTER_AUTH_URL: "https://pr-42.personal-site.example.test",
+      CF_PAGES_HOST: "personal-site.example.test",
+      DEPLOYMENT_ENV: "preview",
+    })).toBe(true);
+    expect(isFinancePreviewAuthEnabled({
+      ...bindings,
+      BETTER_AUTH_URL: "https://personal-finance-api.robbiepalmer95.workers.dev",
+      DEPLOYMENT_ENV: "production",
+    })).toBe(false);
+    expect(isFinancePreviewAuthEnabled({
+      ...bindings,
+      BETTER_AUTH_URL: "https://pr-42.attacker.example.test",
+      CF_PAGES_HOST: "personal-site.example.test",
+      DEPLOYMENT_ENV: "preview",
+    })).toBe(false);
+  });
+
+  it("does not require or configure Google credentials for previews", () => {
+    const auth = createAuth({} as never, {
+      BETTER_AUTH_SECRET: "test-only-better-auth-secret-00000000",
+      BETTER_AUTH_URL: "https://pr-42.personal-site.example.test",
+      CF_PAGES_HOST: "personal-site.example.test",
+      DEPLOYMENT_ENV: "preview",
+    });
+
+    expect(auth.api).toHaveProperty("signUpEmail");
+  });
+
+  it("requires Google credentials outside isolated previews", () => {
+    expect(() => createAuth({} as never, {
+      BETTER_AUTH_SECRET: "test-only-better-auth-secret-00000000",
+      BETTER_AUTH_URL: "https://robbiepalmer.me",
+      DEPLOYMENT_ENV: "production",
+    })).toThrow("Google OAuth credentials are required in production");
+  });
+
+  it("publishes only the sign-in method allowed by the deployment", async () => {
+    expect(financeAuthMethods({
+      BETTER_AUTH_SECRET: "test-only-better-auth-secret-00000000",
+      BETTER_AUTH_URL: "https://pr-42.personal-site.example.test",
+      CF_PAGES_HOST: "personal-site.example.test",
+      DEPLOYMENT_ENV: "preview",
+    })).toEqual(["password"]);
+
+    const app = createRuntimeApp();
+    const response = await app.request(
+      "/api/finance/auth/capabilities",
+      {},
+      { DEPLOYMENT_ENV: "production" } as never,
+    );
+    await expect(response.json()).resolves.toEqual({ methods: ["google"] });
   });
 });

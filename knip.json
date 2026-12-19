@@ -82,6 +82,10 @@
       ],
       "ignoreDependencies": ["serve"]
     },
+    "workers/personal-finance-api": {
+      "entry": ["vitest.integration.config.ts", "tests/integration/**/*.test.ts"],
+      "ignoreDependencies": ["@stoplight/spectral-owasp-ruleset", "cloudflare"]
+    },
     "workers/recipe-api": {
       "entry": [
         "vitest.integration.config.ts",

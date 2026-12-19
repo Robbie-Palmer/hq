@@ -5,6 +5,7 @@ import { householdCanaryRecord } from "personal-finance-data";
 import type { AuthenticatedSession } from "./auth";
 import { requireAuthorization } from "./authorization";
 import { householdAuthorizationRequest } from "./project-authorization";
+import { registerProjectApiRoutes } from "./project-api-routes";
 import type { Bindings, RuntimeApp } from "./runtime";
 
 const canaryResponse = z.object({
@@ -97,6 +98,7 @@ async function resolveCanarySession(
 
 // Copier creates this route extension once. Register product routes here.
 export function registerProjectRoutes(app: RuntimeApp): void {
+  registerProjectApiRoutes(app);
   app.openapi(writeCanaryRoute, async (context) => {
     const session = await resolveCanarySession(
       context.var.session,

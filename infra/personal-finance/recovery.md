@@ -76,3 +76,17 @@ The runtime ticket may add workload providers and resources only after:
 Remove or replace the `test:foundation` guard in the same reviewed change that
 adds the first workload declaration. Document provider permissions, imports,
 backup ownership, and state-sensitive values before that apply.
+
+## Roll back an application release
+
+Apply committed database migrations before deploying the Worker that consumes
+them. Migrations must remain compatible with the previously deployed Worker so
+an application rollback never requires reversing persisted data. For the
+normalized finance schema, rollback by redeploying the reviewed prior Worker
+version with `mise //infra/personal-finance:rollback:production`; leave the
+additive tables and migration journal in place. Diagnose and repair a failed
+migration forward from a fresh backup rather than dropping finance tables.
+
+Migration failures emit only a deployment label and stable error code. Keep
+database URLs, SQL values, household identifiers, and financial content out of
+telemetry and incident notes.
