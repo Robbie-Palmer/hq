@@ -15,10 +15,13 @@ const money = /-?£[\d,]+\.\d{2}/g;
 function summaryValues(text: string, label: string) {
   const pair = unique(
     text,
-    new RegExp(`\\b${label} (${money.source}) (${money.source})(?= |$)`, "gi"),
+    new RegExp(
+      String.raw`\b${label} (${money.source}) (${money.source})(?= |$)`,
+      "gi",
+    ),
     `${label} summary row`,
   );
-  return { opening: pence(pair[1] ?? ""), closing: pence(pair[2] ?? "") };
+  return { opening: pence(pair[1]), closing: pence(pair[2]) };
 }
 function positiveDecimal(value: string) {
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value))
@@ -40,7 +43,7 @@ function holdings(text: string) {
   )[1];
   if (!cash || !table)
     throw new Error("Include the full investments table and cash account.");
-  const row = /(?:^| )([^£]+?) ([\d,.]+) £([\d,.]+) (£[\d,]+\.\d{2})(?= |$)/gy;
+  const row = /(?:^| )([^£]+?) ([\d,.]+) £([\d,.]+) (£[\d,]+\.\d{2})(?= |$)/y;
   const positions = [];
   while (row.lastIndex < table.length) {
     const m = row.exec(table);
@@ -49,7 +52,7 @@ function holdings(text: string) {
       fund: m[1]?.trim(),
       units: m[2],
       price: m[3],
-      value: pence(m[4] ?? ""),
+      value: pence(m[4]),
     });
   }
   for (const item of positions) {
@@ -86,8 +89,8 @@ function activity(text: string, from: string, through: string) {
     (m) => ({
       date: date(m[1] ?? ""),
       description: m[2] ?? "",
-      amount: pence(m[3] ?? ""),
-      balance: pence(m[4] ?? ""),
+      amount: pence(m[3]),
+      balance: pence(m[4]),
     }),
   );
   for (const [i, row] of entries.entries()) {
@@ -127,15 +130,17 @@ function productStatement(
     throw new Error(
       `Include the ${product} investments and activity sections.`,
     );
-  const heading = details.match(
-    new RegExp(`Your ${product} investments at (\\d+ \\w+ \\d{4})`, "i"),
-  )?.[1];
+  const heading = new RegExp(
+    String.raw`Your ${product} investments at (\d+ \w+ \d{4})`,
+    "i",
+  ).exec(details)?.[1];
   if (!heading || date(heading) !== through)
     throw new Error("The valuation dates differ.");
   const { cash, positions } = holdings(details);
-  const period = details.match(
-    /Activity from (.+?) to (.+?) for your (ISA|Vanguard Personal Pension)\b/i,
-  );
+  const period =
+    /Activity from (.+?) to (.+?) for your (ISA|Vanguard Personal Pension)\b/i.exec(
+      details,
+    );
   if (
     !period?.[1] ||
     !period[2] ||
@@ -196,9 +201,8 @@ export function regularStatement(raw: string) {
     );
   const from = date(match[1]),
     through = date(match[2]);
-  const heading = text.match(
-    /Product Value on (\d+ \w+ \d{4}) Value on (\d+ \w+ \d{4})/i,
-  );
+  const heading =
+    /Product Value on (\d+ \w+ \d{4}) Value on (\d+ \w+ \d{4})/i.exec(text);
   if (
     !heading?.[1] ||
     !heading[2] ||
@@ -251,7 +255,7 @@ function field(text: string, pattern: RegExp) {
 function noteDate(text: string, kind: string) {
   const value = field(
     text,
-    new RegExp(`${kind} date and time: (\\d+ \\w+ \\d{4})`, "i"),
+    new RegExp(String.raw`${kind} date and time: (\d+ \w+ \d{4})`, "i"),
   );
   const parsed = parse(value, "d MMM yyyy", new Date(0));
   if (!isValid(parsed))
@@ -304,7 +308,7 @@ export function matchContract(
   const part = statement.parts.find((p) => p.product === note.product);
   const name = note.fund.replace(/^Vanguard /i, "").toLowerCase();
   const matches = part?.entries.filter((e) => {
-    const buy = e.description.match(/^Bought ([\d,.]+) (.+)$/i);
+    const buy = /^Bought ([\d,.]+) (.+)$/i.exec(e.description);
     const days = differenceInCalendarDays(e.date, note.trade);
     return (
       buy?.[1] &&

@@ -25,9 +25,9 @@ type BalanceProps = {
 function useBalanceReview({ wrapper, through, closing }: BalanceProps) {
   const { accountDetails, recordBalance } = useAssetTracker(fields);
   const [id, setId] = useState("");
-  const [checked, confirm] = useState(false);
-  const [busy, saving] = useState(false);
-  const [notice, notify] = useState("");
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   const accounts = accountDetails.filter(
     (a) => a.isOpen && a.currency === "GBP" && a.taxWrapper === wrapper,
   );
@@ -35,25 +35,25 @@ function useBalanceReview({ wrapper, through, closing }: BalanceProps) {
   const saved = account?.snapshots.find((s) => s.date === through);
   async function save() {
     if (!checked || !account || saved || busy) return;
-    saving(true);
+    setBusy(true);
     try {
       await recordBalance({
         accountId: account.id,
         date: through,
         balance: closing / 100,
       });
-      confirm(false);
-      notify("Balance saved.");
+      setChecked(false);
+      setNotice("Balance saved.");
     } catch {
-      notify("Could not save the valuation. Reload and check your account.");
+      setNotice("Could not save the valuation. Reload and check your account.");
     } finally {
-      saving(false);
+      setBusy(false);
     }
   }
   function chooseAccount(nextId: string) {
     setId(nextId);
-    confirm(false);
-    notify("");
+    setChecked(false);
+    setNotice("");
   }
   return {
     id,
@@ -64,12 +64,12 @@ function useBalanceReview({ wrapper, through, closing }: BalanceProps) {
     busy,
     notice,
     chooseAccount,
-    confirm,
+    setChecked,
     save,
   };
 }
 
-function BalanceReview(props: BalanceProps) {
+function BalanceReview(props: Readonly<BalanceProps>) {
   const { product, through, closing } = props;
   const review = useBalanceReview(props);
   const { account, saved, checked } = review;
@@ -106,7 +106,7 @@ function BalanceReview(props: BalanceProps) {
                 type="checkbox"
                 className="mt-1"
                 checked={checked}
-                onChange={(e) => review.confirm(e.target.checked)}
+                onChange={(e) => review.setChecked(e.target.checked)}
               />
               I checked {money(closing)} on {through} against the original
               statement for {account.name}.
@@ -122,12 +122,14 @@ function BalanceReview(props: BalanceProps) {
           </>
         )
       )}
-      <p role="status">{review.notice}</p>
+      <output className="block">{review.notice}</output>
     </fieldset>
   );
 }
 
-function CostReview({ costs }: { costs: NonNullable<Report["costs"]> }) {
+function CostReview({
+  costs,
+}: Readonly<{ costs: NonNullable<Report["costs"]> }>) {
   return (
     <div className="rounded-lg border p-3 space-y-2">
       <h3 className="font-semibold">
@@ -163,9 +165,9 @@ function CostReview({ costs }: { costs: NonNullable<Report["costs"]> }) {
 
 function BenefitReview({
   benefit: b,
-}: {
+}: Readonly<{
   benefit: NonNullable<Review["benefit"]>;
-}) {
+}>) {
   const proposal = b.illustration;
   return (
     <section className="rounded-lg border p-3 space-y-2">
@@ -210,7 +212,7 @@ function BenefitReview({
   );
 }
 
-function StatementReview({ report }: { report: Report }) {
+function StatementReview({ report }: Readonly<{ report: Report }>) {
   return (
     <div className="space-y-3">
       <p>
@@ -218,10 +220,10 @@ function StatementReview({ report }: { report: Report }) {
         account.
       </p>
       {report.difference !== 0 && (
-        <p role="status">
+        <output className="block">
           The printed account total differs by 1p. Each product reconciles
           separately.
-        </p>
+        </output>
       )}
       {report.costs && <CostReview costs={report.costs} />}
       {report.parts.map((part) => (
@@ -258,7 +260,7 @@ function StatementReview({ report }: { report: Report }) {
   );
 }
 
-function DocumentReview({ result }: { result: Review }) {
+function DocumentReview({ result }: Readonly<{ result: Review }>) {
   const { note, posted, report, benefit, transfer, receipt } = result;
   return (
     <div className="space-y-3 tabular-nums">
@@ -299,7 +301,10 @@ function DocumentReview({ result }: { result: Review }) {
   );
 }
 
-function DocumentInput({ name, label }: { name: string; label: string }) {
+function DocumentInput({
+  name,
+  label,
+}: Readonly<{ name: string; label: string }>) {
   return (
     <div className="grid min-w-0 gap-1">
       <label className="grid gap-1">
@@ -327,7 +332,8 @@ function DocumentInput({ name, label }: { name: string; label: string }) {
 }
 async function readDocument(data: FormData, name: string) {
   const file = data.get(`${name}Pdf`);
-  const text = String(data.get(name) ?? "").trim();
+  const pasted = data.get(name);
+  const text = typeof pasted === "string" ? pasted.trim() : "";
   if (!file || typeof file === "string" || !file.name) return text;
   if (text)
     throw new Error(
@@ -336,7 +342,7 @@ async function readDocument(data: FormData, name: string) {
   return vanguardPdf(file);
 }
 
-function DocumentFields({ reading }: { reading: boolean }) {
+function DocumentFields({ reading }: Readonly<{ reading: boolean }>) {
   return (
     <>
       <p>
@@ -368,12 +374,12 @@ function DocumentFields({ reading }: { reading: boolean }) {
 }
 
 export function VanguardStatement() {
-  const [error, notify] = useState("");
-  const [result, set] = useState<Review>();
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<Review>();
   const [reading, setReading] = useState(false);
   function clear() {
-    set(undefined);
-    notify("");
+    setResult(undefined);
+    setError("");
   }
   return (
     <details
@@ -398,10 +404,10 @@ export function VanguardStatement() {
               readDocument(data, "statement"),
               readDocument(data, "supporting"),
             ]);
-            set(reviewVanguard(main, other));
+            setResult(reviewVanguard(main, other));
           } catch (err) {
-            set(undefined);
-            notify(
+            setResult(undefined);
+            setError(
               err instanceof Error ? err.message : "Check the document format.",
             );
           } finally {

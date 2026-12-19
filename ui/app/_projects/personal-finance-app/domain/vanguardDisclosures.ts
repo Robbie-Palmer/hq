@@ -10,8 +10,8 @@ export function statementDate(value: string) {
   if (!isValid(parsed)) throw new Error("Check the dates on the statement.");
   return format(parsed, "yyyy-MM-dd");
 }
-export function pence(s: string) {
-  if (!/^-?£(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{2})?$/.test(s))
+export function pence(s: string | undefined) {
+  if (!s || !/^-?£(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{2})?$/.test(s))
     throw new Error("Check the printed GBP amounts.");
   return minorUnits(s.replace(/[£,]/g, ""));
 }
@@ -30,10 +30,11 @@ export function transferConfirmation(text: string) {
     "cash transfer table",
   );
   const source = table[1] ?? "";
-  const amount = pence(table[2] ?? "");
-  const stated = clean.match(
-    /pension transfer from (.{1,120}?) to Vanguard has been completed/i,
-  )?.[1];
+  const amount = pence(table[2]);
+  const stated =
+    /pension transfer from (.{1,120}?) to Vanguard has been completed/i.exec(
+      clean,
+    )?.[1];
   if (
     !amount ||
     !source ||
@@ -52,9 +53,9 @@ function feeSummary(text: string) {
     /Account fees? (£[\d,.]+) (\d+\.\d{2}%) Fund Management Costs (£[\d,.]+) (\d+\.\d{2}%) Total (£[\d,.]+) (\d+\.\d{2}%)/gi,
     "annual fee summary",
   );
-  const account = pence(m[1] ?? ""),
-    fund = pence(m[3] ?? ""),
-    total = pence(m[5] ?? "");
+  const account = pence(m[1]),
+    fund = pence(m[3]),
+    total = pence(m[5]);
   // Percentages are rounded separately to hundredths of a percentage point.
   const bps = (s: string | undefined) => Number(s?.replace(/[.%]/g, ""));
   if (Math.abs(bps(m[2]) + bps(m[4]) - bps(m[6])) > 1)
@@ -71,9 +72,9 @@ function checkReduction(text: string, closing: number, total: number) {
     "charge reconciliation",
   );
   if (
-    pence(values[1] ?? "") !== closing + total ||
-    pence(values[2] ?? "") !== closing ||
-    pence(values[3] ?? "") !== total
+    pence(values[1]) !== closing + total ||
+    pence(values[2]) !== closing ||
+    pence(values[3]) !== total
   )
     throw new Error("The annual charges disagree with the stated reduction.");
 }
@@ -83,7 +84,7 @@ function productFees(text: string, closing: number) {
     /Account Balance (£[\d,.]+) Total Costs and Charges/gi,
     "product balance",
   );
-  if (pence(balance[1] ?? "") !== closing)
+  if (pence(balance[1]) !== closing)
     throw new Error("Annual charges refer to a different balance.");
   const fees = feeSummary(text);
   checkReduction(text, closing, fees.total);
@@ -118,7 +119,7 @@ export function annualCharges(
   closing: number,
 ) {
   // These are annual disclosures, not transactions in the statement quarter.
-  const clean = text.replace(/\s*\[\d+\]/g, "");
+  const clean = text.replace(/ ?\[\d+\]/g, "");
   const [summary = "", ...sections] = clean.split(
     /(ISA|Vanguard Personal Pension) Costs and Charges Disclosure/i,
   );
@@ -130,7 +131,7 @@ export function annualCharges(
     "overall balance",
   );
   if (
-    pence(balance[1] ?? balance[2] ?? "") !== closing ||
+    pence(balance[1] ?? balance[2]) !== closing ||
     sections.length !== 2 * products.length
   )
     throw new Error("Include every product’s costs for this statement.");
@@ -154,7 +155,7 @@ function balanceAt(text: string) {
     /Total amount of money in your account on (\d{1,2} \w+ \d{4}) (£[\d,.]+)/gi,
     "dated pension balance",
   );
-  return { date: statementDate(row[1] ?? ""), amount: pence(row[2] ?? "") };
+  return { date: statementDate(row[1] ?? ""), amount: pence(row[2]) };
 }
 export function annualBenefit(raw: string) {
   const text = raw.replace(/\s+/g, " ").replace(/[’']/g, "'");
@@ -175,11 +176,11 @@ export function annualBenefit(raw: string) {
     opening.date >= closing.date ||
     closing.date > issued ||
     closing.date !== statementDate(table[3] ?? "") ||
-    closing.amount !== pence(table[4] ?? "")
+    closing.amount !== pence(table[4])
   )
     throw new Error("Check the pension year and closing transfer value.");
   const row = (pattern: RegExp) =>
-    pence(unique(year, pattern, "pension movement")[1] ?? "");
+    pence(unique(year, pattern, "pension movement")[1]);
   const personal = row(/You've saved into your account (£[\d,.]+)/gi);
   const employer = row(/Your employer has added (£[\d,.]+)/gi);
   const relief = row(
@@ -191,7 +192,7 @@ export function annualBenefit(raw: string) {
     "investment change",
   );
   const growth =
-    pence(change[2] ?? "") * (change[1]?.toLowerCase() === "down" ? -1 : 1);
+    pence(change[2]) * (change[1]?.toLowerCase() === "down" ? -1 : 1);
   const incoming = row(
     /You've transferred money in from another pension scheme (£[\d,.]+)/gi,
   );
@@ -255,8 +256,8 @@ function illustration(text: string) {
   );
   return {
     date: statementDate(m[1] ?? ""),
-    pot: pence(m[2] ?? ""),
-    income: pence(income[1] ?? ""),
+    pot: pence(m[2]),
+    income: pence(income[1]),
     growth: growth[1],
     inflation: inflation[1],
   };

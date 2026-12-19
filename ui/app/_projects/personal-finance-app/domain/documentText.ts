@@ -20,7 +20,7 @@ export async function documentText(file: File) {
     });
     try {
       const pdf = await task.promise;
-      if (pdf.numPages > 50) throw new Error();
+      if (pdf.numPages > 50) throw new Error("PDF exceeds the 50-page limit.");
       const pages: string[] = [];
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);

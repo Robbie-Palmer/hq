@@ -227,3 +227,84 @@ it("keeps ISA and SIPP statement values distinct and rejects the wrong fund", ()
     /Global All Cap/,
   );
 });
+
+describe("Vanguard review safeguards", () => {
+  const activityHeading =
+    "Transaction date Transaction details Cash amount Cash balance";
+  const reduction =
+    "Costs and charges have reduced this investment from £156.52 to £150.52. This is a reduction of £6.00.";
+  const withReduction = combined.replace("ISA Costs", `${reduction} ISA Costs`);
+
+  it("reconciles the printed annual reduction and spaced footnotes", () => {
+    expect(
+      regularStatement(withReduction.replaceAll("Costs[4]", "Costs [4]")).costs
+        ?.total.total,
+    ).toBe(600);
+  });
+
+  it("reconciles an investment gain as well as a loss", () => {
+    const gain = benefit
+      .replace("down by £25", "up by £25")
+      .replaceAll("£11,000", "£11,050");
+    expect(reviewVanguard(gain, "").benefit?.growth).toBe(2500);
+  });
+
+  it.each([
+    ["", /document first/],
+    [statement.replace("1 January", "32 January"), /dates on the statement/],
+    [statement.replace("£50.51", "£5,0.51"), /printed GBP/],
+    [
+      statement.replace("investments at 31", "investments at 30"),
+      /valuation dates/,
+    ],
+    [statement.replace(activityHeading, ""), /investments and activity/],
+    [
+      statement.replace(activityHeading, activityHeading.repeat(2)),
+      /Duplicate activity/,
+    ],
+    [
+      statement.replace("Cash account - - £0.51", "Cash account - - £0.50"),
+      /final cash/,
+    ],
+    [
+      statement.replace(
+        "Your ISA summary",
+        "Your ISA summary Your ISA summary",
+      ),
+      /investments and activity|duplicate product/,
+    ],
+    [`${statement}\nYour ISA summary`, /duplicate product/],
+    [`${statement}\n${statement}`, /one Regular Statement/],
+    [
+      combined.split("Total Costs and Charges")[0] ?? "",
+      /annual charges pages/,
+    ],
+    [combined.replace("£6.00", "£6.01"), /do not add up/],
+    [
+      combined.replace("Account Balance £150.52", "Account Balance £150.51"),
+      /every product/,
+    ],
+    [
+      combined.replace(
+        "ISA Costs and Charges Disclosure",
+        "Vanguard Personal Pension Costs and Charges Disclosure",
+      ),
+      /Missing charges/,
+    ],
+    [
+      combined.replace("£2.00 0.12%", "£2.01 0.12%").replace("£6.00", "£6.01"),
+      /Product charges/,
+    ],
+    [
+      withReduction.replace("reduction of £6.00", "reduction of £5.99"),
+      /stated reduction/,
+    ],
+    [benefit.replace("1 May 2050", "1 May 2025"), /illustration date/],
+    [note.replace("ISA -", "Junior ISA -"), /one buy contract/],
+    [note.replace("11 Jan", "32 Jan"), /dates on the contract/],
+    [note.replace("11 Jan", "9 Jan"), /contract dates/],
+    [note.replace("£50.00", "£50.10"), /unit price/],
+  ] as const)("rejects inconsistent records (%#)", (document, message) => {
+    expect(() => reviewVanguard(document, "")).toThrow(message);
+  });
+});

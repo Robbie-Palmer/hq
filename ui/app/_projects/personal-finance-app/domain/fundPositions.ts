@@ -14,8 +14,7 @@ export function statementPosition(
   const holding = product?.positions[0];
   if (
     !report ||
-    !product ||
-    product.positions.length !== 1 ||
+    product?.positions.length !== 1 ||
     !holding?.units ||
     !/^Vanguard FTSE Global All Cap Index Fund Accumulation$/i.test(
       holding.fund ?? "",

@@ -94,3 +94,35 @@ it("reconciles purchases, charges and transfers without saving either account", 
   expect(screen.queryByText(/One matching credit/)).toBeNull();
   expect(recordBalance).not.toHaveBeenCalled();
 });
+
+it("reports a rejected save without displaying private error details", async () => {
+  recordBalance.mockRejectedValueOnce(new Error("private error details"));
+  render(<VanguardStatement />);
+  fireEvent.click(screen.getByText(/Vanguard statements/));
+  fireEvent.change(screen.getByLabelText("Vanguard document"), {
+    target: { value: benefit },
+  });
+  fireEvent.click(screen.getByText("Check Vanguard records"));
+  fireEvent.change(await screen.findByLabelText(/Destination for/), {
+    target: { value: "one" },
+  });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByText("Save personal pension balance"));
+  expect(await screen.findByText(/Could not save the valuation/)).toBeVisible();
+  expect(screen.queryByText(/private error details/)).toBeNull();
+  expect(screen.getByText("Save personal pension balance")).toBeEnabled();
+});
+
+it("shows an undated transfer as unpaired and offers no balance to save", async () => {
+  render(<VanguardStatement />);
+  fireEvent.click(screen.getByText(/Vanguard statements/));
+  fireEvent.change(screen.getByLabelText("Vanguard document"), {
+    target: { value: confirmation },
+  });
+  fireEvent.click(screen.getByText("Check Vanguard records"));
+  expect(
+    await screen.findByText(/Pair with a regular statement/),
+  ).toBeVisible();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(recordBalance).not.toHaveBeenCalled();
+});
