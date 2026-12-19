@@ -69,7 +69,7 @@ export const PersonalIsin = z
   .max(12)
   .regex(/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/)
   .refine((isin) => {
-    const digits = Array.from(isin, (c) => parseInt(c, 36).toString()).join("");
+    const digits = Array.from(isin, (c) => Number.parseInt(c, 36).toString()).join("");
     let sum = 0;
     for (const [i, digit] of Array.from(digits).reverse().entries()) {
       const value = Number(digit) * (i % 2 ? 2 : 1);

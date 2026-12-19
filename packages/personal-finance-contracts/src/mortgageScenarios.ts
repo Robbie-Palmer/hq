@@ -37,7 +37,7 @@ export type MortgageScenarioSource = z.infer<typeof MortgageScenarioSourceSchema
 
 export const MortgageScenarioSchema = z.object({
   id: z.string().min(1).max(500),
-  name: z.string().trim().min(1).max(4000),
+  name: z.string().trim().min(1, "Give the scenario a name").max(4000),
   createdAt: z.iso.date().max(10),
   assumptions: MortgageCalculatorAssumptionsSchema,
   source: MortgageScenarioSourceSchema,
@@ -45,10 +45,7 @@ export const MortgageScenarioSchema = z.object({
 });
 export type MortgageScenario = z.infer<typeof MortgageScenarioSchema>;
 
-export const SaveMortgageScenarioInputSchema = z.object({
-  name: z.string().trim().min(1, "Give the scenario a name"),
-  assumptions: MortgageCalculatorAssumptionsSchema,
-  source: MortgageScenarioSourceSchema,
-  recordDecision: z.boolean().default(false),
-});
+export const SaveMortgageScenarioInputSchema = MortgageScenarioSchema
+  .pick({ name: true, assumptions: true, source: true })
+  .extend({ recordDecision: z.boolean().default(false) });
 export type SaveMortgageScenarioInput = z.input<typeof SaveMortgageScenarioInputSchema>;

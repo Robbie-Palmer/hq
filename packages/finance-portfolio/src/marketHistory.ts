@@ -34,15 +34,13 @@ export function performancePath(
     previous = until;
   }
   return quotes.map(({ date, price, benchmark }) => {
-    if (index >= 0) {
-      let next = rates[index + 1];
-      while (next && next.date <= date) {
-        accrue(next.date);
-        index++;
-        next = rates[index + 1];
-      }
-      accrue(date);
+    let next = rates[index + 1];
+    while (next && next.date <= date) {
+      accrue(next.date);
+      index++;
+      next = rates[index + 1];
     }
+    accrue(date);
     return {
       date, fund: settle(100 * (price / first.price - 1)),
       tracker: first.benchmark && benchmark ? settle(100 * (benchmark / first.benchmark - 1)) : undefined,

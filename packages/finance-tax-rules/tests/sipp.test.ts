@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { directSippQuote } from "../src/historicalSalaryApi";
+import { annualWorkplaceQuote, directSippQuote } from "../src/historicalSalaryApi";
 
 const salary = {
   date: "2026-12-01",
@@ -41,3 +41,18 @@ it.each(["netPay", "salarySacrifice", "reliefAtSource"] as const)(
     expect(directSippQuote({ ...pay, employer: 53801 }, 60)).toBeUndefined();
   },
 );
+
+it("finds the highest affordable payment beyond a temporary allowance step", () => {
+  const pay = { ...salary, gross: 105000, employee: 0, employer: 0 };
+  // £25.13 exceeds the £120.48 annual budget. £25.17 restores a further
+  // pound of allowance and costs £120.42, while £25.18 costs £120.50.
+  expect(directSippQuote(pay, 10.04)?.gross).toBe(25.17);
+});
+
+it("keeps known gross relief-at-source contributions when net rounding loses a penny", () => {
+  const pay = { ...salary, gross: 40000, employee: 0, employer: 0 };
+  expect(annualWorkplaceQuote(pay.date, pay.jurisdiction, pay.gross, {
+    pensionMethod: "relief-at-source", annualEmployeePension: 1200.12, annualEmployerPension: 0,
+  })?.pensionPence).toBe(120012);
+  expect(directSippQuote(pay, 80.01)?.gross).toBe(100.01);
+});
