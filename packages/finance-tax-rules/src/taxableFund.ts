@@ -340,7 +340,11 @@ function annualPosition(profile: FundTaxProfile, year: string, retirementDate: s
 
 type Holding = { id: string; profile: FundTaxProfile };
 type Movement = Pick<FundMonth, "opening" | "purchases" | "disposals" | "closing">;
-type Month = Omit<FundMonth, keyof Movement> & { movements: Map<string, Movement> };
+type Month = Omit<FundMonth, keyof Movement> & {
+  movements: Map<string, Movement>;
+  /** Owner's annual rental profit and this period's nominal disposals and CGT. */
+  property?: { taxableProfitPence: number; gainPence: number; paidPence: number };
+};
 type Pool = { cost: number; market: number };
 
 // Opening market values determine the split. All funds earn the account's
@@ -475,6 +479,12 @@ export function investorFundTax(funds: Holding[], retirementDate: string) {
       annual = annualPosition(profile, year, retirementDate);
     }
     const state = annual;
+    // Settle the combined liability less CGT already paid from sale proceeds.
+    // Signed gains also let a later loss reverse an earlier assessment.
+    if (period.property) {
+      state.gains = checked(state.gains + period.property.gainPence);
+      state.assessed = checked(state.assessed + period.property.paidPence);
+    }
     const rows = postMovements(accounts, pools, period);
     for (const row of rows) {
       const basis = allocatedCost(row.pool.market, row.pool.cost, row.sold);
@@ -484,7 +494,8 @@ export function investorFundTax(funds: Holding[], retirementDate: string) {
       state.gains += row.gain;
       state.dividends += row.distribution;
     }
-    const tax = taxForYear(state.other, state.rules, state.income, state.dividends);
+    const income = checked(state.income + (period.property?.taxableProfitPence ?? 0));
+    const tax = taxForYear(state.other, state.rules, income, state.dividends);
     let paid = 0,
       due = 0;
     for (const row of rows) {

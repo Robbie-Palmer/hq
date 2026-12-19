@@ -33,7 +33,7 @@ async function inspect(path: string) {
         },
       }),
     );
-    if (issues.length || check?.differences.length) process.exitCode = 1;
+    if (issues.length || check?.ambiguous || check?.differences.length) process.exitCode = 1;
   }
 }
 try {
