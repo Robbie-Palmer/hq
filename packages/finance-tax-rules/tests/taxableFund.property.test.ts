@@ -32,7 +32,9 @@ it("conserves cash and acquisition costs across changing prices, retirement and 
       expect(row.paid + row.shortfall).toBe(row.retired ? sample.annualDrawPence : 0);
       expect(row.transfer).toBeLessThanOrEqual(row.year === 1 || sample.migration === "none" ? 0 : 2_000_000);
       expect(Math.min(row.closing.market, row.closing.cost, row.closing.isa, row.closing.losses)).toBeGreaterThanOrEqual(0);
-      if (row.closing.market === 0) expect(row.closing.cost).toBe(0);
+      // A sub-penny holding can round to zero without being sold.
+      if (!row.salePence) expect(row.gain).toBe(0);
+      else if (!row.closing.market) expect(row.closing.cost).toBe(0);
       ({ market, cost, cash } = row.closing);
     }
   }), parameters);

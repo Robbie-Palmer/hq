@@ -90,3 +90,19 @@ it.each([
   ]);
   expect(layout.sheets[2]?.origin).toBeUndefined();
 });
+
+it.each([
+  "Date,Cash,,Date,Bank\n01/01/2025,10,,01/01/2025,5\n,12,,,\n03/01/2025,15,,,",
+  "Date,01/01/2025,,03/01/2025\nCash,10,12,15\n,,,\nDate,01/01/2025,,\nBank,5,,",
+])("keeps a missing date for review and retains later observations (%#)", async (source) => {
+  const { layout } = await readHistoryFile(
+    { name: "tables.csv", text: async () => source },
+    new AbortController().signal,
+  );
+  if (!layout) throw Error();
+  expect(layout.sheets).toHaveLength(3);
+  expect(mapHistory(layout)).toMatchObject({
+    issues: [{ line: 3 }],
+    rows: [{ date: "2025-01-01", value: 10 }, { date: "2025-01-03", value: 15 }],
+  });
+});

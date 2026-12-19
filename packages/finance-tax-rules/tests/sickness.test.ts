@@ -63,3 +63,9 @@ it.each([
     expect(esaContributionYears(incident, stop)).toEqual(years);
   },
 );
+
+it("ends the final payment and credit run at the requested month", () => {
+  const result = sicknessSupport({ ...claim, months: 2, creditSsp: true });
+  expect(result.credits).toEqual({ first: 0, last: 1 });
+  expect(result.payments.reduce((months, p) => months + p.months, 0)).toBe(2);
+});

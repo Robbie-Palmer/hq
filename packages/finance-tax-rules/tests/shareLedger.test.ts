@@ -42,3 +42,19 @@ it.each([
 ] as const)("rejects an incomplete or inconsistent pool %#", (entries, reason) => {
   expect(() => reconstructHolding([{ id: "first", entries: [...entries] }])).toThrow(reason);
 });
+
+it("exhausts the exact residual cost when liquidating a fractional pool", () => {
+  const report = reconstructHolding([{ id: "broker", entries: [
+    entry("2026-01-01", "opening", "3", 100000),
+    entry("2026-02-01", "sell", "1", 40000),
+    entry("2026-03-15", "sell", "2", 80000),
+    entry(end, "statement", "0"),
+  ] }]);
+  expect(report.cost).toBe(0);
+  expect(report.disposals.map(d => d.gain)).toEqual([6667, 13333]);
+});
+
+it("rejects duplicate account IDs before allocating cost", () => {
+  const broker = { id: "same", entries: [opening, sale, closing] };
+  expect(() => reconstructHolding([broker, broker])).toThrow(/Duplicate account/);
+});

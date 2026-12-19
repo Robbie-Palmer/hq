@@ -33,28 +33,6 @@ net.toMinorUnits(); // 7888
 
 ## Verification
 
-Run `mise //:finance:check` and `mise //:finance:test:fuzz`. Run
-`mise //:finance:benchmark` on an otherwise idle machine to compare changes
-to the forecast engine. It reports median timings for five runs after warmup
-using a fixed seed and synthetic households.
-
-The library comparison replays the same postings at eight decimal places
-using decimal.js, Dinero BigInt and integer reference sums. It excludes input
-parsing. Only the production engine runs the full projections and retirement
-search. Dinero is a development dependency of the benchmark.
-
-## Retirement comparisons
-
-The household projection has one monthly posting order and one set of ledger
-checks. `projectHousehold` uses decimal arithmetic for money and returns
-numeric rows for display. Use it for individual forecasts, selected trials and
-withdrawal tax calculations. Payroll, mortgage terms, ownership and transfer
-settlement keep their existing decimal or integer rules.
-
-`simulateHousehold` and `householdFundingTest(plan, "simulation")` use native
-number arithmetic for batches such as risk bands and heatmaps. A shortfall
-within 0.0000001 of the half-penny funding boundary triggers a decimal replay.
-The normal funding test confirms successful candidates in decimal. The earliest
-retirement search checks both the candidate and its predecessor in decimal
-and repeats the search in decimal if they disagree. Keep simulated rows out of
-saved records.
+Run `mise //packages/finance-money:check` to typecheck and test the library.
+Run `mise //packages/finance-tax-rules:check` and
+`mise //packages/finance-tax-rules:test:fuzz` to exercise payroll calculations.

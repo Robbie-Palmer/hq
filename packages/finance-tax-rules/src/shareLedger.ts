@@ -67,10 +67,15 @@ function brokerPosition(p:Position, days:Map<string, Day>) {
   return {id:p.id, units, opening, confirmed};
 }
 
+function costOfUnits(cost: Decimal, units: Decimal, sold: Decimal) {
+  if (sold.isZero()) return zero();
+  return sold.eq(units) ? cost : cost.mul(sold).div(units);
+}
+
 function match(sale:Day, buy:Day) {
   if (sale.sales.eq(0) || buy.buys.eq(0)) return;
   const n = Decimal.min(sale.sales, buy.buys);
-  const cost = buy.cost.mul(n).div(buy.buys);
+  const cost = costOfUnits(buy.cost, buy.buys, n);
   sale.sales = sale.sales.minus(n);
   sale.matched = sale.matched.plus(cost);
   buy.buys = buy.buys.minus(n);
@@ -126,7 +131,7 @@ function calculatePool(days:Day[],accounts:ReturnType<typeof brokerPosition>[], 
   const disposals = [];
   for (const d of days) {
     if (d.sales.gt(units)) throw new Error(`Missing pooled units on ${d.date}.`);
-    const pooled = d.sales.eq(0) ? zero() : cost.mul(d.sales).div(units);
+    const pooled = costOfUnits(cost, units, d.sales);
     units = units.minus(d.sales).plus(d.buys);
     cost = cost.minus(pooled).plus(d.cost).plus(d.adjustment);
     if (cost.lt(0) || (units.eq(0) && !cost.eq(0)))
@@ -138,6 +143,8 @@ function calculatePool(days:Day[],accounts:ReturnType<typeof brokerPosition>[], 
 }
 
 export function reconstructHolding(positions:Position[]) {
+  if (new Set(positions.map(p => p.id)).size !== positions.length)
+    throw new Error("Duplicate account ID in holding.");
   const daily = new Map<string,Day>();
   const accounts = positions.map(p => brokerPosition(p,daily)).sort((a,b)=>a.id.localeCompare(b.id));
   const confirmed = accounts[0]?.confirmed;
