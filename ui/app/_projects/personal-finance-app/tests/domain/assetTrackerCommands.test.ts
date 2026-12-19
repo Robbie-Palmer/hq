@@ -39,6 +39,7 @@ import {
 import {
   type AssetTrackerData,
   AssetTrackerDataError,
+  AssetTrackerDataSchema,
 } from "@/app/_projects/personal-finance-app/domain/assetTrackerData";
 import {
   activeForecastAssumptions,
@@ -2310,6 +2311,34 @@ describe("applySaveMortgageScenario", () => {
     overpaymentAllowance: 32_000,
     overpaymentChargeRate: 0.01,
   };
+
+  it("round-trips duplicate maximum-length names and rejects longer ones at entry", () => {
+    const name = "a".repeat(4_000);
+    const input = {
+      name: ` ${name} `,
+      assumptions,
+      source: {},
+      recordDecision: true,
+    };
+    const first = applySaveMortgageScenario(baseData(), input, TEST_AS_OF_DATE);
+    const second = applySaveMortgageScenario(first, input, TEST_AS_OF_DATE);
+    const saved = AssetTrackerDataSchema.parse(
+      JSON.parse(JSON.stringify(second)),
+    );
+    const scenarios = saved.mortgageScenarios ?? [];
+    expect(scenarios.map((scenario) => scenario.name)).toEqual([name, name]);
+    expect(new Set(scenarios.map((scenario) => scenario.id)).size).toBe(2);
+    expect(saved.decisionRecords?.map((decision) => decision.id)).toEqual(
+      scenarios.map((scenario) => scenario.decisionRecordId),
+    );
+    expect(() =>
+      applySaveMortgageScenario(
+        first,
+        { ...input, name: name + "a" },
+        TEST_AS_OF_DATE,
+      ),
+    ).toThrow(/4000/);
+  });
 
   it("links a recorded decision to each uniquely named scenario", () => {
     const first = applySaveMortgageScenario(

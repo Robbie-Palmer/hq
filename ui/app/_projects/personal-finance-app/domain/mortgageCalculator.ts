@@ -1,61 +1,14 @@
-import { z } from "zod";
+import {
+  type MortgageCalculatorAssumptions,
+  MortgageCalculatorAssumptionsSchema,
+} from "personal-finance-contracts/mortgage-scenarios";
 import {
   buildMortgageSchedule,
   type MortgageRepaymentType,
   type MortgageScheduleRow,
 } from "./mortgage";
 
-export const MortgageCalculatorAssumptionsSchema = z.object({
-  purchasePrice: z.number().positive(),
-  availableFunds: z.number().nonnegative(),
-  depositAmount: z.number().nonnegative(),
-  initialAnnualRate: z.number().min(0).max(1),
-  termMonths: z.number().int().positive().max(1_200),
-  repaymentType: z.enum(["repayment", "interest-only"]),
-  accrualStartDate: z.iso.date().optional(),
-  firstPaymentDate: z.iso.date(),
-  fixedPeriodEnd: z.iso.date().optional(),
-  followOnAnnualRate: z.number().min(0).max(1),
-  refinanceFee: z.number().nonnegative(),
-  purchaseFees: z.number().nonnegative(),
-  taxes: z.number().nonnegative(),
-  transactionCosts: z.number().nonnegative(),
-  monthlyOverpayment: z.number().nonnegative(),
-  overpaymentAllowance: z.number().nonnegative(),
-  overpaymentChargeRate: z.number().min(0).max(1),
-});
-export type MortgageCalculatorAssumptions = z.infer<
-  typeof MortgageCalculatorAssumptionsSchema
->;
-
-export const MortgageScenarioSourceSchema = z.object({
-  mortgageAccountId: z.string().min(1).optional(),
-  propertyAccountId: z.string().min(1).optional(),
-  snapshotDate: z.iso.date().optional(),
-});
-export type MortgageScenarioSource = z.infer<
-  typeof MortgageScenarioSourceSchema
->;
-
-export const MortgageScenarioSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().trim().min(1),
-  createdAt: z.iso.date(),
-  assumptions: MortgageCalculatorAssumptionsSchema,
-  source: MortgageScenarioSourceSchema,
-  decisionRecordId: z.string().min(1).optional(),
-});
-export type MortgageScenario = z.infer<typeof MortgageScenarioSchema>;
-
-export const SaveMortgageScenarioInputSchema = z.object({
-  name: z.string().trim().min(1, "Give the scenario a name"),
-  assumptions: MortgageCalculatorAssumptionsSchema,
-  source: MortgageScenarioSourceSchema,
-  recordDecision: z.boolean().default(false),
-});
-export type SaveMortgageScenarioInput = z.input<
-  typeof SaveMortgageScenarioInputSchema
->;
+export * from "personal-finance-contracts/mortgage-scenarios";
 
 export type MortgageOptionResult = {
   depositAmount: number;
