@@ -8,6 +8,10 @@ resources:
   - jellyfin-service.yaml
   - prowlarr-deployment.yaml
   - prowlarr-service.yaml
+  - flaresolverr-deployment.yaml
+  - flaresolverr-service.yaml
+  - flaresolverr-policy-sentinel-deployment.yaml
+  - flaresolverr-policy-sentinel-service.yaml
   - sonarr-deployment.yaml
   - sonarr-service.yaml
   - radarr-deployment.yaml
