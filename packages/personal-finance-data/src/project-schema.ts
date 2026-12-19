@@ -858,7 +858,7 @@ export const fundWeight = pgTable("fund_weight", {
   weight: numeric({precision: 12, scale: 10, mode:"number"}).notNull(),
 }, t => [
   primaryKey({columns:[t.isin,t.date,t.ordinal]}),
-  check("fund_weight_fraction",sql`${t.weight} > 0 and ${t.weight} <= 1`),
+  check("fund_weight_fraction",sql`${t.weight} >= 0 and ${t.weight} <= 1`),
 ]);
 
 // Keep a generation after clearing all positions so a stale empty tab

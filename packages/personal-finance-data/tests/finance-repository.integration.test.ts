@@ -49,6 +49,7 @@ import {
   materializeRecurringFlow,
   type RestoreHouseholdCommand,
   personalFundHolding,
+  planRecord,
   readPersonalDisclosure,
   recordBalance,
   recordTransfer,
@@ -636,6 +637,9 @@ describe("normalized Personal Finance store", () => {
       operation: "planning.save" as const, expectedRevision, idempotencyKey: crypto.randomUUID(), requestSha256: digestA,
     });
     const first = { ...command(2), forecastAssumptionSets: [set], spendingBaseline: baseline };
+    await expect(saveHouseholdPlanning(db, householdId, ownerId, {
+      ...first, forecastAssumptionSets: [{ ...set, createdAt: "2026-02-30T12:00:00Z" }],
+    })).rejects.toThrow();
     await saveHouseholdPlanning(db, householdId, ownerId, first);
     await expect(saveHouseholdPlanning(db, householdId, ownerId, first)).resolves.toEqual({ replayed: true, revision: 3 });
     await expect(loadHouseholdPlanning(db, householdId, ownerId)).resolves.toMatchObject({
@@ -772,6 +776,12 @@ describe("normalized Personal Finance store", () => {
       operation: "planning.save", expectedRevision: 0, idempotencyKey: crypto.randomUUID(), requestSha256: digestA,
       decisionLedger: { decisionRecords: [], mortgageScenarios: [older, variable] },
     });
+    await saveHouseholdPlanning(db, householdId, ownerId, {
+      operation: "planning.save", expectedRevision: 1, idempotencyKey: crypto.randomUUID(), requestSha256: digestB,
+      decisionLedger: { decisionRecords: [], mortgageScenarios: [
+        { ...older, assumptions: { ...older.assumptions, additionalRateChanges: [] } }, variable,
+      ] },
+    });
     const { mortgageScenarios } = await loadHouseholdPlanning(db, householdId, ownerId);
     expect(mortgageScenarios.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([older, variable]);
   });
@@ -807,7 +817,7 @@ describe("normalized Personal Finance store", () => {
 
   it("replays founder household creation without creating duplicate tenancy", async () => {
     const command = {
-      householdId: "30000000-0000-4000-8000-000000000001",
+      householdId: "A0000000-0000-4000-8000-000000000001",
       idempotencyKey: "40000000-0000-4000-8000-000000000001",
       name: "Founder household",
       operation: "household.create" as const,
@@ -818,7 +828,7 @@ describe("normalized Personal Finance store", () => {
     const replay = await createFounderHouseholdCommand(db, ownerId, command);
 
     expect(first).toEqual({
-      householdId: command.householdId,
+      householdId: command.householdId.toLowerCase(),
       replayed: false,
       revision: 0,
     });
@@ -874,6 +884,28 @@ describe("normalized Personal Finance store", () => {
     await expect(createAccount(db, householdId, ownerId, account))
       .resolves.toEqual({ accountId: account.accountId, replayed: true, revision: 1 });
     expect((await loadHouseholdBalances(db, householdId, ownerId)).revision).toBe(2);
+  });
+
+  it("prevents an archive from closing the household during a revision write", async () => {
+    const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+    const concurrent = createRuntimeDatabase({ DATABASE_URL: connectionString });
+    try {
+      await householdCommand.runRevisionCommand(db, householdId, ownerId, accountCommand(), {
+        resourceType: "household",
+        responseStatus: 200,
+        async persist() {
+          // NO KEY UPDATE would be compatible with a foreign key lock alone.
+          await expect(concurrent.db.transaction(async (tx) => {
+            await tx.select().from(household).where(eq(household.id, householdId))
+              .for("no key update", { noWait: true });
+          })).rejects.toMatchObject({ cause: { code: "55P03" } });
+          return { resourceId: householdId };
+        },
+        result: () => ({}),
+      });
+    } finally {
+      await closeRuntimeDatabase(concurrent.client);
+    }
   });
 
   it("lets only one concurrent writer advance a household revision", async () => {
@@ -1002,8 +1034,8 @@ describe("normalized Personal Finance store", () => {
     });
     expect((await loadHouseholdAccounts(db, householdId, ownerId)).relationships).toEqual([]);
     const relationship = {
-      memberId: "primary",
-      otherMemberId: "taylor",
+      memberId: " primary ",
+      otherMemberId: " taylor ",
       kind: "married" as const,
       plannedChange:{kind:"cohabiting" as const,when:"2030-07-28"},
       expectedRevision: savedMember.revision,
@@ -1020,8 +1052,13 @@ describe("normalized Personal Finance store", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.kind).toBe("married");
     expect(rows[0]?.plannedChange).toEqual(relationship.plannedChange);
+    const changed = await saveHouseholdRelationship(db,householdId,ownerId,{
+      ...relationship, kind: "cohabiting", plannedChange: undefined,
+      expectedRevision: saved.revision, idempotencyKey: crypto.randomUUID(),
+    });
+    expect((await loadHouseholdAccounts(db,householdId,ownerId)).relationships[0]?.plannedChange).toBeUndefined();
     const cancelled = await saveHouseholdRelationship(db,householdId,ownerId,{
-      ...relationship,plannedChange:null,expectedRevision:saved.revision,idempotencyKey:crypto.randomUUID(),
+      ...relationship,plannedChange:null,expectedRevision:changed.revision,idempotencyKey:crypto.randomUUID(),
     });
     expect((await loadHouseholdAccounts(db,householdId,ownerId)).relationships[0]?.plannedChange).toBeUndefined();
     expect(new Set([rows[0]?.memberId, rows[0]?.otherMemberId])).toEqual(new Set(["primary", "taylor"]));
@@ -1248,6 +1285,8 @@ describe("normalized Personal Finance store", () => {
       requestSha256: digestA,
     };
 
+    await expect(recordBalance(db, householdId, ownerId, { ...firstCommand, balance: NaN }))
+      .rejects.toThrow("finite");
     const first = await recordBalance(db, householdId, ownerId, firstCommand);
     const replay = await recordBalance(db, householdId, ownerId, firstCommand);
     const correction = await recordBalance(db, householdId, ownerId, {
@@ -1980,6 +2019,25 @@ describe("normalized Personal Finance store", () => {
     });
   });
 
+  it("restores more capital flows than fit in a single PostgreSQL insert", async () => {
+    const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+    const { accountId } = await createAccount(db, householdId, ownerId, accountCommand());
+    const flows = Array.from({ length: 11_000 }, (_, day) => ({
+      accountId,
+      amount: 1,
+      date: new Date(Date.UTC(2020, 0, day + 1)).toISOString().slice(0, 10),
+      kind: "personalSaving" as const,
+      recordId: crypto.randomUUID(),
+    }));
+    await replaceCapitalFlowHistory(db, householdId, ownerId, {
+      expectedRevision: 1, flows, idempotencyKey: crypto.randomUUID(), importId: crypto.randomUUID(),
+      operation: "capital_flow_history.replace", requestSha256: digestA,
+    });
+    const history = await loadHouseholdCapitalFlowHistory(db, householdId, ownerId);
+    expect(history.flows).toHaveLength(flows.length);
+    expect(history.revision).toBe(2);
+  }, 20_000);
+
   it("replaces classified capital flows with immutable corrections", async () => {
     const { householdId } = await createFounderHousehold(
       db,
@@ -2076,14 +2134,14 @@ describe("normalized Personal Finance store", () => {
       "Founder household",
     );
     const baseCommand = {
-      batchId: "e0000000-0000-4000-8000-000000000001",
+      batchId: "E0000000-0000-4000-8000-000000000001",
       expectedRevision: 0,
       idempotencyKey: "e0000000-0000-4000-8000-000000000002",
-      labels: { "123/AB456": "Example Ltd" },
+      labels: { " 123/ab456 ": "Example Ltd" },
       operation: "hmrc_import.accept" as const,
       requestSha256: digestA,
       rows: [{
-        memberId: "primary",
+        memberId: " primary ",
         memberName: "Owner",
         observedTaxablePay: 50_000,
         payeReference: "123/AB456",
@@ -2380,7 +2438,7 @@ it("fences, corrects and removes loan entries without creating cash transfers", 
   expect(p.transfers.transfers).toHaveLength(0);
   await savePosition(db, householdId, ownerId, {
     ...command(2, 0),
-    change: { action: "remove", positionId },
+    change: { action: "remove", positionId: positionId.toUpperCase() },
   });
   expect((await loadHouseholdProjection(db, householdId, ownerId)).positions.positions).toEqual([]);
 });
@@ -2403,6 +2461,14 @@ it("shares one refresh across concurrent reads and retains good quotes and holdi
   holdings.mockResolvedValueOnce({date:"2026-10-01",weights:[{dimension:"holding",label:"Invalid",weight:2}]});
   expect(await read(8)).toEqual({...first,holdingsStatus:"unavailable"});
   expect(holdings).toHaveBeenCalledTimes(2);
+  const zero = { dimension: "holding" as const, label: "Rounded", weight: 0 };
+  holdings.mockResolvedValueOnce({ date: "2026-10-01", weights: [zero] });
+  const updated = await read(16);
+  expect(updated).toMatchObject({ holdingsStatus: "available", weights: [zero] });
+  for (const [day, weights] of [[24, []], [32, Array(20_001).fill(zero)]] as const) {
+    holdings.mockResolvedValueOnce({date:"2026-10-01", weights: [...weights]});
+    expect(await read(day)).toEqual({ ...updated, holdingsStatus: "unavailable" });
+  }
 });
 
 it("keeps existing imports readable until their first versioned edit", async () => {
@@ -2569,12 +2635,13 @@ it("links advances to a transfer exactly once and records both sides of property
   await expect(save({ ...loan, positionId: crypto.randomUUID() }, revision + 1)).rejects.toThrow(
     "unused transfer",
   );
-  await save(equity, revision + 1);
+  await save({ ...loan, positionId: loan.positionId.toUpperCase() }, revision + 1);
+  await save(equity, revision + 2);
   const loaded = await loadHouseholdProjection(db, householdId, ownerId);
   expect(loaded.positions.positions).toEqual(
     expect.arrayContaining([expect.objectContaining(loan), expect.objectContaining(equity)]),
   );
-  expect(loaded.revision).toBe(revision + 2);
+  expect(loaded.revision).toBe(revision + 3);
 });
 
 it("restores the property history and switches between recorded and indexed values", async () => {
@@ -2978,4 +3045,126 @@ it("links a booking to a partially returned cash receipt and rejects broken depe
   expect(loaded.futureCashFlows).toEqual(
     expect.arrayContaining([expect.objectContaining(receipt), expect.objectContaining(booking)]),
   );
+});
+
+it("preserves historical links, settled pennies and mixed primary attribution on restore", async () => {
+  const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const command = backupRestoreCommand();
+  command.replacementId = command.replacementId.toUpperCase();
+  const { data } = command;
+  data.income.push({ date: "2025-02-01", amount: 1500, memberId: "primary", currency: "GBP" });
+  const flat = data.accounts.find(a => a.accountId === "flat");
+  if (!flat) throw new Error("Missing property");
+  flat.ownership = [{ memberId: "primary", share: 0.5 }, { memberId: "other", share: 0.5 }];
+  for (const a of data.accounts) if (["equity", "savings"].includes(a.accountId)) a.closedOn = "2026-10-01";
+  data.positions = [{
+    positionId: crypto.randomUUID(), kind: "equity", propertyKey: "flat", creditor: "other", debtor: "primary",
+    name: "Original deposit", entries: [{ kind: "balance", amountPence: 10000, date: "2025-01-01" }],
+  }];
+  const dueDate = "2026-05-01";
+  const flow: Commitment = {
+    kind: "commitment", currency: "GBP", labels: [], id: "bill", name: "Bill",
+    status: "active", refundable: false, changeability: "fixed",
+    stages: [{ id: "bill-1", direction: "payment", fromAccountId: "savings", dueDate, amount: 0.8,
+      actuals: [0.1, 0.7].map((amount, i) => ({ id: String(i), direction: "payment", amount, date: dueDate })) }],
+  };
+  data.planning.futureCashFlows = [flow];
+  const result = await restoreHousehold(db, householdId, ownerId, command);
+  expect(await restoreHousehold(db, householdId, ownerId, command)).toEqual(result);
+  const id = result.householdId;
+  const projection = await loadHouseholdProjection(db, id, ownerId);
+  expect(projection.positions.positions).toMatchObject(data.positions);
+  expect(projection.planning.fundScenarios).toMatchObject(data.planning.fundScenarios ?? []);
+  expect(projection.income.income.find(row => row.amount === 1500)?.memberId).toBe("primary");
+  expect(projection.income.income.find(row => row.amount === 1200)?.memberId).toBeUndefined();
+  await expect(saveHouseholdPlanning(db, id, ownerId, {
+    operation: "planning.save", expectedRevision: result.revision, idempotencyKey: crypto.randomUUID(),
+    requestSha256: digestA, cashFlowPlanning: { futureCashFlows: [flow, { ...flow, id: "another" }], planningCases: [] },
+  })).rejects.toThrow("Duplicate actual cash flow");
+  await updateAccountAssumptions(db, id, ownerId, {
+    operation: "account_assumptions.update", expectedRevision: result.revision,
+    requestSha256: digestA, idempotencyKey: crypto.randomUUID(), accountId: "flat", expectedAnnualReturn: 0.05,
+  });
+  expect((await loadHouseholdAccounts(db, id, ownerId)).accounts.find(a => a.accountId === "flat")?.propertyProfile)
+    .toEqual(flat.propertyProfile);
+});
+
+it("keeps one version when re-saving unchanged drafts and equivalent broker quantities", async () => {
+  const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const command = backupRestoreCommand();
+  const { fundScenarios, growthDraft, retirementDraft } = command.data.planning;
+  const fund = fundScenarios?.[0];
+  if (!fund || !growthDraft) throw new Error("Missing plans");
+  fund.entries = [
+    { kind: "opening", ref: "start", date: "2026-05-02", units: "10.00", amount: 1100012, fees: 0 },
+    { kind: "statement", ref: "end", date: "2026-08-02", units: "10.00", amount: 1234567, fees: 0 },
+  ];
+  const result = await restoreHousehold(db, householdId, ownerId, command);
+  const plans = () => db.select({ kind: planRecord.planKind }).from(planRecord)
+    .where(eq(planRecord.householdId, result.householdId));
+  const before = await plans();
+  const save = (expectedRevision: number) => saveHouseholdPlanning(db, result.householdId, ownerId, {
+    operation: "planning.save", expectedRevision, idempotencyKey: crypto.randomUUID(),
+    requestSha256: digestB, growthDraft, retirementDraft, fundScenarios,
+  });
+  await save(result.revision);
+  expect(await plans()).toHaveLength(before.length);
+  growthDraft.recurringFlow.amount += 1;
+  await save(result.revision + 1);
+  expect(await plans()).toHaveLength(before.length + 1);
+});
+
+it("joins restored PAYE sources case-insensitively without exceeding the projection limit", async () => {
+  const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const command = backupRestoreCommand();
+  const observation = command.data.hmrcObservations[0];
+  const source = observation?.sources[0];
+  if (!observation || !source) throw new Error("Missing observation");
+  observation.payeReference = "123/test";
+  observation.sources = Array.from({ length: 10 }, (_, i) => ({ ...source, objectPath: String(i) }));
+  const result = await restoreHousehold(db, householdId, ownerId, command);
+  const tax: AcceptHmrcImportCommand = {
+    operation: "hmrc_import.accept", expectedRevision: result.revision, idempotencyKey: crypto.randomUUID(),
+    batchId: crypto.randomUUID(), labels: {}, requestSha256: digestA,
+    rows: [{ memberId: "primary", memberName: "Owner", payeReference: "123/TEST", taxYear: observation.taxYear,
+      observedIncomeTax: 50, sources: [{ ...source, api: "individual-tax", version: "1.1" }] }],
+  };
+  await expect(acceptHmrcImport(db, result.householdId, ownerId, tax)).rejects.toThrow("maximum 10");
+  expect((await loadHouseholdProjection(db, result.householdId, ownerId)).hmrc.observations).toHaveLength(1);
+});
+
+it("undoes a corrected pay change together and leaves unrelated suffix matches alone", async () => {
+  const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const prior: SalaryHistoryRecord = { ...payrollRecord, employeePension: undefined, effectiveEnd: undefined,
+    source: { kind: "manual" }, id: "prior" };
+  const acceptedAt = "2026-03-01T00:00:00.000Z";
+  const rate = { ...prior, acceptedAt, id: "rise", grossPay: 50000, effectiveStart: "2026-02-01" };
+  const closure = { ...prior, acceptedAt, id: "rise-closed-prior", correctsId: "prior", effectiveEnd: "2026-01-31" };
+  const undo = (recordId: string, expectedRevision: number) => voidSalaryHistoryRecord(db, householdId, ownerId, {
+    operation: "salary_history.void", batchId: crypto.randomUUID(), expectedRevision, recordId,
+    requestSha256: digestB, idempotencyKey: crypto.randomUUID(),
+  });
+  await appendPay(householdId, 0, prior, { ...prior, id: "rate" }, { ...prior, id: "rate-closed-prior" });
+  await undo("rate", 1);
+  await appendPay(householdId, 2, closure, rate);
+  await appendPay(householdId, 3, { ...rate, acceptedAt: "2026-04-01T00:00:00Z", id: "fix", correctsId: "rise", grossPay: 51000 });
+  await undo(closure.id, 4);
+  const { records } = await loadHouseholdSalaryHistory(db, householdId, ownerId);
+  expect(records.map(r => r.id).sort()).toEqual(["prior", "rate-closed-prior"]);
+  await appendPay(householdId, 5, { ...prior, acceptedAt: "2026-05-01T00:00:00Z", id: "correct", correctsId: "prior" });
+});
+
+it("prevents expired refreshes from overwriting a newer quote or status", async () => {
+  const date = "2026-10-30";
+  const read = (prices: () => Promise<{date:string;price:number}[]>, day: number) =>
+    loadFundMarket(db, "IE00BFMXXD54", ownerId, { prices }, new Date(Date.UTC(2026, 10, day)));
+  const fresh = async () => [{ date, price: 50 }];
+  for (const day of [1, 3]) {
+    await read(async () => {
+      await read(fresh, day + 1);
+      if (day === 3) throw new Error("late failure");
+      return [{ date, price: 20 }];
+    }, day);
+    expect(await read(fresh, day + 1)).toMatchObject({ priceStatus: "available", prices: await fresh() });
+  }
 });

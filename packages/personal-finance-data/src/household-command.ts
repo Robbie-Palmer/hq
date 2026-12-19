@@ -145,6 +145,12 @@ export async function runRevisionCommand<T extends object>(
     eq(commandReceipt.idempotencyKey, command.idempotencyKey),
   );
   const outcome = await db.transaction(async (tx) => {
+    // All writers, including archive, take the same lock before claiming a
+    // receipt or advancing state. A queued writer sees the committed archive.
+    const [owner] = await tx.select({ id: household.id }).from(household)
+      .where(and(eq(household.id, householdId), eq(household.createdByUserId, actorUserId),
+        isNull(household.archivedAt))).for("update");
+    if (!owner) throw new HouseholdAccessDeniedError();
     const role = await activeRole(tx, householdId, actorUserId);
     if (role !== "owner" && role !== "editor") throw new HouseholdAccessDeniedError();
     const [claimed] = await tx.insert(commandReceipt).values({
@@ -198,7 +204,7 @@ export function runImportCommand(
   responseStatus: 200 | 201,
   persist: (tx: RuntimeTransaction, revision: number) => Promise<void>,
 ) {
-  const id = "importId" in command ? command.importId : command.batchId;
+  const id = ("importId" in command ? command.importId : command.batchId).toLowerCase();
   return runRevisionCommand(db, householdId, actorUserId, command, {
     resourceType,
     responseStatus,

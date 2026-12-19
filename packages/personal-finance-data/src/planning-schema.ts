@@ -218,7 +218,8 @@ export const futureCashFlowStage = pgTable(
       sql`
     ${table.expectedAmount} > 0 and
     ((${table.minimumAmount} is null and ${table.maximumAmount} is null) or
-    (${table.minimumAmount} >= 0 and ${table.minimumAmount} <= ${table.expectedAmount}
+    (${table.minimumAmount} is not null and ${table.maximumAmount} is not null
+      and ${table.minimumAmount} >= 0 and ${table.minimumAmount} <= ${table.expectedAmount}
       and ${table.maximumAmount} >= ${table.expectedAmount}))
   `,
     ),

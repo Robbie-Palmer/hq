@@ -32,7 +32,9 @@ snapshots and their parent IDs in a separate upgrade checkout. Run this from
 the migration directory.
 
 ```sh
-for archive in schema-snapshots-*.tar.gz; do
-  tar -xzf "$archive" -C meta
-done
+(
+  for archive in schema-snapshots-*.tar.gz; do
+    tar -xzf "$archive" -C meta || exit 1
+  done
+)
 ```

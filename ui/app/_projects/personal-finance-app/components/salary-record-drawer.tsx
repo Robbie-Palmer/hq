@@ -287,21 +287,27 @@ function salaryFactsFromForm(
   const workFractionPercent = optionalNumber(data, "workFraction");
   const person = formText(data, "person");
   const employer = formText(data, "employer");
-  const keepsEmployment =
-    record != null &&
-    employmentKey(record) === employmentKey({ person, employer });
+  const jurisdiction = formText(data, "jurisdiction");
+  const sameJob =
+    record != null && record.person === person && record.employer === employer;
+  const proposedId =
+    formText(data, "employmentId") || jobIdentifier(person, employer);
+  let employmentId = proposedId;
+  if (sameJob && record.jurisdiction === jurisdiction) {
+    employmentId = record.employmentId;
+  } else if (sameJob || proposedId === record?.employmentId) {
+    employmentId = crypto.randomUUID();
+  }
   return {
     person,
     employer,
-    employmentId: keepsEmployment
-      ? record.employmentId
-      : formText(data, "employmentId") || jobIdentifier(person, employer),
+    employmentId,
     currency: formText(
       data,
       "currency",
       "GBP",
     ) as SalaryRecordFacts["currency"],
-    jurisdiction: formText(data, "jurisdiction"),
+    jurisdiction,
     effectiveStart,
     effectiveEnd,
     payFrequency: formText(

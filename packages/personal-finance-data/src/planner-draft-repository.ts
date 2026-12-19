@@ -8,7 +8,7 @@ import {
 import type { FinanceCommandDatabase } from "./finance-repository";
 import {
   readMix, riskColumns,
-  appendPlan,
+  appendPlan, equalRecords,
   insertPlanningRows,
   planRows,
   planScope,
@@ -110,6 +110,7 @@ export async function saveGrowthDraft(
 ) {
   const data = PlannerDraftSchema.parse(input);
   const [previous] = await planRows(tx, householdId, "growth_draft");
+  if (previous && equalRecords(data, await readGrowthDraft(tx, householdId, previous))) return;
   const version = await appendPlan({ tx, householdId, actorUserId }, "growth_draft", "compound-growth", previous);
   const key = { householdId, planId: version.id };
   await tx.insert(growthDraftPlan).values({
@@ -144,6 +145,7 @@ export async function saveRetirementDraft(
 ) {
   const data = RetirementStressDraftSchema.parse(input);
   const [previous] = await planRows(tx, householdId, "retirement_draft");
+  if (previous && equalRecords(data, await readRetirementDraft(tx, householdId, previous))) return;
   const version = await appendPlan(
     { tx, householdId, actorUserId },
     "retirement_draft",

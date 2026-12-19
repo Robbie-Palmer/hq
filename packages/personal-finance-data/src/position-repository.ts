@@ -1,5 +1,5 @@
 import { minorUnits } from "finance-money";
-import { and, eq, isNull, desc, asc } from "drizzle-orm";
+import { and, eq, isNull, desc, asc, ne, inArray, count } from "drizzle-orm";
 import {
   PositionChangeSchema,
   type Position,
@@ -28,14 +28,26 @@ async function people(tx: RuntimeTransaction, id: string) {
     );
 }
 
-// Called within the authorized, repeatable-read household projection.
-export async function readPositions(tx: RuntimeTransaction, id: string): Promise<Position[]> {
-  const current = tx
+function latestPositions(tx: RuntimeTransaction, id: string) {
+  return tx
     .selectDistinctOn([householdPosition.positionId])
     .from(householdPosition)
     .where(eq(householdPosition.householdId, id))
     .orderBy(householdPosition.positionId, desc(householdPosition.revision))
     .as("latest_positions");
+}
+
+function entryVersion(current: ReturnType<typeof latestPositions>) {
+  return and(
+    eq(positionEntry.householdId, current.householdId),
+    eq(positionEntry.positionId, current.positionId),
+    eq(positionEntry.revision, current.revision),
+  );
+}
+
+// Called within the authorized, repeatable-read household projection.
+export async function readPositions(tx: RuntimeTransaction, id: string): Promise<Position[]> {
+  const current = latestPositions(tx, id);
   const rows = await tx
     .select({
       p: {
@@ -50,14 +62,7 @@ export async function readPositions(tx: RuntimeTransaction, id: string): Promise
       e: positionEntry,
     })
     .from(current)
-    .innerJoin(
-      positionEntry,
-      and(
-        eq(positionEntry.householdId, current.householdId),
-        eq(positionEntry.positionId, current.positionId),
-        eq(positionEntry.revision, current.revision),
-      ),
-    )
+    .innerJoin(positionEntry, entryVersion(current))
     .where(eq(current.voided, false))
     .orderBy(asc(current.positionId), asc(positionEntry.ordinal));
   if (!rows.length) return [];
@@ -117,7 +122,7 @@ async function validateLinks(
   id: string,
   user: string,
   p: Position,
-  others: Position[],
+  restoring: boolean,
 ) {
   const { accounts } = await readHouseholdAccounts(tx, id, user);
   if (p.propertyKey) {
@@ -125,41 +130,56 @@ async function validateLinks(
     if (
       home?.assetType !== "property" ||
       home.currency !== "GBP" ||
-      (home.ownership?.[0]?.memberId ?? "primary") !== p.debtor ||
-      (home.ownership?.length ?? 0) > 1
+      (!restoring && ((home.ownership?.[0]?.memberId ?? "primary") !== p.debtor ||
+        (home.ownership?.length ?? 0) > 1))
     )
       throw new FinanceValidationError("Choose a GBP property held by the allocating member.");
   }
-  const used = new Set(
-    others.filter((o) => o.positionId !== p.positionId).flatMap((o) => o.entries.map((e) => e.transferKey)),
-  );
-  const transfers = p.entries.some((e) => e.transferKey)
-    ? (await readHouseholdTransfers(tx, id, user)).transfers
-    : [];
-  validatePayments(p, accounts, transfers, used);
+  const keys = p.entries.flatMap(entry => entry.transferKey ? [entry.transferKey] : []);
+  const latest = latestPositions(tx, id);
+  const matches = keys.length ? await tx.select({ key: positionEntry.transferKey })
+    .from(latest).innerJoin(positionEntry, entryVersion(latest)).where(and(
+      eq(latest.voided, false), ne(latest.positionId, p.positionId), inArray(positionEntry.transferKey, keys),
+    )) : [];
+  const transfers = keys.length ? (await readHouseholdTransfers(tx, id, user)).transfers : [];
+  validatePayments(p, accounts, transfers, new Set(matches.map(({ key }) => key ?? undefined)));
 }
 
-export function savePosition(
-  db: RuntimeWriter,
-  householdId: string,
-  actor: string,
-  command: RevisionCommand & { change: PositionChange },
+type PositionCommand = RevisionCommand & { change: PositionChange };
+
+export function savePosition(db: RuntimeWriter, id: string, actor: string, command: PositionCommand) {
+  return writePosition(db, id, actor, command, false);
+}
+
+// A position in a backup can predate today's ownership split.
+export function restorePosition(tx: RuntimeTransaction, id: string, actor: string, command: PositionCommand) {
+  return writePosition(tx, id, actor, command, true);
+}
+
+async function writePosition(
+  db: RuntimeWriter, householdId: string, actor: string, command: PositionCommand, restoring: boolean,
 ) {
   const parsed = PositionChangeSchema.safeParse(command.change);
   if (!parsed.success)
     throw new FinanceValidationError(parsed.error.issues[0]?.message ?? "Invalid position");
   const change = parsed.data;
   return runHouseholdResourceCommand(db, householdId, actor, command, async (tx) => {
-    const existing = await readPositions(tx, householdId);
-    if (
-      change.action === "save" &&
-      existing.length >= 1000 &&
-      !existing.some((p) => p.positionId === change.position.positionId)
-    )
-      throw new FinanceValidationError("Maximum number of household positions reached.");
-    const p =
-      change.action === "save" ? change.position : existing.find((r) => r.positionId === change.positionId);
-    if (!p) throw new FinanceValidationError("Unknown position.");
+    const positionId = (change.action === "save" ? change.position.positionId : change.positionId).toLowerCase();
+    const version = { householdId, positionId, revision: command.expectedRevision + 1, authorId: actor };
+    const latest = latestPositions(tx, householdId);
+    const [existing] = await tx.select().from(latest)
+      .where(and(eq(latest.voided, false), eq(latest.positionId, positionId)));
+    if (change.action === "remove") {
+      if (!existing) throw new FinanceValidationError("Unknown position.");
+      await tx.insert(householdPosition).values({ ...existing, ...version, recordedAt: new Date(), voided: true });
+      return;
+    }
+    if (!existing) {
+      const [total] = await tx.select({ value: count() }).from(latest).where(eq(latest.voided, false));
+      if (total && total.value >= 1000) throw new FinanceValidationError("Maximum number of household positions reached.");
+    }
+    const p = { ...change.position, positionId };
+    await validateLinks(tx, householdId, actor, p, restoring);
     const members = new Map((await people(tx, householdId)).map((m) => [m.key, m.id]));
     const member = (key?: string) => {
       if (!key) return null;
@@ -167,9 +187,6 @@ export function savePosition(
       if (!id) throw new FinanceValidationError("Select a member of this household.");
       return id;
     };
-    const version = { householdId, positionId: p.positionId, revision: command.expectedRevision + 1 };
-    const voided = change.action === "remove";
-    if (!voided) await validateLinks(tx, householdId, actor, p, existing);
     await tx.insert(householdPosition).values({
       ...version,
       name: p.name,
@@ -178,12 +195,8 @@ export function savePosition(
       debtor: member(p.debtor),
       outsideParty: p.outsideParty,
       propertyKey: p.propertyKey,
-      authorId: actor,
-      voided,
+      voided: false,
     });
-    if (!voided)
-      await tx
-        .insert(positionEntry)
-        .values(p.entries.map((entry, ordinal) => ({ ...version, ...entry, ordinal })));
+    await tx.insert(positionEntry).values(p.entries.map((entry, ordinal) => ({ ...version, ...entry, ordinal })));
   });
 }

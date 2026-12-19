@@ -1,9 +1,9 @@
 import type { SavedStatePension } from "personal-finance-contracts/state-pension";
-import {savePosition} from "./position-repository";
+import {restorePosition} from "./position-repository";
 import type {Position} from "personal-finance-contracts/positions";
 import type { HouseholdRelationship } from "personal-finance-contracts/household-relationships";
 import { and, eq } from "drizzle-orm";
-import type { RuntimeDatabase, RuntimeTransaction } from "./connection";
+import { insertRows, type RuntimeDatabase, type RuntimeTransaction } from "./connection";
 import {
   type CreateAccountCommand,
   type CreateRecurringFlowCommand,
@@ -224,7 +224,7 @@ async function restoreHmrc(writer: HouseholdRestoreWriter, data: HouseholdRestor
         observedTaxablePay: row.observedTaxablePay?.toString(),
       })),
     );
-    await tx.insert(hmrcEmploymentObservationSource).values(
+    await insertRows(tx, hmrcEmploymentObservationSource,
       data.hmrcObservations.flatMap((row) =>
         row.sources.map((source, ordinal) => ({
           ...source,
@@ -256,6 +256,7 @@ async function restorePlanning(writer: HouseholdRestoreWriter, planning: Househo
     planningCases,
     spendingBaselines,
     emergencyFundPlans,
+    fundScenarios: _funds,
     ...otherPlans
   } = planning;
   const operation = "planning.save";
@@ -295,12 +296,19 @@ export async function restoreHousehold(
     for (const flow of data.recurringFlows) {
       await writer.apply(createRecurringFlow, { ...flow, operation: "recurring_flow.create" });
     }
+    // A saved investment plan can outlive its account. Rebuild the original
+    // links while validating ownership and wrapper, then apply closures.
+    if (data.planning.fundScenarios?.length) {
+      await writer.apply(saveHouseholdPlanning, {
+        operation: "planning.save", fundScenarios: data.planning.fundScenarios,
+      });
+    }
     for (const { accountId, closedOn } of data.accounts) {
       if (closedOn != null) await restoreAccountClosure(tx, replacementId, actorId, accountId, closedOn);
     }
     await restoreDefaultCashAccounts(writer, data.members);
     await restoreTransferHistory(tx, replacementId, actorId, data.transfers);
-    for(const position of data.positions ?? []) await writer.apply(savePosition,{operation:"position.save",change:{action:"save",position}});
+    for(const position of data.positions ?? []) await writer.apply(restorePosition,{operation:"position.save",change:{action:"save",position}});
     await restoreHistories(writer, data);
     await restoreHmrc(writer, data);
     await restorePlanning(writer, data.planning);

@@ -486,6 +486,8 @@ async function salaryCorrectionState(db: Pick<RuntimeDatabase, "select">, househ
     acceptedAt: financialRecord.acceptedAt,
     correctsRecordId: financialRecord.correctsRecordId,
     externalKey: salaryFact.externalKey,
+    employmentId: salaryFact.employmentId,
+    sourceId: financialRecord.sourceId,
     recordId: financialRecord.id,
     isVoid: financialRecord.isVoid,
     validFrom: financialRecord.validFrom,
@@ -504,6 +506,7 @@ async function salaryCorrectionState(db: Pick<RuntimeDatabase, "select">, househ
   const used = new Set<string>();
   const current = new Map<string, typeof rows[number]>();
   const visible = new Map<string, string | undefined>();
+  const chains = new Map<string, { history: typeof rows; tail: string; index: number }>();
   function followChain(root: typeof rows[number]) {
     const history: typeof rows = [];
     let tail = root;
@@ -520,13 +523,16 @@ async function salaryCorrectionState(db: Pick<RuntimeDatabase, "select">, househ
       visible.set(row.recordId, history.at(-1)?.externalKey ?? undefined);
       history.push(row);
     }
+    history.forEach((item, index) => {
+      if (item.externalKey) chains.set(item.externalKey, { history, tail: tail.recordId, index });
+    });
     const active = history.at(-1);
     if (active?.externalKey) current.set(active.externalKey, { ...active, recordId: tail.recordId });
   }
   for (const row of rows) {
     if (row.correctsRecordId == null) followChain(row);
   }
-  return { used, current, visible };
+  return { used, current, visible, chains };
 }
 
 async function validateCorrectionGraph(
@@ -781,6 +787,44 @@ export async function appendSalaryHistory(
   return { batchId: command.batchId, ...result };
 }
 
+type SalaryState = Awaited<ReturnType<typeof salaryCorrectionState>>;
+
+function payChangePair(chains: SalaryState["chains"], id: string) {
+  const suffix = "-closed-prior";
+  const rateId = id.endsWith(suffix) ? id.slice(0, -suffix.length) : id;
+  const rate = chains.get(rateId);
+  const closure = chains.get(rateId + suffix);
+  if (!rate || !closure || rate.history === closure.history) return;
+  const opened = rate.history[rate.index];
+  const closed = closure.history[closure.index];
+  // The two manual facts were accepted together for one employment. The
+  // closure corrects a previous rate and ends the day before the new rate.
+  if (!opened || !closed?.validTo || !closure.index || rate.index !== 0 ||
+      opened.employmentId !== closed.employmentId || opened.sourceId !== closed.sourceId ||
+      opened.acceptedAt.getTime() !== closed.acceptedAt.getTime() ||
+      Date.parse(opened.validFrom) - Date.parse(closed.validTo) !== 86_400_000) return;
+  return [rate, closure];
+}
+
+function salaryVoidTargets(state: SalaryState, id: string) {
+  const target = state.chains.get(id);
+  if (!target || !state.current.has(id)) throw new FinanceResourceNotFoundError("Salary record");
+  const branches = payChangePair(state.chains, id) ?? [target];
+  const records: Array<{ id: string; correctsRecordId: string; validFrom: string; validTo: string | null }> = [];
+  for (const branch of branches) {
+    let predecessor = branch.tail;
+    for (const row of branch.history.slice(branch.index).reverse()) {
+      // A later paired raise is a separate user action, never an incidental correction.
+      if (row !== branch.history[branch.index] && row.externalKey && payChangePair(state.chains, row.externalKey))
+        throw new FinanceValidationError("Undo the later pay change first");
+      const next = crypto.randomUUID();
+      records.push({ id: next, correctsRecordId: predecessor, validFrom: row.validFrom, validTo: row.validTo });
+      predecessor = next;
+    }
+  }
+  return records;
+}
+
 export async function voidSalaryHistoryRecord(
   db: RuntimeDatabase,
   householdId: string,
@@ -800,16 +844,7 @@ export async function voidSalaryHistoryRecord(
   const result = await runImportCommand(
     db, householdId, actorUserId, command, "salary_history_void", 200,
     async (tx, revision) => {
-      const closedPriorSuffix = "-closed-prior";
-      const changeId = command.recordId.endsWith(closedPriorSuffix)
-        ? command.recordId.slice(0, -closedPriorSuffix.length)
-        : command.recordId;
-      const candidateIds = [changeId, `${changeId}${closedPriorSuffix}`];
-      const { current } = await salaryCorrectionState(tx, householdId);
-      const targets = candidateIds.flatMap(id => current.get(id) ?? []);
-      if (!current.has(command.recordId)) {
-        throw new FinanceResourceNotFoundError("Salary record");
-      }
+      const targets = salaryVoidTargets(await salaryCorrectionState(tx, householdId), command.recordId.trim());
 
       await tx.insert(factSource).values({
         contentSha256: command.requestSha256,
@@ -822,14 +857,12 @@ export async function voidSalaryHistoryRecord(
         sourceRevision: String(revision),
       });
       await tx.insert(financialRecord).values(targets.map((target) => ({
-        correctsRecordId: target.recordId,
+        ...target,
         createdByUserId: actorUserId,
         householdId,
         isVoid: true,
         recordKind: "salary" as const,
         sourceId: command.batchId,
-        validFrom: target.validFrom,
-        validTo: target.validTo,
       })));
     },
   );

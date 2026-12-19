@@ -1,5 +1,5 @@
 {
-  "id": "f7d1f4fa-3cbd-480f-8577-4142ed222cb3",
+  "id": "56fd6fe2-f530-4047-9560-2307151aebd2",
   "prevId": "c4fe0dfa-4ba0-40fb-bb69-6c6057e49866",
   "version": "7",
   "dialect": "postgresql",
@@ -2388,7 +2388,7 @@
       "checkConstraints": {
         "fund_weight_fraction": {
           "name": "fund_weight_fraction",
-          "value": "\"fund_weight\".\"weight\" > 0 and \"fund_weight\".\"weight\" <= 1"
+          "value": "\"fund_weight\".\"weight\" >= 0 and \"fund_weight\".\"weight\" <= 1"
         }
       },
       "isRLSEnabled": false
@@ -8619,7 +8619,7 @@
       "checkConstraints": {
         "future_cash_flow_stage_amount_check": {
           "name": "future_cash_flow_stage_amount_check",
-          "value": "\n    \"future_cash_flow_stage\".\"expected_amount\" > 0 and\n    ((\"future_cash_flow_stage\".\"minimum_amount\" is null and \"future_cash_flow_stage\".\"maximum_amount\" is null) or\n    (\"future_cash_flow_stage\".\"minimum_amount\" >= 0 and \"future_cash_flow_stage\".\"minimum_amount\" <= \"future_cash_flow_stage\".\"expected_amount\"\n      and \"future_cash_flow_stage\".\"maximum_amount\" >= \"future_cash_flow_stage\".\"expected_amount\"))\n  "
+          "value": "\n    \"future_cash_flow_stage\".\"expected_amount\" > 0 and\n    ((\"future_cash_flow_stage\".\"minimum_amount\" is null and \"future_cash_flow_stage\".\"maximum_amount\" is null) or\n    (\"future_cash_flow_stage\".\"minimum_amount\" is not null and \"future_cash_flow_stage\".\"maximum_amount\" is not null\n      and \"future_cash_flow_stage\".\"minimum_amount\" >= 0 and \"future_cash_flow_stage\".\"minimum_amount\" <= \"future_cash_flow_stage\".\"expected_amount\"\n      and \"future_cash_flow_stage\".\"maximum_amount\" >= \"future_cash_flow_stage\".\"expected_amount\"))\n  "
         }
       },
       "isRLSEnabled": false

@@ -418,7 +418,7 @@ describe("salary history controls", () => {
       id: "salary-original",
       person: "Alex",
       employer: "Cirrus Systems",
-      employmentId: "alex-cirrus",
+      employmentId: "alex-cirrus-systems",
       currency: "GBP",
       jurisdiction: "UK",
       effectiveStart: "2024-04-01",
@@ -452,6 +452,7 @@ describe("salary history controls", () => {
         expect.objectContaining({
           correctsId: "salary-original",
           facts: expect.objectContaining({
+            employmentId: expect.not.stringMatching(/^alex-cirrus-systems$/),
             grossPay: 72_000,
             jurisdiction: "Scotland",
           }),
