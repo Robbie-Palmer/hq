@@ -34,10 +34,21 @@ it.each([
   ];
   expect(residenceRelief(history, "2025-01-01")).toBe(expected);
 });
-it("includes the final nine months after a long letting period", () => {
+it.each([
+  ["2020-01-01", 1],
+  ["2020-04-05", 1],
+  ["2020-04-06", (365 + 275) / 826],
+  ["2021-01-01", (365 + 275) / 1096],
+] as const)("uses the final exemption applying on disposal on %s", (sold, expected) => {
   const history = [
     { date: "2018-01-01", use: "home" },
     { date: "2019-01-01", use: "rental" },
   ];
-  expect(residenceRelief(history, "2020-01-01")).toBe((365 + 275) / 730);
+  expect(residenceRelief(history, sold)).toBe(expected);
+});
+
+it("handles standard pre-2014 sales and rejects dates before the supported schedules", () => {
+  const history = [{ date: "2000-01-01", use: "home" }, { date: "2001-01-01", use: "rental" }];
+  expect(residenceRelief(history, "2004-01-01")).toBe(1);
+  expect(() => residenceRelief(history, "2003-12-09")).toThrow(/Unsupported/);
 });

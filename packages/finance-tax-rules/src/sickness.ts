@@ -26,6 +26,8 @@ type Claim = Sickness & {
   until25?: number;
 };
 
+// Hold the last reviewed Income Tax bands fixed even when benefit rates change.
+const frozenIncomeTaxYear = "2026-27";
 const sspWeeks = 28;
 
 // Approximate a new claim from the first day after SSP. A benefit year
@@ -156,7 +158,7 @@ function settleYear(c: Claim, first: number, rates: typeof current, totals: Tota
       totals.thirds[kind] += amount * months;
       const gross = Math.round(totals.thirds[kind] / 3) - before;
       taxable += gross;
-      const due = incrementalIncomeTaxPence("2026-27", c.jurisdiction, income, taxable);
+      const due = incrementalIncomeTaxPence(frozenIncomeTaxYear, c.jurisdiction, income, taxable);
       const net = gross - (due - charged);
       totals.tax += due - charged;
       charged = due;

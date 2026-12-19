@@ -153,6 +153,55 @@ describe("future tax policy in today's pounds", () => {
   });
 });
 
+it.each(["unknown", "2027-29"])("rejects invalid tax year %s before falling back", (taxYear) => {
+  expect(() => rows({ taxYear, rules: "reviewed" })).toThrow(/tax year/);
+});
+
+it("retains sub-penny holdings and their basis without realising a loss", () => {
+  const [first, next] = rows({ marketPence: 100, pooledCostPence: 100,
+    totalReturn: -0.999, incomeYield: 0, workingYears: 2 });
+  for (const year of [first, next]) {
+    expect(year).toMatchObject({ salePence: 0, gain: 0, closing: { cost: 100, losses: 0 } });
+  }
+});
+
+it.each([-1, -2, NaN, Infinity, Number.MAX_VALUE])("rejects unusable inflation %s", (inflation) => {
+  const policy = { kind: "frozen" as const, baseYear: "2026-27", inflation };
+  expect(() => policyIncomeTaxChange(policy, "2028-29", holding.jurisdiction, 0)).toThrow(/inflation/);
+});
+
+it.each([0, -1, NaN, Infinity])("rejects price index %s before assessment", (priceIndex) => {
+  const assess = monthlyFundTax({ ...holding, pooledCostPence: 0 }, "2050-01-01");
+  expect(() => assess({ date: "2027-05-01", opening: 0, disposals: 0, purchases: 0, closing: 0,
+    priceIndex, accrueIncome: false })).toThrow(/price index/);
+});
+
+it("retries an incomplete month without posting earlier purchases twice", () => {
+  const profile = { ...holding, pooledCostPence: 0, incomeYield: 0 };
+  const create = () => investorFundTax([{ id: "a", profile }, { id: "b", profile }], "2050-01-01");
+  const assess = create();
+  const purchase = { opening: 0, purchases: 100, disposals: 0, closing: 100 };
+  const month = { date: "2027-05-01", priceIndex: 1, accrueIncome: false,
+    movements: new Map([["a", purchase]]) };
+  expect(() => assess(month)).toThrow(/Missing linked fund/);
+  month.movements.set("b", { ...purchase, purchases: Number.MAX_VALUE });
+  expect(() => assess(month)).toThrow(/penny precision/);
+  month.movements.set("b", purchase);
+  const retried = assess(month);
+  expect(retried).toEqual(create()(month));
+  expect(retried.map(row => row.costPence)).toEqual([10000, 10000]);
+});
+
+it("keeps a monthly holding's cost through a rounded zero and a recovery", () => {
+  const assess = monthlyFundTax({ ...holding, pooledCostPence: 100 }, "2050-01-01");
+  const month = { opening: 1, priceIndex: 1, accrueIncome: false, disposals: 0, purchases: 0 };
+  expect(assess({ ...month, date: "2027-01-01", closing: 0.001 })).toMatchObject({
+    costPence: 100, gainPence: 0,
+  });
+  expect(assess({ ...month, date: "2027-02-01", opening: 0.001, closing: 0, disposals: 2 }))
+    .toMatchObject({ costPence: 0, gainPence: 100 });
+});
+
 it("carries a property loss into the next tax year and includes rental profit in the fund sale rate", () => {
   const profile = { ...holding, incomePence: 4_000_000, pooledCostPence: 0, incomeYield: 0 };
   const assess = investorFundTax([{ id: "fund", profile }], "2050-01-01");
