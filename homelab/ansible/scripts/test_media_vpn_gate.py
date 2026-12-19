@@ -16,7 +16,7 @@ GATE_PATH = (
 
 
 class MediaVpnGateTests(unittest.TestCase):
-    def test_vpn_outage_stops_acquisition_without_scaling_jellyfin(self):
+    def test_vpn_outage_stops_acquisition_and_restores_jellyfin(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary = pathlib.Path(temporary_directory)
             fake_bin = temporary / "bin"
@@ -34,6 +34,7 @@ class MediaVpnGateTests(unittest.TestCase):
                 "#!/bin/sh\n"
                 'printf "%s\\n" "$*" >> "$KUBECTL_CALLS"\n'
                 'case " $* " in\n'
+                '  *" get deployment jellyfin "*) printf "0" ;;\n'
                 '  *" get deployment "*) printf "1" ;;\n'
                 "esac\n",
                 encoding="utf-8",
@@ -55,7 +56,7 @@ class MediaVpnGateTests(unittest.TestCase):
             )
 
             invocations = calls.read_text(encoding="utf-8")
-            self.assertNotIn("deployment jellyfin", invocations)
+            self.assertIn("scale deployment jellyfin --replicas 1", invocations)
             for application in ("prowlarr", "sonarr", "radarr", "qbittorrent"):
                 self.assertIn(f"scale deployment {application} --replicas 0", invocations)
 
