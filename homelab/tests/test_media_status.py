@@ -29,6 +29,48 @@ class MediaStatusTest(unittest.TestCase):
         ):
             media_api.qb_opener("http://qb")
 
+        request = opener.open.call_args.args[0]
+        headers = dict(request.header_items())
+        self.assertEqual(headers["Host"], "127.0.0.1:8080")
+        self.assertEqual(headers["Origin"], "http://127.0.0.1:8080")
+        self.assertEqual(headers["Referer"], "http://127.0.0.1:8080/")
+
+    def test_port_forward_uses_a_kubectl_allocated_loopback_port(self):
+        process = MagicMock()
+        with patch.object(media_api.subprocess, "Popen", return_value=process) as popen:
+            media_api.PortForward("kubectl", "qb", "svc/qbittorrent", 8080)
+
+        command = popen.call_args.args[0]
+        self.assertIn("--address", command)
+        self.assertIn("127.0.0.1", command)
+        self.assertIn(":8080", command)
+        self.assertNotIn("8080:8080", command)
+
+    def test_connect_closes_a_forward_when_startup_fails(self):
+        created = []
+
+        class FailingForward:
+            def __init__(self, *_args):
+                self.closed = False
+                created.append(self)
+
+            def wait_until_ready(self):
+                raise RuntimeError("not ready")
+
+            def close(self):
+                self.closed = True
+
+        with (
+            patch.object(media_api, "find_kubectl", return_value="kubectl"),
+            patch.object(media_api, "PortForward", FailingForward),
+            self.assertRaisesRegex(RuntimeError, "not ready"),
+        ):
+            with media_api.connect():
+                pass
+
+        self.assertEqual(len(created), 1)
+        self.assertTrue(created[0].closed)
+
     def test_human_formatters_bound_unknown_and_large_values(self):
         self.assertEqual(media_status.human_bytes(None), "?")
         self.assertEqual(media_status.human_bytes(1536), "1.5K")
@@ -43,6 +85,8 @@ class MediaStatusTest(unittest.TestCase):
         self.assertEqual(media_status.bucket("queuedDL"), "queued")
         self.assertEqual(media_status.bucket("stalledUP"), "seeding")
         self.assertEqual(media_status.bucket("metaDL"), "stalled")
+        self.assertEqual(media_status.bucket("error"), "failed")
+        self.assertEqual(media_status.bucket("missingFiles"), "failed")
         self.assertEqual(media_status.bucket("checkingDL"), "other")
 
     def test_attention_flags_stalled_or_non_progressing_downloads(self):
@@ -64,6 +108,22 @@ class MediaStatusTest(unittest.TestCase):
             media_status.attention(dict(stalled, state="stalledDL"), None, now),
             "qB stalled",
         )
+        self.assertEqual(
+            media_status.attention(dict(stalled, state="error"), None, now),
+            "qB error",
+        )
+        self.assertEqual(
+            media_status.attention(dict(stalled, state="missingFiles"), None, now),
+            "missing files",
+        )
+
+    def test_status_task_forwards_the_home_kubeconfig_and_context(self):
+        tasks = (Path(__file__).parent.parent / "mise.toml").read_text(encoding="utf-8")
+        start = tasks.index("[tasks.media-pipeline-status]")
+        end = tasks.index("[tasks.media-k3s-backup]")
+        task = tasks[start:end]
+        self.assertIn('KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"', task)
+        self.assertIn('HOME_KUBE_CONTEXT:-colima-homelab-k3s', task)
 
     def test_main_prints_read_only_pipeline_summary(self):
         services = {
@@ -91,6 +151,19 @@ class MediaStatusTest(unittest.TestCase):
                 "eta": 90,
             },
             {"hash": "DEF", "name": "Waiting", "state": "queuedDL", "progress": 0},
+            {
+                "hash": "GHI",
+                "name": "Seeding",
+                "state": "uploading",
+                "progress": 1,
+                "upspeed": 2 * 1024,
+            },
+            {
+                "hash": "JKL",
+                "name": "Broken download",
+                "state": "error",
+                "progress": 0.4,
+            },
         ]
         queues = {
             "http://radarr": [{"status": "downloading", "title": "Film"}],
@@ -117,8 +190,9 @@ class MediaStatusTest(unittest.TestCase):
 
         rendered = output.getvalue()
         self.assertIn("Media pipeline — 2026-12-19 22:00:00", rendered)
-        self.assertIn("1 downloading | 1 queued", rendered)
-        self.assertIn("down 1.0M/s | up 1.0K/s", rendered)
+        self.assertIn("1 downloading | 1 queued | 0 stalled | 1 failed | 1 seeding", rendered)
+        self.assertIn("down 1.0M/s | up 3.0K/s", rendered)
+        self.assertIn("[qB error] Broken download", rendered)
         self.assertIn("Radarr: 1 in queue (1 downloading)", rendered)
         self.assertIn("Sonarr: [warning] Episode — No peers", rendered)
         self.assertIn("Fast download", rendered)

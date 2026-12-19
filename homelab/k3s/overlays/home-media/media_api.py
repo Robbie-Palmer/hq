@@ -2,6 +2,7 @@ import glob
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
 import time
@@ -25,9 +26,9 @@ STATE_PATH = os.environ.get(
 )
 PROGRESS_BYTES = 1024 * 1024
 FORWARDS = {
-    "qb": (int(os.environ.get("QBITTORRENT_LOCAL_PORT", "8080")), "svc/qbittorrent", 8080),
-    "radarr": (int(os.environ.get("RADARR_LOCAL_PORT", "7878")), "svc/radarr", 7878),
-    "sonarr": (int(os.environ.get("SONARR_LOCAL_PORT", "8989")), "svc/sonarr", 8989),
+    "qb": ("svc/qbittorrent", 8080),
+    "radarr": ("svc/radarr", 7878),
+    "sonarr": ("svc/sonarr", 8989),
 }
 STALLED_DOWNLOAD_STATES = {"stalledDL", "metaDL", "downloading"}
 SLOW_DOWNLOAD_BYTES = 64 * 1024
@@ -75,20 +76,11 @@ def api_key(app):
     return match.group(1)
 
 
-def url_is_reachable(url):
-    try:
-        with urllib.request.urlopen(url, timeout=2):
-            return True
-    except urllib.error.HTTPError:
-        return True
-    except (OSError, urllib.error.URLError):
-        return False
-
-
 class PortForward:
-    def __init__(self, kubectl, name, local_port, service, remote_port):
+    def __init__(self, kubectl, name, service, remote_port):
         self.name = name
-        self.url = f"http://127.0.0.1:{local_port}"
+        self.url = None
+        self.output = []
         self.process = subprocess.Popen(
             [
                 kubectl,
@@ -97,42 +89,49 @@ class PortForward:
                 "--namespace",
                 NAMESPACE,
                 "port-forward",
+                "--address",
+                "127.0.0.1",
                 service,
-                f"{local_port}:{remote_port}",
+                f":{remote_port}",
             ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
         )
-
-    @classmethod
-    def attach(cls, url):
-        instance = cls.__new__(cls)
-        instance.name = "existing"
-        instance.url = url
-        instance.process = None
-        return instance
 
     def wait_until_ready(self):
         deadline = time.monotonic() + 20
+        if self.process.stdout is None:
+            fail(f"port-forward for {self.name} has no output stream")
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                fail(f"port-forward for {self.name} exited")
-            try:
-                with urllib.request.urlopen(self.url, timeout=2):
-                    return
-            except urllib.error.HTTPError:
+                remaining = self.process.stdout.read()
+                detail = "".join(self.output) + remaining
+                fail(f"port-forward for {self.name} exited: {detail.strip()}")
+            readable, _, _ = select.select([self.process.stdout], [], [], 0.5)
+            if not readable:
+                continue
+            line = self.process.stdout.readline()
+            if not line:
+                continue
+            self.output.append(line)
+            match = re.search(r"Forwarding from 127\.0\.0\.1:(\d+)", line)
+            if match:
+                self.url = f"http://127.0.0.1:{match.group(1)}"
                 return
-            except (OSError, urllib.error.URLError):
-                time.sleep(0.5)
         fail(f"port-forward for {self.name} did not become ready")
 
     def close(self):
-        if self.process is not None and self.process.poll() is None:
+        if self.process.poll() is None:
             self.process.terminate()
             try:
                 self.process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self.process.kill()
+                self.process.wait(timeout=5)
+        if self.process.stdout is not None:
+            self.process.stdout.close()
 
 
 class Service:
@@ -143,19 +142,25 @@ class Service:
         self.forward = forward
 
 
+class QbittorrentRequestHeaders(urllib.request.BaseHandler):
+    handler_order = 100
+
+    def http_request(self, request):
+        request.add_unredirected_header("Host", "127.0.0.1:8080")
+        request.add_unredirected_header("Origin", "http://127.0.0.1:8080")
+        request.add_unredirected_header("Referer", "http://127.0.0.1:8080/")
+        return request
+
+
 @contextmanager
 def connect():
     kubectl = find_kubectl()
     forwards = {}
     try:
-        for name, (port, service, remote_port) in FORWARDS.items():
-            url = f"http://127.0.0.1:{port}"
-            if url_is_reachable(url):
-                forwards[name] = PortForward.attach(url)
-                continue
-            forward = PortForward(kubectl, name, port, service, remote_port)
-            forward.wait_until_ready()
+        for name, (service, remote_port) in FORWARDS.items():
+            forward = PortForward(kubectl, name, service, remote_port)
             forwards[name] = forward
+            forward.wait_until_ready()
         services = {
             "qb": Service(forwards["qb"], opener=qb_opener(forwards["qb"].url)),
             "radarr": Service(forwards["radarr"], key=api_key("radarr")),
@@ -181,11 +186,24 @@ def json_request(url, opener=urllib.request, method="GET", payload=None, headers
 
 
 def qb_opener(base):
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+    opener = urllib.request.build_opener(
+        QbittorrentRequestHeaders(),
+        urllib.request.HTTPCookieProcessor(CookieJar()),
+    )
+    canonical_url = "http://127.0.0.1:8080"
+    headers = {
+        "Host": "127.0.0.1:8080",
+        "Origin": canonical_url,
+        "Referer": f"{canonical_url}/",
+    }
     payload = urllib.parse.urlencode(
         {"username": "admin", "password": env_value("QBITTORRENT_PASSWORD")}
     ).encode()
-    request = urllib.request.Request(f"{base}/api/v2/auth/login", data=payload)
+    request = urllib.request.Request(
+        f"{base}/api/v2/auth/login",
+        data=payload,
+        headers=headers,
+    )
     with opener.open(request, timeout=20) as response:
         result = response.read().strip()
         if response.status not in (200, 204) or result not in (b"Ok.", b""):

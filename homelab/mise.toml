@@ -650,7 +650,11 @@ kubectl --context "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
 
 [tasks.media-pipeline-status]
 description = "Show qBittorrent and arr download pipeline status without changing it"
-run = "python3 k3s/overlays/home-media/media_status.py"
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+export MEDIA_KUBE_CONTEXT="${MEDIA_KUBE_CONTEXT:-${HOME_KUBE_CONTEXT:-colima-homelab-k3s}}"
+python3 k3s/overlays/home-media/media_status.py
+'''
 
 [tasks.media-k3s-backup]
 description = "Run a restic snapshot of the media app configs (also runs nightly via launchd)"

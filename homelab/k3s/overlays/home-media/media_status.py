@@ -15,6 +15,7 @@ from media_api import (
 ACTIVE_DOWNLOAD_STATES = {"downloading", "forcedDL"}
 SEEDING_STATES = {"uploading", "stalledUP", "forcedUP", "queuedUP"}
 QUEUED_DOWNLOAD_STATES = {"queuedDL", "queued"}
+FAILED_DOWNLOAD_STATES = {"error", "missingFiles"}
 
 
 def human_bytes(value):
@@ -53,12 +54,18 @@ def bucket(state):
         return "seeding"
     if state in {"stalledDL", "metaDL"}:
         return "stalled"
+    if state in FAILED_DOWNLOAD_STATES:
+        return "failed"
     return "other"
 
 
 def attention(torrent, previous, now):
     progress = torrent.get("progress", 0)
     state = torrent.get("state")
+    if state == "error":
+        return "qB error"
+    if state == "missingFiles":
+        return "missing files"
     if progress >= 1 or state not in STALLED_DOWNLOAD_STATES:
         return None
     if previous is not None:
@@ -95,15 +102,18 @@ def main():
     state = load_state()
     now = int(time.time())
 
-    buckets = {name: 0 for name in ("downloading", "queued", "stalled", "seeding", "other")}
+    buckets = {
+        name: 0
+        for name in ("downloading", "queued", "stalled", "failed", "seeding", "other")
+    }
     download_speed = 0
     upload_speed = 0
     flagged = []
     for torrent in torrents:
         buckets[bucket(torrent.get("state"))] += 1
+        upload_speed += torrent.get("upspeed", 0)
         if torrent.get("state") in ACTIVE_DOWNLOAD_STATES | {"stalledDL", "metaDL"}:
             download_speed += torrent.get("dlspeed", 0)
-            upload_speed += torrent.get("upspeed", 0)
         note = attention(torrent, state.get(str(torrent.get("hash", "")).lower()), now)
         if note:
             flagged.append((torrent, note))
@@ -111,7 +121,8 @@ def main():
     print(f"Media pipeline — {time.strftime('%F %T')}")
     print(
         f"  qB: {buckets['downloading']} downloading | {buckets['queued']} queued | "
-        f"{buckets['stalled']} stalled | {buckets['seeding']} seeding | "
+        f"{buckets['stalled']} stalled | {buckets['failed']} failed | "
+        f"{buckets['seeding']} seeding | {buckets['other']} other | "
         f"down {human_speed(download_speed)} | up {human_speed(upload_speed)}"
     )
     for app, records in (("Radarr", radarr), ("Sonarr", sonarr)):
