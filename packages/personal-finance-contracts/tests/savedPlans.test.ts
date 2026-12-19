@@ -1,0 +1,230 @@
+import { expect, it } from "vitest";
+import { HouseholdScenarioSchema } from "../src/plannerDrafts";
+import { EmergencyFundPlanInputSchema } from "../src/emergencyFund";
+import { CashFlowDecisionSchema } from "../src/futureCashFlow";
+import { PersonalCatalogue, globalAllCap, sp500Tracker } from "../src/fundMarket";
+
+const member = {
+  memberId: "one",
+  stopDate: "2040-01-01",
+  monthlyTakeHome: 3000,
+  monthlyPension: 200,
+  monthlyLaterIncome: 0,
+  pensionAccountId: "work",
+};
+const leave = {
+  id: "gap",
+  kind: "break",
+  label: "Break",
+  memberId: "one",
+  date: "2027-01-01",
+  through: "2027-08-01",
+  niCredits: { from: "2027-02-01", through: "2027-08-01" },
+};
+const owner = { memberId: "one", share: 100, income: 24000, laterIncome: 0 };
+const rental = {
+  existing: true,
+  start: "2027-01-01",
+  value: 150000,
+  region: "england-ni",
+  additional: true,
+  costBasis: 140000,
+  purchaseFees: 0,
+  saleFees: 1000,
+  rent: 800,
+  vacancy: 5,
+  management: 10,
+  repairs: 800,
+  insurance: 300,
+  growth: 1,
+  loan: 160000,
+  interestOnly: true,
+  rate: 4,
+  years: 10,
+  resetDate: "2030-01-01",
+  resetRate: 5,
+  resetFee: 0,
+  saleDate: "2035-01-01",
+  benchmarkRate: 3,
+  owners: [owner],
+};
+const target = { accountId: "bank", amount: 30, start: "2028-01-01", until: "2029-01-01" };
+const savings = {
+  transfers: false,
+  reserve: 300,
+  targets: [target, { ...target, start: target.until, until: "2030-01-01" }],
+};
+const plan = {
+  id: "early",
+  name: "Leave",
+  annualSpending: 20000,
+  currency: "GBP",
+  endDate: "2070-01-01",
+  members: [member],
+  rental,
+  events: [leave],
+  savings,
+};
+it("allows negative equity on an existing rental and adjacent saving periods", () => {
+  expect(HouseholdScenarioSchema.parse(plan)).toMatchObject(plan);
+});
+it.each([
+  [{ rental: { ...rental, existing: false } }, "purchase price"],
+  [{ rental: { ...rental, costBasis: 0 } }, "acquisition cost"],
+  [{ rental: { ...rental, owners: [owner, owner] } }, "distinct owners"],
+  [{ rental: { ...rental, owners: [{ ...owner, share: 90 }] } }, "totalling 100%"],
+  [{ rental: { ...rental, owners: [{ ...owner, memberId: "other" }] } }, "owners in this plan"],
+  [{ rental: { ...rental, saleDate: rental.start } }, "opening month"],
+  [{ rental: { ...rental, resetDate: rental.saleDate } }, "before sale"],
+  [{ rental: { ...rental, saleDate: "2071-01-01" } }, "horizon"],
+  [{ members: [member, member] }, "only once"],
+  [{ members: [member, { ...member, memberId: "two" }] }, "own pension"],
+  [{ members: [{ ...member, stopDate: "2071-01-01" }] }, "stop date"],
+  [{ scopeMemberId: "other" }, "person in this view"],
+  [{ savings: { ...savings, targets: [target, target] } }, "non-overlapping"],
+  [{ savings: { ...savings, targets: [] } }, "destination"],
+  [{ savings: { ...savings, transfers: true } }, "workplace transfers"],
+  [{ events: [leave, leave] }, "Duplicate event"],
+  [{ events: [{ ...leave, through: "2072-01-01" }] }, "horizon"],
+  [
+    { events: [{ ...leave, niCredits: { ...leave.niCredits, from: "2026-01-01" } }] },
+    "credit period",
+  ],
+] as const)("reports %s in a saved household plan", (patch, reason) => {
+  const result = HouseholdScenarioSchema.safeParse({ ...plan, ...patch });
+  expect(result.error?.issues.map((issue) => issue.message)).toContainEqual(
+    expect.stringContaining(reason),
+  );
+});
+
+it("keeps cash reserves unique and requires evidence for any protection limit", () => {
+  const policy = {
+    accountId: "cash",
+    included: true,
+    kind: "cash",
+    accessDelayDays: 0,
+    capitalRiskRate: 0,
+    withdrawalFee: 0,
+  };
+  const reserve = {
+    name: "Cash",
+    essentialMonthlyExpenditure: 1700,
+    annualIrregularEssentialCosts: 120,
+    monthlyDebtPayments: 0,
+    employmentMonthlyIncome: 2200,
+    monthlySideIncome: 0,
+    accessNeedDays: 1,
+    coverageMonths: [6, 3, 6],
+    accountPolicies: [policy],
+    stressScenarios: [
+      {
+        id: "loss",
+        name: "Loss",
+        durationMonths: 6,
+        employmentIncomeLossRate: 1,
+        sideIncomeDelayMonths: 0,
+        unexpectedCost: 100,
+        annualInflationRate: 0.02,
+      },
+    ],
+  };
+  expect(EmergencyFundPlanInputSchema.parse(reserve).coverageMonths).toEqual([3, 6]);
+  for (const accountPolicies of [[policy, policy], [{ ...policy, protectionLimit: 100000 }]]) {
+    expect(EmergencyFundPlanInputSchema.safeParse({ ...reserve, accountPolicies }).success).toBe(
+      false,
+    );
+  }
+});
+
+it("checks ownership, direction, dates and the net amount of a shared payment", () => {
+  const share = { memberId: "one", share: 0.5 };
+  const date = "2027-01-01";
+  const stage = {
+    id: "bill",
+    direction: "payment",
+    fromAccountId: "cash",
+    expectedDate: date,
+    minimumAmount: 80,
+    expectedAmount: 90,
+    maximumAmount: 100,
+    actuals: [{ id: "deposit", date, direction: "payment", amount: 10 }],
+    amountBreakdown: {
+      grossAmount: 100,
+      netAmount: 90,
+      deductions: [{ label: "Credit", amount: 10 }],
+    },
+  };
+  const flow = {
+    id: "trip",
+    name: "Trip",
+    kind: "decision",
+    costSharing: { kind: "shared", shares: [share, { ...share, memberId: "two" }] },
+    stages: [stage],
+  };
+  expect(CashFlowDecisionSchema.safeParse(flow).success).toBe(true);
+  for (const shares of [
+    [share, share],
+    [share, { memberId: "two", share: 0.2 }],
+  ]) {
+    expect(
+      CashFlowDecisionSchema.safeParse({ ...flow, costSharing: { kind: "shared", shares } })
+        .success,
+    ).toBe(false);
+  }
+  for (const patch of [
+    { actuals: [{ ...stage.actuals[0], direction: "receipt" }] },
+    { minimumAmount: 95 },
+    { expectedAmount: 95 },
+    { earliestDate: "2028-01-01" },
+    { amountBreakdown: { ...stage.amountBreakdown, feeAmount: 1 } },
+  ]) {
+    expect(
+      CashFlowDecisionSchema.safeParse({ ...flow, stages: [{ ...stage, ...patch }] }).success,
+    ).toBe(false);
+  }
+});
+
+it("checks allocation limits per account and keeps an independent price history", () => {
+  const entries = [globalAllCap, sp500Tracker].map(({ isin, name }) => ({
+    isin,
+    name,
+    category: "Equities",
+    policy: "accumulation",
+    hedging: "unspecified",
+    costBps: null,
+    costDate: null,
+    reportDate: null,
+  }));
+  const a = {
+    householdId: crypto.randomUUID(),
+    sourceId: "broker",
+    isin: globalAllCap.isin,
+    basisPoints: 6000,
+  };
+  const b = { ...a, isin: sp500Tracker.isin, basisPoints: 4000 };
+  const position = {
+    householdId: a.householdId,
+    sourceId: a.sourceId,
+    isin: a.isin,
+    date: "2026-05-01",
+    units: 100.2,
+    cashMinor: 50,
+    closingMinor: 10050,
+  };
+  const record = {
+    revision: 0,
+    entries,
+    allocations: [a, b, { ...a, sourceId: "second" }],
+    positions: [position],
+  };
+  expect(PersonalCatalogue.parse(record)).toEqual(record);
+  for (const patch of [
+    { positions: [position, position] },
+    { entries: [...entries, ...entries] },
+    { entries: [] },
+    { allocations: [a, a] },
+    { allocations: [a, { ...b, basisPoints: 4001 }] },
+  ]) {
+    expect(PersonalCatalogue.safeParse({ ...record, ...patch }).success).toBe(false);
+  }
+});

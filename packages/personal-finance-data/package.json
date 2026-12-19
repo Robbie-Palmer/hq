@@ -13,12 +13,16 @@
     "db:generate": "bash ../../scripts/generate-drizzle-migration.sh",
     "db:migrate": "drizzle-kit migrate",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:integration": "bash scripts/test-integration.sh .integration.test.ts",
+    "test:coverage": "bash scripts/test-integration.sh --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.0",
-    "drizzle-postgres": "workspace:*"
+    "drizzle-postgres": "workspace:*",
+    "finance-money": "workspace:*",
+    "personal-finance-contracts": "workspace:*",
+    "planning-case-domain": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24",

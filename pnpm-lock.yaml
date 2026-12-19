@@ -1005,12 +1005,21 @@ importers:
 
   packages/personal-finance-contracts:
     dependencies:
+      finance-housing-indices:
+        specifier: workspace:*
+        version: link:../finance-housing-indices
+      finance-money:
+        specifier: workspace:*
+        version: link:../finance-money
       finance-tax-rules:
         specifier: workspace:*
         version: link:../finance-tax-rules
       iso-codes:
         specifier: workspace:*
         version: link:../iso-codes
+      planning-case-domain:
+        specifier: workspace:*
+        version: link:../planning-case-domain
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1036,6 +1045,15 @@ importers:
       drizzle-postgres:
         specifier: workspace:*
         version: link:../drizzle-postgres
+      finance-money:
+        specifier: workspace:*
+        version: link:../finance-money
+      personal-finance-contracts:
+        specifier: workspace:*
+        version: link:../personal-finance-contracts
+      planning-case-domain:
+        specifier: workspace:*
+        version: link:../planning-case-domain
     devDependencies:
       '@types/node':
         specifier: ^24

@@ -54,6 +54,9 @@
       "entry": ["src/cli.ts"],
       "ignoreBinaries": ["copier"]
     },
+    "packages/personal-finance-data": {
+      "entry": ["vitest.integration.config.ts"]
+    },
     "packages/planning-case-domain": {},
     "packages/platform-contracts": {
       "entry": ["fixtures/cloudflare-worker.ts"]

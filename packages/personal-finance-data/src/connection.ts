@@ -8,6 +8,8 @@ import {
 import { schema } from "./schema";
 
 export type RuntimeDatabase = DrizzlePostgresDatabase<typeof schema>;
+export type RuntimeTransaction = Parameters<Parameters<RuntimeDatabase["transaction"]>[0]>[0];
+export type RuntimeWriter = RuntimeDatabase | RuntimeTransaction;
 export type RuntimeDatabaseClient = PostgresClient;
 
 export type RuntimeDatabaseEnv = {
