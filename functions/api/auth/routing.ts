@@ -176,11 +176,14 @@ function logProxyResponse(
   );
 }
 
+function hasWebSocketUpgrade(headers: Headers): boolean {
+  return headers.get("upgrade")?.toLowerCase() === "websocket";
+}
+
 function forwardedHeaders(request: Request): Headers {
   const headers = new Headers();
   const isWebSocketUpgrade =
-    request.method === "GET" &&
-    request.headers.get("upgrade")?.toLowerCase() === "websocket";
+    request.method === "GET" && hasWebSocketUpgrade(request.headers);
   for (const name of FORWARDED_REQUEST_HEADERS) {
     const isWebSocketHeader =
       name === "upgrade" || name === "sec-websocket-protocol";
@@ -189,6 +192,16 @@ function forwardedHeaders(request: Request): Headers {
     if (value) headers.set(name, value);
   }
   return headers;
+}
+
+// Capture the upstream response before Pages hands it back through middleware.
+// A 101 alone doesn't tell us whether the runtime supplied a usable socket.
+function pantryRealtimeResponseAttributes(response: Response) {
+  return {
+    "http.response.status_code": response.status,
+    "app.websocket.attached":
+      "webSocket" in response && response.webSocket != null,
+  };
 }
 
 export async function proxyRecipeApiRequest(
@@ -232,6 +245,7 @@ export async function proxyRecipeApiRequest(
   destinationUrl.search = url.search;
   const destination = destinationUrl.toString();
   const headers = forwardedHeaders(context.request);
+  const isPantryRealtime = destinationPath === "/pantry/realtime";
 
   logProxyRequest(
     logLabel,
@@ -259,7 +273,16 @@ export async function proxyRecipeApiRequest(
           "http.request.method": context.request.method,
           "server.address": destinationUrl.hostname,
           "url.path": destinationPath,
+          ...(isPantryRealtime && {
+            "app.websocket.requested": hasWebSocketUpgrade(
+              context.request.headers,
+            ),
+            "app.websocket.forwarded": hasWebSocketUpgrade(headers),
+          }),
         },
+        resultAttributes: isPantryRealtime
+          ? pantryRealtimeResponseAttributes
+          : undefined,
         waitUntil: context.waitUntil
           ? {
               waitUntil: (promise) => context.waitUntil?.(promise),

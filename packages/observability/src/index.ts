@@ -436,6 +436,8 @@ export async function withPostHogSpan<T>(
     kind?: SpanKind;
     waitUntil?: WaitUntilContext;
     attributes?: Attributes;
+    /** Add fields available only after success to both the span and its log. */
+    resultAttributes?: (result: T) => Attributes;
     /**
      * Set false only when an enclosing request or workflow span will flush.
      * @default true
@@ -487,16 +489,18 @@ export async function withPostHogSpan<T>(
       throw error;
     }
 
-    safelyRecordTelemetry("record span success", () =>
+    safelyRecordTelemetry("record span success", () => {
+      const fields = options.resultAttributes?.(result);
+      if (fields) span.setAttributes(fields);
       emitLog(
         state,
         SeverityNumber.INFO,
         "INFO",
         options.spanName,
-        options.attributes ?? {},
+        fields ? { ...options.attributes, ...fields } : options.attributes ?? {},
         spanContext,
-      ),
-    );
+      );
+    });
     return result;
   } finally {
     safelyRecordTelemetry("end span", () => span.end());
