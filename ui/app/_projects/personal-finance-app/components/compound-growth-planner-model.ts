@@ -1,25 +1,20 @@
 "use client";
 
 import type { InflationDatasetRelease } from "finance-inflation-indices";
+import {
+  type PlannerDraft,
+  PlannerDraftSchema,
+} from "personal-finance-contracts/compound-growth";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
-import { z } from "zod";
 import {
   type AccountDetailView,
-  type GrowthCashFlow,
   type GrowthScenario,
   projectCompoundGrowth,
 } from "@/app/_projects/personal-finance-app/domain";
 
 const STORAGE_KEY = "assettracker:compound-growth-planner:v1";
 
-export type PlannerDraft = Omit<
-  GrowthScenario,
-  "linkedAccounts" | "cashFlows"
-> & {
-  selectedAccountIds: string[];
-  recurringFlow: GrowthCashFlow;
-  oneOffFlow: GrowthCashFlow;
-};
+export type { PlannerDraft } from "personal-finance-contracts/compound-growth";
 
 export type GrowthPlannerAccount = Pick<
   AccountDetailView,
@@ -27,52 +22,6 @@ export type GrowthPlannerAccount = Pick<
 >;
 
 export type GrowthProjections = ReturnType<typeof projectCompoundGrowth>;
-
-const GrowthCashFlowSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  kind: z.enum(["contribution", "withdrawal"]),
-  amount: z.number(),
-  startDate: z.string(),
-  frequency: z.enum(["once", "monthly", "quarterly", "yearly"]),
-  endDate: z.string().optional(),
-  source: z
-    .enum([
-      "manual",
-      "internal-transfer",
-      "employee-pension",
-      "employer-pension",
-    ])
-    .optional(),
-  dedupeKey: z.string().optional(),
-});
-
-const PlannerDraftSchema: z.ZodType<PlannerDraft> = z.object({
-  id: z.string(),
-  name: z.string(),
-  startDate: z.string(),
-  horizonMonths: z.number(),
-  principal: z.number(),
-  selectedAccountIds: z.array(z.string()),
-  recurringFlow: GrowthCashFlowSchema,
-  oneOffFlow: GrowthCashFlowSchema,
-  contributionTiming: z.enum(["beginning", "end"]),
-  annualReturn: z.number(),
-  returnConvention: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("effective-annual") }),
-    z.object({
-      kind: z.literal("nominal-annual"),
-      compoundingPeriods: z.number(),
-    }),
-  ]),
-  returnType: z.enum(["guaranteed-savings", "uncertain-investment"]),
-  annualFeeRate: z.number(),
-  wrapper: z.enum(["taxable", "isa", "pension"]),
-  taxableGrowthTaxRate: z.number(),
-  futureInflationRate: z.number(),
-  stressReturnDelta: z.number(),
-  stressInflationDelta: z.number(),
-});
 
 function initialDraft(): PlannerDraft {
   const startDate = `${new Date().toISOString().slice(0, 7)}-01`;
