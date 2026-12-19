@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { onsInflationArchive } from "../src/data";
+import { latestOnsInflationRelease, onsInflationArchive } from "../src/data";
+import { adjustForInflation, selectInflationDataset } from "../src/index";
 import {
   fetchOnsInflationRelease,
   ONS_INFLATION_SOURCES,
@@ -197,14 +198,35 @@ describe("ONS inflation ingestion", () => {
     expect(release.source.releaseVersion).toBe("2025-03-19");
   });
 
-  it("ships complete pinned CPI, CPIH, and RPI releases", () => {
-    expect(
-      onsInflationArchive.releases.map(({ index }) => index).sort(),
-    ).toEqual(["CPI", "CPIH", "RPI"]);
-    for (const release of onsInflationArchive.releases) {
-      expect(release.source.releaseVersion).toBe("2026-09-16");
-      expect(release.source.coverageThrough).toBe("2026-08");
-      expect(release.observations.length).toBeGreaterThan(450);
+  it("keeps previous releases reproducible when new observations arrive", () => {
+    for (const [index, previousId, updatedId, octoberLevel] of [
+      ["CPI", "2026-09-16:27a2473f8184", "2026-11-18:fe1d758dfed5", 144.9],
+      ["CPIH", "2026-09-16:24836db6b2e0", "2026-11-18:9d251036cc9f", 144.6],
+      ["RPI", "2026-09-16:259a40ecc5d6", "2026-11-18:4df04c33271b", 424.5],
+    ] as const) {
+      const previous = selectInflationDataset(onsInflationArchive, index, previousId);
+      const updated = selectInflationDataset(onsInflationArchive, index, updatedId);
+      const input = {
+        amount: 100,
+        currency: "GBP",
+        sourceDate: "2026-08-31",
+        referenceDate: "2026-10-31",
+      };
+      expect(previous.observations.length).toBeGreaterThan(450);
+      expect(previous.source.coverageThrough).toBe("2026-08");
+      expect(() => adjustForInflation(previous, input)).toThrow(/has not been published/);
+      expect(adjustForInflation(updated, input)).toMatchObject({
+        datasetVersion: updatedId,
+        referenceIndexLevel: octoberLevel,
+      });
+      const latest = latestOnsInflationRelease(index);
+      expect(latest?.source.coverageThrough).toEqual(
+        onsInflationArchive.releases
+          .filter((release) => release.index === index)
+          .map((release) => release.source.coverageThrough)
+          .sort()
+          .at(-1),
+      );
     }
   });
 });
