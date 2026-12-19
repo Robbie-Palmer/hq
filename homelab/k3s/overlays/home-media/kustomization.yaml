@@ -8,8 +8,7 @@ resources:
   - programmable-vpn-settings.yaml
   - media-vpn-proxy-service.yaml
   - prowlarr-egress-network-policy.yaml
-  - flaresolverr-egress-network-policy.yaml
-  - flaresolverr-ingress-network-policy.yaml
+  - flaresolverr-policies
 configMapGenerator:
   - name: qbittorrent-vpn-scripts
     files:

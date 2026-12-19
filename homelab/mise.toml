@@ -548,7 +548,7 @@ pnpm exec tsx --test tests/media-vpn-manifests.test.ts
 
 [tasks.k3s-lint-home-media-scripts]
 description = "Statically analyze the home media VPN scripts"
-run = "shellcheck k3s/overlays/home-media/scripts/*.sh"
+run = "shellcheck k3s/overlays/home-media/scripts/*.sh scripts/verify-flaresolverr-policy-enforcement.sh"
 
 [tasks.k3s-render-remote]
 description = "Render the remote-development t3-code overlay"
@@ -600,6 +600,11 @@ description = "Server-side dry run of the home media overlay after an exact cont
 run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/flaresolverr-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  dry-run
+bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   home \
@@ -615,6 +620,13 @@ if [[ ! -x "$gate" ]]; then
   echo "Missing $gate; run mise //homelab:ansible-configure-mac first" >&2
   exit 1
 fi
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/flaresolverr-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  apply
+bash scripts/verify-flaresolverr-policy-enforcement.sh \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}"
 bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \

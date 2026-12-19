@@ -199,7 +199,6 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
       template: {
         spec: {
           automountServiceAccountToken: boolean;
-          initContainers: Array<Record<string, unknown>>;
           containers: Array<{ name: string; image: string; env: Array<Record<string, string>> }>;
         };
       };
@@ -213,15 +212,6 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
     { name: "TZ", value: "UTC" },
     { name: "PROXY_URL", value: "http://media-vpn-proxy:8888" },
   ]);
-  const isolationGate = deployment.spec.template.spec.initContainers.find(
-    (candidate) => candidate.name === "verify-egress-isolation",
-  ) as { command: string[]; securityContext: Record<string, unknown> };
-  assert.deepEqual(isolationGate.command.slice(0, 2), ["python", "-c"]);
-  assert.match(isolationGate.command[2] ?? "", /connect_ex\(\("1\.1\.1\.1", 443\)\)/);
-  assert.deepEqual(isolationGate.securityContext, {
-    allowPrivilegeEscalation: false,
-    capabilities: { drop: ["ALL"] },
-  });
 
   const service = resource(resources, "Service", "flaresolverr") as Resource & {
     spec: { type: string };
@@ -292,6 +282,21 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
       ports: [{ port: 8191, protocol: "TCP" }],
     },
   ]);
+});
+
+test("the deployment path proves FlareSolverr policy enforcement before creating the browser", () => {
+  const tasks = readFileSync(new URL("../mise.toml", import.meta.url), "utf8");
+  const deployTask = tasks.slice(
+    tasks.indexOf("[tasks.k3s-deploy-home-media]"),
+    tasks.indexOf("[tasks.media-k3s-provision]"),
+  );
+  const policyApply = deployTask.indexOf("k3s/overlays/home-media/flaresolverr-policies");
+  const enforcementProbe = deployTask.indexOf("verify-flaresolverr-policy-enforcement.sh");
+  const workloadApply = deployTask.lastIndexOf("k3s/overlays/home-media");
+
+  assert.ok(policyApply >= 0, "the FlareSolverr policies must be applied separately");
+  assert.ok(enforcementProbe > policyApply, "policy enforcement must be tested after policy apply");
+  assert.ok(workloadApply > enforcementProbe, "the browser workload must be applied after enforcement");
 });
 
 test("the media namespace receives only the Proton WireGuard private key", () => {
