@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
 set -u
 
-# Holds the K3s media acquisitions deployments at the replica count the hub's
-# VPN tunnel allows (ADR 020): deployments scale to 1 while the default route
-# resolves through a tunnel interface (utun*) and to 0 while it does not, so
-# the startup wrapper prevents a boot race and a later outage stops acquisition
-# within one gate cycle. Jellyfin stays out of the acquisition path and remains
-# available on the LAN and tailnet when acquisition is paused.
-# Recyclarr stays running: it only talks to Sonarr and Radarr.
+# Reconciles the home media deployments after the migration from the host VPN
+# gate in ADR 017. qBittorrent now shares a network namespace with Gluetun, so
+# its firewall blocks non-tunnel egress. Jellyfin and management services no
+# longer disappear when the Mac's interactive VPN client is disconnected.
 #
-# K3s owns restarts, probes, and reconciliation; this script only reconciles
-# the replica field, cycle by cycle, under launchd (10-second interval). It
-# also repairs the legacy state where an older gate left Jellyfin at zero.
+# K3s owns ordinary restarts and probes. This script reconciles replica fields
+# and replaces the qBittorrent pod if Gluetun repeatedly fails inside a damaged
+# pod network namespace. It also repairs the legacy state where the old host
+# VPN gate left Jellyfin at zero. It runs under launchd every 10 seconds.
 
 # launchd contexts lack mise's per-project tool config, so resolve the pinned
 # kubectl binary directly from the mise installs directory.
@@ -46,11 +44,7 @@ for app in $ALWAYS_ON_APPS; do
   fi
 done
 
-VPN_IFACE="$(route -n get 1.1.1.1 2>/dev/null | awk '/^ *interface:/{print $2}')"
-case "$VPN_IFACE" in
-  utun*) desired=1 ;;
-  *) desired=0 ;;
-esac
+desired=1
 
 for app in $ACQUISITION_APPS; do
   current="$("$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
@@ -58,9 +52,32 @@ for app in $ACQUISITION_APPS; do
   if [[ "$current" != "$desired" ]]; then
     if "$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
         scale deployment "$app" --replicas "$desired" >/dev/null 2>&1; then
-      echo "$(date "$LOG_TS") $app scaled to $desired (tunnel: ${VPN_IFACE:-none})"
+      echo "$(date "$LOG_TS") $app scaled to $desired"
     else
       echo "$(date "$LOG_TS") failed to scale $app to $desired" >&2
     fi
   fi
 done
+
+qbittorrent_pod="$("$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
+  get pod --selector app.kubernetes.io/name=qbittorrent \
+  --output jsonpath='{.items[0].metadata.name}' 2>/dev/null)" || qbittorrent_pod=""
+if [[ -n "$qbittorrent_pod" ]]; then
+  gluetun_ready="$("$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
+    get pod "$qbittorrent_pod" \
+    --output jsonpath='{.status.initContainerStatuses[?(@.name=="gluetun")].ready}' \
+    2>/dev/null)" || gluetun_ready=""
+  gluetun_restarts="$("$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
+    get pod "$qbittorrent_pod" \
+    --output jsonpath='{.status.initContainerStatuses[?(@.name=="gluetun")].restartCount}' \
+    2>/dev/null)" || gluetun_restarts=""
+  if [[ "$gluetun_ready" != "true" && "$gluetun_restarts" =~ ^[0-9]+$ \
+      && "$gluetun_restarts" -ge 3 ]]; then
+    if "$KUBECTL_BIN" --context "$CONTEXT" --namespace "$NAMESPACE" \
+        delete pod "$qbittorrent_pod" --wait=false >/dev/null 2>&1; then
+      echo "$(date "$LOG_TS") replaced $qbittorrent_pod after $gluetun_restarts Gluetun restarts"
+    else
+      echo "$(date "$LOG_TS") failed to replace unhealthy $qbittorrent_pod" >&2
+    fi
+  fi
+fi

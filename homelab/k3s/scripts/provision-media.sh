@@ -6,18 +6,13 @@ set -euo pipefail
 # first-run wizard. Safe to re-run. The compose equivalent lives under
 # hosts/mac-mini/media-automation/scripts.
 #
-# Provisioning reaches out to public trackers (indexer validation, live
-# searches), so refuse to run outside a VPN tunnel; see ADR 020.
+# qBittorrent owns its internet route through the Gluetun sidecar. Provisioning
+# must therefore work without a host-wide VPN, which ADR 024 replaces for this
+# workload.
 
 # Append host paths without clobbering mise's tool paths (kubectl is
 # mise-managed).
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-
-VPN_IFACE="$(route -n get 1.1.1.1 2>/dev/null | awk '/^ *interface:/{print $2}')"
-case "$VPN_IFACE" in
-  utun*) ;;
-  *) echo "refusing to provision: default route is '${VPN_IFACE:-unset}', not a VPN tunnel (ADR 020)" >&2; exit 1 ;;
-esac
 
 CONTEXT="${MEDIA_KUBE_CONTEXT:-colima-homelab-k3s}"
 NAMESPACE="${MEDIA_NAMESPACE:-media}"
@@ -82,6 +77,8 @@ fi
 export QBIT_LOG_CMD="kubectl --context $CONTEXT --namespace $NAMESPACE logs deployment/qbittorrent"
 export RECYCLARR_WAIT_CMD="kubectl --context $CONTEXT --namespace $NAMESPACE get pod --selector app.kubernetes.io/name=recyclarr --output jsonpath={.items[0].status.phase}"
 export RECYCLARR_SYNC_CMD="kubectl --context $CONTEXT --namespace $NAMESPACE exec deployment/recyclarr -- recyclarr sync"
+export PROWLARR_PROXY_HOST="media-vpn-proxy"
+export PROWLARR_PROXY_PORT="8888"
 
 # provision.py writes the Recyclarr config under $MEDIA_AUTOMATION_DIR/data,
 # which the recyclarr persistent volume maps into the pod.
