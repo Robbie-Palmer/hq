@@ -347,7 +347,11 @@ function annualPosition(profile: FundTaxProfile, year: string, retirementDate: s
 
 type Holding = { id: string; profile: FundTaxProfile };
 type Movement = Pick<FundMonth, "opening" | "purchases" | "disposals" | "closing">;
-type Month = Omit<FundMonth, keyof Movement> & { movements: Map<string, Movement> };
+type Month = Omit<FundMonth, keyof Movement> & {
+  movements: Map<string, Movement>;
+  /** Owner's annual rental profit and this period's nominal disposals and CGT. */
+  property?: { taxableProfitPence: number; gainPence: number; paidPence: number };
+};
 type Pool = { cost: number; market: number };
 
 // Opening market values determine the split. All funds earn the account's
@@ -469,7 +473,14 @@ function settleFundSales(
   rows: ReturnType<typeof postMovements>,
   state: ReturnType<typeof annualPosition>,
   losses: number,
+  property: Month["property"],
 ) {
+  // Settle the combined liability less CGT already paid from sale proceeds.
+  // Signed gains also let a later loss reverse an earlier assessment.
+  if (property) {
+    state.gains = checked(state.gains + property.gainPence);
+    state.assessed = checked(state.assessed + property.paidPence);
+  }
   for (const row of rows) {
     const basis = allocatedCost(row.pool.market, row.pool.cost, row.sold);
     row.pool.cost -= basis;
@@ -478,7 +489,8 @@ function settleFundSales(
     state.gains += row.gain;
     state.dividends += row.distribution;
   }
-  const tax = taxForYear(state.other, state.rules, state.income, state.dividends);
+  const income = checked(state.income + (property?.taxableProfitPence ?? 0));
+  const tax = taxForYear(state.other, state.rules, income, state.dividends);
   let nextLosses = losses;
   let paid = 0,
     due = 0;
@@ -529,7 +541,7 @@ export function investorFundTax(funds: Holding[], retirementDate: string) {
     const pools = new Map<string, Pool>();
     for (const [key, pool] of committed) pools.set(key, { cost: pool.cost, market: 0 });
     const rows = postMovements(accounts, pools, period);
-    const { paid, due, nextLosses } = settleFundSales(rows, state, losses);
+    const { paid, due, nextLosses } = settleFundSales(rows, state, losses, period.property);
     const real = (v: number) => v / 100 / period.priceIndex;
     const results = summariseAccounts(rows, pools);
     const assessment = Array.from(results, ([id, account], i) => ({

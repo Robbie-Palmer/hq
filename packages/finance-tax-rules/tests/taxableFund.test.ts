@@ -201,3 +201,16 @@ it("keeps a monthly holding's cost through a rounded zero and a recovery", () =>
   expect(assess({ ...month, date: "2027-02-01", opening: 0.001, closing: 0, disposals: 2 }))
     .toMatchObject({ costPence: 0, gainPence: 100 });
 });
+
+it("carries a property loss into the next tax year and includes rental profit in the fund sale rate", () => {
+  const profile = { ...holding, incomePence: 4_000_000, pooledCostPence: 0, incomeYield: 0 };
+  const assess = investorFundTax([{ id: "fund", profile }], "2050-01-01");
+  const sale = (date: string, sold: number, propertyLoss: number) => assess({
+    date, priceIndex: 1, accrueIncome: false,
+    movements: new Map([["fund", { opening: 6000, disposals: sold, purchases: 0, closing: 6000 - sold }]]),
+    property: { gainPence: -propertyLoss, paidPence: 0, taxableProfitPence: 1_500_000 },
+  });
+  expect(sale("2026-04-05", 0, 200_000)[0]?.tax).toBe(0);
+  // £6,000 gain less the £3,000 exemption and £2,000 prior loss, at the higher rate.
+  expect(sale("2026-04-06", 6000, 0)[0]?.tax).toBe(240);
+});

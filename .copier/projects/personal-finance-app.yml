@@ -12,6 +12,15 @@ blueprint:
             type: part_of
         source_paths:
           - packages/finance-housing-indices
+      - id: component:personal-finance-app/finance-imports
+        kind: component
+        name: Finance imports
+        project: project:personal-finance-app
+        relations:
+          - target: system:personal-finance-app/application
+            type: part_of
+        source_paths:
+          - packages/finance-imports
       - id: component:personal-finance-app/finance-inflation-indices
         kind: component
         name: Finance inflation indices
@@ -30,6 +39,15 @@ blueprint:
             type: part_of
         source_paths:
           - packages/finance-money
+      - id: component:personal-finance-app/finance-portfolio
+        kind: component
+        name: Portfolio modelling
+        project: project:personal-finance-app
+        relations:
+          - target: system:personal-finance-app/application
+            type: part_of
+        source_paths:
+          - packages/finance-portfolio
       - id: component:personal-finance-app/finance-tax-rules
         kind: component
         name: Finance tax rules
@@ -102,8 +120,10 @@ blueprint:
       source_paths:
         - infra/personal-finance
         - packages/finance-housing-indices
+        - packages/finance-imports
         - packages/finance-inflation-indices
         - packages/finance-money
+        - packages/finance-portfolio
         - packages/finance-tax-rules
         - packages/personal-finance-contracts
         - packages/personal-finance-data
@@ -116,6 +136,26 @@ blueprint:
       name: Finance housing indices
       path: packages/finance-housing-indices
       stable_id: component:personal-finance-app/finance-housing-indices
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+    - id: finance-imports
+      kind: typescript-package
+      name: Finance imports
+      path: packages/finance-imports
+      stable_id: component:personal-finance-app/finance-imports
       tasks:
         - disposition: inherited
           name: build
@@ -156,6 +196,26 @@ blueprint:
       name: Monetary arithmetic
       path: packages/finance-money
       stable_id: component:personal-finance-app/finance-money
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+    - id: finance-portfolio
+      kind: typescript-package
+      name: Portfolio modelling
+      path: packages/finance-portfolio
+      stable_id: component:personal-finance-app/finance-portfolio
       tasks:
         - disposition: inherited
           name: build
@@ -714,8 +774,10 @@ blueprint:
     owned_paths:
       - infra/personal-finance
       - packages/finance-housing-indices
+      - packages/finance-imports
       - packages/finance-inflation-indices
       - packages/finance-money
+      - packages/finance-portfolio
       - packages/finance-tax-rules
       - packages/personal-finance-contracts
       - packages/personal-finance-data

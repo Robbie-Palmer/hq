@@ -80,6 +80,7 @@ export function landlordTax(
   const credit = Math.min(assessed, Math.round((eligible * (20 + extra)) / 100));
   return {
     incomeTax: (assessed - credit - before.incomeTaxPence) / 100,
+    taxableProfitPence: profit,
     cgt: after.capitalGainsTax(minorUnits(gain)) / 100,
     carry: { loss: Math.max(0, -net) / 100, interest: (interest - eligible) / 100 },
   };
