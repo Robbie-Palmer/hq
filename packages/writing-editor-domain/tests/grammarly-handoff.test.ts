@@ -13,6 +13,7 @@ import {
 } from "../src/grammarly-handoff";
 import {
   main as handoffCommand,
+  openInDefaultBrowser,
   readFromClipboard,
   runBrowserOpener,
   runClipboardCommand,
@@ -251,23 +252,42 @@ describe("supervised Grammarly Docs handoff", () => {
   });
 
   it("selects native clipboard commands without invoking a shell", async () => {
-    const run = vi.fn(async () => "clipboard value");
+    const clipboardValue = "Grammarly’s café draft";
+    const run = vi.fn(async () => clipboardValue);
 
     await writeToClipboard("draft", "darwin", run);
-    await expect(readFromClipboard("darwin", run)).resolves.toBe("clipboard value");
-    await writeToClipboard("draft", "win32", run);
-    await expect(readFromClipboard("win32", run)).resolves.toBe("clipboard value");
+    await expect(readFromClipboard("darwin", run)).resolves.toBe(clipboardValue);
+    await writeToClipboard(clipboardValue, "win32", run);
+    await expect(readFromClipboard("win32", run)).resolves.toBe(clipboardValue);
 
     expect(run).toHaveBeenCalledWith("pbcopy", [], "draft");
     expect(run).toHaveBeenCalledWith("pbpaste", []);
     expect(run).toHaveBeenCalledWith(
       "powershell.exe",
-      expect.arrayContaining([expect.stringContaining("Set-Clipboard -Value $text")]),
-      "draft",
+      expect.arrayContaining([
+        expect.stringContaining("[Console]::InputEncoding"),
+        expect.stringContaining("Set-Clipboard -Value $text"),
+      ]),
+      clipboardValue,
     );
     expect(run).toHaveBeenCalledWith(
       "powershell.exe",
-      expect.arrayContaining(["Get-Clipboard -Raw"]),
+      expect.arrayContaining([
+        expect.stringContaining("[Console]::OutputEncoding"),
+        expect.stringContaining("[Console]::Out.Write"),
+      ]),
+    );
+  });
+
+  it("opens Windows review URLs without a command interpreter", async () => {
+    const run = vi.fn(async () => undefined);
+    const url = "https://app.grammarly.com/?x=1&calc.exe";
+
+    await openInDefaultBrowser(url, "win32", run);
+
+    expect(run).toHaveBeenCalledWith(
+      "rundll32.exe",
+      ["url.dll,FileProtocolHandler", url],
     );
   });
 

@@ -120,7 +120,7 @@ export async function writeToClipboard(
       "-NonInteractive",
       "-STA",
       "-Command",
-      "$text = [Console]::In.ReadToEnd(); Set-Clipboard -Value $text",
+      "[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false); $text = [Console]::In.ReadToEnd(); Set-Clipboard -Value $text",
     ], value);
     return;
   }
@@ -142,7 +142,7 @@ export async function readFromClipboard(
       "-NonInteractive",
       "-STA",
       "-Command",
-      "Get-Clipboard -Raw",
+      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Console]::Out.Write([string](Get-Clipboard -Raw))",
     ]);
   }
   return runFirstAvailable([
@@ -267,12 +267,16 @@ function temporarySibling(path: string, label: string): string {
   return join(dirname(path), `.${basename(path)}.${label}-${process.pid}-${nonce}.tmp`);
 }
 
-export async function openInDefaultBrowser(url: string): Promise<void> {
+export async function openInDefaultBrowser(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  run: (command: string, args: string[]) => Promise<void> = runBrowserOpener,
+): Promise<void> {
   let command = "xdg-open";
-  if (process.platform === "darwin") command = "open";
-  else if (process.platform === "win32") command = "cmd";
-  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
-  await runBrowserOpener(command, args);
+  if (platform === "darwin") command = "open";
+  else if (platform === "win32") command = "rundll32.exe";
+  const args = platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
+  await run(command, args);
 }
 
 export async function runBrowserOpener(command: string, args: string[]): Promise<void> {
