@@ -675,8 +675,9 @@ export function investmentMix(accounts: readonly PlanAccount[]) {
     else other += a.balance;
   }
   const known = stocks + bonds;
+  const unclassified = other ? undefined : 0;
   return {
-    stockPercent: known ? Math.round(100 * stocks / known) : other ? undefined : 0,
+    stockPercent: known ? Math.round(100 * stocks / known) : unclassified,
     coverage: known + other ? known / (known + other) : null,
   };
 }
@@ -698,9 +699,7 @@ function pensionReturn(plan:HouseholdPlan, a:PlanAccount, date:string, index:num
   return (1+path)*relative*(1-fee/100)**(1/12)-1;
 }
 
-function pensionGain(math:Arithmetic,plan:HouseholdPlan,a:PlanAccount,date:string,index:number,rates:Map<PlanAccount,number>,
-  balance:number,path:number,drop:number,held=0) {
-  const net=pensionReturn(plan,a,date,index,path,rates);
+function pensionGain(math: Arithmetic, plan: HouseholdPlan, balance: number, net: number, drop: number, held = 0) {
   if (!held) return math.investmentReturn(balance,net,drop);
   const idle=Math.min(balance,held);
   return math.sum(math.investmentReturn(balance-idle,net,drop),
@@ -732,7 +731,7 @@ function applyReturns(
     const path = marketRate(a,plan,index,rate);
     const drop = usesMarketPath(a, { preserveCashReturns: true }) ? shock : 0;
     const change = transit && a.kind==="pension"
-      ? pensionGain(math,plan,a,row.date,index,rates,balance,path,drop,transit.get(a.id))
+      ? pensionGain(math, plan, balance, pensionReturn(plan, a, row.date, index, path, rates), drop, transit.get(a.id))
       : math.investmentReturn(balance,path,drop);
     record(math, row, "returns", a.id, change);
   }
@@ -863,8 +862,7 @@ function settlePeriod(
   row: HouseholdMonth,
   i: number,
   work: ReturnType<typeof applyWork>,
-  rentals?: RentalMonth[],
-  tax?: WithdrawalTax,
+  { rentals, tax }: { rentals?: RentalMonth[]; tax?: WithdrawalTax },
 ) {
   const { flows, surplus } = input;
   const { date, balances } = row;
@@ -1088,7 +1086,7 @@ function run(
     if (period?.netIncome) row.incomeRemaining = period.netIncome;
     const work = applyWork(math, plan, row, i, surplus, pension);
     applyStatePensions(math, row, pensions);
-    settlePeriod(math, plan, input, row, i, work, rents?.get(date), tax);
+    settlePeriod(math, plan, input, row, i, work, { rentals: rents?.get(date), tax });
     save?.(row, opening, i, work.saving);
     settleTaxes?.(row, opening, i);
     transfers?.book(row);
@@ -1259,7 +1257,7 @@ export function nextPensionAccess(plan:HouseholdPlan) {
         ? [a.accessibleFrom]
         : [],
     )
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
   return pensionDates[0] ?? null;
 }
 
@@ -1403,7 +1401,9 @@ export function fundingNeeds(
   rows = projectHousehold(plan),
 ) {
   const firstGap = rows.find((row) => row.shortfall >= 0.005);
-  const lowest = rows.reduce((a, b) => (a.accessible <= b.accessible ? a : b));
+  const first = rows[0];
+  if (!first) throw new RangeError("Funding needs require at least one projected month");
+  const lowest = rows.reduce((a, b) => (a.accessible <= b.accessible ? a : b), first);
   const { bridgeEnd, bridgeLow } = pensionBridge(plan, rows);
   // A missed principal payment changes the next bill. Replay with a
   // zero-real-cost backstop to measure what would actually have been due.

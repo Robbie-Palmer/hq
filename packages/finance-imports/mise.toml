@@ -7,7 +7,7 @@ run = "pnpm test"
 
 [tasks."test:coverage"]
 depends = ["install"]
-run = "pnpm exec vitest run --coverage --coverage.include='src/**/*.ts' --coverage.reporter=text --coverage.reporter=lcovonly"
+run = "pnpm exec vitest run --coverage --config ../../scripts/testing/finance.vitest.config.ts"
 
 [tasks.typecheck]
 depends = ["install"]

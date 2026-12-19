@@ -3,8 +3,9 @@
 const { FC_SEED, FC_PATH, FC_RUNS } = (globalThis as typeof globalThis & {
   process: { env: Record<string, string | undefined> };
 }).process.env;
+const defaultSeed = FC_RUNS ? undefined : 20261215;
 export const parameters = {
-  seed: FC_SEED ? Number(FC_SEED) : FC_RUNS ? undefined : 20261215,
+  seed: FC_SEED ? Number(FC_SEED) : defaultSeed,
   path: FC_PATH,
   numRuns: Number(FC_RUNS ?? 100),
 };

@@ -61,17 +61,20 @@ function entitlement(c: Claim & { earningsCap: number }, i: number, rates: typeo
   const ssp = sick * Math.min(rates.ssp, c.earningsCap);
   const eligible = c.esa !== "none" && i < c.untilEsaEnd;
   const assessment = eligible ? duration(sspEnd, assessmentEnd) : 0;
+  const supportEnd = c.esa === "year" ? sspEnd + 52 * 3 : Infinity;
   const main = eligible
-    ? duration(assessmentEnd, c.esa === "year" ? sspEnd + 52 * 3 : Infinity)
+    ? duration(assessmentEnd, supportEnd)
     : 0;
   const pension = weeklyPension(c, i);
   const offset = Math.round(Math.max(0, pension - 8500) / 2);
   const afterOffset = (rate: number) => Math.max(0, rate - offset);
+  const assessmentRate = i < (c.until25 ?? 0) ? rates.young : rates.basic;
+  const mainRate = rates.basic + (c.esa === "support" ? rates.support : 0);
   const esa =
     c.esa === "credits"
       ? 0
-      : assessment * afterOffset(i < (c.until25 ?? 0) ? rates.young : rates.basic) +
-        main * afterOffset(rates.basic + (c.esa === "support" ? rates.support : 0));
+      : assessment * afterOffset(assessmentRate) +
+        main * afterOffset(mainRate);
   // Conservative full months only. SSP credits require a separate application.
   const credited = (c.creditSsp ? sick : 0) + assessment + main === 13;
   return { ssp, esa, credited };
@@ -123,7 +126,7 @@ function period(
 ) {
   if (!pence || !months) return;
   const prev = payments.at(-1);
-  if (prev && prev.kind === kind && prev.from + prev.months === from && prev.net === pence / 100)
+  if (prev?.kind === kind && prev.from + prev.months === from && prev.net === pence / 100)
     prev.months += months;
   else payments.push({ kind, from, months, net: pence / 100 });
 }
@@ -173,9 +176,10 @@ export function sicknessSupport(c: Claim) {
   const start = Number(c.incident.slice(5, 7));
   const year = Number(c.incident.slice(0, 4)) - Number(start < 4);
   const totals: Totals = { thirds: { SSP: 0, ESA: 0 }, tax: 0, payments: [] };
+  const esaLimit = c.esa === "year" ? 19 : Infinity;
   const last = Math.max(
     Math.min(c.untilStop, 7),
-    c.esa === "none" ? 0 : Math.min(c.untilEsaEnd, c.esa === "year" ? 19 : Infinity),
+    c.esa === "none" ? 0 : Math.min(c.untilEsaEnd, esaLimit),
   );
   for (
     let first = -((start + 8) % 12), y = year;

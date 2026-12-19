@@ -20,13 +20,15 @@ export type HistoryReview = {
 
 export function text(value: unknown) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value ?? "").trim();
+  if (value == null) return "";
+  if (typeof value === "object") throw new Error("Expected a plain spreadsheet cell");
+  return String(value).trim();
 }
 
 function matrix(sheets: Sheet[], sheet: number, across: boolean) {
   const data = sheets[sheet]?.data ?? [];
   const width = data.reduce((n, r) => Math.max(n, r.length), 0);
-  if (width * data.length > 500000) throw Error("Sheet too large");
+  if (width * data.length > 500000) throw new Error("Sheet too large");
   return across ? Array.from({ length: width }, (_, i) => data.map((row) => row[i])) : data;
 }
 
@@ -51,7 +53,7 @@ export function suggestLayout(sheets: Sheet[], sheet = 0, across?: boolean, star
       )
     : -1;
   const width = data.slice(start).reduce((n, r) => Math.max(n, r.length), 0);
-  const value = width === 2 ? (date === 1 ? 0 : 1) : known;
+  const value = width === 2 ? Number(date !== 1) : known;
   return {
     sheets,
     sheet,
@@ -73,8 +75,11 @@ export function layoutColumns(layout: HistoryLayout) {
   const origin = sheets[sheet]?.origin;
   const labels = Array.from(
     { length: width },
-    (_, i) =>
-      `${across ? "Row " + (i + 1 + (origin?.row ?? 0)) : "Column " + (origin ? columnLabel(i + origin.column) : i + 1)} · ${text(data[start]?.[i]) || "—"}`,
+    (_, i) => {
+      const column = origin ? columnLabel(i + origin.column) : i + 1;
+      const location = across ? "Row " + (i + 1 + (origin?.row ?? 0)) : "Column " + column;
+      return `${location} · ${text(data[start]?.[i]) || "—"}`;
+    },
   );
   const groups = group < 0 ? [] : Array.from(new Set(rows.map((r) => text(r[group])).filter(Boolean)));
   const headings = Array.from({ length: width }, (_, i) => text(data[start]?.[i]));
@@ -120,7 +125,7 @@ export function amendCell(
   const [r, c] = layout.across ? [columnIndex, line] : [line, columnIndex];
   const row = sheet?.data[r];
   if (!sheet || !row || rowIndex < 0 || columnIndex < 0 || c >= row.length || !Number.isFinite(value))
-    throw Error("Invalid correction");
+    throw new Error("Invalid correction");
   return {
     ...layout,
     sheets: layout.sheets.with(layout.sheet, { ...sheet, data: sheet.data.with(r, row.with(c, value)) }),

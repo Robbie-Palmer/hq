@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { Money, applyBasisPoints, minorUnits, settle, sumAmounts } from "../src";
+import { Money, applyBasisPoints, minorUnits, scaleAmount, settle, sumAmounts } from "../src";
 
 it("keeps decimal database values and sub-penny proceeds until settlement", () => {
   const cash = new Money("GBP", "9007199254740991.12345678");
@@ -33,4 +33,13 @@ it("reconciles fractional postings before rounding and reverses negative charges
   expect(applyBasisPoints(201, 50)).toBe(1);
   expect(applyBasisPoints(-201, 5000)).toBe(-101);
   expect(applyBasisPoints(201, 5000)).toBe(101);
+});
+
+it("scales a partial allocation before settling and preserves the unallocated remainder", () => {
+  const amount = 0.29;
+  const half = scaleAmount(amount, 0.5);
+  expect(half).toBe(0.145);
+  expect(sumAmounts(half, half)).toBe(scaleAmount(amount, 1));
+  expect(scaleAmount(amount, 0)).toBe(0);
+  expect(scaleAmount(0, 0.5)).toBe(0);
 });

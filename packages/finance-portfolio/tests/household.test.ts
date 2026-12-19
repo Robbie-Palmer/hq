@@ -43,6 +43,10 @@ const base: HouseholdPlan = {
   work: [],
 };
 describe("monthly household funding", () => {
+  it("rejects a missing forecast instead of reporting a zero funding gap", () => {
+    expect(() => fundingNeeds(base, [])).toThrow("at least one projected month");
+  });
+
   it("keeps repaid principal and charges out of the next emergency withdrawal", () => {
     const period = reconcilePayPeriod(
       { openingNetWorth: 100, closingNetWorth: 150.30, income: 250 },

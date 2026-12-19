@@ -99,9 +99,10 @@ function auditUnits(entries:BrokerEntry[]) {
   const changes = new Map<string,Decimal>();
   for (const r of entries) {
     const n = new Decimal(r.units);
-    changes.set(r.date,(changes.get(r.date) ?? zero()).plus(r.kind === "statement" ? 0 : r.kind === "sell" ? n.neg() : n));
+    const change = r.kind === "sell" ? n.neg() : n;
+    changes.set(r.date, (changes.get(r.date) ?? zero()).plus(r.kind === "statement" ? 0 : change));
   }
-  for (const date of [...changes.keys()].sort()) {
+  for (const date of [...changes.keys()].sort((a, b) => a.localeCompare(b))) {
     units = units.plus(changes.get(date) ?? 0);
     if (units.lt(0)) throw new Error(`Missing purchase or opening units on ${date}.`);
   }

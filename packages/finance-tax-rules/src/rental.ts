@@ -56,13 +56,15 @@ export function purchaseDuty(price: number, region: PurchaseRegion, additional: 
 // https://www.gov.uk/guidance/changes-to-tax-relief-for-residential-landlords-how-its-worked-out-including-case-studies
 // https://www.legislation.gov.uk/ukpga/2026/11/section/7/enacted
 // https://www.gov.uk/tax-sell-property/work-out-your-gain
+const emptyCarry = { loss: 0, interest: 0 };
+
 export function landlordTax(
   year: string,
   otherIncome: number,
   operatingProfit: number,
   financeCosts: number,
   gain: number,
-  carry = { loss: 0, interest: 0 },
+  carry = emptyCarry,
 ) {
   const { income, household } = fundRules(year, "england-and-northern-ireland");
   const pay = minorUnits(otherIncome);

@@ -12,7 +12,7 @@ const isDate = (v: unknown) => v instanceof Date || (typeof v === "string" && !!
 const blank = (v: unknown) => v == null || (typeof v === "string" && !v.trim());
 
 export function columnLabel(n: number): string {
-  return (n >= 26 ? columnLabel(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + (n % 26));
+  return (n >= 26 ? columnLabel(Math.floor(n / 26) - 1) : "") + String.fromCodePoint(65 + (n % 26));
 }
 
 // Find rectangular tables by their own date axis. Stop at a spacer or the

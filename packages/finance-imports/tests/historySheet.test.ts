@@ -12,6 +12,12 @@ async function review(source: string, changes: Partial<HistoryLayout> = {}) {
 }
 
 describe("household spreadsheet layouts", () => {
+  it("rejects a structured cell instead of importing its object label", () => {
+    const data = [["Date", "Value"], ["2026-01-01", { amount: 130 }]];
+    const layout = suggestLayout([{ sheet: "Savings", data }]);
+    expect(() => mapHistory(layout)).toThrow("plain spreadsheet cell");
+  });
+
   it.each([
     ["tab separated values", "Date\tISA\tCash\n31/1/2026\t99\t1,200\n28/2/2026\t80\t0", { value: 2 }],
     ["dates along the top", "Account,2026-01-31,2026-02-28\nISA,99,80\nCash,1200,0", { value: 2 }],

@@ -85,7 +85,7 @@ export function statePensionEstimate(plan: HouseholdPlan):
     }
   | undefined {
   const state = plan.statePension;
-  if (!state?.source.trim() || !state.startDate || !(state.annualNet > 0))
+  if (!state?.source.trim() || !state.startDate || !Number.isFinite(state.annualNet) || state.annualNet <= 0)
     return;
   const { qualifyingYears, startDate, annualNet } = state;
   if (qualifyingYears == null) return { startDate, annualNet };
@@ -208,7 +208,7 @@ export function voluntaryNiComparison(
   });
   if (base?.earned == null) return;
   const from =
-    [plan.retirementDate, plan.startDate, record.asOfDate ?? ""].sort()[2] ??
+    [plan.retirementDate, plan.startDate, record.asOfDate ?? ""].sort((a, b) => a.localeCompare(b))[2] ??
     plan.retirementDate;
   const year = Number(from.slice(0, 4)) + Number(from.slice(5) > "04-06");
   const last =
@@ -234,12 +234,12 @@ export function voluntaryNiComparison(
   }
   // Compare annual withdrawals equal to the extra pension, including growth
   // on the remaining invested balance. An indefinite balance never breaks even.
-  const yearsToMatch =
-    gain <= 0 || gain <= realReturn * invested
-      ? null
-      : realReturn === 0
-        ? invested / gain
-        : -Math.log1p((-realReturn * invested) / gain) / Math.log1p(realReturn);
+  let yearsToMatch = null;
+  if (gain > 0 && gain > realReturn * invested) {
+    yearsToMatch = realReturn === 0
+      ? invested / gain
+      : -Math.log1p((-realReturn * invested) / gain) / Math.log1p(realReturn);
+  }
   return {
     year: emptyYears[0] ?? year,
     available,

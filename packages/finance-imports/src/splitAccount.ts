@@ -6,7 +6,7 @@ import type { PastedHistoryRow } from "./pastedHistory";
 function pence(value: number) {
   const amount = minorUnits(value);
   if (!Number.isSafeInteger(amount) || amount / 100 !== value)
-    throw Error("Expected a finite balance in whole pennies");
+    throw new Error("Expected a finite balance in whole pennies");
   return amount;
 }
 
@@ -19,7 +19,7 @@ export function splitBundledAccount(
   fraction: number,
   maxAgeDays?: number,
 ) {
-  if (!bundle.length || !recordedShare.length) throw Error("Both histories are required");
+  if (!bundle.length || !recordedShare.length) throw new Error("Both histories are required");
   const totalAt = asOf(bundle);
   const shareAt = asOf(recordedShare);
   const full = recordedShare
@@ -33,7 +33,7 @@ export function splitBundledAccount(
   const dates = new Set([...bundle, ...full].map((r) => r.date));
   const remainder = [];
   const pending = [];
-  for (const date of [...dates].sort()) {
+  for (const date of [...dates].sort((a, b) => a.localeCompare(b))) {
     const total = totalAt(date, { maxAgeDays });
     const share = shareAt(date, { maxAgeDays });
     if (!total || !share) {
