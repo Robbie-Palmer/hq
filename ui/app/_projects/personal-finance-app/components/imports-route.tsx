@@ -7,6 +7,7 @@ import { IncomeHistoryImportDrawer } from "./income-history-import-drawer";
 import { SalaryCalculationHistory } from "./salary-calculation-history";
 import { SalaryHistoryManager } from "./salary-history-manager";
 import { SpreadsheetImportDrawer } from "./spreadsheet-import-drawer";
+import { VanguardStatement } from "./vanguard-statement";
 
 export function ImportsRoute() {
   return (
@@ -24,6 +25,7 @@ export function ImportsRoute() {
         <IncomeHistoryImportDrawer />
         <HmrcStaticImportDrawer />
       </div>
+      <VanguardStatement />
       <SalaryHistoryManager />
       <SalaryCalculationHistory />
       <DataControls mode="data" />

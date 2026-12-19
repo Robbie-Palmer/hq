@@ -61,7 +61,7 @@
     "shadcn/no-unknown-classes": [
       "error",
       {
-        "allow": ["not-prose", "toaster"]
+        "allow": ["not-prose", "ph-no-capture", "toaster"]
       }
     ],
     "shadcn/require-static-classes": "error"

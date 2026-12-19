@@ -75,6 +75,49 @@ describe("Visualization browser rendering", () => {
     );
   });
 
+  it("reads a Vanguard PDF in the exported app and clears the review", async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker/imports`, {
+        waitUntil: "domcontentloaded",
+      });
+      const input = await page.waitForSelector('input[name="statementPdf"]', {
+        timeout: 10_000,
+      });
+      if (!input) throw new Error("Missing Vanguard file input");
+      await input.evaluate((element) =>
+        element.closest("details")?.querySelector("summary")?.click(),
+      );
+      await input.uploadFile(
+        resolve(
+          UI_ROOT,
+          "app/_projects/personal-finance-app/tests/fixtures/transfer.pdf",
+        ),
+      );
+      const form = 'form:has(input[name="statementPdf"])';
+      await page.click(`${form} button[type="submit"]`);
+      await page.waitForFunction(
+        () =>
+          document.body.innerText.includes("Example Pensions") ||
+          document.querySelector(
+            'details:has(input[name="statementPdf"]) [role="alert"]',
+          ),
+        { timeout: 10_000 },
+      );
+      const text = await page.evaluate(() => document.body.innerText);
+      expect(text).toContain("Example Pensions → Vanguard pension · £100.00");
+      expect(text).not.toContain("EX01234");
+      await page.click(`${form} button[type="reset"]`);
+      await page.waitForFunction(
+        () => !document.body.innerText.includes("Example Pensions"),
+        { timeout: 5_000 },
+      );
+      expect(await input.evaluate((element) => element.value)).toBe("");
+    } finally {
+      await page.close();
+    }
+  }, 35_000);
+
   it("enters and exits fullscreen from the Leaflet map control", async () => {
     const page = await browser.newPage();
     const pageErrors: string[] = [];
