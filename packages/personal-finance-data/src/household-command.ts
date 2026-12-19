@@ -85,6 +85,8 @@ type Resource = {
   resourceId: string;
   externalKey?: string | null;
   version?: number;
+  // Replacement commands advance the source but return the new household's revision.
+  resultRevision?: number;
 };
 
 type RevisionWrite<T extends object> = {
@@ -176,10 +178,10 @@ export async function runRevisionCommand<T extends object>(
       resultExternalKey: resource.externalKey,
       resultResourceId: resource.resourceId,
       resultResourceType: write.resourceType,
-      resultRevision: revision,
+      resultRevision: resource.resultRevision ?? revision,
       status: "completed",
     }).where(key);
-    return { result: await write.result(resource, tx), replayed: false, revision };
+    return { result: await write.result(resource, tx), replayed: false, revision: resource.resultRevision ?? revision };
   });
   if ("conflictActualRevision" in outcome) {
     throw new HouseholdRevisionConflictError(command.expectedRevision, outcome.conflictActualRevision);

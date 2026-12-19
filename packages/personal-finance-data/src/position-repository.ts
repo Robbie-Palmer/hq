@@ -8,7 +8,7 @@ import {
 import type { RuntimeTransaction, RuntimeWriter } from "./connection";
 import {
   FinanceValidationError,
-  loadHouseholdTransfers,
+  readHouseholdTransfers,
   readHouseholdAccounts,
   runHouseholdResourceCommand,
   type RevisionCommand,
@@ -89,7 +89,7 @@ export async function readPositions(tx: RuntimeTransaction, id: string): Promise
 function validatePayments(
   p: Position,
   accounts: Awaited<ReturnType<typeof readHouseholdAccounts>>["accounts"],
-  transfers: Awaited<ReturnType<typeof loadHouseholdTransfers>>["transfers"],
+  transfers: Awaited<ReturnType<typeof readHouseholdTransfers>>["transfers"],
   used: ReadonlySet<string | undefined>,
 ) {
   for (const row of p.entries) {
@@ -134,7 +134,7 @@ async function validateLinks(
     others.filter((o) => o.positionId !== p.positionId).flatMap((o) => o.entries.map((e) => e.transferKey)),
   );
   const transfers = p.entries.some((e) => e.transferKey)
-    ? (await loadHouseholdTransfers(tx, id, user)).transfers
+    ? (await readHouseholdTransfers(tx, id, user)).transfers
     : [];
   validatePayments(p, accounts, transfers, used);
 }

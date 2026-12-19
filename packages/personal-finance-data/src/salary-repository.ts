@@ -1,6 +1,6 @@
 import { runImportCommand } from "./household-command";
 import { and, eq } from "drizzle-orm";
-import type { RuntimeDatabase, RuntimeWriter } from "./connection";
+import { householdSnapshot, type RuntimeDatabase, type RuntimeWriter } from "./connection";
 import {
   factSource,
   financialRecord,
@@ -1024,7 +1024,9 @@ function salaryHistoryRecordFromRow(
   };
 }
 
-export async function loadHouseholdSalaryHistory(
+export const loadHouseholdSalaryHistory = householdSnapshot(readHouseholdSalaryHistory);
+
+export async function readHouseholdSalaryHistory(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,
