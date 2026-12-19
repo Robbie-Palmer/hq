@@ -2799,6 +2799,7 @@ async function recurringFlowLogicalIdExists(
   const [record] = await db.select({ id: planRecord.id }).from(planRecord)
     .where(and(
       eq(planRecord.householdId, householdId),
+      eq(planRecord.planKind, "recurring_flow"),
       eq(planRecord.externalKey, flowId),
     ))
     .limit(1);

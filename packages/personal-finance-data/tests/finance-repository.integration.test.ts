@@ -412,6 +412,13 @@ describe("normalized Personal Finance store", () => {
         data: { ...data, planning:{ ...data.planning, fundScenarios:[...fundScenarios] } },
       })).rejects.toThrow(reason);
     }
+    const scenarios = data.planning.householdScenarios;
+    const original = scenarios?.[0];
+    if (!scenarios || !original?.rental) throw new Error("Rental fixture missing");
+    scenarios.push({
+      ...original, id: "hold", name: "Keep rental", compareId: undefined,
+      rental: { ...original.rental, resetDate: undefined, saleDate: undefined },
+    });
     const restored = await restoreHousehold(db, householdId, ownerId, command);
     expect(restored).toMatchObject({ householdId: replacementId, revision: expect.any(Number) });
     expect(await restoreHousehold(db, householdId, ownerId, command)).toEqual(restored);
@@ -424,7 +431,10 @@ describe("normalized Personal Finance store", () => {
     expect((await loadHouseholdAccounts(db,replacementId,ownerId)).relationships).toMatchObject([
       {kind:"cohabiting",plannedChange:{kind:"married",when:"2030-06"}},
     ]);
-    const loaded = await loadHouseholdPlanning(db, replacementId, ownerId);
+    const { planning: loaded } = await loadHouseholdProjection(db, replacementId, ownerId);
+    const held = loaded.householdScenarios?.find(plan => plan.id === "hold")?.rental;
+    expect(held?.resetDate).toBeUndefined();
+    expect(held?.saleDate).toBeUndefined();
     // Plans restored in one transaction share a timestamp. The tie-breaker is a generated UUID.
     const byId = (a:{id:string},b:{id:string}) => a.id.localeCompare(b.id);
     expect({...loaded,householdScenarios:loaded.householdScenarios?.toSorted(byId)})
@@ -1592,7 +1602,7 @@ describe("normalized Personal Finance store", () => {
       },
       currency: "GBP" as const,
       expectedRevision: 2,
-      flowId: "monthly-dollar-investment",
+      flowId: sterling.accountId, // Account and recurring-flow IDs have separate namespaces.
       frequency: "monthly" as const,
       fromAccountId: sterling.accountId,
       idempotencyKey: "a0000000-0000-4000-8000-000000000002",
@@ -1608,6 +1618,9 @@ describe("normalized Personal Finance store", () => {
       ownerId,
       conversionCommand,
     );
+    await expect(createRecurringFlow(db, householdId, ownerId, {
+      ...conversionCommand, expectedRevision: 3, idempotencyKey: crypto.randomUUID(),
+    })).rejects.toThrow("recurring flow already exists");
     const compensation = await createRecurringFlow(
       db,
       householdId,
@@ -2287,6 +2300,29 @@ describe("normalized Personal Finance store", () => {
       revision: 2,
       role: "owner",
     });
+
+    const correction = command.records[1];
+    if (!correction) throw new Error("Missing salary correction fixture");
+    const correct = (id: string, correctsId: string, expectedRevision: number) =>
+      appendSalaryHistory(db, householdId, ownerId, {
+        ...command, batchId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), expectedRevision,
+        records: [{ ...correction, acceptedAt: "2026-02-01T10:00:00.000Z", id, correctsId }],
+      });
+    const remove = (recordId: string, expectedRevision: number) =>
+      voidSalaryHistoryRecord(db, householdId, ownerId, {
+        ...deletionCommand, batchId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), expectedRevision, recordId,
+      });
+    await expect(correct("bad", "salary-correction", 2)).rejects.toThrow("no longer current");
+    await correct("replacement", "salary-original", 2);
+    await expect(loadHouseholdSalaryHistory(db, householdId, ownerId)).resolves.toMatchObject({
+      records: [{ id: "salary-original" }, { id: "replacement", correctsId: "salary-original" }],
+    });
+    await expect(remove("salary-original", 3)).rejects.toThrow("Salary record");
+    await remove("replacement", 3);
+    await remove("salary-original", 4);
+    await expect(loadHouseholdSalaryHistory(db, householdId, ownerId)).resolves.toMatchObject({
+      records: [], revision: 5,
+    });
   });
 });
 
@@ -2358,14 +2394,23 @@ it("stores a large personal disclosure privately and preserves the last good sna
   const file = { date, holdings };
   const save = (previous: string | null, next: typeof file | null) =>
     replacePersonalDisclosure(db, ownerId, isin, previous, next);
-  await save(null, file);
-  expect(await readPersonalDisclosure(db, outsiderId, isin)).toBeNull();
+  const first = await save(null, file);
+  expect(first).toMatch(/^[a-f0-9]{64}$/);
+  const empty = { snapshot: null, revision: null };
+  expect(await readPersonalDisclosure(db, outsiderId, isin)).toEqual(empty);
   await expect(save(null, null)).rejects.toThrow("changed");
-  await expect(save(date, { ...file, date: "2025-01-31" })).rejects.toThrow("date");
-  await expect(save(date, { ...file, holdings: [...holdings, ...holdings] })).rejects.toThrow("exceed");
-  expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual(file);
-  await save(date, null);
-  expect(await readPersonalDisclosure(db, ownerId, isin)).toBeNull();
+  await expect(save(first, { ...file, date: "2025-01-31" })).rejects.toThrow("date");
+  await expect(save(first, { ...file, holdings: [...holdings, ...holdings] })).rejects.toThrow("exceed");
+  expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual({ snapshot: file, revision: first });
+
+  const replacement = { date, holdings: holdings.slice(0, 1) };
+  const second = await save(first, replacement);
+  expect(second).not.toBe(first);
+  await expect(save(first, file)).rejects.toThrow("changed");
+  await expect(save(first, null)).rejects.toThrow("changed");
+  expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual({ snapshot: replacement, revision: second });
+  expect(await save(second, null)).toBeNull();
+  expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual(empty);
 });
 
 it("keeps personal statements private across catalogue edits, outdated clients and stale writes", async () => {

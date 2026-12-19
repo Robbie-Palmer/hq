@@ -1,6 +1,5 @@
 import { runImportCommand } from "./household-command";
-import { and, eq, inArray, isNull } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, eq } from "drizzle-orm";
 import type { RuntimeDatabase, RuntimeWriter } from "./connection";
 import {
   factSource,
@@ -482,91 +481,82 @@ async function resolveSources(
   return { file: files, manualId };
 }
 
-async function storedSalaryCorrectionRows(
-  db: SalaryCommandDatabase,
-  householdId: string,
-) {
-  return db.select({
+async function salaryCorrectionState(db: Pick<RuntimeDatabase, "select">, householdId: string) {
+  const rows = await db.select({
     acceptedAt: financialRecord.acceptedAt,
     correctsRecordId: financialRecord.correctsRecordId,
     externalKey: salaryFact.externalKey,
     recordId: financialRecord.id,
-  }).from(financialRecord).innerJoin(salaryFact, and(
+    isVoid: financialRecord.isVoid,
+    validFrom: financialRecord.validFrom,
+    validTo: financialRecord.validTo,
+  }).from(financialRecord).leftJoin(salaryFact, and(
     eq(salaryFact.householdId, financialRecord.householdId),
     eq(salaryFact.recordId, financialRecord.id),
   )).where(and(
     eq(financialRecord.householdId, householdId),
     eq(financialRecord.recordKind, "salary"),
   ));
-}
 
-type CorrectionNode = { acceptedAt: Date; recordId: string };
-
-function correctionState(
-  stored: Awaited<ReturnType<typeof storedSalaryCorrectionRows>>,
-): { corrected: Set<string>; ids: Map<string, CorrectionNode> } {
-  const recordIdToExternal = new Map(stored.map((row) => [row.recordId, row.externalKey]));
-  const ids = new Map<string, CorrectionNode>();
-  const corrected = new Set<string>();
-  for (const row of stored) {
-    ids.set(row.externalKey, { acceptedAt: row.acceptedAt, recordId: row.recordId });
-    if (row.correctsRecordId != null) {
-      const target = recordIdToExternal.get(row.correctsRecordId);
-      if (target != null) corrected.add(target);
+  // Each stored row can have just one successor. A void undoes the latest
+  // correction, but the next write must still follow the physical tail.
+  const next = new Map(rows.map(row => [row.correctsRecordId, row]));
+  const used = new Set<string>();
+  const current = new Map<string, typeof rows[number]>();
+  const visible = new Map<string, string | undefined>();
+  function followChain(root: typeof rows[number]) {
+    const history: typeof rows = [];
+    let tail = root;
+    for (let row: typeof root | undefined = root; row; row = next.get(row.recordId)) {
+      tail = row;
+      if (row.isVoid) {
+        const removed = history.pop();
+        if (!removed) throw new Error("Invalid salary deletion");
+        visible.delete(removed.recordId);
+        continue;
+      }
+      if (!row.externalKey) throw new Error("Missing salary fact");
+      used.add(row.externalKey);
+      visible.set(row.recordId, history.at(-1)?.externalKey ?? undefined);
+      history.push(row);
     }
+    const active = history.at(-1);
+    if (active?.externalKey) current.set(active.externalKey, { ...active, recordId: tail.recordId });
   }
-  return { corrected, ids };
-}
-
-function addCorrectionNode(
-  record: SalaryHistoryRecord,
-  ids: Map<string, CorrectionNode>,
-  corrected: Set<string>,
-): void {
-  const externalKey = record.id.trim();
-  const correctsExternalKey = record.correctsId?.trim();
-  if (ids.has(externalKey)) {
-    throw new FinanceValidationError(`Salary record ${externalKey} already exists`);
+  for (const row of rows) {
+    if (row.correctsRecordId == null) followChain(row);
   }
-  if (correctsExternalKey != null) {
-    const target = ids.get(correctsExternalKey);
-    if (target == null) {
-      throw new FinanceValidationError(
-        `Corrected salary record ${correctsExternalKey} was not found`,
-      );
-    }
-    if (corrected.has(correctsExternalKey)) {
-      throw new FinanceValidationError(
-        `Corrected salary record ${correctsExternalKey} is no longer current`,
-      );
-    }
-    if (Date.parse(record.acceptedAt) <= target.acceptedAt.valueOf()) {
-      throw new FinanceValidationError(
-        "A salary correction must be accepted after the record it corrects",
-      );
-    }
-    corrected.add(correctsExternalKey);
-  }
-  ids.set(externalKey, {
-    acceptedAt: new Date(record.acceptedAt),
-    recordId: externalKey,
-  });
+  return { used, current, visible };
 }
 
 async function validateCorrectionGraph(
   db: SalaryCommandDatabase,
   householdId: string,
-  records: SalaryHistoryRecord[],
+  ordered: SalaryHistoryRecord[],
 ): Promise<Map<string, string>> {
-  const stored = await storedSalaryCorrectionRows(db, householdId);
-  const { corrected, ids } = correctionState(stored);
-  const ordered = records.toSorted(
-    (left, right) => Date.parse(left.acceptedAt) - Date.parse(right.acceptedAt),
-  );
+  const { current, used } = await salaryCorrectionState(db, householdId);
+  const recordIds = new Map(Array.from(current, ([key, row]) => [key, row.recordId]));
+  const accepted = new Map(Array.from(current, ([key, row]) => [key, row.acceptedAt.valueOf()]));
   for (const record of ordered) {
-    addCorrectionNode(record, ids, corrected);
+    const key = record.id.trim();
+    const target = record.correctsId?.trim();
+    const time = Date.parse(record.acceptedAt);
+    if (used.has(key)) throw new FinanceValidationError(`Salary record ${key} already exists`);
+    if (target != null) {
+      const previous = accepted.get(target);
+      if (previous == null) {
+        const reason = used.has(target) ? "is no longer current" : "was not found";
+        throw new FinanceValidationError(`Corrected salary record ${target} ${reason}`);
+      }
+      if (time <= previous) {
+        throw new FinanceValidationError("A salary correction must be accepted after the record it corrects");
+      }
+      accepted.delete(target);
+    }
+    used.add(key);
+    accepted.set(key, time);
   }
-  return new Map(stored.map((row) => [row.externalKey, row.recordId]));
+  return recordIds;
 }
 
 function policyInsert(
@@ -753,16 +743,16 @@ async function persistSalaryHistory(
   revision: number,
 ): Promise<void> {
   const employmentIds = await resolveEmployments(db, householdId, command.records);
-  const recordIds = await validateCorrectionGraph(db, householdId, command.records);
+  const ordered = command.records.toSorted(
+    (left, right) => Date.parse(left.acceptedAt) - Date.parse(right.acceptedAt),
+  );
+  const recordIds = await validateCorrectionGraph(db, householdId, ordered);
   const sources = await resolveSources(
     db,
     householdId,
     actorUserId,
     command,
     revision,
-  );
-  const ordered = command.records.toSorted(
-    (left, right) => Date.parse(left.acceptedAt) - Date.parse(right.acceptedAt),
   );
   for (const record of ordered) {
     await persistSalaryRecord(
@@ -815,26 +805,9 @@ export async function voidSalaryHistoryRecord(
         ? command.recordId.slice(0, -closedPriorSuffix.length)
         : command.recordId;
       const candidateIds = [changeId, `${changeId}${closedPriorSuffix}`];
-      const correction = alias(financialRecord, "salary_void_target_correction");
-      const targets = await tx.select({
-        externalKey: salaryFact.externalKey,
-        recordId: financialRecord.id,
-        validFrom: financialRecord.validFrom,
-        validTo: financialRecord.validTo,
-      }).from(financialRecord).innerJoin(salaryFact, and(
-        eq(salaryFact.householdId, financialRecord.householdId),
-        eq(salaryFact.recordId, financialRecord.id),
-      )).leftJoin(correction, and(
-        eq(correction.householdId, financialRecord.householdId),
-        eq(correction.correctsRecordId, financialRecord.id),
-      )).where(and(
-        eq(financialRecord.householdId, householdId),
-        eq(financialRecord.recordKind, "salary"),
-        eq(financialRecord.isVoid, false),
-        inArray(salaryFact.externalKey, candidateIds),
-        isNull(correction.id),
-      ));
-      if (!targets.some((target) => target.externalKey === command.recordId)) {
+      const { current } = await salaryCorrectionState(tx, householdId);
+      const targets = candidateIds.flatMap(id => current.get(id) ?? []);
+      if (!current.has(command.recordId)) {
         throw new FinanceResourceNotFoundError("Salary record");
       }
 
@@ -871,13 +844,10 @@ function selectSalaryHistoryRows(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
 ) {
-  const correctedSalary = alias(salaryFact, "corrected_salary_fact");
-  const voidCorrection = alias(financialRecord, "salary_void_correction");
   return db.select({
     acceptedAt: financialRecord.acceptedAt,
     amountKind: salaryFact.amountKind,
     baseSalary: salaryFact.baseSalary,
-    correctedExternalKey: correctedSalary.externalKey,
     currency: salaryFact.currency,
     effectiveEnd: salaryFact.effectiveEnd,
     effectiveStart: salaryFact.effectiveStart,
@@ -914,18 +884,10 @@ function selectSalaryHistoryRows(
   )).innerJoin(factSource, and(
     eq(factSource.householdId, financialRecord.householdId),
     eq(factSource.id, financialRecord.sourceId),
-  )).leftJoin(correctedSalary, and(
-    eq(correctedSalary.householdId, financialRecord.householdId),
-    eq(correctedSalary.recordId, financialRecord.correctsRecordId),
-  )).leftJoin(voidCorrection, and(
-    eq(voidCorrection.householdId, financialRecord.householdId),
-    eq(voidCorrection.correctsRecordId, financialRecord.id),
-    eq(voidCorrection.isVoid, true),
   )).where(and(
     eq(financialRecord.householdId, householdId),
     eq(financialRecord.recordKind, "salary"),
     eq(financialRecord.isVoid, false),
-    isNull(voidCorrection.id),
   )).orderBy(financialRecord.acceptedAt);
 }
 
@@ -1022,6 +984,7 @@ function salarySourceFromRow(row: SalaryHistoryRow): SalaryRecordSource {
 
 function salaryHistoryRecordFromRow(
   row: SalaryHistoryRow,
+  correctsId: string | undefined,
   contributions: SalaryContributionRow[],
   policy: SalaryPolicyRow | undefined,
   tiers: SalaryTierRow[],
@@ -1030,7 +993,7 @@ function salaryHistoryRecordFromRow(
     acceptedAt: row.acceptedAt.toISOString(),
     amountKind: row.amountKind,
     baseSalary: optionalNumber(row.baseSalary),
-    correctsId: row.correctedExternalKey ?? undefined,
+    correctsId,
     currency: row.currency as FinanceCurrency,
     effectiveEnd: row.effectiveEnd ?? undefined,
     effectiveStart: row.effectiveStart,
@@ -1068,8 +1031,9 @@ export async function loadHouseholdSalaryHistory(
 ) {
   const role = await activeRole(db, householdId, actorUserId);
   if (!role) throw new HouseholdAccessDeniedError();
-  const [rows, contributions, policies, tiers, state] = await Promise.all([
+  const [rows, { visible }, contributions, policies, tiers, state] = await Promise.all([
     selectSalaryHistoryRows(db, householdId),
+    salaryCorrectionState(db, householdId),
     db.select().from(salaryPensionContributionFact)
       .where(eq(salaryPensionContributionFact.householdId, householdId)),
     db.select().from(salaryEmployerPensionPolicyFact)
@@ -1095,8 +1059,9 @@ export async function loadHouseholdSalaryHistory(
     values.push(tier);
     tiersByRecord.set(tier.recordId, values);
   }
-  const records = rows.map((row) => salaryHistoryRecordFromRow(
+  const records = rows.filter(row => visible.has(row.recordId)).map((row) => salaryHistoryRecordFromRow(
     row,
+    visible.get(row.recordId),
     contributionByRecord.get(row.recordId) ?? [],
     policyByRecord.get(row.recordId),
     tiersByRecord.get(row.recordId) ?? [],
