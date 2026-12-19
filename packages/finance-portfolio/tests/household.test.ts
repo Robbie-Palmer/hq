@@ -10,6 +10,7 @@ import {
   retirementLedger,
   reconcileMonth,
   fundingNeeds,
+  householdFundingTest,
 } from "../src/index";
 const startDate = "2026-01-01",
   feb = "2026-02-01",
@@ -371,6 +372,40 @@ describe("monthly projections checked against historical accounting", () => {
     expect(earliestRetirement(plan)).toBeNull();
   });
 
+  it.each([undefined, 0.07])("counts only new booking deficits with borrowing rate %s", (rate) => {
+    const plan = {
+      ...base, annualSpending: 0, shortfallBorrowingRate: rate,
+      accounts: [account("bank", 100), account("other", 500)],
+      periods: [{ date: feb, amount: -150 }, { date: mar, amount: -10 }, { date: apr, amount: 60 }]
+        .map(({date, amount}) => ({
+          date, flows: [], bookings: [{ date, accountId: "bank", label: "Bill", amount }],
+        })),
+    };
+    const rows = projectHousehold(plan);
+    expect(rows[1]).toMatchObject({ balances: { bank: -50, other: 500 }, netWorth: 450, shortfall: 50 });
+    expect(rows[2]).toMatchObject({ balances: { bank: -60 }, netWorth: 440, shortfall: 10 });
+    expect(rows[3]).toMatchObject({ balances: { bank: 0 }, netWorth: 500, shortfall: 0 });
+    expect(householdFundingTest(plan)({})).toBe(false);
+    expect(fundingNeeds(plan, rows)).toMatchObject({ firstGap: { date: feb }, cash: 60 });
+  });
+
+  it("finds an affordable first month before a workplace transfer fee makes later stops fail", () => {
+    const plan = {
+      ...base, endDate: "2026-07-01",
+      accounts: [account("bank", 500), ...["work", "sipp"].map(id => ({
+        ...account(id, id === "work" ? 100 : 0, "pension"), ownerId: "one",
+      }))],
+      work: [{ memberId: "one", startDate, annualPension: 0, annualNetPay: 0, pensionAccountId: "work" }],
+      pensionSwitches: [{
+        memberId: "one", from: "work", to: "sipp", start: feb, intervalMonths: 1, transferAmount: 50,
+        fee: 5, cashMonth: false, workplaceFee: 0, sippFee: 0,
+      }],
+    };
+    const funded = householdFundingTest(plan);
+    expect([feb, mar, apr].map(retirementDate => funded({ retirementDate }))).toEqual([true, false, false]);
+    expect(earliestRetirement(plan)).toBe(feb);
+  });
+
   it("finds the first feasible stop even when continuing work adds a cost", () => {
     const plan = {
       ...base, accounts: [account("bank", 300)],
@@ -548,6 +583,54 @@ describe("annual investor tax across linked providers", () => {
       otherDividendsPence: 0,
     },
   });
+  it.each([
+    // Property gain, fund gain, sale date, property owner, combined tax.
+    [3000, 3000, feb, "person", 720],
+    [3000, 3000, mar, "person", 720],
+    [6000, 3000, mar, "person", 1440],
+    [-2000, 5000, mar, "person", 0],
+    [5000, -2000, feb, "person", 0],
+    [3000, 3000, feb, "other", 0],
+    [3000, 3000, "2026-04-05", "person", 720],
+    [3000, 3000, "2026-04-06", "person", 0],
+  ] as const)("shares gains and losses across a £%i property gain and £%i fund gain (%s, %s)", (
+    propertyGain, fundGain, saleDate, memberId, expected,
+  ) => {
+    const rows = projectHousehold({
+      ...base, endDate: "2026-05-01", annualSpending: 0,
+      accounts: [position("fund", "person", 5000 - fundGain), account("bank", 1000), account("flat", 10000, "property", null)],
+      withdrawalOrder: ["fund", "bank"], surplusAccountId: "bank",
+      flows: [{ date: feb, amount: -5000, label: "Expense" }],
+      properties: [{
+        id: "flat", basis: 10000 - propertyGain, mortgageIds: [], share: 1,
+        owners: [{ memberId, share: 100, income: 60000, laterIncome: 60000 }],
+        history: [{ date: "2020-01-01", use: "second", rent: 0, repairs: 0, insurance: 0, vacancy: 0, management: 0 }],
+        sale: { date: saleDate, fees: 0 },
+      }],
+    });
+    if (saleDate === mar) expect(rows[1]?.tax).toBe(fundGain === 5000 ? 480 : 0);
+    expect(rows.reduce((sum, row) => sum + row.tax, 0)).toBe(expected);
+    expect(rows.at(-1)?.netWorth).toBe(11000 - expected);
+  });
+
+  it("uses only the investor's share of an April sale when the fund is sold in May", () => {
+    const may = "2026-05-01";
+    const rows = projectHousehold({
+      ...base, endDate: may, annualSpending: 0,
+      accounts: [position("fund", "person", 2000), account("bank", 0), account("flat", 10000, "property", null)],
+      withdrawalOrder: ["fund", "bank"], surplusAccountId: "bank",
+      flows: [{ date: may, amount: -5000, label: "Expense" }],
+      properties: [{
+        id: "flat", basis: 6000, mortgageIds: [], share: 1,
+        owners: ["person", "other"].map(memberId => ({ memberId, share: 50, income: 60000, laterIncome: 60000 })),
+        history: [{ date: "2020-01-01", use: "second", rent: 0, repairs: 0, insurance: 0, vacancy: 0, management: 0 }],
+        sale: { date: "2026-04-06", fees: 0 },
+      }],
+    });
+    // £2,000 from half the flat plus £3,000 from the fund, less one £3,000 exemption.
+    expect(rows.at(-1)).toMatchObject({ tax: 480, netWorth: 9520 });
+  });
+
   it("apportions a mixed account sale and adds each reinvested distribution to its own cost", () => {
     const mixed = position("a", "person", 3000);
     mixed.fundTax.positions = [
