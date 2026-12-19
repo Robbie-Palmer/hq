@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { addMonths, format, parseISO } from "date-fns";
 import { latestOnsInflationRelease } from "finance-inflation-indices/dataset";
 import {
   cloneElement,
@@ -491,27 +492,40 @@ describe("RealGrossSalaryHistory", () => {
   });
 
   it("keeps a current nominal net estimate when inflation data lags", () => {
+    const unpublished = addMonths(
+      parseISO(`${latestCpihRelease.source.coverageThrough}-16`),
+      1,
+    );
+    const start = format(unpublished, "yyyy-MM-dd");
+    const taxStartYear =
+      unpublished.getFullYear() - (unpublished.getMonth() < 3 ? 1 : 0);
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-10-20T12:00:00Z"));
+    vi.setSystemTime(new Date(`${start}T12:00:00Z`));
     try {
       render(
         <RealGrossSalaryHistory
           salaryHistory={[
             salaryRecord({
               id: "salary-2026",
-              effectiveStart: "2026-10-16",
+              effectiveStart: start,
               effectiveEnd: undefined,
               grossPay: 127_460,
-              acceptedAt: "2026-10-16T12:00:00.000Z",
+              acceptedAt: `${start}T12:00:00.000Z`,
             }),
           ]}
         />,
       );
 
-      expect(screen.getAllByText("2026-10-16")).toHaveLength(2);
-      expect(screen.getByText("2026-27")).toBeVisible();
+      expect(screen.getAllByText(start)).toHaveLength(2);
       expect(
-        screen.getAllByText(/2026-10 has not been published/),
+        screen.getByText(
+          `${taxStartYear}-${String(taxStartYear + 1).slice(-2)}`,
+        ),
+      ).toBeVisible();
+      expect(
+        screen.getAllByText(
+          new RegExp(`${start.slice(0, 7)} has not been published`),
+        ),
       ).toHaveLength(2);
     } finally {
       vi.useRealTimers();
