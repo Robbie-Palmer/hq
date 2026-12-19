@@ -324,7 +324,24 @@ test("the live verifier avoids early-exit pipelines under pipefail", () => {
   assert.match(verifier, /recovery_pod=/);
   assert.match(verifier, /MEDIA_IP_CHECK_URL:-https:\/\/api\.ipify\.org/);
   assert.doesNotMatch(verifier, /https:\/\/ip\.me/);
+  assert.match(verifier, /TUNNEL_HOLD_FILE="\/tmp\/gluetun\/hold-tunnel-down"/);
+  assert.match(verifier, /trap release_tunnel_hold EXIT/);
   assert.doesNotMatch(verifier, /\bss -lntu/);
   assert.doesNotMatch(verifier, /logs[^\n]*\|\s*grep/);
   assert.doesNotMatch(verifier, /tailscale ip -4\s*\|\s*head/);
+});
+
+test("the tunnel readiness probe honours disruptive-test holds", () => {
+  const probe = readFileSync(
+    new URL(
+      "../k3s/overlays/home-media/scripts/check-tunnel-ready.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const holdCheck = probe.indexOf('[ -e "$hold_file" ]');
+  const raiseTunnel = probe.indexOf("ip link set tun0 up");
+
+  assert.ok(holdCheck >= 0);
+  assert.ok(raiseTunnel > holdCheck);
 });

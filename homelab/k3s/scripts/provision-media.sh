@@ -77,6 +77,8 @@ fi
 export QBIT_LOG_CMD="kubectl --context $CONTEXT --namespace $NAMESPACE logs deployment/qbittorrent"
 export RECYCLARR_WAIT_CMD="kubectl --context $CONTEXT --namespace $NAMESPACE get pod --selector app.kubernetes.io/name=recyclarr --output jsonpath={.items[0].status.phase}"
 export RECYCLARR_SYNC_CMD="kubectl --context $CONTEXT --namespace $NAMESPACE exec deployment/recyclarr -- recyclarr sync"
+export PROWLARR_PROXY_HOST="media-vpn-proxy"
+export PROWLARR_PROXY_PORT="8888"
 
 # provision.py writes the Recyclarr config under $MEDIA_AUTOMATION_DIR/data,
 # which the recyclarr persistent volume maps into the pod.

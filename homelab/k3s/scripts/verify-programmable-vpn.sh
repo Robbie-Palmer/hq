@@ -7,6 +7,18 @@ NAMESPACE="${MEDIA_NAMESPACE:-media}"
 DISRUPTIVE=false
 TAILNET_PEER="${TAILNET_TEST_PEER:-pi@raspberrypi.tailaa0e46.ts.net}"
 IP_CHECK_URL="${MEDIA_IP_CHECK_URL:-https://api.ipify.org}"
+TUNNEL_HOLD_FILE="/tmp/gluetun/hold-tunnel-down"
+tunnel_hold_pod=""
+
+release_tunnel_hold() {
+  if [[ -n "$tunnel_hold_pod" ]]; then
+    "${KUBECTL[@]}" exec "$tunnel_hold_pod" -c gluetun -- \
+      rm -f "$TUNNEL_HOLD_FILE" >/dev/null 2>&1 || true
+    tunnel_hold_pod=""
+  fi
+}
+
+trap release_tunnel_hold EXIT
 
 usage() {
   cat <<'EOF'
@@ -143,7 +155,9 @@ EOF
 echo "Tailnet: Jellyfin and media management surfaces are reachable from $TAILNET_PEER"
 
 if [[ "$DISRUPTIVE" == true ]]; then
-  "${KUBECTL[@]}" exec "$pod" -c gluetun -- ip link set tun0 down
+  tunnel_hold_pod="$pod"
+  "${KUBECTL[@]}" exec "$pod" -c gluetun -- /bin/sh -c \
+    'touch "$1" && ip link set tun0 down' _ "$TUNNEL_HOLD_FILE"
   if "${KUBECTL[@]}" exec "$pod" -c qbittorrent -- \
       curl -fsS --max-time 5 "$IP_CHECK_URL" >/dev/null 2>&1; then
     echo "qBittorrent retained internet access after the tunnel was dropped" >&2
@@ -157,6 +171,7 @@ if [[ "$DISRUPTIVE" == true ]]; then
   fi
   echo "Fail-closed: qBittorrent had no internet route after tunnel loss"
   echo "Fail-closed: Prowlarr had no public proxy route after tunnel loss"
+  release_tunnel_hold
 
   recovered=false
   recovery_deadline=$((SECONDS + 180))

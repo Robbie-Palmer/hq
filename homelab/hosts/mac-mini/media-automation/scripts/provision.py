@@ -50,7 +50,7 @@ RADARR_PROFILE = "HD Bluray + WEB"
 SONARR_URL = "http://sonarr:8989"  # NOSONAR
 RADARR_URL = "http://radarr:7878"  # NOSONAR
 PROWLARR_URL = "http://prowlarr:9696"  # NOSONAR
-PROWLARR_PROXY_HOST = os.environ.get("PROWLARR_PROXY_HOST", "media-vpn-proxy")
+PROWLARR_PROXY_HOST = os.environ.get("PROWLARR_PROXY_HOST")
 PROWLARR_PROXY_PORT = int(os.environ.get("PROWLARR_PROXY_PORT", "8888"))
 
 RECYCLARR_CONFIG_DIR = os.path.join(
@@ -372,6 +372,9 @@ def definition_of(indexer):
 
 def ensure_prowlarr_proxy(prowlarr):
     """Route public Prowlarr traffic through Gluetun's fail-closed proxy."""
+    if not PROWLARR_PROXY_HOST:
+        print("  Gluetun HTTP proxy skipped (Compose retains host VPN egress)")
+        return
     config = prowlarr.get("/api/v1/config/host")
     desired = {
         "proxyEnabled": True,
