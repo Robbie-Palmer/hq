@@ -591,7 +591,8 @@ describe("Personal Finance API v1", () => {
         amount: 250,
         feeAmount: 0,
         operation: "transfer.record",
-        requestSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        // A retry must match the receipt generated before the schemas were shared.
+        requestSha256: "dce192e52886f1fa7e1cc8ea0f786aa3d8137ceecbd53bd755ea7ce5df244e20",
       }),
     );
   });

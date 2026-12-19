@@ -137,6 +137,20 @@ describe("authenticated Worker runtime", () => {
     })).toBe(false);
   });
 
+  it.each([
+    ["pr-42.personal-site.example.test", "Personal-Site.Example.Test", true],
+    ["pr-42.personal-site.example.test", "personal-site.example.*", false],
+    ["pr-42.extra.personal-site.example.test", "personal-site.example.test", false],
+    ["pr-0.personal-site.example.test", "personal-site.example.test", false],
+  ] as const)("checks the PR label and literal Pages host for %s against %s", (host, pagesHost, allowed) => {
+    expect(isFinancePreviewAuthEnabled({
+      BETTER_AUTH_SECRET: "test-only-better-auth-secret-00000000",
+      BETTER_AUTH_URL: `https://${host}`,
+      CF_PAGES_HOST: pagesHost,
+      DEPLOYMENT_ENV: "preview",
+    })).toBe(allowed);
+  });
+
   it("does not require or configure Google credentials for previews", () => {
     const auth = createAuth({} as never, {
       BETTER_AUTH_SECRET: "test-only-better-auth-secret-00000000",

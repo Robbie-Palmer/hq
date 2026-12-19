@@ -591,6 +591,29 @@ const listTransfersRoute = createRoute({
   },
 });
 
+// Restore keeps the saved fee and optional flow link. New transfers default
+// to zero fees and get their flow link from the batch, never from an item.
+const transferInputSchema = transferSchema.omit({ currency: true, receivedCurrency: true }).extend({
+  conversionProvider: transferSchema.shape.conversionProvider.unwrap().optional(),
+  flowId: externalIdSchema.optional(),
+  fromAccountId: externalIdSchema.optional(),
+  receivedAmount: transferSchema.shape.receivedAmount.unwrap().optional(),
+  toAccountId: externalIdSchema.optional(),
+});
+// Keep the existing field order for commandMetadata and stored retry receipts.
+const transferCommandSchema = z.object({
+  amount: transferInputSchema.shape.amount,
+  conversionProvider: transferInputSchema.shape.conversionProvider,
+  date: transferInputSchema.shape.date,
+  expectedRevision: revisionSchema,
+  feeAmount: transferInputSchema.shape.feeAmount.default(0),
+  fromAccountId: transferInputSchema.shape.fromAccountId,
+  receivedAmount: transferInputSchema.shape.receivedAmount,
+  toAccountId: transferInputSchema.shape.toAccountId,
+  transferId: transferInputSchema.shape.transferId,
+});
+const batchItemSchema = transferCommandSchema.omit({ expectedRevision: true });
+
 const materializeFlowRoute = createRoute({
   method: "post",
   path: "/api/v1/households/{householdId}/transfer-batches",
@@ -606,16 +629,7 @@ const materializeFlowRoute = createRoute({
       content: { "application/json": { schema: z.object({
         expectedRevision: revisionSchema,
         flowId: externalIdSchema,
-        transfers: z.array(z.object({
-          amount: z.number().min(0.000_000_01),
-          conversionProvider: z.string().trim().min(1).max(200).optional(),
-          date: dateSchema,
-          feeAmount: z.number().nonnegative().default(0),
-          fromAccountId: externalIdSchema.optional(),
-          receivedAmount: z.number().min(0.000_000_01).optional(),
-          toAccountId: externalIdSchema.optional(),
-          transferId: externalIdSchema,
-        })).min(1).max(1000),
+        transfers: z.array(batchItemSchema).min(1).max(1000),
       }) } },
     },
   },
@@ -645,17 +659,7 @@ const recordTransferRoute = createRoute({
     body: {
       content: {
         "application/json": {
-          schema: z.object({
-            amount: z.number().min(0.000_000_01),
-            conversionProvider: z.string().trim().min(1).max(200).optional(),
-            date: dateSchema,
-            expectedRevision: revisionSchema,
-            feeAmount: z.number().nonnegative().default(0),
-            fromAccountId: externalIdSchema.optional(),
-            receivedAmount: z.number().min(0.000_000_01).optional(),
-            toAccountId: externalIdSchema.optional(),
-            transferId: externalIdSchema,
-          }).refine(
+          schema: transferCommandSchema.refine(
             (transfer) => transfer.fromAccountId != null
               || transfer.toAccountId != null,
             { message: "A transfer needs an account endpoint" },
@@ -778,7 +782,7 @@ const recordBalanceRoute = createRoute({
       content: {
         "application/json": {
           schema: z.object({
-            balance: z.number().finite(),
+            balance: balanceRecordSchema.shape.balance,
             expectedRevision: revisionSchema,
             recordId: uuidSchema,
           }),
@@ -967,13 +971,7 @@ const householdRestoreSchema = z.object({
     income: z.array(incomeRecordSchema.omit({ recordId: true })).max(4000),
     capitalFlows: z.array(capitalFlowRecordSchema.omit({ recordId: true })).max(4000),
     salary: z.array(salaryHistoryRecordSchema).max(4000),
-    transfers: z.array(transferSchema.omit({ currency: true, receivedCurrency: true }).extend({
-      conversionProvider: transferSchema.shape.conversionProvider.unwrap().optional(),
-      flowId: externalIdSchema.optional(),
-      fromAccountId: externalIdSchema.optional(),
-      receivedAmount: transferSchema.shape.receivedAmount.unwrap().optional(),
-      toAccountId: externalIdSchema.optional(),
-    })).max(4000),
+    transfers: z.array(transferInputSchema).max(4000),
     recurringFlows: z.array(recurringFlowDefinitionBaseSchema.omit({ conversion: true }).extend({
       flowId: externalIdSchema,
       conversion: z.object({

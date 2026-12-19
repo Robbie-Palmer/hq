@@ -24,9 +24,10 @@ export function isFinancePreviewAuthEnabled(env: AuthEnv): boolean {
       return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     }
     if (url.protocol !== "https:" || !env.CF_PAGES_HOST) return false;
-    const pagesHost = env.CF_PAGES_HOST.toLowerCase();
-    return new RegExp(`^pr-[1-9]\\d*\\.${pagesHost.replaceAll(".", "\\.")}$`, "i")
-      .test(url.hostname);
+    const separator = url.hostname.indexOf(".");
+    return separator > 0
+      && /^pr-[1-9]\d*$/.test(url.hostname.slice(0, separator))
+      && url.hostname.slice(separator + 1) === env.CF_PAGES_HOST.toLowerCase();
   } catch {
     return false;
   }
