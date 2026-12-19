@@ -18,9 +18,11 @@ function valuationTable(text: string) {
   // Consume every row in order. Searching for a suffix such as ISA would
   // also accept Junior ISA, even when every printed total reconciles.
   const row =
-    /(?:^| )(ISA|Vanguard Personal Pension|Account total) (-?£[\d,]+\.\d{2}) (-?£[\d,]+\.\d{2})(?= |$)/iy;
-  let match = row.exec(text);
-  while (match) {
+    /^(ISA|Vanguard Personal Pension|Account total) (-?£[\d,]+\.\d{2}) (-?£[\d,]+\.\d{2})(?: |$)/i;
+  let remaining = text;
+  while (remaining) {
+    const match = row.exec(remaining);
+    if (!match) break;
     const label = match[1]?.toLowerCase();
     const values = { opening: pence(match[2]), closing: pence(match[3]) };
     if (label === "account total") return { rows, total: values };
@@ -28,7 +30,7 @@ function valuationTable(text: string) {
     if (!product || rows.has(product))
       throw new Error("Check for duplicate product rows.");
     rows.set(product, values);
-    match = row.exec(text);
+    remaining = remaining.slice(match[0].length);
   }
   throw new Error(
     "Check the product table. Only ISA and Vanguard Personal Pension rows are supported.",
