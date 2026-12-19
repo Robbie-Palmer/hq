@@ -86,15 +86,24 @@ export function landlordTax(
 }
 
 // Whole dwellings only. The history begins at acquisition and each use
-// lasts up to the next change. Count the final nine months only once.
+// lasts up to the next change. Standard periods without gift hold-over relief.
+// https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg64985
 // https://www.gov.uk/tax-sell-home/let-out-part-of-home
+function finalPeriodMonths(sold: string) {
+  if (sold >= "2020-04-06") return 9;
+  if (sold >= "2014-04-06") return 18;
+  if (sold >= "2003-12-10") return 36;
+  throw new RangeError("Unsupported historical disposal date.");
+}
+
 export function residenceRelief(history: readonly { date: string; use: string }[], sold: string) {
   const first = history[0];
   if (!first || sold <= first.date) throw new Error("Check the acquisition and sale dates.");
   const end = Date.parse(sold);
   const d = new Date(end);
-  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 8, 0)).getUTCDate();
-  const cutoff = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 9, Math.min(lastDay, d.getUTCDate()));
+  const month = d.getUTCMonth() - finalPeriodMonths(sold);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), month + 1, 0)).getUTCDate();
+  const cutoff = Date.UTC(d.getUTCFullYear(), month, Math.min(lastDay, d.getUTCDate()));
   const start = Date.parse(first.date);
   const lived = history.filter((h) => h.date < sold);
   if (!lived.some((h) => h.use === "home")) return 0;

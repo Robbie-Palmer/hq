@@ -86,6 +86,19 @@ export function grossSalaryAtTakeHome(
 ): number | null {
   if (!Number.isSafeInteger(takeHomePence) || takeHomePence < 0) return null;
   const minimum = Math.max(Math.ceil(takeHomePence / 100), Math.ceil(annualEmployeePension));
+  const high = salaryBoundary(minimum, takeHomePence, netAtSalary);
+  if (high == null) return null;
+  // Monthly NI rounding and a whole-pound allowance step can briefly
+  // reduce take-home at high - 1. Pay rises over each full £2 step.
+  if (high - 2 >= minimum && (netAtSalary(high - 2) ?? -1) >= takeHomePence) return high - 2;
+  return high;
+}
+
+function salaryBoundary(
+  minimum: number,
+  takeHomePence: number,
+  netAtSalary: (salary: number) => number | null,
+) {
   let low = minimum - 1;
   let high = Math.max(1, minimum * 2);
   for (;;) {

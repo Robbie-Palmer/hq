@@ -1,5 +1,5 @@
 import { Decimal } from "finance-money";
-import { ukTaxYearForDate } from "./payrollPeriods";
+import { taxYearStart, ukTaxYearForDate } from "./payrollPeriods";
 import { ruleDataset } from "./data";
 import { annualIncomeTaxes } from "./householdTax";
 import type { Jurisdiction } from "./schema";
@@ -61,6 +61,7 @@ function validate(plan: EquityFundPlan) {
 // Select an entire reviewed year together. Never combine a later income band
 // with a stale set of allowances, or backfill history with a future rule.
 export function fundRules(year: string, jurisdiction: Jurisdiction, carryForward = true) {
+  if (taxYearStart(year) === null) throw new RangeError("Invalid tax year");
   const available = ruleDataset.householdTax
     .filter(r => (r.taxYear === year || (carryForward && r.taxYear < year)) && r.legalStatus === "enacted")
     .sort((a,b) => b.taxYear.localeCompare(a.taxYear));
@@ -108,8 +109,8 @@ function taxForYear(plan: FundTaxProfile, rules: ReturnType<typeof validate>, in
 }
 
 function allocatedCost(market: number, cost: number, gross: number) {
-  if (gross === market) return cost;
   if (!gross) return 0;
+  if (gross === market) return cost;
   return new Decimal(cost).times(gross).div(market).round().toNumber();
 }
 
@@ -197,8 +198,8 @@ function fundYear(plan: EquityFundPlan, rules: ReturnType<typeof validate>, open
   // any fraction, and worker results contain only settled, serialisable amounts.
   const next = {
     ...closing,
-    market: closing.market ? fundValue.minus(sale.gross) : new Decimal(0),
-    isa: isaDraw === isa ? new Decimal(transfer) : isaValue.minus(isaDraw).plus(transfer),
+    market: market && !closing.market ? new Decimal(0) : fundValue.minus(sale.gross),
+    isa: isa && isaDraw === isa ? new Decimal(transfer) : isaValue.minus(isaDraw).plus(transfer),
   };
   return { row, next };
 }
@@ -236,8 +237,14 @@ export type TaxPolicy = {
 // These counterfactuals never change the reviewed dataset. Income grows with
 // prices under all three paths. Only the indexed path raises allowances too.
 function policyFactor(policy: TaxPolicy, year: string) {
-  const years = Math.max(0, Number(year.slice(0, 4)) - Number(policy.baseYear.slice(0, 4)));
-  return (1 + policy.inflation) ** years;
+  const start = taxYearStart(policy.baseYear);
+  const end = taxYearStart(year);
+  if (start === null || end === null) throw new RangeError("Invalid tax year");
+  const factor = (1 + policy.inflation) ** Math.max(0, end - start);
+  if (!Number.isFinite(policy.inflation) || policy.inflation <= -1 ||
+      !Number.isFinite(factor) || factor <= 0)
+    throw new RangeError("Invalid inflation factor");
+  return factor;
 }
 
 function policyRules(year: string, jurisdiction: Jurisdiction, policy: TaxPolicy) {
@@ -304,11 +311,11 @@ export function policyIncomeTaxChange(
   const future = annualIncomeTaxes(
     next.income,
     next.household,
-    Math.round(payPence * factor),
+    checked(Math.round(payPence * factor)),
     0,
     0,
   ).incomeTaxPence;
-  return Math.round(future / factor) - original;
+  return checked(Math.round(future / factor)) - original;
 }
 
 function annualPosition(profile: FundTaxProfile, year: string, retirementDate: string) {
@@ -363,7 +370,7 @@ function createPositions(funds: Holding[], pools: Map<string, Pool>) {
       const pool = pools.get(key) ?? { cost: 0, market: 0 };
       pool.cost = checked(pool.cost + p.pooledCostPence);
       pools.set(key, pool);
-      return { pool, isin: p.isin, yieldRate: p.incomeYield, initial: p.amountPence, value: p.amountPence };
+      return { key, isin: p.isin, yieldRate: p.incomeYield, initial: p.amountPence, value: p.amountPence };
     });
     // Use a stable order for tax sales and penny allocation across reloads.
     parts.sort((a, b) => (a.isin ?? "").localeCompare(b.isin ?? ""));
@@ -378,7 +385,6 @@ function postMovements(
 ) {
   const scale = new Decimal(period.priceIndex).times(100);
   const nominal = (pounds: number) => pennies(scale.times(Math.max(0, pounds)));
-  for (const pool of pools.values()) pool.market = 0;
   return accounts.flatMap(({ id, parts }) => {
     const movement = period.movements.get(id);
     if (!movement) throw new Error("Missing linked fund movement");
@@ -389,7 +395,8 @@ function postMovements(
     const sold = nominal(movement.disposals);
     const closing = nominal(movement.closing);
     return parts.map((part) => {
-      const { pool } = part;
+      const pool = pools.get(part.key);
+      if (!pool) throw new Error("Missing cost pool");
       const start = cursor;
       cursor += total ? part.value : part.initial;
       // Differences of cumulative allocations conserve even a one-penny flow.
@@ -432,10 +439,10 @@ function summariseAccounts(rows: ReturnType<typeof postMovements>, pools: Map<st
   for (const row of rows) {
     const report = reports.get(row.pool);
     if (!report) throw new Error("Missing cost pool");
-    const costPence = allocatedCost(report.market, report.cost, row.remaining);
+    // A pool with no quoted pennies can still have a historical basis.
+    const costPence = report.market ? allocatedCost(report.market, report.cost, row.remaining) : report.cost;
     report.market -= row.remaining;
     report.cost -= costPence;
-    row.part.value = row.remaining;
     const account = results.get(row.id) ?? {
       sale: 0,
       costPence: 0,
@@ -458,62 +465,74 @@ function summariseAccounts(rows: ReturnType<typeof postMovements>, pools: Map<st
   return results;
 }
 
+function settleFundSales(
+  rows: ReturnType<typeof postMovements>,
+  state: ReturnType<typeof annualPosition>,
+  losses: number,
+) {
+  for (const row of rows) {
+    const basis = allocatedCost(row.pool.market, row.pool.cost, row.sold);
+    row.pool.cost -= basis;
+    row.pool.market -= row.sold;
+    row.gain = row.sold - basis;
+    state.gains += row.gain;
+    state.dividends += row.distribution;
+  }
+  const tax = taxForYear(state.other, state.rules, state.income, state.dividends);
+  let nextLosses = losses;
+  let paid = 0,
+    due = 0;
+  for (const row of rows) {
+    // Fund the joint bill in withdrawal order. Each extra sale changes
+    // this year's liability, including possible credits on a loss.
+    const options = sales(
+      row.pool.market,
+      row.pool.cost,
+      losses,
+      state.gains + state.other.otherGainsPence,
+      { ...tax, incomeTax: tax.incomeTax - state.assessed - paid },
+    );
+    const target = options.raise(0);
+    const sale = target.gross > row.remaining ? options.sell(row.remaining) : target;
+    row.pool.cost -= sale.costSold;
+    row.pool.market -= sale.gross;
+    row.remaining -= sale.gross;
+    row.sale = sale.gross;
+    row.gain += sale.gain;
+    paid += sale.gross;
+    state.gains += sale.gain;
+    nextLosses = sale.losses;
+    due = tax.incomeTax + sale.cgt - state.assessed;
+    if (paid >= due) break;
+  }
+  state.assessed += due;
+  return { paid, due, nextLosses };
+}
+
 /** One investor, one annual tax position. Current losses first offset all
  * realised gains. Only the excess above the exemption uses earlier losses. */
 export function investorFundTax(funds: Holding[], retirementDate: string) {
   const profile = funds[0]?.profile;
   if (!profile) throw new Error("Missing investor");
-  const pools = new Map<string, Pool>();
-  const accounts = createPositions(funds, pools);
+  let committed = new Map<string, Pool>();
+  const accounts = createPositions(funds, committed);
   let annual: ReturnType<typeof annualPosition> | undefined;
-  let losses = 0,
-    nextLosses = 0;
+  let openingLosses = 0, closingLosses = 0;
   return (period: Month) => {
+    if (!Number.isFinite(period.priceIndex) || period.priceIndex <= 0)
+      throw new RangeError("Invalid price index");
+    // Stage all accounts and the annual assessment together so a failed
+    // month can be corrected and retried without duplicating a purchase.
     const year = ukTaxYearForDate(period.date);
-    if (annual?.year !== year) {
-      losses = nextLosses;
-      annual = annualPosition(profile, year, retirementDate);
-    }
-    const state = annual;
+    const state = annual?.year === year ? { ...annual } : annualPosition(profile, year, retirementDate);
+    const losses = annual?.year === year ? openingLosses : closingLosses;
+    const pools = new Map<string, Pool>();
+    for (const [key, pool] of committed) pools.set(key, { cost: pool.cost, market: 0 });
     const rows = postMovements(accounts, pools, period);
-    for (const row of rows) {
-      const basis = allocatedCost(row.pool.market, row.pool.cost, row.sold);
-      row.pool.cost -= basis;
-      row.pool.market -= row.sold;
-      row.gain = row.sold - basis;
-      state.gains += row.gain;
-      state.dividends += row.distribution;
-    }
-    const tax = taxForYear(state.other, state.rules, state.income, state.dividends);
-    let paid = 0,
-      due = 0;
-    for (const row of rows) {
-      // Fund the joint bill in withdrawal order. Each extra sale changes
-      // this year's liability, including possible credits on a loss.
-      const options = sales(
-        row.pool.market,
-        row.pool.cost,
-        losses,
-        state.gains + state.other.otherGainsPence,
-        { ...tax, incomeTax: tax.incomeTax - state.assessed - paid },
-      );
-      const target = options.raise(0);
-      const sale = target.gross > row.remaining ? options.sell(row.remaining) : target;
-      row.pool.cost -= sale.costSold;
-      row.pool.market -= sale.gross;
-      row.remaining -= sale.gross;
-      row.sale = sale.gross;
-      row.gain += sale.gain;
-      paid += sale.gross;
-      state.gains += sale.gain;
-      nextLosses = sale.losses;
-      due = tax.incomeTax + sale.cgt - state.assessed;
-      if (paid >= due) break;
-    }
-    state.assessed += due;
+    const { paid, due, nextLosses } = settleFundSales(rows, state, losses);
     const real = (v: number) => v / 100 / period.priceIndex;
     const results = summariseAccounts(rows, pools);
-    return Array.from(results, ([id, account], i) => ({
+    const assessment = Array.from(results, ([id, account], i) => ({
       ...account,
       id,
       tax: real(account.sale + (i === 0 ? due - paid : 0)),
@@ -522,6 +541,12 @@ export function investorFundTax(funds: Holding[], retirementDate: string) {
       ruleYear: state.rules.household.taxYear,
       savingsYear: state.rules.savingsYear,
     }));
+    for (const row of rows) row.part.value = row.remaining;
+    committed = pools;
+    annual = state;
+    openingLosses = losses;
+    closingLosses = nextLosses;
+    return assessment;
   };
 }
 

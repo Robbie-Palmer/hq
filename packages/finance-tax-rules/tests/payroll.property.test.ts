@@ -35,6 +35,7 @@ it("finds the lowest whole-pound salary and reconciles net pay after salary sacr
     if (gross == null) throw new Error("Unreachable target");
     expect(pay(gross)).toBeGreaterThanOrEqual(target);
     expect(pay(gross - 1)).toBeLessThan(target);
+    expect(pay(gross - 2)).toBeLessThan(target);
     expect(pay(gross)).toBe(withoutPension(gross - sacrifice));
   }), { ...parameters, examples: [
     [{ region: "wales", sacrifice: 2000, deductions: 1200, target: 3_447_600 }],
@@ -43,4 +44,13 @@ it("finds the lowest whole-pound salary and reconciles net pay after salary sacr
 
 it("expands the search when gross exceeds twice the required take-home", () => {
   expect(grossSalaryAtTakeHome(100_000, (salary) => salary * 40, 0)).toBe(2_500);
+});
+
+it("checks the salary immediately before a Scottish allowance and NI rounding dip", () => {
+  const pay = createMonthlySalaryTakeHomeCalculator("2026-12-01", "scotland", {
+    annualEmployeePension: 2001, annualEmployerPension: 0, pensionMethod: "relief-at-source",
+  });
+  if (!pay) throw new Error("Missing payroll rules");
+  expect([pay(102014), pay(102015)]).toEqual([6522216, 6522214]);
+  expect(grossSalaryAtTakeHome(6522216, pay, 2001)).toBe(102014);
 });

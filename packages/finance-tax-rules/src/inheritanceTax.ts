@@ -36,7 +36,7 @@ export function inheritanceTax(input: {
   // After the legislated freeze, assume the bands keep pace with inflation.
   const freezeEnd = deathDate < "2031-04-06" ? deathDate : "2031-04-06";
   const years =
-    Math.max(0, Date.parse(freezeEnd) - Date.parse(openingDate)) /
+    (Date.parse(freezeEnd) - Date.parse(openingDate)) /
     (365.2425 * 86_400_000);
   const scale = (1 + input.annualInflation) ** -years;
   const basic = 325_000 * scale;
