@@ -1,20 +1,24 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   linkSync, lstatSync, mkdtempSync, readdirSync, readFileSync,
   renameSync, rmSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { packTar, unpackTar } from "modern-tar";
 
 const prefix = (index: number) => String(index).padStart(4, "0");
 const filename = (index: number) => `${prefix(index)}_snapshot.json`;
 
-function readArchive(path: string, start: number): string[] {
-  const names = execFileSync("tar", ["-tzf", path], { encoding: "utf8" }).trim().split("\n");
-  return names.map((name, offset) => {
-    assert.equal(name, filename(start + offset), `Unexpected archive entry in ${path}: ${name}`);
-    return execFileSync("tar", ["-xOzf", path, name], { encoding: "utf8", maxBuffer: 16 << 20 });
+async function readArchive(path: string, start: number) {
+  const tar = gunzipSync(readFileSync(path), { maxOutputLength: 256 << 20 });
+  const entries = await unpackTar(tar, { strict: true });
+  assert(entries.length, `Empty archive: ${path}`);
+  return entries.map(({ header, data }, offset) => {
+    assert.equal(header.name, filename(start + offset), `Unexpected archive entry in ${path}: ${header.name}`);
+    assert(header.type === "file" && data, `Expected a regular file: ${header.name}`);
+    return new TextDecoder("utf-8", { fatal: true }).decode(data);
   });
 }
 
@@ -24,7 +28,7 @@ function checkpoint(original: string, parent: string) {
   return updated;
 }
 
-export function archiveSnapshots(dir: string, apply = false) {
+export async function archiveSnapshots(dir: string, apply = false) {
   const meta = join(dir, "meta");
   const journal = JSON.parse(readFileSync(join(meta, "_journal.json"), "utf8"));
   assert(journal.version === "7" && journal.dialect === "postgresql", "Review the new Drizzle format first");
@@ -33,11 +37,16 @@ export function archiveSnapshots(dir: string, apply = false) {
     assert(lstatSync(join(dir, `${tag}.sql`)).isFile());
     return filename(i);
   });
-  const active = readdirSync(meta).filter((name) => name.endsWith("_snapshot.json")).sort();
+  const active = readdirSync(meta)
+    .filter((name) => name.endsWith("_snapshot.json"))
+    .sort((a, b) => a.localeCompare(b));
   const originals: string[] = [];
-  for (const file of readdirSync(dir).filter((name) => name.startsWith("schema-snapshots-")).sort()) {
+  const archives = readdirSync(dir)
+    .filter((name) => name.startsWith("schema-snapshots-"))
+    .sort((a, b) => a.localeCompare(b));
+  for (const file of archives) {
     const start = originals.length + 2;
-    originals.push(...readArchive(join(dir, file), start));
+    originals.push(...await readArchive(join(dir, file), start));
     assert.equal(file, `schema-snapshots-${prefix(start)}-${prefix(originals.length + 1)}.tar.gz`);
   }
 
@@ -82,11 +91,15 @@ export function archiveSnapshots(dir: string, apply = false) {
   const tmp = mkdtempSync(join(dir, ".checkpoint-"));
   try {
     const staged = join(tmp, archive);
-    execFileSync("tar", [
-      "--format=ustar", "--owner=0", "--group=0", "--numeric-owner", "--mtime=@0", "--mode=0644",
-      "-czf", staged, "-C", meta, ...names.slice(start),
-    ]);
-    assert.deepEqual(readArchive(staged, start), history.slice(start), "Archive failed round-trip check");
+    const tar = await packTar(history.slice(start).map((text, offset) => {
+      const body = Buffer.from(text);
+      return {
+        header: { name: filename(start + offset), size: body.length, mtime: new Date(0), mode: 0o644 },
+        body,
+      };
+    }));
+    writeFileSync(staged, gzipSync(tar));
+    assert.deepEqual(await readArchive(staged, start), history.slice(start), "Archive failed round-trip check");
     const next = join(tmp, filename(latest));
     writeFileSync(next, updated);
     for (const [i, name] of active.entries()) {
@@ -103,5 +116,5 @@ export function archiveSnapshots(dir: string, apply = false) {
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { apply: { type: "boolean" } } });
-  console.log(archiveSnapshots("drizzle", values.apply));
+  console.log(await archiveSnapshots("drizzle", values.apply));
 }
