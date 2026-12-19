@@ -193,8 +193,9 @@ export async function runClipboardCommand(
         return;
       }
       const detail = Buffer.concat(stderr).toString("utf8").trim();
+      const detailSuffix = detail ? `: ${detail}` : "";
       reject(new Error(
-        `clipboard command ${command} failed with exit code ${code ?? "unknown"}${detail ? `: ${detail}` : ""}`,
+        `clipboard command ${command} failed with exit code ${code ?? "unknown"}${detailSuffix}`,
       ));
     });
     child.stdin.end(input);
