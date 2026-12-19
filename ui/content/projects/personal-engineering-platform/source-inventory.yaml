@@ -120,6 +120,14 @@ components:
     receipt: { path: ".copier/projects/personal-finance-app.yml" }
     adoption: { state: "managed", batch: null }
 
+  - id: "component:personal-finance-app/finance-money"
+    project: "project:personal-finance-app"
+    paths: [ "packages/finance-money" ]
+    toolchains: [ "typescript" ]
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-money" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
+
   - id: "component:personal-finance-app/finance-tax-rules"
     project: "project:personal-finance-app"
     paths: [ "packages/finance-tax-rules" ]

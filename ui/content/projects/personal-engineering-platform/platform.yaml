@@ -63,6 +63,7 @@ catalog:
         - infra/personal-finance
         - packages/finance-housing-indices
         - packages/finance-inflation-indices
+        - packages/finance-money
         - packages/finance-tax-rules
         - packages/personal-finance-contracts
         - packages/personal-finance-data
@@ -82,6 +83,14 @@ catalog:
       name: "Finance inflation indices"
       project: "project:personal-finance-app"
       source_paths: [ "packages/finance-inflation-indices" ]
+      relations:
+        - type: "part_of"
+          target: "system:personal-finance-app/application"
+    - id: "component:personal-finance-app/finance-money"
+      kind: "component"
+      name: "Monetary arithmetic"
+      project: "project:personal-finance-app"
+      source_paths: [ "packages/finance-money" ]
       relations:
         - type: "part_of"
           target: "system:personal-finance-app/application"
