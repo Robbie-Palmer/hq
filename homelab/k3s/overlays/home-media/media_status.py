@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+import time
+
+from media_api import (
+    PROGRESS_BYTES,
+    SLOW_DOWNLOAD_BYTES,
+    STALL_SECONDS,
+    STALLED_DOWNLOAD_STATES,
+    arr_queue,
+    connect,
+    json_request,
+    load_state,
+)
+
+ACTIVE_DOWNLOAD_STATES = {"downloading", "forcedDL"}
+SEEDING_STATES = {"uploading", "stalledUP", "forcedUP", "queuedUP"}
+QUEUED_DOWNLOAD_STATES = {"queuedDL", "queued"}
+
+
+def human_bytes(value):
+    if value is None or value < 0:
+        return "?"
+    units = ("", "K", "M", "G", "T")
+    amount = float(value)
+    index = 0
+    while amount >= 1024 and index < len(units) - 1:
+        amount /= 1024
+        index += 1
+    return f"{amount:.1f}{units[index]}"
+
+
+def human_speed(value):
+    return f"{human_bytes(value)}/s"
+
+
+def human_duration(seconds):
+    if seconds is None or seconds < 0 or seconds >= 8640000:
+        return "?"
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m"
+    return f"{seconds // 3600}h{(seconds % 3600) // 60:02d}m"
+
+
+def bucket(state):
+    if state in ACTIVE_DOWNLOAD_STATES:
+        return "downloading"
+    if state in QUEUED_DOWNLOAD_STATES:
+        return "queued"
+    if state in SEEDING_STATES:
+        return "seeding"
+    if state in {"stalledDL", "metaDL"}:
+        return "stalled"
+    return "other"
+
+
+def attention(torrent, previous, now):
+    progress = torrent.get("progress", 0)
+    state = torrent.get("state")
+    if progress >= 1 or state not in STALLED_DOWNLOAD_STATES:
+        return None
+    if previous is not None:
+        elapsed = now - previous.get("last_progress", now)
+        delta = torrent.get("downloaded", 0) - previous.get("downloaded", 0)
+        peers = torrent.get("num_seeds", 0) + torrent.get("num_leechs", 0)
+        slow = torrent.get("dlspeed", 0) < SLOW_DOWNLOAD_BYTES
+        if elapsed >= STALL_SECONDS and delta < PROGRESS_BYTES and (peers == 0 or slow):
+            return f"no progress {human_duration(elapsed)}"
+    if state in {"stalledDL", "metaDL"}:
+        return "qB stalled"
+    return None
+
+
+def print_torrent(torrent, note=None):
+    progress = torrent.get("progress", 0) * 100
+    size = human_bytes(torrent.get("size", -1))
+    down = human_speed(torrent.get("dlspeed", 0))
+    seeds = torrent.get("num_seeds", 0)
+    eta = human_duration(torrent.get("eta", -1))
+    name = torrent.get("name", "")[:62]
+    if note:
+        print(f"  [{note}] {name} ({progress:.0f}%)")
+    else:
+        print(f"  {progress:5.1f}% {size:>5} {down:>9} {seeds:>4}s  eta {eta:>6}  {name}")
+
+
+def main():
+    with connect() as services:
+        qb = services["qb"]
+        torrents = json_request(f"{qb.url}/api/v2/torrents/info", opener=qb.opener)
+        radarr = arr_queue(services["radarr"].url, services["radarr"].key)
+        sonarr = arr_queue(services["sonarr"].url, services["sonarr"].key)
+    state = load_state()
+    now = int(time.time())
+
+    buckets = {name: 0 for name in ("downloading", "queued", "stalled", "seeding", "other")}
+    download_speed = 0
+    upload_speed = 0
+    flagged = []
+    for torrent in torrents:
+        buckets[bucket(torrent.get("state"))] += 1
+        if torrent.get("state") in ACTIVE_DOWNLOAD_STATES | {"stalledDL", "metaDL"}:
+            download_speed += torrent.get("dlspeed", 0)
+            upload_speed += torrent.get("upspeed", 0)
+        note = attention(torrent, state.get(str(torrent.get("hash", "")).lower()), now)
+        if note:
+            flagged.append((torrent, note))
+
+    print(f"Media pipeline — {time.strftime('%F %T')}")
+    print(
+        f"  qB: {buckets['downloading']} downloading | {buckets['queued']} queued | "
+        f"{buckets['stalled']} stalled | {buckets['seeding']} seeding | "
+        f"down {human_speed(download_speed)} | up {human_speed(upload_speed)}"
+    )
+    for app, records in (("Radarr", radarr), ("Sonarr", sonarr)):
+        statuses = {}
+        for record in records:
+            status = record.get("status", "unknown")
+            statuses[status] = statuses.get(status, 0) + 1
+        detail = ", ".join(f"{count} {name}" for name, count in sorted(statuses.items()))
+        print(f"  {app}: {len(records)} in queue{f' ({detail})' if detail else ''}")
+    print()
+
+    if flagged:
+        print("Needs attention")
+        for torrent, note in flagged:
+            print_torrent(torrent, note)
+        print()
+
+    active = [torrent for torrent in torrents if torrent.get("state") in ACTIVE_DOWNLOAD_STATES]
+    active.sort(key=lambda item: item.get("dlspeed", 0), reverse=True)
+    print(f"Downloading ({len(active)})")
+    for torrent in active[:15]:
+        print_torrent(torrent)
+    if len(active) > 15:
+        print(f"  ... and {len(active) - 15} more")
+    print()
+
+    queued = [torrent for torrent in torrents if torrent.get("state") in QUEUED_DOWNLOAD_STATES]
+    print(f"Queued ({len(queued)})")
+    for torrent in queued[:8]:
+        print(f"  {torrent.get('name', '')[:76]}")
+    if len(queued) > 8:
+        print(f"  ... and {len(queued) - 8} more")
+
+    arr_items = []
+    for app, records in (("Radarr", radarr), ("Sonarr", sonarr)):
+        for record in records:
+            status = record.get("status", "unknown")
+            if status not in {"downloading", "queued"}:
+                arr_items.append((app, record))
+    if arr_items:
+        print()
+        print("Arr items outside normal download/queue states")
+        for app, record in arr_items[:12]:
+            error = f" — {record.get('errorMessage')}" if record.get("errorMessage") else ""
+            print(f"  {app}: [{record.get('status')}] {record.get('title', '')[:65]}{error}")
+
+
+if __name__ == "__main__":
+    main()

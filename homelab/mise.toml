@@ -544,6 +544,7 @@ depends = ["//:install", "k3s-lint-home-media-scripts"]
 run = '''
 pnpm exec tsc --project tsconfig.json
 pnpm exec tsx --test tests/media-vpn-manifests.test.ts
+python3 -m unittest tests/test_media_status.py
 '''
 
 [tasks.k3s-lint-home-media-scripts]
@@ -646,6 +647,10 @@ export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 kubectl --context "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   --namespace media get deployments,pods,services,persistentvolumeclaims
 '''
+
+[tasks.media-pipeline-status]
+description = "Show qBittorrent and arr download pipeline status without changing it"
+run = "python3 k3s/overlays/home-media/media_status.py"
 
 [tasks.media-k3s-backup]
 description = "Run a restic snapshot of the media app configs (also runs nightly via launchd)"
