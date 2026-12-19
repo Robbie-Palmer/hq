@@ -35,9 +35,11 @@ export function performancePath(
   }
   return quotes.map(({ date, price, benchmark }) => {
     if (index >= 0) {
-      while (rates[index + 1] && rates[index + 1]!.date <= date) {
-        accrue(rates[index + 1]!.date);
+      let next = rates[index + 1];
+      while (next && next.date <= date) {
+        accrue(next.date);
         index++;
+        next = rates[index + 1];
       }
       accrue(date);
     }
@@ -65,7 +67,7 @@ export function positionHistory(
   const ordered = [...positions].sort(byDate);
   const uncertain = new Set(ordered.filter((p,i) => ordered[i+1] && ordered[i+1]?.units !== p.units));
   let last: Position | undefined;
-  return [...dates].sort().map(date => {
+  return [...dates].sort((a, b) => a.localeCompare(b)).map(date => {
     if (changes.has(date)) last = undefined;
     const position = observations.get(date);
     if (position) last = position;

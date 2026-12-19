@@ -1,7 +1,7 @@
 import { normaliseDate } from "./pastedHistory";
 
 function checkDate(date: string) {
-  if (normaliseDate(date) !== date) throw Error("Expected a valid ISO calendar date");
+  if (normaliseDate(date) !== date) throw new Error("Expected a valid ISO calendar date");
 }
 
 /** Index one series once. Return the original observation, including its date. */
@@ -9,7 +9,7 @@ export function asOf<T extends { date: string }>(series: readonly T[]) {
   const sorted = series.toSorted((a, b) => a.date.localeCompare(b.date));
   for (const [i, row] of sorted.entries()) {
     checkDate(row.date);
-    if (i && sorted[i - 1]?.date === row.date) throw Error("Duplicate date " + row.date);
+    if (i && sorted[i - 1]?.date === row.date) throw new Error("Duplicate date " + row.date);
   }
   return (
     date: string,
@@ -35,5 +35,5 @@ export function asOf<T extends { date: string }>(series: readonly T[]) {
 
 function checkAge(days?: number) {
   if (days !== undefined && (!Number.isSafeInteger(days) || days < 0))
-    throw Error("Expected a non-negative maximum age");
+    throw new Error("Expected a non-negative maximum age");
 }

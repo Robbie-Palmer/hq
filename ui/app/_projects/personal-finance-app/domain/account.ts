@@ -148,12 +148,4 @@ export function defaultLiquidityForAssetType(
 }
 
 /** The expected annual return in force on a given date */
-export function effectiveExpectedReturn(
-  account: Pick<Account, "expectedAnnualReturn" | "expectedReturnChanges">,
-  date: string,
-): number {
-  const applied = (account.expectedReturnChanges ?? [])
-    .filter((change) => change.date <= date)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  return applied[applied.length - 1]?.rate ?? account.expectedAnnualReturn;
-}
+export { effectiveExpectedReturn } from "finance-portfolio/history";

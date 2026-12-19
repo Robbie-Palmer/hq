@@ -10,7 +10,7 @@ export async function readSheets(path: string): Promise<Sheet[]> {
     const { default: read } = await import("read-excel-file/node");
     return read(path);
   }
-  if (!/\.(csv|tsv)$/i.test(path)) throw Error("Choose a CSV, TSV, or Excel .xlsx file");
+  if (!/\.(csv|tsv)$/i.test(path)) throw new Error("Choose a CSV, TSV, or Excel .xlsx file");
   const text = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path));
   return [{ sheet: "Data", data: parseDelimitedText(text) }];
 }

@@ -12,7 +12,7 @@ export function effectiveExpectedReturn(account: ReturnSchedule, date: string): 
   const applied = (account.expectedReturnChanges ?? [])
     .filter((change) => change.date <= date)
     .sort((a, b) => a.date.localeCompare(b.date));
-  return applied[applied.length - 1]?.rate ?? account.expectedAnnualReturn;
+  return applied.at(-1)?.rate ?? account.expectedAnnualReturn;
 }
 
 export type TrajectoryPoint = {
