@@ -17,6 +17,7 @@ import {
   accountLiquidity,
   isLiability,
   LiquidityTierSchema,
+  TaxWrapperSchema,
 } from "./account";
 import {
   type AssetTrackerData,
@@ -123,6 +124,9 @@ export type AssetTrackerCommandErrorCode =
   | "ACCOUNT_HAS_PLANNED_EXPENDITURES"
   | "SNAPSHOT_NOT_FOUND"
   | "SNAPSHOT_ALREADY_EXISTS"
+  | "SNAPSHOT_TARGET_CHANGED"
+  | "SNAPSHOT_LOCK_UNAVAILABLE"
+  | "INVALID_ACCOUNT_WRAPPER"
   | "CAPITAL_FLOW_NOT_FOUND"
   | "FLOW_NOT_FOUND"
   | "PLANNED_EXPENDITURE_NOT_FOUND"
@@ -168,6 +172,7 @@ export const CreateAccountInputSchema = z.object({
   provider: z.string().trim().min(1, "Provider is required"),
   currency: CurrencySchema,
   assetType: AssetTypeSchema,
+  taxWrapper: TaxWrapperSchema.optional(),
   liquidity: LiquidityTierSchema.optional(),
   accessPolicy: AccountAccessPolicySchema.optional(),
   expectedAnnualReturn: AnnualRateSchema,
@@ -183,7 +188,7 @@ export type CreateAccountInput = z.infer<typeof CreateAccountInputSchema>;
 
 export const RecordBalanceInputSchema = z.object({
   /** Statement imports must never replace an existing valuation. */
-  createOnly: z.boolean().optional(),
+  reviewedAccountKey: z.string().min(1).optional(),
   accountId: AccountIdSchema,
   date: IsoDateSchema,
   // Negative balances are valid: debt accounts, overdrafts
@@ -601,6 +606,14 @@ export type SetExpectedReturnInput = z.infer<
   typeof SetExpectedReturnInputSchema
 >;
 
+export const SetAccountWrapperInputSchema = z.object({
+  accountId: AccountIdSchema,
+  taxWrapper: TaxWrapperSchema.nullable(),
+});
+export type SetAccountWrapperInput = z.infer<
+  typeof SetAccountWrapperInputSchema
+>;
+
 export const SetAccountLiquidityInputSchema = z.object({
   accountId: AccountIdSchema,
   liquidity: LiquidityTierSchema,
@@ -759,12 +772,25 @@ export function balanceAsOf(
   return applicable.at(-1)?.balance ?? 0;
 }
 
+function checkWrapper({
+  assetType,
+  taxWrapper,
+}: Pick<Account, "assetType" | "taxWrapper">) {
+  if (taxWrapper && (assetType === "property" || isLiability(assetType))) {
+    throw new AssetTrackerCommandError(
+      "INVALID_ACCOUNT_WRAPPER",
+      "Property and debt accounts cannot have a tax wrapper.",
+    );
+  }
+}
+
 export function applyCreateAccount(
   data: AssetTrackerData,
   input: CreateAccountInput,
   defaultDate: string,
 ): { data: AssetTrackerData; account: Account } {
   const parsed = CreateAccountInputSchema.parse(input);
+  checkWrapper(parsed);
   if (parsed.ownership != null) {
     assertOwnershipMembers(data.household, parsed.ownership);
   }
@@ -778,7 +804,8 @@ export function applyCreateAccount(
     provider: parsed.provider,
     currency: parsed.currency,
     assetType: parsed.assetType,
-    liquidity: parsed.liquidity,
+    taxWrapper: parsed.taxWrapper,
+    liquidity: parsed.taxWrapper === "pension" ? "illiquid" : parsed.liquidity,
     accessPolicy: parsed.accessPolicy,
     expectedAnnualReturn: parsed.expectedAnnualReturn,
     linkedAccountId: parsed.linkedAccountId,
@@ -829,14 +856,41 @@ export function applyCreateAccount(
   };
 }
 
+// Local comparison only. Never persist review metadata in a snapshot.
+export function balanceReviewKey(data: AssetTrackerData, id: string) {
+  const account = data.accounts.find((a) => a.id === id);
+  if (!account || account.closedAt) return undefined;
+  return JSON.stringify([
+    account.id,
+    account.createdAt,
+    account.name,
+    account.provider,
+    account.currency,
+    account.assetType,
+    account.taxWrapper,
+    data.ownership.accounts[id],
+    data.household.members,
+  ]);
+}
+
 export function applyRecordBalance(
   data: AssetTrackerData,
   input: RecordBalanceInput,
 ): AssetTrackerData {
-  const { createOnly, ...snapshot } = RecordBalanceInputSchema.parse(input);
+  const { reviewedAccountKey, ...snapshot } =
+    RecordBalanceInputSchema.parse(input);
+  if (
+    reviewedAccountKey &&
+    reviewedAccountKey !== balanceReviewKey(data, snapshot.accountId)
+  ) {
+    throw new AssetTrackerCommandError(
+      "SNAPSHOT_TARGET_CHANGED",
+      "The reviewed account changed. Reload and review the destination again.",
+    );
+  }
   requireOpenOn(data, snapshot.accountId, snapshot.date);
   if (
-    createOnly &&
+    reviewedAccountKey &&
     data.snapshots.some(
       (s) => s.accountId === snapshot.accountId && s.date === snapshot.date,
     )
@@ -2245,6 +2299,29 @@ export function applySaveSpendingBaseline(
       ),
       next,
     ],
+  };
+}
+
+export function applySetAccountWrapper(
+  data: AssetTrackerData,
+  input: SetAccountWrapperInput,
+): AssetTrackerData {
+  const parsed = SetAccountWrapperInputSchema.parse(input);
+  const account = requireAccount(data, parsed.accountId);
+  const taxWrapper = parsed.taxWrapper ?? undefined;
+  checkWrapper({ assetType: account.assetType, taxWrapper });
+  const next =
+    taxWrapper === "pension"
+      ? applySetAccountLiquidity(data, {
+          accountId: account.id,
+          liquidity: "illiquid",
+        })
+      : data;
+  return {
+    ...next,
+    accounts: next.accounts.map((a) =>
+      a.id === account.id ? { ...a, taxWrapper } : a,
+    ),
   };
 }
 

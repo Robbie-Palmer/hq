@@ -11,18 +11,56 @@ import {
 
 const products = ["ISA", "Vanguard Personal Pension"] as const;
 type Product = (typeof products)[number];
-const money = /-?£[\d,]+\.\d{2}/g;
-function summaryValues(text: string, label: string) {
-  const pair = unique(
-    text,
-    new RegExp(
-      String.raw`\b${label} (${money.source}) (${money.source})(?= |$)`,
-      "gi",
-    ),
-    `${label} summary row`,
+type Valuation = { opening: number; closing: number };
+
+function valuationTable(text: string) {
+  const rows = new Map<Product, Valuation>();
+  // Consume every row in order. Searching for a suffix such as ISA would
+  // also accept Junior ISA, even when every printed total reconciles.
+  const row =
+    /(?:^| )(ISA|Vanguard Personal Pension|Account total) (-?£[\d,]+\.\d{2}) (-?£[\d,]+\.\d{2})(?= |$)/iy;
+  let match = row.exec(text);
+  while (match) {
+    const label = match[1]?.toLowerCase();
+    const values = { opening: pence(match[2]), closing: pence(match[3]) };
+    if (label === "account total") return { rows, total: values };
+    const product = products.find((p) => p.toLowerCase() === label);
+    if (!product || rows.has(product))
+      throw new Error("Check for duplicate product rows.");
+    rows.set(product, values);
+    match = row.exec(text);
+  }
+  throw new Error(
+    "Check the product table. Only ISA and Vanguard Personal Pension rows are supported.",
   );
-  return { opening: pence(pair[1]), closing: pence(pair[2]) };
 }
+
+function productSections(
+  text: string,
+  rows: Map<Product, Valuation>,
+  from: string,
+  through: string,
+) {
+  const [, ...sections] = text.split(
+    /Your (ISA|Vanguard Personal Pension) summary/i,
+  );
+  if (sections.length !== rows.size * 2)
+    throw new Error("Check for missing or duplicate product sections.");
+  return products.flatMap((product) => {
+    const summary = rows.get(product);
+    if (!summary) return [];
+    const i = sections.findIndex(
+      (label, index) =>
+        index % 2 === 0 && label.toLowerCase() === product.toLowerCase(),
+    );
+    if (i < 0)
+      throw new Error("Check for missing or duplicate product sections.");
+    return [
+      productStatement(product, summary, sections[i + 1] ?? "", from, through),
+    ];
+  });
+}
+
 function positiveDecimal(value: string) {
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value))
     throw new Error("Check the printed units and unit price.");
@@ -33,7 +71,7 @@ function positiveDecimal(value: string) {
 function holdings(text: string) {
   const cash = unique(
     text,
-    /Cash account - - ([-£\d,.]+)/gi,
+    /Cash account - - ([-£\d,.]+)(?= |$)/gi,
     "cash balance",
   )[1];
   const table = unique(
@@ -63,18 +101,12 @@ function holdings(text: string) {
     // Both columns may be rounded. The value must lie inside those bounds.
     const half = (v: string) =>
       new Decimal(10).pow(-(v.split(".")[1]?.length ?? 0)).div(2);
-    const tolerance = price
-      .mul(half(item.units))
-      .plus(units.mul(half(item.price)))
-      .plus(half(item.units).mul(half(item.price)))
-      .plus("0.005");
-    if (
-      units
-        .mul(price)
-        .minus(new Decimal(item.value).div(100))
-        .abs()
-        .gt(tolerance)
-    )
+    const du = half(item.units);
+    const dp = half(item.price);
+    const lower = units.minus(du).mul(price.minus(dp)).minus("0.005");
+    const upper = units.plus(du).mul(price.plus(dp)).plus("0.005");
+    const printed = new Decimal(item.value).div(100);
+    if (printed.lt(lower) || printed.gt(upper))
       throw new Error(
         "Units and price disagree with the printed holding value.",
       );
@@ -113,15 +145,11 @@ function activity(text: string, from: string, through: string) {
 }
 function productStatement(
   product: Product,
-  text: string,
+  summary: Valuation,
+  block: string,
   from: string,
   through: string,
 ) {
-  const summary = summaryValues(text, product);
-  const block =
-    text
-      .split(`Your ${product} summary`)[1]
-      ?.split(/Your (?:Vanguard Personal Pension|ISA) summary/)[0] ?? "";
   const [details, transactions, ...extra] = block.split(
     /Transaction date Transaction details Cash amount Cash balance/i,
   );
@@ -144,7 +172,7 @@ function productStatement(
   if (
     !period?.[1] ||
     !period[2] ||
-    period[3] !== product ||
+    period[3]?.toLowerCase() !== product.toLowerCase() ||
     date(period[1]) !== from ||
     date(period[2]) !== through
   )
@@ -165,7 +193,7 @@ function productStatement(
   const transfer = /Cash for transfer of NPR/i.test(details)
     ? unique(
         details,
-        /Cash for transfer of NPR (£[\d,]+\.\d{2})/gi,
+        /Cash for transfer of NPR (£[\d,]+\.\d{2})(?= |$)/gi,
         "transfer summary",
       )[1]
     : undefined;
@@ -201,8 +229,11 @@ export function regularStatement(raw: string) {
     );
   const from = date(match[1]),
     through = date(match[2]);
-  const heading =
-    /Product Value on (\d+ \w+ \d{4}) Value on (\d+ \w+ \d{4})/i.exec(text);
+  const heading = unique(
+    text,
+    /Product Value on (\d+ \w+ \d{4}) Value on (\d+ \w+ \d{4}) /gi,
+    "product table",
+  );
   if (
     !heading?.[1] ||
     !heading[2] ||
@@ -213,15 +244,10 @@ export function regularStatement(raw: string) {
     throw new Error(
       "The dates on the product table do not match this statement.",
     );
-  const total = summaryValues(text, "Account total");
-  const parts = products
-    .filter((p) => text.includes(`Your ${p} summary`))
-    .map((p) => productStatement(p, text, from, through));
-  if (
-    text.match(/Your (?:ISA|Vanguard Personal Pension) summary/gi)?.length !==
-    parts.length
-  )
-    throw new Error("Check for duplicate product sections.");
+  const { rows, total } = valuationTable(
+    text.slice(heading.index + heading[0].length),
+  );
+  const parts = productSections(text, rows, from, through);
   const difference = total.closing - parts.reduce((n, p) => n + p.closing, 0);
   if (
     !parts.length ||
@@ -305,7 +331,9 @@ export function matchContract(
   statement: ReturnType<typeof regularStatement>,
   note: ReturnType<typeof buyContract>,
 ) {
-  const part = statement.parts.find((p) => p.product === note.product);
+  const part = statement.parts.find(
+    (p) => p.product.toLowerCase() === note.product.toLowerCase(),
+  );
   const name = note.fund.replace(/^Vanguard /i, "").toLowerCase();
   const matches = part?.entries.filter((e) => {
     const buy = /^Bought ([\d,.]+) (.+)$/i.exec(e.description);

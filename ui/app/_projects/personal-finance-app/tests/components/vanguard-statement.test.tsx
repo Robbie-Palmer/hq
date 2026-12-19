@@ -4,10 +4,12 @@ import { VanguardStatement } from "../../components/vanguard-statement";
 import { AssetTrackerCommandError } from "../../domain/assetTrackerCommands";
 import { benefit, combined, confirmation, note } from "../fixtures/vanguard";
 
+const balanceReviewKey = vi.fn((id: string) => `reviewed-${id}`);
 const recordBalance = vi.fn().mockResolvedValue(undefined);
 vi.mock("../../components/asset-tracker-provider", () => ({
   useAssetTracker: () => ({
     recordBalance,
+    balanceReviewKey,
     accountDetails: ["one", "two", "three", "savings"].map((id) => ({
       id,
       name: id,
@@ -21,6 +23,7 @@ vi.mock("../../components/asset-tracker-provider", () => ({
 }));
 beforeEach(() => {
   recordBalance.mockClear();
+  balanceReviewKey.mockReset();
 });
 it("requires a fresh review for each destination and saves only the dated balance", async () => {
   render(<VanguardStatement />);
@@ -53,7 +56,7 @@ it("requires a fresh review for each destination and saves only the dated balanc
   expect(recordBalance).toHaveBeenCalledExactlyOnceWith({
     date: "2026-04-05",
     balance: 11000,
-    createOnly: true,
+    reviewedAccountKey: "reviewed-two",
     accountId: "two",
   });
   fireEvent.change(paste, { target: { value: "Unknown layout" } });
@@ -97,7 +100,42 @@ it("reconciles purchases, charges and transfers without saving either account", 
   expect(recordBalance).not.toHaveBeenCalled();
 });
 
+it("invalidates the confirmation if the selected account changes under the same ID", async () => {
+  const { rerender } = render(<VanguardStatement />);
+  fireEvent.click(screen.getByText(/Vanguard statements/));
+  fireEvent.change(screen.getByLabelText("Vanguard document"), {
+    target: { value: benefit },
+  });
+  fireEvent.click(screen.getByText("Check Vanguard records"));
+  fireEvent.change(await screen.findByLabelText(/Destination for/), {
+    target: { value: "one" },
+  });
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByRole("checkbox")).toBeChecked();
+  balanceReviewKey.mockReturnValue("restored");
+  rerender(<VanguardStatement />);
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  expect(screen.getByText("Save personal pension balance")).toBeDisabled();
+});
 it.each([
+  {
+    reason: "an account replaced since review",
+    error: new AssetTrackerCommandError(
+      "SNAPSHOT_TARGET_CHANGED",
+      "private error details",
+    ),
+    message: /destination changed/,
+    requiresReview: true,
+  },
+  {
+    reason: "missing Web Locks",
+    error: new AssetTrackerCommandError(
+      "SNAPSHOT_LOCK_UNAVAILABLE",
+      "private error details",
+    ),
+    message: /Web Locks/,
+    requiresReview: true,
+  },
   {
     reason: "storage failure",
     error: new Error("private error details"),

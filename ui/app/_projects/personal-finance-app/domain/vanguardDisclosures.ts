@@ -68,7 +68,7 @@ function checkReduction(text: string, closing: number, total: number) {
   if (!/Costs and charges have reduced/i.test(text)) return;
   const values = unique(
     text,
-    /Costs and charges have reduced this investment from (£[\d,]+\.\d{2}) to (£[\d,]+\.\d{2})\. This is a reduction of (£[\d,]+\.\d{2})/gi,
+    /Costs and charges have reduced this investment from (£[\d,]+\.\d{2}) to (£[\d,]+\.\d{2})\. This is a reduction of (£[\d,]+\.\d{2})(?=\.?(?: |$))/gi,
     "charge reconciliation",
   );
   if (
@@ -127,7 +127,7 @@ export function annualCharges(
   checkReduction(summary, closing, total.total);
   const balance = unique(
     summary,
-    /Total Costs and Charges Account Balance (£[\d,.]+)|Account Balance (£[\d,.]+) Total Costs and Charges/gi,
+    /Total Costs and Charges Account Balance (£[\d,.]+)(?= |$)|Account Balance (£[\d,.]+) Total Costs and Charges/gi,
     "overall balance",
   );
   if (
@@ -136,7 +136,10 @@ export function annualCharges(
   )
     throw new Error("Include every product’s costs for this statement.");
   const parts = products.map(({ product, closing }) => {
-    const i = sections.indexOf(product);
+    const i = sections.findIndex(
+      (label, index) =>
+        index % 2 === 0 && label.toLowerCase() === product.toLowerCase(),
+    );
     if (i < 0) throw new Error(`Missing charges for ${product}.`);
     return { product, ...productFees(sections[i + 1] ?? "", closing) };
   });
@@ -152,7 +155,7 @@ export function annualCharges(
 function balanceAt(text: string) {
   const row = unique(
     text,
-    /Total amount of money in your account on (\d{1,2} \w+ \d{4}) (£[\d,.]+)/gi,
+    /Total amount of money in your account on (\d{1,2} \w+ \d{4}) (£[\d,.]+)(?= |$)/gi,
     "dated pension balance",
   );
   return { date: statementDate(row[1] ?? ""), amount: pence(row[2]) };
@@ -166,7 +169,7 @@ export function annualBenefit(raw: string) {
   // Always use the detailed year table, checked against the transfer value.
   const table = unique(
     text,
-    /Last year (.+?) This year (.+?) If your money had been transferred to another pension scheme on (\d+ \w+ \d{4}), we would have sent (£[\d,.]+)/gi,
+    /Last year (.+?) This year (.+?) If your money had been transferred to another pension scheme on (\d+ \w+ \d{4}), we would have sent (£[\d,.]+)(?= |$)/gi,
     "pension year table",
   );
   const opening = balanceAt(table[1] ?? "");
@@ -181,26 +184,26 @@ export function annualBenefit(raw: string) {
     throw new Error("Check the pension year and closing transfer value.");
   const row = (pattern: RegExp) =>
     pence(unique(year, pattern, "pension movement")[1]);
-  const personal = row(/You've saved into your account (£[\d,.]+)/gi);
-  const employer = row(/Your employer has added (£[\d,.]+)/gi);
+  const personal = row(/You've saved into your account (£[\d,.]+)(?= |$)/gi);
+  const employer = row(/Your employer has added (£[\d,.]+)(?= |$)/gi);
   const relief = row(
-    /The Government has added through tax relief (£[\d,.]+)/gi,
+    /The Government has added through tax relief (£[\d,.]+)(?= |$)/gi,
   );
   const change = unique(
     year,
-    /After charges, the value of your investment has gone (up|down) by (£[\d,.]+)/gi,
+    /After charges, the value of your investment has gone (up|down) by (£[\d,.]+)(?= |$)/gi,
     "investment change",
   );
   const growth =
     pence(change[2]) * (change[1]?.toLowerCase() === "down" ? -1 : 1);
   const incoming = row(
-    /You've transferred money in from another pension scheme (£[\d,.]+)/gi,
+    /You've transferred money in from another pension scheme (£[\d,.]+)(?= |$)/gi,
   );
   const outgoing = row(
-    /You've transferred out to another pension scheme (£[\d,.]+)/gi,
+    /You've transferred out to another pension scheme (£[\d,.]+)(?= |$)/gi,
   );
   const benefits = row(
-    /Money you've taken from your pension scheme as benefits (£[\d,.]+)/gi,
+    /Money you've taken from your pension scheme as benefits (£[\d,.]+)(?= |$)/gi,
   );
   if (
     opening.amount +
@@ -236,7 +239,7 @@ export function annualBenefit(raw: string) {
 function illustration(text: string) {
   const m = unique(
     text,
-    /2\. How much money you could have on (\d+ \w+ \d{4}) \(when you have told us you plan to retire\) Your account could be worth (£[\d,.]+)/gi,
+    /2\. How much money you could have on (\d+ \w+ \d{4}) \(when you have told us you plan to retire\) Your account could be worth (£[\d,.]+)(?= |$)/gi,
     "retirement illustration",
   );
   const income = unique(

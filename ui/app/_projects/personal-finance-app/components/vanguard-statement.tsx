@@ -9,7 +9,11 @@ import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
 type Review = ReturnType<typeof reviewVanguard>;
 type Report = NonNullable<Review["report"]>;
-const fields = selectAssetTrackerFields("recordBalance", "accountDetails");
+const fields = selectAssetTrackerFields(
+  "recordBalance",
+  "accountDetails",
+  "balanceReviewKey",
+);
 const pounds = new Intl.NumberFormat("en-GB", {
   style: "currency",
   currency: "GBP",
@@ -23,43 +27,50 @@ type BalanceProps = {
   closing: number;
 };
 
+function saveFailure(error: unknown) {
+  if (error instanceof AssetTrackerCommandError) {
+    switch (error.code) {
+      case "SNAPSHOT_ALREADY_EXISTS":
+        return "A balance was already recorded for this date. It was preserved. Reload to review it.";
+      case "SNAPSHOT_TARGET_CHANGED":
+        return "The destination changed. Reload and check the account again.";
+      case "SNAPSHOT_LOCK_UNAVAILABLE":
+        return "To save a statement safely, use a browser with Web Locks.";
+    }
+  }
+  return "Could not save the valuation. Reload and check your account.";
+}
+
 function useBalanceReview({ wrapper, through, closing }: BalanceProps) {
-  const { accountDetails, recordBalance } = useAssetTracker(fields);
+  const { accountDetails, recordBalance, balanceReviewKey } =
+    useAssetTracker(fields);
   const [id, setId] = useState("");
-  const [checked, setChecked] = useState(false);
+  const [confirmed, setConfirmed] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const accounts = accountDetails.filter(
     (a) => a.isOpen && a.currency === "GBP" && a.taxWrapper === wrapper,
   );
   const account = accounts.find((a) => a.id === id);
+  const key = account && balanceReviewKey(account.id);
+  const checked = !!key && key === confirmed;
+  const setChecked = (value: boolean) => setConfirmed(value ? key : undefined);
   const saved = account?.snapshots.find((s) => s.date === through);
   async function save() {
-    if (!checked || !account || saved || busy) return;
+    if (!checked || !account || !key || saved || busy) return;
     setBusy(true);
     try {
       await recordBalance({
         accountId: account.id,
         date: through,
         balance: closing / 100,
-        createOnly: true,
+        reviewedAccountKey: key,
       });
       setChecked(false);
       setNotice("Balance saved.");
     } catch (err) {
-      if (
-        err instanceof AssetTrackerCommandError &&
-        err.code === "SNAPSHOT_ALREADY_EXISTS"
-      ) {
-        setChecked(false);
-        setNotice(
-          "A balance was already recorded for this date. It was preserved. Reload to review it.",
-        );
-      } else {
-        setNotice(
-          "Could not save the valuation. Reload and check your account.",
-        );
-      }
+      if (err instanceof AssetTrackerCommandError) setChecked(false);
+      setNotice(saveFailure(err));
     } finally {
       setBusy(false);
     }
@@ -83,15 +94,15 @@ function useBalanceReview({ wrapper, through, closing }: BalanceProps) {
   };
 }
 
-function BalanceReview(props: Readonly<BalanceProps>) {
-  const { product, through, closing } = props;
-  const review = useBalanceReview(props);
-  const { account, saved, checked } = review;
+function DestinationField({
+  product,
+  wrapper,
+  review,
+}: Pick<BalanceProps, "product" | "wrapper"> & {
+  review: ReturnType<typeof useBalanceReview>;
+}) {
   return (
-    <fieldset
-      disabled={review.busy}
-      className="space-y-2 min-w-0 border-t pt-3"
-    >
+    <>
       <label className="grid gap-1">
         Destination for {product}
         <select
@@ -107,6 +118,30 @@ function BalanceReview(props: Readonly<BalanceProps>) {
           ))}
         </select>
       </label>
+      {review.accounts.length === 0 && (
+        <p>
+          In Accounts, set the tax wrapper on an open GBP account to{" "}
+          {wrapper === "isa" ? "ISA" : "Pension"}.
+        </p>
+      )}
+    </>
+  );
+}
+
+function BalanceReview(props: Readonly<BalanceProps>) {
+  const { product, through, closing } = props;
+  const review = useBalanceReview(props);
+  const { account, saved, checked } = review;
+  return (
+    <fieldset
+      disabled={review.busy}
+      className="space-y-2 min-w-0 border-t pt-3"
+    >
+      <DestinationField
+        product={product}
+        wrapper={props.wrapper}
+        review={review}
+      />
       {saved ? (
         <p>
           Already recorded for {through} · {pounds.format(saved.balance)}.
@@ -366,7 +401,8 @@ function DocumentFields({ reading }: Readonly<{ reading: boolean }>) {
       </p>
       <p className="text-muted-foreground">
         Documents are read in this tab. Only balances you review and save go to
-        your household.
+        your household. Before saving, reload any other open Asset Tracker tabs
+        so they also check for conflicting changes.
       </p>
       <fieldset className="grid gap-3 min-w-0" disabled={reading}>
         <DocumentInput name="statement" label="Vanguard document" />
@@ -414,10 +450,8 @@ export function VanguardStatement() {
           const data = new FormData(e.currentTarget);
           setReading(true);
           try {
-            const [main, other] = await Promise.all([
-              readDocument(data, "statement"),
-              readDocument(data, "supporting"),
-            ]);
+            const main = await readDocument(data, "statement");
+            const other = await readDocument(data, "supporting");
             setResult(reviewVanguard(main, other));
           } catch (err) {
             setResult(undefined);

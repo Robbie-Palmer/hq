@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   afterAll,
@@ -11,6 +11,8 @@ import {
 } from "vitest";
 import { AddAccountDrawer } from "@/app/_projects/personal-finance-app/components/add-account-drawer";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
+import { AccountLiquidityEditor } from "../../components/account-liquidity-editor";
+import { buildAccountReadModel } from "../../domain/assetTrackerViews";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -60,6 +62,58 @@ describe("AddAccountDrawer", () => {
         activeScope: { kind: "household" },
       },
     } as unknown as ReturnType<typeof useAssetTracker>);
+  });
+
+  it("can classify a new GBP account for statement imports", async () => {
+    const user = userEvent.setup();
+    render(<AddAccountDrawer />);
+    await user.click(screen.getByRole("button", { name: "Add account" }));
+    const form = within(screen.getByRole("dialog"));
+    await user.type(form.getByLabelText("Name"), "My investments");
+    await user.type(form.getByLabelText("Provider"), "Example");
+    await user.type(form.getByLabelText(/Expected annual return/), "5");
+    await user.click(form.getByLabelText("Tax wrapper"));
+    await user.click(screen.getByRole("option", { name: /^ISA/ }));
+    await user.click(form.getByRole("button", { name: "Add account" }));
+    expect(
+      mockUseAssetTracker.mock.results[0]?.value.createAccount,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ taxWrapper: "isa", currency: "GBP" }),
+    );
+  });
+
+  it("lets users classify an existing account and remove the classification", async () => {
+    const user = userEvent.setup();
+    const setAccountWrapper = vi.fn().mockResolvedValue(undefined);
+    const { detail } = buildAccountReadModel(
+      {
+        id: "fund",
+        name: "My account",
+        provider: "Example",
+        currency: "GBP",
+        assetType: "stocks",
+        createdAt: "2025-01-01",
+        expectedAnnualReturn: 0.05,
+        taxWrapper: "isa",
+      },
+      [],
+    );
+    mockUseAssetTracker.mockReturnValue({
+      setAccountWrapper,
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<AccountLiquidityEditor account={detail} />);
+    await user.click(screen.getByLabelText("Tax wrapper"));
+    await user.click(screen.getByRole("option", { name: "Pension" }));
+    expect(setAccountWrapper).toHaveBeenCalledWith({
+      accountId: "fund",
+      taxWrapper: "pension",
+    });
+    await user.click(screen.getByLabelText("Tax wrapper"));
+    await user.click(screen.getByRole("option", { name: "Unclassified" }));
+    expect(setAccountWrapper).toHaveBeenLastCalledWith({
+      accountId: "fund",
+      taxWrapper: null,
+    });
   });
 
   it("lets a household choose who owns a new account", async () => {

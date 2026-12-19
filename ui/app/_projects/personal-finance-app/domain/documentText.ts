@@ -2,7 +2,7 @@
 // Extract text only. Never render the original or follow links in it.
 export async function documentText(file: File) {
   if (file.size > 10 * 1024 * 1024)
-    throw new Error("Choose a PDF under 10 MB or paste its text.");
+    throw new Error("Choose a PDF up to 10 MiB or paste its text.");
   try {
     const { getDocument, GlobalWorkerOptions } = await import(
       "pdfjs-dist/legacy/build/pdf.mjs"

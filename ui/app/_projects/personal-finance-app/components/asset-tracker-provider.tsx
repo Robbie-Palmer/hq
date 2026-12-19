@@ -34,6 +34,7 @@ import {
   type AssetType,
   analyseEmergencyFund,
   applyEmergencyFundDerivedFacts,
+  balanceReviewKey,
   buildAccountReadModels,
   buildAdoptDecisionForecastInput,
   buildPropertyComparableViews,
@@ -114,6 +115,7 @@ import {
   type SaveSpendingBaselineInput,
   type SaveTaxSetupInput,
   type SetAccountLiquidityInput,
+  type SetAccountWrapperInput,
   type SetExpectedReturnInput,
   type SetMortgageTermsInput,
   type SetPlanningChecklistItemStatusInput,
@@ -148,6 +150,7 @@ import {
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
   accountDetails: AccountDetailView[];
+  balanceReviewKey(id: string): string | undefined;
   netWorthData: NetWorthDataPoint[];
   netWorthDataByCurrency: Record<Currency, NetWorthDataPoint[]>;
   contributionData: PortfolioContributionDataPoint[];
@@ -275,6 +278,7 @@ export interface AssetTrackerContextValue {
   deletePlannedExpenditure(id: string): Promise<void>;
   materializeFlow(flowId: string): Promise<void>;
   setExpectedReturn(input: SetExpectedReturnInput): Promise<void>;
+  setAccountWrapper(input: SetAccountWrapperInput): Promise<void>;
   setAccountLiquidity(input: SetAccountLiquidityInput): Promise<void>;
   setMortgageTerms(input: SetMortgageTermsInput): Promise<void>;
   setPropertyValueSelection(
@@ -570,6 +574,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   return {
     accounts,
     accountDetails,
+    balanceReviewKey: (id: string) => balanceReviewKey(data, id),
     netWorthData,
     netWorthDataByCurrency,
     contributionData: getPortfolioContributionTimeSeries(repository),
@@ -703,10 +708,7 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
   }, [adapter]);
 
   const actions = useMemo<AssetTrackerActions>(() => {
-    const mutate = (
-      operation: string,
-      run: Parameters<typeof adapter.run>[1],
-    ) => adapter.run(operation, run);
+    const mutate = adapter.run;
     const currentData = () => selectAssetTrackerData(store.getState());
     const currentViews = () => selectAssetTrackerViews(store.getState());
     return {
@@ -830,6 +832,10 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
       setExpectedReturn: (input) =>
         mutate("expected return changed", (api) =>
           api.setExpectedReturn(input),
+        ),
+      setAccountWrapper: (input) =>
+        mutate("account wrapper changed", (api) =>
+          api.setAccountWrapper(input),
         ),
       setAccountLiquidity: (input) =>
         mutate("account liquidity changed", (api) =>

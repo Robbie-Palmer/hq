@@ -66,10 +66,13 @@ describe("Vanguard document checks", () => {
       vanguardPdf(
         new File([new Uint8Array(10 * 1024 * 1024 + 1)], "large.pdf"),
       ),
-    ).rejects.toThrow("under 10 MB");
+    ).rejects.toThrow("up to 10 MiB");
     await expect(
       vanguardPdf(new File(["private text"], "invalid.pdf")),
-    ).rejects.toThrow(/^Could not read this PDF/);
+    ).rejects.toMatchObject({
+      message:
+        "Could not read this PDF. Paste its text or choose an unlocked document with selectable text (up to 50 pages).",
+    });
   });
   it("matches a credit from a local PDF without retaining the policy number", async () => {
     const bytes = readFileSync(
@@ -234,6 +237,55 @@ describe("Vanguard review safeguards", () => {
   const reduction =
     "Costs and charges have reduced this investment from £156.52 to £150.52. This is a reduction of £6.00.";
   const withReduction = combined.replace("ISA Costs", `${reduction} ISA Costs`);
+
+  it("normalises product labels without changing the reported products", () => {
+    const mixed = combined
+      .replaceAll("ISA", "isa")
+      .replaceAll("Vanguard Personal Pension", "VANGUARD PERSONAL PENSION");
+    expect(regularStatement(mixed)).toEqual(regularStatement(combined));
+    expect(reviewVanguard(mixed, note.replace("ISA", "isa")).posted).toBe(
+      "2026-01-12",
+    );
+  });
+
+  it.each([
+    statement.replace("ISA £", "Junior ISA £"),
+    statement.replace("Account total", "Other £0.00 £0.01 Account total"),
+    statement.replace("Account total", "isa £0.00 £0.00 Account total"),
+    statement.replace("Your ISA summary", "Your General Account summary"),
+    statement.replace(
+      "Your ISA summary",
+      "Your vanguard personal pension summary",
+    ),
+    benefit.replace("sent £11,000", "sent £11,000-"),
+    benefit.replace("£10,000", "£10,000x"),
+    benefit.replace("£125", "£125-"),
+    withReduction.replace("reduction of £6.00.", "reduction of £6.009."),
+  ])(
+    "rejects unsupported rows, inconsistent sections and truncated amounts (case %#)",
+    (input) => {
+      expect(() => reviewVanguard(input, "")).toThrow();
+    },
+  );
+
+  it("checks both endpoints of independently rounded units and prices", () => {
+    const value = (amount: number) =>
+      regularStatement(
+        statement.replace(
+          "2.00 £25.00 £50.00",
+          "2 £2 £" +
+            amount.toFixed(2) +
+            " Another fund 1.00 £" +
+            (50 - amount).toFixed(2) +
+            " £" +
+            (50 - amount).toFixed(2),
+        ),
+      );
+    for (const amount of [2, 2.24, 6.26])
+      expect(() => value(amount)).toThrow(/Units and price/);
+    for (const amount of [2.25, 4, 6.25])
+      expect(value(amount).parts[0]?.closing).toBe(5051);
+  });
 
   it("reconciles the printed annual reduction and spaced footnotes", () => {
     expect(
