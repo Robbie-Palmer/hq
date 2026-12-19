@@ -140,5 +140,11 @@ and discards the returned text. It never writes the source.
 
 The optional receipt contains hashes and timing, not draft text. The command
 does not inspect Grammarly's page, automate suggestions, or store browser
-credentials. See the [handoff record](../../docs/grammarly-docs-handoff.md) for
-the operating boundary and the rejected extension trial.
+credentials. The clipboard temporarily holds the source and edited draft. The
+command does not clear it, so replace sensitive clipboard contents after the
+run.
+
+Grammarly can flatten MDX structure. Use the repository's
+`$grammarly-mdx-roundtrip` skill to merge the edited prose into the current
+source while restoring frontmatter, links, code, and JSX. Review the resulting
+diff before committing it.
