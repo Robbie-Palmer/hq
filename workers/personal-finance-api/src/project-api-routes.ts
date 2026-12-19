@@ -135,6 +135,7 @@ const salaryHistoryCommandResultSchema = z.object({
 
 const requestErrors = {
   401: errorResponse("Authentication is required."),
+  403: errorResponse("The signed-in user is not approved for Finance access."),
   500: errorResponse("The request could not be completed."),
 };
 const householdReadErrors = {
@@ -1493,8 +1494,7 @@ export function registerProjectApiRoutes(
         content: { "application/json": { schema: z.object(FundMarketSchema.shape).openapi("FundMarketResponse") } },
       },
       400: errorResponse("Unsupported share class."),
-      401: errorResponse("Authentication is required."),
-      500: errorResponse("The request could not be completed."),
+      ...requestErrors,
     },
   }), async context => {
     const { user } = requireAuthenticatedSession(context);

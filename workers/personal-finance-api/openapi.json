@@ -9005,6 +9005,16 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user is not approved for Finance access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The request could not be completed.",
             "content": {
@@ -9141,6 +9151,16 @@
           },
           "401": {
             "description": "Authentication is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not approved for Finance access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9312,6 +9332,16 @@
           },
           "401": {
             "description": "Authentication is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not approved for Finance access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9565,6 +9595,16 @@
           },
           "401": {
             "description": "Authentication is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not approved for Finance access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9827,6 +9867,16 @@
           },
           "401": {
             "description": "Authentication is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not approved for Finance access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13953,6 +14003,16 @@
               }
             }
           },
+          "403": {
+            "description": "The signed-in user is not approved for Finance access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The request could not be completed.",
             "content": {
@@ -14054,6 +14114,16 @@
           },
           "401": {
             "description": "Authentication is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user is not approved for Finance access.",
             "content": {
               "application/json": {
                 "schema": {

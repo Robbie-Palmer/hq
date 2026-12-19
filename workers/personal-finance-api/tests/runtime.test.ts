@@ -33,6 +33,10 @@ describe("authenticated Worker runtime", () => {
         : [{ sessionCookie: [] }];
       for (const operation of Object.values(methods)) {
         expect(operation, path).toMatchObject({ security: expected });
+        if (path.startsWith("/api/v1/")) {
+          expect(operation.responses, path).toHaveProperty("401");
+          expect(operation.responses, path).toHaveProperty("403");
+        }
       }
     }
   });
