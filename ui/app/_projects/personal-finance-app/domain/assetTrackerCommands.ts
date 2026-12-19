@@ -125,6 +125,7 @@ export type AssetTrackerCommandErrorCode =
   | "SNAPSHOT_NOT_FOUND"
   | "SNAPSHOT_ALREADY_EXISTS"
   | "SNAPSHOT_TARGET_CHANGED"
+  | "ACCOUNT_TARGET_CHANGED"
   | "SNAPSHOT_LOCK_UNAVAILABLE"
   | "INVALID_ACCOUNT_WRAPPER"
   | "CAPITAL_FLOW_NOT_FOUND"
@@ -607,6 +608,7 @@ export type SetExpectedReturnInput = z.infer<
 >;
 
 export const SetAccountWrapperInputSchema = z.object({
+  reviewedAccountKey: z.string().min(1),
   accountId: AccountIdSchema,
   taxWrapper: TaxWrapperSchema.nullable(),
 });
@@ -861,6 +863,7 @@ export function balanceReviewKey(data: AssetTrackerData, id: string) {
   const account = data.accounts.find((a) => a.id === id);
   if (!account || account.closedAt) return undefined;
   return JSON.stringify([
+    data.localDatasetId,
     account.id,
     account.createdAt,
     account.name,
@@ -868,6 +871,7 @@ export function balanceReviewKey(data: AssetTrackerData, id: string) {
     account.currency,
     account.assetType,
     account.taxWrapper,
+    account.liquidity,
     data.ownership.accounts[id],
     data.household.members,
   ]);
@@ -2307,6 +2311,12 @@ export function applySetAccountWrapper(
   input: SetAccountWrapperInput,
 ): AssetTrackerData {
   const parsed = SetAccountWrapperInputSchema.parse(input);
+  if (parsed.reviewedAccountKey !== balanceReviewKey(data, parsed.accountId)) {
+    throw new AssetTrackerCommandError(
+      "ACCOUNT_TARGET_CHANGED",
+      "This account changed. Reload and check the account before editing its tax wrapper.",
+    );
+  }
   const account = requireAccount(data, parsed.accountId);
   const taxWrapper = parsed.taxWrapper ?? undefined;
   checkWrapper({ assetType: account.assetType, taxWrapper });

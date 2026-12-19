@@ -238,6 +238,45 @@ describe("Vanguard review safeguards", () => {
     "Costs and charges have reduced this investment from £156.52 to £150.52. This is a reduction of £6.00.";
   const withReduction = combined.replace("ISA Costs", `${reduction} ISA Costs`);
 
+  it.each([
+    "Junior ISA",
+    "Lifetime ISA",
+    "Other ISA",
+    "Junior (Cash) ISA",
+    "NonISA",
+    "Other Vanguard Personal Pension",
+  ])(
+    "rejects unsupported %s disclosures even when their figures agree",
+    (label) => {
+      const product = label.endsWith("Pension")
+        ? "Vanguard Personal Pension"
+        : "ISA";
+      const text = combined.replace(
+        `${product} Costs and Charges Disclosure`,
+        `${label} Costs and Charges Disclosure`,
+      );
+      expect(() => regularStatement(text)).toThrow(/disclosure heading/);
+    },
+  );
+
+  it("rejects an additional unknown disclosure", () => {
+    expect(() =>
+      regularStatement(
+        `${combined} General Account Costs and Charges Disclosure`,
+      ),
+    ).toThrow(/disclosure heading/);
+  });
+
+  it("recognises complete headings after the annual section title and explanatory text", () => {
+    const text = combined
+      .replace("ISA Costs", "Section 2 – Annual Cost & Charges isa Costs")
+      .replace(
+        "Vanguard Personal Pension Costs",
+        "The change may be less than this amount. Vanguard Personal Pension Costs",
+      );
+    expect(regularStatement(text)).toEqual(regularStatement(combined));
+  });
+
   it("normalises product labels without changing the reported products", () => {
     const mixed = combined
       .replaceAll("ISA", "isa")

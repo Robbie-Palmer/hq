@@ -18,6 +18,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+
+const editorFields = selectAssetTrackerFields(
+  "setAccountWrapper",
+  "setAccountLiquidity",
+  "balanceReviewKey",
+);
 
 const OPTIONS = Object.entries(LIQUIDITY_TIER_LABELS) as [
   LiquidityTier,
@@ -34,11 +41,11 @@ export function WrapperField({
   value,
   change,
   disabled,
-}: {
+}: Readonly<{
   value?: TaxWrapper;
   change: (value: TaxWrapper | undefined) => void;
   disabled: boolean;
-}) {
+}>) {
   const id = useId();
   return (
     <div className="space-y-1.5">
@@ -71,12 +78,9 @@ export function WrapperField({
 export function AccountLiquidityEditor({
   account,
 }: Readonly<{ account: AccountDetailView }>) {
-  const { setAccountLiquidity, setAccountWrapper } = useAssetTracker(
-    ({ setAccountLiquidity, setAccountWrapper }) => ({
-      setAccountLiquidity,
-      setAccountWrapper,
-    }),
-  );
+  const { setAccountLiquidity, setAccountWrapper, balanceReviewKey } =
+    useAssetTracker(editorFields);
+  const reviewedAccountKey = balanceReviewKey(account.id);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -94,13 +98,14 @@ export function AccountLiquidityEditor({
 
   return (
     <div className="space-y-2">
-      {account.assetType !== "property" && (
+      {account.assetType !== "property" && reviewedAccountKey && (
         <WrapperField
           value={account.taxWrapper}
           disabled={saving}
           change={(value) =>
             save(() =>
               setAccountWrapper({
+                reviewedAccountKey,
                 accountId: account.id,
                 taxWrapper: value ?? null,
               }),
@@ -129,11 +134,11 @@ function AccessField({
   account,
   saving,
   change,
-}: {
+}: Readonly<{
   account: AccountDetailView;
   saving: boolean;
   change: (value: string) => void;
-}) {
+}>) {
   return (
     <>
       <div>

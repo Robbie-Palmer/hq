@@ -100,18 +100,21 @@ describe("AddAccountDrawer", () => {
     );
     mockUseAssetTracker.mockReturnValue({
       setAccountWrapper,
+      balanceReviewKey: () => "reviewed-fund",
     } as unknown as ReturnType<typeof useAssetTracker>);
     render(<AccountLiquidityEditor account={detail} />);
     await user.click(screen.getByLabelText("Tax wrapper"));
     await user.click(screen.getByRole("option", { name: "Pension" }));
     expect(setAccountWrapper).toHaveBeenCalledWith({
       accountId: "fund",
+      reviewedAccountKey: "reviewed-fund",
       taxWrapper: "pension",
     });
     await user.click(screen.getByLabelText("Tax wrapper"));
     await user.click(screen.getByRole("option", { name: "Unclassified" }));
     expect(setAccountWrapper).toHaveBeenLastCalledWith({
       accountId: "fund",
+      reviewedAccountKey: "reviewed-fund",
       taxWrapper: null,
     });
   });

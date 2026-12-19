@@ -444,10 +444,10 @@ export function AddAccountDrawer() {
 function CurrencyField({
   currency,
   setCurrency,
-}: {
+}: Readonly<{
   currency: Currency;
   setCurrency: (value: Currency) => void;
-}) {
+}>) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor="add-account-currency" className="text-sm font-medium">
@@ -475,10 +475,10 @@ function CurrencyField({
 function LiquidityField({
   liquidity,
   setLiquidity,
-}: {
+}: Readonly<{
   liquidity: LiquidityTier;
   setLiquidity: (value: LiquidityTier) => void;
-}) {
+}>) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor="add-account-liquidity" className="text-sm font-medium">

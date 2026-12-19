@@ -120,9 +120,16 @@ export function annualCharges(
 ) {
   // These are annual disclosures, not transactions in the statement quarter.
   const clean = text.replace(/ ?\[\d+\]/g, "");
+  // PDF extraction flattens line breaks. Only start a product heading after
+  // a table total, a sentence, or the printed annual charges section title.
   const [summary = "", ...sections] = clean.split(
-    /(ISA|Vanguard Personal Pension) Costs and Charges Disclosure/i,
+    /(?<=\. |%\)? |Section 2 [–-] Annual Costs? (?:&|and) Charges )(ISA|Vanguard Personal Pension) Costs and Charges Disclosure\b/i,
   );
+  const headings = clean.match(/\bCosts and Charges Disclosure\b/gi) ?? [];
+  if (headings.length * 2 !== sections.length)
+    throw new Error(
+      "Check the product name in each annual disclosure heading.",
+    );
   const total = feeSummary(summary);
   checkReduction(summary, closing, total.total);
   const balance = unique(

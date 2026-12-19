@@ -98,6 +98,8 @@ export type AssetTrackerSettings = z.infer<typeof AssetTrackerSettingsSchema>;
 
 export const AssetTrackerDataSchema = z
   .object({
+    /** Local storage generation, replaced on restore and excluded from backups. */
+    localDatasetId: z.uuid().optional(),
     accounts: z.array(AccountContentSchema),
     snapshots: z.array(BalanceSnapshotSchema),
     capitalFlows: z.array(CapitalFlowSchema).default([]),

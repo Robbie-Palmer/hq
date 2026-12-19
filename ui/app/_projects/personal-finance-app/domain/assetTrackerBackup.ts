@@ -155,7 +155,7 @@ export function createAssetTrackerBackup(
   data: AssetTrackerData,
   createdAt = new Date().toISOString(),
 ): AssetTrackerBackup {
-  const parsed = parseBackupData(data);
+  const { localDatasetId: _localDatasetId, ...parsed } = parseBackupData(data);
   return {
     format: ASSET_TRACKER_BACKUP_FORMAT,
     schemaVersion: ASSET_TRACKER_BACKUP_VERSION,

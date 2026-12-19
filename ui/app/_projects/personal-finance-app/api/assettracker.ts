@@ -364,6 +364,21 @@ function parseStored(raw: string): AssetTrackerData {
   return data;
 }
 
+// Every change rewrites the same local storage entry. Serialize the entire
+// read/modify/write operation, including manual edits and backup restores.
+function commit(operation: () => AssetTrackerData, requireLock = false) {
+  const locks = globalThis.navigator?.locks;
+  if (locks) return locks.request(ASSET_TRACKER_STORAGE_KEY, operation);
+  if (requireLock)
+    return Promise.reject(
+      new AssetTrackerCommandError(
+        "SNAPSHOT_LOCK_UNAVAILABLE",
+        "Saving a statement or changing a tax wrapper requires a browser with Web Locks.",
+      ),
+    );
+  return promiseFromSync(operation);
+}
+
 export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   const currentDate = () => todayIsoDate();
   function readStored(): AssetTrackerData | null {
@@ -402,19 +417,10 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     return readStored() ?? getDemoAssetTrackerData();
   }
 
-  // Every change rewrites the same local storage entry. Serialize the entire
-  // read/modify/write operation, including manual edits and backup restores.
-  function commit(operation: () => AssetTrackerData, requireLock = false) {
-    const locks = globalThis.navigator?.locks;
-    if (locks) return locks.request(ASSET_TRACKER_STORAGE_KEY, operation);
-    if (requireLock)
-      return Promise.reject(
-        new AssetTrackerCommandError(
-          "SNAPSHOT_LOCK_UNAVAILABLE",
-          "Statement imports require Web Locks.",
-        ),
-      );
-    return promiseFromSync(operation);
+  // Replace the generation in the same storage write as the new data.
+  // A backup can reproduce every visible account attribute, including its ID.
+  function replaceDataset(data: AssetTrackerData) {
+    return write({ ...data, localDatasetId: globalThis.crypto.randomUUID() });
   }
 
   return {
@@ -428,9 +434,10 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       });
     },
     createAccount(input) {
-      return commit(() =>
-        write(applyCreateAccount(current(), input, currentDate()).data),
-      );
+      return commit(() => {
+        const { data } = applyCreateAccount(current(), input, currentDate());
+        return data.localDatasetId ? write(data) : replaceDataset(data);
+      });
     },
     recordBalance(input) {
       return commit(
@@ -625,7 +632,10 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       return commit(() => write(applySetExpectedReturn(current(), input)));
     },
     setAccountWrapper(input) {
-      return commit(() => write(applySetAccountWrapper(current(), input)));
+      return commit(
+        () => write(applySetAccountWrapper(current(), input)),
+        true,
+      );
     },
     setAccountLiquidity(input) {
       return commit(() => write(applySetAccountLiquidity(current(), input)));
@@ -760,17 +770,13 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       return commit(() => write(applySetAccountOwnership(current(), input)));
     },
     importData(raw) {
-      return commit(() => {
-        const data = AssetTrackerDataSchema.parse(raw);
-        buildRepository(data);
-        return write(data);
-      });
+      return commit(() => replaceDataset(AssetTrackerDataSchema.parse(raw)));
     },
     restoreBackup(raw) {
-      return commit(() => write(parseAssetTrackerBackup(raw).data));
+      return commit(() => replaceDataset(parseAssetTrackerBackup(raw).data));
     },
     clear() {
-      return commit(() => write(getEmptyData()));
+      return commit(() => replaceDataset(getEmptyData()));
     },
     reset() {
       return commit(() => {
