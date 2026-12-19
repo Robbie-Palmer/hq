@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EquityFundPlan, monthlyFundTax, policyIncomeTaxChange, projectEquityFund } from "../src/taxableFund";
+import { type EquityFundPlan, investorFundTax, monthlyFundTax, policyIncomeTaxChange, projectEquityFund } from "../src/taxableFund";
 
 const holding: EquityFundPlan = {
   taxYear: "2026-27", jurisdiction: "england-and-northern-ireland",
@@ -151,4 +151,17 @@ describe("future tax policy in today's pounds", () => {
     });
     expect(sale.tax * 1.1).toBeCloseTo(cgt, 2);
   });
+});
+
+it("carries a property loss into the next tax year and includes rental profit in the fund sale rate", () => {
+  const profile = { ...holding, incomePence: 4_000_000, pooledCostPence: 0, incomeYield: 0 };
+  const assess = investorFundTax([{ id: "fund", profile }], "2050-01-01");
+  const sale = (date: string, sold: number, propertyLoss: number) => assess({
+    date, priceIndex: 1, accrueIncome: false,
+    movements: new Map([["fund", { opening: 6000, disposals: sold, purchases: 0, closing: 6000 - sold }]]),
+    property: { gainPence: -propertyLoss, paidPence: 0, taxableProfitPence: 1_500_000 },
+  });
+  expect(sale("2026-04-05", 0, 200_000)[0]?.tax).toBe(0);
+  // £6,000 gain less the £3,000 exemption and £2,000 prior loss, at the higher rate.
+  expect(sale("2026-04-06", 6000, 0)[0]?.tax).toBe(240);
 });

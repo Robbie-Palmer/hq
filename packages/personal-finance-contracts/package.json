@@ -24,6 +24,7 @@
     "./consultancy-comparison": "./src/consultancyComparison.ts",
     "./tax-position": "./src/taxPosition.ts",
     "./foreign-exchange": "./src/foreignExchangeDecision.ts",
+    "./compound-growth": "./src/compoundGrowth.ts",
     "./planner-drafts": "./src/plannerDrafts.ts",
     "./property": "./src/property.ts",
     "./property-history": "./src/propertyHistory.ts",

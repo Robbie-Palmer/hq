@@ -110,7 +110,7 @@ export async function saveGrowthDraft(
 ) {
   const data = PlannerDraftSchema.parse(input);
   const [previous] = await planRows(tx, householdId, "growth_draft");
-  const version = await appendPlan(tx, householdId, actorUserId, "growth_draft", "compound-growth", previous);
+  const version = await appendPlan({ tx, householdId, actorUserId }, "growth_draft", "compound-growth", previous);
   const key = { householdId, planId: version.id };
   await tx.insert(growthDraftPlan).values({
     ...key,
@@ -145,9 +145,7 @@ export async function saveRetirementDraft(
   const data = RetirementStressDraftSchema.parse(input);
   const [previous] = await planRows(tx, householdId, "retirement_draft");
   const version = await appendPlan(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "retirement_draft",
     "retirement-stress",
     previous,

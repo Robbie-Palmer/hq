@@ -1,4 +1,4 @@
-import { rentalCalculator, rentalIds, type RentalMonth, type RecordedProperty, type RentalSchedule } from "./rental";
+import { propertyTaxForInvestor, rentalCalculator, rentalIds, type RentalMonth, type RecordedProperty, type RentalSchedule } from "./rental";
 import { monthlySaver, type MonthlySavingPolicy } from "./monthlySaving";
 import { investorFundTax, type monthlyFundTax, type FundTaxProfile } from "finance-tax-rules/taxable-fund";
 import { Decimal, scaleAmount, sumAmounts } from "finance-money";
@@ -756,10 +756,22 @@ function drawOrder(order: PlanAccount[], balances: HouseholdMonth["balances"]) {
       );
 }
 
+// The signed balance already records this liability. Flag only the newly
+// overdrawn amount without creating a second loan for the same bill.
+function recordBookingGap(math: Arithmetic, row: HouseholdMonth, id: string, amount: number) {
+  if (amount >= 0) return;
+  const available = Math.max(0, row.balances[id] ?? 0);
+  const gap = math.sum(-amount, -available);
+  if (gap <= 0) return;
+  row.shortfall = math.sum(row.shortfall, gap);
+  row.ledger.bookingOverdraft = math.sum(row.ledger.bookingOverdraft ?? 0, gap);
+}
+
 function applyBookings(math: Arithmetic, row: HouseholdMonth, accounts: Map<string, PlanAccount>, period?: StatementPeriod) {
   for (const flow of period?.bookings ?? []) {
     const account = flow.accountId && accounts.get(flow.accountId);
     if (account && (flow.amount >= 0 || canDraw(account, flow.date))) {
+      recordBookingGap(math, row, account.id, flow.amount);
       post(row, "booking", flow);
       record(
         math,
@@ -929,6 +941,7 @@ function fundSettlements(
   math: Arithmetic,
   plan: HouseholdPlan,
   input: ReturnType<typeof prepare>,
+  rents: Map<string, RentalMonth[]> | undefined,
   tax?: WithdrawalTax,
 ) {
   const investors = new Map<string, { id: string; profile: FundTaxProfile }[]>();
@@ -950,12 +963,13 @@ function fundSettlements(
       return end > last ? end : last;
     }, plan.startDate);
     const retirement = jobs.length && stop < plan.retirementDate ? stop : plan.retirementDate;
-    return { funds, assess: investorFundTax(funds, retirement) };
+    return { funds, assess: investorFundTax(funds, retirement), property: rents && propertyTaxForInvestor(rents, owner) };
   });
   const offset = input.dates[0] === plan.startDate ? 0 : 1;
   return (row: HouseholdMonth, opening: HouseholdMonth["balances"], i: number) => {
-    const results = groups.flatMap(({ funds, assess }) =>
+    const results = groups.flatMap(({ funds, assess, property }) =>
       assess({
+        property: property?.(row.date),
         date: row.date,
         priceIndex: (1 + plan.annualInflation) ** ((i + offset) / 12),
         accrueIncome: row.date !== plan.startDate,
@@ -1062,7 +1076,7 @@ function run(
   const rents = input.rental?.(plan);
   const save = savingBookings(math, plan, input.accounts);
   const transfers = pensionTransfers(math,plan,input.accounts);
-  const settleTaxes = fundSettlements(math, plan, input, tax);
+  const settleTaxes = fundSettlements(math, plan, input, rents, tax);
   const rates = new Map(
     plan.accounts.map((a) => [a, (1 + a.annualRealReturn) ** (1 / 12) - 1]),
   );
@@ -1192,6 +1206,8 @@ function firstFunded(plan: HouseholdPlan, dates: string[], first: number, funded
   if (
     !plan.retirementShock &&
     !plan.preRetirementOrder &&
+    // Working another month can trigger a fee or change market exposure.
+    !plan.pensionSwitches?.some(t => t.transferAmount > 0) &&
     // Working longer can raise tax on earlier sales in the same tax year.
     !plan.properties?.length &&
     !plan.rental?.owners.some(o=>o.income!==o.laterIncome) &&

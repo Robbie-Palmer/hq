@@ -178,9 +178,7 @@ export async function savePropertyHistories(
   const versions = await planRows(tx, householdId, "property_history");
   const current = await readPropertyHistories(tx, householdId, versions);
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "property_history",
     versions,
     current.map(withId),

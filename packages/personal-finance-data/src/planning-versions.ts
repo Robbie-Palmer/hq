@@ -153,10 +153,14 @@ export function allById<T extends WithId>(records: T[], label: string): Map<stri
   return byId;
 }
 
+type PlanWrite = {
+  tx: FinanceCommandDatabase;
+  householdId: string;
+  actorUserId: string;
+};
+
 export async function appendPlan(
-  tx: FinanceCommandDatabase,
-  householdId: string,
-  actorUserId: string,
+  { tx, householdId, actorUserId }: PlanWrite,
   kind: PlanningKind,
   externalKey: string,
   previous?: PlanRow,
@@ -186,9 +190,7 @@ export function equalRecords(left: unknown, right: unknown): boolean {
 }
 
 export async function saveChangedPlans<T extends WithId>(
-  tx: FinanceCommandDatabase,
-  householdId: string,
-  actorUserId: string,
+  write: PlanWrite,
   kind: Exclude<PlanningKind, "emergency_fund" | "spending_baseline">,
   rows: PlanRow[],
   current: T[],
@@ -202,19 +204,17 @@ export async function saveChangedPlans<T extends WithId>(
   for (const record of desired) {
     if (equalRecords(record, currentById.get(record.id))) continue;
     const version = await appendPlan(
-      tx,
-      householdId,
-      actorUserId,
+      write,
       kind,
       record.id,
       latestById.get(record.id),
       { acceptedAt: acceptedAt?.(record) },
     );
-    await save({ householdId, planId: version.id }, record);
+    await save({ householdId: write.householdId, planId: version.id }, record);
   }
   for (const { id } of current) {
     if (!desiredById.has(id)) {
-      await appendPlan(tx, householdId, actorUserId, kind, id, latestById.get(id), undefined, true);
+      await appendPlan(write, kind, id, latestById.get(id), undefined, true);
     }
   }
 }

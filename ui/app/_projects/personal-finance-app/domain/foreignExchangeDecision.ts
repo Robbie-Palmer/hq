@@ -1,70 +1,16 @@
 import { differenceInMinutes, parseISO } from "date-fns";
-import { z } from "zod";
-import { CurrencySchema } from "./currency";
+import {
+  type ForeignExchangeDecisionInput,
+  ForeignExchangeDecisionInputSchema,
+  type ForeignExchangeDecisionRecord,
+  ForeignExchangeDecisionRecordSchema,
+  type ForeignExchangeReconciliation,
+  ForeignExchangeReconciliationSchema,
+  type ForeignExchangeScenarioId,
+  type ForeignExchangeSource,
+} from "personal-finance-contracts/foreign-exchange";
 
-export const ForeignExchangeSourceSchema = z.object({
-  provider: z.string().trim().min(1, "Source provider is required"),
-  label: z.string().trim().min(1, "Source label is required"),
-  url: z.url("Enter a valid source URL"),
-  observedAt: z.iso.datetime({ offset: true }),
-});
-export type ForeignExchangeSource = z.infer<typeof ForeignExchangeSourceSchema>;
-
-const SourcedRateSchema = z.object({
-  rate: z.number().positive(),
-  source: ForeignExchangeSourceSchema,
-});
-
-export const ForeignExchangeDecisionInputSchema = z
-  .object({
-    amount: z.number().positive(),
-    sourceCurrency: CurrencySchema,
-    targetCurrency: CurrencySchema,
-    comparedAt: z.iso.datetime({ offset: true }),
-    referenceRate: SourcedRateSchema,
-    providerQuote: SourcedRateSchema.extend({
-      fixedFee: z.number().nonnegative(),
-      percentageFee: z.number().min(0).max(100),
-    }),
-    futureRate: z.number().positive(),
-    stressRate: z.number().positive(),
-    stagedNowPercentage: z.number().positive().lt(100),
-  })
-  .superRefine((input, context) => {
-    if (input.sourceCurrency === input.targetCurrency) {
-      context.addIssue({
-        code: "custom",
-        message: "Conversion currencies must differ",
-        path: ["targetCurrency"],
-      });
-    }
-    for (const [key, source] of [
-      ["referenceRate", input.referenceRate.source],
-      ["providerQuote", input.providerQuote.source],
-    ] as const) {
-      if (source.observedAt > input.comparedAt) {
-        context.addIssue({
-          code: "custom",
-          message: "Source time cannot be later than the comparison",
-          path: [key, "source", "observedAt"],
-        });
-      }
-    }
-  });
-export type ForeignExchangeDecisionInput = z.infer<
-  typeof ForeignExchangeDecisionInputSchema
->;
-
-export const ForeignExchangeScenarioIdSchema = z.enum([
-  "now",
-  "delay-future",
-  "delay-stress",
-  "staged-future",
-  "staged-stress",
-]);
-export type ForeignExchangeScenarioId = z.infer<
-  typeof ForeignExchangeScenarioIdSchema
->;
+export * from "personal-finance-contracts/foreign-exchange";
 
 export type ForeignExchangeScenarioResult = {
   id: ForeignExchangeScenarioId;
@@ -290,30 +236,6 @@ export function compareForeignExchangeDecision(
     ],
   };
 }
-
-export const ForeignExchangeReconciliationSchema = z.object({
-  completedAt: z.iso.datetime({ offset: true }),
-  sourceAmount: z.number().positive(),
-  targetAmount: z.number().nonnegative(),
-  sourceFees: z.number().nonnegative(),
-  note: z.string().trim().min(1),
-});
-export type ForeignExchangeReconciliation = z.infer<
-  typeof ForeignExchangeReconciliationSchema
->;
-
-export const ForeignExchangeDecisionRecordSchema = z.object({
-  id: z.string().min(1),
-  savedAt: z.iso.datetime({ offset: true }),
-  selectedScenarioId: ForeignExchangeScenarioIdSchema,
-  rationale: z.string().trim().min(1),
-  assumptions: ForeignExchangeDecisionInputSchema,
-  expectedNetProceeds: z.number().nonnegative(),
-  reconciliation: ForeignExchangeReconciliationSchema.optional(),
-});
-export type ForeignExchangeDecisionRecord = z.infer<
-  typeof ForeignExchangeDecisionRecordSchema
->;
 
 export function createForeignExchangeDecisionRecord(input: {
   id: string;

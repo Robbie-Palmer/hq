@@ -16,6 +16,8 @@ export type PostedFlow = {
 
 export type MonthlyLedger = {
   movements: PostedFlow[];
+  /** New funding gaps already reflected in negative account balances. */
+  bookingOverdraft?: number;
   pensionTransfers?: {from:string; to:string; sent:number; fee:number}[];
   firstDebit: Record<string, string>;
   withdrawalCosts: Record<string, { tax: number; fee: number }>;
@@ -104,8 +106,9 @@ export function reconcileMonth(
   sum = sumAmounts,
 ) {
   const { date, ledger } = row;
+  const outsideAccounts = sum(row.shortfall, -(ledger.bookingOverdraft ?? 0));
   if (plan.shortfallBorrowingRate != null) {
-    check(date, "borrowing", row.shortfallDebt ?? Number.NaN, sum(openingDebt, row.shortfall));
+    check(date, "borrowing", row.shortfallDebt ?? Number.NaN, sum(openingDebt, outsideAccounts));
   }
   const totals = reconcileAccounts(plan, opening, row, sum);
   let { taxes, fees } = totals;
@@ -128,7 +131,7 @@ export function reconcileMonth(
   }
   check(date, "tax", row.tax, taxes);
   check(date, "fees", row.fees, fees);
-  check(date, "spending and income", sum(totals.netDraw, external, row.shortfall), row.spending);
+  check(date, "spending and income", sum(totals.netDraw, external, outsideAccounts), row.spending);
 }
 
 /** Signed financial balances less any borrowing outside the accounts. */

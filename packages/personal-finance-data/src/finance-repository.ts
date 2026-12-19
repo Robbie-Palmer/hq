@@ -87,7 +87,7 @@ export type CreateAccountCommand = {
   expectedRevision: number;
   idempotencyKey: string;
   propertyProfile?: PropertyProfile | null;
-  taxWrapper?: typeof accountPlan.$inferInsert.taxWrapper;
+  taxWrapper?: typeof accountPlan.$inferSelect.taxWrapper;
   liquidity: typeof accountPlan.$inferInsert.liquidity;
   linkedAccountId?: string;
   mortgageTerms?: AccountMortgageTerms;
@@ -117,7 +117,7 @@ export type UpdateAccountAssumptionsCommand = {
   expectedRevision: number;
   idempotencyKey: string;
   propertyProfile?: PropertyProfile | null;
-  taxWrapper?: typeof accountPlan.$inferInsert.taxWrapper;
+  taxWrapper?: typeof accountPlan.$inferSelect.taxWrapper;
   liquidity?: typeof accountPlan.$inferInsert.liquidity;
   linkedAccountId?: string | null;
   mortgageTerms?: AccountMortgageTerms;
@@ -283,7 +283,7 @@ export type RecurringFlowConversionCommand = {
 
 export type CreateRecurringFlowCommand = {
   amount?: number;
-  compensationKind?: typeof recurringFlowPlan.$inferInsert.compensationKind;
+  compensationKind?: typeof recurringFlowPlan.$inferSelect.compensationKind;
   conversion?: RecurringFlowConversionCommand;
   currency: FinanceCurrency;
   endDate?: string;
@@ -1198,7 +1198,7 @@ function balanceHistoryChanges(
     const next = incoming.get(key);
     if (merge && next == null) continue;
     incoming.delete(key);
-    if (next != null && Number(prior.balance) === next.balance) continue;
+    if (Number(prior.balance) === next?.balance) continue;
     const recordId = next?.recordId ?? crypto.randomUUID();
     records.push({
       correctsRecordId: prior.recordId,
@@ -2347,7 +2347,7 @@ export async function saveHouseholdPerson(
 ): Promise<{ memberId: string; revision: number; replayed: boolean }> {
   assertSha256(command.requestSha256);
   const { memberId, operation, birthMonth } = command;
-  if (birthMonth != null && (!/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(birthMonth) || birthMonth > new Date().toISOString().slice(0, 7))) {
+  if (birthMonth != null && (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(birthMonth) || birthMonth > new Date().toISOString().slice(0, 7))) {
     throw new FinanceValidationError("Enter a valid birth month in the past or current month");
   }
   const name = command.displayName.trim();
@@ -3063,8 +3063,7 @@ function incomeHistoryChanges(
     const next = incoming.get(prior.date);
     if (!next && command.mode === "merge") continue;
     incoming.delete(prior.date);
-    const unchanged = next != null
-      && Number(prior.amount) === next.amount
+    const unchanged = Number(prior.amount) === next?.amount
       && prior.currency === next.currency;
     if (unchanged) continue;
     const recordId = next?.recordId ?? crypto.randomUUID();
@@ -3314,7 +3313,7 @@ function capitalFlowHistoryChanges(
       kind: priorKind,
     }));
     if (next != null) incoming.delete(capitalFlowKey(next));
-    const unchanged = next != null && Number(prior.amount) === next.amount;
+    const unchanged = Number(prior.amount) === next?.amount;
     if (unchanged) continue;
     const recordId = next?.recordId ?? crypto.randomUUID();
     records.push({
