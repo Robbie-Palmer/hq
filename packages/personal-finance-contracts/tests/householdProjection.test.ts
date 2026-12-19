@@ -1,6 +1,6 @@
 import { HmrcMoneySchema } from "../src/currency";
 import { expect, it } from "vitest";
-import { createHouseholdContract, recurringFlowDefinitionSchema } from "../src/householdProjection";
+import { balanceRecordSchema, capitalFlowRecordSchema, createHouseholdContract, recurringFlowDefinitionSchema } from "../src/householdProjection";
 import { PositionSchema, runningBalances } from "../src/positions";
 
 it("rejects a mixed revision with the exact path to each inconsistent section", () => {
@@ -135,4 +135,9 @@ it("validates reported amounts without rounding fractional pence", () => {
   for (const amount of [-0.01, 1.001, Number.MAX_SAFE_INTEGER]) {
     expect(HmrcMoneySchema.safeParse(amount).success).toBe(false);
   }
+});
+
+it.each([NaN, Infinity, -Infinity])("rejects non-finite balances and capital flows (%s)", (value) => {
+  expect(balanceRecordSchema.shape.balance.safeParse(value).success).toBe(false);
+  expect(capitalFlowRecordSchema.shape.amount.safeParse(value).success).toBe(false);
 });

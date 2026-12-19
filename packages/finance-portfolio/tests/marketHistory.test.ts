@@ -25,3 +25,10 @@ it("keeps statements distinct from combined balances and never projects through 
   expect(rows[1]).toMatchObject({statement:101.14,balance:500});
   expect(rows.map(r => r.estimate)).toEqual([undefined,undefined,undefined,undefined,221.52,undefined,undefined,undefined]);
 });
+
+it("starts cash at the first available rate even when it falls between quotes", () => {
+  const path = performancePath(quotes.filter((_, i) => [0, 3, 5].includes(i)), [
+    {date:"2026-01-02",percent:3.65}, {date:"2026-01-05",percent:7.3},
+  ]);
+  expect(path.map(row => row.cash)).toEqual([undefined, 0.02, 0.05]);
+});

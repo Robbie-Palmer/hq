@@ -44,3 +44,8 @@ describe("UK estate in today's pounds", () => {
     expect(later.basic).toBe(end.basic);
   });
 });
+
+it("indexes the bands into opening-date pounds when starting after the freeze", () => {
+  const result = inheritanceTax({ ...base, openingDate: "2032-04-06", annualInflation: 0.025 });
+  expect(result.basic).toBeCloseTo(325000 * 1.025 ** (366 / 365.2425), 2);
+});

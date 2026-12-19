@@ -23,14 +23,23 @@ function block(sheet: Sheet, row: number, column: number, across: boolean) {
   while (!blank(at(0, width)) && !isHeader(at(0, width))) width++;
   if (width < 2) return;
   let height = 1;
-  while (!blank(at(height, 0)) && !isHeader(at(height, 0))) height++;
-  if (height < 2 || width * height > 500_000) return;
+  const spacer = (i: number) => {
+    for (let j = 0; j < width; j++) {
+      if (!blank(at(i, j))) return false;
+    }
+    return true;
+  };
+  while (!isHeader(at(height, 0)) && !spacer(height)) {
+    height++;
+    if (height * width > 500_000) return;
+  }
+  if (height < 2) return;
   const lastColumn = column + (across ? height : width) - 1;
   const lastRow = row + (across ? width : height);
-  const address = columnLabel(column) + (row + 1) + ":" + columnLabel(lastColumn) + lastRow;
+  const address = `${columnLabel(column)}${row + 1}:${columnLabel(lastColumn)}${lastRow}`;
   const data = sheet.data.slice(row, lastRow).map((r) => r.slice(column, lastColumn + 1));
   return {
-    sheet: sheet.sheet + " · " + address + " · " + String(at(0, 1)),
+    sheet: `${sheet.sheet} · ${address} · ${String(at(0, 1))}`,
     data,
     origin: { row, column, across, adjacent: !blank(at(0, -1)) },
   };
@@ -62,7 +71,7 @@ export function withTableRanges(sheets: Sheet[]) {
   return sheets.flatMap((sheet) => {
     const ranges = tables(sheet);
     return ranges.length > 1
-      ? [...ranges, { ...sheet, wholeSheet: true, sheet: sheet.sheet + " · Whole sheet" }]
+      ? [...ranges, { ...sheet, wholeSheet: true, sheet: `${sheet.sheet} · Whole sheet` }]
       : [sheet];
   });
 }

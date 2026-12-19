@@ -51,7 +51,9 @@ export function directSippQuote(pay: SippPayroll, monthlyCost: number) {
   if (!contribution.available) return;
   const total = minorUnits(employee + employer) + gross;
   const providerRelief = Math.round((contribution.providerTaxReliefPence * gross) / (gross + existing));
-  if (!withinPayrollAllowance(date, salary, sacrifice, netPay, contribution.employeeCashDeductionPence, total)) return;
+  if (!withinPayrollAllowance(date, salary, sacrifice, netPay, {
+    net: contribution.employeeCashDeductionPence, gross: gross + existing,
+  }, total)) return;
   return {
     gross: best / 100,
     providerRelief: Math.round(providerRelief / 12) / 100,
@@ -65,24 +67,35 @@ function grossWithinBudget(
   budget: number,
   maximum: number,
 ) {
+  const affordable = (monthly: number) => {
+    const after = takeHome((monthly * 12) / 100);
+    return after != null && before - after <= budget;
+  };
   let low = 1,
     high = maximum,
     best = 0;
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
-    const after = takeHome((mid * 12) / 100);
-    if (after == null || before - after > budget) high = mid - 1;
+    if (!affordable(mid)) high = mid - 1;
     else {
       best = mid;
       low = mid + 1;
     }
+  }
+  // A £1 allowance restoration can make the next few pennies cheaper.
+  // Beyond one £2 annual taper interval, even two £1 restorations at
+  // the highest reviewed rate (48%) cannot offset the extra net cost.
+  const step = Math.ceil(200 / 12);
+  for (let candidate = Math.min(maximum, best + step); candidate > best + 1; candidate--) {
+    if (affordable(candidate)) return candidate;
   }
   return best;
 }
 
 // Annual salary only. No carry forward, other income or flexible access.
 function withinPayrollAllowance(
-  date: string, salary: number, sacrifice: number, netPay: number, reliefAtSourceNet: number, total: number,
+  date: string, salary: number, sacrifice: number, netPay: number,
+  relief: { net: number; gross: number }, total: number,
 ) {
   const allowance = calculatePensionAnnualAllowanceIncome(
     ukTaxYearForDate(date),
@@ -90,7 +103,8 @@ function withinPayrollAllowance(
       netIncomePence: salary,
       post8July2015SalarySacrificePence: minorUnits(sacrifice),
       post8July2015FlexibleRemunerationPence: 0,
-      reliefAtSourceNetContributionsPence: reliefAtSourceNet,
+      reliefAtSourceNetContributionsPence: relief.net,
+      reliefAtSourceGrossContributionsPence: relief.gross,
       claimedPensionReliefPence: 0,
       netPayContributionsPence: minorUnits(netPay),
       otherMemberContributionsPence: 0,
@@ -107,7 +121,9 @@ export function annualWorkplaceQuote(date: string, jurisdiction: Jurisdiction, g
   const { annualEmployeePension: employee, annualEmployerPension: employer, pensionMethod } = payroll;
   const sacrifice = pensionMethod === "salary-sacrifice" ? employee : 0;
   const netPay = pensionMethod === "net-pay" ? employee : 0;
-  const relief = pensionMethod === "relief-at-source" ? pay.memberPensionDeductionPence : 0;
+  const relief = pensionMethod === "relief-at-source"
+    ? { net: pay.memberPensionDeductionPence, gross: minorUnits(employee) }
+    : { net: 0, gross: 0 };
   const pension = minorUnits(employee) + minorUnits(employer);
   if (!withinPayrollAllowance(date, minorUnits(gross - sacrifice - netPay), sacrifice, netPay, relief, pension)) return;
   return { takeHomePence: pay.takeHomePayPence, pensionPence: pension };

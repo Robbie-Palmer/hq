@@ -78,6 +78,7 @@ function companyInput(
   jurisdiction: Jurisdiction,
   revenuePence: number,
   pensionPence: number,
+  dividendPence: number,
 ): LimitedCompanyScenarioInput {
   const costsPence = toPence(comparison.annualCosts);
   const vatRegistered =
@@ -201,7 +202,7 @@ function companyInput(
       periodPlans: [{
         companyPeriodId: periodId,
         salaryPence: toPence(comparison.directorSalary),
-        dividendPence: 0,
+        dividendPence,
         employerPensionContributionPence: pensionPence,
         employerPensionReliefEligibility: "eligible",
         employmentAllowanceEligibility: "ineligible-single-director",
@@ -237,13 +238,12 @@ export function evaluateConsultancyComparison(
   const billableDays = Math.round((52 - weeksOff) * comparison.workingDaysPerWeek * 100) / 100;
   const revenuePence = toPence(new Decimal(billableDays).times(comparison.dayRate));
   const pensionPence = toPence(comparison.companyPension ?? salariedPension);
-  const input = companyInput(comparison, jurisdiction, revenuePence, pensionPence);
-  const [beforeDividend] = evaluateLimitedCompanyScenario(input).strategies;
+  const evaluate = (dividendPence: number) => evaluateLimitedCompanyScenario(
+    companyInput(comparison, jurisdiction, revenuePence, pensionPence, dividendPence),
+  ).strategies[0];
+  const beforeDividend = evaluate(0);
   const dividendsAvailable = beforeDividend?.periods[0]?.profit.distributableProfitBeforeDividendPence ?? 0;
-  input.strategies[0]!.periodPlans[0]!.dividendPence = dividendsAvailable;
-  const [result] = dividendsAvailable > 0
-    ? evaluateLimitedCompanyScenario(input).strategies
-    : [beforeDividend];
+  const result = dividendsAvailable > 0 ? evaluate(dividendsAvailable) : beforeDividend;
   return {
     billableDays,
     weeksOff,
@@ -349,12 +349,13 @@ export function estimateConsultancySalariedTakeHome(
 export function estimateConsultancySalaryCurve(
   pattern: ConsultancyWorkPattern,
   dayRates: readonly number[],
-  payroll: ConsultancySalaryPayroll = {
+  suppliedPayroll?: ConsultancySalaryPayroll,
+) {
+  const payroll: ConsultancySalaryPayroll = suppliedPayroll ?? {
     annualEmployeePension: 0,
     annualEmployerPension: pattern.annualPension,
     pensionMethod: "salary-sacrifice",
-  },
-) {
+  };
   const terms = consultancyTerms(pattern);
   if (!terms.success || 52 * pattern.workingDaysPerWeek - pattern.daysOff < 0.005) return [];
   const netAtSalary = salaryTakeHomeCalculator(pattern.jurisdiction, payroll);
