@@ -1,4 +1,4 @@
-import { Decimal } from "finance-money";
+import { HmrcMoneySchema } from "personal-finance-contracts/currency";
 import { hmrcSourceSchema, type HouseholdProjection } from "personal-finance-contracts/household-projection";
 import { runImportCommand } from "./household-command";
 import { and, eq } from "drizzle-orm";
@@ -62,8 +62,7 @@ function requiredText(value: string, label: string): string {
 
 function validateMoney(value: number | undefined, label: string): void {
   if (value == null) return;
-  const pence = new Decimal(value).times(100);
-  if (value < 0 || !pence.isInteger() || pence.gt(Number.MAX_SAFE_INTEGER)) {
+  if (!HmrcMoneySchema.safeParse(value).success) {
     throw new FinanceValidationError(`${label} must be nonnegative whole pence`);
   }
 }

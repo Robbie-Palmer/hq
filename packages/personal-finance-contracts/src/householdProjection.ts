@@ -1,6 +1,6 @@
 import { PropertyProfileSchema } from "./property";
 import { z } from "zod";
-import { CurrencySchema } from "./currency";
+import { CurrencySchema, HmrcMoneySchema } from "./currency";
 import { PlanningCaseSchema } from "planning-case-domain/model";
 import { PositionSchema } from "./positions";
 import { HouseholdRelationshipSchema } from "./householdRelationships";
@@ -240,8 +240,8 @@ export const hmrcObservationSchema = z.object({
   correctsId: externalIdSchema.optional(),
   id: externalIdSchema,
   memberId: externalIdSchema,
-  observedIncomeTax: z.number().nonnegative().optional(),
-  observedTaxablePay: z.number().nonnegative().optional(),
+  observedIncomeTax: HmrcMoneySchema.optional(),
+  observedTaxablePay: HmrcMoneySchema.optional(),
   payeReference: hmrcPayeReferenceSchema,
   sources: z.array(hmrcSourceSchema).min(1).max(10),
   taxYear: hmrcTaxYearSchema,

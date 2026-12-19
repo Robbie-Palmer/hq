@@ -1,3 +1,4 @@
+import { HmrcMoneySchema } from "../src/currency";
 import { expect, it } from "vitest";
 import { createHouseholdContract, recurringFlowDefinitionSchema } from "../src/householdProjection";
 import { PositionSchema, runningBalances } from "../src/positions";
@@ -124,5 +125,14 @@ it("keeps an observed loan balance distinct from subsequent payments", () => {
     [{ ...balance, transferKey: "t" }],
   ]) {
     expect(PositionSchema.safeParse({ ...loan, entries }).success).toBe(false);
+  }
+});
+
+it("validates reported amounts without rounding fractional pence", () => {
+  for (const amount of [0, 0.29, 12345.67]) {
+    expect(HmrcMoneySchema.parse(amount)).toBe(amount);
+  }
+  for (const amount of [-0.01, 1.001, Number.MAX_SAFE_INTEGER]) {
+    expect(HmrcMoneySchema.safeParse(amount).success).toBe(false);
   }
 });

@@ -1,3 +1,4 @@
+import { HmrcMoneySchema } from "personal-finance-contracts/currency";
 import { z } from "zod";
 import { AssetTrackerDataError } from "./assetTrackerError";
 import type { SalaryHistoryRecord } from "./salaryHistory";
@@ -16,20 +17,6 @@ export const HmrcTaxYearSchema = z
       message: "The tax year must cover consecutive years",
     },
   );
-
-const HmrcMoneySchema = z
-  .number()
-  .nonnegative()
-  .superRefine((value, context) => {
-    const pennies = value * 100;
-    if (!Number.isSafeInteger(pennies)) {
-      context.addIssue({
-        code: "custom",
-        message:
-          "HMRC amounts must be safe numbers with no more than two decimal places",
-      });
-    }
-  });
 
 const PayeReferenceSchema = z
   .string()
