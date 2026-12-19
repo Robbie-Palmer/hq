@@ -15,6 +15,356 @@
       "when": 1793980045640,
       "tag": "0001_add_household_canary_record",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796133708721,
+      "tag": "0002_add_normalized_finance_store",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796136261716,
+      "tag": "0003_add_finance_auth_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796137036466,
+      "tag": "0004_add_finance_auth_rate_limit_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796144322032,
+      "tag": "0005_add_recurring_flow_compensation_and_conversion",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796146336606,
+      "tag": "0006_add_normalized_salary_pension_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796151752939,
+      "tag": "0007_add_external_finance_identity_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796164883359,
+      "tag": "0008_add_normalized_hmrc_employment_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796236929361,
+      "tag": "0009_add_account_base_return",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796237245175,
+      "tag": "0010_add_mortgage_term_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796241066117,
+      "tag": "0011_add_versioned_account_ownership",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796254211169,
+      "tag": "0012_add_household_planning_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796294412165,
+      "tag": "0013_add_forecast_assumptions_and_spending_baselines",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796306559032,
+      "tag": "0014_add_financial_decision_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796306935814,
+      "tag": "0015_add_job_tax_and_fx_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796307096364,
+      "tag": "0016_add_transfer_recurring_flow_provenance",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796307366071,
+      "tag": "0017_add_saved_planner_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796307481271,
+      "tag": "0018_add_property_valuation_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796559484029,
+      "tag": "0019_add_recorded_mortgage_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796566913407,
+      "tag": "0020_add_mortgage_scenario_rate_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796641750072,
+      "tag": "0021_add_household_relationships",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796653142317,
+      "tag": "0022_add_job_move_consultancy_comparison",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797174894632,
+      "tag": "0023_add_adopted_fi_projection",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797205478329,
+      "tag": "0024_add_household_retirement_scenarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797240225974,
+      "tag": "0025_add_planned_couple_status_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797256567675,
+      "tag": "0026_add_saving_scenarios_and_match_tiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797261594691,
+      "tag": "0027_add_income_fact_person",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797271517627,
+      "tag": "0028_add_household_positions_and_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797279662587,
+      "tag": "0029_add_member_birth_month",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797285822310,
+      "tag": "0030_add_future_cash_flow_owners",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797290270195,
+      "tag": "0031_add_person_default_cash_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797292234046,
+      "tag": "0032_add_person_state_pension_forecast",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797333429737,
+      "tag": "0033_add_account_tax_wrapper",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797418475471,
+      "tag": "0034_add_taxable_fund_scenarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797420081286,
+      "tag": "0035_add_fund_market_feeds",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797423186016,
+      "tag": "0036_add_personal_fund_holdings",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797429338669,
+      "tag": "0037_add_private_fund_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797431650176,
+      "tag": "0038_add_household_scenario_timeline",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797433957428,
+      "tag": "0039_add_broker_entry_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797443180476,
+      "tag": "0040_add_personal_fund_positions",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797449914426,
+      "tag": "0041_add_scenario_exploration_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797520632435,
+      "tag": "0042_add_household_scenario_saving_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797525367904,
+      "tag": "0043_add_household_sipp_transfer_assumptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797529945917,
+      "tag": "0044_add_household_saving_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797549084843,
+      "tag": "0045_add_household_rental_property",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797581744861,
+      "tag": "0046_add_property_use_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797626316340,
+      "tag": "0047_add_insurance_claim_terms",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797629669496,
+      "tag": "0048_add_protection_quote_comparisons",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797675595427,
+      "tag": "0049_add_sickness_and_retirement_assumptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797694767779,
+      "tag": "0050_add_personal_fund_disclosure_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797697817705,
+      "tag": "0051_enforce_fund_weight_and_cash_flow_bounds",
+      "breakpoints": true
     }
   ]
 }

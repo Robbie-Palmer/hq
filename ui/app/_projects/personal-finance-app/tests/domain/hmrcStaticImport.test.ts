@@ -108,6 +108,26 @@ describe("HMRC static import", () => {
     ).toEqual({ rows: [], diagnostics: [] });
   });
 
+  it("preserves whole pence that cannot be scaled exactly in binary", async () => {
+    const payload = {
+      pensionsAnnuitiesAndOtherStateBenefits: {},
+      employments: [
+        { employerPayeReference: "123/AB456", payFromEmployment: 0.29 },
+      ],
+    };
+    const income = await readHmrcImportFile(
+      new File([JSON.stringify(payload)], "pay.json"),
+      "income",
+      IMPORTED_AT,
+    );
+    const review = reviewHmrcImport({
+      memberId: "primary",
+      taxYear: "2024-25",
+      income,
+    });
+    expect(review.rows).toMatchObject([{ observedTaxablePay: 0.29 }]);
+  });
+
   it("rejects malformed JSON, duplicate PAYE rows, unsafe money, UTRs, and unsupported versions", async () => {
     await expect(
       readHmrcImportFile(

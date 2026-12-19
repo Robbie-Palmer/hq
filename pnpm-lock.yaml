@@ -1045,6 +1045,15 @@ importers:
       drizzle-postgres:
         specifier: workspace:*
         version: link:../drizzle-postgres
+      finance-money:
+        specifier: workspace:*
+        version: link:../finance-money
+      personal-finance-contracts:
+        specifier: workspace:*
+        version: link:../personal-finance-contracts
+      planning-case-domain:
+        specifier: workspace:*
+        version: link:../planning-case-domain
     devDependencies:
       '@types/node':
         specifier: ^24
@@ -1058,6 +1067,9 @@ importers:
       drizzle-tooling:
         specifier: workspace:*
         version: link:../drizzle-tooling
+      modern-tar:
+        specifier: 0.8.5
+        version: 0.8.5
       typescript:
         specifier: ^6.0.0
         version: 6.0.3
