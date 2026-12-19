@@ -29,6 +29,7 @@
     "@vitest/coverage-v8": "^5.0.0",
     "drizzle-kit": "^0.31.0",
     "drizzle-tooling": "workspace:*",
+    "modern-tar": "0.8.5",
     "typescript": "^6.0.0",
     "vitest": "^5.0.0"
   }

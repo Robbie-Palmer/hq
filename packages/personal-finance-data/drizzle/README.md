@@ -11,8 +11,8 @@ these files directly.
 ## Archive snapshots
 
 At a branch milestone, preview the next checkpoint from the repository root.
-The command uses GNU tar and checks the original parent chain against the
-journal. Finish any migration generation before applying it.
+The command reads and writes tar archives in Node and checks the original
+parent chain against the journal. Finish any migration generation before applying it.
 
 ```sh
 mise //packages/personal-finance-data:db:archive-snapshots

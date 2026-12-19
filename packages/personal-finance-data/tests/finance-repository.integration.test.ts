@@ -397,7 +397,10 @@ describe("normalized Personal Finance store", () => {
     if (!firstAccount) throw new Error("Missing first account");
     data.accounts.push({...firstAccount,accountId:"second",name:"Second broker"});
     fund.entries=[{kind:"opening",ref:"start",date:"2026-05-02",units:"10",amount:1100012,fees:0},{kind:"statement",ref:"end",date:"2026-08-02",units:"10",amount:1234567,fees:0}];
-    const second={...fund,id:"second",accountId:"second",name:"Second broker",pooledCost:11000.12};
+    const second = {
+      ...fund, id: "second", accountId: "second", name: "Second broker", pooledCost: 11000.12,
+      entries: fund.entries.map(entry => ({ ...entry, units: "10.000000000001" })),
+    };
     data.planning.fundScenarios?.push({...fund,id:"other-share",entries:undefined,isin:"GB00B3X7QG63",pooledCost:123},second);
     for (const [fundScenarios, reason] of [
       [[fund,{...second,pay:0}], "same income"],

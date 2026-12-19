@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { Decimal } from "finance-money";
 import {
   type ForeignExchangeDecisionRecord,
   ForeignExchangeDecisionRecordSchema,
@@ -415,7 +416,7 @@ async function writeTaxPosition(
       ...evidenceColumns(row.evidence),
     };
   }
-  await insertPlanningRows(tx, taxProfilePlan, data.profiles.map(taxOwner));
+  await insertPlanningRows(tx, taxProfilePlan, data.profiles.map((row, ordinal) => taxOwner(row, ordinal)));
   await insertPlanningRows(
     tx,
     taxIncomePlan,
@@ -816,7 +817,7 @@ export async function readFundScenarios(db: ReadDatabase, householdId: string, v
     const {planId: _plan, householdId: _household, personId, accountId, ...fields} = row;
     return FundScenarioSchema.parse({
       entries:history.get(version.id)?.map(({ref,date,kind,units,amount,fees})=>({
-        ref,date,kind,units:units.includes(".") ? units.replace(/\.?0+$/, "") : units,amount,fees,
+        ref, date, kind, units: new Decimal(units).toFixed(), amount, fees,
       })),
       ...nullableValues(fields), id: storedId(version),
       memberId: externalKey(keys.members, personId),

@@ -43,4 +43,5 @@ depends = ["typecheck", "test", "test:integration", "db:check"]
 
 [tasks."db:archive-snapshots"]
 description = "Preview a finance snapshot checkpoint, or write it with --apply"
+depends = ["install"]
 run = "node scripts/archive-snapshots.ts"
