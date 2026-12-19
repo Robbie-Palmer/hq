@@ -61,6 +61,9 @@ catalog:
       project: project:personal-finance-app
       source_paths:
         - infra/personal-finance
+        - packages/finance-money
+        - packages/finance-portfolio
+        - packages/finance-imports
         - packages/finance-housing-indices
         - packages/finance-inflation-indices
         - packages/finance-tax-rules
@@ -69,6 +72,30 @@ catalog:
         - packages/planning-case-domain
         - ui/app/_projects/personal-finance-app
         - workers/personal-finance-api
+    - id: "component:personal-finance-app/finance-calculations"
+      kind: "component"
+      name: "Portfolio modelling"
+      project: "project:personal-finance-app"
+      source_paths: [ "packages/finance-portfolio" ]
+      relations:
+        - type: "part_of"
+          target: "system:personal-finance-app/application"
+    - id: "component:personal-finance-app/finance-money"
+      kind: "component"
+      name: "Monetary arithmetic"
+      project: "project:personal-finance-app"
+      source_paths: [ "packages/finance-money" ]
+      relations:
+        - type: "part_of"
+          target: "system:personal-finance-app/application"
+    - id: "component:personal-finance-app/finance-imports"
+      kind: "component"
+      name: "Finance imports"
+      project: "project:personal-finance-app"
+      source_paths: [ "packages/finance-imports" ]
+      relations:
+        - type: "part_of"
+          target: "system:personal-finance-app/application"
     - id: "component:personal-finance-app/finance-housing-indices"
       kind: "component"
       name: "Finance housing indices"

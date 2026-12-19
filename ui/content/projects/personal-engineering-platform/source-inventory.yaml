@@ -104,6 +104,30 @@ components:
     receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
     adoption: { state: "managed", batch: null }
 
+  - id: "component:personal-finance-app/finance-calculations"
+    project: "project:personal-finance-app"
+    paths: [ "packages/finance-portfolio" ]
+    toolchains: [ "typescript" ]
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-portfolio" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:personal-finance-app/finance-money"
+    project: "project:personal-finance-app"
+    paths: [ "packages/finance-money" ]
+    toolchains: [ "typescript" ]
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-money" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:personal-finance-app/finance-imports"
+    project: "project:personal-finance-app"
+    paths: [ "packages/finance-imports" ]
+    toolchains: [ "typescript" ]
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-imports" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
+
   - id: "component:personal-finance-app/finance-housing-indices"
     project: "project:personal-finance-app"
     paths: [ "packages/finance-housing-indices" ]

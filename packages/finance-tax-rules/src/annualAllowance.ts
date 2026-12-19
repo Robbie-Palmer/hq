@@ -1,3 +1,4 @@
+import { Decimal, applyBasisPoints } from "finance-money";
 import { ruleDataset } from "./data";
 import type { Jurisdiction } from "./schema";
 
@@ -289,9 +290,8 @@ function calculateIncomeMeasures(
     rule.methods.find(({ method }) => method === "relief-at-source")
       ?.providerReliefBasisPoints ?? 0;
   const netReliefAtSource = income.reliefAtSourceNetContributionsPence ?? 0;
-  const reliefAtSourceGrossContributionsPence = Math.round(
-    (netReliefAtSource * 10_000) / (10_000 - reliefAtSourceRate),
-  );
+  const reliefAtSourceGrossContributionsPence = new Decimal(netReliefAtSource)
+    .times(10_000).div(10_000 - reliefAtSourceRate).round().toNumber();
   const totalPensionInputPence = pensionInputs.reduce(
     (total, input) => total + input.inputPence,
     0,
@@ -486,9 +486,7 @@ function chargeFor(
       slices.push({
         amountPence,
         rateBasisPoints: band.rateBasisPoints,
-        taxPence: Math.round(
-          (amountPence * band.rateBasisPoints) / 10_000,
-        ),
+        taxPence: applyBasisPoints(amountPence, band.rateBasisPoints),
       });
       position += amountPence;
       remaining -= amountPence;
@@ -744,9 +742,7 @@ function mandatorySchemePaysMaximum(
   let maximumPence = 0;
   for (const slice of [...defaultTestCharge.slices].reverse()) {
     const amountPence = Math.min(remainingSchemeExcess, slice.amountPence);
-    maximumPence += Math.round(
-      (amountPence * slice.rateBasisPoints) / 10_000,
-    );
+    maximumPence += applyBasisPoints(amountPence, slice.rateBasisPoints);
     remainingSchemeExcess -= amountPence;
     if (remainingSchemeExcess === 0) break;
   }

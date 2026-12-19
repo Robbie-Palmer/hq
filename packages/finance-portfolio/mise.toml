@@ -1,0 +1,27 @@
+[tasks.install]
+depends = ["//:install"]
+
+[tasks.test]
+depends = ["install"]
+run = "pnpm test"
+
+[tasks."test:coverage"]
+depends = ["install"]
+run = "pnpm exec vitest run --coverage --coverage.include='src/**/*.ts' --coverage.reporter=text --coverage.reporter=lcovonly"
+
+[tasks.typecheck]
+depends = ["install"]
+run = "pnpm typecheck"
+
+[tasks.check]
+depends = ["test", "typecheck"]
+
+[tasks."test:fuzz"]
+description = "Exercise finance properties with a larger generated sample"
+depends = ["install"]
+run = "FC_RUNS=${FC_RUNS:-2000} pnpm test .property.test.ts --testTimeout=180000"
+
+[tasks."test:mutation"]
+description = "Measure test sensitivity to changes in the finance ledger"
+depends = ["install"]
+run = "pnpm exec stryker run"

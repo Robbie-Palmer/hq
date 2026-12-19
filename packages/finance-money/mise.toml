@@ -1,0 +1,17 @@
+[tasks.install]
+depends = ["//:install"]
+
+[tasks.test]
+depends = ["install"]
+run = "pnpm test"
+
+[tasks."test:coverage"]
+depends = ["install"]
+run = "pnpm exec vitest run --coverage --coverage.include='src/**/*.ts' --coverage.reporter=text --coverage.reporter=lcovonly"
+
+[tasks.typecheck]
+depends = ["install"]
+run = "pnpm typecheck"
+
+[tasks.check]
+depends = ["test", "typecheck"]

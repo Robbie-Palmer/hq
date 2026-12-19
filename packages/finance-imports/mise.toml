@@ -1,0 +1,32 @@
+[tasks.install]
+depends = ["//:install"]
+
+[tasks.test]
+depends = ["install"]
+run = "pnpm test"
+
+[tasks."test:coverage"]
+depends = ["install"]
+run = "pnpm exec vitest run --coverage --coverage.include='src/**/*.ts' --coverage.reporter=text --coverage.reporter=lcovonly"
+
+[tasks.typecheck]
+depends = ["install"]
+run = "pnpm typecheck"
+
+[tasks.check]
+depends = ["test", "typecheck"]
+
+[tasks.inspect]
+description = "Review local balance tables without writing or printing financial values"
+depends = ["install"]
+run = "pnpm exec tsx scripts/inspect.ts"
+
+[tasks.script]
+description = "Run a local TypeScript import script from the package directory"
+depends = ["install"]
+run = "pnpm exec tsx"
+
+[tasks."test:fuzz"]
+description = "Exercise finance properties with a larger generated sample"
+depends = ["install"]
+run = "FC_RUNS=${FC_RUNS:-2000} pnpm test .property.test.ts --testTimeout=180000"
