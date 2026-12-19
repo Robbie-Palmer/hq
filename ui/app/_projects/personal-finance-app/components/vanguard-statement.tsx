@@ -15,19 +15,16 @@ const pounds = new Intl.NumberFormat("en-GB", {
 });
 const money = (p: number) => pounds.format(p / 100);
 
-function BalanceReview({
-  product,
-  wrapper,
-  through,
-  closing,
-}: {
+type BalanceProps = {
   product: string;
   wrapper: string;
   through: string;
   closing: number;
-}) {
+};
+
+function useBalanceReview({ wrapper, through, closing }: BalanceProps) {
   const { accountDetails, recordBalance } = useAssetTracker(fields);
-  const [id, set] = useState("");
+  const [id, setId] = useState("");
   const [checked, confirm] = useState(false);
   const [busy, saving] = useState(false);
   const [notice, notify] = useState("");
@@ -53,21 +50,43 @@ function BalanceReview({
       saving(false);
     }
   }
+  function chooseAccount(nextId: string) {
+    setId(nextId);
+    confirm(false);
+    notify("");
+  }
+  return {
+    id,
+    accounts,
+    account,
+    saved,
+    checked,
+    busy,
+    notice,
+    chooseAccount,
+    confirm,
+    save,
+  };
+}
+
+function BalanceReview(props: BalanceProps) {
+  const { product, through, closing } = props;
+  const review = useBalanceReview(props);
+  const { account, saved, checked } = review;
   return (
-    <fieldset disabled={busy} className="space-y-2 min-w-0 border-t pt-3">
+    <fieldset
+      disabled={review.busy}
+      className="space-y-2 min-w-0 border-t pt-3"
+    >
       <label className="grid gap-1">
         Destination for {product}
         <select
           className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm"
-          value={id}
-          onChange={(e) => {
-            set(e.target.value);
-            confirm(false);
-            notify("");
-          }}
+          value={review.id}
+          onChange={(e) => review.chooseAccount(e.target.value)}
         >
           <option value="">Choose an account</option>
-          {accounts.map((a) => (
+          {review.accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name} · {a.provider}
             </option>
@@ -87,7 +106,7 @@ function BalanceReview({
                 type="checkbox"
                 className="mt-1"
                 checked={checked}
-                onChange={(e) => confirm(e.target.checked)}
+                onChange={(e) => review.confirm(e.target.checked)}
               />
               I checked {money(closing)} on {through} against the original
               statement for {account.name}.
@@ -96,14 +115,14 @@ function BalanceReview({
               type="button"
               size="sm"
               disabled={!checked}
-              onClick={() => void save()}
+              onClick={() => void review.save()}
             >
               Save {product} balance
             </Button>
           </>
         )
       )}
-      <p role="status">{notice}</p>
+      <p role="status">{review.notice}</p>
     </fieldset>
   );
 }
@@ -317,6 +336,37 @@ async function readDocument(data: FormData, name: string) {
   return vanguardPdf(file);
 }
 
+function DocumentFields({ reading }: { reading: boolean }) {
+  return (
+    <>
+      <p>
+        Choose a Regular Statement including any annual charges, an Annual
+        Benefit Statement, a buy Contract Note or a Transfer Statement. For
+        pasted text, replace the policy number with REDACTED.
+      </p>
+      <p className="text-muted-foreground">
+        Documents are read in this tab. Only balances you review and save go to
+        your household.
+      </p>
+      <fieldset className="grid gap-3 min-w-0" disabled={reading}>
+        <DocumentInput name="statement" label="Vanguard document" />
+        <DocumentInput
+          name="supporting"
+          label="Matching buy note or transfer confirmation (optional)"
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="outline">
+            {reading ? "Reading documents…" : "Check Vanguard records"}
+          </Button>
+          <Button type="reset" variant="ghost">
+            Clear documents
+          </Button>
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
 export function VanguardStatement() {
   const [error, notify] = useState("");
   const [result, set] = useState<Review>();
@@ -359,30 +409,7 @@ export function VanguardStatement() {
           }
         }}
       >
-        <p>
-          Choose a Regular Statement including any annual charges, an Annual
-          Benefit Statement, a buy Contract Note or a Transfer Statement. For
-          pasted text, replace the policy number with REDACTED.
-        </p>
-        <p className="text-muted-foreground">
-          Documents are read in this tab. Only balances you review and save go
-          to your household.
-        </p>
-        <fieldset className="grid gap-3 min-w-0" disabled={reading}>
-          <DocumentInput name="statement" label="Vanguard document" />
-          <DocumentInput
-            name="supporting"
-            label="Matching buy note or transfer confirmation (optional)"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="outline">
-              {reading ? "Reading documents…" : "Check Vanguard records"}
-            </Button>
-            <Button type="reset" variant="ghost">
-              Clear documents
-            </Button>
-          </div>
-        </fieldset>
+        <DocumentFields reading={reading} />
       </form>
       {error && <p role="alert">{error}</p>}
       {result && <DocumentReview result={result} />}
