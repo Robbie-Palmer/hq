@@ -414,7 +414,13 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     recordBalance(input) {
-      return promiseFromSync(() => write(applyRecordBalance(current(), input)));
+      // Read inside the lock so overlapping balance saves in other tabs see
+      // the previous writer's latest snapshot before deciding whether to save.
+      const save = () => write(applyRecordBalance(current(), input));
+      const locks = globalThis.navigator?.locks;
+      return locks
+        ? locks.request(ASSET_TRACKER_STORAGE_KEY, save)
+        : promiseFromSync(save);
     },
     recordTransfer(input) {
       return promiseFromSync(() =>

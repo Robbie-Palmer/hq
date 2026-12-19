@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { VanguardStatement } from "../../components/vanguard-statement";
+import { AssetTrackerCommandError } from "../../domain/assetTrackerCommands";
 import { benefit, combined, confirmation, note } from "../fixtures/vanguard";
 
 const recordBalance = vi.fn().mockResolvedValue(undefined);
@@ -52,6 +53,7 @@ it("requires a fresh review for each destination and saves only the dated balanc
   expect(recordBalance).toHaveBeenCalledExactlyOnceWith({
     date: "2026-04-05",
     balance: 11000,
+    createOnly: true,
     accountId: "two",
   });
   fireEvent.change(paste, { target: { value: "Unknown layout" } });
@@ -95,23 +97,45 @@ it("reconciles purchases, charges and transfers without saving either account", 
   expect(recordBalance).not.toHaveBeenCalled();
 });
 
-it("reports a rejected save without displaying private error details", async () => {
-  recordBalance.mockRejectedValueOnce(new Error("private error details"));
-  render(<VanguardStatement />);
-  fireEvent.click(screen.getByText(/Vanguard statements/));
-  fireEvent.change(screen.getByLabelText("Vanguard document"), {
-    target: { value: benefit },
-  });
-  fireEvent.click(screen.getByText("Check Vanguard records"));
-  fireEvent.change(await screen.findByLabelText(/Destination for/), {
-    target: { value: "one" },
-  });
-  fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByText("Save personal pension balance"));
-  expect(await screen.findByText(/Could not save the valuation/)).toBeVisible();
-  expect(screen.queryByText(/private error details/)).toBeNull();
-  expect(screen.getByText("Save personal pension balance")).toBeEnabled();
-});
+it.each([
+  {
+    reason: "storage failure",
+    error: new Error("private error details"),
+    message: /Could not save the valuation/,
+    requiresReview: false,
+  },
+  {
+    reason: "a balance recorded since review",
+    error: new AssetTrackerCommandError(
+      "SNAPSHOT_ALREADY_EXISTS",
+      "private error details",
+    ),
+    message: /already recorded for this date/,
+    requiresReview: true,
+  },
+])(
+  "reports $reason without displaying private details",
+  async ({ error, message, requiresReview }) => {
+    recordBalance.mockRejectedValueOnce(error);
+    render(<VanguardStatement />);
+    fireEvent.click(screen.getByText(/Vanguard statements/));
+    fireEvent.change(screen.getByLabelText("Vanguard document"), {
+      target: { value: benefit },
+    });
+    fireEvent.click(screen.getByText("Check Vanguard records"));
+    fireEvent.change(await screen.findByLabelText(/Destination for/), {
+      target: { value: "one" },
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByText("Save personal pension balance"));
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByText(/private error details/)).toBeNull();
+    expect(screen.getByText("Save personal pension balance")).toHaveProperty(
+      "disabled",
+      requiresReview,
+    );
+  },
+);
 
 it("shows an undated transfer as unpaired and offers no balance to save", async () => {
   render(<VanguardStatement />);

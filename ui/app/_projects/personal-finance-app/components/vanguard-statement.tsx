@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { AssetTrackerCommandError } from "../domain/assetTrackerCommands";
 import { vanguardPdf } from "../domain/vanguardPdf";
 import { reviewVanguard } from "../domain/vanguardStatement";
 import { useAssetTracker } from "./asset-tracker-provider";
@@ -41,11 +42,24 @@ function useBalanceReview({ wrapper, through, closing }: BalanceProps) {
         accountId: account.id,
         date: through,
         balance: closing / 100,
+        createOnly: true,
       });
       setChecked(false);
       setNotice("Balance saved.");
-    } catch {
-      setNotice("Could not save the valuation. Reload and check your account.");
+    } catch (err) {
+      if (
+        err instanceof AssetTrackerCommandError &&
+        err.code === "SNAPSHOT_ALREADY_EXISTS"
+      ) {
+        setChecked(false);
+        setNotice(
+          "A balance was already recorded for this date. It was preserved. Reload to review it.",
+        );
+      } else {
+        setNotice(
+          "Could not save the valuation. Reload and check your account.",
+        );
+      }
     } finally {
       setBusy(false);
     }

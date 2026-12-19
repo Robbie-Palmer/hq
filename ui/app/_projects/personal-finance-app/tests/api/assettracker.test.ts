@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ASSET_TRACKER_STORAGE_KEY,
   createLocalAssetTrackerApi,
@@ -47,6 +47,69 @@ describe("createLocalAssetTrackerApi", () => {
       date: "2025-06-01",
       balance: 42000,
     });
+  });
+
+  it("preserves a balance saved in another tab after a statement review starts", async () => {
+    const review = createApi();
+    const otherTab = createApi();
+    const { data } = await review.load();
+    const accountId = data.accounts.find((a) => !a.closedAt)?.id;
+    if (!accountId) throw new Error("seed data has no open account");
+    const date = "2030-05-01";
+    expect(
+      data.snapshots.some((s) => s.accountId === accountId && s.date === date),
+    ).toBe(false);
+
+    await otherTab.recordBalance({ accountId, date, balance: 0 });
+    const stored = window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY);
+    await expect(
+      review.recordBalance({ accountId, date, balance: 125, createOnly: true }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_ALREADY_EXISTS" });
+    expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBe(stored);
+
+    const result = await review.recordBalance({
+      accountId,
+      date: "2030-05-02",
+      balance: 125,
+      createOnly: true,
+    });
+    expect(result.snapshots).toContainEqual({ accountId, date, balance: 0 });
+    expect(result.snapshots).toContainEqual({
+      accountId,
+      date: "2030-05-02",
+      balance: 125,
+    });
+  });
+
+  it("reads current storage after obtaining the cross-tab balance lock", async () => {
+    const api = createApi();
+    const { data } = await api.load();
+    const accountId = data.accounts.find((a) => !a.closedAt)?.id;
+    if (!accountId) throw new Error("seed data has no open account");
+    const date = "2030-05-01";
+    const request = vi.fn((_name: string, save: () => unknown) =>
+      Promise.resolve().then(save),
+    );
+    vi.stubGlobal("navigator", { locks: { request } });
+    try {
+      const first = api.recordBalance({ accountId, date, balance: 90 });
+      const second = createApi().recordBalance({
+        accountId,
+        date,
+        balance: 125,
+        createOnly: true,
+      });
+      await expect(second).rejects.toMatchObject({
+        code: "SNAPSHOT_ALREADY_EXISTS",
+      });
+      expect((await api.load()).data).toEqual(await first);
+      expect(request.mock.calls.map(([key]) => key)).toEqual([
+        ASSET_TRACKER_STORAGE_KEY,
+        ASSET_TRACKER_STORAGE_KEY,
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("persists created accounts", async () => {

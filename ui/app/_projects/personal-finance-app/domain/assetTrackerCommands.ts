@@ -122,6 +122,7 @@ export type AssetTrackerCommandErrorCode =
   | "ACCOUNT_HAS_LATER_HISTORY"
   | "ACCOUNT_HAS_PLANNED_EXPENDITURES"
   | "SNAPSHOT_NOT_FOUND"
+  | "SNAPSHOT_ALREADY_EXISTS"
   | "CAPITAL_FLOW_NOT_FOUND"
   | "FLOW_NOT_FOUND"
   | "PLANNED_EXPENDITURE_NOT_FOUND"
@@ -181,6 +182,8 @@ export const CreateAccountInputSchema = z.object({
 export type CreateAccountInput = z.infer<typeof CreateAccountInputSchema>;
 
 export const RecordBalanceInputSchema = z.object({
+  /** Statement imports must never replace an existing valuation. */
+  createOnly: z.boolean().optional(),
   accountId: AccountIdSchema,
   date: IsoDateSchema,
   // Negative balances are valid: debt accounts, overdrafts
@@ -830,9 +833,20 @@ export function applyRecordBalance(
   data: AssetTrackerData,
   input: RecordBalanceInput,
 ): AssetTrackerData {
-  const parsed = RecordBalanceInputSchema.parse(input);
-  requireOpenOn(data, parsed.accountId, parsed.date);
-  return { ...data, snapshots: upsertSnapshot(data.snapshots, parsed) };
+  const { createOnly, ...snapshot } = RecordBalanceInputSchema.parse(input);
+  requireOpenOn(data, snapshot.accountId, snapshot.date);
+  if (
+    createOnly &&
+    data.snapshots.some(
+      (s) => s.accountId === snapshot.accountId && s.date === snapshot.date,
+    )
+  ) {
+    throw new AssetTrackerCommandError(
+      "SNAPSHOT_ALREADY_EXISTS",
+      "A balance is already recorded for this account and date.",
+    );
+  }
+  return { ...data, snapshots: upsertSnapshot(data.snapshots, snapshot) };
 }
 
 /**
