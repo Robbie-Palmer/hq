@@ -5,8 +5,8 @@ set -u
 # VPN tunnel allows (ADR 020): deployments scale to 1 while the default route
 # resolves through a tunnel interface (utun*) and to 0 while it does not, so
 # the startup wrapper prevents a boot race and a later outage stops acquisition
-# within one gate cycle. Jellyfin stays out of the acquisition path but scales
-# with the stack so the household sees one coherent media service state.
+# within one gate cycle. Jellyfin stays out of the acquisition path and remains
+# available on the LAN and tailnet when acquisition is paused.
 # Recyclarr stays running: it only talks to Sonarr and Radarr.
 #
 # K3s owns restarts, probes, and reconciliation; this script only reconciles
@@ -29,7 +29,7 @@ export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 
 CONTEXT="${MEDIA_KUBE_CONTEXT:-colima-homelab-k3s}"
 NAMESPACE="${MEDIA_NAMESPACE:-media}"
-APPS="jellyfin prowlarr sonarr radarr qbittorrent"
+APPS="prowlarr sonarr radarr qbittorrent"
 
 VPN_IFACE="$(route -n get 1.1.1.1 2>/dev/null | awk '/^ *interface:/{print $2}')"
 case "$VPN_IFACE" in

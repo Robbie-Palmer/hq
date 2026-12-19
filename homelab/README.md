@@ -648,8 +648,8 @@ kubectl --context colima-homelab-k3s --namespace media rollout restart deploymen
   LoadBalancer service.
 - The Ansible role checks the Expansion volume UUID before it creates media
   paths or starts the K3s profile.
-- The VPN gate scales Jellyfin with the acquisition applications. This gives
-  the household one visible stack state during a VPN outage.
+- The VPN gate does not scale Jellyfin. LAN and tailnet playback stay
+  available during a host VPN outage while the acquisition applications stop.
 
 ## Media automation on the Mac mini
 
@@ -739,9 +739,10 @@ mise run //homelab:media-k3s-backup
 - **Recyclarr sync runs nightly** (`@daily` in-container cron). Manual run:
   `kubectl --context colima-homelab-k3s --namespace media exec
   deployment/recyclarr -- recyclarr sync`.
-- **The stack waits for the VPN.** The launchd gate checks the host default
-  route every 10 seconds. It scales the five user-facing deployments to zero
-  when the route does not use a tunnel and to one when it does
+- **Acquisition waits for the VPN.** The launchd gate checks the host default
+  route every 10 seconds. It scales Prowlarr, Sonarr, Radarr, and qBittorrent
+  to zero when the route does not use a tunnel and to one when it does.
+  Jellyfin remains available for local and tailnet playback
   ([ADR 017](/projects/homelab/adrs/017-vpn-gated-stack)).
 - **Backups fail closed.** The nightly job verifies the Expansion volume UUID,
   takes online SQLite copies, and sends the live config and staged databases
