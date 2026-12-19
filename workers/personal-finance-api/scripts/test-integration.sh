@@ -18,7 +18,9 @@ cleanup() {
     fi
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
   if [[ "${ALLOW_INTEGRATION_DATABASE:-}" != "1" ]]; then

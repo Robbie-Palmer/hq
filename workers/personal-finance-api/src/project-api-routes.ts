@@ -118,6 +118,11 @@ const balanceCommandResultSchema = z.object({
   revision: positiveVersionSchema,
 });
 
+const historyImportId = uuidSchema.describe("Use a fresh UUID for each import. Reuse it only for an exact command retry.");
+const historyRecordId = uuidSchema.describe(
+  "Use a fresh UUID for each new or corrected row. Unchanged history rows and exact command retries may retain their ID.",
+);
+
 const historyCommandResultSchema = z.object({
   importId: uuidSchema,
   revision: positiveVersionSchema,
@@ -400,10 +405,10 @@ const replaceIncomeHistoryRoute = createRoute({
         "application/json": {
           schema: z.object({
             expectedRevision: revisionSchema,
-            importId: uuidSchema,
+            importId: historyImportId,
             memberId: externalIdSchema.optional(),
             mode: z.enum(["merge", "replace"]).optional(),
-            income: z.array(incomeRecordSchema.omit({memberId:true}).strict()).max(10_000),
+            income: z.array(incomeRecordSchema.omit({memberId:true}).extend({ recordId: historyRecordId }).strict()).max(10_000),
           }).superRefine((history, context) => {
             const dates = new Set<string>();
             const recordIds = new Set<string>();
@@ -468,8 +473,8 @@ const replaceCapitalFlowHistoryRoute = createRoute({
         "application/json": {
           schema: z.object({
             expectedRevision: revisionSchema,
-            flows: z.array(capitalFlowRecordSchema).max(100_000),
-            importId: uuidSchema,
+            flows: z.array(capitalFlowRecordSchema.extend({ recordId: historyRecordId })).max(100_000),
+            importId: historyImportId,
           }),
         },
       },
@@ -624,6 +629,11 @@ const transferCommandSchema = z.object({
 });
 const batchItemSchema = transferCommandSchema.omit({ expectedRevision: true });
 
+const transferRequirements = {
+  anyOf: [{ required: ["fromAccountId"] }, { required: ["toAccountId"] }],
+  description: "At least one account is required. A positive fee requires a source account.",
+};
+
 const materializeFlowRoute = createRoute({
   method: "post",
   path: "/api/v1/households/{householdId}/transfer-batches",
@@ -639,7 +649,7 @@ const materializeFlowRoute = createRoute({
       content: { "application/json": { schema: z.object({
         expectedRevision: revisionSchema,
         flowId: externalIdSchema,
-        transfers: z.array(batchItemSchema).min(1).max(1000),
+        transfers: z.array(batchItemSchema.openapi(transferRequirements)).min(1).max(1000),
       }) } },
     },
   },
@@ -677,7 +687,7 @@ const recordTransferRoute = createRoute({
           ).refine(
             (transfer) => transfer.fromAccountId !== transfer.toAccountId,
             { message: "Transfer endpoints must differ" },
-          ),
+          ).openapi(transferRequirements),
         },
       },
     },
@@ -737,9 +747,9 @@ const balanceHistoryRoute = (method: "put" | "patch") => createRoute({
       content: {
         "application/json": {
           schema: z.object({
-            balances: z.array(balanceRecordSchema).max(100_000),
+            balances: z.array(balanceRecordSchema.extend({ recordId: historyRecordId })).max(100_000),
             expectedRevision: revisionSchema,
-            importId: uuidSchema,
+            importId: historyImportId,
           }).superRefine((history, context) => {
             const keys = new Set<string>();
             const recordIds = new Set<string>();
@@ -797,7 +807,7 @@ const recordBalanceRoute = createRoute({
           schema: z.object({
             balance: balanceRecordSchema.shape.balance,
             expectedRevision: revisionSchema,
-            recordId: uuidSchema,
+            recordId: historyRecordId,
           }),
         },
       },
@@ -834,7 +844,7 @@ const voidBalanceRoute = createRoute({
         "application/json": {
           schema: z.object({
             expectedRevision: revisionSchema,
-            recordId: uuidSchema,
+            recordId: historyRecordId,
           }),
         },
       },
@@ -870,7 +880,7 @@ const voidAccountBalanceHistoryRoute = createRoute({
         "application/json": {
           schema: z.object({
             expectedRevision: revisionSchema,
-            recordId: uuidSchema,
+            recordId: uuidSchema.describe("Use a fresh UUID for each balance history deletion."),
           }),
         },
       },
@@ -924,7 +934,14 @@ const savePlanningRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
-      content: { "application/json": { schema: savePlanningSchema } },
+      content: { "application/json": { schema: savePlanningSchema.refine(
+        ({ expectedRevision: _, ...sections }) => Object.values(sections).some(value => value !== undefined),
+        { message: "There is no planning data to save" },
+      ).openapi({
+        anyOf: Object.keys(savePlanningSchema.shape)
+          .filter(field => field !== "expectedRevision")
+          .map(field => ({ required: [field] })),
+      }) } },
       required: true,
     },
   },
@@ -986,7 +1003,7 @@ const householdRestoreSchema = z.object({
     income: z.array(incomeRecordSchema.omit({ recordId: true })).max(4000),
     capitalFlows: z.array(capitalFlowRecordSchema.omit({ recordId: true })).max(4000),
     salary: z.array(salaryHistoryRecordSchema).max(4000),
-    transfers: z.array(transferInputSchema).max(4000),
+    transfers: z.array(transferInputSchema.openapi(transferRequirements)).max(4000),
     recurringFlows: z.array(recurringFlowDefinitionBaseSchema.omit({ conversion: true }).extend({
       flowId: externalIdSchema,
       conversion: z.object({
@@ -1192,6 +1209,7 @@ const createAccountRoute = createRoute({
       content: { "application/json": { schema: accountCommandResultSchema } },
     },
     ...householdWriteErrors,
+    404: errorResponse("The linked account was not found in this household."),
   },
 });
 

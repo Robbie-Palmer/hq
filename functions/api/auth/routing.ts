@@ -246,6 +246,48 @@ async function fetchUpstream(apiLabel: string, request: Request) {
   }
 }
 
+// Cloudflare's ingress limit depends on the zone plan (100 MB on Free/Pro).
+// https://developers.cloudflare.com/workers/platform/limits/#request-limits
+// Count the actual bytes before forwarding, including chunked requests.
+async function financeRequestBody(request: Request, path: string) {
+  const bulk = path.endsWith("/balance-history") || path.endsWith("/capital-flow-history");
+  const limit = (bulk ? 20 : 4) * 1024 * 1024;
+  const tooLarge = () => Response.json({
+    error: { code: "REQUEST_TOO_LARGE", message: "The Finance request is too large." },
+  }, { status: 413 });
+  if (Number(request.headers.get("content-length")) > limit) return tooLarge();
+  if (!request.body) return undefined;
+  const reader = request.body.getReader();
+  let bytes = new Uint8Array(0);
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return bytes.subarray(0, length);
+      const total = length + value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        return tooLarge();
+      }
+      if (total > bytes.length) {
+        const expanded = new Uint8Array(Math.min(limit, Math.max(total, bytes.length * 2)));
+        expanded.set(bytes);
+        bytes = expanded;
+      }
+      bytes.set(value, length);
+      length = total;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function proxyRequestBody(request: Request, label: string, path: string) {
+  if (["GET", "HEAD"].includes(request.method)) return undefined;
+  if (label === "Personal Finance") return financeRequestBody(request, path);
+  return request.arrayBuffer();
+}
+
 export async function proxyRecipeApiRequest(
   context: RecipeApiProxyContext,
   invalidPreviewMessage: string,
@@ -305,9 +347,8 @@ export async function proxyRecipeApiRequest(
     `${apiBase}${destinationPath}`,
   );
 
-  const body = ["GET", "HEAD"].includes(context.request.method)
-    ? undefined
-    : await context.request.arrayBuffer();
+  const body = await proxyRequestBody(context.request, apiLabel, destinationPath);
+  if (body instanceof Response) return body;
 
   let response: Response;
   try {

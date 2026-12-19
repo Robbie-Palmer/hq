@@ -15,6 +15,7 @@ import {
   type RuntimeDatabaseClient,
 } from "personal-finance-data";
 import {
+  approvedFinanceEmail,
   createAuth,
   financeAuthMethods,
   type AuthenticatedSession,
@@ -165,7 +166,8 @@ export function createRuntimeApp(
     const known = classifyRuntimeError(error);
     if (known) {
       logRequestFailure(context, known.code, known.status);
-      return context.json({ error: { code: known.code, message: known.message } }, known.status);
+      const message = known.message.length > 500 ? "Request validation failed" : known.message;
+      return context.json({ error: { code: known.code, message } }, known.status);
     }
     logRequestFailure(context, "internal_error", 500);
     return context.json({
@@ -205,6 +207,11 @@ export function createRuntimeApp(
     const session = await context.var.auth.api.getSession({
       headers: context.req.raw.headers,
     });
+    // Recheck older sessions after allow-list changes, even before cookie expiry.
+    if (session && context.env?.DEPLOYMENT_ENV === "production" &&
+        !approvedFinanceEmail(context.env, session.user.email, session.user.emailVerified)) {
+      throw new HouseholdAccessDeniedError();
+    }
     context.set("session", session);
     await next();
   });

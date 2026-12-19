@@ -71,6 +71,35 @@ describe("Personal Finance API proxy", () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain("private");
   });
 
+  it("bounds the actual Finance body before forwarding it, even without a size header", async () => {
+    const fetchMock = vi.fn(
+      async (request: Request) =>
+        new Response(String((await request.arrayBuffer()).byteLength)),
+    );
+    globalThis.fetch = fetchMock as typeof fetch;
+    const submit = (extra: number) => {
+      const ctx = context("/api/finance/v1/households/example/planning");
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(4 * 1024 * 1024));
+          if (extra) controller.enqueue(new Uint8Array(extra));
+          controller.close();
+        },
+      });
+      ctx.request = new Request(ctx.request.url, {
+        method: "PUT",
+        body,
+        duplex: "half",
+      } as RequestInit);
+      return onRequest(ctx);
+    };
+    const oversized = await submit(1);
+    expect(oversized.status).toBe(413);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await (await submit(0)).text()).toBe("4194304");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("forwards cookies and idempotency keys", async () => {
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
     globalThis.fetch = fetchMock as typeof fetch;

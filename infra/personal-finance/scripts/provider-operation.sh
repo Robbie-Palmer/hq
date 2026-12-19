@@ -73,7 +73,7 @@ write_database_env_file() {
 run_database_migrations() {
   local deployment="$1"
   local database_url="$2"
-  if DATABASE_URL="$database_url" mise //packages/personal-finance-data:db:migrate; then
+  if DATABASE_URL="$database_url" mise //packages/personal-finance-data:db:migrate >/dev/null 2>&1; then
     return
   fi
   printf '{"deployment":"%s","error_code":"migration_failed","event":"personal_finance_migration_failed"}\n' \
@@ -264,6 +264,7 @@ write_worker_secrets() {
     {BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET}
     + (if $scope == "production" then
         {GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
+         FINANCE_ALLOWED_EMAILS: (env.PERSONAL_FINANCE_TERRAFORM_CLOUDFLARE_ACCESS | fromjson | .allowed_emails | tojson),
          FUND_MARKET_USER_ID: env.FUND_MARKET_USER_ID, EODHD_API_TOKEN: env.EODHD_API_TOKEN, FUNDFACTS_API_KEY: env.FUNDFACTS_API_KEY}
       else
         {DATABASE_URL: env.DATABASE_URL, CANARY_PREVIEW_AUTH_TOKEN: env.CANARY_PREVIEW_AUTH_TOKEN}
@@ -441,7 +442,10 @@ verify_active_version() {
 production_deploy() {
   [[ "${PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY:-0}" == 0 ]] || fail "a dry run cannot publish a production release"
   require_values BETTER_AUTH_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN GOOGLE_CLIENT_ID \
-    GOOGLE_CLIENT_SECRET PERSONAL_FINANCE_HYPERDRIVE_ID PERSONAL_FINANCE_SITE_URL
+    GOOGLE_CLIENT_SECRET PERSONAL_FINANCE_HYPERDRIVE_ID PERSONAL_FINANCE_SITE_URL PERSONAL_FINANCE_TERRAFORM_CLOUDFLARE_ACCESS
+  jq -en 'env.PERSONAL_FINANCE_TERRAFORM_CLOUDFLARE_ACCESS | fromjson | .allowed_emails
+    | type == "array" and length > 0 and all(.[]; type == "string" and contains("@"))' >/dev/null 2>&1 \
+    || fail "production requires approved Finance email addresses"
   finish_check production-deploy && return
   [[ -x "$worker_root/node_modules/.bin/wrangler" ]] || fail "Worker dependencies are not installed"
   make_work_dir
@@ -492,12 +496,17 @@ production_smoke() {
     --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/api/canary/household")"
   [[ "$status" == "401" ]] || fail "production canary route did not reject an unauthenticated request"
   if [[ -n "${ROLLBACK_REVISION:-}" ]]; then
-    # Older reviewed Workers predate the v1 routes.
     validate_rollback
     verify_active_version "$PERSONAL_FINANCE_ROLLBACK_VERSION_ID"
-    echo "Rollback health and canary checks passed."
-    return
+    if [[ "${PERSONAL_FINANCE_PAGES_CLIENT_WITHDRAWN:-0}" == 1 ]]; then
+      echo "Legacy rollback health and canary checks passed with the Finance browser client withdrawn."
+      return
+    fi
   fi
+  curl --disable --proto "=https" --connect-timeout 10 --fail --max-time 30 --silent --show-error \
+    --output "$work_dir/auth.json" "${common_headers[@]}" \
+    --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/api/finance/auth/capabilities"
+  jq -e '.methods == ["google"]' "$work_dir/auth.json" >/dev/null || fail "production sign-in capabilities were invalid"
   status="$(curl --disable --proto "=https" --connect-timeout 10 --max-time 30 --silent --show-error \
     --output "$work_dir/v1-unauthenticated.json" --write-out '%{http_code}' "${common_headers[@]}" \
     --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/api/v1/households")"

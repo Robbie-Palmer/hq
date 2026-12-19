@@ -1,5 +1,6 @@
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import type { RuntimeDatabase } from "personal-finance-data";
 import { schema } from "personal-finance-data/schema";
 
@@ -7,6 +8,7 @@ export type AuthEnv = {
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   CF_PAGES_HOST?: string;
+  FINANCE_ALLOWED_EMAILS?: string;
   DEPLOYMENT_ENV?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
@@ -37,6 +39,20 @@ export function financeAuthMethods(env: AuthEnv): Array<"google" | "password"> {
   return isFinancePreviewAuthEnabled(env) ? ["password"] : ["google"];
 }
 
+// Pages authenticates the proxy hop with a service token. Check the visitor
+// separately against the same approved addresses as the direct Access policy.
+export function approvedFinanceEmail(env: AuthEnv, email: string, verified: boolean): boolean {
+  if (verified !== true || !email || !env.FINANCE_ALLOWED_EMAILS) return false;
+  try {
+    const addresses: unknown = JSON.parse(env.FINANCE_ALLOWED_EMAILS);
+    return Array.isArray(addresses) && addresses.some(
+      address => typeof address === "string" && address.toLowerCase() === email.toLowerCase(),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createAuth(db: RuntimeDatabase, env: AuthEnv) {
   const baseURL = new URL(env.BETTER_AUTH_URL).origin;
   const isPreview = isFinancePreviewAuthEnabled(env);
@@ -60,6 +76,12 @@ export function createAuth(db: RuntimeDatabase, env: AuthEnv) {
           google: {
             clientId: env.GOOGLE_CLIENT_ID!,
             clientSecret: env.GOOGLE_CLIENT_SECRET!,
+            mapProfileToUser(profile) {
+              if (!approvedFinanceEmail(env, profile.email, profile.email_verified)) {
+                throw new APIError("FORBIDDEN", { message: "Finance access denied" });
+              }
+              return {};
+            },
           },
         },
     account: {

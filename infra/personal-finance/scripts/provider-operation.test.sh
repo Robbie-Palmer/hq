@@ -226,6 +226,8 @@ assert_succeeds env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY
 grep -Fqx invoked "$fake_docker_log"
 cat >"$fake_api_bin/mise" <<'EOF'
 #!/usr/bin/env bash
+echo "sensitive-fixture $DATABASE_URL"
+echo "sensitive-fixture SQL details" >&2
 exit 1
 EOF
 chmod 700 "$fake_api_bin/mise"
@@ -233,8 +235,8 @@ assert_fails env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 
   PATH="$fake_api_bin:$PATH" bash "$provider" preview-migrate
 grep -Fq '"event":"personal_finance_migration_failed"' "$temp_dir/stderr"
 grep -Fq '"deployment":"preview"' "$temp_dir/stderr"
-if grep -Fq 'postgresql://' "$temp_dir/stdout" "$temp_dir/stderr"; then
-  fail "preview migration failure telemetry printed the database URL"
+if grep -Eq 'postgresql://|sensitive-fixture' "$temp_dir/stdout" "$temp_dir/stderr"; then
+  fail "preview migration diagnostics leaked"
 fi
 unlink "$preview_context"
 
@@ -252,6 +254,7 @@ common_production=(
   PERSONAL_FINANCE_HYPERDRIVE_ID=sentinel-id
   PERSONAL_FINANCE_PRODUCTION_URL="$production_origin"
   PERSONAL_FINANCE_SITE_URL=https://site.example.invalid
+  PERSONAL_FINANCE_TERRAFORM_CLOUDFLARE_ACCESS='{"allowed_emails":["owner@example.test"]}'
   PRODUCTION_DATABASE_URL=postgresql://production.invalid/database
 )
 
@@ -266,6 +269,7 @@ for invalid_origin in "${production_origin/https:/http:}" "${production_origin/h
     bash "$provider" production-smoke
   grep -Fq 'HTTPS origin' "$temp_dir/stderr"
 done
+assert_fails env "${common_production[@]}" PERSONAL_FINANCE_TERRAFORM_CLOUDFLARE_ACCESS='{"allowed_emails":[]}' bash "$provider" production-deploy
 assert_fails env "${common_production[@]}" PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY=1 bash "$provider" production-deploy
 assert_fails env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 bash "$operations_driver" production-apply
 grep -Fq 'Validation-only' "$temp_dir/stderr"
@@ -295,10 +299,10 @@ case "$1 $2" in
   "deploy --cwd")
     while [[ "$1" != --secrets-file ]]; do shift; done
     if [[ "$2" == */secrets.json && -n "${WRANGLER_OUTPUT_FILE_PATH:-}" ]]; then
-      jq -e '.GOOGLE_CLIENT_ID and .GOOGLE_CLIENT_SECRET and (has("CANARY_PREVIEW_AUTH_TOKEN") | not)' "$2" >/dev/null
+      jq -e '.GOOGLE_CLIENT_ID and .GOOGLE_CLIENT_SECRET and (.FINANCE_ALLOWED_EMAILS | fromjson == ["owner@example.test"]) and (has("CANARY_PREVIEW_AUTH_TOKEN") | not)' "$2" >/dev/null
       printf '%s\n' '{"type":"deploy","worker_name":"personal-finance-api","version_id":"published"}' > "$WRANGLER_OUTPUT_FILE_PATH"
     else
-      jq -e '.DATABASE_URL and .CANARY_PREVIEW_AUTH_TOKEN and (has("GOOGLE_CLIENT_ID") or has("GOOGLE_CLIENT_SECRET") | not)' "$2" >/dev/null
+      jq -e '.DATABASE_URL and .CANARY_PREVIEW_AUTH_TOKEN and (has("GOOGLE_CLIENT_ID") or has("GOOGLE_CLIENT_SECRET") or has("FINANCE_ALLOWED_EMAILS") | not)' "$2" >/dev/null
     fi
     ;;
   "versions deploy") [[ "$3" == "prior@100%" ]] ;;
@@ -317,7 +321,8 @@ while [[ "$1" != --output ]]; do shift; done
 case "${!#}" in
   */health) printf '%s\n' '{"status":"ok"}' >"$2" ;;
   */api/canary/household) printf '401' ;;
-  */api/v1/households) printf '404' ;;
+  */api/finance/auth/capabilities) printf '%s' '{"methods":["google"]}' >"$2" ;;
+  */api/v1/households) printf '%s' "${V1_STATUS:-404}" ;;
   *) exit 1 ;;
 esac
 EOF
@@ -333,7 +338,10 @@ grep -Fq 'v1 route' "$temp_dir/stderr"
 rollback=( "${live[@]}" PERSONAL_FINANCE_ROLLBACK_GIT_REVISION="$revision" ROLLBACK_REVISION="$revision"
   PERSONAL_FINANCE_ROLLBACK_VERSION_ID=prior )
 assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior bash "$release_provider" production-rollback
-assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior bash "$release_provider" production-smoke
+assert_fails env "${rollback[@]}" ACTIVE_VERSION=prior bash "$release_provider" production-smoke
+grep -Fq 'v1 route' "$temp_dir/stderr"
+assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior V1_STATUS=401 bash "$release_provider" production-smoke
+assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior PERSONAL_FINANCE_PAGES_CLIENT_WITHDRAWN=1 bash "$release_provider" production-smoke
 assert_fails env "${rollback[@]}" ACTIVE_VERSION=published bash "$release_provider" production-rollback
 
 

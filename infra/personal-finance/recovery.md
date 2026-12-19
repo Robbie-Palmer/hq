@@ -86,8 +86,17 @@ normalized finance schema, use the production operations workflow's rollback
 option. Supply the reviewed 40-character Git revision. The workflow sets
 `ROLLBACK_REVISION` and requires a matching `PERSONAL_FINANCE_ROLLBACK_GIT_REVISION`
 and `PERSONAL_FINANCE_ROLLBACK_VERSION_ID` in the production apply configuration.
-It checks that the selected version receives all traffic, then checks health
-and canary authentication. Older versions may predate the v1 API.
+Before switching traffic, verify the reviewed revision supports the deployed
+Pages client's sign-in and v1 routes, including the approved email check.
+The smoke test checks the active version, health, canary authentication,
+Google sign-in capabilities and rejection of anonymous v1 requests.
+
+If only a pre-v1 Worker is available, withdraw the dependent Pages client and
+disable its Finance proxy first. Verify that the proxy is unavailable before
+setting `PERSONAL_FINANCE_PAGES_CLIENT_WITHDRAWN=1` for this rollback only.
+That setting allows health and canary checks without the browser routes.
+Clear the setting and verify the full smoke test on a compatible Worker before
+restoring Pages access.
 
 For direct recovery with the same production bindings, set
 `ROLLBACK_REVISION` to the reviewed Git revision and run both commands.

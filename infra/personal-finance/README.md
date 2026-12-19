@@ -116,6 +116,20 @@ stop and inspect the state before continuing.
 The [operations runbook](recovery.md) covers credentials, drift, destructive
 plans, state recovery, and the handoff to runtime provisioning.
 
+## Browser access
+
+Pages authenticates the connection to the Finance Worker with a service token.
+The production deploy copies only `allowed_emails` from
+`PERSONAL_FINANCE_TERRAFORM_CLOUDFLARE_ACCESS` into the private
+`FINANCE_ALLOWED_EMAILS` Worker binding. It requires a non-empty list.
+Redeploy the Worker when changing the Access policy. Google sign-in requires a
+verified email on that list. The Worker checks active sessions again on each
+data request, so a removed address loses access after redeployment. Isolated
+previews use their own password accounts.
+
+Pages accepts up to 4 MiB per Finance request, or 20 MiB for balance and
+capital flow histories. The Worker also enforces smaller route-specific limits.
+
 ## Optional investment data
 
 Apply all committed migrations before deploying the API. Set `FUND_MARKET_USER_ID`
@@ -130,6 +144,10 @@ test keys in the Worker’s ignored `.dev.vars` file.
 | --- | --- | --- |
 | `FUNDFACTS_API_KEY` | [FundFacts](https://fundfactsapi.com/docs) | Every eight days per ISIN, at most four attempts in a calendar month for one ISIN |
 | `EODHD_API_TOKEN` | [EODHD](https://eodhd.com/financial-apis/api-for-historical-data-and-volumes) | Every 24 hours per share class, requesting the past 365 days |
+
+Refresh limits apply per subscriber and ISIN. Before reusing a key with a
+different `FUND_MARKET_USER_ID`, check the previous subscriber’s cooldown and
+monthly usage. The new subscriber starts with separate reservations.
 
 Use a free key with overages disabled. Check coverage of `GB00BD3RZ582.EUFUND` and the sterling trading line `VUAG.LSE`
 on the chosen plan. Leave a provider unset if access requires a purchase.

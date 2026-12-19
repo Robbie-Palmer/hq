@@ -1578,6 +1578,10 @@ describe("normalized Personal Finance store", () => {
       transferId: "transfer-2026-12-01",
     };
 
+    await expect(recordTransfer(db, householdId, ownerId, {
+      ...command, fromAccountId: undefined, idempotencyKey: crypto.randomUUID(),
+    })).rejects.toThrow("fee requires a source account");
+
     const first = await recordTransfer(db, householdId, ownerId, command);
     const replay = await recordTransfer(db, householdId, ownerId, command);
 

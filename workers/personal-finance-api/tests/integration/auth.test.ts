@@ -141,9 +141,9 @@ describe("Personal Finance browser authentication", () => {
       revision: 1,
     });
 
-    const put = (path: string, body: object) => request(`${root}/${path}`, owner, {
+    const put = (path: string, body: object, key = crypto.randomUUID()) => request(`${root}/${path}`, owner, {
       method: "PUT",
-      headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      headers: { "content-type": "application/json", "idempotency-key": key },
       body: JSON.stringify(body),
     });
     expect((await put("planning-members/other", {
@@ -156,9 +156,53 @@ describe("Personal Finance browser authentication", () => {
     const plannedChange = { kind: "married", when: "2030-06" };
     expect((await put("relationships", { ...relationship, plannedChange })).status).toBe(200);
     const refreshed = await request(`${root}/projection`, owner);
-    await expect(refreshed.json()).resolves.toMatchObject({
+    const snapshot = await refreshed.json<{
+      balances: { balances: { recordId: string; balance: number; accountId: string; date: string }[] };
+    }>();
+    expect(snapshot).toMatchObject({
       accounts: { relationships: [{kind: "cohabiting", plannedChange}] }, revision: 3,
     });
+
+    const [opening] = snapshot.balances.balances;
+    if (!opening) throw new Error("Missing opening balance");
+    const unchanged = { expectedRevision: 3, importId: crypto.randomUUID(), balances: [opening] };
+    const key = crypto.randomUUID();
+    for (const attempt of [1, 2]) {
+      const result = await put("balance-history", unchanged, key);
+      expect(result.status, `attempt ${attempt}`).toBe(200);
+      await expect(result.json()).resolves.toMatchObject({ revision: 4 });
+    }
+
+    const reusedImport = await put("balance-history", { ...unchanged, expectedRevision: 4 });
+    expect(reusedImport.status).toBe(400);
+    await expect(reusedImport.json()).resolves.toMatchObject({
+      error: { code: "invalid_request", message: expect.stringContaining("fresh importId") },
+    });
+    const corrected = { ...opening, balance: 10 };
+    const change = { expectedRevision: 4, importId: crypto.randomUUID() };
+    const { recordId, date, accountId } = opening;
+    for (const [path, body] of [
+      ["balance-history", { ...change, balances: [corrected] }],
+      [`accounts/${accountId}/balances/${date}`, { expectedRevision: 4, balance: 10, recordId }],
+      ["income-history", { ...change, income: [{ recordId, amount: 10, date, currency: "GBP" }] }],
+      ["capital-flow-history", { ...change, flows: [{ recordId, amount: 10, date, accountId, kind: "personalSaving" }] }],
+    ] as const) {
+      const result = await put(path, body);
+      expect(result.status, path).toBe(400);
+      await expect(result.json()).resolves.toMatchObject({
+        error: { code: "invalid_request", message: expect.stringContaining("fresh recordId") },
+      });
+    }
+    const receipt = (expectedRevision: number, feeAmount: number) => request(`${root}/transfers`, owner, {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify({ expectedRevision, feeAmount, toAccountId: accountId, amount: 100, transferId: "pay", date }),
+    });
+    expect((await receipt(4, 1)).status).toBe(400);
+    expect((await put("balance-history", {
+      ...change, balances: [{ ...corrected, recordId: crypto.randomUUID() }],
+    })).status).toBe(200);
+    expect((await receipt(5, 0)).status).toBe(201);
 
     const denied = await request(
       `${root}/projection`,
@@ -225,13 +269,16 @@ it("loads independent providers in workerd and serves the saved disclosure throu
       priceStatus: "available", holdingsStatus: "available",
     });
   } finally {
-    await db.delete(schema.fundPrice).where(eq(schema.fundPrice.isin, `${user.id}:IE00BFMXXD54`));
-    await db.delete(schema.fundRefresh).where(eq(schema.fundRefresh.isin, `${user.id}:IE00BFMXXD54`));
     vi.unstubAllGlobals();
-    await db.delete(schema.fundWeight).where(eq(schema.fundWeight.isin, `${user.id}:${isin}`));
-    await db.delete(schema.fundPrice).where(eq(schema.fundPrice.isin, `${user.id}:${isin}`));
-    await db.delete(schema.fundRefresh).where(eq(schema.fundRefresh.isin, `${user.id}:${isin}`));
-    await closeRuntimeDatabase(client);
+    try {
+      await db.delete(schema.fundPrice).where(eq(schema.fundPrice.isin, `${user.id}:IE00BFMXXD54`));
+      await db.delete(schema.fundRefresh).where(eq(schema.fundRefresh.isin, `${user.id}:IE00BFMXXD54`));
+      await db.delete(schema.fundWeight).where(eq(schema.fundWeight.isin, `${user.id}:${isin}`));
+      await db.delete(schema.fundPrice).where(eq(schema.fundPrice.isin, `${user.id}:${isin}`));
+      await db.delete(schema.fundRefresh).where(eq(schema.fundRefresh.isin, `${user.id}:${isin}`));
+    } finally {
+      await closeRuntimeDatabase(client);
+    }
   }
 });
 

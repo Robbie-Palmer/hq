@@ -4022,7 +4022,8 @@
                     "minimum",
                     "expected",
                     "maximum"
-                  ]
+                  ],
+                  "description": "Amounts must satisfy minimum ≤ expected ≤ maximum. Equal values are valid."
                 },
                 "currency": {
                   "type": "string",
@@ -8742,7 +8743,8 @@
               },
               "expectedAnnualInflation": {
                 "type": "number",
-                "minimum": -0.999999999999
+                "minimum": -0.999999999999,
+                "exclusiveMaximum": 100000000
               },
               "targetIsReal": {
                 "type": "boolean"
@@ -11160,6 +11162,78 @@
                 },
                 "required": [
                   "expectedRevision"
+                ],
+                "anyOf": [
+                  {
+                    "required": [
+                      "cashFlowPlanning"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "decisionLedger"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "reserveVersions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "forecastAssumptionSets"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "spendingBaseline"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "foreignExchangeDecisions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "jobMoveScenarios"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "taxPosition"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "growthDraft"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "retirementDraft"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "householdScenarios"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "savingScenarios"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fundScenarios"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "propertyIndexHistories"
+                    ]
+                  }
                 ]
               }
             }
@@ -12103,7 +12177,20 @@
                             "date",
                             "feeAmount",
                             "transferId"
-                          ]
+                          ],
+                          "anyOf": [
+                            {
+                              "required": [
+                                "fromAccountId"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "toAccountId"
+                              ]
+                            }
+                          ],
+                          "description": "At least one account is required. A positive fee requires a source account."
                         },
                         "maxItems": 4000
                       },
@@ -12256,7 +12343,8 @@
                           },
                           "expectedAnnualInflation": {
                             "type": "number",
-                            "minimum": -0.999999999999
+                            "minimum": -0.999999999999,
+                            "exclusiveMaximum": 100000000
                           },
                           "targetIsReal": {
                             "type": "boolean"
@@ -14902,6 +14990,16 @@
               }
             }
           },
+          "404": {
+            "description": "The linked account was not found in this household.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The command is stale or conflicts with a recorded command.",
             "content": {
@@ -15242,6 +15340,16 @@
           },
           "403": {
             "description": "The user cannot edit this household.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The linked account was not found in this household.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16599,7 +16707,8 @@
                         "recordId": {
                           "type": "string",
                           "maxLength": 36,
-                          "format": "uuid"
+                          "format": "uuid",
+                          "description": "Use a fresh UUID for each new or corrected row. Unchanged history rows and exact command retries may retain their ID."
                         }
                       },
                       "required": [
@@ -16620,7 +16729,8 @@
                   "importId": {
                     "type": "string",
                     "maxLength": 36,
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Use a fresh UUID for each import. Reuse it only for an exact command retry."
                   }
                 },
                 "required": [
@@ -16783,7 +16893,8 @@
                         "recordId": {
                           "type": "string",
                           "maxLength": 36,
-                          "format": "uuid"
+                          "format": "uuid",
+                          "description": "Use a fresh UUID for each new or corrected row. Unchanged history rows and exact command retries may retain their ID."
                         }
                       },
                       "required": [
@@ -16804,7 +16915,8 @@
                   "importId": {
                     "type": "string",
                     "maxLength": 36,
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Use a fresh UUID for each import. Reuse it only for an exact command retry."
                   }
                 },
                 "required": [
@@ -16980,7 +17092,8 @@
                   "recordId": {
                     "type": "string",
                     "maxLength": 36,
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Use a fresh UUID for each new or corrected row. Unchanged history rows and exact command retries may retain their ID."
                   }
                 },
                 "required": [
@@ -17151,7 +17264,8 @@
                   "recordId": {
                     "type": "string",
                     "maxLength": 36,
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Use a fresh UUID for each new or corrected row. Unchanged history rows and exact command retries may retain their ID."
                   }
                 },
                 "required": [
@@ -17313,7 +17427,8 @@
                   "recordId": {
                     "type": "string",
                     "maxLength": 36,
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Use a fresh UUID for each balance history deletion."
                   }
                 },
                 "required": [
@@ -17542,7 +17657,8 @@
                   },
                   "expectedAnnualInflation": {
                     "type": "number",
-                    "minimum": -0.999999999999
+                    "minimum": -0.999999999999,
+                    "exclusiveMaximum": 100000000
                   },
                   "targetIsReal": {
                     "type": "boolean"
@@ -17834,7 +17950,20 @@
                   "date",
                   "expectedRevision",
                   "transferId"
-                ]
+                ],
+                "anyOf": [
+                  {
+                    "required": [
+                      "fromAccountId"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "toAccountId"
+                    ]
+                  }
+                ],
+                "description": "At least one account is required. A positive fee requires a source account."
               }
             }
           }
@@ -18030,7 +18159,20 @@
                         "amount",
                         "date",
                         "transferId"
-                      ]
+                      ],
+                      "anyOf": [
+                        {
+                          "required": [
+                            "fromAccountId"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "toAccountId"
+                          ]
+                        }
+                      ],
+                      "description": "At least one account is required. A positive fee requires a source account."
                     },
                     "minItems": 1,
                     "maxItems": 1000
@@ -18256,7 +18398,8 @@
                   "importId": {
                     "type": "string",
                     "maxLength": 36,
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Use a fresh UUID for each import. Reuse it only for an exact command retry."
                   },
                   "memberId": {
                     "type": "string",
@@ -18295,7 +18438,8 @@
                         "recordId": {
                           "type": "string",
                           "maxLength": 36,
-                          "format": "uuid"
+                          "format": "uuid",
+                          "description": "Use a fresh UUID for each new or corrected row. Unchanged history rows and exact command retries may retain their ID."
                         }
                       },
                       "required": [
@@ -18551,7 +18695,8 @@
                         "recordId": {
                           "type": "string",
                           "maxLength": 36,
-                          "format": "uuid"
+                          "format": "uuid",
+                          "description": "Use a fresh UUID for each new or corrected row. Unchanged history rows and exact command retries may retain their ID."
                         }
                       },
                       "required": [
@@ -18567,7 +18712,8 @@
                   "importId": {
                     "type": "string",
                     "maxLength": 36,
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "Use a fresh UUID for each import. Reuse it only for an exact command retry."
                   }
                 },
                 "required": [

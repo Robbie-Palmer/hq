@@ -964,6 +964,7 @@ describe("authenticated household operations", () => {
 
   it.each([
     [new FinanceValidationError("invalid date"), 400, "invalid_request"],
+    [new FinanceValidationError("a".repeat(501)), 400, "invalid_request"],
     [new FinanceResourceNotFoundError("Account"), 404, "resource_not_found"],
     [new IdempotencyKeyConflictError(), 409, "command_conflict"],
     [new HouseholdAlreadyExistsError(), 409, "command_conflict"],
@@ -975,7 +976,20 @@ describe("authenticated household operations", () => {
     expect(response.status).toBe(status);
     const body = await response.json();
     expect(body).toMatchObject({ error: { code } });
+    if (error.message.length > 500) {
+      expect(body).toMatchObject({ error: { message: "Request validation failed" } });
+    }
     expect(JSON.stringify(body)).not.toContain("internal database detail");
+  });
+
+  it("rejects empty planning updates and inflation beyond the storage precision", async () => {
+    const app = runtime(session("user:one"), dependencies());
+    const put = (path: string, values: object) => app.request(root + path, {
+      method: "PUT", headers, body: JSON.stringify({ expectedRevision: 0, ...values }),
+    });
+    expect((await put("/planning", {})).status).toBe(400);
+    expect((await put("/settings", { ...backup.settings, expectedAnnualInflation: 100_000_000 })).status).toBe(400);
+    expect((await put("/settings", backup.settings)).status).toBe(200);
   });
 
   it("accepts whole pence while keeping absent tax distinct from zero", async () => {
