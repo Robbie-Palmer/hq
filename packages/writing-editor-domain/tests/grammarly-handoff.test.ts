@@ -352,6 +352,15 @@ describe("supervised Grammarly Docs handoff", () => {
     ], "private draft")).rejects.toThrow("clipboard unavailable");
   });
 
+  it("reports a clipboard command that exits before reading a large draft", async () => {
+    const largeDraft = "private draft\n".repeat(300_000);
+
+    await expect(runClipboardCommand(process.execPath, [
+      "-e",
+      "process.exit(7)",
+    ], largeDraft)).rejects.toThrow(/clipboard command|EPIPE/);
+  });
+
   it("reports a browser opener that cannot be started", async () => {
     await expect(runBrowserOpener("definitely-not-a-real-browser-command", [])).rejects.toThrow();
   });

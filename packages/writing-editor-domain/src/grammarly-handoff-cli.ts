@@ -181,6 +181,12 @@ export async function runClipboardCommand(
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
     child.once("error", reject);
+    child.stdin.once("error", (error) => {
+      reject(new Error(
+        `clipboard command ${command} closed before receiving clipboard input`,
+        { cause: error },
+      ));
+    });
     child.once("close", (code) => {
       if (code === 0) {
         resolve(Buffer.concat(stdout).toString("utf8"));
