@@ -6,6 +6,13 @@ const outputPath = fileURLToPath(new URL("../openapi.json", import.meta.url));
 app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
   type: "http",
   scheme: "bearer",
+  description: "Preview-only token for the synthetic canary routes.",
+});
+app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
+  type: "apiKey",
+  in: "cookie",
+  name: "__Secure-personal-finance.session_token",
+  description: "Better Auth session on HTTPS. Local HTTP uses personal-finance.session_token.",
 });
 const document = app.getOpenAPI31Document({
   openapi: "3.1.0",

@@ -21,6 +21,16 @@ locals {
   pages_preview_environment_variables = merge(local.pages_environment_variables, {
     DEPLOYMENT_ENV = "preview"
   })
+  finance_access = {
+    production = {
+      CF_ACCESS_CLIENT_ID     = var.personal_finance_production_access_client_id
+      CF_ACCESS_CLIENT_SECRET = var.personal_finance_production_access_client_secret
+    }
+    preview = {
+      CF_ACCESS_CLIENT_ID     = var.personal_finance_preview_access_client_id
+      CF_ACCESS_CLIENT_SECRET = var.personal_finance_preview_access_client_secret
+    }
+  }
   pages_secrets = {
     GITHUB_TOKEN = var.github_token
   }
@@ -57,12 +67,28 @@ resource "cloudflare_pages_project" "personal_site" {
   # renames, but the provider treats a repo_name change as project replacement.
   lifecycle {
     ignore_changes = [source[0].config[0].repo_name]
+
+    precondition {
+      condition = alltrue([for pair in values(local.finance_access) :
+        (trimspace(pair.CF_ACCESS_CLIENT_ID) == "") == (trimspace(pair.CF_ACCESS_CLIENT_SECRET) == "")
+      ])
+      error_message = "Provide both Finance Access credentials for each configured Pages environment."
+    }
+    precondition {
+      condition = var.personal_finance_production_access_client_id == "" || (
+        var.personal_finance_production_access_client_id != var.personal_finance_preview_access_client_id &&
+        var.personal_finance_production_access_client_secret != var.personal_finance_preview_access_client_secret
+      )
+      error_message = "Production and preview Finance Workers need separate service tokens."
+    }
   }
 
   deployment_configs {
     production {
       environment_variables = local.pages_production_environment_variables
-      secrets               = local.pages_secrets
+      secrets = merge(local.pages_secrets, {
+        for key, value in local.finance_access.production : key => value if trimspace(value) != ""
+      })
       r2_buckets = {
         WEDDING_PLAYLISTS = cloudflare_r2_bucket.wedding_playlists.name
       }
@@ -72,7 +98,9 @@ resource "cloudflare_pages_project" "personal_site" {
 
     preview {
       environment_variables = local.pages_preview_environment_variables
-      secrets               = local.pages_secrets
+      secrets = merge(local.pages_secrets, {
+        for key, value in local.finance_access.preview : key => value if trimspace(value) != ""
+      })
       r2_buckets = {
         WEDDING_PLAYLISTS = cloudflare_r2_bucket.wedding_playlists_preview.name
       }

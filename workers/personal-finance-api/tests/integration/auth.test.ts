@@ -1,4 +1,5 @@
 import worker, {app} from "../../src/index";
+import contract from "../../openapi.json";
 import { fundMarket } from "../../src/fund-market";
 import { eq } from "drizzle-orm";
 import {
@@ -48,6 +49,7 @@ async function signedIn(response: Response): Promise<TestUser> {
   expect(response.status).toBe(200);
   const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
   if (!cookie) throw new Error("Missing session cookie");
+  expect(cookie.split("=")[0]).toBe(contract.components.securitySchemes.sessionCookie.name);
   const { user } = await response.json<{ user: { email: string; id: string } }>();
   return { cookie, email: user.email, id: user.id };
 }

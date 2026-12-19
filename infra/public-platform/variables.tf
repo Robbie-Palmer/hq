@@ -144,6 +144,38 @@ variable "recipe_api_preview_origin_template" {
   }
 }
 
+variable "personal_finance_production_access_client_id" {
+  description = "Cloudflare Access client id for Pages requests to the production Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
+variable "personal_finance_production_access_client_secret" {
+  description = "Cloudflare Access client secret for Pages requests to the production Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
+variable "personal_finance_preview_access_client_id" {
+  description = "Cloudflare Access client id for Pages requests to the preview Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
+variable "personal_finance_preview_access_client_secret" {
+  description = "Cloudflare Access client secret for Pages requests to the preview Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
 variable "personal_finance_api_url" {
   description = "URL of the Personal Finance API Worker for the same-origin browser proxy"
   type        = string

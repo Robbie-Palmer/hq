@@ -1,4 +1,6 @@
+import * as observability from "observability";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { onRequest as middleware } from "../../../functions/_middleware";
 import type { PersonalFinanceApiProxyEnv } from "../../../functions/api/auth/routing";
 import { onRequest } from "../../../functions/api/finance/[[path]]";
 
@@ -44,6 +46,30 @@ describe("Personal Finance API proxy", () => {
     },
   );
 
+  it("keeps household and account identifiers out of both Pages spans and proxy logs", async () => {
+    const server = vi.spyOn(observability, "withPostHogRequest");
+    const client = vi.spyOn(observability, "withPostHogSpan");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    globalThis.fetch = vi.fn(async () => new Response("ok")) as typeof fetch;
+    const ctx = context(
+      "/api/finance/v1/households/private-id/accounts/private-name/history",
+    );
+    const response = await middleware({
+      ...ctx,
+      env: { ...ctx.env, ASSETS: { fetch: globalThis.fetch } },
+      next: async () => onRequest(ctx),
+    });
+    expect(response.status).toBe(200);
+    for (const options of [
+      server.mock.calls[0]?.[0],
+      client.mock.calls[0]?.[0],
+    ]) {
+      expect(options?.attributes?.["url.path"]).toBe("/api/finance/*");
+      expect(options?.spanName).not.toContain("private");
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private");
+  });
+
   it("forwards cookies and idempotency keys", async () => {
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
     globalThis.fetch = fetchMock as typeof fetch;
@@ -82,6 +108,7 @@ describe("Personal Finance API proxy", () => {
 
     const response = await onRequest(
       context("/api/finance/auth/capabilities", {
+        DEPLOYMENT_ENV: "production",
         PERSONAL_FINANCE_API_URL: "https://personal-finance-api.example.test",
         CF_ACCESS_CLIENT_ID: "pages-proxy-client",
         CF_ACCESS_CLIENT_SECRET: "pages-proxy-secret",
@@ -141,6 +168,35 @@ describe("Personal Finance API proxy", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each(["production", "preview"])(
+    "requires upstream credentials in %s",
+    async (deployment) => {
+      globalThis.fetch = vi.fn();
+      const response = await onRequest(
+        context("/api/finance/v1/households", {
+          DEPLOYMENT_ENV: deployment,
+          PERSONAL_FINANCE_API_URL: "https://production.example.test",
+        }),
+      );
+      expect(response.status).toBe(503);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("never falls back to production with preview credentials", async () => {
+    globalThis.fetch = vi.fn();
+    const response = await onRequest(
+      context("/api/finance/v1/households", {
+        DEPLOYMENT_ENV: "preview",
+        PERSONAL_FINANCE_API_URL: "https://production.example.test",
+        CF_ACCESS_CLIENT_ID: "preview-id",
+        CF_ACCESS_CLIENT_SECRET: "preview-secret",
+      }),
+    );
+    expect(response.status).toBe(503);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it("routes canonical Pages previews to isolated Finance Workers", async () => {
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
     globalThis.fetch = fetchMock as typeof fetch;
@@ -149,6 +205,9 @@ describe("Personal Finance API proxy", () => {
         "https://pr-42.personal-site-bu5.pages.dev/api/finance/v1/households",
       ),
       env: {
+        DEPLOYMENT_ENV: "preview",
+        CF_ACCESS_CLIENT_ID: "preview-id",
+        CF_ACCESS_CLIENT_SECRET: "preview-secret",
         CF_PAGES_HOST: "personal-site-bu5.pages.dev",
         PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE:
           "https://personal-finance-api-pr-{pr}.example.workers.dev",
@@ -158,6 +217,10 @@ describe("Personal Finance API proxy", () => {
     expect(response.status).toBe(200);
     const forwarded = fetchMock.mock.calls[0]?.[0];
     if (!(forwarded instanceof Request)) throw new Error("Expected a Request");
+    expect(forwarded.headers.get("CF-Access-Client-Id")).toBe("preview-id");
+    expect(forwarded.headers.get("CF-Access-Client-Secret")).toBe(
+      "preview-secret",
+    );
     expect(forwarded.url).toBe(
       "https://personal-finance-api-pr-42.example.workers.dev/api/v1/households",
     );

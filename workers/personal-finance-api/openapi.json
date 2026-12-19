@@ -62,7 +62,14 @@
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
-        "scheme": "bearer"
+        "scheme": "bearer",
+        "description": "Preview-only token for the synthetic canary routes."
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-personal-finance.session_token",
+        "description": "Better Auth session on HTTPS. Local HTTP uses personal-finance.session_token."
       }
     },
     "schemas": {
@@ -8943,7 +8950,7 @@
         "description": "Read dated GBP unit prices and disclosed weights for a supported share class.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -9011,7 +9018,7 @@
       "get": {
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -9143,7 +9150,7 @@
       "put": {
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -9315,7 +9322,7 @@
       "get": {
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -9556,7 +9563,7 @@
       "put": {
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -9832,7 +9839,7 @@
         "description": "Read commitments, decisions, planning checklists, reserve versions, forecast assumptions, and spending baselines at a single household revision.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -9918,7 +9925,7 @@
         "description": "Write future cash flows, checklists, reserve versions, forecast assumption sets, and spending baselines in one household transaction.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -11226,7 +11233,7 @@
         "description": "Archive the active household and create an empty replacement for the owner.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -11381,7 +11388,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "parameters": [
@@ -13763,7 +13770,7 @@
         "description": "List the households for which the authenticated user has an active membership.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -13850,7 +13857,7 @@
         "description": "Create a founder-owned household with an idempotent command.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -13970,7 +13977,7 @@
         "description": "Save a loan or equity allocation, or remove it from current projections.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -14236,7 +14243,7 @@
         "description": "Read the finance application data for a household at one consistent revision.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -14478,7 +14485,7 @@
         "description": "List the current accounts in a household visible to the authenticated member.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -14554,7 +14561,7 @@
         "description": "Create an account when the supplied household revision is current.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -14897,7 +14904,7 @@
         "description": "Create an account and record its opening balance in one household revision.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -15244,7 +15251,7 @@
         "description": "Import balance and capital flow history for one account in a single household revision.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -15461,7 +15468,7 @@
         "description": "Update an account's planning assumptions at the current household revision.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -15798,7 +15805,7 @@
         "description": "Set or clear a relationship between two planning members without changing household access.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -15997,7 +16004,7 @@
         "description": "Create or rename a planning person without changing household access.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -16255,7 +16262,7 @@
         "description": "Atomically close an account, optionally transfer its positive balance, and record its closing balance.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -16427,7 +16434,7 @@
         "description": "List the current, correction-aware balance observations for an authorized household.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -16505,7 +16512,7 @@
         "description": "Replace current balance observations using immutable corrections and void records.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -16688,7 +16695,7 @@
         "description": "Merge observations by account and date in one revision. Omitted balances are unchanged.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -16873,7 +16880,7 @@
         "description": "Append a balance observation or an immutable correction to the current observation for an account and date.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -17046,7 +17053,7 @@
         "description": "Append an immutable void correction for the current account balance observation on a date.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -17217,7 +17224,7 @@
         "description": "Atomically append immutable void corrections for every current balance observation on an account.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -17378,7 +17385,7 @@
         "description": "Get the current versioned projection and valuation settings for an authorized household.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -17454,7 +17461,7 @@
         "description": "Create a new immutable version of the household projection and valuation settings.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -17629,7 +17636,7 @@
         "description": "List recorded transfers, external receipts, and external payments for an authorized household.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -17705,7 +17712,7 @@
         "description": "Record a transfer and atomically derive the resulting account balance observations.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -17891,7 +17898,7 @@
         "description": "Record due recurring flow occurrences and their account balance observations in one transaction.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -18091,7 +18098,7 @@
         "description": "Get the current correction-aware portfolio income history.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -18167,7 +18174,7 @@
         "description": "Merge dated income or replace one member’s series. Omitting memberId targets the original primary series.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -18359,7 +18366,7 @@
         "description": "Get current correction-aware account capital flows.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -18435,7 +18442,7 @@
         "description": "Replace current capital flows using immutable corrections and void records.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -18629,7 +18636,7 @@
         "description": "Get the complete immutable salary and workplace-pension history for an authorized household.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -18705,7 +18712,7 @@
         "description": "Atomically append normalized salary and workplace-pension facts, including corrections.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -18855,7 +18862,7 @@
         "description": "Append immutable void records for a salary change and its paired prior-rate closure.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -19016,7 +19023,7 @@
         "description": "Get normalized immutable HMRC employment observations, labels, and source provenance.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -19094,7 +19101,7 @@
         "description": "Accept reviewed HMRC values into normalized immutable records without storing credentials or raw response bodies.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -19376,7 +19383,7 @@
         "description": "List current recurring cash-flow plan versions for an authorized household.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -19452,7 +19459,7 @@
         "description": "Create the first immutable version of a recurring cash-flow plan.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -19754,7 +19761,7 @@
         "description": "Append a tombstone version for a recurring cash-flow plan.",
         "security": [
           {
-            "bearerAuth": []
+            "sessionCookie": []
           }
         ],
         "tags": [
@@ -19915,6 +19922,9 @@
         "operationId": "writeSyntheticHouseholdCanary",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
             "bearerAuth": []
           }
         ],
@@ -19980,6 +19990,9 @@
       "get": {
         "operationId": "readSyntheticHouseholdCanary",
         "security": [
+          {
+            "sessionCookie": []
+          },
           {
             "bearerAuth": []
           }

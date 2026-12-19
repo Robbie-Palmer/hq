@@ -31,7 +31,9 @@ the site origin. `/api/finance/auth/*` retains its path for Better Auth;
 `/api/finance/v1/*` maps to the Worker's `/api/v1/*` contract. Production and
 canonical PR aliases use separate Worker origins configured by
 `PERSONAL_FINANCE_API_URL` and
-`PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`.
+`PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`. Each deployed proxy requires
+its own [Finance service token](../infra/public-platform/README.md#finance-api-credentials-for-pages).
+Missing credentials return HTTP 503 before the request leaves Pages.
 
 ### `/api/notifications/*` - Recipe Notifications Proxy
 

@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import {
   closeRuntimeDatabase,
   createRuntimeDatabase,
@@ -134,7 +135,7 @@ function logRequestFailure(
     deployment: context.env?.DEPLOYMENT_ENV ?? "unknown",
     error_code: code,
     event: "personal_finance_request_failed",
-    path: new URL(context.req.url).pathname,
+    path: routePath(context, -1),
     status,
   }));
 }

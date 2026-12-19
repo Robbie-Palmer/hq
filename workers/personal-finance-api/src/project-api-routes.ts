@@ -149,7 +149,7 @@ const getHmrcEmploymentRoute = createRoute({
   path: "/api/v1/households/{householdId}/hmrc-employment",
   operationId: "getHouseholdHmrcEmployment",
   description: "Get normalized immutable HMRC employment observations, labels, and source provenance.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["HMRC employment"],
   request: { params: householdPathSchema },
   responses: {
@@ -170,7 +170,7 @@ const acceptHmrcImportRoute = createRoute({
   path: "/api/v1/households/{householdId}/hmrc-imports",
   operationId: "acceptHouseholdHmrcImport",
   description: "Accept reviewed HMRC values into normalized immutable records without storing credentials or raw response bodies.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["HMRC employment"],
   request: {
     params: householdPathSchema,
@@ -217,7 +217,7 @@ const getHouseholdSettingsRoute = createRoute({
   path: "/api/v1/households/{householdId}/settings",
   operationId: "getHouseholdSettings",
   description: "Get the current versioned projection and valuation settings for an authorized household.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["settings"],
   request: { params: householdPathSchema },
   responses: {
@@ -238,7 +238,7 @@ const updateHouseholdSettingsRoute = createRoute({
   path: "/api/v1/households/{householdId}/settings",
   operationId: "updateHouseholdSettings",
   description: "Create a new immutable version of the household projection and valuation settings.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["settings"],
   request: {
     params: householdPathSchema,
@@ -280,7 +280,7 @@ const listRecurringFlowsRoute = createRoute({
   path: "/api/v1/households/{householdId}/recurring-flows",
   operationId: "listHouseholdRecurringFlows",
   description: "List current recurring cash-flow plan versions for an authorized household.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["recurring flows"],
   request: { params: householdPathSchema },
   responses: {
@@ -301,7 +301,7 @@ const createRecurringFlowRoute = createRoute({
   path: "/api/v1/households/{householdId}/recurring-flows",
   operationId: "createHouseholdRecurringFlow",
   description: "Create the first immutable version of a recurring cash-flow plan.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["recurring flows"],
   request: {
     params: householdPathSchema,
@@ -332,7 +332,7 @@ const deleteRecurringFlowRoute = createRoute({
   path: "/api/v1/households/{householdId}/recurring-flows/{flowId}",
   operationId: "deleteHouseholdRecurringFlow",
   description: "Append a tombstone version for a recurring cash-flow plan.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["recurring flows"],
   request: {
     params: householdPathSchema.extend({
@@ -362,7 +362,7 @@ const getIncomeHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/income-history",
   operationId: "getHouseholdIncomeHistory",
   description: "Get the current correction-aware portfolio income history.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["income history"],
   request: { params: householdPathSchema },
   responses: {
@@ -383,7 +383,7 @@ const replaceIncomeHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/income-history",
   operationId: "replaceHouseholdIncomeHistory",
   description: "Merge dated income or replace one member’s series. Omitting memberId targets the original primary series.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["income history"],
   request: {
     params: householdPathSchema,
@@ -429,7 +429,7 @@ const getCapitalFlowHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/capital-flow-history",
   operationId: "getHouseholdCapitalFlowHistory",
   description: "Get current correction-aware account capital flows.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["capital flow history"],
   request: { params: householdPathSchema },
   responses: {
@@ -450,7 +450,7 @@ const replaceCapitalFlowHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/capital-flow-history",
   operationId: "replaceHouseholdCapitalFlowHistory",
   description: "Replace current capital flows using immutable corrections and void records.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["capital flow history"],
   request: {
     params: householdPathSchema,
@@ -482,7 +482,7 @@ const getSalaryHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/salary-history",
   operationId: "getHouseholdSalaryHistory",
   description: "Get the complete immutable salary and workplace-pension history for an authorized household.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["salary history"],
   request: { params: householdPathSchema },
   responses: {
@@ -503,7 +503,7 @@ const appendSalaryHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/salary-history",
   operationId: "appendHouseholdSalaryHistory",
   description: "Atomically append normalized salary and workplace-pension facts, including corrections.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["salary history"],
   request: {
     params: householdPathSchema,
@@ -537,7 +537,7 @@ const voidSalaryHistoryRecordRoute = createRoute({
   path: "/api/v1/households/{householdId}/salary-records/{recordId}",
   operationId: "voidHouseholdSalaryHistoryRecord",
   description: "Append immutable void records for a salary change and its paired prior-rate closure.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["salary history"],
   request: {
     params: householdPathSchema.extend({
@@ -575,7 +575,7 @@ const listTransfersRoute = createRoute({
   path: "/api/v1/households/{householdId}/transfers",
   operationId: "listHouseholdTransfers",
   description: "List recorded transfers, external receipts, and external payments for an authorized household.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["transfers"],
   request: { params: householdPathSchema },
   responses: {
@@ -619,7 +619,7 @@ const materializeFlowRoute = createRoute({
   path: "/api/v1/households/{householdId}/transfer-batches",
   operationId: "materializeHouseholdRecurringFlow",
   description: "Record due recurring flow occurrences and their account balance observations in one transaction.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["transfers"],
   request: {
     params: householdPathSchema,
@@ -651,7 +651,7 @@ const recordTransferRoute = createRoute({
   path: "/api/v1/households/{householdId}/transfers",
   operationId: "recordHouseholdTransfer",
   description: "Record a transfer and atomically derive the resulting account balance observations.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["transfers"],
   request: {
     params: householdPathSchema,
@@ -693,7 +693,7 @@ const listBalancesRoute = createRoute({
   path: "/api/v1/households/{householdId}/balances",
   operationId: "listHouseholdBalances",
   description: "List the current, correction-aware balance observations for an authorized household.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["balances"],
   request: { params: householdPathSchema },
   responses: {
@@ -716,7 +716,7 @@ const balanceHistoryRoute = (method: "put" | "patch") => createRoute({
   description: method === "put"
     ? "Replace current balance observations using immutable corrections and void records."
     : "Merge observations by account and date in one revision. Omitted balances are unchanged.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["balances"],
   request: {
     params: householdPathSchema,
@@ -768,7 +768,7 @@ const recordBalanceRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts/{accountId}/balances/{date}",
   operationId: "recordHouseholdAccountBalance",
   description: "Append a balance observation or an immutable correction to the current observation for an account and date.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["balances"],
   request: {
     params: householdPathSchema.extend({
@@ -805,7 +805,7 @@ const voidBalanceRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts/{accountId}/balances/{date}",
   operationId: "voidHouseholdAccountBalance",
   description: "Append an immutable void correction for the current account balance observation on a date.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["balances"],
   request: {
     params: householdPathSchema.extend({
@@ -841,7 +841,7 @@ const voidAccountBalanceHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts/{accountId}/balances",
   operationId: "voidHouseholdAccountBalanceHistory",
   description: "Atomically append immutable void corrections for every current balance observation on an account.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["balances"],
   request: {
     params: householdPathSchema.extend({
@@ -883,7 +883,7 @@ const listPlanningRoute = createRoute({
   path: "/api/v1/households/{householdId}/planning",
   operationId: "listHouseholdPlanning",
   description: "Read commitments, decisions, planning checklists, reserve versions, forecast assumptions, and spending baselines at a single household revision.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["planning"],
   request: { params: householdPathSchema },
   responses: {
@@ -903,7 +903,7 @@ const savePlanningRoute = createRoute({
   path: "/api/v1/households/{householdId}/planning",
   operationId: "saveHouseholdPlanning",
   description: "Write future cash flows, checklists, reserve versions, forecast assumption sets, and spending baselines in one household transaction.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["planning"],
   request: {
     params: householdPathSchema,
@@ -931,7 +931,7 @@ const archiveHouseholdRoute = createRoute({
   path: "/api/v1/households/{householdId}/archives",
   operationId: "archiveHousehold",
   description: "Archive the active household and create an empty replacement for the owner.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["households"],
   request: {
     params: householdPathSchema,
@@ -994,7 +994,7 @@ const restoreHouseholdRoute = createRoute({
   operationId: "restoreHousehold",
   description: "Restore validated backup records into a replacement household and archive the previous household atomically.",
   tags: ["households"],
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   request: {
     params: householdPathSchema,
     headers: commandHeadersSchema,
@@ -1019,7 +1019,7 @@ const listHouseholdsRoute = createRoute({
   path: "/api/v1/households",
   operationId: "listHouseholds",
   description: "List the households for which the authenticated user has an active membership.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["households"],
   responses: {
     200: {
@@ -1039,7 +1039,7 @@ const createHouseholdRoute = createRoute({
   path: "/api/v1/households",
   operationId: "createHousehold",
   description: "Create a founder-owned household with an idempotent command.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["households"],
   request: {
     headers: commandHeadersSchema,
@@ -1070,7 +1070,7 @@ const listAccountsRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts",
   operationId: "listHouseholdAccounts",
   description: "List the current accounts in a household visible to the authenticated member.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["accounts"],
   request: { params: householdPathSchema },
   responses: {
@@ -1091,7 +1091,7 @@ const positionRoute = createRoute({
   path: "/api/v1/households/{householdId}/positions",
   operationId: "saveHouseholdPosition",
   description: "Save a loan or equity allocation, or remove it from current projections.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["households"],
   request: {
     params: householdPathSchema,
@@ -1122,7 +1122,7 @@ const householdProjectionRoute = createRoute({
   path: "/api/v1/households/{householdId}/projection",
   operationId: "getHouseholdProjection",
   description: "Read the finance application data for a household at one consistent revision.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["households"],
   request: { params: householdPathSchema },
   responses: {
@@ -1156,7 +1156,7 @@ const createAccountRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts",
   operationId: "createHouseholdAccount",
   description: "Create an account when the supplied household revision is current.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["accounts"],
   request: {
     params: householdPathSchema,
@@ -1203,7 +1203,7 @@ const importAccountHistoryRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts/{accountId}/history",
   operationId: "importAccountHistory",
   description: "Import balance and capital flow history for one account in a single household revision.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["accounts"],
   request: {
     params: householdPathSchema.extend({
@@ -1241,7 +1241,7 @@ const updateAccountAssumptionsRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts/{accountId}/assumptions",
   operationId: "updateHouseholdAccountAssumptions",
   description: "Update an account's planning assumptions at the current household revision.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["accounts"],
   request: {
     params: householdPathSchema.extend({
@@ -1286,7 +1286,7 @@ const saveHouseholdRelationshipRoute = createRoute({
   path: "/api/v1/households/{householdId}/relationships",
   operationId: "saveHouseholdRelationship",
   description: "Set or clear a relationship between two planning members without changing household access.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["households"],
   request: {
     params: householdPathSchema,
@@ -1310,7 +1310,7 @@ const saveHouseholdPersonRoute = createRoute({
   path: "/api/v1/households/{householdId}/planning-members/{memberId}",
   operationId: "saveHouseholdPerson",
   description: "Create or rename a planning person without changing household access.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["accounts"],
   request: {
     params: householdPathSchema.extend({
@@ -1345,7 +1345,7 @@ const closeAccountRoute = createRoute({
   path: "/api/v1/households/{householdId}/accounts/{accountId}/close",
   operationId: "closeHouseholdAccount",
   description: "Atomically close an account, optionally transfer its positive balance, and record its closing balance.",
-  security: [{ bearerAuth: [] }],
+  security: [{ sessionCookie: [] }],
   tags: ["accounts"],
   request: {
     params: householdPathSchema.extend({
@@ -1447,7 +1447,7 @@ export function registerProjectApiRoutes(
     path: "/api/v1/funds/{isin}",
     operationId: "getFundMarket",
     description: "Read dated GBP unit prices and disclosed weights for a supported share class.",
-    security: [{ bearerAuth: [] }],
+    security: [{ sessionCookie: [] }],
     tags: ["planning"],
     request: { params: z.object({ isin: FundIsin }) },
     responses: {
@@ -1475,7 +1475,7 @@ export function registerProjectApiRoutes(
 
   const disclosure = {
     path: "/api/v1/funds/{isin}/personal-disclosure",
-    security: [{ bearerAuth: [] }],
+    security: [{ sessionCookie: [] }],
     tags: ["planning"],
   };
   const params = z.object({ isin: PersonalIsin });
@@ -1565,7 +1565,7 @@ export function registerProjectApiRoutes(
 
   const catalogue = {
     path: "/api/v1/fund-catalogue",
-    security: [{ bearerAuth: [] }],
+    security: [{ sessionCookie: [] }],
     tags: ["planning"],
   };
   app.openapi(createRoute({

@@ -118,6 +118,27 @@ The account-foundation registry owns the `personal-site` HCP Terraform
 workspace and keeps it in local execution mode. Its state payload remains owned
 by this root. Do not recreate or change the workspace in HCP settings.
 
+## Finance API credentials for Pages
+
+Pages needs a separate Cloudflare Access service token for each Finance Worker.
+Configure these four secrets in Doppler `personal-site/prd_infra` and sync them to the
+GitHub `production-infra` environment with `scripts/sync-doppler-github-envs.sh`.
+
+| Pages deployment | Client ID | Client secret |
+| --- | --- | --- |
+| Production | `PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID` | `PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET` |
+| Preview | `PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID` | `PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_SECRET` |
+
+Each pair must match a token allowed by the corresponding Worker's Access policy.
+For preview, check the service token selected by `CF_ACCESS_SERVICE_TOKEN_ID` in
+`personal-finance-operations/preview`. Keep the Pages QA token in `dev_agent` separate.
+The local Terraform wrapper accepts the same four names from `dev_pages_env`.
+
+Terraform rejects partial pairs and reuse across environments. It allows both values
+to be absent during bootstrap. The deployed proxy returns HTTP 503 until its pair is set.
+Run `mise //infra/public-platform:test:finance-proxy` after initialising Terraform to
+verify the mapping with mock providers and synthetic credentials.
+
 ## Local Development
 
 Credentials are sourced from Doppler, the same single source of truth CI uses.

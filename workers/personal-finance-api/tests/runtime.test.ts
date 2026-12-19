@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import contract from "../openapi.json";
 import {
   createAuth,
   financeAuthMethods,
@@ -21,6 +22,19 @@ describe("authenticated Worker runtime", () => {
       openapi: "3.1.0",
       info: { title: "Test", version: "1" },
     }).paths).toHaveProperty("/health");
+  });
+
+  it("documents session cookies on every v1 operation and reserves bearer tokens for the preview canary", () => {
+    expect(contract.components.securitySchemes.sessionCookie).toMatchObject({ type: "apiKey", in: "cookie" });
+    for (const [path, methods] of Object.entries(contract.paths)) {
+      if (path === "/health") continue;
+      const expected = path === "/api/canary/household"
+        ? [{ sessionCookie: [] }, { bearerAuth: [] }]
+        : [{ sessionCookie: [] }];
+      for (const operation of Object.values(methods)) {
+        expect(operation, path).toMatchObject({ security: expected });
+      }
+    }
   });
 
   it("keeps authorization separate from authentication", async () => {

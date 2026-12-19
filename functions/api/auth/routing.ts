@@ -18,6 +18,12 @@ export type RecipeApiProxyEnv = AuthProxyRoutingEnv &
     RECIPE_API_URL?: string;
   };
 
+export function proxyTraceTarget(path: string, destination = path) {
+  return path.startsWith("/api/finance/")
+    ? { serviceName: "personal-finance-pages", path: "/api/finance/*" }
+    : { serviceName: "recipe-pages", path: destination };
+}
+
 export type PersonalFinanceApiProxyEnv = PostHogObservabilityEnv & {
   CF_ACCESS_CLIENT_ID?: string;
   CF_ACCESS_CLIENT_SECRET?: string;
@@ -227,6 +233,16 @@ function pantryRealtimeResponseAttributes(response: Response) {
   };
 }
 
+async function fetchUpstream(apiLabel: string, request: Request) {
+  try {
+    return await fetch(request);
+  } catch (error) {
+    // The telemetry wrapper records exceptions, including URLs in network errors.
+    if (apiLabel === "Personal Finance") throw new Error("Finance upstream request failed");
+    throw error;
+  }
+}
+
 export async function proxyRecipeApiRequest(
   context: RecipeApiProxyContext,
   invalidPreviewMessage: string,
@@ -276,6 +292,7 @@ export async function proxyRecipeApiRequest(
   for (const [name, value] of new Headers(upstreamHeaders)) {
     headers.set(name, value);
   }
+  const target = proxyTraceTarget(url.pathname, destinationPath);
   const isPantryRealtime = destinationPath === "/pantry/realtime";
 
   logProxyRequest(
@@ -294,7 +311,7 @@ export async function proxyRecipeApiRequest(
     response = await withPostHogSpan(
       {
         env: context.env,
-        serviceName: apiLabel === "Recipe" ? "recipe-pages" : "personal-finance-pages",
+        serviceName: target.serviceName,
         spanName: `HTTP ${context.request.method} ${apiLabel.toLowerCase()}-api`,
         kind: SpanKind.CLIENT,
         traceCarrier:
@@ -303,7 +320,7 @@ export async function proxyRecipeApiRequest(
         attributes: {
           "http.request.method": context.request.method,
           "server.address": destinationUrl.hostname,
-          "url.path": destinationPath,
+          "url.path": target.path,
           ...(isPantryRealtime && {
             "app.websocket.requested": hasWebSocketUpgrade(
               context.request.headers,
@@ -321,7 +338,8 @@ export async function proxyRecipeApiRequest(
           : undefined,
       },
       async (span) =>
-        fetch(
+        fetchUpstream(
+          apiLabel,
           new Request(destination, {
             method: context.request.method,
             headers: injectTraceContext(
@@ -362,7 +380,9 @@ export function proxyPersonalFinanceApiRequest(
 ): Promise<Response> | Response {
   const accessClientId = context.env.CF_ACCESS_CLIENT_ID;
   const accessClientSecret = context.env.CF_ACCESS_CLIENT_SECRET;
-  if (Boolean(accessClientId) !== Boolean(accessClientSecret)) {
+  const deployment = context.env.DEPLOYMENT_ENV;
+  const deployed = deployment === "preview" || deployment === "production";
+  if ((deployed || accessClientId || accessClientSecret) && (!accessClientId || !accessClientSecret)) {
     return Response.json(
       { error: "Personal Finance upstream authentication is incomplete" },
       { status: 503 },
@@ -374,13 +394,13 @@ export function proxyPersonalFinanceApiRequest(
       ...context,
       env: {
         ...context.env,
-        RECIPE_API_URL: context.env.PERSONAL_FINANCE_API_URL,
+        RECIPE_API_URL: deployment === "preview" ? undefined : context.env.PERSONAL_FINANCE_API_URL,
         RECIPE_API_PREVIEW_ORIGIN_TEMPLATE:
-          context.env.PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE,
+          deployment === "production" ? undefined : context.env.PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE,
       },
     },
     "Personal Finance is available on the canonical PR preview URL only",
-    "Personal Finance",
+    undefined, // Finance paths and upstream errors may contain private account identifiers.
     financeDestinationPath,
     "Personal Finance",
     accessClientId && accessClientSecret

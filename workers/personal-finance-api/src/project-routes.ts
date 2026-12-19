@@ -14,11 +14,13 @@ const canaryResponse = z.object({
   label: z.literal("synthetic household"),
 });
 
+const canarySecurity: Record<string, string[]>[] = [{ sessionCookie: [] }, { bearerAuth: [] }];
+
 const writeCanaryRoute = createRoute({
   method: "put",
   path: "/api/canary/household",
   operationId: "writeSyntheticHouseholdCanary",
-  security: [{ bearerAuth: [] }],
+  security: canarySecurity,
   tags: ["canary"],
   request: {
     body: {
@@ -41,7 +43,7 @@ const readCanaryRoute = createRoute({
   method: "get",
   path: "/api/canary/household",
   operationId: "readSyntheticHouseholdCanary",
-  security: [{ bearerAuth: [] }],
+  security: canarySecurity,
   tags: ["canary"],
   responses: {
     200: {

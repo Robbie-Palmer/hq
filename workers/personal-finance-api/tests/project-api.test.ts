@@ -230,6 +230,10 @@ describe("Personal Finance API v1", () => {
       body: JSON.stringify(body),
     };
     expect((await runtime(null, projectDependencies).request(path, request)).status).toBe(401);
+    const log = vi.mocked(console.error).mock.lastCall?.[0];
+    expect(JSON.parse(log).path).toBe("/api/v1/households/:householdId/accounts/:accountId/history");
+    expect(log).not.toContain(householdId);
+    expect(log).not.toContain("current-account");
     const app = runtime(session("user:one"), projectDependencies);
     expect((await app.request(path, {
       ...request, body: JSON.stringify({ ...body, capitalFlowKind: "invalid" }),
