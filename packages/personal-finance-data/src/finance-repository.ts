@@ -22,7 +22,7 @@ import { recurringFlowDefinitionIssues } from "personal-finance-contracts/recurr
 import { and, inArray, desc, eq, gt, isNull, lte, notExists, sql } from "drizzle-orm";
 import { SetHouseholdRelationshipSchema, type SetHouseholdRelationship } from "personal-finance-contracts/household-relationships";
 import { alias } from "drizzle-orm/pg-core";
-import type { RuntimeDatabase, RuntimeTransaction, RuntimeWriter } from "./connection";
+import { householdSnapshot, type RuntimeDatabase, type RuntimeTransaction, type RuntimeWriter } from "./connection";
 import { futureCashFlowActual, futureCashFlowPlan, futureCashFlowStage } from "./planning-schema";
 import { jobMoveFlowLink } from "./scenario-schema";
 import {
@@ -1036,7 +1036,9 @@ async function currentBalanceRecordId(
   return record?.id ?? null;
 }
 
-export async function loadHouseholdBalances(
+export const loadHouseholdBalances = householdSnapshot(readHouseholdBalances);
+
+export async function readHouseholdBalances(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,
@@ -1528,7 +1530,9 @@ function currentTransfer(db: Pick<RuntimeDatabase, "select">) {
   );
 }
 
-export async function loadHouseholdTransfers(
+export const loadHouseholdTransfers = householdSnapshot(readHouseholdTransfers);
+
+export async function readHouseholdTransfers(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,
@@ -2502,7 +2506,9 @@ function settingsView(
   };
 }
 
-export async function loadHouseholdSettings(
+export const loadHouseholdSettings = householdSnapshot(readHouseholdSettings);
+
+export async function readHouseholdSettings(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,
@@ -2643,7 +2649,9 @@ function recurringFlowView(row: {
   };
 }
 
-export async function loadHouseholdRecurringFlows(
+export const loadHouseholdRecurringFlows = householdSnapshot(readHouseholdRecurringFlows);
+
+export async function readHouseholdRecurringFlows(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,
@@ -3000,7 +3008,9 @@ async function currentIncomeHistoryRows(
   )).orderBy(financialRecord.validFrom);
 }
 
-export async function loadHouseholdIncomeHistory(
+export const loadHouseholdIncomeHistory = householdSnapshot(readHouseholdIncomeHistory);
+
+export async function readHouseholdIncomeHistory(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,
@@ -3203,7 +3213,9 @@ async function currentCapitalFlowHistoryRows(
   );
 }
 
-export async function loadHouseholdCapitalFlowHistory(
+export const loadHouseholdCapitalFlowHistory = householdSnapshot(readHouseholdCapitalFlowHistory);
+
+export async function readHouseholdCapitalFlowHistory(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,
@@ -3574,22 +3586,13 @@ export async function replaceHousehold(
   populate?: (tx: RuntimeTransaction) => Promise<void>,
 ) {
   assertSha256(command.requestSha256);
-  const replay = async () => {
-    const [receipt] = await db.select({
-      actor: commandReceipt.actorUserId, operation: commandReceipt.operation, digest: commandReceipt.requestSha256,
-      status: commandReceipt.status,
-    }).from(commandReceipt).where(and(
-      eq(commandReceipt.householdId, householdId), eq(commandReceipt.idempotencyKey, command.idempotencyKey),
-    )).limit(1);
-    if (!receipt) return false;
-    if (receipt.actor !== actorUserId || receipt.operation !== command.operation || receipt.digest !== command.requestSha256) {
-      throw new IdempotencyKeyConflictError();
-    }
-    return receipt.status === "completed";
-  };
-  if (!(await replay())) {
-    try {
-      await runHouseholdResourceCommand(db, householdId, actorUserId, command, async (tx) => {
+  // Once archived, the source no longer has an active role. Authenticate
+  // retries against the original actor and command digest on its receipt.
+  try {
+    const { revision } = await runRevisionCommand(db, householdId, actorUserId, command, {
+      resourceType: "replacement_household",
+      responseStatus: 201,
+      async persist(tx) {
         if (await activeRole(tx, householdId, actorUserId) !== "owner") throw new HouseholdAccessDeniedError();
         const [current] = await tx.update(household).set({ archivedAt: new Date() })
           .where(and(eq(household.id, householdId), isNull(household.archivedAt)))
@@ -3602,15 +3605,25 @@ export async function replaceHousehold(
         await insertInitialHouseholdOwner(tx, replacement.id, actorUserId);
         // A replacement can contain different people and records. Do not copy grants.
         await populate?.(tx);
-      });
-    } catch (error) {
-      if (!(error instanceof HouseholdAccessDeniedError) || !(await replay())) throw error;
-    }
+        const [state] = await tx.select({ revision: householdState.revision }).from(householdState)
+          .where(eq(householdState.householdId, replacement.id));
+        if (!state) throw new FinanceResourceNotFoundError("Replacement household");
+        return { resourceId: replacement.id, resultRevision: state.revision };
+      },
+      result: () => ({}),
+    });
+    return { householdId: command.replacementId, revision };
+  } catch (error) {
+    if (!(error instanceof HouseholdAccessDeniedError)) throw error;
+    const [receipt] = await db.select().from(commandReceipt).where(and(
+      eq(commandReceipt.householdId, householdId), eq(commandReceipt.idempotencyKey, command.idempotencyKey),
+    )).limit(1);
+    if (receipt?.status !== "completed") throw error;
+    if (receipt.actorUserId !== actorUserId || receipt.operation !== command.operation
+      || receipt.requestSha256 !== command.requestSha256 || receipt.resultResourceId !== command.replacementId
+      || receipt.resultRevision == null) throw new IdempotencyKeyConflictError();
+    return { householdId: receipt.resultResourceId, revision: receipt.resultRevision };
   }
-  const [state] = await db.select({ revision: householdState.revision }).from(householdState)
-    .where(eq(householdState.householdId, command.replacementId));
-  if (!state) throw new FinanceResourceNotFoundError("Replacement household");
-  return { householdId: command.replacementId, revision: state.revision };
 }
 
 

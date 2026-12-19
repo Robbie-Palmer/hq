@@ -2,17 +2,17 @@ import type { HouseholdProjection } from "personal-finance-contracts/household-p
 import { readPositions } from "./position-repository";
 import type { RuntimeDatabase } from "./connection";
 import {
-  loadHouseholdBalances,
-  loadHouseholdCapitalFlowHistory,
-  loadHouseholdIncomeHistory,
-  loadHouseholdRecurringFlows,
-  loadHouseholdSettings,
-  loadHouseholdTransfers,
+  readHouseholdBalances,
+  readHouseholdCapitalFlowHistory,
+  readHouseholdIncomeHistory,
+  readHouseholdRecurringFlows,
+  readHouseholdSettings,
+  readHouseholdTransfers,
   readHouseholdAccounts,
 } from "./finance-repository";
-import { loadHouseholdHmrcEmployment } from "./hmrc-repository";
+import { readHouseholdHmrcEmployment } from "./hmrc-repository";
 import { readHouseholdPlanning } from "./planning-repository";
-import { loadHouseholdSalaryHistory } from "./salary-repository";
+import { readHouseholdSalaryHistory } from "./salary-repository";
 
 export function loadHouseholdProjection(
   db: RuntimeDatabase,
@@ -33,16 +33,16 @@ export function loadHouseholdProjection(
       settings,
       transfers,
     ] = await Promise.all([
-      loadHouseholdBalances(tx, householdId, actorUserId),
-      loadHouseholdCapitalFlowHistory(tx, householdId, actorUserId),
+      readHouseholdBalances(tx, householdId, actorUserId),
+      readHouseholdCapitalFlowHistory(tx, householdId, actorUserId),
       readPositions(tx, householdId),
-      loadHouseholdHmrcEmployment(tx, householdId, actorUserId),
-      loadHouseholdIncomeHistory(tx, householdId, actorUserId),
+      readHouseholdHmrcEmployment(tx, householdId, actorUserId),
+      readHouseholdIncomeHistory(tx, householdId, actorUserId),
       readHouseholdPlanning(tx, householdId, actorUserId),
-      loadHouseholdRecurringFlows(tx, householdId, actorUserId),
-      loadHouseholdSalaryHistory(tx, householdId, actorUserId),
-      loadHouseholdSettings(tx, householdId, actorUserId),
-      loadHouseholdTransfers(tx, householdId, actorUserId),
+      readHouseholdRecurringFlows(tx, householdId, actorUserId),
+      readHouseholdSalaryHistory(tx, householdId, actorUserId),
+      readHouseholdSettings(tx, householdId, actorUserId),
+      readHouseholdTransfers(tx, householdId, actorUserId),
     ]);
     return {
       accounts,

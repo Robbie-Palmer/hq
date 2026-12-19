@@ -3,7 +3,7 @@ import { hmrcSourceSchema, type HouseholdProjection } from "personal-finance-con
 import { runImportCommand } from "./household-command";
 import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { RuntimeDatabase } from "./connection";
+import { householdSnapshot, type RuntimeDatabase } from "./connection";
 import {
   FinanceValidationError,
   HouseholdAccessDeniedError,
@@ -387,7 +387,9 @@ export async function acceptHmrcImport(
   return { batchId: command.batchId, ...result };
 }
 
-export async function loadHouseholdHmrcEmployment(
+export const loadHouseholdHmrcEmployment = householdSnapshot(readHouseholdHmrcEmployment);
+
+export async function readHouseholdHmrcEmployment(
   db: Pick<RuntimeDatabase, "select">,
   householdId: string,
   actorUserId: string,

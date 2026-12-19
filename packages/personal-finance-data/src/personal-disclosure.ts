@@ -55,6 +55,11 @@ export async function replacePersonalDisclosure(
       date: snapshot.date,
     }));
     for (let i = 0; i < rows.length; i += 1000) await tx.insert(positions).values(rows.slice(i, i + 1000));
-    return (await readPersonalDisclosure(tx, userId, isin)).revision;
+    const stored = await readPersonalDisclosure(tx, userId, isin);
+    // PostgreSQL rounds each weight independently to ten decimal places.
+    if (!PersonalDisclosure.safeParse(stored.snapshot).success) {
+      throw new FinanceValidationError("The stored weights exceed 100% after rounding.");
+    }
+    return stored.revision;
   });
 }

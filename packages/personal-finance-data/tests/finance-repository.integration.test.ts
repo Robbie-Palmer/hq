@@ -66,6 +66,7 @@ import {
   voidBalance,
   voidSalaryHistoryRecord,
 } from "../src";
+import * as householdCommand from "../src/household-command";
 import * as financeRepository from "../src/finance-repository";
 import { savePosition } from "../src/position-repository";
 
@@ -210,6 +211,26 @@ describe("household projection and atomic account creation", () => {
       ...before.capitalFlows.flows.filter((row) => row.accountId === other.accountId || row.kind === "external"),
       expect.objectContaining({ accountId, ...flow, kind: "personalSaving" }),
     ]));
+  });
+
+  it("holds a standalone balance read at the revision seen during authorisation", async () => {
+    const { householdId } = await createFounderHousehold(db, ownerId, "Founder household");
+    const concurrent = createRuntimeDatabase({ DATABASE_URL: connectionString });
+    const activeRole = householdCommand.activeRole;
+    const read = vi.spyOn(householdCommand, "activeRole").mockImplementationOnce(async (...args) => {
+      const role = await activeRole(...args);
+      await createAccount(concurrent.db, householdId, ownerId, accountCommand({ openingBalance: 100 }));
+      return role;
+    });
+    try {
+      await expect(loadHouseholdBalances(db, householdId, ownerId)).resolves.toMatchObject({ balances: [], revision: 0 });
+      await expect(loadHouseholdBalances(db, householdId, ownerId)).resolves.toMatchObject({
+        balances: [{ balance: 100 }], revision: 1,
+      });
+    } finally {
+      read.mockRestore();
+      await closeRuntimeDatabase(concurrent.client);
+    }
   });
 
   it("reads every section at the same revision when another connection commits midway", async () => {
@@ -443,6 +464,7 @@ describe("normalized Personal Finance store", () => {
       accountId:"flat",expectedAnnualReturn:0.04,expectedRevision:restored.revision,idempotencyKey:crypto.randomUUID(),
       requestSha256:digestB,operation:"account_assumptions.update",
     });
+    expect(await restoreHousehold(db, householdId, ownerId, command)).toEqual(restored);
     expect((await loadHouseholdAccounts(db,replacementId,ownerId)).accounts.find(a=>a.accountId==="flat")?.propertyProfile).toEqual(data.accounts.find(a=>a.accountId==="flat")?.propertyProfile);
   });
 
@@ -2401,6 +2423,12 @@ it("stores a large personal disclosure privately and preserves the last good sna
   await expect(save(null, null)).rejects.toThrow("changed");
   await expect(save(first, { ...file, date: "2025-01-31" })).rejects.toThrow("date");
   await expect(save(first, { ...file, holdings: [...holdings, ...holdings] })).rejects.toThrow("exceed");
+  expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual({ snapshot: file, revision: first });
+
+  const rounded = holdings.slice(0, 100).map((row, index) => ({
+    ...row, weight: index === 0 ? 0.01000000108 : 0.00999999998,
+  }));
+  await expect(save(first, { date, holdings: rounded })).rejects.toThrow("after rounding");
   expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual({ snapshot: file, revision: first });
 
   const replacement = { date, holdings: holdings.slice(0, 1) };
