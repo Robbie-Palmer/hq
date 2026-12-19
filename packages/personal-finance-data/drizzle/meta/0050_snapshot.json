@@ -1,5 +1,5 @@
 {
-  "id": "43ad2b68-972f-41aa-9727-a7f8e3954d9c",
+  "id": "f7d1f4fa-3cbd-480f-8577-4142ed222cb3",
   "prevId": "c4fe0dfa-4ba0-40fb-bb69-6c6057e49866",
   "version": "7",
   "dialect": "postgresql",
@@ -4493,6 +4493,59 @@
           "value": "\"personal_fund_allocation\".\"basis_points\" between 1 and 10000"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.personal_fund_disclosure_revision": {
+      "name": "personal_fund_disclosure_revision",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "isin": {
+          "name": "isin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "personal_fund_disclosure_revision_user_id_user_id_fk": {
+          "name": "personal_fund_disclosure_revision_user_id_user_id_fk",
+          "tableFrom": "personal_fund_disclosure_revision",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "personal_fund_disclosure_revision_user_id_isin_pk": {
+          "name": "personal_fund_disclosure_revision_user_id_isin_pk",
+          "columns": [
+            "user_id",
+            "isin"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.personal_fund_holding": {

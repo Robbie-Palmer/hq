@@ -351,6 +351,13 @@
       "when": 1797675595427,
       "tag": "0049_add_sickness_and_retirement_assumptions",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797694767779,
+      "tag": "0050_add_personal_fund_disclosure_revisions",
+      "breakpoints": true
     }
   ]
 }

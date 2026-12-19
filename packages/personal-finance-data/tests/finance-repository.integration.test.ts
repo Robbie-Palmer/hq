@@ -48,6 +48,7 @@ import {
   loadHouseholdTransfers,
   materializeRecurringFlow,
   type RestoreHouseholdCommand,
+  personalFundHolding,
   readPersonalDisclosure,
   recordBalance,
   recordTransfer,
@@ -2404,6 +2405,20 @@ it("shares one refresh across concurrent reads and retains good quotes and holdi
   expect(holdings).toHaveBeenCalledTimes(2);
 });
 
+it("keeps existing imports readable until their first versioned edit", async () => {
+  const isin = "GB00BD3RZ582";
+  const date = "2025-03-31";
+  const holding = { name: "Existing holding", weight: 0.9, country: "US", sector: null };
+  await db.insert(personalFundHolding).values({ ...holding, userId: ownerId, isin, date, ordinal: 0 });
+  const snapshot = { date, holdings: [holding] };
+  const legacy = await readPersonalDisclosure(db, ownerId, isin);
+  expect(legacy.snapshot).toEqual(snapshot);
+  expect(legacy.revision).toMatch(/^[a-f0-9]{64}$/);
+  const changed = await replacePersonalDisclosure(db, ownerId, isin, legacy.revision, snapshot);
+  expect(changed).not.toBe(legacy.revision);
+  await expect(replacePersonalDisclosure(db, ownerId, isin, legacy.revision, null)).rejects.toThrow("changed");
+});
+
 it("stores a large personal disclosure privately and preserves the last good snapshot", async () => {
   const isin = "GB00BD3RZ582";
   const date = "2025-04-30";
@@ -2437,8 +2452,18 @@ it("stores a large personal disclosure privately and preserves the last good sna
   await expect(save(first, file)).rejects.toThrow("changed");
   await expect(save(first, null)).rejects.toThrow("changed");
   expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual({ snapshot: replacement, revision: second });
-  expect(await save(second, null)).toBeNull();
-  expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual(empty);
+  const repeated = await save(second, replacement);
+  expect(repeated).not.toBe(second);
+  await expect(save(second, null)).rejects.toThrow("changed");
+  const cleared = await save(repeated, null);
+  expect(cleared).toMatch(/^[a-f0-9]{64}$/);
+  expect(await readPersonalDisclosure(db, ownerId, isin)).toEqual({ snapshot: null, revision: cleared });
+  await expect(save(null, replacement)).rejects.toThrow("changed");
+  const clearedAgain = await save(cleared, null);
+  expect(clearedAgain).not.toBe(cleared);
+  await expect(save(cleared, replacement)).rejects.toThrow("changed");
+  expect(await save(clearedAgain, replacement)).not.toBe(repeated);
+  expect(await readPersonalDisclosure(db, outsiderId, isin)).toEqual(empty);
 });
 
 it("keeps personal statements private across catalogue edits, outdated clients and stale writes", async () => {

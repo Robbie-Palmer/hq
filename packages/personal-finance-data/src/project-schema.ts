@@ -861,6 +861,14 @@ export const fundWeight = pgTable("fund_weight", {
   check("fund_weight_fraction",sql`${t.weight} > 0 and ${t.weight} <= 1`),
 ]);
 
+// Keep a generation after clearing all positions so a stale empty tab
+// cannot repopulate a disclosure. No holding details survive the clear.
+export const personalFundDisclosureRevision = pgTable("personal_fund_disclosure_revision", {
+  userId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+  isin: text().notNull(),
+  generation: uuid().notNull(),
+}, t => [primaryKey({ columns: [t.userId, t.isin] })]);
+
 // Personal disclosures never replace observations in the shared provider cache.
 export const personalFundHolding = pgTable(
   "personal_fund_holding",
