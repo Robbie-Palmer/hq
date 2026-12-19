@@ -344,6 +344,7 @@ describe("Personal Finance API v1", () => {
     const response = await app.request("/api/v1/households");
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toMatchObject({
       households: [{ name: "Founder household", revision: 2, role: "owner" }],
     });
@@ -351,6 +352,25 @@ describe("Personal Finance API v1", () => {
       expect.anything(),
       "user:one",
     );
+  });
+
+  it("rejects malformed v1 JSON without exposing its contents", async () => {
+    const app = runtime(session("user:one"), dependencies());
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await app.request("/api/v1/households", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        body: '{"name":"private-name"',
+      });
+      expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      await expect(response.json()).resolves.toMatchObject({ error: { code: "invalid_request" } });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("invalid_request"));
+      expect(JSON.stringify(log.mock.calls)).not.toContain("private-name");
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("requires an idempotency key for founder household creation", async () => {
@@ -978,6 +998,8 @@ describe("authenticated household operations", () => {
     expect((await submit({ observedTaxablePay: 0.29 })).status).toBe(201);
     expect(deps.acceptHmrcImport).toHaveBeenCalledWith(expect.anything(), household, "user:one",
       expect.objectContaining({ rows: [{ ...row, observedTaxablePay: 0.29 }] }));
+    expect((await submit({ observedIncomeTax: 0 })).status).toBe(201);
+    expect((await submit({ observedIncomeTax: 0, observedTaxablePay: 0.29 })).status).toBe(201);
   });
 
   it("creates a funded account, updates its assumptions and closes it at successive revisions", async () => {

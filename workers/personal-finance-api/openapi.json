@@ -8284,11 +8284,13 @@
                 },
                 "observedIncomeTax": {
                   "type": "number",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "Amount in pounds, with at most two decimal places and a safe integer number of pence."
                 },
                 "observedTaxablePay": {
                   "type": "number",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "Amount in pounds, with at most two decimal places and a safe integer number of pence."
                 },
                 "payeReference": {
                   "type": "string",
@@ -13483,11 +13485,13 @@
                             },
                             "observedIncomeTax": {
                               "type": "number",
-                              "minimum": 0
+                              "minimum": 0,
+                              "description": "Amount in pounds, with at most two decimal places and a safe integer number of pence."
                             },
                             "observedTaxablePay": {
                               "type": "number",
-                              "minimum": 0
+                              "minimum": 0,
+                              "description": "Amount in pounds, with at most two decimal places and a safe integer number of pence."
                             },
                             "payeReference": {
                               "type": "string",
@@ -13897,6 +13901,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -14611,6 +14616,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -14954,6 +14960,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -15528,6 +15535,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -16064,6 +16072,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -16322,6 +16331,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -16562,6 +16572,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -16745,6 +16756,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -16950,6 +16962,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -17123,6 +17136,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -17284,6 +17298,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -17511,6 +17526,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -17762,6 +17778,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -18224,6 +18241,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -18492,6 +18510,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -18762,6 +18781,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -18922,6 +18942,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -19151,6 +19172,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -19191,11 +19213,13 @@
                         },
                         "observedIncomeTax": {
                           "type": "number",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "Amount in pounds, with at most two decimal places and a safe integer number of pence."
                         },
                         "observedTaxablePay": {
                           "type": "number",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "Amount in pounds, with at most two decimal places and a safe integer number of pence."
                         },
                         "payeReference": {
                           "type": "string",
@@ -19301,6 +19325,18 @@
                         "payeReference",
                         "sources",
                         "taxYear"
+                      ],
+                      "anyOf": [
+                        {
+                          "required": [
+                            "observedIncomeTax"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "observedTaxablePay"
+                          ]
+                        }
                       ]
                     },
                     "minItems": 1,
@@ -19509,6 +19545,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -19821,6 +19858,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {

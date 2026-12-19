@@ -37,6 +37,26 @@ describe("authenticated Worker runtime", () => {
     }
   });
 
+  it("requires the JSON request body on v1 commands", () => {
+    for (const [path, methods] of Object.entries(contract.paths)) {
+      if (!path.startsWith("/api/v1/")) continue;
+      for (const operation of Object.values(methods)) {
+        if ("requestBody" in operation) expect(operation.requestBody, path).toMatchObject({ required: true });
+      }
+    }
+  });
+
+  it("closes the database client if authentication setup fails", async () => {
+    const closeDatabase = vi.fn(async () => undefined);
+    const app = createRuntimeApp({
+      closeDatabase,
+      connectDatabase: () => ({ client: {} as never, db: {} as never }),
+      createAuth: () => { throw new Error("initialisation failed"); },
+    });
+    expect((await app.request("/api/v1/households")).status).toBe(500);
+    expect(closeDatabase).toHaveBeenCalledOnce();
+  });
+
   it("keeps authorization separate from authentication", async () => {
     const request = {
       action: "household.read",

@@ -125,7 +125,8 @@ write_evidence() {
   timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   revision="$(git -C "$terraform_root" rev-parse HEAD)"
   mkdir -p "$evidence_dir"
-  local destination="$evidence_dir/${action}-$(date -u +%Y%m%dT%H%M%SZ).json"
+  local destination
+  destination="$evidence_dir/${action}-$(date -u +%Y%m%dT%H%M%SZ).json"
   jq -n \
     --arg project "project:$project_id" \
     --arg action "$action" \
@@ -265,6 +266,13 @@ require_command mise
 require_command sha256sum
 
 command_name="${1:-}"
+if [[ "$command_name" == production-apply || "$command_name" == production-rollback ]]; then
+  if [[ "${PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY:-0}" != 0 || "${PERSONAL_FINANCE_OPERATION_CHECK_ONLY:-0}" != 0 ]]; then
+    echo "Validation-only flags cannot be used to release or roll back production." >&2
+    exit 1
+  fi
+  unset ROLLBACK_REVISION
+fi
 case "$command_name" in
   preview-up)
     [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || usage

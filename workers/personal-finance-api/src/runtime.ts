@@ -144,18 +144,24 @@ export function createRuntimeApp(
   replacements: Partial<RuntimeDependencies> = {},
 ): RuntimeApp {
   const dependencies = { ...defaults, ...replacements };
+  const invalidRequest = (context: Context<RuntimeEnv>) => {
+    logRequestFailure(context, "invalid_request", 400);
+    return context.json({
+      error: { code: "invalid_request", message: "Request validation failed" },
+    }, 400);
+  };
   const app = new OpenAPIHono<RuntimeEnv>({
     defaultHook: (result, context) => {
       if (result.success) return;
-      logRequestFailure(context, "invalid_request", 400);
-      return context.json({
-        error: { code: "invalid_request", message: "Request validation failed" },
-      }, 400);
+      return invalidRequest(context);
     },
   });
 
   app.onError((error, context) => {
-    if (error instanceof HTTPException) return error.getResponse();
+    if (error instanceof HTTPException) {
+      if (error.status === 400 && context.req.path.startsWith("/api/v1/")) return invalidRequest(context);
+      return error.getResponse();
+    }
     const known = classifyRuntimeError(error);
     if (known) {
       logRequestFailure(context, known.code, known.status);
@@ -173,13 +179,18 @@ export function createRuntimeApp(
     context.json({ methods: financeAuthMethods(context.env) }),
   );
 
+  app.use("/api/v1/*", async (context, next) => {
+    await next();
+    context.header("cache-control", "private, no-store");
+  });
+
   app.use("/api/*", async (context, next) => {
     const { client, db } = dependencies.connectDatabase(context.env);
-    context.set("db", db);
-    context.set("auth", dependencies.createAuth(db, context.env));
-    context.set("authorizationPolicy", dependencies.authorizationPolicy);
-    context.set("session", null);
     try {
+      context.set("db", db);
+      context.set("auth", dependencies.createAuth(db, context.env));
+      context.set("authorizationPolicy", dependencies.authorizationPolicy);
+      context.set("session", null);
       await next();
     } finally {
       await dependencies.closeDatabase(client);

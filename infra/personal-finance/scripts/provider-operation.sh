@@ -6,7 +6,7 @@ umask 077
 terraform_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repository_root="$(cd "$terraform_root/../.." && pwd)"
 worker_root="$repository_root/workers/personal-finance-api"
-runtime_root="$terraform_root/operations/runtime"
+runtime_root="${PERSONAL_FINANCE_RUNTIME_ROOT:-$terraform_root/operations/runtime}"
 postgres_image="postgres@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193"
 json_content_type_header="Content-Type: application/json"
 check_only="${PERSONAL_FINANCE_OPERATION_CHECK_ONLY:-0}"
@@ -45,12 +45,13 @@ finish_check() {
 cleanup() {
   local status="$?"
   if [[ -n "$work_dir" && -d "$work_dir" ]]; then
-    find "$work_dir" -type f -exec unlink {} + 2>/dev/null || true
-    rmdir "$work_dir" 2>/dev/null || true
+    rm -rf -- "$work_dir" || fail "could not remove private operation files"
   fi
   return "$status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 make_work_dir() {
   local temp_root="${TMPDIR:-/tmp}"
@@ -148,7 +149,7 @@ preview_provision() {
   fi
 
   database_url=""
-  for attempt in 1 2 3 4 5 6; do
+  for _ in 1 2 3 4 5 6; do
     if request_json "$work_dir/neon.curl" "$work_dir/connection.json" --get \
       --url "https://console.neon.tech/api/v2/projects/$PERSONAL_FINANCE_PREVIEW_NEON_PROJECT_ID/connection_uri" \
       --data-urlencode "branch_id=$branch_id" \
@@ -259,19 +260,15 @@ preview_seed() {
 write_worker_secrets() {
   local output="$1"
   local database_url="${2:-}"
-  jq -n --arg auth_secret "$BETTER_AUTH_SECRET" --arg google_id "${GOOGLE_CLIENT_ID:-}" \
-    --arg google_secret "${GOOGLE_CLIENT_SECRET:-}" --arg database_url "$database_url" \
-    --arg scope "${3:-preview}" --arg canary_token "${CANARY_PREVIEW_AUTH_TOKEN:-}" '{
-      BETTER_AUTH_SECRET: $auth_secret
-    }
-    + (if $google_id == "" then {} else {GOOGLE_CLIENT_ID: $google_id} end)
-    + (if $google_secret == "" then {} else {GOOGLE_CLIENT_SECRET: $google_secret} end)
-    + (if $database_url == "" then {} else {DATABASE_URL: $database_url} end)
-    + (if $canary_token == "" then {} else {CANARY_PREVIEW_AUTH_TOKEN: $canary_token} end)
+  DATABASE_URL="$database_url" jq -n --arg scope "${3:-preview}" '
+    {BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET}
     + (if $scope == "production" then
-        {FUND_MARKET_USER_ID: env.FUND_MARKET_USER_ID, EODHD_API_TOKEN: env.EODHD_API_TOKEN, FUNDFACTS_API_KEY: env.FUNDFACTS_API_KEY}
-        | with_entries(select(.value != null and .value != ""))
-      else {} end)
+        {GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
+         FUND_MARKET_USER_ID: env.FUND_MARKET_USER_ID, EODHD_API_TOKEN: env.EODHD_API_TOKEN, FUNDFACTS_API_KEY: env.FUNDFACTS_API_KEY}
+      else
+        {DATABASE_URL: env.DATABASE_URL, CANARY_PREVIEW_AUTH_TOKEN: env.CANARY_PREVIEW_AUTH_TOKEN}
+      end)
+    | with_entries(select(.value != null and .value != ""))
   ' >"$output"
   chmod 600 "$output"
 }
@@ -363,7 +360,7 @@ preview_telemetry() {
   make_work_dir
   correlation_id="$(jq -er '.telemetry_correlation_id' "$context_path")"
   write_bearer_config "$work_dir/posthog.curl" "$POSTHOG_PERSONAL_API_KEY"
-  for attempt in {1..18}; do
+  for _ in {1..18}; do
     request_json "$work_dir/posthog.curl" "$work_dir/events.json" --get \
       --url "${POSTHOG_HOST%/}/api/projects/$POSTHOG_PROJECT_ID/events/" \
       --data-urlencode "event=personal_finance_preview_canary" \
@@ -431,7 +428,18 @@ production_migrate() {
   run_database_migrations production "$PRODUCTION_DATABASE_URL"
 }
 
+verify_active_version() {
+  local expected="$1"
+  "$worker_root/node_modules/.bin/wrangler" deployments status --json --cwd "$worker_root" \
+    --config "$worker_root/wrangler.toml" --name personal-finance-api \
+    | jq -e --arg id "$expected" '
+        (.versions | length) == 1 and .versions[0].version_id == $id and .versions[0].percentage == 100
+      ' >/dev/null || fail "expected Worker version is not serving all production traffic"
+  echo "Verified production Worker version $expected at 100% traffic."
+}
+
 production_deploy() {
+  [[ "${PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY:-0}" == 0 ]] || fail "a dry run cannot publish a production release"
   require_values BETTER_AUTH_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN GOOGLE_CLIENT_ID \
     GOOGLE_CLIENT_SECRET PERSONAL_FINANCE_HYPERDRIVE_ID PERSONAL_FINANCE_SITE_URL
   finish_check production-deploy && return
@@ -454,48 +462,63 @@ EOF
     --config "$work_dir/wrangler.toml" --name "personal-finance-api" \
     --var "DEPLOYMENT_ENV:production" --var "BETTER_AUTH_URL:$PERSONAL_FINANCE_SITE_URL" \
     --secrets-file "$work_dir/secrets.json"
-  if [[ "${PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY:-0}" == "1" ]]; then
-    echo "Production Worker dry run passed."
-    return
-  fi
-  "$worker_root/node_modules/.bin/wrangler" deploy --cwd "$worker_root" \
+  WRANGLER_OUTPUT_FILE_PATH="$work_dir/deployment.jsonl" \
+    "$worker_root/node_modules/.bin/wrangler" deploy --cwd "$worker_root" \
     --config "$work_dir/wrangler.toml" --name "personal-finance-api" \
     --var "DEPLOYMENT_ENV:production" --var "BETTER_AUTH_URL:$PERSONAL_FINANCE_SITE_URL" \
     --secrets-file "$work_dir/secrets.json"
+  local version
+  version="$(jq -ers '
+    [.[] | select(.type == "deploy" and .worker_name == "personal-finance-api")] | last
+    | .version_id | select(type == "string" and length > 0)
+  ' "$work_dir/deployment.jsonl")" || fail "missing published Worker version"
+  verify_active_version "$version"
 }
 
 production_smoke() {
   require_values CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET PERSONAL_FINANCE_PRODUCTION_URL
+  [[ "$PERSONAL_FINANCE_PRODUCTION_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || fail "production URL must be an HTTPS origin"
   finish_check production-smoke && return
   make_work_dir
-  common_headers=(
-    --header "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID"
-    --header "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"
-  )
-  curl --connect-timeout 10 --fail --max-time 30 --silent --show-error \
+  printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s\n' \
+    "$CF_ACCESS_CLIENT_ID" "$CF_ACCESS_CLIENT_SECRET" >"$work_dir/access.headers"
+  local common_headers=(--header "@$work_dir/access.headers")
+  curl --disable --proto "=https" --connect-timeout 10 --fail --max-time 30 --silent --show-error \
     --output "$work_dir/health.json" "${common_headers[@]}" \
     --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/health"
   jq -e '.status == "ok"' "$work_dir/health.json" >/dev/null || fail "production health response was invalid"
-  status="$(curl --connect-timeout 10 --max-time 30 --silent --show-error \
+  status="$(curl --disable --proto "=https" --connect-timeout 10 --max-time 30 --silent --show-error \
     --output "$work_dir/unauthenticated.json" --write-out '%{http_code}' "${common_headers[@]}" \
     --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/api/canary/household")"
   [[ "$status" == "401" ]] || fail "production canary route did not reject an unauthenticated request"
-  status="$(curl --connect-timeout 10 --max-time 30 --silent --show-error \
+  if [[ -n "${ROLLBACK_REVISION:-}" ]]; then
+    # Older reviewed Workers predate the v1 routes.
+    validate_rollback
+    verify_active_version "$PERSONAL_FINANCE_ROLLBACK_VERSION_ID"
+    echo "Rollback health and canary checks passed."
+    return
+  fi
+  status="$(curl --disable --proto "=https" --connect-timeout 10 --max-time 30 --silent --show-error \
     --output "$work_dir/v1-unauthenticated.json" --write-out '%{http_code}' "${common_headers[@]}" \
     --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/api/v1/households")"
   [[ "$status" == "401" ]] || fail "production v1 route did not reject an unauthenticated request"
   echo "Production health passed and the canary and v1 routes rejected unauthenticated requests."
 }
 
-production_rollback() {
+validate_rollback() {
   require_values PERSONAL_FINANCE_ROLLBACK_GIT_REVISION PERSONAL_FINANCE_ROLLBACK_VERSION_ID ROLLBACK_REVISION
   [[ "$ROLLBACK_REVISION" =~ ^[0-9a-f]{40}$ ]] || fail "ROLLBACK_REVISION must be a full Git revision"
   [[ "$ROLLBACK_REVISION" == "$PERSONAL_FINANCE_ROLLBACK_GIT_REVISION" ]] || fail "rollback revision does not match the reviewed Worker version mapping"
+}
+
+production_rollback() {
+  validate_rollback
   finish_check production-rollback && return
   [[ -x "$worker_root/node_modules/.bin/wrangler" ]] || fail "Worker dependencies are not installed"
   "$worker_root/node_modules/.bin/wrangler" versions deploy \
     "$PERSONAL_FINANCE_ROLLBACK_VERSION_ID@100%" --cwd "$worker_root" \
     --config "$worker_root/wrangler.toml" --name personal-finance-api --yes
+  verify_active_version "$PERSONAL_FINANCE_ROLLBACK_VERSION_ID"
 }
 
 backup_create() {
@@ -548,7 +571,7 @@ alert_smoke() {
   correlation_id="alert-$(git -C "$repository_root" rev-parse --short=12 HEAD)-$(date -u +%Y%m%dT%H%M%SZ)"
   posthog_capture "personal_finance_synthetic_alert" "$correlation_id" "production"
   write_bearer_config "$work_dir/posthog.curl" "$POSTHOG_PERSONAL_API_KEY"
-  for attempt in 1 2 3 4 5 6; do
+  for _ in 1 2 3 4 5 6; do
     request_json "$work_dir/posthog.curl" "$work_dir/events.json" --get \
       --url "${POSTHOG_HOST%/}/api/projects/$POSTHOG_PROJECT_ID/events/" \
       --data-urlencode "event=personal_finance_synthetic_alert" --data-urlencode "limit=20"

@@ -82,9 +82,24 @@ backup ownership, and state-sensitive values before that apply.
 Apply committed database migrations before deploying the Worker that consumes
 them. Migrations must remain compatible with the previously deployed Worker so
 an application rollback never requires reversing persisted data. For the
-normalized finance schema, rollback by redeploying the reviewed prior Worker
-version with `mise //infra/personal-finance:rollback:production`; leave the
-additive tables and migration journal in place. Diagnose and repair a failed
+normalized finance schema, use the production operations workflow's rollback
+option. Supply the reviewed 40-character Git revision. The workflow sets
+`ROLLBACK_REVISION` and requires a matching `PERSONAL_FINANCE_ROLLBACK_GIT_REVISION`
+and `PERSONAL_FINANCE_ROLLBACK_VERSION_ID` in the production apply configuration.
+It checks that the selected version receives all traffic, then checks health
+and canary authentication. Older versions may predate the v1 API.
+
+For direct recovery with the same production bindings, set
+`ROLLBACK_REVISION` to the reviewed Git revision and run both commands.
+
+```bash
+export ROLLBACK_REVISION="${REVIEWED_GIT_SHA:?Set the independently reviewed Git revision}"
+mise //infra/personal-finance:rollback:production
+mise //infra/personal-finance:smoke:production
+unset ROLLBACK_REVISION
+```
+
+Leave the additive tables and migration journal in place. Diagnose and repair a failed
 migration forward from a fresh backup rather than dropping finance tables.
 
 Migration failures emit only a deployment label and stable error code. Keep

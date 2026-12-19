@@ -3,6 +3,7 @@ set -euo pipefail
 
 container_id=""
 container_name=""
+owner="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
 cleanup() {
   container_ref="${container_id:-$container_name}"
@@ -12,7 +13,7 @@ cleanup() {
         --format '{{ index .Config.Labels "personal-site.personal-finance-auth-integration" }}' \
         "$container_ref" 2>/dev/null || true
     )
-    if [[ "$integration_label" == "true" ]]; then
+    if [[ "$integration_label" == "$owner" ]]; then
       docker rm --force "$container_ref" >/dev/null 2>&1 || true
     fi
   fi
@@ -33,12 +34,12 @@ else
   fi
 
   db_password="$(head -c 24 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
-  container_name="personal-site-personal-finance-auth-integration-$$"
+  container_name="personal-site-personal-finance-auth-integration-$owner"
   container_id=$(docker run --detach --rm \
     --name "$container_name" \
     --env POSTGRES_DB=personal_finance_auth_integration \
     --env POSTGRES_PASSWORD="$db_password" \
-    --label personal-site.personal-finance-auth-integration=true \
+    --label personal-site.personal-finance-auth-integration="$owner" \
     --publish 127.0.0.1::5432 \
     postgres:17-alpine)
   if [[ ! "$container_id" =~ ^[a-f0-9]{12,64}$ ]]; then
@@ -47,7 +48,7 @@ else
   fi
 
   for attempt in {1..30}; do
-    if docker exec "$container_id" pg_isready \
+    if docker exec "$container_id" pg_isready --host 127.0.0.1 \
       --username postgres \
       --dbname personal_finance_auth_integration >/dev/null 2>&1; then
       break

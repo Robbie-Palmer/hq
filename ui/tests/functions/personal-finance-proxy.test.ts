@@ -64,6 +64,7 @@ describe("Personal Finance API proxy", () => {
       server.mock.calls[0]?.[0],
       client.mock.calls[0]?.[0],
     ]) {
+      expect(options?.serviceName).toBe("recipe-pages");
       expect(options?.attributes?.["url.path"]).toBe("/api/finance/*");
       expect(options?.spanName).not.toContain("private");
     }

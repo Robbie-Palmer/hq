@@ -176,6 +176,7 @@ const acceptHmrcImportRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -194,7 +195,9 @@ const acceptHmrcImportRoute = createRoute({
               (row) => row.observedIncomeTax != null
                 || row.observedTaxablePay != null,
               { message: "An HMRC row needs taxable pay or Income Tax" },
-            )).min(1).max(10_000),
+            ).openapi({
+              anyOf: [{ required: ["observedIncomeTax"] }, { required: ["observedTaxablePay"] }],
+            })).min(1).max(10_000),
           }),
         },
       },
@@ -244,6 +247,7 @@ const updateHouseholdSettingsRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: householdSettingsSchema.omit({ version: true }).extend({
@@ -307,6 +311,7 @@ const createRecurringFlowRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: recurringFlowDefinitionSchema.extend({
@@ -340,6 +345,7 @@ const deleteRecurringFlowRoute = createRoute({
     }),
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({ expectedRevision: revisionSchema }),
@@ -389,6 +395,7 @@ const replaceIncomeHistoryRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -456,6 +463,7 @@ const replaceCapitalFlowHistoryRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -509,6 +517,7 @@ const appendSalaryHistoryRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -547,6 +556,7 @@ const voidSalaryHistoryRecordRoute = createRoute({
     }),
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -657,6 +667,7 @@ const recordTransferRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: transferCommandSchema.refine(
@@ -722,6 +733,7 @@ const balanceHistoryRoute = (method: "put" | "patch") => createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -779,6 +791,7 @@ const recordBalanceRoute = createRoute({
     }),
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -816,6 +829,7 @@ const voidBalanceRoute = createRoute({
     }),
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -851,6 +865,7 @@ const voidAccountBalanceHistoryRoute = createRoute({
     }),
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -1044,6 +1059,7 @@ const createHouseholdRoute = createRoute({
   request: {
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -1162,6 +1178,7 @@ const createAccountRoute = createRoute({
     params: householdPathSchema,
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: createAccountBodySchema,
@@ -1251,6 +1268,7 @@ const updateAccountAssumptionsRoute = createRoute({
     }),
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({
@@ -1317,7 +1335,7 @@ const saveHouseholdPersonRoute = createRoute({
       memberId: externalIdSchema.meta({ param: { in: "path", name: "memberId" } }),
     }),
     headers: commandHeadersSchema,
-    body: { content: { "application/json": { schema: z.object({
+    body: { required: true, content: { "application/json": { schema: z.object({
       action: z.enum(["create", "rename"]),
       displayName: householdPersonSchema.shape.displayName,
       birthMonth: householdPersonSchema.shape.birthMonth.nullable(),
@@ -1355,6 +1373,7 @@ const closeAccountRoute = createRoute({
     }),
     headers: commandHeadersSchema,
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: z.object({

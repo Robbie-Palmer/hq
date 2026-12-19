@@ -9,4 +9,6 @@ export type { Currency } from "finance-money";
 export const HmrcMoneySchema = z.number().nonnegative().refine((value) => {
   const pence = new Decimal(value).times(100);
   return pence.isInteger() && pence.lte(Number.MAX_SAFE_INTEGER);
-}, "HMRC amounts must be safe numbers with no more than two decimal places");
+}, "HMRC amounts must be safe numbers with no more than two decimal places").describe(
+  "Amount in pounds, with at most two decimal places and a safe integer number of pence.",
+);

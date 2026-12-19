@@ -19,9 +19,12 @@ export type RecipeApiProxyEnv = AuthProxyRoutingEnv &
   };
 
 export function proxyTraceTarget(path: string, destination = path) {
-  return path.startsWith("/api/finance/")
-    ? { serviceName: "personal-finance-pages", path: "/api/finance/*" }
-    : { serviceName: "recipe-pages", path: destination };
+  // Pages shares one telemetry provider per isolate. Keep the service name
+  // used by existing alerts and distinguish Finance by its redacted route.
+  return {
+    serviceName: "recipe-pages",
+    path: path.startsWith("/api/finance/") ? "/api/finance/*" : destination,
+  };
 }
 
 export type PersonalFinanceApiProxyEnv = PostHogObservabilityEnv & {

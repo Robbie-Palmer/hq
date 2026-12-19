@@ -9,8 +9,9 @@ contract="$script_dir/../operations/bootstrap-contract.json"
 operations_driver="$script_dir/../operations/operate.sh"
 repository_root="$(cd "$script_dir/../../.." && pwd)"
 temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/personal-finance-operation-test.XXXXXX")"
-preview_context="$script_dir/../operations/runtime/pr-42.json"
-trap '[[ ! -f "$preview_context" ]] || unlink "$preview_context"; find "$temp_dir" -type f -exec unlink {} + 2>/dev/null || true; find "$temp_dir" -depth -type d -exec rmdir {} + 2>/dev/null || true' EXIT
+export PERSONAL_FINANCE_RUNTIME_ROOT="$temp_dir/runtime"
+preview_context="$PERSONAL_FINANCE_RUNTIME_ROOT/pr-42.json"
+trap 'rm -rf -- "$temp_dir"' EXIT
 
 fail() {
   echo "provider-operation.test.sh: $*" >&2
@@ -56,6 +57,7 @@ if grep -Fq "action: restore" "$workflow_root/personal-finance-operations-backup
   fail "scheduled backup workflow must not receive restore-key custody"
 fi
 for workflow in personal-finance-infra-ci.yml personal-finance-infra.yml personal-finance-drift.yml; do
+  # shellcheck disable=SC2016 # Match the literal GitHub Actions expression.
   grep -Fq 'DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}' "$workflow_root/$workflow"
 done
 
@@ -162,6 +164,7 @@ if [[ "$request" == "GET" && "$url" == */branches ]]; then
   printf '%s\n' '{"branches":[]}' >"$output"
 elif [[ "$request" == "POST" && "$url" == */branches ]]; then
   cp "${data_binary#@}" "$FAKE_BRANCH_REQUEST"
+  dirname "$output" >"$FAKE_BRANCH_REQUEST.work-dir"
   printf '%s\n' '{"branch":{"id":"br-preview"}}' >"$output"
 elif [[ "$request" == "GET" && "$url" == */connection_uri ]]; then
   printf '%s\n' '{"uri":"postgresql://preview.invalid/database"}' >"$output"
@@ -214,6 +217,7 @@ jq -e '
   .branch.name == "pr-42"
   and .endpoints == [{"type": "read_write"}]
 ' "$fake_branch_request" >/dev/null
+[[ ! -e "$(cat "$fake_branch_request.work-dir")" ]] || fail "private operation files survived provisioning"
 [[ -f "$preview_context" ]] || fail "preview provision did not write its runtime context"
 fake_docker_log="$temp_dir/docker.log"
 assert_succeeds env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
@@ -254,6 +258,11 @@ for operation in production-migrate production-deploy production-smoke; do
   assert_succeeds env "${common_production[@]}" bash "$provider" "$operation"
 done
 
+assert_fails env "${common_production[@]}" PERSONAL_FINANCE_PRODUCTION_URL=http://example.invalid bash "$provider" production-smoke
+grep -Fq 'HTTPS origin' "$temp_dir/stderr"
+assert_fails env "${common_production[@]}" PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY=1 bash "$provider" production-deploy
+assert_fails env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 bash "$operations_driver" production-apply
+grep -Fq 'Validation-only' "$temp_dir/stderr"
 revision="0123456789abcdef0123456789abcdef01234567"
 assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \
   PERSONAL_FINANCE_ROLLBACK_GIT_REVISION="$revision" \
@@ -264,6 +273,62 @@ assert_fails env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \
   PERSONAL_FINANCE_ROLLBACK_VERSION_ID=sentinel-version ROLLBACK_REVISION="${revision%?}8" \
   bash "$provider" production-rollback
 grep -Fq "does not match" "$temp_dir/stderr"
+
+# Use a separate repository layout so no test can invoke the real Wrangler.
+sandbox="$temp_dir/release"
+worker="$sandbox/workers/personal-finance-api"
+release_provider="$sandbox/infra/personal-finance/scripts/provider-operation.sh"
+mkdir -p "$(dirname "$release_provider")" "$worker/node_modules/.bin"
+cp "$provider" "$release_provider"
+cp "$repository_root/workers/personal-finance-api/wrangler.toml" "$worker/wrangler.toml"
+cat >"$worker/node_modules/.bin/wrangler" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  "deploy --dry-run") exit 0 ;;
+  "deploy --cwd")
+    while [[ "$1" != --secrets-file ]]; do shift; done
+    if [[ "$2" == */secrets.json && -n "${WRANGLER_OUTPUT_FILE_PATH:-}" ]]; then
+      jq -e '.GOOGLE_CLIENT_ID and .GOOGLE_CLIENT_SECRET and (has("CANARY_PREVIEW_AUTH_TOKEN") | not)' "$2" >/dev/null
+      printf '%s\n' '{"type":"deploy","worker_name":"personal-finance-api","version_id":"published"}' > "$WRANGLER_OUTPUT_FILE_PATH"
+    else
+      jq -e '.DATABASE_URL and .CANARY_PREVIEW_AUTH_TOKEN and (has("GOOGLE_CLIENT_ID") or has("GOOGLE_CLIENT_SECRET") | not)' "$2" >/dev/null
+    fi
+    ;;
+  "versions deploy") [[ "$3" == "prior@100%" ]] ;;
+  "deployments status")
+    jq -n --arg id "$ACTIVE_VERSION" --argjson traffic "${TRAFFIC:-100}" '{versions:[{version_id:$id, percentage:$traffic}]}'
+    ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod 700 "$worker/node_modules/.bin/wrangler"
+cat >"$fake_api_bin/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+while [[ "$1" != --output ]]; do shift; done
+case "${!#}" in
+  */health) printf '%s\n' '{"status":"ok"}' >"$2" ;;
+  */api/canary/household) printf '401' ;;
+  */api/v1/households) printf '404' ;;
+  *) exit 1 ;;
+esac
+EOF
+printf '%s\n' '{"database_url":"postgresql://preview.invalid/database"}' >"$preview_context"
+assert_succeeds env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
+  GOOGLE_CLIENT_ID=production GOOGLE_CLIENT_SECRET=production bash "$release_provider" preview-deploy
+live=( "${common_production[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 PATH="$fake_api_bin:$PATH" )
+assert_succeeds env "${live[@]}" ACTIVE_VERSION=published bash "$release_provider" production-deploy
+assert_fails env "${live[@]}" ACTIVE_VERSION=prior bash "$release_provider" production-deploy
+assert_fails env "${live[@]}" ACTIVE_VERSION=published TRAFFIC=50 bash "$release_provider" production-deploy
+assert_fails env "${live[@]}" bash "$release_provider" production-smoke
+grep -Fq 'v1 route' "$temp_dir/stderr"
+rollback=( "${live[@]}" PERSONAL_FINANCE_ROLLBACK_GIT_REVISION="$revision" ROLLBACK_REVISION="$revision"
+  PERSONAL_FINANCE_ROLLBACK_VERSION_ID=prior )
+assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior bash "$release_provider" production-rollback
+assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior bash "$release_provider" production-smoke
+assert_fails env "${rollback[@]}" ACTIVE_VERSION=published bash "$release_provider" production-rollback
+
 
 assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \
   AGE_RECIPIENT=age1example CLOUDFLARE_ACCOUNT_ID=sentinel-id \

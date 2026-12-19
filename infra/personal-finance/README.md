@@ -118,7 +118,7 @@ plans, state recovery, and the handoff to runtime provisioning.
 
 ## Optional investment data
 
-Apply migrations through 0040 before deploying the API. Set `FUND_MARKET_USER_ID`
+Apply all committed migrations before deploying the API. Set `FUND_MARKET_USER_ID`
 to the subscribing authentication user ID in the production deploy config.
 Only that login may access the single subscriber cache. The route returns empty
 results to other users, including other members of the same household.
@@ -141,6 +141,12 @@ The production Worker checks for updates daily at 06:17 UTC. Opening a linked
 fund also checks for updates. Both paths use the same database reservations.
 Without the designated user ID or any provider key the scheduled handler exits before connecting to the database.
 Preview deployments have no scheduled trigger.
+
+### Planned browser workflows
+
+The following Accounts views and the `finance:fund-catalogue` task ship in
+the upcoming Asset Tracker interface change. This API release can run
+independently. Wait for the interface change before trying these steps.
 
 Accounts → Portfolio analysis → Fund history compares accumulating GBP prices
 on common trading days. Check the [official Bank Rate history](https://www.bankofengland.co.uk/boeapps/database/Bank-Rate.asp)
