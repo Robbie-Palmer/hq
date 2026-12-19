@@ -10,7 +10,7 @@ import {validateRetirement,type Markets,type Tick} from "./optimiserValidation";
 
 export type SavingOption = {
   id: string;
-  isa?: SavingTarget["isa"];
+  isa?: NonNullable<SavingTarget["isa"]>;
   direct?:boolean;
   quote?: (cost: number, prior?:SavingTarget[]) => SavingTarget["pension"];
   reduction?: { owner:string; extraPay:number; pensionLost:number; fixedEmployer:boolean };
@@ -74,7 +74,7 @@ export function scheduledTargets(options: SavingOption[], instructions: {
   accountId: string; amount: number; start: string; until?: string;
 }[]): SavingTarget[] {
   const month = (s:string) => s.slice(0,7);
-  const changes = [...new Set(instructions.flatMap(t => [month(t.start), ...(t.until ? [month(t.until)] : [])]))].sort();
+  const changes = [...new Set(instructions.flatMap(t => [month(t.start), ...(t.until ? [month(t.until)] : [])]))].sort((a, b) => a.localeCompare(b));
   return changes.flatMap((from,i) => {
     const active=instructions.filter(t => month(t.start)<=from && (!t.until || month(t.until)>from));
     const group=active.map(t => {
@@ -121,7 +121,8 @@ function retirementDates({ plan, start }: Request) {
   const last=months.at(-1);
   if (!first || !last || plan.retirementDate < first) throw new Error("Choose a future stop date in the scenario.");
   return [...new Set([-4, -2, 0, 2, 4].map(n => format(addYears(stop, n), "yyyy-MM-01"))
-    .map(date => date < first ? first : date > last ? last : date))];
+    .map(date => date < first ? first : date)
+    .map(date => date > last ? last : date))];
 }
 
 function atStop(plan: HouseholdPlan, rows: HouseholdMonth[]) {
@@ -207,7 +208,9 @@ function neighbours(input:Request,winner:Winner,percent:number) {
     if(value<step) continue;
     for(const j of costs.keys()) {
       if(i===j) continue;
-      const shifted=costs.map((n,k)=>n+(i===k?-step:j===k?step:0));
+      const shifted = [...costs];
+      shifted[i] = value - step;
+      shifted[j] = (costs[j] ?? 0) + step;
       const targets=allocation(input.options,shifted);
       if(targets) result.push(targets);
     }
@@ -546,9 +549,9 @@ type WorkSearch<T> = Pick<Request, "plan" | "cashIds" | "reserve" | "minimumSucc
 
 function workGrid<T>(input: WorkSearch<T>) {
   const {plan, patterns, paths, validationPaths, minimumSuccess, reserve} = input;
-  const dates = [...new Set(input.dates)].sort();
+  const dates = [...new Set(input.dates)].sort((a, b) => a.localeCompare(b));
   if (!patterns.length || !dates.length || !paths.length || !validationPaths.length ||
-      !(minimumSuccess > 0 && minimumSuccess <= 100) || !(reserve >= 0))
+      !(minimumSuccess > 0 && minimumSuccess <= 100) || !Number.isFinite(reserve) || reserve < 0)
     throw new Error("Check the work options, retirement dates, reserve and success threshold.");
   const cash = reserveCash(plan, input.cashIds);
   if (reserve && !cash.length) throw new Error("Include accessible cash for the reserve.");

@@ -3,7 +3,7 @@ import { balanceFrame, op } from "finance-imports/frame";
 import { readWorkbook } from "finance-imports/node";
 
 const path = process.argv[2];
-if (!path) throw Error("Supply a CSV, TSV or XLSX path");
+if (!path) throw new Error("Supply a CSV, TSV or XLSX path");
 async function inspect(path: string) {
   const {
     layout: { sheets },

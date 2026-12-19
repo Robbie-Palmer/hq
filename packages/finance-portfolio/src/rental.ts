@@ -99,7 +99,8 @@ function letting(
 ) {
   const rent = age <= 0 || (stress && age <= 3) ? 0 : settle(r.rent * (1 - r.vacancy / 100));
   const management = settle((rent * r.management) / 100);
-  const repairs = age <= 0 ? 0 : settle(r.repairs / 12) + (age === 1 && stress ? 5000 : 0);
+  const shock = age === 1 && stress ? 5000 : 0;
+  const repairs = age <= 0 ? 0 : settle(r.repairs / 12) + shock;
   const insurance = age <= 0 ? 0 : settle(r.insurance / 12);
   return {
     rent,
@@ -142,7 +143,8 @@ function schedule(plan: HouseholdPlan, r: Let, strategy: Strategy) {
     loan: r.loan * factor,
   });
   const duty = invest ? 0 : entry.duty;
-  const saleIndex = (invest ? r.existing : !!r.saleDate) ? end : -1;
+  const sell = invest ? r.existing : !!r.saleDate;
+  const saleIndex = sell ? end : -1;
   return Array.from({ length: end - Math.max(1, offset) + 1 }, (_, j) => {
     const i = Math.max(1, offset) + j;
     const age = invest ? 0 : i - offset;
@@ -225,9 +227,7 @@ function recordedMonth(
   p: RecordedProperty,
   h: UsePeriod,
   value: number,
-  i: number,
-  date: string,
-  sale: boolean,
+  { i, date, sale }: { i: number; date: string; sale: boolean },
   payments: ReturnType<typeof instalments>,
 ): RentalRow {
   const inflation = (1 + plan.annualInflation) ** (i / 12);
@@ -268,7 +268,7 @@ function recordedSchedule(plan: HouseholdPlan, p: RecordedProperty): RentalSched
     for (const change of account.returnChanges ?? [])
       if (change.date <= date) rate = change.annualRealReturn;
     value *= (1 + rate) ** (1 / 12);
-    rows.push(recordedMonth(plan, p, h, value, i, date, !!p.sale && i === end, payments));
+    rows.push(recordedMonth(plan, p, h, value, { i, date, sale: !!p.sale && i === end }, payments));
   }
   return { rows, owners: p.owners };
 }
@@ -400,7 +400,9 @@ function assessBusiness(year: string, { owner, rows }: Business, plan: Household
   const other = (owner.income * working + owner.laterIncome * (12 - working)) / 12;
   const sum = (fn: (m: RentalRow) => number) =>
     sumAmounts(...rows.map(({ row, fraction }) => fn(row) * fraction));
-  const inflation = rows.reduce((m, r) => (r.row.date > m.row.date ? r : m)).row.inflation;
+  const first = rows[0];
+  if (!first) throw new RangeError("A rental assessment requires at least one month");
+  const inflation = rows.reduce((m, r) => (r.row.date > m.row.date ? r : m), first).row.inflation;
   const tax = landlordTax(
     year,
     other * inflation,

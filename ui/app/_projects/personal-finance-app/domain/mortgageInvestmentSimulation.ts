@@ -56,16 +56,28 @@ type ScenarioSetup = {
   openingInvestment: number;
 };
 
-function prepareScenario(
-  input: MortgageInvestmentComparisonInput,
-  strategy: MortgageInvestmentStrategy,
-): ScenarioSetup {
+// The mortgage cash flows depend on the mortgage rate and strategy only.
+// Reuse them when the break-even search varies the investment return.
+export function prepareOutcomes(input: MortgageInvestmentComparisonInput) {
   const retainedSchedule = buildMortgageSchedule({
     openingBalance: input.openingMortgageBalance,
     initialAnnualRate: input.initialMortgageRate,
     rateChanges: input.rateChanges,
     terms: input.mortgageTerms,
   });
+  const setups = {
+    invest: prepareScenario(input, "invest", retainedSchedule),
+    overpay: prepareScenario(input, "overpay", retainedSchedule),
+  };
+  return (strategy: MortgageInvestmentStrategy, net: number, stressed = net) =>
+    outcomeFor(input, strategy, setups[strategy], net, stressed);
+}
+
+function prepareScenario(
+  input: MortgageInvestmentComparisonInput,
+  strategy: MortgageInvestmentStrategy,
+  retainedSchedule: MortgageScheduleRow[],
+): ScenarioSetup {
   const maximumOverpayment =
     Math.ceil(
       Math.max(
@@ -204,13 +216,13 @@ function simulateTimeline(input: {
   return timeline;
 }
 
-export function outcomeFor(
+function outcomeFor(
   input: MortgageInvestmentComparisonInput,
   strategy: MortgageInvestmentStrategy,
+  setup: ScenarioSetup,
   netInvestmentReturn: number,
   stressedInvestmentReturn: number,
 ): MortgageInvestmentOutcome {
-  const setup = prepareScenario(input, strategy);
   const firstPaymentDate = input.mortgageTerms.firstPaymentDate;
   const fiTarget =
     input.withdrawalRate > 0

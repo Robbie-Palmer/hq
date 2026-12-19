@@ -7,7 +7,7 @@ export default defineConfig({
     coverage: {
       exclude: ["src/runtime-schema.ts"],
       provider: "v8",
-      reporter: ["text", "lcovonly"],
+      reporter: ["text", ["lcovonly", { projectRoot: "../.." }]],
       reportsDirectory: "coverage",
       thresholds: {
         branches: 80,

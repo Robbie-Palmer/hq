@@ -34,7 +34,7 @@ export function pensionOutcome(
   const first = pensions
     .filter((p) => p.annualNet > 0)
     .map((p) => p.startDate.slice(0, 7))
-    .sort()[0];
+    .sort((a, b) => a.localeCompare(b))[0];
   const rows = projectHousehold(chosen);
   const retirement = retirementLedger(chosen, rows);
   const retirementRows = retirement.months;

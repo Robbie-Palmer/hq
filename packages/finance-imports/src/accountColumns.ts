@@ -28,7 +28,7 @@ export function balanceColumns(layout: HistoryLayout) {
     const name = layout.header ? header.trim() : "";
     if (
       calculated.test(name) ||
-      (layout.header && !name && source.rows.every((row) => !String(row[index] ?? "").trim()))
+      (layout.header && !name && source.rows.every((row) => !text(row[index])))
     )
       return [];
     const { rows, issues } = mapHistory({ ...layout, value: index }, source);
@@ -189,7 +189,7 @@ function compareTotals(
     }
     const row = rawByDate.get(date);
     const column = missing.length === 1 ? missing[0] : undefined;
-    const raw = row != null && column ? String(rows[row]?.[column.index] ?? "").trim() : "";
+    const raw = row != null && column ? text(rows[row]?.[column.index]) : "";
     if (missing.length && !raw) continue;
     differences.push({
       date,

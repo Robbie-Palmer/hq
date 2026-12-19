@@ -80,9 +80,10 @@ function parseHistoryLine(rawLine: string, line: number): ParsedHistoryLine {
   let fields: string[];
   try {
     // A mapped spreadsheet row already contains two plain tab-separated cells.
+    const delimiter = rawLine.includes("\t") ? "\t" : ",";
     const cells = rawLine.includes('"')
       ? (parseDelimitedText(rawLine)[0] ?? [])
-      : rawLine.split(rawLine.includes("\t") ? "\t" : ",");
+      : rawLine.split(delimiter);
     fields = cells.map((field) => field.trim());
   } catch {
     return historyIssue(line, "Check the quoted fields", rawLine);

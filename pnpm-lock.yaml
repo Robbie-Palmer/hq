@@ -1564,9 +1564,15 @@ importers:
       finance-housing-indices:
         specifier: workspace:*
         version: link:../packages/finance-housing-indices
+      finance-imports:
+        specifier: workspace:*
+        version: link:../packages/finance-imports
       finance-inflation-indices:
         specifier: workspace:*
         version: link:../packages/finance-inflation-indices
+      finance-portfolio:
+        specifier: workspace:*
+        version: link:../packages/finance-portfolio
       finance-tax-rules:
         specifier: workspace:*
         version: link:../packages/finance-tax-rules

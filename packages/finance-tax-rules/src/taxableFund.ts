@@ -312,9 +312,10 @@ export function policyIncomeTaxChange(
 }
 
 function annualPosition(profile: FundTaxProfile, year: string, retirementDate: string) {
+  const ruleYear = profile.rules === "start-year" ? profile.taxYear : year;
   const rules = profile.policy
     ? policyRules(year, profile.jurisdiction, profile.policy)
-    : fundRules(profile.rules === "start-year" ? profile.taxYear : year, profile.jurisdiction);
+    : fundRules(ruleYear, profile.jurisdiction);
   const factor = profile.policy ? policyFactor(profile.policy, year) : 1;
   const months = Math.max(
     0,

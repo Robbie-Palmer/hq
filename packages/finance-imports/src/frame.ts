@@ -13,12 +13,12 @@ function cellAddress(layout: HistoryLayout) {
     if (layout.group >= 0 && text(row[layout.group]) !== layout.match) continue;
     const date = normaliseDate(text(row[layout.date]));
     if (!date) continue;
-    if (source.has(date)) throw Error("Ambiguous source rows for " + date);
+    if (source.has(date)) throw new Error("Ambiguous source rows for " + date);
     source.set(date, i + offset);
   }
   return (date: string, index: number) => {
     const i = source.get(date);
-    if (i === undefined) throw Error("Missing source date");
+    if (i === undefined) throw new Error("Missing source date");
     const row = (origin?.row ?? 0) + (layout.across ? index : i);
     const col = (origin?.column ?? 0) + (layout.across ? i : index);
     return columnLabel(col) + (row + 1);
@@ -29,7 +29,7 @@ function cellAddress(layout: HistoryLayout) {
  * names. A stable source index distinguishes two accounts with the same label. */
 export function balanceFrame(layout: HistoryLayout, columns = balanceColumns(layout)) {
   const sheet = layout.sheets[layout.sheet];
-  if (!sheet) throw Error("Choose a worksheet");
+  if (!sheet) throw new Error("Choose a worksheet");
   const address = cellAddress(layout);
   const data = {
     sheet: [] as string[],
@@ -41,7 +41,7 @@ export function balanceFrame(layout: HistoryLayout, columns = balanceColumns(lay
   };
   for (const column of columns) {
     if (column.issues.length)
-      throw Error("Resolve issues in column " + (column.index + 1) + " before analysis");
+      throw new Error("Resolve issues in column " + (column.index + 1) + " before analysis");
     for (const { date, value } of column.rows) {
       data.sheet.push(sheet.sheet);
       data.cell.push(address(date, column.index));
@@ -63,7 +63,7 @@ export function sheetFrame(
 ) {
   const { start = 0, header = true, names } = options;
   if (!Number.isInteger(start) || start < 0 || start >= sheet.data.length)
-    throw Error("Choose a valid starting row");
+    throw new Error("Choose a valid starting row");
   const rows = sheet.data.slice(start + Number(header));
   const labels = names ?? (header ? sheet.data[start]?.map(text) : undefined);
   if (
@@ -71,9 +71,9 @@ export function sheetFrame(
     new Set(labels).size !== labels.length ||
     labels.some((k) => !k.trim() || k in Object.prototype)
   )
-    throw Error("Supply distinct, non-empty column names without reserved keys");
+    throw new Error("Supply distinct, non-empty column names without reserved keys");
   if (rows.some((row) => row.length > labels.length))
-    throw Error("Some rows extend beyond the supplied columns");
-  if (rows.length * labels.length > 500_000) throw Error("Sheet too large");
+    throw new Error("Some rows extend beyond the supplied columns");
+  if (rows.length * labels.length > 500_000) throw new Error("Sheet too large");
   return table(new Map(labels.map((key, i) => [key, rows.map((row) => row[i] ?? null)])));
 }
