@@ -83,9 +83,11 @@ const datedMortgageAmountSchema = z.object({
   amount: z.number().nonnegative().max(9_999_999_999_999_998),
 });
 const mortgageMonthsSchema = z.number().int().min(1).max(2_147_483_647).meta({ format: "int32" });
+// Stored amounts and ownership fractions have eight decimal places.
+const positiveDecimal = z.number().min(1e-8);
 export const accountOwnershipSchema = z.array(z.object({
   memberId: externalIdSchema,
-  share: z.number().min(0.00000001).max(1),
+  share: positiveDecimal.max(1),
 })).min(1).max(100);
 export const householdPersonSchema = z.object({
   statePension: SavedStatePensionSchema.optional(),
@@ -101,7 +103,7 @@ export const householdCommandResultSchema = z.object({
 
 export const balanceRecordSchema = z.object({
   accountId: externalIdSchema,
-  balance: z.number().finite(),
+  balance: z.number(),
   date: dateSchema,
   recordId: uuidSchema,
 });
@@ -116,7 +118,7 @@ export const incomeRecordSchema = z.object({
 
 export const capitalFlowRecordSchema = z.object({
   accountId: externalIdSchema,
-  amount: z.number().finite(),
+  amount: z.number(),
   date: dateSchema,
   kind: capitalFlowKindSchema,
   recordId: uuidSchema,
@@ -259,9 +261,9 @@ export const hmrcLabelSchema = z.object({
 
 export const householdSettingsSchema = z.object({
   baseCurrency: CurrencySchema,
-  expectedAnnualInflation: z.number().min(-0.999_999_999_999),
+  expectedAnnualInflation: z.number().min(-0.999999999999),
   targetIsReal: z.boolean(),
-  targetNetWorth: z.number().min(0.000_000_01).nullable(),
+  targetNetWorth: positiveDecimal.nullable(),
   valuationMaxAgeDays: z
     .number()
     .int()
@@ -269,18 +271,18 @@ export const householdSettingsSchema = z.object({
     .max(36_500)
     .meta({ format: "int32" }),
   version: revisionSchema,
-  withdrawalRate: z.number().min(0.000_000_000_001).max(1),
+  withdrawalRate: z.number().min(1e-12).max(1),
 });
 
 export const transferSchema = z.object({
-  amount: z.number().min(0.000_000_01),
+  amount: positiveDecimal,
   conversionProvider: z.string().trim().min(1).max(200).nullable(),
   currency: CurrencySchema,
   date: dateSchema,
   feeAmount: z.number().nonnegative(),
   fromAccountId: externalIdSchema.nullable(),
   flowId: externalIdSchema.nullable().optional(),
-  receivedAmount: z.number().min(0.000_000_01).nullable(),
+  receivedAmount: positiveDecimal.nullable(),
   receivedCurrency: CurrencySchema.nullable(),
   toAccountId: externalIdSchema.nullable(),
   transferId: externalIdSchema,
@@ -293,13 +295,13 @@ export const recurringFlowConversionSchema = z.object({
   }).optional(),
   provider: z.string().trim().min(1).max(200),
   received: z.object({
-    amount: z.number().min(0.000_000_01),
+    amount: positiveDecimal,
     currency: CurrencySchema,
   }),
 });
 
 export const recurringFlowDefinitionBaseSchema = z.object({
-  amount: z.number().min(0.000_000_01).optional(),
+  amount: positiveDecimal.optional(),
   compensationKind: compensationKindSchema.optional(),
   conversion: recurringFlowConversionSchema.optional(),
   currency: CurrencySchema,
@@ -307,11 +309,11 @@ export const recurringFlowDefinitionBaseSchema = z.object({
   formula: z.object({
     floor: z.number().nonnegative(),
     kind: z.literal("minimumPayment"),
-    percentOfBalance: z.number().min(0.000_000_000_001).max(0.999_999_999_999),
+    percentOfBalance: z.number().min(1e-12).max(0.999999999999),
   }).optional(),
   frequency: flowFrequencySchema,
   fromAccountId: externalIdSchema.optional(),
-  grossAmount: z.number().min(0.000_000_01).optional(),
+  grossAmount: positiveDecimal.optional(),
   name: z.string().trim().min(1).max(200),
   startDate: dateSchema,
   toAccountId: externalIdSchema.optional(),
@@ -383,7 +385,7 @@ export function createHouseholdContract(
     employerPension: pensionContributionSchema.optional(),
     employerPensionPolicy: employerPensionPolicySchema.optional(),
     employmentId: z.string().trim().min(1).max(500),
-    grossPay: z.number().min(0.000_000_01).optional(),
+    grossPay: positiveDecimal.optional(),
     id: z.string().trim().min(1).max(500),
     isCompanyDirector: z.boolean().optional(),
     jurisdiction: z.string().trim().min(1).max(200),
@@ -400,7 +402,7 @@ export function createHouseholdContract(
     taxCode: z.string().trim().min(1).max(100).optional(),
     taxablePay: z.number().nonnegative().optional(),
     variablePay: z.number().nonnegative().optional(),
-    workFraction: z.number().min(0.000_000_01).max(1).optional(),
+    workFraction: positiveDecimal.max(1).optional(),
   }).superRefine((record, context) => {
     if (record.grossPay == null && record.takeHomePay == null) {
       context.addIssue({
