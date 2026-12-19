@@ -91,8 +91,12 @@ spec:
               value: /opt/homelab/set-forwarded-port.sh {{PORT}} {{VPN_INTERFACE}}
             - name: VPN_PORT_FORWARDING_DOWN_COMMAND
               value: /opt/homelab/clear-forwarded-port.sh
+            - name: HTTPPROXY
+              value: "on"
+            - name: HTTPPROXY_LISTENING_ADDRESS
+              value: ":8888"
             - name: FIREWALL_INPUT_PORTS
-              value: "8080"
+              value: "8080,8888"
             - name: DNS_UPSTREAM_RESOLVERS
               valueFrom:
                 configMapKeyRef:
@@ -123,6 +127,10 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
+          ports:
+            - name: vpn-http-proxy
+              containerPort: 8888
+              protocol: TCP
           volumeMounts:
             - name: tun
               mountPath: /dev/net/tun

@@ -32,6 +32,44 @@ class FakeApi:
 
 
 class MediaProvisionTests(unittest.TestCase):
+    def test_configures_prowlarr_outbound_proxy(self):
+        config = {"id": 1, "proxyEnabled": False, "instanceName": "Prowlarr"}
+        api = FakeApi({"/api/v1/config/host": config})
+
+        media_provision.ensure_prowlarr_proxy(api)
+
+        self.assertEqual(
+            api.puts,
+            [("/api/v1/config/host", {
+                **config,
+                "proxyEnabled": True,
+                "proxyType": "http",
+                "proxyHostname": "media-vpn-proxy",
+                "proxyPort": 8888,
+                "proxyUsername": "",
+                "proxyPassword": "",
+                "proxyBypassFilter": "localhost,127.0.0.1,*.media.svc.cluster.local",
+                "proxyBypassLocalAddresses": True,
+            })],
+        )
+
+    def test_leaves_matching_prowlarr_proxy_unchanged(self):
+        config = {
+            "proxyEnabled": True,
+            "proxyType": "http",
+            "proxyHostname": "media-vpn-proxy",
+            "proxyPort": 8888,
+            "proxyUsername": "",
+            "proxyPassword": "",
+            "proxyBypassFilter": "localhost,127.0.0.1,*.media.svc.cluster.local",
+            "proxyBypassLocalAddresses": True,
+        }
+        api = FakeApi({"/api/v1/config/host": config})
+
+        media_provision.ensure_prowlarr_proxy(api)
+
+        self.assertEqual(api.puts, [])
+
     def test_updates_existing_download_client_cleanup_policy(self):
         client = {
             "id": 7,

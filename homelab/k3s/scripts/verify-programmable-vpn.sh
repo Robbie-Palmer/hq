@@ -63,6 +63,35 @@ if [[ "$pod_ip" == "$host_ip" ]]; then
 fi
 echo "Egress: qBittorrent differs from the host"
 
+media_data_dir="${MEDIA_DATA_DIR:-$HOME/.local/share/homelab/k3s/media}"
+prowlarr_api_key="$(sed -n 's/.*<ApiKey>\(.*\)<\/ApiKey>.*/\1/p' \
+  "$media_data_dir/prowlarr/config.xml" | head -1)"
+[[ -n "$prowlarr_api_key" ]] || { echo "Prowlarr API key is unavailable" >&2; exit 1; }
+prowlarr_config="$(curl -fsS --max-time 10 \
+  -H "X-Api-Key: $prowlarr_api_key" \
+  http://127.0.0.1:9696/api/v1/config/host)"
+jq -e '
+  .proxyEnabled == true
+  and .proxyType == "http"
+  and .proxyHostname == "media-vpn-proxy"
+  and .proxyPort == 8888
+  and .proxyBypassLocalAddresses == true
+' >/dev/null <<<"$prowlarr_config"
+prowlarr_proxy_ip="$("${KUBECTL[@]}" exec deployment/prowlarr -- \
+  curl -fsS --max-time 10 --proxy http://media-vpn-proxy:8888 https://ip.me \
+  | tr -d '\r\n')"
+[[ "$prowlarr_proxy_ip" == "$pod_ip" ]] || {
+  echo "Prowlarr proxy and qBittorrent do not share Proton egress" >&2
+  exit 1
+}
+echo "Egress: Prowlarr public requests use qBittorrent's Gluetun tunnel"
+if "${KUBECTL[@]}" exec deployment/prowlarr -- \
+    curl -fsS --max-time 5 --noproxy '*' https://ip.me >/dev/null 2>&1; then
+  echo "Prowlarr retained direct public egress outside Gluetun" >&2
+  exit 1
+fi
+echo "Fail-closed: Prowlarr has no direct public egress"
+
 resolver="$("${KUBECTL[@]}" get configmap programmable-vpn-settings \
   --output jsonpath='{.data.DNS_UPSTREAM_RESOLVERS}')"
 [[ "$resolver" == "quad9" ]] || { echo "unexpected DNS resolver: $resolver" >&2; exit 1; }
@@ -119,7 +148,14 @@ if [[ "$DISRUPTIVE" == true ]]; then
     echo "qBittorrent retained internet access after the tunnel was dropped" >&2
     exit 1
   fi
+  if "${KUBECTL[@]}" exec deployment/prowlarr -- \
+      curl -fsS --max-time 5 --proxy http://media-vpn-proxy:8888 \
+      https://ip.me >/dev/null 2>&1; then
+    echo "Prowlarr retained proxy egress after the tunnel was dropped" >&2
+    exit 1
+  fi
   echo "Fail-closed: qBittorrent had no internet route after tunnel loss"
+  echo "Fail-closed: Prowlarr had no public proxy route after tunnel loss"
 
   recovered=false
   recovery_deadline=$((SECONDS + 180))
@@ -132,14 +168,17 @@ if [[ "$DISRUPTIVE" == true ]]; then
       && "${KUBECTL[@]}" exec "$recovery_pod" -c gluetun -- \
         /gluetun-entrypoint healthcheck >/dev/null 2>&1 \
       && "${KUBECTL[@]}" exec "$recovery_pod" -c qbittorrent -- \
-        curl -fsS --max-time 5 https://ip.me >/dev/null 2>&1; then
+        curl -fsS --max-time 5 https://ip.me >/dev/null 2>&1 \
+      && "${KUBECTL[@]}" exec deployment/prowlarr -- \
+        curl -fsS --max-time 5 --proxy http://media-vpn-proxy:8888 \
+        https://ip.me >/dev/null 2>&1; then
       recovered=true
       break
     fi
     sleep 2
   done
   [[ "$recovered" == true ]] || { echo "Gluetun did not recover within 180 seconds" >&2; exit 1; }
-  echo "Recovery: tunnel and qBittorrent egress returned without login"
+  echo "Recovery: qBittorrent and Prowlarr egress returned without login"
 fi
 
 echo "Programmable VPN verification passed"

@@ -668,7 +668,9 @@ profile, durable mounts, exact disk check, deployment reconciler, and nightly
 backup. It installs the two operational scripts under `~/.local/bin`, so
 deleting a repository checkout cannot stop either launchd job. qBittorrent
 shares its pod network with Gluetun. Gluetun's firewall leaves it no fallback
-route when the Proton WireGuard tunnel is down.
+route when the Proton WireGuard tunnel is down. Prowlarr sends public requests
+through Gluetun's cluster-only HTTP proxy while bypassing local service calls.
+A network policy denies Prowlarr any direct public fallback route.
 
 Web UIs (LAN/tailnet only): Prowlarr **9696**, Sonarr **8989**, Radarr
 **7878**, qBittorrent **8080**. Login is `admin`; qBittorrent's password is
@@ -804,9 +806,10 @@ VPN_BENCHMARK_PROVIDER=proton mise run //homelab:media-vpn-benchmark
   deployment/recyclarr -- recyclarr sync`.
 - **qBittorrent fails closed inside its pod.** Gluetun owns the pod's network
   rules, encrypted DNS, Proton server selection, and dynamic forwarded port.
-  The host no longer needs an interactive VPN before K3s can start. Jellyfin
-  and the management UIs remain available on the LAN and tailnet when the
-  Proton tunnel is down.
+  Prowlarr's public requests use Gluetun's internal HTTP proxy and fail closed
+  with the same tunnel. The host no longer needs an interactive VPN before K3s
+  can start. Jellyfin and the management UIs remain available on the LAN and
+  tailnet when the Proton tunnel is down.
 - **Backups fail closed.** The nightly job verifies the Expansion volume UUID,
   takes online SQLite copies, and sends the live config and staged databases
   to one encrypted restic snapshot. It keeps 7 daily, 4 weekly, and 6 monthly

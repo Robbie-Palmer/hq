@@ -17,6 +17,10 @@ if ((DURATION_SECONDS < INTERVAL_SECONDS || INTERVAL_SECONDS < 1)); then
   echo "duration must be at least one positive interval" >&2
   exit 2
 fi
+case "$PROVIDER" in
+  hotspot|proton) ;;
+  *) echo "provider must be hotspot or proton" >&2; exit 2 ;;
+esac
 
 KUBECTL=(kubectl --context "$CONTEXT" --namespace "$NAMESPACE")
 pod="$("${KUBECTL[@]}" get pod \
@@ -26,13 +30,25 @@ pod="$("${KUBECTL[@]}" get pod \
 node="$("${KUBECTL[@]}" get pod "$pod" --output jsonpath='{.spec.nodeName}')"
 [[ -n "$pod" && -n "$node" ]] || { echo "qBittorrent pod is not running" >&2; exit 1; }
 
+ENV_FILE="${MEDIA_ENV_FILE:-$HOME/.local/share/homelab/k3s/media/.env}"
+[[ -f "$ENV_FILE" ]] || { echo "Missing $ENV_FILE" >&2; exit 1; }
+password="$(sed -n 's/^QBITTORRENT_PASSWORD=//p' "$ENV_FILE" | tail -1)"
+[[ -n "$password" ]] || { echo "QBITTORRENT_PASSWORD missing in $ENV_FILE" >&2; exit 1; }
+cookie_jar="$(mktemp)"
+trap 'rm -f "$cookie_jar"' EXIT
+login_response="$(curl -fsS --max-time 10 --cookie-jar "$cookie_jar" \
+  --data-urlencode username=admin \
+  --data-urlencode "password=$password" \
+  http://127.0.0.1:8080/api/v2/auth/login)"
+[[ "$login_response" == "Ok." ]] || { echo "qBittorrent login failed" >&2; exit 1; }
+
 printf '%s\n' 'timestamp,provider,qbittorrent_download_bytes_per_second,pod_cpu_nanocores,pod_memory_working_set_bytes,colima_cpu_percent,colima_rss_kib,hotspot_cpu_percent,hotspot_rss_kib' >"$OUTPUT"
 end=$((SECONDS + DURATION_SECONDS))
 while ((SECONDS < end)); do
   timestamp="$(date -u +%FT%TZ)"
-  transfer="$("${KUBECTL[@]}" exec "$pod" -c gluetun -- \
-    wget -qO- http://127.0.0.1:8080/api/v2/transfer/info 2>/dev/null || echo '{}')"
-  download_speed="$(jq -r '.dl_info_speed // 0' <<<"$transfer")"
+  transfer="$(curl -fsS --max-time 10 --cookie "$cookie_jar" \
+    http://127.0.0.1:8080/api/v2/transfer/info)"
+  download_speed="$(jq -er '.dl_info_speed | numbers' <<<"$transfer")"
   stats="$(kubectl --context "$CONTEXT" get --raw "/api/v1/nodes/${node}/proxy/stats/summary")"
   pod_stats="$(jq -c --arg namespace "$NAMESPACE" --arg pod "$pod" \
     '.pods[] | select(.podRef.namespace == $namespace and .podRef.name == $pod)' <<<"$stats")"

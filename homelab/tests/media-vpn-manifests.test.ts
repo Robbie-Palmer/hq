@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { parseAllDocuments } from "yaml";
@@ -134,8 +136,10 @@ test("qBittorrent shares its pod network with a fail-closed Gluetun sidecar", ()
     },
   });
   assert.equal(env.VPN_PORT_FORWARDING?.value, "on");
+  assert.equal(env.HTTPPROXY?.value, "on");
+  assert.equal(env.HTTPPROXY_LISTENING_ADDRESS?.value, ":8888");
   assert.equal(env.VPN_PORT_FORWARDING_STATUS_FILE?.value, "/gluetun/forwarded_port");
-  assert.equal(env.FIREWALL_INPUT_PORTS?.value, "8080");
+  assert.equal(env.FIREWALL_INPUT_PORTS?.value, "8080,8888");
   assert.equal(
     env.VPN_PORT_FORWARDING_UP_COMMAND?.value,
     "/opt/homelab/set-forwarded-port.sh {{PORT}} {{VPN_INTERFACE}}",
@@ -156,6 +160,36 @@ test("qBittorrent shares its pod network with a fail-closed Gluetun sidecar", ()
     pod.volumes.find((volume) => volume.name === "gluetun-state"),
     { name: "gluetun-state", emptyDir: {} },
   );
+});
+
+test("Prowlarr receives an internal-only Gluetun proxy endpoint", () => {
+  const resources = render();
+  const service = resource(resources, "Service", "media-vpn-proxy") as Resource & {
+    spec: {
+      type: string;
+      selector: Record<string, string>;
+      ports: Array<Record<string, unknown>>;
+    };
+  };
+  assert.equal(service.spec.type, "ClusterIP");
+  assert.deepEqual(service.spec.selector, { "app.kubernetes.io/name": "qbittorrent" });
+  assert.deepEqual(service.spec.ports, [
+    { name: "http-proxy", port: 8888, targetPort: "vpn-http-proxy", protocol: "TCP" },
+  ]);
+
+  const policy = resource(resources, "NetworkPolicy", "prowlarr-egress") as Resource & {
+    spec: {
+      podSelector: { matchLabels: Record<string, string> };
+      policyTypes: string[];
+      egress: Array<Record<string, unknown>>;
+    };
+  };
+  assert.deepEqual(policy.spec.podSelector.matchLabels, {
+    "app.kubernetes.io/name": "prowlarr",
+  });
+  assert.deepEqual(policy.spec.policyTypes, ["Egress"]);
+  assert.equal(policy.spec.egress.length, 2);
+  assert.deepEqual(policy.spec.egress[0], { to: [{ podSelector: {} }] });
 });
 
 test("the media namespace receives only the Proton WireGuard private key", () => {
@@ -234,6 +268,47 @@ test("qBittorrent local API access is limited to the shared pod loopback", () =>
     scripts.data?.["remove-wireguard-policy-rules.sh"] ?? "",
     /ip rule del table 51820/,
   );
+});
+
+test("qBittorrent preferences preserve escaped keys inside the Preferences section", () => {
+  const resources = render();
+  const scripts = resourceWithNamePrefix(resources, "ConfigMap", "qbittorrent-vpn-scripts");
+  const directory = mkdtempSync(join(tmpdir(), "qbittorrent-config-"));
+  const config = join(directory, "qBittorrent.conf");
+  const script = join(directory, "prepare-config.sh");
+  try {
+    writeFileSync(
+      config,
+      "[LegalNotice]\nAccepted=true\n\n[Preferences]\nWebUI\\LocalHostAuth=true\n\n[Other]\nConnection\\UPnP=true\n",
+    );
+    writeFileSync(script, scripts.data?.["prepare-config.sh"] ?? "");
+    const result = spawnSync("/bin/sh", [script], {
+      encoding: "utf8",
+      env: { ...process.env, QBITTORRENT_CONFIG_PATH: config },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const updated = readFileSync(config, "utf8");
+    const preferences = updated.slice(
+      updated.indexOf("[Preferences]"),
+      updated.indexOf("[Other]"),
+    );
+    assert.match(preferences, /^WebUI\\LocalHostAuth=false$/m);
+    assert.match(preferences, /^Connection\\UPnP=false$/m);
+    assert.doesNotMatch(updated, /WebUILocalHostAuth|ConnectionUPnP/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the benchmark authenticates directly and rejects absent transfer metrics", () => {
+  const benchmark = readFileSync(
+    new URL("../k3s/scripts/benchmark-programmable-vpn.sh", import.meta.url),
+    "utf8",
+  );
+  assert.match(benchmark, /api\/v2\/auth\/login/);
+  assert.match(benchmark, /jq -er '\.dl_info_speed \| numbers'/);
+  assert.doesNotMatch(benchmark, /exec "\$pod" -c gluetun/);
+  assert.doesNotMatch(benchmark, /dl_info_speed \/\/ 0/);
 });
 
 test("the live verifier avoids early-exit pipelines under pipefail", () => {

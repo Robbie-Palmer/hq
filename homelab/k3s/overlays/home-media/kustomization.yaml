@@ -6,6 +6,8 @@ resources:
   - persistent-volumes.yaml
   - proton-vpn-secret.yaml
   - programmable-vpn-settings.yaml
+  - media-vpn-proxy-service.yaml
+  - prowlarr-egress-network-policy.yaml
 configMapGenerator:
   - name: qbittorrent-vpn-scripts
     files:
