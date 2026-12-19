@@ -192,6 +192,41 @@ test("Prowlarr receives an internal-only Gluetun proxy endpoint", () => {
   assert.deepEqual(policy.spec.egress[0], { to: [{ podSelector: {} }] });
 });
 
+test("FlareSolverr is internal-only and cannot bypass programmable egress", () => {
+  const resources = render();
+  const deployment = resource(resources, "Deployment", "flaresolverr") as Resource & {
+    spec: {
+      template: {
+        spec: {
+          automountServiceAccountToken: boolean;
+          containers: Array<{ name: string; image: string; env: Array<Record<string, string>> }>;
+        };
+      };
+    };
+  };
+  const container = deployment.spec.template.spec.containers[0];
+  assert.equal(deployment.spec.template.spec.automountServiceAccountToken, false);
+  assert.equal(container?.name, "flaresolverr");
+  assert.equal(container?.image, "ghcr.io/flaresolverr/flaresolverr:v3.5.2");
+  assert.deepEqual(container?.env, [
+    { name: "TZ", value: "UTC" },
+    { name: "PROXY_URL", value: "http://media-vpn-proxy:8888" },
+  ]);
+
+  const service = resource(resources, "Service", "flaresolverr") as Resource & {
+    spec: { type: string };
+  };
+  assert.equal(service.spec.type, "ClusterIP");
+
+  const policy = resource(resources, "NetworkPolicy", "flaresolverr-egress") as Resource & {
+    spec: { podSelector: { matchLabels: Record<string, string> }; policyTypes: string[] };
+  };
+  assert.deepEqual(policy.spec.podSelector.matchLabels, {
+    "app.kubernetes.io/name": "flaresolverr",
+  });
+  assert.deepEqual(policy.spec.policyTypes, ["Egress"]);
+});
+
 test("the media namespace receives only the Proton WireGuard private key", () => {
   const resources = render();
   const secret = resource(resources, "DopplerSecret", "proton-vpn") as Resource & {

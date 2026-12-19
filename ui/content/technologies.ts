@@ -1735,6 +1735,13 @@ Timers can also have names. For example, \`~pasta{10%minutes}\` creates a ten-mi
     type: "tool",
   },
   {
+    name: "FlareSolverr",
+    added: "2026-12-19",
+    description: "Headless-browser compatibility proxy for challenged indexers",
+    website: "https://github.com/FlareSolverr/FlareSolverr",
+    type: "tool",
+  },
+  {
     name: "qBittorrent",
     added: "2026-08-23",
     description: "Open source BitTorrent client with a scriptable WebUI API",
