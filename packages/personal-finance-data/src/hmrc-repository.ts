@@ -243,13 +243,13 @@ async function loadLabelRows(
 }
 
 function currentBySeries<T extends {
-  correctsId: string | null;
+  correctsExternalKey: string | null;
   externalKey: string;
   memberEntityId: string;
   payeReference: string;
   taxYear: string;
 }>(rows: T[]): Map<string, T> {
-  const corrected = new Set(rows.flatMap((row) => row.correctsId == null ? [] : [row.correctsId]));
+  const corrected = new Set(rows.flatMap((row) => row.correctsExternalKey == null ? [] : [row.correctsExternalKey]));
   return new Map(rows.filter((row) => !corrected.has(row.externalKey)).map((row) => [
     observationSeriesKey(row),
     row,
@@ -266,6 +266,44 @@ function deduplicateSources(sources: HmrcImportSource[]): HmrcImportSource[] {
   });
 }
 
+function groupSources(sources: Awaited<ReturnType<typeof loadSources>>) {
+  const sourceByObservation = new Map<string, HmrcImportSource[]>();
+  for (const source of sources) {
+    const values = sourceByObservation.get(source.observationId) ?? [];
+    values.push(sourceRecord(source));
+    sourceByObservation.set(source.observationId, values);
+  }
+  return sourceByObservation;
+}
+
+type ImportRow = AcceptHmrcImportCommand["rows"][number];
+type Observation = Awaited<ReturnType<typeof loadObservationRows>>[number];
+
+function observationChange(
+  row: ImportRow,
+  prior: Observation | undefined,
+  sources: ReadonlyMap<string, HmrcImportSource[]>,
+) {
+  const pay = prior?.observedTaxablePay == null ? undefined : Number(prior.observedTaxablePay);
+  const tax = prior?.observedIncomeTax == null ? undefined : Number(prior.observedIncomeTax);
+  const nextPay = row.observedTaxablePay ?? pay;
+  const nextTax = row.observedIncomeTax ?? tax;
+  if (prior && nextPay === pay && nextTax === tax) return;
+  const priorSources = prior ? sources.get(prior.id) : undefined;
+  return {
+    values: { observedTaxablePay: nextPay?.toString(), observedIncomeTax: nextTax?.toString() },
+    sources: observationSources(row, priorSources ?? []),
+  };
+}
+
+function observationSources(row: ImportRow, prior: HmrcImportSource[]) {
+  return deduplicateSources([
+    ...(row.observedTaxablePay == null ? prior.filter(s => s.api === "individual-income") : []),
+    ...(row.observedIncomeTax == null ? prior.filter(s => s.api === "individual-tax") : []),
+    ...row.sources,
+  ]);
+}
+
 export async function acceptHmrcImport(
   db: RuntimeDatabase,
   householdId: string,
@@ -275,7 +313,6 @@ export async function acceptHmrcImport(
   validateCommand(command);
   const result = await runImportCommand(
     db, householdId, actorUserId, command, "hmrc_import_batch", 201,
-    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Observation merging, provenance and labels share one transaction.
     async (tx) => {
       const members = await resolveMembers(tx, householdId, command);
       const [storedObservations, storedSources, storedLabels] = await Promise.all([
@@ -283,22 +320,10 @@ export async function acceptHmrcImport(
         loadSources(tx, householdId),
         loadLabelRows(tx, householdId),
       ]);
-      const sourcesByObservation = new Map<string, HmrcImportSource[]>();
-      for (const source of storedSources) {
-        const values = sourcesByObservation.get(source.observationId) ?? [];
-        values.push(sourceRecord(source));
-        sourcesByObservation.set(source.observationId, values);
-      }
-      const observationRows = storedObservations.map((row) => ({
-        ...row,
-        correctsId: row.correctsExternalKey,
-      }));
-      const currentObservations = currentBySeries(observationRows);
-      const labelRows = storedLabels.map((row) => ({
-        ...row,
-        correctsId: row.correctsExternalKey,
-      }));
-      const currentLabels = currentBySeries(labelRows);
+      const sourcesByObservation = groupSources(storedSources);
+      // validateCommand permits only one row per series in this batch.
+      const currentObservations = currentBySeries(storedObservations);
+      const currentLabels = currentBySeries(storedLabels);
       const acceptedAt = new Date();
 
       for (const row of command.rows) {
@@ -311,15 +336,8 @@ export async function acceptHmrcImport(
           taxYear: row.taxYear,
         });
         const prior = currentObservations.get(key);
-        const priorSources = prior == null
-          ? []
-          : sourcesByObservation.get(prior.id) ?? [];
-        const priorPay = prior?.observedTaxablePay == null ? undefined : Number(prior.observedTaxablePay);
-        const priorTax = prior?.observedIncomeTax == null ? undefined : Number(prior.observedIncomeTax);
-        const observedTaxablePay = row.observedTaxablePay ?? priorPay;
-        const observedIncomeTax = row.observedIncomeTax ?? priorTax;
-        const unchanged = prior != null && priorPay === observedTaxablePay && priorTax === observedIncomeTax;
-        if (!unchanged) {
+        const change = observationChange(row, prior, sourcesByObservation);
+        if (change) {
           const id = crypto.randomUUID();
           const externalKey = `hmrc-observation-${crypto.randomUUID()}`;
           await tx.insert(hmrcEmploymentObservation).values({
@@ -330,22 +348,12 @@ export async function acceptHmrcImport(
             householdId,
             id,
             memberEntityId,
-            observedIncomeTax: observedIncomeTax == null ? undefined : String(observedIncomeTax),
-            observedTaxablePay: observedTaxablePay == null ? undefined : String(observedTaxablePay),
+            ...change.values,
             payeReference,
             taxYear: row.taxYear,
           });
-          const mergedSources = deduplicateSources([
-            ...(row.observedTaxablePay == null
-              ? priorSources.filter((source) => source.api === "individual-income")
-              : []),
-            ...(row.observedIncomeTax == null
-              ? priorSources.filter((source) => source.api === "individual-tax")
-              : []),
-            ...row.sources,
-          ]);
           await tx.insert(hmrcEmploymentObservationSource).values(
-            mergedSources.map((source, ordinal) => ({
+            change.sources.map((source, ordinal) => ({
               ...source,
               householdId,
               importedAt: new Date(source.importedAt),
@@ -353,20 +361,6 @@ export async function acceptHmrcImport(
               ordinal,
             })),
           );
-          currentObservations.set(key, {
-            acceptedAt,
-            correctsExternalKey: prior?.externalKey ?? null,
-            correctsId: prior?.externalKey ?? null,
-            correctsObservationId: prior?.id ?? null,
-            externalKey,
-            id,
-            memberEntityId,
-            memberId: row.memberId,
-            observedIncomeTax: observedIncomeTax == null ? null : String(observedIncomeTax),
-            observedTaxablePay: observedTaxablePay == null ? null : String(observedTaxablePay),
-            payeReference,
-            taxYear: row.taxYear,
-          });
         }
 
         const label = command.labels[payeReference]?.trim();
@@ -382,19 +376,6 @@ export async function acceptHmrcImport(
             id,
             label,
             memberEntityId,
-            payeReference,
-            recordedAt: acceptedAt,
-            taxYear: row.taxYear,
-          });
-          currentLabels.set(key, {
-            correctsExternalKey: priorLabel?.externalKey ?? null,
-            correctsId: priorLabel?.externalKey ?? null,
-            correctsLabelId: priorLabel?.id ?? null,
-            externalKey,
-            id,
-            label,
-            memberEntityId,
-            memberId: row.memberId,
             payeReference,
             recordedAt: acceptedAt,
             taxYear: row.taxYear,
@@ -422,12 +403,7 @@ export async function loadHouseholdHmrcEmployment(
       .then(([value]) => value),
   ]);
   if (!state) throw new Error("Household state is missing");
-  const sourceByObservation = new Map<string, HmrcImportSource[]>();
-  for (const source of sources) {
-    const values = sourceByObservation.get(source.observationId) ?? [];
-    values.push(sourceRecord(source));
-    sourceByObservation.set(source.observationId, values);
-  }
+  const sourceByObservation = groupSources(sources);
   const observations: HmrcEmploymentObservationRecord[] = rows.map((row) => {
     if (row.memberId == null) throw new Error("Stored HMRC member key is missing");
     return {

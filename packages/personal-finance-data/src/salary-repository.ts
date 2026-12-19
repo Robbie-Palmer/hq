@@ -643,11 +643,9 @@ async function insertSalaryFactRows(
   householdId: string,
   actorUserId: string,
   record: SalaryHistoryRecord,
-  recordId: string,
-  employmentId: string,
-  sourceId: string,
-  correctsRecordId: string | undefined,
+  ids: { recordId: string; employmentId: string; sourceId: string; correctsRecordId?: string },
 ): Promise<void> {
+  const { recordId, employmentId, sourceId, correctsRecordId } = ids;
   await db.insert(financialRecord).values({
     acceptedAt: new Date(record.acceptedAt),
     correctsRecordId,
@@ -741,10 +739,7 @@ async function persistSalaryRecord(
     householdId,
     actorUserId,
     record,
-    recordId,
-    employmentId,
-    sourceId,
-    resolvedCorrectionId(record, recordIds),
+    { recordId, employmentId, sourceId, correctsRecordId: resolvedCorrectionId(record, recordIds) },
   );
   await insertSalaryPensions(db, householdId, recordId, record);
   recordIds.set(record.id.trim(), recordId);

@@ -111,7 +111,7 @@ async function replayCommand<T extends object>(
     eq(commandReceipt.householdId, householdId),
     eq(commandReceipt.idempotencyKey, command.idempotencyKey),
   )).limit(1);
-  if (!prior || prior.actorUserId !== actorUserId || prior.operation !== command.operation
+  if (prior?.actorUserId !== actorUserId || prior.operation !== command.operation
       || prior.requestSha256 !== command.requestSha256) {
     throw new IdempotencyKeyConflictError();
   }

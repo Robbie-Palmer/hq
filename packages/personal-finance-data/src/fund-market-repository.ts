@@ -106,7 +106,7 @@ export async function loadFundMarket(
     isin: shareClass,
     priceStatus,
     holdingsStatus,
-    prices: prices.reverse(),
+    prices: prices.toReversed(),
     holdingsDate: rows[0]?.date ?? null,
     weights: rows.map(({ dimension, label, weight }) => ({ dimension, label, weight })),
   };

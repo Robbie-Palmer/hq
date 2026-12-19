@@ -662,9 +662,7 @@ export async function saveDecisionLedger(
   ]);
   validateLedger(ledger, savedDecisions, savedScenarios);
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "financial_decision",
     decisionVersions,
     savedDecisions,
@@ -672,9 +670,7 @@ export async function saveDecisionLedger(
     (key, record) => writeDecision(tx, key, record),
   );
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "mortgage_scenario",
     mortgageVersions,
     savedScenarios,

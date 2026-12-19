@@ -294,9 +294,7 @@ export async function saveJobMoveScenarios(
   allById(desired, "job scenario");
   await validateScenarioFlowReferences(tx, householdId, desired);
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "job_move_scenario",
     versions,
     current,
@@ -460,9 +458,7 @@ export async function saveTaxPosition(
   const [previous] = currentPlans(await planRows(tx, householdId, "tax_position"));
   if (equalRecords(data, await readTaxPosition(tx, householdId, previous))) return;
   const version = await appendPlan(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "tax_position",
     "household-tax-position",
     previous,
@@ -599,9 +595,7 @@ export async function saveFxDecisions(
     }
   }
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "fx_decision",
     versions,
     current,
@@ -709,7 +703,7 @@ export async function saveHouseholdScenarios(
   allById(desired,"household scenario");
   const versions=await planRows(tx,householdId,"household_scenario");
   const current=await readHouseholdScenarios(tx,householdId,versions);
-  await saveChangedPlans(tx,householdId,actorUserId,"household_scenario",versions,current,desired,async(key,scenario)=>{
+  await saveChangedPlans({ tx, householdId, actorUserId },"household_scenario",versions,current,desired,async(key,scenario)=>{
     const {name,currency,endDate,annualSpending,members,scopeMemberId,events,riskMix,compareId,allocation,protection}=scenario;
     await tx.insert(householdScenarioPlan).values({
       ...key,name,currency,endDate,annualSpending,compareId,...riskColumns(riskMix),
@@ -793,7 +787,7 @@ export async function saveSavingScenarios(
   allById(desired,"saving scenario");
   const versions = await planRows(tx,householdId,"saving_scenario");
   const current = await readSavingScenarios(tx,householdId,versions);
-  await saveChangedPlans(tx,householdId,actorUserId,"saving_scenario",versions,current,desired,async(key,scenario)=>{
+  await saveChangedPlans({ tx, householdId, actorUserId },"saving_scenario",versions,current,desired,async(key,scenario)=>{
     const {id: _id, memberId, tiers, ...fields} = scenario;
     await tx.insert(savingScenarioPlan).values({...key,...fields,personId:memberKey(people,memberId)});
     await insertPlanningRows(tx,savingScenarioTier,tiers.map(tier=>({...key,...tier})));
@@ -844,7 +838,7 @@ export async function saveFundScenarios(
   }
   const versions = await planRows(tx,householdId,"fund_scenario");
   const current = await readFundScenarios(tx,householdId,versions);
-  await saveChangedPlans(tx,householdId,actorUserId,"fund_scenario",versions,current,desired,async(key,scenario)=>{
+  await saveChangedPlans({ tx, householdId, actorUserId },"fund_scenario",versions,current,desired,async(key,scenario)=>{
     const {id: _id, memberId, accountId, entries, ...fields} = scenario;
     await tx.insert(fundScenarioPlan).values({
       ...key, ...fields, personId: memberKey(people,memberId), accountId: accountKey(accounts,accountId),

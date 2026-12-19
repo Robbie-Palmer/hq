@@ -283,9 +283,7 @@ export async function saveForecastAssumptionSets(
   const current = await readForecastAssumptionSets(tx, householdId, versions);
   validateForecastEdits(current, desired);
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "forecast_assumption_set",
     versions,
     current,
@@ -364,7 +362,7 @@ export async function appendSpendingBaseline(
     throw new FinanceValidationError("A spending baseline must extend the active version of its series");
   }
   const last = previous && versions.find((row) => storedId(row) === previous.id);
-  const version = await appendPlan(tx, householdId, actorUserId, "spending_baseline", baseline.id, last, {
+  const version = await appendPlan({ tx, householdId, actorUserId }, "spending_baseline", baseline.id, last, {
     acceptedAt,
     version: baseline.version,
   });

@@ -1,6 +1,5 @@
-import type { FundScenario, SavingScenario, HouseholdScenario } from "personal-finance-contracts/planner-drafts";
+import type { FundScenario, SavingScenario, HouseholdScenario, PlannerDraft, RetirementStressDraft } from "personal-finance-contracts/planner-drafts";
 import type { PropertyIndexHistoryDefinition } from "personal-finance-contracts/property-history";
-import type { PlannerDraft, RetirementStressDraft } from "personal-finance-contracts/planner-drafts";
 import type { ForeignExchangeDecisionRecord } from "personal-finance-contracts/foreign-exchange";
 import type { JobMoveScenario } from "personal-finance-contracts/job-move-scenarios";
 import type { TaxPositionData } from "personal-finance-contracts/tax-position";
@@ -842,9 +841,7 @@ async function saveCashFlowPlanning(
     readCases(tx, householdId, caseVersions),
   ]);
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "planning_case",
     caseVersions,
     currentCases,
@@ -852,9 +849,7 @@ async function saveCashFlowPlanning(
     (key, plan) => writePlanningCase(tx, key, plan),
   );
   await saveChangedPlans(
-    tx,
-    householdId,
-    actorUserId,
+    { tx, householdId, actorUserId },
     "future_cash_flow",
     flowVersions,
     currentFlows,
@@ -901,9 +896,7 @@ async function appendReserveVersions(
       throw new FinanceValidationError("Reserve versions must extend the active version of their series");
     }
     const version = await appendPlan(
-      tx,
-      householdId,
-      actorUserId,
+      { tx, householdId, actorUserId },
       "emergency_fund",
       plan.id,
       previous && versionsById.get(previous.id),
