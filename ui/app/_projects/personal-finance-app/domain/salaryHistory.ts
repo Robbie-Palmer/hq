@@ -225,23 +225,46 @@ export function currentSalaryHistory(
     );
 }
 
+function salarySourceKey(record: SalaryHistoryRecord) {
+  const { source, person, employer } = record;
+  // A wide spreadsheet can have columns for more than one person or employer.
+  if (source.kind !== "file") return null;
+  return JSON.stringify([
+    source.fingerprint,
+    source.row,
+    person.toLowerCase(),
+    employer.toLowerCase(),
+  ]);
+}
+
+function salaryFactKey(record: SalaryHistoryRecord) {
+  return JSON.stringify(SalaryRecordFactsSchema.parse(record));
+}
+
 export function applyImportSalaryHistory(
   records: readonly SalaryHistoryRecord[],
   input: ImportSalaryHistoryInput,
 ): SalaryHistoryRecord[] {
   const parsed = ImportSalaryHistoryInputSchema.parse(input);
   const byId = new Map(records.map((record) => [record.id, record]));
-  const factKeys = new Set(
-    records.map((record) =>
-      JSON.stringify(SalaryRecordFactsSchema.parse(record)),
-    ),
-  );
+  const factKeys = new Set(records.map(salaryFactKey));
+  const sources = new Set(records.map(salarySourceKey));
   for (const record of parsed.records) {
-    const factKey = JSON.stringify(SalaryRecordFactsSchema.parse(record));
-    if (!byId.has(record.id) && !factKeys.has(factKey)) {
-      byId.set(record.id, record);
-      factKeys.add(factKey);
+    const factKey = salaryFactKey(record);
+    if (factKeys.has(factKey)) continue;
+    const source = salarySourceKey(record);
+    if (byId.has(record.id) || (source !== null && sources.has(source))) {
+      const label =
+        record.source.kind === "file"
+          ? `Row ${record.source.row}`
+          : "This salary";
+      throw new AssetTrackerDataError(
+        `${label} was already imported with different details. No rows were saved. Use Correct to update the saved salary record.`,
+      );
     }
+    byId.set(record.id, record);
+    factKeys.add(factKey);
+    sources.add(source);
   }
   return Array.from(byId.values());
 }

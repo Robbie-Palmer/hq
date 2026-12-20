@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { applyImportSalaryHistory } from "@/app/_projects/personal-finance-app/domain/salaryHistory";
 import {
   parseSalaryImport,
   parseSalaryRates,
@@ -23,6 +24,43 @@ async function fixtureFile(): Promise<File> {
 }
 
 describe("salary history import", () => {
+  it.each([
+    ["csv", ","],
+    ["tsv", "\t"],
+  ])(
+    "skips leading blank lines before detecting the %s header and retains row numbers",
+    async (ext, delimiter) => {
+      const text = [
+        "",
+        "  ",
+        "Date,Salary",
+        "2024-02-01,12000",
+        "",
+        "2024-03-01,invalid",
+      ]
+        .join("\r\n")
+        .replaceAll(",", delimiter);
+      const sheet = await readSalaryImportFile(
+        new File([text], `salary.${ext}`),
+      );
+      expect(sheet.headers).toEqual(["Date", "Salary"]);
+      const result = parseSalaryRates(
+        sheet,
+        suggestSalaryColumnMapping(sheet.headers),
+        { person: "Alex", employer: "Test", jurisdiction: "Wales" },
+        "2026-03-01T00:00:00Z",
+      );
+      expect(result.records[0]?.source).toMatchObject({ row: 4 });
+      expect(result.diagnostics).toMatchObject([{ row: 6, severity: "error" }]);
+    },
+  );
+
+  it("rejects a file containing only blank lines", async () => {
+    await expect(
+      readSalaryImportFile(new File(["\n  \r\n"], "rates.csv")),
+    ).rejects.toThrow(/header row/);
+  });
+
   it("reads an Excel worksheet through the browser API", async () => {
     readSheetMock.mockResolvedValue([
       ["employer", "gross pay before pension"],
@@ -227,7 +265,7 @@ it("maps dated gross salaries to one job and closes prior rates even when newest
   expect(result.records).toMatchObject([
     {
       person: "Sam",
-      employmentId: "sam-example-england",
+      employmentId: JSON.stringify(["Sam", "Example", "England"]),
       amountKind: "annualSalary",
       payFrequency: "monthly",
       grossPay: 39000,
@@ -254,6 +292,130 @@ describe("one-job salary rates", () => {
       "2026-03-01T00:00:00Z",
     );
   }
+
+  it("treats month as monthly but rejects genuinely different pay frequencies", () => {
+    const headers = ["Date", "Salary", "Frequency"];
+    const monthly = preview([["2024-01-01", 30000, "Month"]], headers);
+    expect(monthly.diagnostics).toEqual([]);
+    expect(monthly.records[0]?.payFrequency).toBe("monthly");
+    expect(
+      preview([["2024-01-01", 30000, "weekly"]], headers).diagnostics[0]
+        ?.message,
+    ).toMatch(/frequency column conflicts/i);
+  });
+
+  it("validates spreadsheet numbers and text against the same whole-penny rule", () => {
+    const result = preview([
+      ["2024-01-01", 0.29],
+      ["2024-02-01", 30000.005],
+      ["2024-03-01", "30000.005"],
+    ]);
+    expect(result.records.map((r) => r.grossPay)).toEqual([0.29]);
+    expect(result.diagnostics.map((d) => d.row)).toEqual([3, 4]);
+  });
+
+  it("distinguishes jobs even when the employer names have identical slugs", () => {
+    const read = (employer: string) =>
+      parseSalaryRates(
+        {
+          fileName: "pay.csv",
+          fingerprint: "one",
+          headers: ["Date", "Salary"],
+          rows: [["2024-01-01", 30000]],
+        },
+        { effectiveStart: 0, grossPay: 1 },
+        { person: "Alex", employer, jurisdiction: "England" },
+        "2026-03-01T00:00:00Z",
+      ).records[0]?.employmentId;
+    expect(read("A&B")).toBeTruthy();
+    expect(read("A&B")).toEqual(read("A&B"));
+    expect(read("A&B")).not.toEqual(read("A B"));
+  });
+
+  it("rejects changed pension mappings for the same row and keeps identical replays safe", () => {
+    const sheet = {
+      fileName: "pay.csv",
+      fingerprint: "one",
+      headers: ["Date", "Salary", "Pension"],
+      rows: [["2024-01-01", 30000, "5%"]],
+    };
+    const job = { person: "Alex", employer: "Test", jurisdiction: "Wales" };
+    const mapping = suggestSalaryColumnMapping(sheet.headers);
+    const first = parseSalaryRates(sheet, mapping, job, "2026-03-01T00:00:00Z");
+    const saved = applyImportSalaryHistory([], first);
+    const replay = parseSalaryRates(
+      sheet,
+      mapping,
+      job,
+      "2026-03-02T00:00:00Z",
+    );
+    expect(applyImportSalaryHistory(saved, replay)).toEqual(saved);
+    const changed = parseSalaryRates(
+      sheet,
+      { ...mapping, employeePensionRate: 2 },
+      job,
+      "2026-03-02T00:00:00Z",
+    );
+    expect(changed.records[0]?.employeePension?.rate).toBe(0.05);
+    expect(() => applyImportSalaryHistory(saved, changed)).toThrow(
+      /row 2.*correct/i,
+    );
+    expect(saved[0]?.employeePension).toBeUndefined();
+    const other = parseSalaryRates(
+      sheet,
+      mapping,
+      { ...job, person: "Sam" },
+      "2026-03-02T00:00:00Z",
+    );
+    expect(applyImportSalaryHistory(saved, other)).toHaveLength(2);
+  });
+
+  it("rejects reinterpretation of a saved open rate across import modes", () => {
+    const sheet = {
+      fileName: "pay.csv",
+      fingerprint: "one",
+      headers: [
+        "Date",
+        "Salary",
+        "Person",
+        "Employer",
+        "Jurisdiction",
+        "Currency",
+        "Frequency",
+        "Amount type",
+        "Employment ID",
+      ],
+      rows: ["2024-01-01", "2024-02-01"].map((date) => [
+        date,
+        30000,
+        "Alex",
+        "Test",
+        "Wales",
+        "GBP",
+        "monthly",
+        "annual",
+        "role",
+      ]),
+    };
+    const mapping = suggestSalaryColumnMapping(sheet.headers);
+    const accepted = "2026-03-01T00:00:00Z";
+    const full = parseSalaryImport(sheet, mapping, accepted);
+    const simple = parseSalaryRates(
+      sheet,
+      { effectiveStart: 0, grossPay: 1 },
+      { person: "Alex", employer: "Test", jurisdiction: "Wales" },
+      accepted,
+    );
+    expect(full.records).toHaveLength(2);
+    expect(full.records[0]?.effectiveEnd).toBeUndefined();
+    expect(simple.records[0]?.effectiveEnd).toBe("2024-01-31");
+    expect(() => applyImportSalaryHistory(full.records, simple)).toThrow(
+      /row 2.*correct/i,
+    );
+    expect(() => applyImportSalaryHistory(simple.records, full)).toThrow(
+      /row 2.*correct/i,
+    );
+  });
 
   it("preserves explicit end dates and closes pension periods with their rates", () => {
     const result = preview(

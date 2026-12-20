@@ -1,7 +1,6 @@
 import { parseDelimitedText } from "finance-imports";
 import type { Currency } from "./currency";
 import {
-  jobIdentifier,
   type PensionContribution,
   type SalaryAmountKind,
   type SalaryHistoryRecord,
@@ -101,6 +100,7 @@ export type SalaryImportSheet = {
   fileName: string;
   fingerprint: string;
   headers: string[];
+  headerRow?: number;
   rows: unknown[][];
 };
 
@@ -208,15 +208,21 @@ export async function readSalaryImportFile(
 ): Promise<SalaryImportSheet> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let matrix: unknown[][];
+  let skippedLines = 0;
   if (/\.xlsx$/i.test(file.name)) {
     const { readSheet } = await import("read-excel-file/browser");
     matrix = await readSheet(file);
   } else if (/\.(csv|tsv)$/i.test(file.name)) {
-    matrix = parseDelimitedText(new TextDecoder().decode(bytes));
+    // Delimiter detection needs the header, even when a TSV starts with blank lines.
+    const text = new TextDecoder().decode(bytes);
+    const start = text.lastIndexOf("\n", text.search(/\S/)) + 1;
+    skippedLines = text.slice(0, start).split("\n").length - 1;
+    matrix = parseDelimitedText(text.slice(start));
   } else {
     throw new Error("Choose a CSV, TSV, or Excel .xlsx file");
   }
-  const [headerRow = [], ...rows] = matrix;
+  const headerIndex = matrix.findIndex((row) => !row.every(isBlankCell));
+  const headerRow = matrix[headerIndex] ?? [];
   const headers = headerRow.map((value) => textValue(value) ?? "");
   if (headers.every((header) => header === "")) {
     throw new Error("The file needs a header row");
@@ -225,7 +231,8 @@ export async function readSalaryImportFile(
     fileName: file.name,
     fingerprint: fingerprint(bytes),
     headers,
-    rows,
+    headerRow: skippedLines + headerIndex + 1,
+    rows: matrix.slice(headerIndex + 1),
   };
 }
 
@@ -590,7 +597,6 @@ function rateError(
   if (row.slice(headers.length).some((value) => !isBlankCell(value)))
     return "Extra cells after the last column. Quote salaries containing commas.";
   const raw = cell(row, mapping, "grossPay");
-  if (typeof raw === "number" && Number.isFinite(raw)) return;
   const text = textValue(raw);
   if (!text || !/^£?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text))
     return "Enter an annual gross salary in GBP.";
@@ -752,7 +758,7 @@ export function parseSalaryRates(
     person,
     employer,
     jurisdiction,
-    employmentId: jobIdentifier(person, `${employer}-${jurisdiction}`),
+    employmentId: JSON.stringify([person, employer, jurisdiction]),
     currency: "GBP",
     amountKind: "annualSalary",
     payFrequency: "monthly",
@@ -760,16 +766,16 @@ export function parseSalaryRates(
   const conflict = JOB_FIELDS.find((field) =>
     sheet.rows.some((row) => {
       const raw = cell(row, mapping, field);
+      const supplied = textValue(raw);
+      if (supplied == null) return false;
+      if (field === "payFrequency")
+        return enumValue(raw, FREQUENCIES) !== defaults.payFrequency;
       if (
         field === "amountKind" &&
-        enumValue(raw, AMOUNT_KINDS) === "annualSalary"
+        enumValue(raw, AMOUNT_KINDS) === defaults.amountKind
       )
         return false;
-      const supplied = textValue(raw);
-      return (
-        supplied != null &&
-        supplied.toLowerCase() !== defaults[field].toLowerCase()
-      );
+      return supplied.toLowerCase() !== defaults[field].toLowerCase();
     }),
   );
   if (conflict) {
@@ -857,7 +863,7 @@ function parseSalaryRows(
 
   const records: SalaryHistoryRecord[] = [];
   for (const [index, row] of sheet.rows.entries()) {
-    const rowNumber = index + 2;
+    const rowNumber = (sheet.headerRow ?? 1) + index + 1;
     const result = parseSalaryRow(
       sheet,
       mapping,

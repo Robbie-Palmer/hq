@@ -542,6 +542,46 @@ describe("salary history controls", () => {
     ).toBeDisabled();
   });
 
+  it("blocks an ambiguous person when two members have the same name", async () => {
+    mockUseAssetTracker.mockReturnValue({
+      household: {
+        members: [
+          { id: "one", displayName: "Alex" },
+          { id: "two", displayName: "Alex" },
+        ],
+      },
+      importSalaryHistory,
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    mockReadSalaryImportFile.mockResolvedValue({
+      fileName: "rates.csv",
+      fingerprint: "rates",
+      headers: ["Date", "Salary"],
+      rows: [["2024-01-01", "36000"]],
+    });
+    const user = userEvent.setup();
+    render(<SalaryHistoryImportDrawer />);
+    await user.click(
+      screen.getByRole("button", { name: "Import salary file" }),
+    );
+    await user.upload(
+      screen.getByLabelText("CSV, TSV, or Excel file"),
+      new File(["fixture"], "rates.csv", { type: "text/csv" }),
+    );
+    await user.click(await screen.findByRole("checkbox", { name: /One job/ }));
+    expect(screen.getAllByRole("option", { name: "Alex" })).toHaveLength(2);
+    await user.selectOptions(screen.getByLabelText("Person"), "Alex");
+    await user.type(screen.getByLabelText("Employer"), "Example");
+    await user.selectOptions(
+      screen.getByLabelText("Tax jurisdiction"),
+      "Wales",
+    );
+    expect(screen.getByText(/distinct display names/)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Import salary history" }),
+    ).toBeDisabled();
+    expect(importSalaryHistory).not.toHaveBeenCalled();
+  });
+
   it("reviews a one-job file before saving the dated rates", async () => {
     mockReadSalaryImportFile.mockResolvedValue({
       fileName: "rates.csv",

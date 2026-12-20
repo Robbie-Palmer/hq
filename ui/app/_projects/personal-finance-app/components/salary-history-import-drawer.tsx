@@ -21,6 +21,7 @@ import {
   SALARY_IMPORT_FIELDS,
   type SalaryColumnMapping,
   type SalaryImportField,
+  type SalaryImportResult,
   type SalaryImportSheet,
   type SalaryJob,
   suggestSalaryColumnMapping,
@@ -230,6 +231,38 @@ function SalaryMapping({
   );
 }
 
+function useSalaryImportReview(
+  sheet: SalaryImportSheet | null,
+  mapping: SalaryColumnMapping,
+  job: SalaryJob | null,
+  acceptedAt: string,
+  members: SalaryMappingProps["members"],
+) {
+  return useMemo<SalaryImportResult>(() => {
+    if (!sheet) return { records: [], diagnostics: [] };
+    if (
+      job?.person &&
+      members.filter(
+        (member) => member.displayName.trim() === job.person.trim(),
+      ).length !== 1
+    ) {
+      return {
+        records: [],
+        diagnostics: [
+          {
+            severity: "error",
+            message:
+              "Give household members distinct display names before importing salaries for this person.",
+          },
+        ],
+      };
+    }
+    return job
+      ? parseSalaryRates(sheet, mapping, job, acceptedAt)
+      : parseSalaryImport(sheet, mapping, acceptedAt);
+  }, [acceptedAt, mapping, sheet, job, members]);
+}
+
 export function SalaryHistoryImportDrawer() {
   const [job, setJob] = useState<SalaryJob | null>(null);
   const { importSalaryHistory, household } = useAssetTracker(selectView);
@@ -240,12 +273,13 @@ export function SalaryHistoryImportDrawer() {
   const [acceptedAt, setAcceptedAt] = useState(() => new Date().toISOString());
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const result = useMemo(() => {
-    if (!sheet) return { records: [], diagnostics: [] };
-    return job
-      ? parseSalaryRates(sheet, mapping, job, acceptedAt)
-      : parseSalaryImport(sheet, mapping, acceptedAt);
-  }, [acceptedAt, mapping, sheet, job]);
+  const result = useSalaryImportReview(
+    sheet,
+    mapping,
+    job,
+    acceptedAt,
+    household.members,
+  );
   const blocking = result.diagnostics.some(
     (diagnostic) => diagnostic.severity === "error",
   );
@@ -446,9 +480,13 @@ export function SalaryHistoryImportDrawer() {
                 )}
               </>
             )}
-            {error && <p className="text-sm text-destructive">{error}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 border-t p-4">
+            {error && (
+              <p role="alert" className="w-full text-sm text-destructive">
+                {error}
+              </p>
+            )}
             <Button
               type="submit"
               disabled={submitting || blocking || result.records.length === 0}
