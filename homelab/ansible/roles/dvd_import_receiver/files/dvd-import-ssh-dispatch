@@ -1,0 +1,46 @@
+#!/bin/bash
+
+set -euo pipefail
+
+movie_helper="$HOME/.local/bin/dvd-library-accept"
+tv_helper="$HOME/.local/bin/dvd-tv-library-accept"
+rsync_helper="$HOME/.local/bin/dvd-import-rsync-receive"
+original_command="${SSH_ORIGINAL_COMMAND:-}"
+
+if [[ -z "$original_command" || "$original_command" == *$'\n'* || \
+  "$original_command" == *$'\r'* ]]; then
+  echo "DVD import SSH access requires one receiver command." >&2
+  exit 64
+fi
+
+read -r -a arguments <<<"$original_command"
+
+case "${arguments[0]:-}" in
+  "$movie_helper")
+    if [[ ${#arguments[@]} -ne 5 || \
+      ( "${arguments[1]}" != "status" && "${arguments[1]}" != "publish" ) ]]; then
+      echo "Invalid movie receiver command." >&2
+      exit 64
+    fi
+    ;;
+  "$tv_helper")
+    if [[ ${#arguments[@]} -ne 7 || \
+      ( "${arguments[1]}" != "status" && "${arguments[1]}" != "publish" ) ]]; then
+      echo "Invalid TV receiver command." >&2
+      exit 64
+    fi
+    ;;
+  "$rsync_helper")
+    if [[ ${#arguments[@]} -lt 7 ]]; then
+      echo "Invalid DVD import rsync command." >&2
+      exit 64
+    fi
+    ;;
+  *)
+    echo "This SSH key can only run DVD import receiver commands." >&2
+    exit 64
+    ;;
+esac
+
+# Ignore inherited variables so the key cannot redirect the media root.
+exec /usr/bin/env -i "${arguments[@]}"

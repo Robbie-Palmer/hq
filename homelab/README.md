@@ -18,6 +18,60 @@ development plane. [ADR 025](/projects/homelab/adrs/025-graphical-nixos-developm
 records its architecture, and its installation and commissioning runbook is in
 [`docs/vector-development.md`](docs/vector-development.md).
 
+## DVD import worker
+
+The ASUS desktop imports authorised, unprotected DVD-Video discs. Its NixOS
+module keeps MakeMKV inside source adapters, selects the longest movie title or
+an operator-approved list of TV titles, and gives HandBrake a full-quality MKV
+source. Movie and episode jobs can resume after a failed stage. The Mac mini
+receiver verifies SHA-256 checksums before moving files into the Jellyfin
+library.
+
+The private transfer key must exist on the ASUS as
+`~/.ssh/id_ed25519_dvd_import` with mode `0600`. Restore the private key that
+matches `dvd_import_receiver_asus_public_key` in
+`ansible/roles/dvd_import_receiver/defaults/main.yml` over a secure channel.
+Keep the private key out of this repository.
+
+To rotate the key instead, generate it on the ASUS, replace the tracked public
+key with the contents of the new `.pub` file, and commit that change before
+configuring the receiver:
+
+```bash
+install -d -m 0700 ~/.ssh
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_dvd_import \
+  -C dvd-import@asus-desktop
+chmod 0600 ~/.ssh/id_ed25519_dvd_import
+```
+
+From the Mac mini, install the matching receiver key restriction, then deploy
+the ASUS NixOS module:
+
+```bash
+mise run //homelab:ansible-configure-dvd-import-receiver
+mise run //homelab:asus-deploy
+```
+
+On the ASUS, run a movie import with inferred disc metadata or explicit
+metadata:
+
+```bash
+dvd-import
+dvd-import "Movie title" 2024 h264
+```
+
+On the ASUS, TV imports need the original series year, season, first episode,
+and an ordered title selection. Omit the selection to review the staged title
+durations at an interactive terminal:
+
+```bash
+dvd-import-tv "Show name" 2020 1 1
+dvd-import-tv "Show name" 2020 1 1 h264 1,2,4
+```
+
+Both physical-disc adapters stop when the drive reports CSS, CPPM, or an
+unknown protection type. The importer does not include a protection bypass.
+
 [ADR 021](/projects/homelab/adrs/021-cloud-remote-development-plane) proposes
 an off-site t3-code environment for continuity during a home power or broadband
 outage. It is an independent, single-node K3s cluster on a NixOS VPS, not a
