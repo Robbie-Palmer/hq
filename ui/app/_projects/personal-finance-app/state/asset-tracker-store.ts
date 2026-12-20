@@ -78,9 +78,9 @@ const assetDataSlice = createSlice({
     localDataLoadAccepted(state, action: PayloadAction<LoadAcceptedPayload>) {
       if (state.activeLoadRequest !== action.payload.requestId) return;
       state.activeLoadRequest = null;
-      if (!state.hasMutationStarted && action.payload.persisted) {
+      if (!state.hasMutationStarted) {
         state.value = action.payload.data;
-        state.hasLocalChanges = true;
+        state.hasLocalChanges = action.payload.persisted;
       }
     },
     localDataLoadRejected(state, action: PayloadAction<LoadRejectedPayload>) {

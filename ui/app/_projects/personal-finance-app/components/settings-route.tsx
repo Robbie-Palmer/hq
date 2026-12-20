@@ -1,6 +1,7 @@
 "use client";
 
 import { DataControls } from "./data-controls";
+import { ProfileAges } from "./profile-ages";
 
 export function SettingsRoute() {
   return (
@@ -11,6 +12,7 @@ export function SettingsRoute() {
           Manage household assumptions and locally stored data.
         </p>
       </div>
+      <ProfileAges />
       <DataControls mode="settings" />
     </div>
   );

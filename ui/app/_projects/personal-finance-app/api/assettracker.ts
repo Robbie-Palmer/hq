@@ -61,6 +61,7 @@ import {
   applySetAccountWrapper,
   applySetActiveHouseholdScope,
   applySetBaseCurrency,
+  applySetBirthMonth,
   applySetCashFlowDecisionStatus,
   applySetCommitmentStatus,
   applySetExpectedReturn,
@@ -110,6 +111,7 @@ import {
   type SetAccountOwnershipInput,
   type SetAccountWrapperInput,
   type SetBaseCurrencyInput,
+  type SetBirthMonthInput,
   type SetCashFlowDecisionStatusInput,
   type SetCommitmentStatusInput,
   type SetExpectedReturnInput,
@@ -262,6 +264,7 @@ export interface AssetTrackerApi {
   renameHouseholdMember(
     input: RenameHouseholdMemberInput,
   ): Promise<AssetTrackerData>;
+  setBirthMonth(input: SetBirthMonthInput): Promise<AssetTrackerData>;
   setActiveHouseholdScope(scope: HouseholdScope): Promise<AssetTrackerData>;
   setAccountOwnership(
     input: SetAccountOwnershipInput,
@@ -279,6 +282,9 @@ export type AssetTrackerLoadResult = {
 };
 
 export const ASSET_TRACKER_STORAGE_KEY = "assettracker:data:v1";
+
+const DEMO_GENERATION_KEY = "assettracker:demo-generation";
+const PROFILE_STORAGE_FORMAT = "assettracker-local-profile-v1";
 
 export class AssetTrackerStorageError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -337,7 +343,7 @@ function storeNoContribution(
 }
 
 function storageCompatibleData(data: AssetTrackerData): unknown {
-  return {
+  const stored = {
     ...data,
     salaryHistory: data.salaryHistory.map((record) => ({
       ...record,
@@ -345,11 +351,21 @@ function storageCompatibleData(data: AssetTrackerData): unknown {
       employerPension: storeNoContribution(record.employerPension),
     })),
   };
+  // Older readers strip birth months on any write. Require a profile-aware
+  // reader only while the working copy contains this field.
+  return data.household.members.some((member) => member.birthMonth)
+    ? { format: PROFILE_STORAGE_FORMAT, data: stored }
+    : stored;
 }
 
 function parseStored(raw: string): AssetTrackerData {
+  const value: unknown = JSON.parse(raw);
+  const dataToRead =
+    isObject(value) && value.format === PROFILE_STORAGE_FORMAT
+      ? value.data
+      : value;
   const parsed = AssetTrackerDataSchema.parse(
-    restoreStorageCompatibility(JSON.parse(raw)),
+    restoreStorageCompatibility(dataToRead),
   );
   const incomeByDate = new Map(
     parsed.incomeHistory.map((record) => [record.date, record]),
@@ -378,7 +394,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving reviewed balances or changing a tax wrapper requires a browser with Web Locks.",
+        "Saving reviewed balances, tax wrappers or birth months requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -386,17 +402,24 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
 
 export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   const currentDate = () => todayIsoDate();
-  function readStored(): AssetTrackerData | null {
+  function readLocalData(): AssetTrackerLoadResult {
     let raw: string | null;
     try {
       raw = storage.getItem(ASSET_TRACKER_STORAGE_KEY);
+      if (raw === null) {
+        const localDatasetId = storage.getItem(DEMO_GENERATION_KEY);
+        const demo = getDemoAssetTrackerData();
+        return {
+          data: localDatasetId ? { ...demo, localDatasetId } : demo,
+          persisted: false,
+        };
+      }
     } catch (cause) {
       throw new AssetTrackerStorageError("Browser storage could not be read", {
         cause,
       });
     }
-    if (raw == null) return null;
-    return parseStored(raw);
+    return { data: parseStored(raw), persisted: true };
   }
 
   function write(data: AssetTrackerData): AssetTrackerData {
@@ -419,7 +442,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   }
 
   function current(): AssetTrackerData {
-    return readStored() ?? getDemoAssetTrackerData();
+    return readLocalData().data;
   }
 
   // Replace the generation in the same storage write as the new data.
@@ -430,13 +453,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
 
   return {
     load() {
-      return promiseFromSync(() => {
-        const stored = readStored();
-        return {
-          data: stored ?? getDemoAssetTrackerData(),
-          persisted: stored !== null,
-        };
-      });
+      return promiseFromSync(readLocalData);
     },
     createAccount(input) {
       return commit(() => {
@@ -769,6 +786,12 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     renameHouseholdMember(input) {
       return commit(() => write(applyRenameHouseholdMember(current(), input)));
     },
+    setBirthMonth(input) {
+      return commit(
+        () => write(applySetBirthMonth(current(), input, currentDate())),
+        true,
+      );
+    },
     setActiveHouseholdScope(scope) {
       return commit(() =>
         write(applySetActiveHouseholdScope(current(), scope)),
@@ -788,8 +811,12 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     },
     reset() {
       return commit(() => {
+        // Rotate the demo identity before removing the working copy. It only
+        // takes effect once removal succeeds and carries no household data.
+        const localDatasetId = globalThis.crypto.randomUUID();
+        storage.setItem(DEMO_GENERATION_KEY, localDatasetId);
         storage.removeItem(ASSET_TRACKER_STORAGE_KEY);
-        return getDemoAssetTrackerData();
+        return { ...getDemoAssetTrackerData(), localDatasetId };
       });
     },
   };

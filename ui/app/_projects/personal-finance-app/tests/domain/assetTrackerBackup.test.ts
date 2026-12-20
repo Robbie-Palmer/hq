@@ -38,6 +38,46 @@ describe("Asset Tracker household backups", () => {
     );
   });
 
+  it("requires a profile-aware reader for backups with birth months", () => {
+    const demo = getDemoAssetTrackerData();
+    const data = {
+      ...demo,
+      household: {
+        ...demo.household,
+        members: demo.household.members.map((member) => ({
+          ...member,
+          birthMonth: "1991-05",
+        })),
+      },
+    };
+    const backup = createAssetTrackerBackup(data, createdAt);
+    expect(backup.schemaVersion).toBe(3);
+    expect(
+      parseAssetTrackerBackup(JSON.parse(JSON.stringify(backup))).data
+        .household,
+    ).toEqual(data.household);
+  });
+
+  it("upgrades v2 backups only after validating the original summary", () => {
+    const demo = getDemoAssetTrackerData();
+    const backup = {
+      ...createAssetTrackerBackup(demo, createdAt),
+      schemaVersion: 2,
+    };
+    const preview = previewAssetTrackerBackup(demo, backup);
+    expect(preview.sourceVersion).toBe(2);
+    expect(preview.migrated).toBe(true);
+    expect(preview.backup.schemaVersion).toBe(3);
+    expect(preview.backup.createdAt).toBe(createdAt);
+    expect(preview.backup.data.household).toEqual(demo.household);
+    expect(() =>
+      parseAssetTrackerBackup({
+        ...backup,
+        summary: { ...backup.summary, accounts: 0 },
+      }),
+    ).toThrow(/summary does not match/);
+  });
+
   it("previews current and replacement totals without changing either dataset", () => {
     const current = getDemoAssetTrackerData();
     const replacement = AssetTrackerDataSchema.parse({

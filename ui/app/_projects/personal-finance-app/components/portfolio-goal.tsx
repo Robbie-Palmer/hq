@@ -19,6 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { agesAtFi } from "../domain/profileAge";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { EmergencyFundPlanner } from "./emergency-fund-planner";
 import { FinancialRunwayChart } from "./financial-runway-chart";
@@ -68,17 +69,24 @@ function getAnnualSavingsDescription(
 }
 
 function getProjectedFiDescription({
+  household,
   projectedFiDate,
   target,
   yearsToFi,
 }: {
+  household: Parameters<typeof agesAtFi>[0];
   projectedFiDate: string | null;
   target: number | null;
   yearsToFi: number | null;
 }): string {
   if (projectedFiDate != null) {
     if (yearsToFi === 0) return "Current net worth already meets the target";
-    return `Around ${format(parseISO(projectedFiDate), "MMM yyyy")}`;
+    return [
+      `Around ${format(parseISO(projectedFiDate), "MMM yyyy")}`,
+      agesAtFi(household, projectedFiDate),
+    ]
+      .filter(Boolean)
+      .join(" · ");
   }
   if (target == null) return "Needs reconciled income and expenditure";
   return "At current real return and savings";
@@ -142,6 +150,7 @@ export function PortfolioGoal({
     netWorthData,
     baseCurrency,
     incomeHistory,
+    household,
     financialIndependence,
     withdrawalRate,
     setWithdrawalRate,
@@ -151,6 +160,7 @@ export function PortfolioGoal({
       netWorthData,
       baseCurrency,
       incomeHistory,
+      household,
       financialIndependence,
       withdrawalRate,
       setWithdrawalRate,
@@ -159,6 +169,7 @@ export function PortfolioGoal({
       netWorthData,
       baseCurrency,
       incomeHistory,
+      household,
       financialIndependence,
       withdrawalRate,
       setWithdrawalRate,
@@ -196,6 +207,7 @@ export function PortfolioGoal({
 
   const yearsToFiLabel = getYearsToFiLabel(yearsToFi, projection.length > 0);
   const projectedFiDescription = getProjectedFiDescription({
+    household,
     projectedFiDate,
     target,
     yearsToFi,

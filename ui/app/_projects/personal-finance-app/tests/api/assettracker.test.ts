@@ -90,6 +90,16 @@ describe("createLocalAssetTrackerApi", () => {
         taxWrapper: "isa",
       }),
     ).rejects.toMatchObject({ code: "SNAPSHOT_LOCK_UNAVAILABLE" });
+    await expect(
+      api.setBirthMonth({
+        memberId: "alex",
+        birthMonth: "1990-02",
+        expectedBirthMonth: null,
+      }),
+    ).rejects.toMatchObject({
+      code: "SNAPSHOT_LOCK_UNAVAILABLE",
+      message: expect.stringContaining("birth month"),
+    });
     expect((await api.load()).persisted).toBe(false);
     expect((await api.recordBalance(input)).snapshots).toContainEqual(input);
   });
@@ -846,6 +856,113 @@ describe("createLocalAssetTrackerApi", () => {
     });
   });
 
+  it("serializes competing birth edits under the shared storage lock", async () => {
+    const request = mockLocks();
+    const edit = {
+      memberId: "alex",
+      birthMonth: "1990-02",
+      expectedBirthMonth: null,
+    };
+    const first = createApi().setBirthMonth(edit);
+    const stale = createApi().setBirthMonth({ ...edit, birthMonth: "2000-03" });
+    await expect(stale).rejects.toThrow("Profile changed");
+    expect(request.mock.calls.map(([key]) => key)).toEqual([
+      ASSET_TRACKER_STORAGE_KEY,
+      ASSET_TRACKER_STORAGE_KEY,
+    ]);
+    expect((await createApi().load()).data).toEqual(await first);
+    // A client that only knows the old raw format must fail before rewriting it.
+    const stored = JSON.parse(
+      window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY) ?? "{}",
+    );
+    expect(AssetTrackerDataSchema.safeParse(stored).success).toBe(false);
+    expect(stored.data.household.members[0].birthMonth).toBe("1990-02");
+  });
+
+  it("retires pre-reset drafts even when the demo member and expected month match", async () => {
+    mockLocks();
+    const edit = {
+      memberId: "alex",
+      birthMonth: "1990-02",
+      expectedBirthMonth: null,
+    };
+    const api = createApi();
+    await api.setBirthMonth(edit);
+    const demo = await createApi().reset();
+    await expect(api.setBirthMonth(edit)).rejects.toThrow("Profile changed");
+    expect((await api.load()).persisted).toBe(false);
+    const fresh = { ...edit, localDatasetId: demo.localDatasetId };
+    const saved = await api.setBirthMonth(fresh);
+    expect(saved.household.members[0]?.birthMonth).toBe(edit.birthMonth);
+    await createApi().reset();
+    await expect(api.setBirthMonth(fresh)).rejects.toThrow("Profile changed");
+  });
+
+  it("saves a birth month independently of a rename and rejects stale edits across tabs", async () => {
+    mockLocks();
+    const first = createApi();
+    const second = createApi();
+    const input = {
+      memberId: "alex",
+      birthMonth: "1990-02",
+      expectedBirthMonth: null,
+    };
+    await second.renameHouseholdMember({
+      memberId: "alex",
+      displayName: "Alexandra",
+    });
+    await first.setBirthMonth(input);
+    await expect(
+      second.setBirthMonth({ ...input, birthMonth: "1988-03" }),
+    ).rejects.toThrow("Profile changed");
+    const { data } = await createApi().load();
+    expect(data.household.members[0]).toEqual({
+      id: "alex",
+      displayName: "Alexandra",
+      birthMonth: "1990-02",
+    });
+    expect(data.household.members[1]).toEqual({
+      id: "sam",
+      displayName: "Sam",
+    });
+    await second.renameHouseholdMember({ memberId: "alex", displayName: "Al" });
+    await first.setBirthMonth({
+      ...input,
+      birthMonth: null,
+      expectedBirthMonth: "1990-02",
+    });
+    expect((await createApi().load()).data.household.members[0]).toEqual({
+      id: "alex",
+      displayName: "Al",
+    });
+  });
+
+  it("prevents invalid dates and edits left open across a backup restore", async () => {
+    mockLocks();
+    const api = createApi();
+    const edit = {
+      memberId: "alex",
+      birthMonth: "1990-02",
+      expectedBirthMonth: null,
+    };
+    await expect(
+      api.setBirthMonth({ ...edit, birthMonth: "2999-02" }),
+    ).rejects.toThrow("Invalid birth month");
+    await expect(
+      api.setBirthMonth({ ...edit, memberId: "unknown" }),
+    ).rejects.toThrow("Unknown household member");
+    expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBeNull();
+    const restored = await api.restoreBackup(
+      createAssetTrackerBackup(getDemoAssetTrackerData()),
+    );
+    await expect(api.setBirthMonth(edit)).rejects.toThrow("Profile changed");
+    const saved = await api.setBirthMonth({
+      ...edit,
+      localDatasetId: restored.localDatasetId,
+    });
+    expect(saved.household.members[0]?.birthMonth).toBe("1990-02");
+  });
+
   it("persists household members, display names, scope, and account ownership", async () => {
     const api = createApi();
     await api.addHouseholdMember({ displayName: "Jordan" });
@@ -1481,9 +1598,10 @@ describe("createLocalAssetTrackerApi", () => {
 
     const data = await api.reset();
 
-    expect(data).toEqual(seed);
+    expect(data).toEqual({ ...seed, localDatasetId: expect.any(String) });
     expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBeNull();
-    const { persisted } = await createApi().load();
+    const { persisted, data: reloaded } = await createApi().load();
+    expect(reloaded).toEqual(data);
     expect(persisted).toBe(false);
   });
 

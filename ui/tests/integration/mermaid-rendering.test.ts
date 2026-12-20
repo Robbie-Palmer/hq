@@ -221,6 +221,61 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("saves and clears an optional birth month across Settings reloads", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker/settings`, {
+        waitUntil: "networkidle0",
+      });
+      const year = '[aria-label="Alex birth year"]';
+      const month = '[aria-label="Alex birth month"]';
+      const save =
+        'form[aria-label="Alex birth details"] button[type="submit"]';
+      await page.select(month, "07");
+      await page.type(year, "1990");
+      await page.click(save);
+      await page.waitForSelector(`${save}:disabled`, { timeout: 5000 });
+      await page.waitForFunction(
+        () =>
+          JSON.parse(localStorage.getItem("assettracker:data:v1") ?? "{}").data
+            ?.household.members[0]?.birthMonth === "1990-07",
+        { timeout: 5000 },
+      );
+      await page.reload({ waitUntil: "networkidle0" });
+      expect(
+        await page.$eval(year, (el) => (el as HTMLInputElement).value),
+      ).toBe("1990");
+      expect(
+        await page.$eval(month, (el) => (el as HTMLSelectElement).value),
+      ).toBe("07");
+      await page.click(
+        'form[aria-label="Alex birth details"] button[type="button"]',
+      );
+      await page.click(save);
+      await page.waitForFunction(
+        () => {
+          const stored = JSON.parse(
+            localStorage.getItem("assettracker:data:v1") ?? "{}",
+          );
+          return (
+            stored.household && !("birthMonth" in stored.household.members[0])
+          );
+        },
+        { timeout: 5000 },
+      );
+      await page.reload({ waitUntil: "networkidle0" });
+      expect(
+        await page.$eval(year, (el) => (el as HTMLInputElement).value),
+      ).toBe("");
+      expect(
+        await page.$eval(month, (el) => (el as HTMLSelectElement).value),
+      ).toBe("");
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("saves two account columns together without storing totals", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
