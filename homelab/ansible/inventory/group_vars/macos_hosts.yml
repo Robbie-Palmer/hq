@@ -36,7 +36,6 @@ media_download_health_state_path: >-
 media_download_health_log_path: >-
   {{ ansible_facts.env.HOME }}/Library/Logs/homelab/media-download-health.log
 media_download_health_interval_seconds: 900
-media_download_health_uv_path: /opt/homebrew/bin/uv
 colima_k3s_node_labels:
   homelab.dev/capability: agent-workspace
   homelab.dev/location: home

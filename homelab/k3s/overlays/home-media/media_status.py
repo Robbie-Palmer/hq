@@ -7,6 +7,7 @@
 # ///
 from __future__ import annotations
 
+import fcntl
 import shutil
 import subprocess
 import time
@@ -15,7 +16,8 @@ from collections.abc import Callable
 from datetime import datetime
 from enum import IntEnum, StrEnum
 from pathlib import Path
-from typing import Annotated, Final
+from types import TracebackType
+from typing import Annotated, BinaryIO, Final, Self
 
 from pydantic import (
     BaseModel,
@@ -230,6 +232,35 @@ class Duration(ImmutableModel):
 class TorrentHistory(ImmutableModel):
     downloaded: int = 0
     last_progress: float = 0
+    active_download: bool = False
+
+
+class DownloadStateLock:
+    def __init__(self, state_path: Path) -> None:
+        self.path = state_path.with_suffix(f"{state_path.suffix}.lock")
+        self._handle: BinaryIO | None = None
+
+    def __enter__(self) -> Self:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        handle: BinaryIO = self.path.open("a+b")
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        self._handle = handle
+        return self
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        del exception_type, exception, traceback
+        if self._handle is None:
+            return
+        try:
+            fcntl.flock(self._handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            self._handle.close()
+            self._handle = None
 
 
 class DownloadState(RootModel[dict[str, TorrentHistory]]):
@@ -276,7 +307,11 @@ class Torrent(ImmutableModel):
     ) -> bool:
         if self.progress >= 1 or not self.state.contributes_download_speed:
             return False
-        if previous is None or now - previous.last_progress < stall_seconds:
+        if (
+            previous is None
+            or not previous.active_download
+            or now - previous.last_progress < stall_seconds
+        ):
             return False
         delta = self.downloaded - previous.downloaded
         peers = self.num_seeds + self.num_leechs
@@ -290,14 +325,30 @@ class Torrent(ImmutableModel):
         *,
         now: float,
     ) -> TorrentHistory:
+        active_download = (
+            self.progress < 1 and self.state.contributes_download_speed
+        )
+        if not active_download:
+            return TorrentHistory(
+                downloaded=self.downloaded,
+                last_progress=now,
+                active_download=False,
+            )
         if (
             previous is None
+            or not previous.active_download
+            or self.downloaded < previous.downloaded
             or self.downloaded - previous.downloaded >= PROGRESS_THRESHOLD_BYTES
         ):
-            return TorrentHistory(downloaded=self.downloaded, last_progress=now)
+            return TorrentHistory(
+                downloaded=self.downloaded,
+                last_progress=now,
+                active_download=True,
+            )
         return TorrentHistory(
-            downloaded=self.downloaded,
+            downloaded=previous.downloaded,
             last_progress=previous.last_progress,
+            active_download=True,
         )
 
     def has_finished_seeding(self, *, ratio: float, seconds: int) -> bool:

@@ -176,7 +176,11 @@ def test_attention_notes_cover_terminal_and_stalled_states(
 
 
 def test_attention_detects_stalled_progress_and_forced_downloads() -> None:
-    previous = TorrentHistory(downloaded=100, last_progress=8200)
+    previous = TorrentHistory(
+        downloaded=100,
+        last_progress=8200,
+        active_download=True,
+    )
     stalled = Torrent(
         state=TorrentState.DOWNLOADING,
         progress=0.5,
@@ -196,6 +200,75 @@ def test_attention_detects_stalled_progress_and_forced_downloads() -> None:
         == "no progress 30m"
     )
     assert progressing.attention_note(previous, now=10_000, stall_seconds=1800) is None
+
+
+def test_download_history_accumulates_small_gains_until_meaningful_progress() -> None:
+    checkpoint = TorrentHistory(
+        downloaded=0,
+        last_progress=0,
+        active_download=True,
+    )
+    first_poll = Torrent(
+        state=TorrentState.DOWNLOADING,
+        progress=0.1,
+        downloaded=700 * 1024,
+    )
+
+    after_first_poll = first_poll.next_history(checkpoint, now=900)
+
+    assert after_first_poll == checkpoint
+
+    second_poll = first_poll.model_copy(update={"downloaded": 1400 * 1024})
+
+    assert not second_poll.is_stalled(
+        after_first_poll,
+        now=1800,
+        stall_seconds=1800,
+    )
+    assert second_poll.next_history(after_first_poll, now=1800) == TorrentHistory(
+        downloaded=1400 * 1024,
+        last_progress=1800,
+        active_download=True,
+    )
+
+
+def test_download_history_gives_resumed_downloads_a_fresh_window() -> None:
+    active_checkpoint = TorrentHistory(
+        downloaded=100,
+        last_progress=0,
+        active_download=True,
+    )
+    paused = Torrent(
+        state=TorrentState.QUEUED_DOWNLOAD,
+        progress=0.2,
+        downloaded=100,
+    )
+
+    paused_checkpoint = paused.next_history(active_checkpoint, now=1800)
+
+    assert paused_checkpoint == TorrentHistory(
+        downloaded=100,
+        last_progress=1800,
+        active_download=False,
+    )
+
+    resumed = paused.model_copy(
+        update={
+            "state": TorrentState.DOWNLOADING,
+            "downloaded": 200,
+        }
+    )
+
+    assert not resumed.is_stalled(
+        paused_checkpoint,
+        now=1900,
+        stall_seconds=1800,
+    )
+    assert resumed.next_history(paused_checkpoint, now=1900) == TorrentHistory(
+        downloaded=200,
+        last_progress=1900,
+        active_download=True,
+    )
 
 
 def test_download_state_uses_pydantic_json_deserialization(tmp_path: Path) -> None:

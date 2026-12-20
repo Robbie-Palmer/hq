@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import TracebackType
+from typing import Self
 
+import media_health
 import pytest
 from media_health import (
     HealthActionKind,
@@ -111,6 +114,9 @@ def test_health_runtime_follows_script_and_launchd_conventions() -> None:
         / "ansible/roles/colima_k3s/templates/homelab.media-download-health.plist.j2"
     ).read_text(encoding="utf-8")
     mise = (PROJECT_ROOT / "mise.toml").read_text(encoding="utf-8")
+    inventory = (
+        PROJECT_ROOT / "ansible/inventory/group_vars/macos_hosts.yml"
+    ).read_text(encoding="utf-8")
 
     assert health_script.startswith("# /// script\n")
     assert '"pydantic==2.13.5"' in health_script
@@ -120,6 +126,9 @@ def test_health_runtime_follows_script_and_launchd_conventions() -> None:
     assert "media_health.py" in tasks
     assert "media_status.py" in tasks
     assert "scripts/remove-arr-queue.sh" in tasks
+    assert "register: colima_k3s_uv_binary" in tasks
+    assert "{{ colima_k3s_uv_binary.stdout }}" in template
+    assert "/opt/homebrew/bin/uv" not in inventory
     assert "<string>run</string>" in template
     assert "<string>--script</string>" in template
     assert "DOWNLOAD_HEALTH_STATE_PATH" in template
@@ -132,8 +141,16 @@ def test_reconcile_applies_preferences_and_removes_unhealthy_downloads(
     state_path = tmp_path / "state.json"
     DownloadState(
         {
-            "stalled": TorrentHistory(downloaded=100, last_progress=100),
-            "moving": TorrentHistory(downloaded=100, last_progress=100),
+            "stalled": TorrentHistory(
+                downloaded=100,
+                last_progress=100,
+                active_download=True,
+            ),
+            "moving": TorrentHistory(
+                downloaded=100,
+                last_progress=100,
+                active_download=True,
+            ),
         }
     ).write_to(state_path)
     client = FakeClient(
@@ -215,6 +232,7 @@ def test_reconcile_applies_preferences_and_removes_unhealthy_downloads(
     assert saved.history_for("moving") == TorrentHistory(
         downloaded=2_000_000,
         last_progress=2000,
+        active_download=True,
     )
     assert set(saved.root) == {"stalled", "seeded", "tracked", "moving"}
 
@@ -267,10 +285,60 @@ def test_reconcile_replaces_unsafe_automatic_removal_with_pause(tmp_path: Path) 
     ]
 
 
+def test_reconcile_holds_state_lock_around_remote_mutations(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    state_path = tmp_path / "state.json"
+    events: list[str] = []
+
+    class RecordingLock:
+        def __init__(self, path: Path) -> None:
+            assert path == state_path
+            events.append("created")
+
+        def __enter__(self) -> Self:
+            events.append("entered")
+            return self
+
+        def __exit__(
+            self,
+            exception_type: type[BaseException] | None,
+            exception: BaseException | None,
+            traceback: TracebackType | None,
+        ) -> None:
+            del exception_type, exception, traceback
+            events.append("exited")
+
+    class LockAwareClient(FakeClient):
+        def qbittorrent_preferences(self) -> QbittorrentPreferences:
+            assert events == ["created", "entered"]
+            return super().qbittorrent_preferences()
+
+    monkeypatch.setattr(media_health, "DownloadStateLock", RecordingLock)
+    client = LockAwareClient(
+        preferences=desired_preferences(),
+        torrents=(),
+    )
+
+    MediaHealthReconciler(
+        HealthSettings(state_path=state_path),
+        client,
+    ).reconcile(now=2000)
+
+    assert events == ["created", "entered", "exited"]
+
+
 def test_reconcile_deletes_untracked_stall_directly(tmp_path: Path) -> None:
     state_path = tmp_path / "state.json"
     DownloadState(
-        {"stalled": TorrentHistory(downloaded=0, last_progress=0)}
+        {
+            "stalled": TorrentHistory(
+                downloaded=0,
+                last_progress=0,
+                active_download=True,
+            )
+        }
     ).write_to(state_path)
     client = FakeClient(
         preferences=desired_preferences(),
@@ -297,7 +365,13 @@ def test_reconcile_deletes_untracked_stall_directly(tmp_path: Path) -> None:
 def test_reconcile_rejects_matched_arr_record_without_queue_id(tmp_path: Path) -> None:
     state_path = tmp_path / "state.json"
     DownloadState(
-        {"stalled": TorrentHistory(downloaded=0, last_progress=0)}
+        {
+            "stalled": TorrentHistory(
+                downloaded=0,
+                last_progress=0,
+                active_download=True,
+            )
+        }
     ).write_to(state_path)
     client = FakeClient(
         preferences=desired_preferences(),

@@ -35,6 +35,17 @@
   tags:
     - always
 
+- name: Locate the media download health uv binary
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/which
+      - uv
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_uv_binary
+  tags:
+    - media_download_health
+
 - name: Locate the Docker client
   ansible.builtin.command:
     argv:

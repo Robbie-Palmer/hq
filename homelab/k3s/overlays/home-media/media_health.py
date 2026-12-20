@@ -15,6 +15,7 @@ from media_status import (
     ArrApplication,
     ArrQueueRecord,
     DownloadState,
+    DownloadStateLock,
     ImmutableModel,
     KubectlClient,
     PipelineSnapshot,
@@ -157,7 +158,7 @@ class MediaHealthReconciler:
             subject=torrent.name,
         )
 
-    def reconcile(self, *, now: float) -> HealthReport:
+    def _reconcile(self, *, now: float) -> HealthReport:
         actions: list[HealthAction] = []
         preference_update = self._preference_update()
         if preference_update.model_dump(exclude_none=True):
@@ -203,6 +204,12 @@ class MediaHealthReconciler:
             actions=tuple(actions),
             dry_run=self.settings.dry_run,
         )
+
+    def reconcile(self, *, now: float) -> HealthReport:
+        if self.settings.dry_run:
+            return self._reconcile(now=now)
+        with DownloadStateLock(self.settings.state_path):
+            return self._reconcile(now=now)
 
 
 def main() -> None:
