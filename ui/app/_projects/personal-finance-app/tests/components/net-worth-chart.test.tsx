@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { cloneElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NetWorthChart } from "@/app/_projects/personal-finance-app/components/net-worth-chart";
+import { selectedDates } from "@/app/_projects/personal-finance-app/components/planning-date-range";
 import type { NetWorthDataPoint } from "@/app/_projects/personal-finance-app/domain";
 
 vi.mock("recharts", () => ({
@@ -188,6 +189,10 @@ describe("NetWorthChart", () => {
     fireEvent.keyDown(end, { key: "ArrowLeft" });
     expect(end).toHaveAttribute("aria-valuetext", "1 Feb 2024");
     expect(screen.getByText(/over 1 Jan 2024 to 1 Feb 2024/)).toBeVisible();
+  });
+
+  it("drops a slider selection if a refresh removes the endpoint before it is saved", () => {
+    expect(selectedDates(["2024-01-01", "2024-01-02"], [1, 2])).toBeNull();
   });
 
   it("keeps calendar boundaries on refresh, clamps removed dates and resets to all dates", () => {

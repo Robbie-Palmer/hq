@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AccountBalanceChart } from "@/app/_projects/personal-finance-app/components/account-balance-chart";
 import { AssetAllocationChart } from "@/app/_projects/personal-finance-app/components/asset-allocation-chart";
@@ -18,18 +18,21 @@ vi.mock("recharts", () => ({
   ReferenceLine: () => null,
   XAxis: () => null,
   YAxis: () => null,
-  Tooltip: ({ content }: { content: unknown }) =>
-    typeof content === "function" ? (
-      <div data-testid="tooltip">
-        {content({ active: false })}
-        {content({
-          active: true,
-          payload: [
-            { payload: { date: "2026-02-01", balance0: 0, balance1: 250 } },
-          ],
-        })}
-      </div>
-    ) : null,
+  Tooltip: ({
+    content,
+  }: {
+    content: ReactElement<{ active?: boolean; payload?: unknown[] }>;
+  }) => (
+    <div data-testid="tooltip">
+      {cloneElement(content, { active: false })}
+      {cloneElement(content, {
+        active: true,
+        payload: [
+          { payload: { date: "2026-02-01", balance0: 0, balance1: 250 } },
+        ],
+      })}
+    </div>
+  ),
   Legend: () => null,
 }));
 

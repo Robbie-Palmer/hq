@@ -155,7 +155,7 @@ function AccountTables({
         );
       })}
       <p className="flex flex-wrap justify-between gap-2 font-semibold">
-        Household net worth
+        <span>Household net worth</span>
         <span className="font-mono">
           {formatTotalBalances(accountDetails.filter((row) => row.isOpen))}
         </span>

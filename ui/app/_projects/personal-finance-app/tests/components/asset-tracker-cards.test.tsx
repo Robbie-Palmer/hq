@@ -2677,6 +2677,15 @@ describe("AssetAllocationHistoryChart", () => {
     );
     expect(start).toHaveAttribute("aria-valuetext", "8 Jan 2026");
     expect(screen.getByText("+30.0 pp")).toBeVisible();
+    const earlier = [
+      { date: "2025-11-01", totalAssets: 100, cash: 1 },
+      { date: "2025-12-01", totalAssets: 100, stocks: 1 },
+      { date: "2025-12-15", totalAssets: 100, cash: 1 },
+    ] as const;
+    rerender(<AssetAllocationHistoryChart data={[...earlier]} />);
+    expect(start).toHaveAttribute("aria-valuetext", "1 Dec 2025");
+    expect(screen.getByText("Showing 1 Dec 2025 to 15 Dec 2025")).toBeVisible();
+    rerender(<AssetAllocationHistoryChart data={[earlier[1], ...data]} />);
     fireEvent.click(screen.getByRole("button", { name: "Full range" }));
     expect(screen.getByText("2025-12-01")).toBeInTheDocument();
     expect(screen.getByText("Showing 1 Dec 2025 to 22 Jan 2026")).toBeVisible();

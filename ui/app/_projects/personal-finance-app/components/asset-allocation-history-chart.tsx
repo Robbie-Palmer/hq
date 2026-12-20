@@ -92,15 +92,15 @@ function AssetAllocationHistoryData({
   );
 }
 
-type AllocationProps = {
+type AllocationProps = Readonly<{
   data: AssetAllocationDataPoint[];
   assetTypes: readonly AssetType[];
-};
+}>;
 function AllocationPlot({
   data: chartData,
   assetTypes,
   chartConfig,
-}: AllocationProps & { chartConfig: ChartConfig }) {
+}: AllocationProps & Readonly<{ chartConfig: ChartConfig }>) {
   return (
     <ChartContainer
       config={chartConfig}

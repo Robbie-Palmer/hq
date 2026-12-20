@@ -59,8 +59,15 @@ function balanceRows(series: Series) {
 
 function BalanceTooltip({
   series,
-  point,
-}: Readonly<{ series: Series; point: Point }>) {
+  active,
+  payload,
+}: Readonly<{
+  series: Series;
+  active?: boolean;
+  payload?: readonly { payload?: Point }[];
+}>) {
+  const point = payload?.[0]?.payload;
+  if (!active || !point) return null;
   return (
     <div className="mx-auto max-h-80 max-w-sm overflow-y-auto rounded-md border bg-background/95 p-2 text-xs shadow-md">
       <p className="mb-1 font-medium">{point.date}</p>
@@ -134,14 +141,7 @@ export function AccountBalanceChart({
                       maxWidth: "100%",
                       pointerEvents: "none",
                     }}
-                    content={({ active, payload }) =>
-                      active && payload?.[0]?.payload ? (
-                        <BalanceTooltip
-                          point={payload[0].payload}
-                          series={series}
-                        />
-                      ) : null
-                    }
+                    content={<BalanceTooltip series={series} />}
                   />
                   {series.map(({ account, key, color, label }) => (
                     <Line

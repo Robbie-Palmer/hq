@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AssetAllocationHistoryChart } from "@/app/_projects/personal-finance-app/components/asset-allocation-history-chart";
 import { NetWorthChart } from "@/app/_projects/personal-finance-app/components/net-worth-chart";
 import { todayIsoDate } from "@/app/_projects/personal-finance-app/lib";
 
@@ -61,4 +62,24 @@ it("draws a single valuation recorded today without inventing a second date", as
     expect(container.querySelectorAll("svg circle")).toHaveLength(1),
   );
   expect(screen.queryByRole("slider")).toBeNull();
+});
+
+it("shows month labels, percentage ticks and precise allocations on focus", async () => {
+  const { container } = render(
+    <AssetAllocationHistoryChart
+      data={[
+        { date: "2026-01-01", totalAssets: 100, cash: 0.625, stocks: 0.375 },
+        { date: "2026-02-01", totalAssets: 100, cash: 1 },
+      ]}
+    />,
+  );
+  expect(await screen.findByText("Jan 26")).toBeInTheDocument();
+  expect(screen.getByText("100%")).toBeInTheDocument();
+  expect(screen.getByText("-37.5 pp")).toBeVisible();
+  fireEvent.focus(screen.getByRole("application"));
+  await waitFor(() =>
+    expect(
+      container.querySelector(".recharts-tooltip-wrapper"),
+    ).toHaveTextContent("62.5%"),
+  );
 });
