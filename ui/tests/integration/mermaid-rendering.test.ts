@@ -238,8 +238,8 @@ describe("Visualization browser rendering", () => {
       await page.waitForSelector(`${save}:disabled`, { timeout: 5000 });
       await page.waitForFunction(
         () =>
-          JSON.parse(localStorage.getItem("assettracker:data:v1") ?? "{}")
-            .household?.members[0]?.birthMonth === "1990-07",
+          JSON.parse(localStorage.getItem("assettracker:data:v1") ?? "{}").data
+            ?.household.members[0]?.birthMonth === "1990-07",
         { timeout: 5000 },
       );
       await page.reload({ waitUntil: "networkidle0" });
@@ -254,12 +254,14 @@ describe("Visualization browser rendering", () => {
       );
       await page.click(save);
       await page.waitForFunction(
-        () =>
-          !(
-            "birthMonth" in
-            JSON.parse(localStorage.getItem("assettracker:data:v1") ?? "{}")
-              .household.members[0]
-          ),
+        () => {
+          const stored = JSON.parse(
+            localStorage.getItem("assettracker:data:v1") ?? "{}",
+          );
+          return (
+            stored.household && !("birthMonth" in stored.household.members[0])
+          );
+        },
         { timeout: 5000 },
       );
       await page.reload({ waitUntil: "networkidle0" });

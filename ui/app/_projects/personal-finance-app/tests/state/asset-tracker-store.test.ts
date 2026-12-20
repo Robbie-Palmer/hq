@@ -44,6 +44,26 @@ describe("Asset Tracker reducers and selectors", () => {
     expect(selectAssetTrackerViews(store.getState()).baseCurrency).toBe("EUR");
   });
 
+  it("loads the current demo generation without flagging local changes", () => {
+    const store = createAssetTrackerStore();
+    const data = {
+      ...getDemoAssetTrackerData(),
+      localDatasetId: crypto.randomUUID(),
+    };
+    store.dispatch(assetTrackerEvents.localDataLoadStarted({ requestId: 3 }));
+    store.dispatch(
+      assetTrackerEvents.localDataLoadAccepted({
+        requestId: 3,
+        data,
+        persisted: false,
+      }),
+    );
+    expect(selectAssetTrackerData(store.getState()).localDatasetId).toBe(
+      data.localDatasetId,
+    );
+    expect(selectHasLocalChanges(store.getState())).toBe(false);
+  });
+
   it("rejects stale load events", () => {
     const store = createAssetTrackerStore();
     const initial = selectAssetTrackerData(store.getState());
@@ -181,7 +201,7 @@ describe("Asset Tracker failure diagnostics", () => {
       failedStore,
       () =>
         ({
-          load: vi.fn().mockRejectedValue(new Error("read failed")),
+          load: vi.fn().mockRejectedValue({ birthMonth: "1980-03" }),
         }) as unknown as AssetTrackerApi,
     );
 
@@ -193,6 +213,9 @@ describe("Asset Tracker failure diagnostics", () => {
     );
     expect(warning).toHaveBeenCalledOnce();
     expect(errorOutput).toHaveBeenCalledOnce();
+    expect(
+      JSON.stringify([warning.mock.calls, errorOutput.mock.calls]),
+    ).not.toContain("1980-03");
 
     const cancelledStore = createAssetTrackerStore();
     let resolveLoad:
@@ -265,6 +288,43 @@ describe("Asset Tracker failure diagnostics", () => {
     ).rejects.toThrow("remove failed");
     expect(selectLocalDataError(store.getState())).toContain("could not reset");
     errorOutput.mockRestore();
+  });
+
+  it("omits cleared birth months from diagnostics without mutating the replay log", async () => {
+    const store = createAssetTrackerStore();
+    const adapter = createAssetTrackerCommandAdapter(
+      store,
+      () => ({}) as AssetTrackerApi,
+    );
+    const demo = getDemoAssetTrackerData();
+    const data = {
+      ...demo,
+      household: {
+        ...demo.household,
+        members: demo.household.members.map((member) => ({
+          ...member,
+          birthMonth: "1981-08",
+        })),
+      },
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await adapter.run("birth month changed", async () => data);
+      await adapter.run("birth month changed", async () => demo);
+      await expect(
+        adapter.run("save failed", async () => {
+          throw new Error("Rejected 1981-08");
+        }),
+      ).rejects.toThrow("Rejected 1981-08");
+      const output = String(log.mock.calls[0]?.[0]);
+      expect(output).not.toContain("1981-08");
+      expect(output).not.toContain("birthMonth");
+      expect(JSON.stringify(store.getActionLog())).toContain("1981-08");
+      const actions = JSON.parse(output.split("\n").at(-1) ?? "[]");
+      expect(replayAssetTrackerActions(actions)).toEqual(store.getState());
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("prints an action sequence that reproduces a rejected transition", async () => {

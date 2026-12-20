@@ -32,11 +32,13 @@ export function formatAssetTrackerTransitionFailure(
   error: unknown,
   actions: readonly UnknownAction[],
 ): string {
-  const reason = error instanceof Error ? error.message : String(error);
+  const reason = error instanceof Error ? error.name : "Unknown error";
   return [
     `Asset Tracker transition "${operation}" failed: ${reason}`,
     "Replay with replayAssetTrackerActions(actionSequence):",
-    JSON.stringify(actions),
+    JSON.stringify(actions, (key, value: unknown) =>
+      key === "birthMonth" ? undefined : value,
+    ),
   ].join("\n");
 }
 
@@ -74,7 +76,7 @@ export function createAssetTrackerCommandAdapter(
         );
       } catch (error) {
         if (requestId !== loadRequest) return;
-        console.warn("AssetTracker: failed to load stored data", error);
+        console.warn("AssetTracker: failed to load stored data");
         store.dispatch(
           assetTrackerEvents.localDataLoadRejected({
             requestId,

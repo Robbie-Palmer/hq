@@ -16,6 +16,7 @@ import { PlanningRoute } from "@/app/_projects/personal-finance-app/components/p
 import { SettingsRoute } from "@/app/_projects/personal-finance-app/components/settings-route";
 import { TaxPositionRoute } from "@/app/_projects/personal-finance-app/components/tax-position-route";
 import {
+  AssetTrackerCommandError,
   AssetTrackerDataSchema,
   getHouseholdTaxEstimate,
 } from "@/app/_projects/personal-finance-app/domain";
@@ -355,12 +356,16 @@ describe("Asset Tracker project routes", () => {
     fireEvent.change(year, { target: { value: "19a7" } });
     expect(year).toHaveValue("197");
     expect(year).toHaveAccessibleDescription(/Enter a month/);
+    expect(year).toBeInvalid();
+    expect(month).toBeInvalid();
     fireEvent.submit(form);
     fireEvent.change(month, { target: { value: "12" } });
     fireEvent.change(year, { target: { value: "2999" } });
     expect(save).toBeDisabled();
     expect(setBirthMonth).not.toHaveBeenCalled();
     fireEvent.change(year, { target: { value: "1992" } });
+    expect(year).toBeValid();
+    expect(month).toBeValid();
     fireEvent.click(save);
     expect(await screen.findByRole("alert")).toHaveTextContent("Reload");
     expect(year).toHaveValue("1992");
@@ -372,6 +377,33 @@ describe("Asset Tracker project routes", () => {
       expectedBirthMonth: null,
     });
     expect(screen.getByLabelText("Alex birth year")).toHaveValue("");
+  });
+
+  it("explains why the browser cannot safely save birth details without Web Locks", async () => {
+    const setBirthMonth = vi
+      .fn()
+      .mockRejectedValue(
+        new AssetTrackerCommandError(
+          "SNAPSHOT_LOCK_UNAVAILABLE",
+          "Web Locks unavailable",
+        ),
+      );
+    mockUseAssetTracker.mockReturnValue({
+      ...mockUseAssetTracker(),
+      setBirthMonth,
+    });
+    render(<SettingsRoute />);
+    const form = within(
+      screen.getByRole("form", { name: "Alex birth details" }),
+    );
+    fireEvent.change(form.getByLabelText("Alex birth year"), {
+      target: { value: "1991" },
+    });
+    fireEvent.change(form.getByLabelText("Alex birth month"), {
+      target: { value: "06" },
+    });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("Web Locks");
   });
 
   it("only removes a saved birth month after the user saves the cleared form", async () => {

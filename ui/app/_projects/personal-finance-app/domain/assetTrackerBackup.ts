@@ -9,7 +9,7 @@ import { CurrencySchema } from "./currency";
 
 export const ASSET_TRACKER_BACKUP_FORMAT =
   "assettracker-household-backup" as const;
-export const ASSET_TRACKER_BACKUP_VERSION = 2 as const;
+export const ASSET_TRACKER_BACKUP_VERSION = 3 as const;
 
 const AssetTrackerBackupBalanceSchema = z.object({
   currency: CurrencySchema,
@@ -33,6 +33,11 @@ export const AssetTrackerBackupSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
   summary: AssetTrackerBackupSummarySchema,
   data: z.unknown(),
+});
+
+// Version 2 used the same summary. Validate it before upgrading the envelope.
+const SummarizedBackupSchema = AssetTrackerBackupSchema.extend({
+  schemaVersion: z.literal([2, ASSET_TRACKER_BACKUP_VERSION]),
 });
 
 export interface AssetTrackerBackup {
@@ -187,7 +192,7 @@ function readBackup(raw: unknown): {
     );
   }
 
-  const current = AssetTrackerBackupSchema.safeParse(raw);
+  const current = SummarizedBackupSchema.safeParse(raw);
   if (current.success) {
     const data = parseBackupData(current.data.data);
     const expectedSummary = summarizeAssetTrackerData(data);
@@ -198,7 +203,11 @@ function readBackup(raw: unknown): {
     }
     return {
       sourceVersion: current.data.schemaVersion,
-      backup: { ...current.data, data },
+      backup: {
+        ...current.data,
+        schemaVersion: ASSET_TRACKER_BACKUP_VERSION,
+        data,
+      },
     };
   }
 

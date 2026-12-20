@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AssetTrackerCommandError } from "../domain/assetTrackerCommands";
 import type { HouseholdMember } from "../domain/household";
 import { validBirthMonth } from "../domain/profileAge";
 import { todayIsoDate } from "../lib";
@@ -44,9 +45,12 @@ function useBirthMonthDraft(
         expectedBirthMonth,
         localDatasetId,
       });
-    } catch {
+    } catch (cause) {
       setError(
-        "Could not save the birth month. Reload and check the latest profile before trying again.",
+        cause instanceof AssetTrackerCommandError &&
+          cause.code === "SNAPSHOT_LOCK_UNAVAILABLE"
+          ? "Saving a birth month requires a browser with Web Locks to prevent conflicting edits."
+          : "Could not save the birth month. Reload and check the latest profile before trying again.",
       );
     } finally {
       setPending(false);
@@ -79,6 +83,7 @@ function BirthMonthFields({
     <>
       <select
         aria-label={`${name} birth month`}
+        aria-invalid={!draft.valid}
         aria-describedby={description}
         value={draft.month}
         disabled={draft.pending}
@@ -94,6 +99,7 @@ function BirthMonthFields({
       </select>
       <Input
         aria-label={`${name} birth year`}
+        aria-invalid={!draft.valid}
         aria-describedby={description}
         value={draft.year}
         disabled={draft.pending}
