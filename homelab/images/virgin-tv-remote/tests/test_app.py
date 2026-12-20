@@ -487,7 +487,43 @@ class ProgrammeScheduleTest(unittest.TestCase):
 
             self.assertEqual(len(result), 1)
             self.assertEqual(result[0].event_id, str(int(start.timestamp())))
+            self.assertEqual(
+                result[0].key,
+                f"morning-live:{int(start.timestamp())}",
+            )
             self.assertIsNone(next_occurrence(result, "other-programme", start))
+
+    def test_guide_event_key_survives_start_time_change(self) -> None:
+        class Guide:
+            def __init__(self, start_time: datetime) -> None:
+                self.start_time = start_time
+
+            def get_channel_events(self, _channel_id: str):
+                return [
+                    SimpleNamespace(
+                        event_id="stable-event-id",
+                        title="Morning Live",
+                        start_time=self.start_time.timestamp(),
+                        is_placeholder=False,
+                    )
+                ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.load_one_entry(directory)
+            channels = {"bbc-one": SimpleNamespace(id="bbc-one", channel_number="101")}
+            first = resolve_guide_occurrences(
+                config,
+                [Guide(datetime(2026, 12, 21, 9, 30, tzinfo=UTC))],
+                channels,
+            )[0]
+            moved = resolve_guide_occurrences(
+                config,
+                [Guide(datetime(2026, 12, 21, 9, 45, tzinfo=UTC))],
+                channels,
+            )[0]
+
+            self.assertEqual(first.key, "morning-live:stable-event-id")
+            self.assertEqual(moved.key, first.key)
 
     def test_history_survives_restart_and_is_private(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -716,6 +752,61 @@ class ProgrammeScheduleTest(unittest.TestCase):
             )
 
             asyncio.run(controller._run_scheduled_change("box-1", device, occurrence))
+
+            self.assertEqual(device.calls, [])
+            self.assertEqual(
+                controller.schedule_history.recent()[0]["status"],
+                "skipped_box_not_running",
+            )
+
+    def test_scheduled_change_rechecks_standby_after_waiting_for_command(
+        self,
+    ) -> None:
+        async def run_scenario(controller, device, occurrence) -> None:
+            await controller._command_lock.acquire()
+            task = asyncio.create_task(
+                controller._run_scheduled_change("box-1", device, occurrence)
+            )
+            await asyncio.sleep(0)
+            device.device_state.state.value = "ONLINE_STANDBY"
+            controller._command_lock.release()
+            await task
+
+        with tempfile.TemporaryDirectory() as directory:
+            schedule_path = self.write_schedule(
+                directory,
+                [
+                    {
+                        "id": "morning-live",
+                        "programme": "Morning Live",
+                        "channel_number": "101",
+                        "days": ["mon"],
+                    }
+                ],
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "VIRGIN_TV_SCHEDULE_FILE": str(schedule_path),
+                    "VIRGIN_TV_SCHEDULE_STATE_FILE": str(
+                        Path(directory) / "schedule-state.json"
+                    ),
+                },
+            ):
+                controller = Controller()
+            controller.channels = {"old-channel": SimpleNamespace(channel_number="102")}
+            device = FakeDevice()
+            device.device_state = SimpleNamespace(
+                channel_id="old-channel",
+                state=SimpleNamespace(value="ONLINE_RUNNING"),
+            )
+            device.is_available = True
+            occurrence = self.make_occurrence(
+                controller.schedule,
+                datetime(2026, 12, 21, 9, 30, tzinfo=UTC),
+            )
+
+            asyncio.run(run_scenario(controller, device, occurrence))
 
             self.assertEqual(device.calls, [])
             self.assertEqual(

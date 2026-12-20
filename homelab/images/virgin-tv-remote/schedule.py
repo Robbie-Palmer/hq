@@ -189,7 +189,7 @@ def _event_occurrence(
 
     event_id = event.event_id or str(int(event.start_time))
     return ResolvedOccurrence(
-        key=f"{entry.id}:{event_id}:{int(event.start_time)}",
+        key=f"{entry.id}:{event_id}",
         entry=entry,
         scheduled_for=scheduled_for,
         event_id=event_id,

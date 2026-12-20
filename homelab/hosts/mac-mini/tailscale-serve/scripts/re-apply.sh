@@ -8,7 +8,7 @@ set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 SB_PORT="${SB_PORT:-3001}"
-SB_HTTPS_PORT="${SB_HTTPS_PORT:-8444}"
+SB_HTTPS_PORT="${SB_HTTPS_PORT:-443}"
 VIRGIN_TV_PORT="${VIRGIN_TV_PORT:-30775}"
 VIRGIN_TV_HTTPS_PORT="${VIRGIN_TV_HTTPS_PORT:-8445}"
 TAILSCALE_COMMAND="${TAILSCALE_COMMAND:-tailscale}"

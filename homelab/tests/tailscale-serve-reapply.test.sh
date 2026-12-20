@@ -44,9 +44,9 @@ run_reapply() {
 }
 
 healthy_status='{
-  "TCP": {"8444": {"HTTPS": true}, "8445": {"HTTPS": true}},
+  "TCP": {"443": {"HTTPS": true}, "8445": {"HTTPS": true}},
   "Web": {
-    "mac-mini.example.ts.net:8444": {
+    "mac-mini.example.ts.net:443": {
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:3001"}}
     },
     "mac-mini.example.ts.net:8445": {
@@ -58,9 +58,9 @@ run_reapply "${healthy_status}"
 [[ ! -e "${trace_file}" ]]
 
 wrong_target_status='{
-  "TCP": {"8444": {"HTTPS": true}, "8445": {"HTTPS": true}},
+  "TCP": {"443": {"HTTPS": true}, "8445": {"HTTPS": true}},
   "Web": {
-    "mac-mini.example.ts.net:8444": {
+    "mac-mini.example.ts.net:443": {
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:9999"}}
     },
     "mac-mini.example.ts.net:8445": {
@@ -69,17 +69,16 @@ wrong_target_status='{
   }
 }'
 run_reapply "${wrong_target_status}"
-[[ "$(<"${trace_file}")" == "serve --yes --bg --https=8444 3001" ]]
+[[ "$(<"${trace_file}")" == "serve --yes --bg --https=443 3001" ]]
 
 : >"${trace_file}"
 wrong_listener_status='{
   "TCP": {
-    "443": {"HTTPS": true},
     "8444": {"HTTPS": true},
     "8445": {"HTTPS": true}
   },
   "Web": {
-    "mac-mini.example.ts.net:443": {
+    "mac-mini.example.ts.net:8444": {
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:3001"}}
     },
     "mac-mini.example.ts.net:8445": {
@@ -88,7 +87,7 @@ wrong_listener_status='{
   }
 }'
 run_reapply "${wrong_listener_status}"
-[[ "$(<"${trace_file}")" == "serve --yes --bg --https=8444 3001" ]]
+[[ "$(<"${trace_file}")" == "serve --yes --bg --https=443 3001" ]]
 
 : >"${trace_file}"
 SB_PORT=3002 \

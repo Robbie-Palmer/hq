@@ -51,6 +51,7 @@ case "${action}" in
       scripts/install-home-virgin-tv-secret.sh \
       scripts/load-home-virgin-tv-image.sh \
       images/virgin-tv-remote/run-tests.sh
+    bash tests/home-virgin-tv-secret.test.sh
     ;;
   validate-schedule)
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=images/virgin-tv-remote \

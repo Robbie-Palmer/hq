@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 context=${HOME_KUBE_CONTEXT:-colima-homelab-k3s}
 location=home
 namespace=virgin-tv-remote

@@ -504,26 +504,24 @@ class Controller:
         }
         self.schedule_history.record(occurrence.key, record)
 
-        state = device.device_state.state.value
-        if not device.is_available or state != "ONLINE_RUNNING":
-            record["status"] = "skipped_box_not_running"
-            self.schedule_history.record(occurrence.key, record)
-            LOG.info(
-                "Skipped scheduled programme %s because the box was not running",
-                occurrence.entry.id,
-            )
-            return
-
-        if (
-            current_channel_number(device, self.channels)
-            == occurrence.entry.channel_number
-        ):
-            record["status"] = "already_on_channel"
-            self.schedule_history.record(occurrence.key, record)
-            return
-
         try:
             async with self._command_lock:
+                state = device.device_state.state.value
+                if not device.is_available or state != "ONLINE_RUNNING":
+                    record["status"] = "skipped_box_not_running"
+                    self.schedule_history.record(occurrence.key, record)
+                    LOG.info(
+                        "Skipped scheduled programme %s because the box was not running",
+                        occurrence.entry.id,
+                    )
+                    return
+                if (
+                    current_channel_number(device, self.channels)
+                    == occurrence.entry.channel_number
+                ):
+                    record["status"] = "already_on_channel"
+                    self.schedule_history.record(occurrence.key, record)
+                    return
                 await execute_command(
                     device,
                     "set_channel",
