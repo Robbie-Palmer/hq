@@ -1,3 +1,4 @@
+import { Decimal, scaleAmount } from "finance-money";
 import { workplacePensionEmployerPolicySchema } from "finance-tax-rules/workplace-pension";
 import { z } from "zod";
 import { AssetTrackerDataError } from "./assetTrackerError";
@@ -158,7 +159,7 @@ export type DeleteSalaryRecordInput = z.infer<
   typeof DeleteSalaryRecordInputSchema
 >;
 
-const PERIODS_PER_YEAR: Record<SalaryPayFrequency, number | null> = {
+const PERIODS_PER_YEAR = {
   weekly: 52,
   fortnightly: 26,
   fourWeekly: 13,
@@ -166,13 +167,40 @@ const PERIODS_PER_YEAR: Record<SalaryPayFrequency, number | null> = {
   quarterly: 4,
   annual: 1,
   irregular: null,
-};
+} satisfies Record<SalaryPayFrequency, number | null>;
+
+export function annualHourlyPay(
+  rate: number,
+  weeklyHours: number,
+  unpaidHours = 0,
+  overtimePay = 0,
+) {
+  const paidHours = new Decimal(weeklyHours)
+    .times(PERIODS_PER_YEAR.weekly)
+    .minus(unpaidHours);
+  if (
+    rate <= 0 ||
+    weeklyHours <= 0 ||
+    weeklyHours > 168 ||
+    unpaidHours < 0 ||
+    paidHours.lt(0) ||
+    overtimePay < 0
+  )
+    return null;
+  const gross = paidHours
+    .times(rate)
+    .plus(overtimePay)
+    .times(100)
+    .round()
+    .toNumber();
+  return Number.isSafeInteger(gross) && gross > 0 ? gross / 100 : null;
+}
 
 export function annualisedGrossPay(record: SalaryHistoryRecord): number | null {
   if (record.grossPay == null) return null;
   if (record.amountKind === "annualSalary") return record.grossPay;
   const periods = PERIODS_PER_YEAR[record.payFrequency];
-  return periods == null ? null : record.grossPay * periods;
+  return periods == null ? null : scaleAmount(record.grossPay, periods);
 }
 
 export function compareAcceptedAt(left: string, right: string): number {
@@ -321,4 +349,12 @@ export function applyDeleteSalaryRecord(
   return records.filter(
     (record) => record.id !== changeId && record.id !== pairedClosedPriorId,
   );
+}
+
+export function jobIdentifier(person: string, employer: string): string {
+  const slug = `${person}-${employer}`
+    .toLocaleLowerCase("en-GB")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-|-$/g, "");
+  return slug || "employment";
 }

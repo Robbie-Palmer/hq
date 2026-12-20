@@ -21,6 +21,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
+import { annualHourlyPay, jobIdentifier } from "../domain/salaryHistory";
 import { useAssetTracker } from "./asset-tracker-provider";
 
 function formText(data: FormData, name: string, fallback = ""): string {
@@ -255,18 +256,22 @@ function PensionFields({
   );
 }
 
-function jobIdentifier(person: string, employer: string): string {
-  const slug = `${person}-${employer}`
-    .toLocaleLowerCase("en-GB")
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-|-$/g, "");
-  return slug || "employment";
-}
-
 function employmentKey(
   record: Pick<SalaryHistoryRecord, "person" | "employer">,
 ): string {
   return `${record.person.trim().toLocaleLowerCase("en-GB")}\0${record.employer.trim().toLocaleLowerCase("en-GB")}`;
+}
+
+function hasConflictingEmployment(
+  records: SalaryHistoryRecord[],
+  selected: SalaryHistoryRecord,
+) {
+  return records.some(
+    (candidate) =>
+      candidate.id !== selected.id &&
+      candidate.employmentId === selected.employmentId &&
+      employmentKey(candidate) !== employmentKey(selected),
+  );
 }
 
 type SalaryEntryKind = "salary" | "raise" | "bonus";
@@ -407,10 +412,11 @@ function EmploymentFields({
 }
 
 type KnownPay = "gross" | "take-home";
-type PayBasis = "annualSalary" | SalaryPayFrequency;
+type PayBasis = "annualSalary" | "hourly" | SalaryPayFrequency;
 
 const payBasisOptions: readonly (readonly [PayBasis, string])[] = [
   ["annualSalary", "Annual salary or annual amount"],
+  ["hourly", "Hourly rate and usual hours"],
   ["monthly", "One monthly payment"],
   ["weekly", "One weekly payment"],
   ["fortnightly", "One fortnightly payment"],
@@ -483,6 +489,75 @@ function PayBasisField({
   );
 }
 
+const hourlyFields = [
+  ["rate", "Gross hourly rate", true],
+  ["hours", "Usual paid hours per week", true],
+  ["leave", "Unpaid hours per year", false],
+  ["overtime", "Annual overtime pay before tax", false],
+] as const;
+
+function HourlyPayFields() {
+  const [pay, setPay] = useState({
+    rate: "",
+    hours: "",
+    leave: "",
+    overtime: "",
+  });
+  const gross = annualHourlyPay(
+    Number(pay.rate),
+    Number(pay.hours),
+    Number(pay.leave),
+    Number(pay.overtime),
+  );
+  const limits = {
+    hours: 168,
+    leave: Number(pay.hours) * 52,
+    rate: undefined,
+    overtime: undefined,
+  };
+  return (
+    <fieldset className="col-span-full grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+      <legend className="mb-2 font-medium">Estimate annual gross pay</legend>
+      {hourlyFields.map(([name, label, required]) => (
+        <label key={name} htmlFor={`salary-hourly-${name}`}>
+          {label}
+          <Input
+            id={`salary-hourly-${name}`}
+            name={`hourly-${name}`}
+            type="number"
+            min={required ? 0.01 : 0}
+            max={limits[name]}
+            step="any"
+            required={required}
+            placeholder={required ? undefined : "0"}
+            value={pay[name]}
+            onChange={(e) => setPay({ ...pay, [name]: e.target.value })}
+          />
+        </label>
+      ))}
+      <input type="hidden" name="grossPay" value={gross ?? ""} />
+      <div className="col-span-full">
+        <output className="font-semibold tabular-nums">
+          {gross === null
+            ? "Enter a rate and hours that give a positive annual amount"
+            : `Estimated annual gross · ${gross.toLocaleString("en-GB", { minimumFractionDigits: 2 })}`}
+        </output>
+        <p className="text-xs text-muted-foreground">
+          Includes paid holidays in 52 weeks. Enter overtime in addition to
+          usual hours. Only the annual estimate is saved.
+        </p>
+      </div>
+    </fieldset>
+  );
+}
+
+function regularPayLabel(isGross: boolean, entryKind: SalaryEntryKind) {
+  if (!isGross) return "Take-home pay after tax and pension";
+  return entryKind === "raise"
+    ? "New gross salary before tax and pension"
+    : "Gross pay before tax and pension";
+}
+
 function RegularPayFields({
   entryKind,
   knownPay,
@@ -499,25 +574,19 @@ function RegularPayFields({
   record?: SalaryHistoryRecord;
 }>) {
   const isGross = knownPay === "gross";
-  let payLabel = "Take-home pay after tax and pension";
-  if (isGross) {
-    payLabel =
-      entryKind === "raise"
-        ? "New gross salary before tax and pension"
-        : "Gross pay before tax and pension";
-  }
+  const annual = payBasis === "annualSalary" || payBasis === "hourly";
   return (
     <>
       <PayBasisField value={payBasis} onChange={onPayBasisChange} />
       <input
         type="hidden"
         name="amountKind"
-        value={payBasis === "annualSalary" ? "annualSalary" : "periodPay"}
+        value={annual ? "annualSalary" : "periodPay"}
       />
       <input
         type="hidden"
         name="payFrequency"
-        value={payBasis === "annualSalary" ? "annual" : payBasis}
+        value={annual ? "annual" : payBasis}
       />
       <label className="space-y-1.5 text-sm">
         <span className="font-medium">Pay figure you know</span>
@@ -530,13 +599,17 @@ function RegularPayFields({
           <option value="take-home">Take-home pay after tax and pension</option>
         </select>
       </label>
-      <Field
-        label={payLabel}
-        name={isGross ? "grossPay" : "takeHomePay"}
-        type="number"
-        defaultValue={isGross ? record?.grossPay : record?.takeHomePay}
-        required
-      />
+      {payBasis === "hourly" ? (
+        <HourlyPayFields />
+      ) : (
+        <Field
+          label={regularPayLabel(isGross, entryKind)}
+          name={isGross ? "grossPay" : "takeHomePay"}
+          type="number"
+          defaultValue={isGross ? record?.grossPay : record?.takeHomePay}
+          required
+        />
+      )}
     </>
   );
 }
@@ -998,23 +1071,22 @@ export function SalaryRecordDrawer({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     let facts = salaryFactsFromForm(data, record, entryKind);
+    if (data.has("hourly-rate") && facts.grossPay == null) {
+      setError(
+        "Check the hourly pay details. Annual gross pay must be positive and within range.",
+      );
+      return;
+    }
     if (
       record == null &&
       selectedEmployment != null &&
-      entryKind !== "salary"
+      entryKind !== "salary" &&
+      hasConflictingEmployment(currentSalaryHistory ?? [], selectedEmployment)
     ) {
-      const staleEmploymentId = (currentSalaryHistory ?? []).some(
-        (candidate) =>
-          candidate.id !== selectedEmployment.id &&
-          candidate.employmentId === selectedEmployment.employmentId &&
-          employmentKey(candidate) !== employmentKey(selectedEmployment),
-      );
-      if (staleEmploymentId) {
-        facts = {
-          ...facts,
-          employmentId: jobIdentifier(facts.person, facts.employer),
-        };
-      }
+      facts = {
+        ...facts,
+        employmentId: jobIdentifier(facts.person, facts.employer),
+      };
     }
     setSubmitting(true);
     setError(null);
@@ -1071,12 +1143,18 @@ export function SalaryRecordDrawer({
             knownPay={knownPay}
             onKnownPayChange={(value) => {
               setKnownPay(value);
-              if (value === "take-home" && payBasis === "annualSalary") {
+              if (
+                value === "take-home" &&
+                (payBasis === "annualSalary" || payBasis === "hourly")
+              ) {
                 setPayBasis("monthly");
               }
             }}
             payBasis={payBasis}
-            onPayBasisChange={setPayBasis}
+            onPayBasisChange={(value) => {
+              if (value === "hourly") setKnownPay("gross");
+              setPayBasis(value);
+            }}
           />
           <div className="flex shrink-0 flex-wrap gap-2 border-t p-4">
             <Button type="submit" disabled={submitting}>

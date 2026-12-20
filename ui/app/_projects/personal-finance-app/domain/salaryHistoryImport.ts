@@ -1,5 +1,7 @@
+import { parseDelimitedText } from "finance-imports";
 import type { Currency } from "./currency";
 import {
+  jobIdentifier,
   type PensionContribution,
   type SalaryAmountKind,
   type SalaryHistoryRecord,
@@ -113,7 +115,14 @@ const HEADER_ALIASES: Record<SalaryImportField, readonly string[]> = {
   employmentId: ["employment id", "employment", "job id", "role id"],
   currency: ["currency", "currency code"],
   jurisdiction: ["jurisdiction", "tax jurisdiction", "country"],
-  effectiveStart: ["effective start", "start date", "period start", "from"],
+  effectiveStart: [
+    "effective start",
+    "effective date",
+    "start date",
+    "period start",
+    "from",
+    "date",
+  ],
   effectiveEnd: ["effective end", "end date", "period end", "to"],
   payFrequency: ["pay frequency", "frequency", "pay period"],
   amountKind: ["amount type", "amount kind", "salary or period pay"],
@@ -129,6 +138,8 @@ const HEADER_ALIASES: Record<SalaryImportField, readonly string[]> = {
     "pre pension gross pay",
     "gross pay",
     "gross salary",
+    "annual salary",
+    "salary",
   ],
   baseSalary: ["base salary", "base pay"],
   variablePay: ["variable pay", "bonus", "commission"],
@@ -175,94 +186,12 @@ export function suggestSalaryColumnMapping(
   const normalised = headers.map(normaliseHeader);
   const mapping: SalaryColumnMapping = {};
   for (const field of SALARY_IMPORT_FIELDS) {
-    const index = normalised.findIndex((header) =>
-      HEADER_ALIASES[field].includes(header),
-    );
-    if (index >= 0) mapping[field] = index;
+    const index = HEADER_ALIASES[field]
+      .map((alias) => normalised.indexOf(alias))
+      .find((i) => i >= 0);
+    if (index != null) mapping[field] = index;
   }
   return mapping;
-}
-
-type DelimitedState = {
-  rows: string[][];
-  row: string[];
-  value: string;
-  quoted: boolean;
-};
-
-function consumeQuote(
-  source: string,
-  index: number,
-  state: DelimitedState,
-): number {
-  if (state.quoted && source[index + 1] === '"') {
-    state.value += '"';
-    return index + 1;
-  }
-  state.quoted = !state.quoted;
-  return index;
-}
-
-function finishDelimitedCell(state: DelimitedState): void {
-  state.row.push(state.value);
-  state.value = "";
-}
-
-function finishDelimitedRow(state: DelimitedState): void {
-  finishDelimitedCell(state);
-  if (state.row.some((cell) => cell.trim() !== "")) {
-    state.rows.push(state.row);
-  }
-  state.row = [];
-}
-
-function consumeLineEnding(
-  source: string,
-  index: number,
-  state: DelimitedState,
-): number {
-  finishDelimitedRow(state);
-  return source[index] === "\r" && source[index + 1] === "\n"
-    ? index + 1
-    : index;
-}
-
-function parseDelimitedText(source: string): unknown[][] {
-  const delimiter = source.split(/\r?\n/, 1)[0]?.includes("\t") ? "\t" : ",";
-  const state: DelimitedState = {
-    rows: [],
-    row: [],
-    value: "",
-    quoted: false,
-  };
-  let index = 0;
-  while (index < source.length) {
-    const character = source[index];
-    if (character === '"') {
-      index = consumeQuote(source, index, state);
-      index++;
-      continue;
-    }
-    if (state.quoted) {
-      state.value += character;
-      index++;
-      continue;
-    }
-    if (character === delimiter) {
-      finishDelimitedCell(state);
-      index++;
-      continue;
-    }
-    if (character === "\n" || character === "\r") {
-      index = consumeLineEnding(source, index, state);
-      index++;
-      continue;
-    }
-    state.value += character;
-    index++;
-  }
-  finishDelimitedRow(state);
-  return state.rows;
 }
 
 function fingerprint(bytes: Uint8Array): string {
@@ -356,7 +285,10 @@ function isoDate(value: unknown): string | undefined {
   if (year == null || month == null || day == null) return undefined;
   const canonical = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   const date = new Date(`${canonical}T00:00:00Z`);
-  return date.toISOString().slice(0, 10) === canonical ? canonical : undefined;
+  return Number.isFinite(date.valueOf()) &&
+    date.toISOString().slice(0, 10) === canonical
+    ? canonical
+    : undefined;
 }
 
 const FREQUENCIES: Record<string, SalaryPayFrequency> = {
@@ -568,9 +500,10 @@ function structuralDiagnostics(
 function mappingDiagnostics(
   sheet: SalaryImportSheet,
   mapping: SalaryColumnMapping,
+  simple: boolean,
 ): SalaryImportDiagnostic[] {
   const diagnostics: SalaryImportDiagnostic[] = [];
-  for (const field of REQUIRED_SALARY_IMPORT_FIELDS) {
+  for (const field of requiredSalaryFields(simple)) {
     if (mapping[field] == null) {
       diagnostics.push({
         severity: "error",
@@ -645,18 +578,59 @@ function ambiguousPensionRateDiagnostics(
   return diagnostics;
 }
 
+function isBlankCell(value: unknown) {
+  return !(value instanceof Date) && textValue(value) == null;
+}
+
+function rateError(
+  row: readonly unknown[],
+  mapping: SalaryColumnMapping,
+  headers: string[],
+) {
+  if (row.slice(headers.length).some((value) => !isBlankCell(value)))
+    return "Extra cells after the last column. Quote salaries containing commas.";
+  const raw = cell(row, mapping, "grossPay");
+  if (typeof raw === "number" && Number.isFinite(raw)) return;
+  const text = textValue(raw);
+  if (!text || !/^£?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text))
+    return "Enter an annual gross salary in GBP.";
+}
+
 function parseSalaryRow(
   sheet: SalaryImportSheet,
   mapping: SalaryColumnMapping,
   row: readonly unknown[],
   rowNumber: number,
   acceptedAt: string,
+  job?: JobDefaults,
 ): { record?: SalaryHistoryRecord; diagnostics: SalaryImportDiagnostic[] } {
-  if (row.every((value) => textValue(value) == null)) {
+  if (row.every(isBlankCell)) {
     return { diagnostics: [] };
   }
+  const invalidRate = job && rateError(row, mapping, sheet.headers);
+  if (invalidRate)
+    return {
+      diagnostics: [
+        { severity: "error", row: rowNumber, message: invalidRate },
+      ],
+    };
   const effectiveStart = isoDate(cell(row, mapping, "effectiveStart"));
-  const effectiveEnd = isoDate(cell(row, mapping, "effectiveEnd"));
+  const endCell = cell(row, mapping, "effectiveEnd");
+  const effectiveEnd = isoDate(endCell);
+  if (
+    effectiveEnd == null &&
+    (endCell instanceof Date || textValue(endCell) != null)
+  ) {
+    return {
+      diagnostics: [
+        {
+          severity: "error",
+          row: rowNumber,
+          message: "Enter a valid end date or leave it blank.",
+        },
+      ],
+    };
+  }
   const parsed = SalaryHistoryRecordSchema.safeParse({
     id: `salary-${sheet.fingerprint}-${rowNumber}`,
     person: textValue(cell(row, mapping, "person")),
@@ -670,6 +644,7 @@ function parseSalaryRow(
     effectiveEnd,
     payFrequency: enumValue(cell(row, mapping, "payFrequency"), FREQUENCIES),
     amountKind: enumValue(cell(row, mapping, "amountKind"), AMOUNT_KINDS),
+    ...job,
     workFraction: rateValue(cell(row, mapping, "workFraction")),
     grossPay: numberValue(cell(row, mapping, "grossPay")),
     baseSalary: numberValue(cell(row, mapping, "baseSalary")),
@@ -724,12 +699,153 @@ function parseSalaryRow(
   };
 }
 
+export type SalaryJob = {
+  person: string;
+  employer: string;
+  jurisdiction: string;
+};
+
+const JOB_FIELDS = [
+  "person",
+  "employer",
+  "employmentId",
+  "currency",
+  "jurisdiction",
+  "amountKind",
+  "payFrequency",
+] as const;
+
+type JobDefaults = Record<(typeof JOB_FIELDS)[number], string>;
+
+export function requiredSalaryFields(simple: boolean) {
+  return simple
+    ? REQUIRED_SALARY_IMPORT_FIELDS.filter(
+        (field) => !JOB_FIELDS.some((key) => key === field),
+      )
+    : REQUIRED_SALARY_IMPORT_FIELDS;
+}
+
+/** Apply one job to all dated rows before the usual record validation. */
+export function parseSalaryRates(
+  sheet: SalaryImportSheet,
+  mapping: SalaryColumnMapping,
+  job: SalaryJob,
+  acceptedAt: string,
+): SalaryImportResult {
+  const person = job.person.trim();
+  const employer = job.employer.trim();
+  const jurisdiction = job.jurisdiction.trim();
+  if (!person || !employer || !jurisdiction) {
+    return {
+      records: [],
+      diagnostics: [
+        {
+          severity: "error",
+          message:
+            "Choose a person and tax jurisdiction and enter an employer.",
+        },
+      ],
+    };
+  }
+  const defaults = {
+    person,
+    employer,
+    jurisdiction,
+    employmentId: jobIdentifier(person, `${employer}-${jurisdiction}`),
+    currency: "GBP",
+    amountKind: "annualSalary",
+    payFrequency: "monthly",
+  };
+  const conflict = JOB_FIELDS.find((field) =>
+    sheet.rows.some((row) => {
+      const raw = cell(row, mapping, field);
+      if (
+        field === "amountKind" &&
+        enumValue(raw, AMOUNT_KINDS) === "annualSalary"
+      )
+        return false;
+      const supplied = textValue(raw);
+      return (
+        supplied != null &&
+        supplied.toLowerCase() !== defaults[field].toLowerCase()
+      );
+    }),
+  );
+  if (conflict) {
+    return {
+      records: [],
+      diagnostics: [
+        {
+          severity: "error",
+          message: `The ${SALARY_IMPORT_FIELD_LABELS[conflict]} column conflicts with the selected job. Use full column mapping to keep the file values.`,
+        },
+      ],
+    };
+  }
+  const result = parseSalaryRows(sheet, mapping, acceptedAt, defaults);
+  const ordered = result.records.toSorted((a, b) =>
+    a.effectiveStart.localeCompare(b.effectiveStart),
+  );
+  const key = fingerprint(
+    new TextEncoder().encode(
+      JSON.stringify([
+        person,
+        employer,
+        jurisdiction,
+        mapping.effectiveStart,
+        mapping.grossPay,
+      ]),
+    ),
+  );
+  closeSalaryRates(ordered, key, result.diagnostics);
+  if (!result.diagnostics.some((entry) => entry.severity === "error"))
+    result.diagnostics.push(...periodDiagnostics(ordered));
+  return result;
+}
+
+function closeSalaryRates(
+  ordered: SalaryHistoryRecord[],
+  key: string,
+  diagnostics: SalaryImportDiagnostic[],
+) {
+  for (const [i, record] of ordered.entries()) {
+    record.id += `-${key}`;
+    const next = ordered[i + 1];
+    if (!next) continue;
+    if ((record.effectiveEnd ?? record.effectiveStart) >= next.effectiveStart) {
+      diagnostics.push({
+        severity: "error",
+        row: sourceRow(record),
+        message: "Annual salary rates for one job must not overlap.",
+      });
+      continue;
+    }
+    if (record.effectiveEnd) continue;
+    const end = new Date(next.effectiveStart);
+    end.setUTCDate(end.getUTCDate() - 1);
+    record.effectiveEnd = end.toISOString().slice(0, 10);
+    for (const pension of [record.employeePension, record.employerPension])
+      if (pension) pension.effectiveEnd = record.effectiveEnd;
+  }
+}
+
 export function parseSalaryImport(
   sheet: SalaryImportSheet,
   mapping: SalaryColumnMapping,
   acceptedAt = new Date().toISOString(),
 ): SalaryImportResult {
-  const diagnostics = mappingDiagnostics(sheet, mapping);
+  const result = parseSalaryRows(sheet, mapping, acceptedAt);
+  result.diagnostics.push(...structuralDiagnostics(result.records));
+  return result;
+}
+
+function parseSalaryRows(
+  sheet: SalaryImportSheet,
+  mapping: SalaryColumnMapping,
+  acceptedAt: string,
+  job?: JobDefaults,
+): SalaryImportResult {
+  const diagnostics = mappingDiagnostics(sheet, mapping, job != null);
   if (diagnostics.length > 0) {
     return { records: [], diagnostics };
   }
@@ -737,11 +853,17 @@ export function parseSalaryImport(
   const records: SalaryHistoryRecord[] = [];
   for (const [index, row] of sheet.rows.entries()) {
     const rowNumber = index + 2;
-    const result = parseSalaryRow(sheet, mapping, row, rowNumber, acceptedAt);
+    const result = parseSalaryRow(
+      sheet,
+      mapping,
+      row,
+      rowNumber,
+      acceptedAt,
+      job,
+    );
     diagnostics.push(...result.diagnostics);
     if (result.record != null) records.push(result.record);
   }
-  diagnostics.push(...structuralDiagnostics(records));
   return { records, diagnostics };
 }
 

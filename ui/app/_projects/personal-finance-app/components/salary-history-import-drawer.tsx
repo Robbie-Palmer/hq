@@ -1,19 +1,28 @@
 "use client";
 
 import { DownloadIcon, FileSpreadsheetIcon } from "lucide-react";
-import { type ChangeEvent, type SubmitEvent, useMemo, useState } from "react";
+import {
+  type ChangeEvent,
+  type SubmitEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   annualisedGrossPay,
   formatAssetTrackerError,
   parseSalaryImport,
+  parseSalaryRates,
   REQUIRED_SALARY_IMPORT_FIELDS,
   readSalaryImportFile,
+  requiredSalaryFields,
   SALARY_HISTORY_TEMPLATE_CSV,
   SALARY_IMPORT_FIELD_LABELS,
   SALARY_IMPORT_FIELDS,
   type SalaryColumnMapping,
   type SalaryImportField,
   type SalaryImportSheet,
+  type SalaryJob,
   suggestSalaryColumnMapping,
 } from "@/app/_projects/personal-finance-app/domain";
 import { Button } from "@/components/ui/button";
@@ -30,7 +39,7 @@ import { Input } from "@/components/ui/input";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
-const selectView = selectAssetTrackerFields("importSalaryHistory");
+const selectView = selectAssetTrackerFields("importSalaryHistory", "household");
 
 const MAX_FILE_BYTES = 5_000_000;
 
@@ -94,21 +103,149 @@ function formatGrossPay(grossPay: number | undefined): string {
   return grossPay?.toLocaleString("en-GB") ?? "Not provided";
 }
 
+function SalaryJobFields({
+  job,
+  members,
+  change,
+}: Readonly<{
+  job: SalaryJob;
+  members: readonly { id: string; displayName: string }[];
+  change: (value: SalaryJob) => void;
+}>) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <label className="grid gap-1 text-sm">
+        Person
+        <select
+          id="salary-import-person"
+          className="h-10 rounded-md border bg-background px-3"
+          value={job.person}
+          onChange={(e) => change({ ...job, person: e.target.value })}
+        >
+          <option value="">Choose a person</option>
+          {members.map((m) => (
+            <option key={m.id} value={m.displayName}>
+              {m.displayName}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label htmlFor="salary-import-employer" className="grid gap-1 text-sm">
+        Employer
+        <Input
+          id="salary-import-employer"
+          value={job.employer}
+          onChange={(e) => change({ ...job, employer: e.target.value })}
+        />
+      </label>
+      <label className="grid gap-1 text-sm">
+        Tax jurisdiction
+        <select
+          id="salary-import-jurisdiction"
+          className="h-10 rounded-md border bg-background px-3"
+          value={job.jurisdiction}
+          onChange={(e) => change({ ...job, jurisdiction: e.target.value })}
+        >
+          <option value="">Choose a nation</option>
+          {["England", "Scotland", "Wales", "Northern Ireland"].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-xs text-muted-foreground sm:col-span-3">
+        Each annual rate runs until the next starts unless you supply an end
+        date. The last rate stays active without an end date.
+      </p>
+    </div>
+  );
+}
+const emptyJob: SalaryJob = { person: "", employer: "", jurisdiction: "" };
+type SalaryMappingProps = Readonly<{
+  sheet: SalaryImportSheet;
+  job: SalaryJob | null;
+  members: readonly { id: string; displayName: string }[];
+  mapping: SalaryColumnMapping;
+  setJob: (job: SalaryJob | null) => void;
+  updateMapping: (field: SalaryImportField, column?: number) => void;
+}>;
+function SalaryMapping({
+  sheet,
+  job,
+  members,
+  mapping,
+  setJob,
+  updateMapping,
+}: SalaryMappingProps) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="font-semibold">Map columns</h3>
+        <label className="my-3 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={job !== null}
+            onChange={(e) => setJob(e.target.checked ? emptyJob : null)}
+          />
+          One job, annual salary in GBP paid monthly
+        </label>
+        {job && <SalaryJobFields members={members} job={job} change={setJob} />}
+        <p className="text-sm text-muted-foreground">
+          Gross pay means pay before tax, employee pension deductions, and
+          salary sacrifice. Do not map a bank deposit or taxable-pay column as
+          gross pay.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {requiredSalaryFields(job !== null).map((field) => (
+          <MappingSelect
+            key={field}
+            field={field}
+            sheet={sheet}
+            mapping={mapping}
+            onChange={updateMapping}
+          />
+        ))}
+      </div>
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Map optional salary and pension fields
+        </summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {SALARY_IMPORT_FIELDS.filter(
+            (field) => !REQUIRED_SALARY_IMPORT_FIELDS.includes(field),
+          ).map((field) => (
+            <MappingSelect
+              key={field}
+              field={field}
+              sheet={sheet}
+              mapping={mapping}
+              onChange={updateMapping}
+            />
+          ))}
+        </div>
+      </details>
+    </section>
+  );
+}
+
 export function SalaryHistoryImportDrawer() {
-  const { importSalaryHistory } = useAssetTracker(selectView);
+  const [job, setJob] = useState<SalaryJob | null>(null);
+  const { importSalaryHistory, household } = useAssetTracker(selectView);
   const [open, setOpen] = useState(false);
+  const fileVersion = useRef(0);
   const [sheet, setSheet] = useState<SalaryImportSheet | null>(null);
   const [mapping, setMapping] = useState<SalaryColumnMapping>({});
   const [acceptedAt, setAcceptedAt] = useState(() => new Date().toISOString());
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const result = useMemo(
-    () =>
-      sheet == null
-        ? { records: [], diagnostics: [] }
-        : parseSalaryImport(sheet, mapping, acceptedAt),
-    [acceptedAt, mapping, sheet],
-  );
+  const result = useMemo(() => {
+    if (!sheet) return { records: [], diagnostics: [] };
+    return job
+      ? parseSalaryRates(sheet, mapping, job, acceptedAt)
+      : parseSalaryImport(sheet, mapping, acceptedAt);
+  }, [acceptedAt, mapping, sheet, job]);
   const blocking = result.diagnostics.some(
     (diagnostic) => diagnostic.severity === "error",
   );
@@ -117,6 +254,7 @@ export function SalaryHistoryImportDrawer() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file == null) return;
+    const version = ++fileVersion.current;
     setError(null);
     setSheet(null);
     if (file.size > MAX_FILE_BYTES) {
@@ -125,11 +263,14 @@ export function SalaryHistoryImportDrawer() {
     }
     try {
       const nextSheet = await readSalaryImportFile(file);
+      if (fileVersion.current !== version) return;
       setSheet(nextSheet);
+      setJob(null);
       setMapping(suggestSalaryColumnMapping(nextSheet.headers));
       setAcceptedAt(new Date().toISOString());
     } catch (error_) {
-      setError(formatAssetTrackerError(error_));
+      if (fileVersion.current === version)
+        setError(formatAssetTrackerError(error_));
     }
   }
 
@@ -171,8 +312,7 @@ export function SalaryHistoryImportDrawer() {
         <DrawerHeader className="mx-auto w-full max-w-4xl shrink-0">
           <DrawerTitle>Import salary history</DrawerTitle>
           <DrawerDescription>
-            Map and review CSV, TSV, or Excel .xlsx rows in this browser. The
-            file and salary values are never uploaded.
+            Review the file in this browser and confirm which records to import.
           </DrawerDescription>
         </DrawerHeader>
         <form
@@ -191,6 +331,7 @@ export function SalaryHistoryImportDrawer() {
                   id="salary-history-file"
                   type="file"
                   accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  disabled={submitting}
                   onChange={handleFile}
                 />
               </label>
@@ -200,54 +341,22 @@ export function SalaryHistoryImportDrawer() {
               </Button>
               {sheet && (
                 <p className="w-full text-xs text-muted-foreground">
-                  Reviewing {sheet.fileName}. Re-importing the same file will
-                  not duplicate accepted rows.
+                  Reviewing {sheet.fileName}. Repeating an import with the same
+                  settings skips existing rows.
                 </p>
               )}
             </div>
 
             {sheet && (
               <>
-                <section className="space-y-3">
-                  <div>
-                    <h3 className="font-semibold">Map columns</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Gross pay means pay before tax, employee pension
-                      deductions, and salary sacrifice. Do not map a bank
-                      deposit or taxable-pay column as gross pay.
-                    </p>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {REQUIRED_SALARY_IMPORT_FIELDS.map((field) => (
-                      <MappingSelect
-                        key={field}
-                        field={field}
-                        sheet={sheet}
-                        mapping={mapping}
-                        onChange={updateMapping}
-                      />
-                    ))}
-                  </div>
-                  <details className="rounded-md border p-3">
-                    <summary className="cursor-pointer text-sm font-medium">
-                      Map optional salary and pension fields
-                    </summary>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {SALARY_IMPORT_FIELDS.filter(
-                        (field) =>
-                          !REQUIRED_SALARY_IMPORT_FIELDS.includes(field),
-                      ).map((field) => (
-                        <MappingSelect
-                          key={field}
-                          field={field}
-                          sheet={sheet}
-                          mapping={mapping}
-                          onChange={updateMapping}
-                        />
-                      ))}
-                    </div>
-                  </details>
-                </section>
+                <SalaryMapping
+                  sheet={sheet}
+                  job={job}
+                  members={household.members}
+                  mapping={mapping}
+                  setJob={setJob}
+                  updateMapping={updateMapping}
+                />
 
                 {result.diagnostics.length > 0 && (
                   <section aria-live="polite" className="space-y-2">

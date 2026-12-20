@@ -86,6 +86,40 @@ describe("salary history controls", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
+  it("estimates annual gross from hourly work, unpaid time and overtime", async () => {
+    const user = userEvent.setup();
+    render(<SalaryRecordDrawer />);
+    await user.click(screen.getByRole("button", { name: "Add manually" }));
+    await user.type(screen.getByLabelText("Employer"), "Fieldwork Co-op");
+    fireEvent.change(screen.getByLabelText("Start date"), {
+      target: { value: "2024-01-01" },
+    });
+    await user.selectOptions(screen.getByLabelText("Figure covers"), "hourly");
+    await user.type(screen.getByLabelText("Gross hourly rate"), "15");
+    await user.type(screen.getByLabelText("Usual paid hours per week"), "32.5");
+    expect(
+      screen.getByText(/Estimated annual gross · 25,350.00/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Unpaid hours per year"), "10");
+    await user.type(
+      screen.getByLabelText("Annual overtime pay before tax"),
+      "280",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Save salary record" }),
+    );
+    await waitFor(() =>
+      expect(saveSalaryRecord).toHaveBeenCalledWith(
+        expect.objectContaining({
+          facts: expect.objectContaining({
+            amountKind: "annualSalary",
+            payFrequency: "annual",
+            grossPay: 25480,
+          }),
+        }),
+      ),
+    );
+  });
   it("adds period pay with pension facts", async () => {
     const user = userEvent.setup();
     render(<SalaryRecordDrawer />);
@@ -460,6 +494,82 @@ describe("salary history controls", () => {
       ),
     );
     expect(screen.getByText("Something went wrong")).toBeVisible();
+  });
+
+  it("reviews a one-job file before saving the dated rates", async () => {
+    mockReadSalaryImportFile.mockResolvedValue({
+      fileName: "rates.csv",
+      fingerprint: "rates",
+      headers: ["Date", "Salary"],
+      rows: [
+        ["01/03/2024", "38000"],
+        ["01/01/2024", "36000"],
+      ],
+    });
+    const user = userEvent.setup();
+    render(<SalaryHistoryImportDrawer />);
+    await user.click(
+      screen.getByRole("button", { name: "Import salary file" }),
+    );
+    await user.upload(
+      screen.getByLabelText("CSV, TSV, or Excel file"),
+      new File(["fixture"], "rates.csv", { type: "text/csv" }),
+    );
+    const simple = await screen.findByRole("checkbox", { name: /One job/ });
+    await user.click(simple);
+    expect(
+      screen.getByRole("button", { name: "Import salary history" }),
+    ).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Person"), "Alex");
+    await user.type(screen.getByLabelText("Employer"), "Co-op");
+    await user.selectOptions(
+      screen.getByLabelText("Tax jurisdiction"),
+      "Wales",
+    );
+    expect(screen.getByText("2024-01-01 to 2024-02-29")).toBeVisible();
+    expect(importSalaryHistory).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Import 2 records" }));
+    expect(importSalaryHistory).toHaveBeenCalledWith({
+      records: [
+        expect.objectContaining({
+          person: "Alex",
+          employer: "Co-op",
+          jurisdiction: "Wales",
+          grossPay: 38000,
+          currency: "GBP",
+          payFrequency: "monthly",
+        }),
+        expect.objectContaining({
+          effectiveEnd: "2024-02-29",
+          grossPay: 36000,
+        }),
+      ],
+    });
+  });
+
+  it("rejects a zero annual estimate and drops hourly fields for take-home pay", async () => {
+    const user = userEvent.setup();
+    render(<SalaryRecordDrawer />);
+    await user.click(screen.getByRole("button", { name: "Add manually" }));
+    await user.type(screen.getByLabelText("Employer"), "Example");
+    fireEvent.change(screen.getByLabelText("Start date"), {
+      target: { value: "2025-01-01" },
+    });
+    await user.selectOptions(screen.getByLabelText("Figure covers"), "hourly");
+    await user.type(screen.getByLabelText("Gross hourly rate"), "12");
+    await user.type(screen.getByLabelText("Usual paid hours per week"), "10");
+    await user.type(screen.getByLabelText("Unpaid hours per year"), "520");
+    await user.click(
+      screen.getByRole("button", { name: "Save salary record" }),
+    );
+    expect(screen.getByText(/Check the hourly pay details/)).toBeVisible();
+    expect(saveSalaryRecord).not.toHaveBeenCalled();
+    await user.selectOptions(
+      screen.getByLabelText("Pay figure you know"),
+      "take-home",
+    );
+    expect(screen.queryByLabelText("Gross hourly rate")).toBeNull();
+    expect(screen.getByLabelText("Figure covers")).toHaveValue("monthly");
   });
 
   it("maps and imports a client-side CSV review", async () => {

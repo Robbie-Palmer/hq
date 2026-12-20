@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  annualHourlyPay,
   applyDeleteSalaryRecord,
   applyImportSalaryHistory,
   applySaveSalaryRecord,
@@ -258,4 +259,16 @@ describe("salary history", () => {
       ),
     ).toThrow(/no longer current/);
   });
+});
+
+it("settles annual hourly pay to the penny after leave and overtime", () => {
+  expect(annualHourlyPay(13.25, 35, 0.5, 20)).toBe(24128.38);
+  expect(annualHourlyPay(15, 32.5)).toBe(25350);
+  expect(annualHourlyPay(13.25, 35, 1821)).toBeNull();
+  expect(annualHourlyPay(13.25, 35, 1820)).toBeNull();
+  expect(annualHourlyPay(0, 35)).toBeNull();
+  expect(annualHourlyPay(13, 169)).toBeNull();
+  expect(annualHourlyPay(13, 35, -1)).toBeNull();
+  expect(annualHourlyPay(13, 35, 0, -1)).toBeNull();
+  expect(annualHourlyPay(Number.MAX_SAFE_INTEGER, 35)).toBeNull();
 });

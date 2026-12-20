@@ -146,6 +146,53 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("previews and imports a dated annual salary file in an isolated browser", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker/imports`, {
+        waitUntil: "networkidle0",
+      });
+      await page.click("button::-p-text(Import salary file)");
+      const form = 'form[aria-label="Import salary history"]';
+      await page.waitForSelector("#salary-history-file");
+      await page.$eval("#salary-history-file", (input) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(
+          new File(
+            ['Date,Salary\n2024-03-01,"£40,000"\n2024-01-01,38000'],
+            "salary.csv",
+            { type: "text/csv" },
+          ),
+        );
+        (input as HTMLInputElement).files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      const simple = `${form} input[type="checkbox"]`;
+      await page.locator(simple).setTimeout(5000).click();
+      const member = await page.$eval(
+        "#salary-import-person",
+        (select) => (select as HTMLSelectElement).options[1]?.value,
+      );
+      if (!member) throw new Error("Expected a household member");
+      await page.select("#salary-import-person", member);
+      await page.type("#salary-import-employer", "Fictional Co-op");
+      await page.select("#salary-import-jurisdiction", "Wales");
+      const submit = `${form} button[type="submit"]:enabled`;
+      await page.waitForSelector(submit, { timeout: 5000 });
+      const review = await page.$eval(form, (node) => node.textContent);
+      expect(review).toContain("2024-01-01 to 2024-02-29");
+      expect(review).toContain("GBP 40,000");
+      await page.locator(submit).setTimeout(5000).click();
+      await page.waitForSelector(
+        '[aria-label="Delete salary record for Fictional Co-op from 2024-01-01"]',
+        { timeout: 5000 },
+      );
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("reads a Vanguard PDF in the exported app and clears the review", async () => {
     const page = await browser.newPage();
     try {

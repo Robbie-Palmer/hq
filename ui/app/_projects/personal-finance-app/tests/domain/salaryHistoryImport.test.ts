@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   parseSalaryImport,
+  parseSalaryRates,
   readSalaryImportFile,
   suggestSalaryColumnMapping,
 } from "@/app/_projects/personal-finance-app/domain/salaryHistoryImport";
@@ -205,4 +206,148 @@ describe("salary history import", () => {
       expect.objectContaining({ message: expect.stringMatching(/Use 1%/) }),
     ]);
   });
+});
+
+it("maps dated gross salaries to one job and closes prior rates even when newest is first", () => {
+  const sheet = {
+    fingerprint: "file",
+    fileName: "test.csv",
+    headers: ["Date", "Salary"],
+    rows: [["01/03/2026", "£39,000"], [], ["2025-10-01", "36000"]],
+  };
+  const read = (person: string) =>
+    parseSalaryRates(
+      sheet,
+      suggestSalaryColumnMapping(sheet.headers),
+      { person, employer: "Example", jurisdiction: "England" },
+      "2026-03-01T00:00:00Z",
+    );
+  const result = read("Sam");
+  expect(result.diagnostics).toEqual([]);
+  expect(result.records).toMatchObject([
+    {
+      person: "Sam",
+      employmentId: "sam-example-england",
+      amountKind: "annualSalary",
+      payFrequency: "monthly",
+      grossPay: 39000,
+    },
+    {
+      effectiveStart: "2025-10-01",
+      effectiveEnd: "2026-02-28",
+      grossPay: 36000,
+    },
+  ]);
+  expect(read("Alex").records[0]?.id).not.toEqual(result.records[0]?.id);
+  expect(read("").diagnostics.some((d) => d.severity === "error")).toBe(true);
+});
+
+describe("one-job salary rates", () => {
+  function preview(
+    rows: unknown[][],
+    headers = ["Date", "Salary", "End date"],
+  ) {
+    return parseSalaryRates(
+      { headers, rows, fileName: "rates.csv", fingerprint: "test" },
+      suggestSalaryColumnMapping(headers),
+      { person: "Alex", employer: "Example", jurisdiction: "Scotland" },
+      "2026-03-01T00:00:00Z",
+    );
+  }
+
+  it("preserves explicit end dates and closes pension periods with their rates", () => {
+    const result = preview(
+      [
+        ["2024-01-01", 30000, "2024-01-29"],
+        ["2024-02-01", 32000, "", "3%", "5%"],
+        ["2024-03-01", 33000],
+      ],
+      [
+        "Date",
+        "Annual salary",
+        "End date",
+        "Employee pension rate",
+        "Employer pension rate",
+      ],
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(result.records[0]?.effectiveEnd).toBe("2024-01-29");
+    expect(result.records[1]).toMatchObject({
+      effectiveEnd: "2024-02-29",
+      employeePension: { rate: 0.03, effectiveEnd: "2024-02-29" },
+      employerPension: { rate: 0.05, effectiveEnd: "2024-02-29" },
+    });
+    expect(result.records[2]?.effectiveEnd).toBeUndefined();
+  });
+
+  it.each(["2024-01-01", "2024-02-01"])(
+    "blocks a second rate on %s inside an explicit period",
+    (start) => {
+      const result = preview([
+        ["2024-01-01", 30000, "2024-02-01"],
+        [start, 32000],
+      ]);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: "error",
+          message: expect.stringMatching(/overlap/),
+        }),
+      );
+    },
+  );
+
+  it.each(["2025-02-29", "2025-13-01", "unknown"])(
+    "does not turn an invalid end date %s into an ongoing salary",
+    (end) => {
+      expect(preview([["2024-01-01", 30000, end]]).diagnostics).toContainEqual(
+        expect.objectContaining({ severity: "error", row: 2 }),
+      );
+    },
+  );
+
+  it("rejects conflicting file values instead of relabelling another currency", () => {
+    const result = preview(
+      [["2024-01-01", 30000, "USD"]],
+      ["Date", "Salary", "Currency"],
+    );
+    expect(result.records).toEqual([]);
+    expect(result.diagnostics[0]?.message).toMatch(/Currency column conflicts/);
+  });
+
+  it("prefers specific headers and requires a gross rate even when net pay is present", () => {
+    const headers = [
+      "Date",
+      "Salary",
+      "Effective start",
+      "Gross salary",
+      "Net pay",
+    ];
+    expect(suggestSalaryColumnMapping(headers)).toMatchObject({
+      effectiveStart: 2,
+      grossPay: 3,
+    });
+    expect(
+      preview([["2024-01-01", 20000, "2024-03-01", "", 25000]], headers)
+        .diagnostics,
+    ).toContainEqual(expect.objectContaining({ severity: "error", row: 2 }));
+  });
+});
+
+it("reads quoted GBP values and rejects split or foreign amounts in simple mode", async () => {
+  const file = new File(
+    [
+      'Date,Salary\n2024-01-01,"£39,000.05"\n2025-01-01,£40,000\n2026-01-01,$42000',
+    ],
+    "rates.csv",
+  );
+  const sheet = await readSalaryImportFile(file);
+  const result = parseSalaryRates(
+    sheet,
+    suggestSalaryColumnMapping(sheet.headers),
+    { person: "Alex", employer: "Co-op", jurisdiction: "Wales" },
+    "2026-01-01T00:00:00Z",
+  );
+  expect(result.records.map((r) => r.grossPay)).toEqual([39000.05]);
+  expect(result.diagnostics.map((d) => d.row)).toEqual([3, 4]);
+  expect(result.diagnostics.every((d) => d.severity === "error")).toBe(true);
 });
