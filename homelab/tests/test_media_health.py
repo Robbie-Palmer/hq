@@ -317,8 +317,10 @@ def test_reconcile_rejects_matched_arr_record_without_queue_id(tmp_path: Path) -
         ),
     )
 
+    reconciler = MediaHealthReconciler(
+        HealthSettings(state_path=state_path, stall_seconds=60),
+        client,
+    )
+
     with pytest.raises(ValueError, match="Sonarr queue item.*has no ID"):
-        MediaHealthReconciler(
-            HealthSettings(state_path=state_path, stall_seconds=60),
-            client,
-        ).reconcile(now=100)
+        reconciler.reconcile(now=100)

@@ -9,6 +9,8 @@ case "$queue_id" in
     echo "Queue ID must be a positive integer." >&2
     exit 64
     ;;
+  *)
+    ;;
 esac
 
 if [ "$queue_id" -lt 1 ]; then
