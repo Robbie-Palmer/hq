@@ -1,3 +1,4 @@
+import { Decimal, scaleAmount } from "finance-money";
 import { workplacePensionEmployerPolicySchema } from "finance-tax-rules/workplace-pension";
 import { z } from "zod";
 import { AssetTrackerDataError } from "./assetTrackerError";
@@ -158,7 +159,7 @@ export type DeleteSalaryRecordInput = z.infer<
   typeof DeleteSalaryRecordInputSchema
 >;
 
-const PERIODS_PER_YEAR: Record<SalaryPayFrequency, number | null> = {
+const PERIODS_PER_YEAR = {
   weekly: 52,
   fortnightly: 26,
   fourWeekly: 13,
@@ -166,13 +167,40 @@ const PERIODS_PER_YEAR: Record<SalaryPayFrequency, number | null> = {
   quarterly: 4,
   annual: 1,
   irregular: null,
-};
+} satisfies Record<SalaryPayFrequency, number | null>;
+
+export function annualHourlyPay(
+  rate: number,
+  weeklyHours: number,
+  unpaidHours = 0,
+  overtimePay = 0,
+) {
+  const paidHours = new Decimal(weeklyHours)
+    .times(PERIODS_PER_YEAR.weekly)
+    .minus(unpaidHours);
+  if (
+    rate <= 0 ||
+    weeklyHours <= 0 ||
+    weeklyHours > 168 ||
+    unpaidHours < 0 ||
+    paidHours.lt(0) ||
+    overtimePay < 0
+  )
+    return null;
+  const gross = paidHours
+    .times(rate)
+    .plus(overtimePay)
+    .times(100)
+    .round()
+    .toNumber();
+  return Number.isSafeInteger(gross) && gross > 0 ? gross / 100 : null;
+}
 
 export function annualisedGrossPay(record: SalaryHistoryRecord): number | null {
   if (record.grossPay == null) return null;
   if (record.amountKind === "annualSalary") return record.grossPay;
   const periods = PERIODS_PER_YEAR[record.payFrequency];
-  return periods == null ? null : record.grossPay * periods;
+  return periods == null ? null : scaleAmount(record.grossPay, periods);
 }
 
 export function compareAcceptedAt(left: string, right: string): number {
@@ -197,23 +225,46 @@ export function currentSalaryHistory(
     );
 }
 
+function salarySourceKey(record: SalaryHistoryRecord) {
+  const { source, person, employer } = record;
+  // A wide spreadsheet can have columns for more than one person or employer.
+  if (source.kind !== "file") return null;
+  return JSON.stringify([
+    source.fingerprint,
+    source.row,
+    person.toLowerCase(),
+    employer.toLowerCase(),
+  ]);
+}
+
+function salaryFactKey(record: SalaryHistoryRecord) {
+  return JSON.stringify(SalaryRecordFactsSchema.parse(record));
+}
+
 export function applyImportSalaryHistory(
   records: readonly SalaryHistoryRecord[],
   input: ImportSalaryHistoryInput,
 ): SalaryHistoryRecord[] {
   const parsed = ImportSalaryHistoryInputSchema.parse(input);
   const byId = new Map(records.map((record) => [record.id, record]));
-  const factKeys = new Set(
-    records.map((record) =>
-      JSON.stringify(SalaryRecordFactsSchema.parse(record)),
-    ),
-  );
+  const factKeys = new Set(records.map(salaryFactKey));
+  const sources = new Set(records.map(salarySourceKey));
   for (const record of parsed.records) {
-    const factKey = JSON.stringify(SalaryRecordFactsSchema.parse(record));
-    if (!byId.has(record.id) && !factKeys.has(factKey)) {
-      byId.set(record.id, record);
-      factKeys.add(factKey);
+    const factKey = salaryFactKey(record);
+    if (factKeys.has(factKey)) continue;
+    const source = salarySourceKey(record);
+    if (byId.has(record.id) || (source !== null && sources.has(source))) {
+      const label =
+        record.source.kind === "file"
+          ? `Row ${record.source.row}`
+          : "This salary";
+      throw new AssetTrackerDataError(
+        `${label} was already imported with different details. No rows were saved. Use Correct to update the saved salary record.`,
+      );
     }
+    byId.set(record.id, record);
+    factKeys.add(factKey);
+    sources.add(source);
   }
   return Array.from(byId.values());
 }
@@ -321,4 +372,12 @@ export function applyDeleteSalaryRecord(
   return records.filter(
     (record) => record.id !== changeId && record.id !== pairedClosedPriorId,
   );
+}
+
+export function jobIdentifier(person: string, employer: string): string {
+  const slug = `${person}-${employer}`
+    .toLocaleLowerCase("en-GB")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-|-$/g, "");
+  return slug || "employment";
 }

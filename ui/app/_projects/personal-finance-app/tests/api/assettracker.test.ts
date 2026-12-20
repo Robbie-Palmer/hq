@@ -1140,6 +1140,21 @@ describe("createLocalAssetTrackerApi", () => {
     };
     await api.importSalaryHistory({ records: [original] });
     await api.importSalaryHistory({ records: [original] });
+    const before = window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY);
+    await expect(
+      api.importSalaryHistory({
+        records: [
+          {
+            ...original,
+            id: "another-row",
+            effectiveStart: "2021-03-01",
+            source: { ...original.source, row: 3 },
+          },
+          { ...original, grossPay: 51_000 },
+        ],
+      }),
+    ).rejects.toThrow(/Row 2.*No rows were saved/);
+    expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBe(before);
     const corrected = await api.saveSalaryRecord({
       correctsId: original.id,
       facts: {
