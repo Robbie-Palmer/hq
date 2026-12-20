@@ -16,6 +16,7 @@ ACTIVE_DOWNLOAD_STATES = {"downloading", "forcedDL"}
 SEEDING_STATES = {"uploading", "stalledUP", "forcedUP", "queuedUP"}
 QUEUED_DOWNLOAD_STATES = {"queuedDL", "queued"}
 FAILED_DOWNLOAD_STATES = {"error", "missingFiles"}
+BUCKET_NAMES = ("downloading", "queued", "stalled", "failed", "seeding", "other")
 
 
 def human_bytes(value):
@@ -93,19 +94,17 @@ def print_torrent(torrent, note=None):
         print(f"  {progress:5.1f}% {size:>5} {down:>9} {seeds:>4}s  eta {eta:>6}  {name}")
 
 
-def main():
+def fetch_pipeline():
     with connect() as services:
         qb = services["qb"]
         torrents = json_request(f"{qb.url}/api/v2/torrents/info", opener=qb.opener)
         radarr = arr_queue(services["radarr"].url, services["radarr"].key)
         sonarr = arr_queue(services["sonarr"].url, services["sonarr"].key)
-    state = load_state()
-    now = int(time.time())
+    return torrents, radarr, sonarr
 
-    buckets = {
-        name: 0
-        for name in ("downloading", "queued", "stalled", "failed", "seeding", "other")
-    }
+
+def summarize_torrents(torrents, state, now):
+    buckets = dict.fromkeys(BUCKET_NAMES, 0)
     download_speed = 0
     upload_speed = 0
     flagged = []
@@ -117,7 +116,10 @@ def main():
         note = attention(torrent, state.get(str(torrent.get("hash", "")).lower()), now)
         if note:
             flagged.append((torrent, note))
+    return buckets, download_speed, upload_speed, flagged
 
+
+def print_summary(buckets, download_speed, upload_speed, radarr, sonarr):
     print(f"Media pipeline — {time.strftime('%F %T')}")
     print(
         f"  qB: {buckets['downloading']} downloading | {buckets['queued']} queued | "
@@ -134,12 +136,17 @@ def main():
         print(f"  {app}: {len(records)} in queue{f' ({detail})' if detail else ''}")
     print()
 
-    if flagged:
-        print("Needs attention")
-        for torrent, note in flagged:
-            print_torrent(torrent, note)
-        print()
 
+def print_attention(flagged):
+    if not flagged:
+        return
+    print("Needs attention")
+    for torrent, note in flagged:
+        print_torrent(torrent, note)
+    print()
+
+
+def print_downloads(torrents):
     active = [torrent for torrent in torrents if torrent.get("state") in ACTIVE_DOWNLOAD_STATES]
     active.sort(key=lambda item: item.get("dlspeed", 0), reverse=True)
     print(f"Downloading ({len(active)})")
@@ -149,6 +156,8 @@ def main():
         print(f"  ... and {len(active) - 15} more")
     print()
 
+
+def print_queued(torrents):
     queued = [torrent for torrent in torrents if torrent.get("state") in QUEUED_DOWNLOAD_STATES]
     print(f"Queued ({len(queued)})")
     for torrent in queued[:8]:
@@ -156,18 +165,35 @@ def main():
     if len(queued) > 8:
         print(f"  ... and {len(queued) - 8} more")
 
+
+def print_arr_issues(radarr, sonarr):
     arr_items = []
     for app, records in (("Radarr", radarr), ("Sonarr", sonarr)):
         for record in records:
-            status = record.get("status", "unknown")
-            if status not in {"downloading", "queued"}:
+            if record.get("status", "unknown") not in {"downloading", "queued"}:
                 arr_items.append((app, record))
-    if arr_items:
-        print()
-        print("Arr items outside normal download/queue states")
-        for app, record in arr_items[:12]:
-            error = f" — {record.get('errorMessage')}" if record.get("errorMessage") else ""
-            print(f"  {app}: [{record.get('status')}] {record.get('title', '')[:65]}{error}")
+    if not arr_items:
+        return
+    print()
+    print("Arr items outside normal download/queue states")
+    for app, record in arr_items[:12]:
+        error = f" — {record.get('errorMessage')}" if record.get("errorMessage") else ""
+        print(f"  {app}: [{record.get('status')}] {record.get('title', '')[:65]}{error}")
+
+
+def main():
+    torrents, radarr, sonarr = fetch_pipeline()
+    buckets, download_speed, upload_speed, flagged = summarize_torrents(
+        torrents,
+        load_state(),
+        int(time.time()),
+    )
+
+    print_summary(buckets, download_speed, upload_speed, radarr, sonarr)
+    print_attention(flagged)
+    print_downloads(torrents)
+    print_queued(torrents)
+    print_arr_issues(radarr, sonarr)
 
 
 if __name__ == "__main__":
