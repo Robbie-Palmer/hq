@@ -341,7 +341,24 @@ describe("SpreadsheetImportDrawer", () => {
         "date\tvalue\n2024-01-31\t8000\n2024-02-29\t8500\n2024-03-31\t8300",
       ),
     );
-    await user.click(screen.getByRole("button", { name: "Import 3 rows" }));
+    const submit = screen.getByRole("button", { name: "Import 3 rows" });
+    expect(submit).toBeDisabled();
+    const consent = screen.getByRole("checkbox", {
+      name: /replace all contributions/i,
+    });
+    await user.click(consent);
+    expect(submit).toBeEnabled();
+    await user.selectOptions(
+      screen.getByLabelText("Capital source"),
+      "external",
+    );
+    expect(consent).not.toBeChecked();
+    await user.selectOptions(
+      screen.getByLabelText("Capital source"),
+      "personalSaving",
+    );
+    await user.click(consent);
+    await user.click(submit);
 
     await waitFor(() =>
       expect(importAccountHistory).toHaveBeenCalledWith({
@@ -357,6 +374,80 @@ describe("SpreadsheetImportDrawer", () => {
         ownership: alexOwnership,
       }),
     );
+  });
+
+  it("requires fresh consent for a contribution slice but allows individual movements", async () => {
+    const user = userEvent.setup();
+    render(<SpreadsheetImportDrawer />);
+    await user.click(
+      screen.getByRole("button", { name: "Import spreadsheet" }),
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Import as"),
+      "capitalFlows",
+    );
+    await user.click(screen.getByLabelText("Or paste cells"));
+    await user.paste("Date\tAmount\n2024-01-31\t10\n2024-02-29\t20");
+    const replace = /replace all contributions/i;
+    await user.click(await screen.findByRole("checkbox", { name: replace }));
+    const start = screen.getByLabelText("First row to read");
+    await user.clear(start);
+    await user.type(start, "3");
+    expect(screen.getByRole("checkbox", { name: replace })).not.toBeChecked();
+    expect(
+      screen.getByText(/including dates outside this review/i),
+    ).toBeVisible();
+    const submit = screen.getByRole("button", { name: "Import 1 row" });
+    expect(submit).toBeDisabled();
+    await user.selectOptions(
+      screen.getByLabelText("Spreadsheet values"),
+      "changes",
+    );
+    expect(screen.queryByRole("checkbox", { name: replace })).toBeNull();
+    await user.click(submit);
+    expect(importAccountHistory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replaceCapitalFlows: false,
+        capitalFlows: [{ date: "2024-02-29", value: 20 }],
+      }),
+    );
+  });
+
+  it("offers the original columns when a CSV amount could be two series", async () => {
+    const user = userEvent.setup();
+    render(<SpreadsheetImportDrawer />);
+    await user.click(
+      screen.getByRole("button", { name: "Import spreadsheet" }),
+    );
+    await user.upload(
+      screen.getByLabelText("CSV, TSV or Excel file"),
+      spreadsheetFile("balances.csv", "2024-01-31,1,234.56"),
+    );
+    expect(await screen.findByText("1,234.56")).toBeVisible();
+    const submit = screen.getByRole("button", { name: "Import 1 row" });
+    expect(submit).toBeDisabled();
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: /Treat commas as thousands separators/,
+      }),
+    );
+    expect(submit).toBeEnabled();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "CSV layout" }),
+      "1",
+    );
+    expect(screen.getByText(/No rows selected/)).toBeVisible();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Values" }),
+      "2",
+    );
+    expect(screen.getByText("234.56")).toBeVisible();
+    expect(submit).toBeEnabled();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "CSV layout" }),
+      "0",
+    );
+    expect(submit).toBeDisabled();
   });
 
   it("blocks invalid income rows before they can replace saved history", async () => {

@@ -45,6 +45,13 @@ type LayoutProps = Readonly<{
   change: (value: HistoryLayout) => void;
 }>;
 
+function sheetLabel(sheets: HistoryLayout["sheets"]) {
+  if (sheets[0]?.groupedAmounts) return "CSV layout";
+  return sheets.some((sheet) => sheet.origin)
+    ? "Table or whole sheet"
+    : "Worksheet";
+}
+
 function SheetRange({ layout, change }: LayoutProps) {
   const { sheets, sheet, across, start, header } = layout;
   const data = sheets[sheet]?.data ?? [];
@@ -56,9 +63,7 @@ function SheetRange({ layout, change }: LayoutProps) {
     <>
       {sheets.length > 1 && (
         <LayoutSelect
-          label={
-            sheets.some((s) => s.origin) ? "Table or whole sheet" : "Worksheet"
-          }
+          label={sheetLabel(sheets)}
           options={sheets.map((s) => s.sheet)}
           selected={sheet}
           onSelect={(i) => change(suggestLayout(sheets, i))}

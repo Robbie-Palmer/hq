@@ -243,6 +243,49 @@ function incomeReplacementCopy(kind: SpreadsheetImportKind, rowCount: number) {
     : "";
 }
 
+function importConfirmation(
+  kind: SpreadsheetImportKind,
+  format: ContributionHistoryFormat,
+  review: HistoryReview | null,
+) {
+  const layout = review?.layout;
+  const warnings: string[] = [];
+  if (layout?.sheets[layout.sheet]?.groupedAmounts) {
+    warnings.push("Treat commas as thousands separators in a single amount.");
+  }
+  if (kind === "capitalFlows" && format === "cumulative") {
+    warnings.push(
+      "Replace all contributions for the selected account and capital source, including dates outside this review. The first total is measured from zero.",
+    );
+  }
+  return warnings.join(" ");
+}
+
+function ImportConsent({
+  message,
+  checked,
+  disabled,
+  onConfirm,
+}: Readonly<{
+  message: string;
+  checked: boolean;
+  disabled: boolean;
+  onConfirm: (checked: boolean) => void;
+}>) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        required
+        disabled={disabled}
+        checked={checked}
+        onChange={(event) => onConfirm(event.target.checked)}
+      />
+      <span>{message}</span>
+    </label>
+  );
+}
+
 function SpreadsheetReview({
   result,
 }: Readonly<{ result: PastedHistoryResult }>) {
@@ -336,6 +379,7 @@ export function SpreadsheetImportDrawer() {
     useState<ContributionHistoryFormat>("cumulative");
   const [capitalKind, setCapitalKind] =
     useState<CapitalFlowKind>("personalSaving");
+  const [confirmed, setConfirmed] = useState(false);
   const needsAccount = kind !== "income";
   const selectedOwnership = ownershipForSelection(
     ownerSelection,
@@ -367,7 +411,13 @@ export function SpreadsheetImportDrawer() {
   const result = snapshot.context.review?.result ?? EMPTY_RESULT;
   const error = snapshot.context.error;
   const submitting = snapshot.matches({ open: "submitting" });
+  const confirmation = importConfirmation(
+    kind,
+    contributionFormat,
+    snapshot.context.review,
+  );
   const canImport =
+    (!confirmation || confirmed) &&
     result.rows.length > 0 &&
     result.issues.length === 0 &&
     (!needsAccount || accountId !== "");
@@ -384,11 +434,13 @@ export function SpreadsheetImportDrawer() {
       ownership: selectedOwnership,
       rows: result.rows,
     });
+    setConfirmed(false);
     send({ type: "SUBMIT.REQUESTED", request });
   }
 
   function handleOpenChange(nextOpen: boolean) {
     if (submitting && !nextOpen) return;
+    setConfirmed(false);
     send(drawerVisibilityEvent(nextOpen));
   }
 
@@ -413,7 +465,11 @@ export function SpreadsheetImportDrawer() {
           onSubmit={handleSubmit}
           className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-hidden"
         >
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">
+          <div
+            className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4"
+            onChangeCapture={() => setConfirmed(false)}
+            onPasteCapture={() => setConfirmed(false)}
+          >
             <div className="rounded-md border bg-muted/30 p-3">
               <p className="text-sm font-medium">Your file stays private</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -579,6 +635,16 @@ export function SpreadsheetImportDrawer() {
               Nothing changes until you confirm this review.
               {incomeReplacementCopy(kind, result.rows.length)}
             </p>
+            {confirmation.length > 0 &&
+              result.rows.length > 0 &&
+              result.issues.length === 0 && (
+                <ImportConsent
+                  message={confirmation}
+                  checked={confirmed}
+                  disabled={submitting}
+                  onConfirm={setConfirmed}
+                />
+              )}
             <div className="flex gap-2">
               <Button type="submit" disabled={submitting || !canImport}>
                 {spreadsheetImportButtonLabel(result.rows.length)}
