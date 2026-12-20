@@ -32,6 +32,8 @@
   check_mode: false
   changed_when: false
   register: colima_k3s_kubectl_binary
+  tags:
+    - always
 
 - name: Locate the Docker client
   ansible.builtin.command:
@@ -294,6 +296,45 @@
     mode: "0700"
     validate: /bin/bash -n %s
   notify: Reload the media K3s launchd jobs
+
+- name: Create the media download health runtime directory
+  ansible.builtin.file:
+    path: "{{ media_download_health_install_directory }}/scripts"
+    state: directory
+    mode: "0700"
+  tags:
+    - media_download_health
+
+- name: Install the media download health runtime
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../k3s/overlays/home-media/{{ item.source }}"
+    dest: "{{ media_download_health_install_directory }}/{{ item.destination }}"
+    mode: "0600"
+  loop:
+    - source: media_health.py
+      destination: media_health.py
+    - source: media_status.py
+      destination: media_status.py
+    - source: scripts/read-arr-queue.sh
+      destination: scripts/read-arr-queue.sh
+    - source: scripts/remove-arr-queue.sh
+      destination: scripts/remove-arr-queue.sh
+  loop_control:
+    label: "{{ item.destination }}"
+  tags:
+    - media_download_health
+  notify: Reload the media download health launchd job
+
+- name: Install the media download health launchd definition
+  ansible.builtin.template:
+    src: homelab.media-download-health.plist.j2
+    dest: >-
+      {{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ media_download_health_launchd_label }}.plist
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  tags:
+    - media_download_health
+  notify: Reload the media download health launchd job
 
 - name: Install the media K3s launchd definitions
   ansible.builtin.template:

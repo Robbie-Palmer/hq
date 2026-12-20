@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from pathlib import Path
 from typing import Annotated, Final
 
@@ -45,6 +45,7 @@ BINARY_UNITS: Final = (
 )
 SCRIPT_DIRECTORY: Final = Path(__file__).resolve().parent
 ARR_QUERY_SCRIPT: Final = SCRIPT_DIRECTORY / "scripts/read-arr-queue.sh"
+ARR_REMOVE_SCRIPT: Final = SCRIPT_DIRECTORY / "scripts/remove-arr-queue.sh"
 CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -142,6 +143,17 @@ class TorrentState(StrEnum):
     def contributes_download_speed(self) -> bool:
         return self.bucket in (TorrentBucket.DOWNLOADING, TorrentBucket.STALLED)
 
+    @property
+    def can_finish_seeding(self) -> bool:
+        return self in (
+            TorrentState.UPLOADING,
+            TorrentState.STOPPED_UPLOAD,
+            TorrentState.PAUSED_UPLOAD,
+            TorrentState.QUEUED_UPLOAD,
+            TorrentState.STALLED_UPLOAD,
+            TorrentState.FORCED_UPLOAD,
+        )
+
 
 class ArrApplication(StrEnum):
     RADARR = "radarr"
@@ -233,6 +245,12 @@ class DownloadState(RootModel[dict[str, TorrentHistory]]):
     def history_for(self, torrent_hash: str) -> TorrentHistory | None:
         return self.root.get(torrent_hash.lower())
 
+    def write_to(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(f"{path.suffix}.tmp")
+        temporary.write_text(self.model_dump_json(), encoding="utf-8")
+        temporary.replace(path)
+
 
 class Torrent(ImmutableModel):
     info_hash: str = Field(default="", validation_alias="hash")
@@ -246,6 +264,48 @@ class Torrent(ImmutableModel):
     num_seeds: int = 0
     num_leechs: int = 0
     eta: int = -1
+    ratio: float = 0
+    seeding_time: int = 0
+
+    def is_stalled(
+        self,
+        previous: TorrentHistory | None,
+        *,
+        now: float,
+        stall_seconds: int,
+    ) -> bool:
+        if self.progress >= 1 or not self.state.contributes_download_speed:
+            return False
+        if previous is None or now - previous.last_progress < stall_seconds:
+            return False
+        delta = self.downloaded - previous.downloaded
+        peers = self.num_seeds + self.num_leechs
+        return delta < PROGRESS_THRESHOLD_BYTES and (
+            peers == 0 or self.dlspeed < SLOW_DOWNLOAD_BYTES_PER_SECOND
+        )
+
+    def next_history(
+        self,
+        previous: TorrentHistory | None,
+        *,
+        now: float,
+    ) -> TorrentHistory:
+        if (
+            previous is None
+            or self.downloaded - previous.downloaded >= PROGRESS_THRESHOLD_BYTES
+        ):
+            return TorrentHistory(downloaded=self.downloaded, last_progress=now)
+        return TorrentHistory(
+            downloaded=self.downloaded,
+            last_progress=previous.last_progress,
+        )
+
+    def has_finished_seeding(self, *, ratio: float, seconds: int) -> bool:
+        return (
+            self.progress >= 1
+            and self.state.can_finish_seeding
+            and (self.ratio >= ratio or self.seeding_time >= seconds)
+        )
 
     def attention_note(
         self,
@@ -260,17 +320,9 @@ class Torrent(ImmutableModel):
             return "missing files"
         if self.progress >= 1 or not self.state.contributes_download_speed:
             return None
-        if previous is not None:
-            elapsed = now - previous.last_progress
-            delta = self.downloaded - previous.downloaded
-            peers = self.num_seeds + self.num_leechs
-            is_slow = self.dlspeed < SLOW_DOWNLOAD_BYTES_PER_SECOND
-            if (
-                elapsed >= stall_seconds
-                and delta < PROGRESS_THRESHOLD_BYTES
-                and (peers == 0 or is_slow)
-            ):
-                return f"no progress {Duration(seconds=elapsed)}"
+        if self.is_stalled(previous, now=now, stall_seconds=stall_seconds):
+            assert previous is not None
+            return f"no progress {Duration(seconds=now - previous.last_progress)}"
         if self.state.bucket is TorrentBucket.STALLED:
             return "qB stalled"
         return None
@@ -305,6 +357,8 @@ class ArrStatusMessage(ImmutableModel):
 
 
 class ArrQueueRecord(ImmutableModel):
+    queue_id: int = Field(default=0, validation_alias="id")
+    download_id: str = Field(default="", validation_alias="downloadId")
     status: ArrQueueStatus
     title: str = ""
     error_message: str | None = Field(default=None, validation_alias="errorMessage")
@@ -336,6 +390,37 @@ class ArrQueueRecord(ImmutableModel):
 
 class ArrQueueResponse(ImmutableModel):
     records: tuple[ArrQueueRecord, ...] = ()
+
+
+class QbittorrentSeedLimitAction(IntEnum):
+    PAUSE_TORRENT = 0
+    REMOVE_TORRENT = 1
+
+
+class QbittorrentPreferences(ImmutableModel):
+    max_ratio_enabled: bool = False
+    max_ratio: float = 0
+    max_ratio_act: QbittorrentSeedLimitAction = (
+        QbittorrentSeedLimitAction.PAUSE_TORRENT
+    )
+    max_seeding_time_enabled: bool = False
+    max_seeding_time: int = 0
+    dont_count_slow_torrents: bool = False
+    slow_torrent_inactive_timer: int = 0
+
+
+class QbittorrentPreferenceUpdate(ImmutableModel):
+    max_ratio_enabled: bool | None = None
+    max_ratio: float | None = None
+    max_ratio_act: QbittorrentSeedLimitAction | None = None
+    max_seeding_time_enabled: bool | None = None
+    max_seeding_time: int | None = None
+    dont_count_slow_torrents: bool | None = None
+    slow_torrent_inactive_timer: int | None = None
+
+    def __str__(self) -> str:
+        values = self.model_dump(mode="json", exclude_none=True)
+        return ", ".join(f"{name}={value}" for name, value in values.items())
 
 
 class PipelineSnapshot(ImmutableModel):
@@ -590,6 +675,79 @@ class KubectlClient:
         )
         return TypeAdapter(tuple[Torrent, ...]).validate_json(response)
 
+    def qbittorrent_preferences(self) -> QbittorrentPreferences:
+        response = self._exec(
+            "qbittorrent",
+            (
+                "curl",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--connect-timeout",
+                "5",
+                "--max-time",
+                "20",
+                "--noproxy",
+                "*",
+                "http://127.0.0.1:8080/api/v2/app/preferences",
+            ),
+        )
+        return QbittorrentPreferences.model_validate_json(response)
+
+    def set_qbittorrent_preferences(
+        self,
+        update: QbittorrentPreferenceUpdate,
+    ) -> None:
+        self._exec(
+            "qbittorrent",
+            (
+                "curl",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--connect-timeout",
+                "5",
+                "--max-time",
+                "20",
+                "--noproxy",
+                "*",
+                "--request",
+                "POST",
+                "--data-urlencode",
+                f"json={update.model_dump_json(exclude_none=True)}",
+                "http://127.0.0.1:8080/api/v2/app/setPreferences",
+            ),
+        )
+
+    def delete_qbittorrent_torrent(
+        self,
+        torrent_hash: str,
+        *,
+        delete_files: bool,
+    ) -> None:
+        self._exec(
+            "qbittorrent",
+            (
+                "curl",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--connect-timeout",
+                "5",
+                "--max-time",
+                "20",
+                "--noproxy",
+                "*",
+                "--request",
+                "POST",
+                "--data-urlencode",
+                f"hashes={torrent_hash}",
+                "--data-urlencode",
+                f"deleteFiles={str(delete_files).lower()}",
+                "http://127.0.0.1:8080/api/v2/torrents/delete",
+            ),
+        )
+
     def arr_queue(self, app: ArrApplication) -> tuple[ArrQueueRecord, ...]:
         response = self._exec(
             app.value,
@@ -597,6 +755,13 @@ class KubectlClient:
             stdin=ARR_QUERY_SCRIPT.read_text(encoding="utf-8"),
         )
         return ArrQueueResponse.model_validate_json(response).records
+
+    def remove_arr_queue(self, app: ArrApplication, queue_id: int) -> None:
+        self._exec(
+            app.value,
+            ("sh", "-s", "--", str(app.port), str(queue_id)),
+            stdin=ARR_REMOVE_SCRIPT.read_text(encoding="utf-8"),
+        )
 
 
 def find_kubectl(settings: Settings) -> Path:

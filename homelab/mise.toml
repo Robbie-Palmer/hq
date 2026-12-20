@@ -73,6 +73,11 @@ description = "Install or update only the Mac T3 worktree cleanup job"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_worktree_cleanup"
 
+[tasks.ansible-configure-media-download-health]
+description = "Install or update only the Mac media download health job"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags media_download_health"
+
 [tasks.ansible-configure-dvd-import-receiver]
 description = "Install the restricted Mac mini DVD import receiver"
 dir = "ansible"
@@ -671,17 +676,23 @@ run = '''
 pnpm exec tsc --project tsconfig.json
 pnpm exec tsx --test tests/media-vpn-manifests.test.ts
 uvx --from ruff==0.17.3 ruff check \
-  k3s/overlays/home-media/media_status.py tests/test_media_status.py
+  k3s/overlays/home-media/media_status.py \
+  k3s/overlays/home-media/media_health.py \
+  tests/test_media_status.py tests/test_media_health.py
 uv run --with mypy==2.4.1 --with pytest==9.2.0 \
   --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
-  mypy --strict k3s/overlays/home-media/media_status.py tests/test_media_status.py
+  mypy --strict \
+  k3s/overlays/home-media/media_status.py \
+  k3s/overlays/home-media/media_health.py \
+  tests/test_media_status.py tests/test_media_health.py
 export MEDIA_STATUS_COVERAGE_FILE="${TMPDIR:-/tmp}/homelab-media-status.coverage"
 export COVERAGE_FILE="$MEDIA_STATUS_COVERAGE_FILE"
 trap 'rm -f "$MEDIA_STATUS_COVERAGE_FILE"' EXIT
 PYTHONPATH=k3s/overlays/home-media uv run --python 3.12 \
   --with pytest==9.2.0 --with pytest-cov==7.0.0 \
   --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
-  pytest tests/test_media_status.py --cov=media_status \
+  pytest tests/test_media_status.py tests/test_media_health.py \
+  --cov=media_status --cov=media_health \
   --cov-report=term-missing --cov-fail-under=90
 '''
 
@@ -793,6 +804,14 @@ export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 export MEDIA_KUBE_CONTEXT="${MEDIA_KUBE_CONTEXT:-${HOME_KUBE_CONTEXT:-colima-homelab-k3s}}"
 uv run --script k3s/overlays/home-media/media_status.py
 '''
+
+[tasks.media-download-health]
+description = "Reconcile stalled downloads and completed seeds"
+run = "uv run --script k3s/overlays/home-media/media_health.py"
+
+[tasks.media-download-health-dry-run]
+description = "Report media download health actions without changing state"
+run = "DOWNLOAD_HEALTH_DRY_RUN=true uv run --script k3s/overlays/home-media/media_health.py"
 
 [tasks.media-k3s-backup]
 description = "Run a restic snapshot of the media app configs (also runs nightly via launchd)"
