@@ -4,7 +4,7 @@ import type { Household } from "./household";
 
 export const BirthMonthSchema = z
   .string()
-  .regex(/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/);
+  .regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
 
 export function validBirthMonth(value: string | null, today: string) {
   if (value === null) return true;
