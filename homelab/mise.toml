@@ -582,6 +582,10 @@ run = "bash scripts/deploy-remote-development-t3-image.sh"
 # Virgin TV 360 automation
 # ---------------------------------------------------------------------------
 
+[tasks.virgin-tv-lock]
+description = "Resolve hashed Virgin TV Python dependency locks"
+run = "bash scripts/home-virgin-tv.sh lock"
+
 [tasks.virgin-tv-image-build]
 description = "Build the Virgin TV remote image in the home Colima profile"
 run = "bash scripts/home-virgin-tv.sh build"

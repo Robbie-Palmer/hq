@@ -8,6 +8,24 @@ docker_context=${HOME_DOCKER_CONTEXT:-colima-homelab-k3s}
 context=${HOME_KUBE_CONTEXT:-colima-homelab-k3s}
 
 case "${action}" in
+  lock)
+    uv pip compile \
+      --generate-hashes \
+      --no-emit-index-url \
+      --only-binary :all: \
+      --python-platform aarch64-manylinux_2_28 \
+      --python-version 3.13 \
+      --output-file images/virgin-tv-remote/requirements.txt \
+      images/virgin-tv-remote/requirements.in
+    uv pip compile \
+      --generate-hashes \
+      --no-emit-index-url \
+      --only-binary :all: \
+      --python-platform aarch64-manylinux_2_28 \
+      --python-version 3.13 \
+      --output-file images/virgin-tv-remote/requirements-test.txt \
+      images/virgin-tv-remote/requirements-test.in
+    ;;
   build)
     docker --context "${docker_context}" build \
       --platform linux/arm64 \
@@ -76,7 +94,7 @@ case "${action}" in
     echo "Virgin TV controller reconnected"
     ;;
   *)
-    echo "Usage: $0 {build|test|lint|validate-schedule|dry-run|deploy|status|restart}" >&2
+    echo "Usage: $0 {lock|build|test|lint|validate-schedule|dry-run|deploy|status|restart}" >&2
     exit 2
     ;;
 esac

@@ -9,7 +9,11 @@ RUN groupadd --gid 10001 app \
 
 WORKDIR /app
 COPY requirements.txt ./
-RUN python -m pip install --no-cache-dir --requirement requirements.txt
+RUN python -m pip install \
+    --no-cache-dir \
+    --only-binary :all: \
+    --require-hashes \
+    --requirement requirements.txt
 
 COPY app.py schedule.py schedule.json token_store.py index.html app.js style.css ./
 
@@ -17,7 +21,11 @@ EXPOSE 8080
 
 FROM base AS test
 COPY requirements-test.txt ./
-RUN python -m pip install --no-cache-dir --requirement requirements-test.txt
+RUN python -m pip install \
+    --no-cache-dir \
+    --only-binary :all: \
+    --require-hashes \
+    --requirement requirements-test.txt
 COPY run-tests.sh ./
 COPY tests ./tests
 USER 10001:10001
