@@ -19,28 +19,31 @@ run = "pnpm dev:qr"
 
 [tasks."markets:refresh"]
 description = "Append complete UK annual market observations with source checksums"
+tools = { python = "3.12.14" }
 env = { REFRESH_UK_MARKETS = "1" }
 run = "python3 scripts/refresh_uk_markets.py"
 
 [tasks."markets:check"]
 description = "Validate the pinned UK market archive offline and flag overdue years"
+tools = { python = "3.12.14" }
 env = { REFRESH_UK_MARKETS = "0" }
 run = "python3 scripts/refresh_uk_markets.py"
 
 [tasks."markets:test"]
 description = "Test the UK annual market refresh offline"
+tools = { python = "3.12.14" }
 env = { PYTHONPATH = "scripts" }
 run = "python3 -B -m unittest discover -s scripts/tests -p test_uk_markets.py"
 
 [tasks."markets:coverage"]
 description = "Measure UK market archive test coverage for Sonar and Codecov"
 dir = "{{config_root}}/.."
-tools = { uv = "0.12.22" }
+tools = { python = "3.12.14", uv = "0.12.22" }
 env = { PYTHONDONTWRITEBYTECODE = "1", PYTHONPATH = "ui/scripts", COVERAGE_FILE = "ui/tests/coverage/uk-markets/.coverage" }
 run = [
   "mkdir -p ui/tests/coverage/uk-markets",
-  "uvx --from coverage==7.17.2 coverage run --branch --include=ui/scripts/refresh_uk_markets.py -m unittest discover -s ui/scripts/tests -p test_uk_markets.py",
-  "uvx --from coverage==7.17.2 coverage xml --fail-under=80 -o ui/tests/coverage/uk-markets/coverage.xml",
+  'uvx --python "$(command -v python3)" --from coverage==7.17.2 coverage run --branch --include=ui/scripts/refresh_uk_markets.py -m unittest discover -s ui/scripts/tests -p test_uk_markets.py',
+  'uvx --python "$(command -v python3)" --from coverage==7.17.2 coverage xml --fail-under=80 -o ui/tests/coverage/uk-markets/coverage.xml',
 ]
 
 [tasks.build]
