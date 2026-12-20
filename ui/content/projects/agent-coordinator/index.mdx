@@ -126,19 +126,24 @@ defines the T3 Code boundary. [ADR
 002](/projects/agent-coordinator/adrs/002-event-driven-incident-ledger) defines
 the event-driven Work Graph boundary.
 
-## Vector controller deployment
+## Proposed Vector controller boundary
 
-The first reconciliation controller runs beside T3 Code on Vector. [ADR
-003](/projects/agent-coordinator/adrs/003-scoped-t3-controller-access) keeps it
-outside the provider-authentication boundary: an init container issues one
-time-bounded token, places it in a memory-backed file, and the controller uses
-that token against the local T3 API. The controller never receives the T3 home
-directory or provider sessions.
+The first reconciliation-controller prototype runs beside T3 Code on Vector.
+It currently mounts the shared T3 data volume, sets `T3CODE_HOME` to the T3
+home within that volume, and issues its own token. This makes the prototype
+part of the provider-authentication boundary.
+
+[ADR 003](/projects/agent-coordinator/adrs/003-scoped-t3-controller-access)
+proposes the narrower target below. A dedicated issuer sidecar would hold the
+T3 home, rotate a time-bounded token into a memory-backed file, and let the
+controller authenticate to the local T3 API without receiving the T3 home or
+provider sessions. The diagram describes that proposed boundary rather than
+the current deployment.
 
 <Mermaid
   chart={`flowchart LR
-T3Home[("T3 home and provider auth")] --> Issuer["Token issuer init container"]
-Issuer --> Token[("Memory-backed token file")]
+T3Home[("T3 home and provider auth")] --> Issuer["Token issuer sidecar"]
+Issuer -->|"atomic rotation"| Token[("Memory-backed token file")]
 Token --> Controller["Vulnerability controller"]
 Controller --> T3API["Local T3 API"]
 T3API --> Workers["Managed worker threads"]

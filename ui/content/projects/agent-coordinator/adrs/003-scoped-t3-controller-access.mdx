@@ -22,18 +22,23 @@ still require access to the authority capable of issuing arbitrary sessions.
 
 ## Decision
 
-Issue one labelled, time-bounded T3 access token in a dedicated Kubernetes
-init container that can read the T3 home. Write only that token to a
-memory-backed shared volume. Mount the volume into the vulnerability
-controller, but do not mount the T3 home or provider authentication state
+Run a dedicated token-issuer sidecar that alone can read the T3 home. It issues
+one labelled, time-bounded token and writes the token plus its expiry metadata
+to a memory-backed shared volume. Mount that volume into the vulnerability
+controller without mounting the T3 home or provider authentication state
 there.
 
-Start the controller only after the token file exists and the local T3 API is
-healthy. Read the token from the file into the client environment at process
-startup. Keep the token out of the Pod specification, logs, command arguments,
-repository, and long-lived Kubernetes Secrets. The token expires after a
-bounded period; a Pod restart obtains a replacement through the init
-container.
+The issuer rotates the token before a fixed safety margin from expiry and
+replaces the file atomically. Start the controller only after the token file
+exists and the local T3 API is healthy. The controller reads the current file
+when it creates an authenticated client and reloads it once after an
+authentication failure. If no valid token remains, it stops launching or
+steering work and reports itself unready until rotation succeeds. A sustained
+issuer failure makes the Pod unhealthy so Kubernetes replaces the whole Pod.
+
+Keep the token out of the Pod specification, logs, command arguments,
+repository, process environment, and long-lived Kubernetes Secrets. The
+issuer may log token labels and expiry times, but never token values.
 
 Use T3's thread launch and interrupt APIs for execution lifecycle. The
 controller may correlate incidents and launch the workers allowed by its
@@ -42,8 +47,8 @@ modes, sessions, and thread state.
 
 <Mermaid
   chart={`flowchart LR
-Home[("T3 home and provider auth")] --> Issuer["Token issuer init container"]
-Issuer --> Token[("Memory-backed token file")]
+Home[("T3 home and provider auth")] --> Issuer["Token issuer sidecar"]
+Issuer -->|"atomic rotation"| Token[("Memory-backed token file")]
 Token --> Controller["Vulnerability controller"]
 Controller --> API["Local T3 API"]
 API --> Workers["Isolated worker threads"]
@@ -73,22 +78,32 @@ credential, rotation procedure, and secret-distribution path. The local T3
 runtime can issue the credential immediately before use and keep it tied to
 the Pod lifecycle.
 
+### Issue a token only when the Pod starts
+
+An init container could issue the token without keeping the T3 home available
+for the rest of the Pod lifetime. A long-running controller can outlive that
+token, while restarting only its application container does not rerun init
+containers. Scheduled whole-Pod replacement would solve rotation, but creates
+a reconciliation gap and another timer. The issuer sidecar keeps the same
+filesystem boundary and can rotate before expiry.
+
 ### Issue a token in the controller process
 
 The process would still need token-issuing authority or access to the T3 home.
-Keeping that authority in a short-lived init container makes the runtime
-controller's filesystem and process boundary narrower.
+Keeping that authority in a separate issuer container narrows the runtime
+controller's filesystem and process boundary.
 
 ## Consequences
 
-A controller compromise exposes its current T3 token and policy authority, but
-not the complete provider-authentication home. Restarting the Pod rotates the
-token without editing a secret manager.
+A controller compromise exposes its current T3 token and policy authority,
+while the provider-authentication home remains isolated. Rotation does not
+require editing a secret manager or interrupting a healthy controller.
 
-The design still relies on T3's token scope and expiry enforcement. The init
-container remains privileged relative to the controller because it can issue
-the token. Pod manifests, volume permissions, logs, and process environments
-must be tested to show that the token is visible only where intended. A future
-T3 API with narrower per-operation scopes should replace the general
-controller token rather than layering another local authorization system over
-it.
+The design still relies on T3's token scope and expiry enforcement. The issuer
+sidecar remains privileged relative to the controller because it can issue
+tokens. Pod manifests, volume permissions, atomic replacement, reload after an
+authentication failure, rotation failure, logs, and process environments must
+be tested to show that the token is visible only where intended and that an
+expired token fails closed. A future T3 API with narrower per-operation scopes
+should replace the general controller token rather than layering another local
+authorization system over it.
