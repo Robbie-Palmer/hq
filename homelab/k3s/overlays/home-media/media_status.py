@@ -583,6 +583,8 @@ class KubectlClient:
                 "5",
                 "--max-time",
                 "20",
+                "--noproxy",
+                "*",
                 "http://127.0.0.1:8080/api/v2/torrents/info",
             ),
         )

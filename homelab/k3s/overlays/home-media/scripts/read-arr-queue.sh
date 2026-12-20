@@ -11,5 +11,6 @@ if [ -z "$api_key" ]; then
 fi
 
 exec curl --fail --silent --show-error --connect-timeout 5 --max-time 20 \
+  --noproxy '*' \
   -H "X-Api-Key: $api_key" \
   "http://127.0.0.1:$port/api/v3/queue?pageSize=10000&$unknown_items_parameter=true"

@@ -55,6 +55,7 @@ def test_qbittorrent_is_read_inside_its_pod() -> None:
     assert "exec" in command
     assert "deployment/qbittorrent" in command
     assert "http://127.0.0.1:8080/api/v2/torrents/info" in command
+    assert command[command.index("--noproxy") + 1] == "*"
     assert "port-forward" not in command
     assert kwargs["input"] is None
 
@@ -94,7 +95,9 @@ def test_arr_queue_uses_the_checked_in_pod_script() -> None:
         "8989",
         "includeUnknownSeriesItems",
     )
-    assert kwargs["input"] == media_status.ARR_QUERY_SCRIPT.read_text(encoding="utf-8")
+    script = media_status.ARR_QUERY_SCRIPT.read_text(encoding="utf-8")
+    assert kwargs["input"] == script
+    assert "--noproxy '*'" in script
     assert "port-forward" not in command
 
 
