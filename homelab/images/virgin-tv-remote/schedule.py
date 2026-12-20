@@ -138,6 +138,7 @@ def resolve_guide_occurrences(
     guides: Iterable[Any],
     channels: dict[str, Any],
 ) -> list[ResolvedOccurrence]:
+    guide_list = tuple(guides)
     channel_ids = {
         str(channel.channel_number): channel.id for channel in channels.values()
     }
@@ -149,33 +150,50 @@ def resolve_guide_occurrences(
         channel_id = channel_ids.get(entry.channel_number)
         if channel_id is None:
             continue
-        expected_title = normalized_title(entry.programme)
-        for guide in guides:
-            for event in guide.get_channel_events(channel_id):
-                if event.is_placeholder or event.start_time is None:
-                    continue
-                if normalized_title(event.title) != expected_title:
-                    continue
-                scheduled_for = datetime.fromtimestamp(event.start_time, UTC)
-                if (
-                    scheduled_for.astimezone(config.timezone).weekday()
-                    not in entry.days
-                ):
-                    continue
-                event_id = event.event_id or str(int(event.start_time))
-                key = f"{entry.id}:{event_id}:{int(event.start_time)}"
-                if key in seen:
-                    continue
-                seen.add(key)
-                resolved.append(
-                    ResolvedOccurrence(
-                        key=key,
-                        entry=entry,
-                        scheduled_for=scheduled_for,
-                        event_id=event_id,
-                    )
-                )
+        for occurrence in _entry_occurrences(config, entry, guide_list, channel_id):
+            if occurrence.key in seen:
+                continue
+            seen.add(occurrence.key)
+            resolved.append(occurrence)
     return sorted(resolved, key=lambda occurrence: occurrence.scheduled_for)
+
+
+def _entry_occurrences(
+    config: ScheduleConfig,
+    entry: ScheduleEntry,
+    guides: Iterable[Any],
+    channel_id: str,
+) -> list[ResolvedOccurrence]:
+    occurrences: list[ResolvedOccurrence] = []
+    for guide in guides:
+        for event in guide.get_channel_events(channel_id):
+            occurrence = _event_occurrence(config, entry, event)
+            if occurrence is not None:
+                occurrences.append(occurrence)
+    return occurrences
+
+
+def _event_occurrence(
+    config: ScheduleConfig,
+    entry: ScheduleEntry,
+    event: Any,
+) -> ResolvedOccurrence | None:
+    if event.is_placeholder or event.start_time is None:
+        return None
+    if normalized_title(event.title) != normalized_title(entry.programme):
+        return None
+
+    scheduled_for = datetime.fromtimestamp(event.start_time, UTC)
+    if scheduled_for.astimezone(config.timezone).weekday() not in entry.days:
+        return None
+
+    event_id = event.event_id or str(int(event.start_time))
+    return ResolvedOccurrence(
+        key=f"{entry.id}:{event_id}:{int(event.start_time)}",
+        entry=entry,
+        scheduled_for=scheduled_for,
+        event_id=event_id,
+    )
 
 
 def due_occurrences(
