@@ -195,10 +195,16 @@ function renderSchedule(schedule) {
       const timing = document.createElement("span");
       const next = document.createElement("span");
       title.textContent = entry.programme;
-      timing.textContent = `${dayLabel(entry.days)} at ${entry.time}, channel ${entry.channel_number}`;
-      next.textContent = entry.enabled && entry.next_run
-        ? `Next ${new Date(entry.next_run).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`
-        : "Disabled";
+      timing.textContent = `${dayLabel(entry.days)}, channel ${entry.channel_number}`;
+      if (!entry.enabled) {
+        next.textContent = "Disabled";
+      } else if (entry.next_run) {
+        next.textContent = `Next ${new Date(entry.next_run).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
+      } else {
+        next.textContent = schedule.guide_error
+          ? "TV guide unavailable"
+          : "No upcoming guide match";
+      }
       details.append(title, timing);
       item.append(details, next);
       item.classList.toggle("disabled", !entry.enabled);

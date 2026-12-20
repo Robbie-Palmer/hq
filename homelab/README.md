@@ -932,20 +932,23 @@ state, current channel, programme, playback position, and the result of recent
 scheduled changes. The living-room camera is still the only proof of what the
 physical television is displaying.
 
-The service can change channel for a named programme at a fixed local time.
-It only acts when the box already reports `ONLINE_RUNNING`; it never wakes the
-box or television. It sends one channel change per occurrence and waits up to
-20 seconds for box telemetry to confirm the result. Virgin's command API only
+The service finds named programmes in Virgin's TV guide and changes channel at
+the guide's start time. It refreshes today and tomorrow every three hours, so a
+broadcaster can move a programme without requiring a configuration change. It
+only acts when the box already reports `ONLINE_RUNNING`; it never wakes the box
+or television. It sends one channel change per guide event and waits up to 20
+seconds for box telemetry to confirm the result. Virgin's command API only
 acknowledges receipt, so an `accepted_unconfirmed` result is not proof that the
 screen changed.
 
 Schedules live in
-`k3s/base/virgin-tv-remote/schedule.json`. Times use the configured
+`k3s/base/virgin-tv-remote/schedule.json`. Weekday filters use the configured
 `Europe/London` timezone, including daylight-saving changes. For example:
 
 ```json
 {
   "timezone": "Europe/London",
+  "guide_refresh_minutes": 180,
   "grace_minutes": 10,
   "entries": [
     {
@@ -953,19 +956,20 @@ Schedules live in
       "programme": "Programme name",
       "channel_number": "101",
       "days": ["mon", "tue", "wed", "thu", "fri"],
-      "time": "09:30",
       "enabled": true
     }
   ]
 }
 ```
 
-`programme` is a human-readable label. The scheduler does not consult the TV
-guide, so update the time when a broadcaster moves the programme. Two enabled
-entries cannot share the same day and time. A ten-minute grace period lets a
-recently restarted controller catch a change it would otherwise miss. The
-controller stores attempted occurrences on its persistent volume, so a restart
-does not send the same change twice.
+`programme` must match the guide title, ignoring case and repeated whitespace.
+`channel_number` prevents a programme with the same name on another channel
+from matching. Omit `days` to accept every day. Each matching broadcast is an
+occurrence, including repeats. If Virgin's guide cannot be refreshed, the
+controller keeps its last successful guide and sends no change for unresolved
+programmes. A ten-minute grace period lets a recently restarted controller
+catch a change it would otherwise miss. The controller stores guide event IDs
+on its persistent volume, so a restart does not send the same change twice.
 
 The web page is available only through the Mac mini's Tailscale Serve listener
 on HTTPS port 8445. The `X-Virgin-TV-Control` request header prevents ordinary
@@ -983,6 +987,7 @@ Build and commission it with:
 ```bash
 mise //homelab:virgin-tv-image-build
 mise //homelab:virgin-tv-image-test
+mise //homelab:virgin-tv-lint
 mise //homelab:virgin-tv-image-load-home
 mise //homelab:virgin-tv-schedule-check
 mise //homelab:virgin-tv-secret-install

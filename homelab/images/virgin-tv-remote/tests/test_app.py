@@ -18,7 +18,14 @@ from app import (
     serialize_device,
     tv_go_channel_url,
 )
-from schedule import ScheduleHistory, due_occurrences, load_schedule, next_occurrence
+from schedule import (
+    ResolvedOccurrence,
+    ScheduleHistory,
+    due_occurrences,
+    load_schedule,
+    next_occurrence,
+    resolve_guide_occurrences,
+)
 from token_store import TokenStore
 
 
@@ -56,6 +63,18 @@ class TokenStoreTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 store.save("   ")
 
+    def test_failed_replacement_removes_temporary_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "refresh-token"
+            store = TokenStore(path)
+            with (
+                patch("token_store.os.replace", side_effect=OSError("disk error")),
+                self.assertRaisesRegex(OSError, "disk error"),
+            ):
+                store.save("token")
+
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
 
 class CommandTest(unittest.TestCase):
     def test_channel_number_is_validated(self) -> None:
@@ -63,7 +82,9 @@ class CommandTest(unittest.TestCase):
         asyncio.run(execute_command(device, "set_channel", {"channel_number": "101"}))
         self.assertEqual(device.calls, [("set_channel", "101")])
         with self.assertRaises(ValueError):
-            asyncio.run(execute_command(device, "set_channel", {"channel_number": "BBC One"}))
+            asyncio.run(
+                execute_command(device, "set_channel", {"channel_number": "BBC One"})
+            )
 
     def test_keys_are_allowlisted(self) -> None:
         device = FakeDevice()
@@ -111,7 +132,9 @@ class DeviceSerializationTest(unittest.TestCase):
         )
         channel = SimpleNamespace(id="bbc-one", channel_number="101")
 
-        result = serialize_device(device, {"bbc-one": channel}, "2026-12-01T08:50:00+00:00")
+        result = serialize_device(
+            device, {"bbc-one": channel}, "2026-12-01T08:50:00+00:00"
+        )
 
         self.assertEqual(result["artwork_url"], state.image)
         self.assertEqual(result["artwork_kind"], "channel")
@@ -216,6 +239,7 @@ class ProgrammeScheduleTest(unittest.TestCase):
             json.dumps(
                 {
                     "timezone": "Europe/London",
+                    "guide_refresh_minutes": 180,
                     "grace_minutes": 10,
                     "entries": entries,
                 }
@@ -224,9 +248,9 @@ class ProgrammeScheduleTest(unittest.TestCase):
         )
         return path
 
-    def test_due_occurrence_is_returned_once_inside_grace_period(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = self.write_schedule(
+    def load_one_entry(self, directory: str):
+        return load_schedule(
+            self.write_schedule(
                 directory,
                 [
                     {
@@ -234,72 +258,243 @@ class ProgrammeScheduleTest(unittest.TestCase):
                         "programme": "Morning Live",
                         "channel_number": "101",
                         "days": ["mon", "tue", "wed", "thu", "fri"],
-                        "time": "09:30",
                     }
                 ],
             )
-            config = load_schedule(path)
-            now = datetime(2026, 12, 21, 9, 35, tzinfo=config.timezone)
+        )
 
-            due = due_occurrences(config, now, set())
+    def make_occurrence(self, config, scheduled_for: datetime) -> ResolvedOccurrence:
+        return ResolvedOccurrence(
+            key="morning-live:event-1",
+            entry=config.entries[0],
+            scheduled_for=scheduled_for,
+            event_id="event-1",
+        )
+
+    def test_guide_resolves_actual_start_time_for_exact_title(self) -> None:
+        class Guide:
+            def get_channel_events(self, channel_id: str):
+                self.channel_id = channel_id
+                return [
+                    SimpleNamespace(
+                        event_id="event-1",
+                        title="  MORNING   live ",
+                        start_time=datetime(
+                            2026, 12, 21, 9, 45, tzinfo=UTC
+                        ).timestamp(),
+                        is_placeholder=False,
+                    ),
+                    SimpleNamespace(
+                        event_id="event-2",
+                        title="Morning Live Special",
+                        start_time=datetime(
+                            2026, 12, 21, 11, 0, tzinfo=UTC
+                        ).timestamp(),
+                        is_placeholder=False,
+                    ),
+                ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.load_one_entry(directory)
+            guide = Guide()
+            channels = {"bbc-one": SimpleNamespace(id="bbc-one", channel_number="101")}
+
+            result = resolve_guide_occurrences(config, [guide], channels)
+
+            self.assertEqual(guide.channel_id, "bbc-one")
+            self.assertEqual(len(result), 1)
+            self.assertEqual(result[0].event_id, "event-1")
+            self.assertEqual(
+                result[0].scheduled_for.isoformat(), "2026-12-21T09:45:00+00:00"
+            )
+
+    def test_due_occurrence_is_returned_once_inside_grace_period(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.load_one_entry(directory)
+            scheduled_for = datetime(2026, 12, 21, 9, 30, tzinfo=UTC)
+            occurrence = self.make_occurrence(config, scheduled_for)
+            now = scheduled_for + timedelta(minutes=5)
+
+            due = due_occurrences(config, [occurrence], now, set())
 
             self.assertEqual(len(due), 1)
             self.assertEqual(due[0].entry.channel_number, "101")
-            self.assertEqual(due_occurrences(config, now, {due[0].key}), [])
-            self.assertEqual(due_occurrences(config, now + timedelta(minutes=5), set()), [])
+            self.assertEqual(
+                due_occurrences(config, [occurrence], now, {due[0].key}),
+                [],
+            )
+            self.assertEqual(
+                due_occurrences(
+                    config,
+                    [occurrence],
+                    scheduled_for + timedelta(minutes=10),
+                    set(),
+                ),
+                [],
+            )
 
-    def test_next_occurrence_respects_local_weekdays(self) -> None:
+    def test_next_occurrence_uses_resolved_guide_events(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            path = self.write_schedule(
+            config = self.load_one_entry(directory)
+            first = self.make_occurrence(
+                config,
+                datetime(2026, 12, 21, 9, 45, tzinfo=UTC),
+            )
+            second = ResolvedOccurrence(
+                key="morning-live:event-2",
+                entry=config.entries[0],
+                scheduled_for=datetime(2026, 12, 22, 9, 30, tzinfo=UTC),
+                event_id="event-2",
+            )
+
+            result = next_occurrence(
+                [first, second],
+                "morning-live",
+                datetime(2026, 12, 21, 10, 0, tzinfo=UTC),
+            )
+
+            self.assertEqual(result, second)
+
+    def test_invalid_guide_refresh_interval_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "schedule.json"
+            path.write_text(
+                json.dumps({"guide_refresh_minutes": 5, "entries": []}),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "between 15 and 720"):
+                load_schedule(path)
+
+    def test_invalid_schedule_fields_are_rejected(self) -> None:
+        valid_entry = {
+            "id": "morning-live",
+            "programme": "Morning Live",
+            "channel_number": "101",
+        }
+        invalid_cases = [
+            ([], "JSON object"),
+            ({"timezone": "Mars/Olympus", "entries": []}, "unknown schedule timezone"),
+            ({"grace_minutes": 0, "entries": []}, "grace_minutes"),
+            ({"entries": {}}, "entries must be a list"),
+            ({"entries": ["bad"]}, "entry must be a JSON object"),
+            ({"entries": [{**valid_entry, "id": ""}]}, "needs an id"),
+            (
+                {"entries": [valid_entry, valid_entry]},
+                "duplicate schedule id",
+            ),
+            (
+                {"entries": [{**valid_entry, "programme": ""}]},
+                "programme title",
+            ),
+            (
+                {"entries": [{**valid_entry, "channel_number": "BBC"}]},
+                "invalid channel number",
+            ),
+            (
+                {"entries": [{**valid_entry, "enabled": "yes"}]},
+                "enabled must be true or false",
+            ),
+            (
+                {"entries": [{**valid_entry, "days": []}]},
+                "at least one day",
+            ),
+            (
+                {"entries": [{**valid_entry, "days": ["funday"]}]},
+                "invalid day",
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "schedule.json"
+            for raw, message in invalid_cases:
+                with self.subTest(message=message):
+                    path.write_text(json.dumps(raw), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, message):
+                        load_schedule(path)
+
+    def test_guide_ignores_disabled_missing_placeholder_and_wrong_day_events(
+        self,
+    ) -> None:
+        class Guide:
+            def get_channel_events(self, _channel_id: str):
+                return [
+                    SimpleNamespace(
+                        event_id="placeholder",
+                        title="Morning Live",
+                        start_time=datetime(
+                            2026, 12, 21, 9, 30, tzinfo=UTC
+                        ).timestamp(),
+                        is_placeholder=True,
+                    ),
+                    SimpleNamespace(
+                        event_id="missing-time",
+                        title="Morning Live",
+                        start_time=None,
+                        is_placeholder=False,
+                    ),
+                    SimpleNamespace(
+                        event_id="weekend",
+                        title="Morning Live",
+                        start_time=datetime(
+                            2026, 12, 20, 9, 30, tzinfo=UTC
+                        ).timestamp(),
+                        is_placeholder=False,
+                    ),
+                ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.load_one_entry(directory)
+            channels = {"bbc-one": SimpleNamespace(id="bbc-one", channel_number="101")}
+
+            self.assertEqual(resolve_guide_occurrences(config, [Guide()], channels), [])
+            self.assertEqual(resolve_guide_occurrences(config, [Guide()], {}), [])
+
+            disabled_path = self.write_schedule(
                 directory,
                 [
                     {
-                        "id": "sunday-news",
-                        "programme": "Sunday News",
+                        "id": "morning-live",
+                        "programme": "Morning Live",
                         "channel_number": "101",
-                        "days": ["sun"],
-                        "time": "18:00",
+                        "enabled": False,
                     }
                 ],
             )
-            config = load_schedule(path)
-            now = datetime(2026, 12, 20, 19, 0, tzinfo=UTC)
-
-            result = next_occurrence(config.entries[0], now, config.timezone)
-
-            self.assertEqual(result.isoformat(), "2026-12-27T18:00:00+00:00")
-
-    def test_enabled_entries_cannot_share_a_slot(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = self.write_schedule(
-                directory,
-                [
-                    {
-                        "id": "first",
-                        "programme": "First",
-                        "channel_number": "101",
-                        "days": ["mon"],
-                        "time": "09:30",
-                    },
-                    {
-                        "id": "second",
-                        "programme": "Second",
-                        "channel_number": "103",
-                        "days": ["mon"],
-                        "time": "09:30",
-                    },
-                ],
+            disabled = load_schedule(disabled_path)
+            self.assertEqual(
+                resolve_guide_occurrences(disabled, [Guide()], channels),
+                [],
             )
 
-            with self.assertRaisesRegex(ValueError, "conflicts"):
-                load_schedule(path)
+    def test_guide_falls_back_to_start_time_when_event_id_is_missing(self) -> None:
+        start = datetime(2026, 12, 21, 9, 30, tzinfo=UTC)
+
+        class Guide:
+            def get_channel_events(self, _channel_id: str):
+                event = SimpleNamespace(
+                    event_id="",
+                    title="Morning Live",
+                    start_time=start.timestamp(),
+                    is_placeholder=False,
+                )
+                return [event, event]
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.load_one_entry(directory)
+            channels = {"bbc-one": SimpleNamespace(id="bbc-one", channel_number="101")}
+
+            result = resolve_guide_occurrences(config, [Guide()], channels)
+
+            self.assertEqual(len(result), 1)
+            self.assertEqual(result[0].event_id, str(int(start.timestamp())))
+            self.assertIsNone(next_occurrence(result, "other-programme", start))
 
     def test_history_survives_restart_and_is_private(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "state" / "schedule-state.json"
             history = ScheduleHistory(path)
             history.record(
-                "morning-live:2026-12-21:09:30",
+                "morning-live:event-1",
                 {
                     "programme": "Morning Live",
                     "attempted_at": "2026-12-21T09:30:00+00:00",
@@ -309,7 +504,7 @@ class ProgrammeScheduleTest(unittest.TestCase):
 
             reloaded = ScheduleHistory(path)
 
-            self.assertIn("morning-live:2026-12-21:09:30", reloaded.keys())
+            self.assertIn("morning-live:event-1", reloaded.keys())
             self.assertEqual(reloaded.recent()[0]["status"], "confirmed")
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
@@ -320,6 +515,119 @@ class ProgrammeScheduleTest(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "not valid JSON"):
                 ScheduleHistory(path)
+
+    def test_invalid_history_shapes_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "schedule-state.json"
+            for raw, message in [
+                ([], "JSON object"),
+                ({"records": []}, "records must be a JSON object"),
+            ]:
+                with self.subTest(message=message):
+                    path.write_text(json.dumps(raw), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, message):
+                        ScheduleHistory(path)
+
+    def test_failed_history_replacement_removes_temporary_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "schedule-state.json"
+            history = ScheduleHistory(path)
+            with (
+                patch("schedule.os.replace", side_effect=OSError("disk error")),
+                self.assertRaisesRegex(OSError, "disk error"),
+            ):
+                history.record(
+                    "morning-live:event-1",
+                    {
+                        "attempted_at": "2026-12-21T09:30:00+00:00",
+                        "status": "confirmed",
+                    },
+                )
+
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_controller_refreshes_today_and_tomorrow_from_guide(self) -> None:
+        class Guide:
+            def get_channel_events(self, channel_id: str):
+                return [
+                    SimpleNamespace(
+                        event_id="event-1",
+                        title="Morning Live",
+                        start_time=(datetime.now(UTC) + timedelta(hours=1)).timestamp(),
+                        is_placeholder=False,
+                    )
+                ]
+
+        class Api:
+            def __init__(self) -> None:
+                self.dates = []
+
+            async def get_epg(self, epg_date):
+                self.dates.append(epg_date)
+                return Guide()
+
+        with tempfile.TemporaryDirectory() as directory:
+            schedule_path = self.write_schedule(
+                directory,
+                [
+                    {
+                        "id": "morning-live",
+                        "programme": "Morning Live",
+                        "channel_number": "101",
+                    }
+                ],
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "VIRGIN_TV_SCHEDULE_FILE": str(schedule_path),
+                    "VIRGIN_TV_SCHEDULE_STATE_FILE": str(
+                        Path(directory) / "schedule-state.json"
+                    ),
+                },
+            ):
+                controller = Controller()
+            controller.api = Api()
+            controller.channels = {
+                "bbc-one": SimpleNamespace(id="bbc-one", channel_number="101")
+            }
+
+            asyncio.run(controller._refresh_guide())
+
+            self.assertEqual(len(controller.api.dates), 2)
+            self.assertEqual(
+                controller.api.dates[1] - controller.api.dates[0],
+                timedelta(days=1),
+            )
+            self.assertEqual(len(controller.guide_occurrences), 1)
+            self.assertIsNone(controller.guide_error)
+
+    def test_controller_keeps_cached_guide_when_refresh_fails(self) -> None:
+        class Api:
+            async def get_epg(self, _epg_date):
+                raise RuntimeError("guide unavailable")
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.load_one_entry(directory)
+            with patch.dict(
+                os.environ,
+                {
+                    "VIRGIN_TV_SCHEDULE_FILE": str(Path(directory) / "schedule.json"),
+                    "VIRGIN_TV_SCHEDULE_STATE_FILE": str(
+                        Path(directory) / "schedule-state.json"
+                    ),
+                },
+            ):
+                controller = Controller()
+            cached = self.make_occurrence(config, datetime.now(UTC))
+            controller.guide_occurrences = [cached]
+            controller.api = Api()
+
+            with self.assertLogs("virgin_tv_remote", level="WARNING"):
+                asyncio.run(controller._refresh_guide())
+
+            self.assertEqual(controller.guide_occurrences, [cached])
+            self.assertEqual(controller.guide_error, "Virgin TV guide refresh failed")
 
     def test_scheduled_change_is_sent_once_and_confirmed(self) -> None:
         class Device(FakeDevice):
@@ -344,7 +652,6 @@ class ProgrammeScheduleTest(unittest.TestCase):
                         "programme": "Morning Live",
                         "channel_number": "101",
                         "days": ["mon"],
-                        "time": "09:30",
                     }
                 ],
             )
@@ -362,18 +669,17 @@ class ProgrammeScheduleTest(unittest.TestCase):
                 "target-channel": SimpleNamespace(channel_number="101"),
             }
             device = Device()
-            occurrence = due_occurrences(
+            occurrence = self.make_occurrence(
                 controller.schedule,
-                datetime(2026, 12, 21, 9, 30, tzinfo=controller.schedule.timezone),
-                set(),
-            )[0]
-
-            asyncio.run(
-                controller._run_scheduled_change("box-1", device, occurrence)
+                datetime(2026, 12, 21, 9, 30, tzinfo=UTC),
             )
 
+            asyncio.run(controller._run_scheduled_change("box-1", device, occurrence))
+
             self.assertEqual(device.calls, [("set_channel", "101")])
-            self.assertEqual(controller.schedule_history.recent()[0]["status"], "confirmed")
+            self.assertEqual(
+                controller.schedule_history.recent()[0]["status"], "confirmed"
+            )
 
     def test_scheduled_change_does_not_wake_a_standby_box(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -385,7 +691,6 @@ class ProgrammeScheduleTest(unittest.TestCase):
                         "programme": "Morning Live",
                         "channel_number": "101",
                         "days": ["mon"],
-                        "time": "09:30",
                     }
                 ],
             )
@@ -405,15 +710,12 @@ class ProgrammeScheduleTest(unittest.TestCase):
                 state=SimpleNamespace(value="ONLINE_STANDBY"),
             )
             device.is_available = True
-            occurrence = due_occurrences(
+            occurrence = self.make_occurrence(
                 controller.schedule,
-                datetime(2026, 12, 21, 9, 30, tzinfo=controller.schedule.timezone),
-                set(),
-            )[0]
-
-            asyncio.run(
-                controller._run_scheduled_change("box-1", device, occurrence)
+                datetime(2026, 12, 21, 9, 30, tzinfo=UTC),
             )
+
+            asyncio.run(controller._run_scheduled_change("box-1", device, occurrence))
 
             self.assertEqual(device.calls, [])
             self.assertEqual(

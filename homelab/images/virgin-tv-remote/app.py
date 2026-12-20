@@ -1,12 +1,10 @@
-"""Small tailnet-only remote control for Virgin Media TV 360."""
-
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -18,16 +16,15 @@ from lghorizon import (
     LGHorizonApiUnauthorizedError,
     LGHorizonAuth,
 )
-
 from schedule import (
-    DueOccurrence,
+    ResolvedOccurrence,
     ScheduleHistory,
     due_occurrences,
     load_schedule,
     next_occurrence,
+    resolve_guide_occurrences,
 )
 from token_store import TokenStore
-
 
 LOG = logging.getLogger("virgin_tv_remote")
 APP_DIR = Path(__file__).parent
@@ -194,6 +191,10 @@ class Controller:
         self.channels: dict[str, Any] = {}
         self.updated_at: dict[str, str] = {}
         self.programme_artwork: dict[str, tuple[str, str | None]] = {}
+        self.guide_occurrences: list[ResolvedOccurrence] = []
+        self.guide_updated_at: datetime | None = None
+        self.guide_last_attempt_at: datetime | None = None
+        self.guide_error: str | None = None
         self.last_commands: dict[str, dict[str, str]] = {}
         self.connected = False
         self.auth_failed = False
@@ -263,18 +264,27 @@ class Controller:
         now = datetime.now(UTC)
         entries = []
         for entry in self.schedule.entries:
-            next_run = next_occurrence(entry, now, self.schedule.timezone)
+            next_run = next_occurrence(self.guide_occurrences, entry.id, now)
             serialized = entry.as_dict()
-            serialized["next_run"] = next_run.isoformat() if next_run else None
+            serialized["next_run"] = (
+                next_run.scheduled_for.isoformat() if next_run else None
+            )
             entries.append(serialized)
         return {
             "timezone": self.schedule.timezone_name,
+            "guide_refresh_minutes": self.schedule.guide_refresh_minutes,
+            "guide_updated_at": (
+                self.guide_updated_at.isoformat() if self.guide_updated_at else None
+            ),
+            "guide_error": self.guide_error,
             "grace_minutes": self.schedule.grace_minutes,
             "entries": entries,
             "recent": self.schedule_history.recent(),
         }
 
-    async def command(self, device_id: str, action: str, payload: dict[str, Any]) -> None:
+    async def command(
+        self, device_id: str, action: str, payload: dict[str, Any]
+    ) -> None:
         if not self.connected:
             raise RuntimeError("Virgin TV is not connected")
         device = self.devices.get(device_id)
@@ -322,7 +332,7 @@ class Controller:
             artwork_url = await get_intent_artwork_url(self.api.auth, intent_id)
         except asyncio.CancelledError:
             raise
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             if self.programme_artwork.get(device_id, (None,))[0] == intent_id:
                 self.programme_artwork.pop(device_id, None)
             LOG.warning(
@@ -379,6 +389,10 @@ class Controller:
         self.devices = {}
         self.channels = {}
         self.programme_artwork = {}
+        self.guide_occurrences = []
+        self.guide_updated_at = None
+        self.guide_last_attempt_at = None
+        self.guide_error = None
 
     async def _connection_manager(self) -> None:
         delay = 5
@@ -397,7 +411,7 @@ class Controller:
                     LOG.error("Virgin Media rejected a refresh-token candidate")
                 except asyncio.CancelledError:
                     raise
-                except Exception as error:
+                except Exception as error:  # noqa: BLE001
                     self.last_error = "Connection failed; retrying"
                     LOG.warning("Virgin TV connection failed: %s", type(error).__name__)
 
@@ -411,22 +425,64 @@ class Controller:
     async def _schedule_manager(self) -> None:
         while True:
             try:
+                if self._guide_refresh_due():
+                    await self._refresh_guide()
                 await self._run_due_schedules()
             except asyncio.CancelledError:
                 raise
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001
                 LOG.error("Programme scheduler failed: %s", type(error).__name__)
             await asyncio.sleep(15)
+
+    def _guide_refresh_due(self) -> bool:
+        if not self.schedule.entries or not self.connected or self.api is None:
+            return False
+        if self.guide_last_attempt_at is None:
+            return True
+        retry_minutes = 5 if self.guide_error else self.schedule.guide_refresh_minutes
+        return datetime.now(UTC) - self.guide_last_attempt_at >= timedelta(
+            minutes=retry_minutes
+        )
+
+    async def _refresh_guide(self) -> None:
+        if self.api is None:
+            return
+        now = datetime.now(UTC)
+        self.guide_last_attempt_at = now
+        local_date = now.astimezone(self.schedule.timezone).date()
+        try:
+            guides = await asyncio.gather(
+                self.api.get_epg(local_date),
+                self.api.get_epg(local_date + timedelta(days=1)),
+            )
+            self.guide_occurrences = resolve_guide_occurrences(
+                self.schedule,
+                guides,
+                self.channels,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001
+            self.guide_error = "Virgin TV guide refresh failed"
+            LOG.warning("TV guide refresh failed: %s", type(error).__name__)
+            return
+        self.guide_updated_at = now
+        self.guide_error = None
+        LOG.info(
+            "Resolved %d scheduled programme occurrence(s) from the TV guide",
+            len(self.guide_occurrences),
+        )
 
     async def _run_due_schedules(self) -> None:
         due = due_occurrences(
             self.schedule,
+            self.guide_occurrences,
             datetime.now(UTC),
             self.schedule_history.keys(),
         )
         if not due or not self.connected or not self.devices:
             return
-        device_id = sorted(self.devices)[0]
+        device_id = min(self.devices)
         device = self.devices[device_id]
         for occurrence in due:
             await self._run_scheduled_change(device_id, device, occurrence)
@@ -435,7 +491,7 @@ class Controller:
         self,
         device_id: str,
         device: Any,
-        occurrence: DueOccurrence,
+        occurrence: ResolvedOccurrence,
     ) -> None:
         attempted_at = utc_now()
         record = {
@@ -458,7 +514,10 @@ class Controller:
             )
             return
 
-        if current_channel_number(device, self.channels) == occurrence.entry.channel_number:
+        if (
+            current_channel_number(device, self.channels)
+            == occurrence.entry.channel_number
+        ):
             record["status"] = "already_on_channel"
             self.schedule_history.record(occurrence.key, record)
             return
@@ -483,7 +542,7 @@ class Controller:
             record["status"] = "confirmed" if confirmed else "accepted_unconfirmed"
         except asyncio.CancelledError:
             raise
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             record["status"] = "failed"
             record["error"] = type(error).__name__
         self.schedule_history.record(occurrence.key, record)
@@ -557,9 +616,11 @@ async def command(request: web.Request) -> web.Response:
         return web.json_response({"error": str(error)}, status=404)
     except RuntimeError as error:
         return web.json_response({"error": str(error)}, status=503)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         LOG.warning("Command %s failed: %s", action, type(error).__name__)
-        return web.json_response({"error": "Virgin Media did not accept the command"}, status=502)
+        return web.json_response(
+            {"error": "Virgin Media did not accept the command"}, status=502
+        )
     return web.json_response({"accepted": True, "accepted_at": utc_now()})
 
 
@@ -572,11 +633,17 @@ async def on_cleanup(app: web.Application) -> None:
 
 
 def create_app(controller: Controller | None = None) -> web.Application:
-    application = web.Application(client_max_size=8 * 1024, middlewares=[security_headers])
+    application = web.Application(
+        client_max_size=8 * 1024, middlewares=[security_headers]
+    )
     application["controller"] = controller or Controller()
     application.router.add_get("/", index)
-    application.router.add_get("/app.js", lambda _: web.FileResponse(APP_DIR / "app.js"))
-    application.router.add_get("/style.css", lambda _: web.FileResponse(APP_DIR / "style.css"))
+    application.router.add_get(
+        "/app.js", lambda _: web.FileResponse(APP_DIR / "app.js")
+    )
+    application.router.add_get(
+        "/style.css", lambda _: web.FileResponse(APP_DIR / "style.css")
+    )
     application.router.add_get("/api/state", state)
     application.router.add_post("/api/devices/{device_id}/commands", command)
     application.router.add_get("/healthz", health)

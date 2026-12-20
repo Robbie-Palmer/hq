@@ -1,16 +1,15 @@
-"""Safe, persisted programme schedules for the Virgin TV controller."""
-
+# ruff: noqa: TRY004
 from __future__ import annotations
 
 import json
 import os
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
 
 DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -21,7 +20,6 @@ class ScheduleEntry:
     programme: str
     channel_number: str
     days: tuple[int, ...]
-    at: time
     enabled: bool
 
     def as_dict(self) -> dict[str, Any]:
@@ -30,7 +28,6 @@ class ScheduleEntry:
             "programme": self.programme,
             "channel_number": self.channel_number,
             "days": [DAY_NAMES[day] for day in self.days],
-            "time": self.at.strftime("%H:%M"),
             "enabled": self.enabled,
         }
 
@@ -39,31 +36,24 @@ class ScheduleEntry:
 class ScheduleConfig:
     timezone_name: str
     timezone: ZoneInfo
+    guide_refresh_minutes: int
     grace_minutes: int
     entries: tuple[ScheduleEntry, ...]
 
 
 @dataclass(frozen=True)
-class DueOccurrence:
+class ResolvedOccurrence:
     key: str
     entry: ScheduleEntry
     scheduled_for: datetime
+    event_id: str
 
 
-def _load_time(value: Any) -> time:
-    if not isinstance(value, str) or len(value) != 5:
-        raise ValueError("schedule time must use HH:MM")
-    try:
-        parsed = time.fromisoformat(value)
-    except ValueError as error:
-        raise ValueError("schedule time must use HH:MM") from error
-    if parsed.second or parsed.microsecond:
-        raise ValueError("schedule time must use HH:MM")
-    return parsed
+def normalized_title(value: str) -> str:
+    return " ".join(value.casefold().split())
 
 
 def load_schedule(path: str | Path) -> ScheduleConfig:
-    """Read and validate the tracked programme schedule."""
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError("schedule must be a JSON object")
@@ -76,6 +66,13 @@ def load_schedule(path: str | Path) -> ScheduleConfig:
     except ZoneInfoNotFoundError as error:
         raise ValueError(f"unknown schedule timezone: {timezone_name}") from error
 
+    guide_refresh_minutes = raw.get("guide_refresh_minutes", 180)
+    if (
+        not isinstance(guide_refresh_minutes, int)
+        or not 15 <= guide_refresh_minutes <= 720
+    ):
+        raise ValueError("schedule guide_refresh_minutes must be between 15 and 720")
+
     grace_minutes = raw.get("grace_minutes", 10)
     if not isinstance(grace_minutes, int) or not 1 <= grace_minutes <= 60:
         raise ValueError("schedule grace_minutes must be between 1 and 60")
@@ -86,14 +83,12 @@ def load_schedule(path: str | Path) -> ScheduleConfig:
 
     entries: list[ScheduleEntry] = []
     seen_ids: set[str] = set()
-    occupied_slots: set[tuple[int, time]] = set()
     for raw_entry in raw_entries:
         if not isinstance(raw_entry, dict):
             raise ValueError("each schedule entry must be a JSON object")
         entry_id = raw_entry.get("id")
         programme = raw_entry.get("programme")
         channel_number = str(raw_entry.get("channel_number", "")).strip()
-        raw_days = raw_entry.get("days")
         enabled = raw_entry.get("enabled", True)
         if not isinstance(entry_id, str) or not entry_id.strip():
             raise ValueError("each schedule entry needs an id")
@@ -101,14 +96,15 @@ def load_schedule(path: str | Path) -> ScheduleConfig:
         if entry_id in seen_ids:
             raise ValueError(f"duplicate schedule id: {entry_id}")
         if not isinstance(programme, str) or not programme.strip():
-            raise ValueError(f"schedule {entry_id} needs a programme label")
+            raise ValueError(f"schedule {entry_id} needs a programme title")
         if not channel_number.isdigit() or not 1 <= len(channel_number) <= 4:
             raise ValueError(f"schedule {entry_id} has an invalid channel number")
-        if not isinstance(raw_days, list) or not raw_days:
-            raise ValueError(f"schedule {entry_id} needs at least one day")
         if not isinstance(enabled, bool):
             raise ValueError(f"schedule {entry_id} enabled must be true or false")
 
+        raw_days = raw_entry.get("days", list(DAY_NAMES))
+        if not isinstance(raw_days, list) or not raw_days:
+            raise ValueError(f"schedule {entry_id} needs at least one day")
         days: list[int] = []
         for raw_day in raw_days:
             if not isinstance(raw_day, str) or raw_day.lower() not in DAY_NAMES:
@@ -116,15 +112,6 @@ def load_schedule(path: str | Path) -> ScheduleConfig:
             day = DAY_NAMES.index(raw_day.lower())
             if day not in days:
                 days.append(day)
-        at = _load_time(raw_entry.get("time"))
-        if enabled:
-            for day in days:
-                slot = (day, at)
-                if slot in occupied_slots:
-                    raise ValueError(
-                        f"schedule {entry_id} conflicts with another enabled entry"
-                    )
-                occupied_slots.add(slot)
 
         seen_ids.add(entry_id)
         entries.append(
@@ -133,7 +120,6 @@ def load_schedule(path: str | Path) -> ScheduleConfig:
                 programme=programme.strip(),
                 channel_number=channel_number,
                 days=tuple(sorted(days)),
-                at=at,
                 enabled=enabled,
             )
         )
@@ -141,60 +127,88 @@ def load_schedule(path: str | Path) -> ScheduleConfig:
     return ScheduleConfig(
         timezone_name=timezone_name,
         timezone=timezone,
+        guide_refresh_minutes=guide_refresh_minutes,
         grace_minutes=grace_minutes,
         entries=tuple(entries),
     )
 
 
-def occurrence_key(entry: ScheduleEntry, scheduled_for: datetime) -> str:
-    return f"{entry.id}:{scheduled_for.date().isoformat()}:{entry.at.strftime('%H:%M')}"
+def resolve_guide_occurrences(
+    config: ScheduleConfig,
+    guides: Iterable[Any],
+    channels: dict[str, Any],
+) -> list[ResolvedOccurrence]:
+    channel_ids = {
+        str(channel.channel_number): channel.id for channel in channels.values()
+    }
+    resolved: list[ResolvedOccurrence] = []
+    seen: set[str] = set()
+    for entry in config.entries:
+        if not entry.enabled:
+            continue
+        channel_id = channel_ids.get(entry.channel_number)
+        if channel_id is None:
+            continue
+        expected_title = normalized_title(entry.programme)
+        for guide in guides:
+            for event in guide.get_channel_events(channel_id):
+                if event.is_placeholder or event.start_time is None:
+                    continue
+                if normalized_title(event.title) != expected_title:
+                    continue
+                scheduled_for = datetime.fromtimestamp(event.start_time, UTC)
+                if (
+                    scheduled_for.astimezone(config.timezone).weekday()
+                    not in entry.days
+                ):
+                    continue
+                event_id = event.event_id or str(int(event.start_time))
+                key = f"{entry.id}:{event_id}:{int(event.start_time)}"
+                if key in seen:
+                    continue
+                seen.add(key)
+                resolved.append(
+                    ResolvedOccurrence(
+                        key=key,
+                        entry=entry,
+                        scheduled_for=scheduled_for,
+                        event_id=event_id,
+                    )
+                )
+    return sorted(resolved, key=lambda occurrence: occurrence.scheduled_for)
 
 
 def due_occurrences(
     config: ScheduleConfig,
+    occurrences: Iterable[ResolvedOccurrence],
     now: datetime,
     completed: set[str],
-) -> list[DueOccurrence]:
-    local_now = now.astimezone(config.timezone)
-    due: list[DueOccurrence] = []
-    for entry in config.entries:
-        if not entry.enabled or local_now.weekday() not in entry.days:
-            continue
-        scheduled_for = datetime.combine(
-            local_now.date(),
-            entry.at,
-            tzinfo=config.timezone,
-        )
-        key = occurrence_key(entry, scheduled_for)
-        if key in completed:
-            continue
-        deadline = scheduled_for + timedelta(minutes=config.grace_minutes)
-        if scheduled_for <= local_now < deadline:
-            due.append(DueOccurrence(key, entry, scheduled_for))
-    return due
+) -> list[ResolvedOccurrence]:
+    deadline_offset = timedelta(minutes=config.grace_minutes)
+    return [
+        occurrence
+        for occurrence in occurrences
+        if occurrence.key not in completed
+        and occurrence.scheduled_for <= now < occurrence.scheduled_for + deadline_offset
+    ]
 
 
 def next_occurrence(
-    entry: ScheduleEntry,
+    occurrences: Iterable[ResolvedOccurrence],
+    entry_id: str,
     now: datetime,
-    timezone: ZoneInfo,
-) -> datetime | None:
-    if not entry.enabled:
-        return None
-    local_now = now.astimezone(timezone)
-    for offset in range(8):
-        candidate_date = local_now.date() + timedelta(days=offset)
-        if candidate_date.weekday() not in entry.days:
-            continue
-        candidate = datetime.combine(candidate_date, entry.at, tzinfo=timezone)
-        if candidate >= local_now:
-            return candidate
-    return None
+) -> ResolvedOccurrence | None:
+    return next(
+        (
+            occurrence
+            for occurrence in occurrences
+            if occurrence.entry.id == entry_id and occurrence.scheduled_for >= now
+        ),
+        None,
+    )
 
 
 class ScheduleHistory:
-    """Persist attempted occurrences so restarts never repeat a channel change."""
-
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self._records = self._load()

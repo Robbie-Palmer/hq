@@ -1,5 +1,3 @@
-"""Durable storage for rotating Virgin TV refresh tokens."""
-
 from __future__ import annotations
 
 import os

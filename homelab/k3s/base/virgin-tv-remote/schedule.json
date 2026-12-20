@@ -1,5 +1,6 @@
 {
   "timezone": "Europe/London",
+  "guide_refresh_minutes": 180,
   "grace_minutes": 10,
   "entries": []
 }
