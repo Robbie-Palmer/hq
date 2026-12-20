@@ -61,6 +61,21 @@ describe("Investment performance", () => {
       screen.getByText("Enter a fee from 0 to under 100%."),
     ).toBeInTheDocument();
   });
+  it("distinguishes an unrecovered loss from a period without any fall", () => {
+    const portfolio = series("financial");
+    portfolio.points = points.slice(0, 2);
+    const { rerender } = render(
+      <InvestmentPerformance series={[portfolio]} currency="GBP" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Drawdown" }));
+    expect(screen.getByText(/no recovery in range/)).toBeVisible();
+    const flat = {
+      ...portfolio,
+      points: points.map(({ date }) => ({ date, totalReturn: 0 })),
+    };
+    rerender(<InvestmentPerformance series={[flat]} currency="GBP" />);
+    expect(screen.getByText(/No fall below a previous peak/)).toBeVisible();
+  });
   it("compares through the last common valuation when the current year is incomplete", () => {
     const dates = [marketThrough, marketThrough + 1, marketThrough + 2].map(
       (year) => `${year}-01-01`,
@@ -130,6 +145,28 @@ describe("Investment performance", () => {
     expect(screen.getByText("Needs comparable valuations")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
     expect(screen.getByText(/No other asset group/)).toBeVisible();
+  });
+  it("keeps explicit tooltip titles and unformatted values for existing charts", () => {
+    render(
+      <ChartContainer config={{}}>
+        <ChartTooltipContent
+          active
+          heading="Selected"
+          hideIndicator
+          label={1}
+          formatHeading={() => "Automatic"}
+          payload={[
+            { dataKey: "Units", color: "blue", value: 50 },
+            { dataKey: "Fund", color: "red", value: "Example" },
+          ]}
+        />
+      </ChartContainer>,
+    );
+    expect(screen.getByText("Selected")).toBeVisible();
+    expect(screen.queryByText("Automatic")).toBeNull();
+    expect(screen.getByText("Units")).toBeVisible();
+    expect(screen.getByText("50")).toBeVisible();
+    expect(screen.getByText("Example")).toBeVisible();
   });
   it("formats numeric tooltip headings and returns, including a zero observation", () => {
     render(

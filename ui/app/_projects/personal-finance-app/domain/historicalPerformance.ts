@@ -74,16 +74,15 @@ export function summarizePerformance(
     inflationFactor == null
       ? null
       : (1 + last.totalReturn) / inflationFactor - 1;
+  const real =
+    realTotal != null && nominal != null
+      ? annualizeHistoricalReturn(realTotal, first.date, last.date)
+      : realTotal;
   return {
     start: first.date,
     end: last.date,
     nominal: nominal ?? last.totalReturn,
-    real:
-      realTotal == null
-        ? null
-        : nominal == null
-          ? realTotal
-          : annualizeHistoricalReturn(realTotal, first.date, last.date),
+    real,
     annualized: nominal != null,
   };
 }
@@ -128,7 +127,7 @@ function accountObservations(
   ];
   const dates = [...new Set(observations)]
     .filter((date) => !account.closedAt || date <= account.closedAt)
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
   return { account, dates, markedToMarket: holdings.length > 0 };
 }
 
@@ -287,7 +286,7 @@ function performanceForGroup(
   );
   const dates = [
     ...new Set([...accounts.flatMap(({ dates }) => dates), ...closingDates]),
-  ].sort();
+  ].sort((a, b) => a.localeCompare(b));
   const cashHistories = new Map(
     accounts.flatMap(({ account, dates: [opening], markedToMarket }) =>
       account.assetType === "cash" && !markedToMarket && opening != null

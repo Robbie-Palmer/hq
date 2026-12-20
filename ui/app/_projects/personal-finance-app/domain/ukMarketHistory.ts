@@ -183,7 +183,7 @@ function linkedHistory(): MarketYear[] {
   const history = [...jst];
   for (const { year, equity, gilt, inflation } of extension.years) {
     const previous = history.at(-1);
-    if (!previous || previous[0] !== year - 1 || !previous[3])
+    if (previous?.[0] !== year - 1 || !previous[3])
       throw new Error("Non-contiguous UK market data");
     history.push([year, equity, gilt, previous[3] * (1 + inflation)]);
   }

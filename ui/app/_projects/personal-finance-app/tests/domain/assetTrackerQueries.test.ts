@@ -293,6 +293,38 @@ describe("getPortfolioPositionSummary", () => {
 });
 
 describe("cash-inclusive investment performance", () => {
+  it("orders unsorted observations across accounts and preserves the source history", () => {
+    const data = homeData();
+    data.accounts = ["fund", "bond"].map((id) => ({
+      id,
+      name: id,
+      provider: "Broker",
+      assetType: id === "fund" ? "stocks" : "bonds",
+      currency: "GBP",
+      createdAt: "2023-01-01",
+      expectedAnnualReturn: 0,
+    }));
+    data.snapshots = [
+      { accountId: "fund", date: "2024-01-31", balance: 110 },
+      { accountId: "bond", date: "2023-12-31", balance: 100 },
+      { accountId: "bond", date: "2024-01-31", balance: 90 },
+      { accountId: "fund", date: "2023-12-31", balance: 100 },
+    ];
+    const repository = buildRepository(data);
+    const original = [...repository.snapshots];
+    const groups = getInvestmentPerformance(repository);
+    const portfolio = groups.find((g) => g.group === "financial");
+    expect(portfolio?.points).toEqual([
+      { date: "2023-12-31", totalReturn: 0 },
+      { date: "2024-01-31", totalReturn: 0 },
+    ]);
+    expect(repository.snapshots).toEqual(original);
+    expect(summarizePerformance(portfolio?.points ?? [], "USD")).toMatchObject({
+      annualized: false,
+      nominal: 0,
+      real: null,
+    });
+  });
   it("ignores prices before acquisition and treats one month as a single checkpoint", () => {
     const data = mixedCurrencyData();
     data.priceObservations?.push({

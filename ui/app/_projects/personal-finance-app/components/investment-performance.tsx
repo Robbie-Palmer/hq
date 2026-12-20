@@ -110,8 +110,11 @@ function comparisonWarning(
   return "The benchmark needs prices for this range and enough funds to cover each withdrawal. Try a shorter period.";
 }
 function drawdownMessage(history: ReturnType<typeof performanceHistory>) {
-  const bottom = history.reduce((worst, point) =>
-    point.drawdown < worst.drawdown ? point : worst,
+  const first = history[0];
+  if (!first) return "No valuations in this range.";
+  const bottom = history.reduce(
+    (worst, point) => (point.drawdown < worst.drawdown ? point : worst),
+    first,
   );
   const recovery = history.find(
     (point) => point.date > bottom.date && point.drawdown >= -1e-10,
@@ -131,19 +134,19 @@ function ComparisonControls({
   fee,
   setFee,
   setBenchmark,
-}: {
+}: Readonly<{
   chart: PerformanceData;
   currency: Currency;
   fee: string;
   setFee: (v: string) => void;
   setBenchmark: (v: string) => void;
-}) {
+}>) {
   const { choices, reference, last } = chart;
   if (!reference) return null;
   return (
     <div className="flex flex-wrap items-end gap-3 text-sm">
       <label className="grid gap-1">
-        Compare with
+        <span>Compare with</span>
         <select
           className="h-9 rounded-md border bg-background px-2"
           value={reference.group}
@@ -182,12 +185,12 @@ function ReturnPlot({
   currency,
   series,
   mode,
-}: {
+}: Readonly<{
   chart: PerformanceData;
   currency: Currency;
   series: PerformanceSeries;
   mode: string;
-}) {
+}>) {
   const { warning, lines, data, compare } = chart;
   if (warning)
     return <p className="text-sm text-muted-foreground">{warning}</p>;
@@ -235,11 +238,11 @@ function ReturnNotes({
   chart,
   mode,
   currency,
-}: {
+}: Readonly<{
   chart: PerformanceData;
   mode: string;
   currency: Currency;
-}) {
+}>) {
   const { compare, history, reference } = chart;
   return (
     <>
@@ -299,10 +302,10 @@ function BenchmarkNotes({
 function ReturnMode({
   mode,
   setMode,
-}: {
+}: Readonly<{
   mode: string;
   setMode: (v: string) => void;
-}) {
+}>) {
   return (
     <div className="flex flex-wrap gap-1">
       {["Cumulative return", "Rolling year", "Drawdown", "Same deposits"].map(
@@ -336,10 +339,10 @@ function rebaseReturns(series: PerformanceSeries, start: number, end: number) {
 function PeriodReturn({
   group,
   result,
-}: {
+}: Readonly<{
   group: PerformanceGroup;
   result: NonNullable<ReturnType<typeof summarizePerformance>>;
-}) {
+}>) {
   return (
     <>
       <h3 className="font-medium">{groupName(group)} cumulative return</h3>
