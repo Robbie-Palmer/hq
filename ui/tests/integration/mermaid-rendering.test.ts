@@ -221,6 +221,55 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("keeps the Income forecast across tab changes and plots salary equivalents on mobile", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 390, height: 844 });
+      await page.goto(`${BASE_URL}/assettracker/income`, {
+        waitUntil: "networkidle0",
+      });
+      const forecast = "button::-p-text(Income forecast)";
+      const panel = '[role="tabpanel"][data-state="active"]';
+      expect(await page.$eval(panel, (el) => el.textContent)).toContain(
+        "Manage salary records",
+      );
+      await page.locator(forecast).setTimeout(5000).click();
+      await page.type("::-p-aria(Current days off per year)", "30");
+      await page.waitForSelector(`${panel} .recharts-line-curve`, {
+        timeout: 5000,
+      });
+      await page
+        .locator("button::-p-text(Income history)")
+        .setTimeout(5000)
+        .click();
+      await page.locator(forecast).setTimeout(5000).click();
+      await page.waitForSelector(`${panel} .recharts-reference-dot`, {
+        timeout: 5000,
+      });
+      expect(await page.$eval(panel, (el) => el.textContent)).toContain(
+        "230 billable days",
+      );
+      await page
+        .locator("summary::-p-text(Compare rates in a table)")
+        .setTimeout(5000)
+        .click();
+      expect(
+        await page.$$eval(
+          `${panel} details[open] tbody tr`,
+          (rows) => rows.length,
+        ),
+      ).toBeGreaterThan(1);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("saves a consultancy comparison on the chosen offer across reloads", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

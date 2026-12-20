@@ -60,6 +60,28 @@ function portfolioData(): AssetTrackerData {
 }
 
 describe("reconcilePortfolio", () => {
+  it("requires spending evidence for savings even when employment pay is known", () => {
+    const data = portfolioData();
+    data.snapshots = [];
+    data.recurringFlows = [
+      {
+        id: "salary",
+        name: "Salary",
+        toAccountId: "portfolio",
+        currency: "GBP",
+        amount: 4000,
+        frequency: "monthly",
+        startDate: "2024-01-01",
+        compensationKind: "takeHomeIncome",
+      },
+    ];
+    const result = getPortfolioFinancialIndependence(
+      buildRepository(data),
+      "2024-03-31",
+    );
+    expect(result.currentCompensation).toBeNull();
+  });
+
   it("separates balance changes into retained income, expenditure, and valuation gains", () => {
     const periods = reconcilePortfolio(buildRepository(portfolioData()));
 
