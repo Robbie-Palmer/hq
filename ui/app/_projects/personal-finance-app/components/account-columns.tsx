@@ -1,6 +1,7 @@
 import {
   amendCell,
   type BalanceImport,
+  type BalanceShare,
   balanceColumns,
   checkSheetTotals,
   type HistoryLayout,
@@ -17,11 +18,7 @@ import type {
   balanceImportSource,
   ReviewedBalances,
 } from "../domain/balanceImport";
-import {
-  type Household,
-  type Ownership,
-  ownershipShare,
-} from "../domain/household";
+import type { Household } from "../domain/household";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { selection } from "./history-layout-fields";
@@ -118,16 +115,18 @@ function PayCheck({ layout }: Readonly<{ layout: HistoryLayout }>) {
 
 type SharedSource = {
   household: Household;
-  accounts: { id: string; ownership: Ownership }[];
+  memberShare: ReturnType<typeof balanceImportSource>["memberShare"];
 };
-function balanceShares(shared: SharedSource | undefined, source: string) {
+
+function balanceShares(
+  shared: SharedSource | undefined,
+  source: string,
+): BalanceShare | undefined {
   if (!shared) return;
-  return Object.fromEntries(
-    shared.accounts.map(({ id, ownership }) => [
-      id,
-      source === "full" ? 1 : ownershipShare(ownership, source.slice(7)),
-    ]),
-  );
+  if (source === "full") return () => 1;
+  const memberId = source.slice("member:".length);
+  return (id, date) =>
+    memberId ? shared.memberShare(id, date, memberId) : undefined;
 }
 
 function SharedFields({
@@ -157,9 +156,8 @@ function SharedFields({
         ))}
       </select>
       <span className="text-xs text-muted-foreground">
-        The saved ownership split converts each share to the whole balance.
-        Import a joint account once. Check the split applied throughout this
-        history.
+        Each recorded date uses its saved ownership split. New dates use the
+        current account split. Import a joint account once.
       </span>
     </label>
   );
@@ -262,7 +260,7 @@ function ColumnChoices({
 }: Readonly<{
   columns: Column[];
   choices: Record<number, string>;
-  shares?: Record<string, number>;
+  shares?: BalanceShare;
   accounts: AccountList;
   change: (index: number, id: string) => void;
 }>) {
@@ -277,6 +275,8 @@ function ColumnChoices({
       <div className="divide-y">
         {columns.map((column) => {
           const { index, label, rows, issues } = column;
+          const latest = rows.at(-1);
+          const id = choices[index];
           return (
             <label
               key={index}
@@ -284,7 +284,7 @@ function ColumnChoices({
             >
               <ColumnSummary
                 column={column}
-                share={shares?.[choices[index] ?? ""]}
+                share={id && latest ? shares?.(id, latest.date) : undefined}
               />
               <select
                 aria-label={`Account for ${label}`}
@@ -542,7 +542,9 @@ export function BalanceMapping({
       disabled={disabled}
       accounts={accounts}
       shared={
-        owner === "shared" ? { accounts: eligible, household } : undefined
+        owner === "shared"
+          ? { memberShare: source.memberShare, household }
+          : undefined
       }
       submit={(balances) => submit({ balances, reviewKey: source.reviewKey })}
     />

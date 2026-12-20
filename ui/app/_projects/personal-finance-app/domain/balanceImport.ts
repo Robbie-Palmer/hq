@@ -2,7 +2,7 @@ import type { BalanceImport } from "finance-imports";
 import { AssetTrackerCommandError } from "./assetTrackerCommands";
 import type { AssetTrackerData } from "./assetTrackerData";
 import { type BalanceSnapshot, BalanceSnapshotSchema } from "./balanceSnapshot";
-import { snapshotOwnershipKey } from "./household";
+import { ownershipShare, snapshotOwnershipKey } from "./household";
 
 export interface ReviewedBalances {
   balances: BalanceImport;
@@ -26,6 +26,12 @@ export function balanceImportSource(data: AssetTrackerData) {
   const byAccount = Map.groupBy(data.snapshots, (row) => row.accountId);
   return {
     reviewKey: reviewKey(data),
+    memberShare(accountId: string, date: string, memberId: string) {
+      const owner =
+        data.ownership.snapshots[snapshotOwnershipKey(accountId, date)] ??
+        data.ownership.accounts[accountId];
+      return owner ? ownershipShare(owner, memberId) : 0;
+    },
     accounts: data.accounts.map((account) => ({
       ...account,
       snapshots: byAccount.get(account.id) ?? [],

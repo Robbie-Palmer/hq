@@ -15,6 +15,9 @@ import { BalanceMapping } from "@/app/_projects/personal-finance-app/components/
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { SpreadsheetImportDrawer } from "@/app/_projects/personal-finance-app/components/spreadsheet-import-drawer";
 import type { AccountDetailView } from "@/app/_projects/personal-finance-app/domain";
+import { balanceImportSource } from "../../domain/balanceImport";
+import { type Ownership, snapshotOwnershipKey } from "../../domain/household";
+import { getDemoAssetTrackerData } from "../../lib/demoData";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -113,38 +116,96 @@ describe("SpreadsheetImportDrawer", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
-  it("requires an explicit balance basis before saving a member's share", async () => {
+  function mockSharedAccount(olderOwner: Ownership) {
+    const ownership: Ownership = {
+      kind: "shared",
+      shares: household.members.map((m) => ({ memberId: m.id, share: 0.5 })),
+    };
+    const demo = getDemoAssetTrackerData();
+    const data = {
+      ...demo,
+      accounts: [{ ...account }],
+      snapshots: [
+        { accountId: account.id, date: "2024-06-01", balance: 12000 },
+      ],
+      ownership: {
+        ...demo.ownership,
+        accounts: { [account.id]: ownership },
+        snapshots: {
+          [snapshotOwnershipKey(account.id, "2024-06-01")]: olderOwner,
+        },
+      },
+    };
+    const source = balanceImportSource(data);
     mockUseAssetTracker.mockReturnValue({
-      getBalanceImportSource: () => ({
-        accounts: [account],
-        reviewKey: "review",
-      }),
+      getBalanceImportSource: () => source,
       accountDetails: [account],
       household,
-      householdAccounts: [
-        {
-          ...account,
-          ownership: {
-            kind: "shared",
-            shares: household.members.map((m) => ({
-              memberId: m.id,
-              share: 0.5,
-            })),
-          },
-        },
-      ],
+      householdAccounts: [{ ...account, ownership }],
       mergeAccountBalances,
     } as unknown as ReturnType<typeof useAssetTracker>);
-    const user = userEvent.setup();
-    render(<SpreadsheetImportDrawer />);
-    await user.click(
-      screen.getByRole("button", { name: "Import spreadsheet" }),
+    return source.reviewKey;
+  }
+
+  it("uses the saved split for corrections and the current split for new dates", async () => {
+    const reviewKey = mockSharedAccount(alexOwnership);
+    const user = await openMatrix("Date,Joint\n01/06/2024,50\n01/07/2024,50");
+    await user.selectOptions(
+      screen.getByLabelText("Account for Joint"),
+      account.id,
     );
-    await user.selectOptions(screen.getByLabelText("Import as"), "matrix");
-    await user.upload(
-      screen.getByLabelText("CSV, TSV or Excel file"),
-      spreadsheetFile("shared.csv", "Date,Joint\n01/07/2024,125"),
+    const basis = screen.getByLabelText("Shared values in this sheet");
+    await user.selectOptions(basis, "member:sam");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /no share.*2024-06-01/i,
     );
+    expect(
+      screen.getByRole("button", { name: /Save .*balance/ }),
+    ).toBeDisabled();
+    await user.selectOptions(basis, "member:alex");
+    expect(screen.getByText(/Whole balance 100.00/)).toBeVisible();
+    await user.click(screen.getByLabelText(/Update 1 existing/));
+    await user.click(screen.getByRole("button", { name: /Save 2 balances/ }));
+    await waitFor(() =>
+      expect(mergeAccountBalances).toHaveBeenCalledWith({
+        reviewKey,
+        balances: [
+          { accountId: account.id, date: "2024-06-01", balance: 50 },
+          { accountId: account.id, date: "2024-07-01", balance: 100 },
+        ],
+      }),
+    );
+  });
+
+  it("previews the saved share on the latest imported date before comparing amounts", async () => {
+    mockSharedAccount({
+      kind: "shared",
+      shares: [
+        { memberId: "alex", share: 0.25 },
+        { memberId: "sam", share: 0.75 },
+      ],
+    });
+    const user = await openMatrix("Date,Joint\n01/06/2024,3000");
+    await user.selectOptions(
+      screen.getByLabelText("Account for Joint"),
+      account.id,
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Shared values in this sheet"),
+      "member:alex",
+    );
+    expect(
+      screen.getByText("25.00% share · Whole balance 12,000.00"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /Save 0 balances/ }),
+    ).toBeDisabled();
+    expect(screen.queryByText(/Update 1 existing/)).toBeNull();
+  });
+
+  it("requires an explicit balance basis before saving a member's share", async () => {
+    const reviewKey = mockSharedAccount(alexOwnership);
+    const user = await openMatrix("Date,Joint\n01/07/2024,125");
     await user.selectOptions(
       await screen.findByLabelText("Account for Joint"),
       account.id,
@@ -167,7 +228,7 @@ describe("SpreadsheetImportDrawer", () => {
     await user.click(screen.getByRole("button", { name: /Save 1 balance/ }));
     await waitFor(() =>
       expect(mergeAccountBalances).toHaveBeenCalledWith({
-        reviewKey: "review",
+        reviewKey,
         balances: [{ accountId: account.id, date: "2024-07-01", balance: 250 }],
       }),
     );

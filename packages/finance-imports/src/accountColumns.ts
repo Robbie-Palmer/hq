@@ -48,17 +48,41 @@ export function suggestAccounts(columns: Column[], accounts: Destination[]) {
   return choices;
 }
 
-function appendBalances(col: Column, account: Destination, balances: BalanceImport, errors: string[]) {
+export type BalanceShare = (accountId: string, date: string) => number | undefined;
+
+function reviewedBalance(account: Destination, row: PastedHistoryRow, shareFor?: BalanceShare) {
+  if (!shareFor) return row.value;
+  const share = shareFor(account.id, row.date);
+  if (share === 0) {
+    return { error: `The selected member has no share of ${account.name} on ${row.date}.` };
+  }
+  if (!share) return { error: `Choose whose share is recorded for ${account.name}.` };
+  return wholeBalance(row.value, share);
+}
+
+function appendBalances(
+  col: Column,
+  account: Destination,
+  balances: BalanceImport,
+  errors: string[],
+  shareFor?: BalanceShare,
+) {
   let corrections = 0;
   const prior = new Map(account.snapshots.map((r) => [r.date, r.balance]));
-  for (const { date, value } of col.rows) {
+  for (const row of col.rows) {
+    const { date } = row;
     if (date < account.createdAt || (account.closedAt && date > account.closedAt)) {
       errors.push(`${account.name} was not open on ${date}.`);
       break;
     }
-    if (prior.get(date) === value) continue;
+    const balance = reviewedBalance(account, row, shareFor);
+    if (typeof balance !== "number") {
+      errors.push(balance.error);
+      break;
+    }
+    if (prior.get(date) === balance) continue;
     if (prior.has(date)) corrections++;
-    balances.push({ accountId: account.id, date, balance: value });
+    balances.push({ accountId: account.id, date, balance });
   }
   return corrections;
 }
@@ -72,8 +96,9 @@ export function reviewBalances(
   columns: Column[],
   choices: Record<number, string>,
   accounts: Destination[],
-  shares?: Record<string, number>,
+  shares?: Record<string, number> | BalanceShare,
 ) {
+  const shareFor = typeof shares === "function" || !shares ? shares : (id: string) => shares[id];
   const balances: BalanceImport = [];
   const errors: string[] = [];
   const used = new Set<string>();
@@ -84,21 +109,7 @@ export function reviewBalances(
     if (used.has(account.id)) errors.push(`Map ${account.name} only once.`);
     used.add(account.id);
     if (col.issues.length || !col.rows.length) errors.push(`Check ${col.label} before importing.`);
-    const share = shares?.[account.id];
-    if (shares && !share) {
-      errors.push(`Choose whose share is recorded for ${account.name}.`);
-      continue;
-    }
-    const adjusted = share
-      ? {
-          ...col,
-          rows: col.rows.map((row) => ({
-            ...row,
-            value: wholeBalance(row.value, share),
-          })),
-        }
-      : col;
-    corrections += appendBalances(adjusted, account, balances, errors);
+    corrections += appendBalances(col, account, balances, errors, shareFor);
   }
   return { balances, corrections, errors, accounts: used.size };
 }

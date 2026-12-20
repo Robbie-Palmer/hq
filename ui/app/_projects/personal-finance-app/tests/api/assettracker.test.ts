@@ -1,3 +1,4 @@
+import { balanceColumns, pastedPaydays, reviewBalances } from "finance-imports";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ASSET_TRACKER_STORAGE_KEY,
@@ -10,7 +11,10 @@ import {
 } from "@/app/_projects/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib/demoData";
 import { balanceImportSource } from "../../domain/balanceImport";
-import { snapshotOwnershipKey } from "../../domain/household";
+import {
+  scopeAssetTrackerData,
+  snapshotOwnershipKey,
+} from "../../domain/household";
 
 describe("createLocalAssetTrackerApi", () => {
   beforeEach(() => {
@@ -142,6 +146,54 @@ describe("createLocalAssetTrackerApi", () => {
       updated.ownership.snapshots[snapshotOwnershipKey("home", date)],
     ).toEqual(initial.ownership.accounts.home);
     expect((await api.load()).data).toEqual(updated);
+  });
+
+  it("keeps a member's balances intact across a change from sole to shared ownership", async () => {
+    mockLocks();
+    const api = createApi();
+    const accountId = "marcus-savings";
+    const oldDate = "2030-01-01";
+    const newDate = "2030-03-01";
+    await api.recordBalance({ accountId, date: oldDate, balance: 10 });
+    const data = await api.importAccountHistory({
+      accountId,
+      balances: [{ date: "2030-02-01", value: 80 }],
+      capitalFlows: [],
+      ownership: {
+        kind: "shared",
+        shares: [
+          { memberId: "alex", share: 0.5 },
+          { memberId: "sam", share: 0.5 },
+        ],
+      },
+    });
+    const source = balanceImportSource(data);
+    expect(source.memberShare("missing", newDate, "sam")).toBe(0);
+    const review = reviewBalances(
+      balanceColumns(pastedPaydays(`Date,Joint\n${oldDate},50\n${newDate},50`)),
+      { 1: accountId },
+      source.accounts,
+      (id, date) => source.memberShare(id, date, "sam"),
+    );
+    expect(review.errors).toEqual([]);
+    await api.mergeAccountBalances({
+      reviewKey: source.reviewKey,
+      balances: review.balances,
+    });
+    const saved = (await api.load()).data;
+    const sam = scopeAssetTrackerData({
+      ...saved,
+      household: {
+        ...saved.household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+    });
+    expect(sam.snapshots).toEqual(
+      expect.arrayContaining([
+        { accountId, date: oldDate, balance: 50 },
+        { accountId, date: newDate, balance: 50 },
+      ]),
+    );
   });
 
   it("rejects an entire batch when another tab changes a reviewed balance", async () => {
