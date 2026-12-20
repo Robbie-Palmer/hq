@@ -1,29 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import type {
   AssetAllocationDataPoint,
   Currency,
   IncomeRecord,
-  NetWorthDataPoint,
   PortfolioContributionDataPoint,
   SalaryHistoryRecord,
 } from "@/app/_projects/personal-finance-app/domain";
 import { AssetAllocationHistoryChart } from "./asset-allocation-history-chart";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
-import { HistoricalCurrencyDisclosure } from "./historical-currency-disclosure";
 import {
   HistoryRouteHeader,
   PortfolioHistoryHeader,
 } from "./history-route-header";
-import { NetWorthChart } from "./net-worth-chart";
+import { NetWorthHistory } from "./net-worth-history";
 import { PortfolioContributionChart } from "./portfolio-contribution-chart";
 import { RealGrossSalaryHistory } from "./real-gross-salary-history";
 import { RealIncomeHistoryChart } from "./real-income-history-chart";
 
 const selectHistoryRoute = selectAssetTrackerFields(
-  "netWorthDataByCurrency",
   "contributionData",
   "assetAllocationHistory",
   "baseCurrency",
@@ -60,20 +56,10 @@ function IncomeHistorySection({
 }
 
 function PortfolioHistorySection({
-  availableCurrencies,
-  currency,
-  onCurrencyChange,
-  netWorthData,
-  baseCurrencyData,
   baseCurrency,
   contributionData,
   assetAllocationHistory,
 }: Readonly<{
-  availableCurrencies: Currency[];
-  currency: Currency;
-  onCurrencyChange: (currency: Currency) => void;
-  netWorthData: NetWorthDataPoint[];
-  baseCurrencyData: NetWorthDataPoint[];
   baseCurrency: Currency;
   contributionData: readonly PortfolioContributionDataPoint[];
   assetAllocationHistory: AssetAllocationDataPoint[];
@@ -83,18 +69,8 @@ function PortfolioHistorySection({
       aria-labelledby="portfolio-history-heading"
       className="space-y-6 border-t pt-8"
     >
-      <PortfolioHistoryHeader
-        availableCurrencies={availableCurrencies}
-        currency={currency}
-        onCurrencyChange={onCurrencyChange}
-      />
-      <NetWorthChart
-        data={netWorthData}
-        currency={currency}
-        baseCurrencyData={baseCurrencyData}
-        householdBaseCurrency={baseCurrency}
-      />
-      <HistoricalCurrencyDisclosure data={netWorthData} currency={currency} />
+      <PortfolioHistoryHeader />
+      <NetWorthHistory />
       <PortfolioContributionChart
         data={contributionData}
         currency={baseCurrency}
@@ -106,32 +82,12 @@ function PortfolioHistorySection({
 
 export function HistoryRoute() {
   const {
-    netWorthDataByCurrency,
     contributionData,
     assetAllocationHistory,
     baseCurrency,
     incomeHistory,
     salaryHistory,
   } = useAssetTracker(selectHistoryRoute);
-  const [historyCurrency, setHistoryCurrency] = useState(baseCurrency);
-  const availableCurrencies = useMemo(
-    () =>
-      Object.entries(netWorthDataByCurrency)
-        .filter(([, points]) => points.some(({ total }) => total != null))
-        .map(([currency]) => currency as Currency),
-    [netWorthDataByCurrency],
-  );
-
-  useEffect(() => {
-    setHistoryCurrency(
-      availableCurrencies.includes(baseCurrency)
-        ? baseCurrency
-        : (availableCurrencies[0] ?? baseCurrency),
-    );
-  }, [availableCurrencies, baseCurrency]);
-
-  const netWorthData = netWorthDataByCurrency[historyCurrency];
-
   return (
     <div className="space-y-10">
       <HistoryRouteHeader />
@@ -141,11 +97,6 @@ export function HistoryRoute() {
         currency={baseCurrency}
       />
       <PortfolioHistorySection
-        availableCurrencies={availableCurrencies}
-        currency={historyCurrency}
-        onCurrencyChange={setHistoryCurrency}
-        netWorthData={netWorthData}
-        baseCurrencyData={netWorthDataByCurrency[baseCurrency]}
         baseCurrency={baseCurrency}
         contributionData={contributionData}
         assetAllocationHistory={assetAllocationHistory}

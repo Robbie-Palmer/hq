@@ -75,6 +75,47 @@ describe("Visualization browser rendering", () => {
     );
   });
 
+  it("explores demo net worth by account on the exported dashboard", async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker`, {
+        waitUntil: "domcontentloaded",
+      });
+      await page.waitForSelector(
+        '[aria-label="Market net worth over time"] .recharts-line-curve',
+        { timeout: 10000 },
+      );
+      await page.evaluate(() => {
+        Array.from(document.querySelectorAll("button"))
+          .find((button) => button.textContent === "Show accounts")
+          ?.click();
+      });
+      await page.waitForSelector(
+        '[aria-label="Market net worth by account over time"] .recharts-area-curve',
+        { timeout: 10000 },
+      );
+      const end = '[role="slider"][aria-label="Net worth end"]';
+      const prior = await page.$eval(end, (el) =>
+        el.getAttribute("aria-valuenow"),
+      );
+      await page.focus(end);
+      await page.keyboard.press("ArrowLeft");
+      await page.waitForFunction(
+        (selector, value) =>
+          document.querySelector(selector)?.getAttribute("aria-valuenow") !==
+          value,
+        { timeout: 5000 },
+        end,
+        prior,
+      );
+      expect(
+        await page.$eval(end, (el) => Number(el.getAttribute("aria-valuenow"))),
+      ).toBe(Number(prior) - 1);
+    } finally {
+      await page.close();
+    }
+  }, 30000);
+
   it("plots the demo accounts and replays their deposits against UK equities", async () => {
     const page = await browser.newPage();
     try {
