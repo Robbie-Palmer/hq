@@ -87,7 +87,13 @@ def test_arr_queue_uses_the_checked_in_pod_script() -> None:
     assert records == (ArrQueueRecord(status=ArrQueueStatus.QUEUED, title="Episode"),)
     command, kwargs = calls[0]
     assert "deployment/sonarr" in command
-    assert ("sh", "-s", "--", "8989", "includeUnknownSeriesItems") == command[-5:]
+    assert command[-5:] == (
+        "sh",
+        "-s",
+        "--",
+        "8989",
+        "includeUnknownSeriesItems",
+    )
     assert kwargs["input"] == media_status.ARR_QUERY_SCRIPT.read_text(encoding="utf-8")
     assert "port-forward" not in command
 
