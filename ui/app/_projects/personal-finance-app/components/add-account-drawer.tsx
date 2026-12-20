@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import {
   type AssetType,
+  type Currency,
   CurrencySchema,
   defaultLiquidityForAssetType,
   equalSharedOwnership,
@@ -12,6 +13,7 @@ import {
   type LiquidityTier,
   personalOwnership,
   SUPPORTED_CURRENCIES,
+  type TaxWrapper,
 } from "@/app/_projects/personal-finance-app/domain";
 import {
   ASSET_TYPE_LABELS,
@@ -36,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { WrapperField } from "./account-liquidity-editor";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
@@ -156,6 +159,7 @@ export function AddAccountDrawer() {
   const [name, setName] = useState("");
   const [provider, setProvider] = useState("");
   const [assetType, setAssetType] = useState<AssetType>("cash");
+  const [taxWrapper, setTaxWrapper] = useState<TaxWrapper>();
   const [liquidity, setLiquidity] = useState<LiquidityTier>("cash");
   const [currency, setCurrency] = useState(baseCurrency);
   const [expectedReturnPercent, setExpectedReturnPercent] = useState("");
@@ -176,6 +180,7 @@ export function AddAccountDrawer() {
     setName("");
     setProvider("");
     setAssetType("cash");
+    setTaxWrapper(undefined);
     setLiquidity("cash");
     setCurrency(baseCurrency);
     setExpectedReturnPercent("");
@@ -197,6 +202,7 @@ export function AddAccountDrawer() {
         name,
         provider,
         assetType,
+        taxWrapper,
         liquidity,
         currency,
         expectedAnnualReturn: Number(expectedReturnPercent) / 100,
@@ -296,6 +302,11 @@ export function AddAccountDrawer() {
                 onValueChange={(value) => {
                   const nextAssetType = value as AssetType;
                   setAssetType(nextAssetType);
+                  if (
+                    isLiability(nextAssetType) ||
+                    nextAssetType === "property"
+                  )
+                    setTaxWrapper(undefined);
                   setLiquidity(defaultLiquidityForAssetType(nextAssetType));
                 }}
               >
@@ -311,65 +322,22 @@ export function AddAccountDrawer() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="add-account-currency"
-                className="text-sm font-medium"
-              >
-                Currency
-              </label>
-              <Select
-                value={currency}
-                onValueChange={(value) =>
-                  setCurrency(CurrencySchema.parse(value))
-                }
-              >
-                <SelectTrigger id="add-account-currency" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SUPPORTED_CURRENCIES.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <CurrencyField currency={currency} setCurrency={setCurrency} />
           </div>
           <AccountOwnerField
             members={household.members}
             owner={owner}
             setOwner={setOwner}
           />
-          {!isLiability(assetType) && (
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="add-account-liquidity"
-                className="text-sm font-medium"
-              >
-                Access to funds
-              </label>
-              <Select
-                value={liquidity}
-                onValueChange={(value) => setLiquidity(value as LiquidityTier)}
-              >
-                <SelectTrigger id="add-account-liquidity" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {LIQUIDITY_OPTIONS.map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Use illiquid for pensions, property, or anything you cannot
-                readily sell to cover spending.
-              </p>
-            </div>
+          {!isLiability(assetType) && assetType !== "property" && (
+            <WrapperField
+              value={taxWrapper}
+              change={setTaxWrapper}
+              disabled={submitting}
+            />
+          )}
+          {!isLiability(assetType) && taxWrapper !== "pension" && (
+            <LiquidityField liquidity={liquidity} setLiquidity={setLiquidity} />
           )}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="add-account-return" className="text-sm font-medium">
@@ -470,5 +438,71 @@ export function AddAccountDrawer() {
         </form>
       </DrawerContent>
     </Drawer>
+  );
+}
+
+function CurrencyField({
+  currency,
+  setCurrency,
+}: Readonly<{
+  currency: Currency;
+  setCurrency: (value: Currency) => void;
+}>) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="add-account-currency" className="text-sm font-medium">
+        Currency
+      </label>
+      <Select
+        value={currency}
+        onValueChange={(value) => setCurrency(CurrencySchema.parse(value))}
+      >
+        <SelectTrigger id="add-account-currency" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {SUPPORTED_CURRENCIES.map((option) => (
+            <SelectItem key={option} value={option}>
+              {option}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function LiquidityField({
+  liquidity,
+  setLiquidity,
+}: Readonly<{
+  liquidity: LiquidityTier;
+  setLiquidity: (value: LiquidityTier) => void;
+}>) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="add-account-liquidity" className="text-sm font-medium">
+        Access to funds
+      </label>
+      <Select
+        value={liquidity}
+        onValueChange={(value) => setLiquidity(value as LiquidityTier)}
+      >
+        <SelectTrigger id="add-account-liquidity" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {LIQUIDITY_OPTIONS.map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground">
+        Use illiquid for pensions, property, or anything you cannot readily sell
+        to cover spending.
+      </p>
+    </div>
   );
 }

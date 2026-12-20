@@ -11,6 +11,7 @@ import {
   type AddRecurringFlowInput,
   type AdoptDecisionForecastInput,
   type AssetTrackerBackup,
+  AssetTrackerCommandError,
   type AssetTrackerData,
   AssetTrackerDataSchema,
   applyAcceptHmrcImport,
@@ -57,6 +58,7 @@ import {
   applySaveTaxSetup,
   applySetAccountLiquidity,
   applySetAccountOwnership,
+  applySetAccountWrapper,
   applySetActiveHouseholdScope,
   applySetBaseCurrency,
   applySetCashFlowDecisionStatus,
@@ -106,6 +108,7 @@ import {
   type SaveTaxSetupInput,
   type SetAccountLiquidityInput,
   type SetAccountOwnershipInput,
+  type SetAccountWrapperInput,
   type SetBaseCurrencyInput,
   type SetCashFlowDecisionStatusInput,
   type SetCommitmentStatusInput,
@@ -205,6 +208,7 @@ export interface AssetTrackerApi {
   ): Promise<AssetTrackerData>;
   materializeFlow(input: MaterializeFlowInput): Promise<AssetTrackerData>;
   setExpectedReturn(input: SetExpectedReturnInput): Promise<AssetTrackerData>;
+  setAccountWrapper(input: SetAccountWrapperInput): Promise<AssetTrackerData>;
   setAccountLiquidity(
     input: SetAccountLiquidityInput,
   ): Promise<AssetTrackerData>;
@@ -360,6 +364,21 @@ function parseStored(raw: string): AssetTrackerData {
   return data;
 }
 
+// Every change rewrites the same local storage entry. Serialize the entire
+// read/modify/write operation, including manual edits and backup restores.
+function commit(operation: () => AssetTrackerData, requireLock = false) {
+  const locks = globalThis.navigator?.locks;
+  if (locks) return locks.request(ASSET_TRACKER_STORAGE_KEY, operation);
+  if (requireLock)
+    return Promise.reject(
+      new AssetTrackerCommandError(
+        "SNAPSHOT_LOCK_UNAVAILABLE",
+        "Saving a statement or changing a tax wrapper requires a browser with Web Locks.",
+      ),
+    );
+  return promiseFromSync(operation);
+}
+
 export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   const currentDate = () => todayIsoDate();
   function readStored(): AssetTrackerData | null {
@@ -398,6 +417,12 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     return readStored() ?? getDemoAssetTrackerData();
   }
 
+  // Replace the generation in the same storage write as the new data.
+  // A backup can reproduce every visible account attribute, including its ID.
+  function replaceDataset(data: AssetTrackerData) {
+    return write({ ...data, localDatasetId: globalThis.crypto.randomUUID() });
+  }
+
   return {
     load() {
       return promiseFromSync(() => {
@@ -409,48 +434,40 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       });
     },
     createAccount(input) {
-      return promiseFromSync(() =>
-        write(applyCreateAccount(current(), input, currentDate()).data),
-      );
+      return commit(() => {
+        const { data } = applyCreateAccount(current(), input, currentDate());
+        return data.localDatasetId ? write(data) : replaceDataset(data);
+      });
     },
     recordBalance(input) {
-      return promiseFromSync(() => write(applyRecordBalance(current(), input)));
+      return commit(
+        () => write(applyRecordBalance(current(), input)),
+        input.reviewedAccountKey !== undefined,
+      );
     },
     recordTransfer(input) {
-      return promiseFromSync(() =>
-        write(applyRecordTransfer(current(), input)),
-      );
+      return commit(() => write(applyRecordTransfer(current(), input)));
     },
     closeAccount(input) {
-      return promiseFromSync(() => write(applyCloseAccount(current(), input)));
+      return commit(() => write(applyCloseAccount(current(), input)));
     },
     clearAccountHistory(input) {
-      return promiseFromSync(() =>
-        write(applyClearAccountHistory(current(), input)),
-      );
+      return commit(() => write(applyClearAccountHistory(current(), input)));
     },
     deleteSnapshot(input) {
-      return promiseFromSync(() =>
-        write(applyDeleteSnapshot(current(), input)),
-      );
+      return commit(() => write(applyDeleteSnapshot(current(), input)));
     },
     deleteCapitalFlow(input) {
-      return promiseFromSync(() =>
-        write(applyDeleteCapitalFlow(current(), input)),
-      );
+      return commit(() => write(applyDeleteCapitalFlow(current(), input)));
     },
     importAccountHistory(input) {
-      return promiseFromSync(() =>
-        write(applyImportAccountHistory(current(), input)),
-      );
+      return commit(() => write(applyImportAccountHistory(current(), input)));
     },
     importIncomeHistory(input) {
-      return promiseFromSync(() =>
-        write(applyImportIncomeHistory(current(), input)),
-      );
+      return commit(() => write(applyImportIncomeHistory(current(), input)));
     },
     importSalaryHistory(input) {
-      return promiseFromSync(() => {
+      return commit(() => {
         const data = current();
         return write({
           ...data,
@@ -459,7 +476,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       });
     },
     acceptHmrcImport(input) {
-      return promiseFromSync(() => {
+      return commit(() => {
         const data = current();
         const accepted = applyAcceptHmrcImport(
           data.hmrcEmploymentObservations ?? [],
@@ -476,7 +493,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       });
     },
     saveSalaryRecord(input) {
-      return promiseFromSync(() => {
+      return commit(() => {
         const data = current();
         return write({
           ...data,
@@ -490,7 +507,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       });
     },
     deleteSalaryRecord(input) {
-      return promiseFromSync(() => {
+      return commit(() => {
         const data = current();
         return write({
           ...data,
@@ -499,23 +516,21 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       });
     },
     saveTaxSetup(input) {
-      return promiseFromSync(() => write(applySaveTaxSetup(current(), input)));
+      return commit(() => write(applySaveTaxSetup(current(), input)));
     },
     clearIncomeHistory() {
-      return promiseFromSync(() => write(applyClearIncomeHistory(current())));
+      return commit(() => write(applyClearIncomeHistory(current())));
     },
     addRecurringFlow(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyAddRecurringFlow(current(), input, currentDate())),
       );
     },
     createPlanningCase(input) {
-      return promiseFromSync(() =>
-        write(applyCreatePlanningCase(current(), input)),
-      );
+      return commit(() => write(applyCreatePlanningCase(current(), input)));
     },
     addPlanningChecklistItem(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyAddPlanningChecklistItem(
             current(),
@@ -526,7 +541,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     setPlanningChecklistItemStatus(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applySetPlanningChecklistItemStatus(
             current(),
@@ -537,42 +552,38 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     addCommitment(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyAddCommitment(current(), input, currentDate())),
       );
     },
     addCashFlowDecision(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyAddCashFlowDecision(current(), input, currentDate())),
       );
     },
     updateCashFlowDecision(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyUpdateCashFlowDecision(current(), input, currentDate())),
       );
     },
     setCashFlowDecisionStatus(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applySetCashFlowDecisionStatus(current(), input)),
       );
     },
     setCommitmentStatus(input) {
-      return promiseFromSync(() =>
-        write(applySetCommitmentStatus(current(), input)),
-      );
+      return commit(() => write(applySetCommitmentStatus(current(), input)));
     },
     recordActualCashFlow(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyRecordActualCashFlow(current(), input, currentDate())),
       );
     },
     deleteFutureCashFlow(input) {
-      return promiseFromSync(() =>
-        write(applyDeleteFutureCashFlow(current(), input)),
-      );
+      return commit(() => write(applyDeleteFutureCashFlow(current(), input)));
     },
     createForecastAssumptionSet(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyCreateForecastAssumptionSet(
             current(),
@@ -583,12 +594,10 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     addForecastAssumption(input) {
-      return promiseFromSync(() =>
-        write(applyAddForecastAssumption(current(), input)),
-      );
+      return commit(() => write(applyAddForecastAssumption(current(), input)));
     },
     versionForecastAssumptionSet(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyVersionForecastAssumptionSet(
             current(),
@@ -599,82 +608,72 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     deleteForecastAssumption(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyDeleteForecastAssumption(current(), input)),
       );
     },
     addPlannedExpenditure(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyAddPlannedExpenditure(current(), input, currentDate())),
       );
     },
     deleteRecurringFlow(input) {
-      return promiseFromSync(() =>
-        write(applyDeleteRecurringFlow(current(), input)),
-      );
+      return commit(() => write(applyDeleteRecurringFlow(current(), input)));
     },
     deletePlannedExpenditure(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applyDeletePlannedExpenditure(current(), input)),
       );
     },
     materializeFlow(input) {
-      return promiseFromSync(() =>
-        write(applyMaterializeFlow(current(), input)),
-      );
+      return commit(() => write(applyMaterializeFlow(current(), input)));
     },
     setExpectedReturn(input) {
-      return promiseFromSync(() =>
-        write(applySetExpectedReturn(current(), input)),
+      return commit(() => write(applySetExpectedReturn(current(), input)));
+    },
+    setAccountWrapper(input) {
+      return commit(
+        () => write(applySetAccountWrapper(current(), input)),
+        true,
       );
     },
     setAccountLiquidity(input) {
-      return promiseFromSync(() =>
-        write(applySetAccountLiquidity(current(), input)),
-      );
+      return commit(() => write(applySetAccountLiquidity(current(), input)));
     },
     setMortgageTerms(input) {
-      return promiseFromSync(() =>
-        write(applySetMortgageTerms(current(), input)),
-      );
+      return commit(() => write(applySetMortgageTerms(current(), input)));
     },
     setPropertyValueSelection(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applySetPropertyValueSelection(current(), input)),
       );
     },
     setBaseCurrency(input) {
-      return promiseFromSync(() =>
-        write(applySetBaseCurrency(current(), input)),
-      );
+      return commit(() => write(applySetBaseCurrency(current(), input)));
     },
     setInflation(input) {
-      return promiseFromSync(() => write(applySetInflation(current(), input)));
+      return commit(() => write(applySetInflation(current(), input)));
     },
     setNetWorthTarget(input) {
-      return promiseFromSync(() =>
-        write(applySetNetWorthTarget(current(), input)),
-      );
+      return commit(() => write(applySetNetWorthTarget(current(), input)));
     },
     setWithdrawalRate(input) {
-      return promiseFromSync(() =>
-        write(applySetWithdrawalRate(current(), input)),
-      );
+      return commit(() => write(applySetWithdrawalRate(current(), input)));
     },
     saveMortgageScenario(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applySaveMortgageScenario(current(), input, currentDate())),
       );
     },
     createDecisionRecord(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyCreateDecisionRecord(current(), input, new Date().toISOString()),
         ),
       );
     },
     adoptDecisionForecast(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyAdoptDecisionForecast(
             current(),
@@ -685,7 +684,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     revisitAdoptedDecision(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyRevisitAdoptedDecision(
             current(),
@@ -696,7 +695,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     recordDecisionObservation(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyRecordDecisionObservation(
             current(),
@@ -707,7 +706,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     addDecisionInterpretation(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyAddDecisionInterpretation(
             current(),
@@ -718,7 +717,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     saveEmergencyFundPlan(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applySaveEmergencyFundPlan(
             current(),
@@ -729,21 +728,21 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     saveSpendingBaseline(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applySaveSpendingBaseline(current(), input, new Date().toISOString()),
         ),
       );
     },
     saveJobMoveScenario(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applySaveJobMoveScenario(current(), input, new Date().toISOString()),
         ),
       );
     },
     duplicateJobMoveScenario(input) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(
           applyDuplicateJobMoveScenario(
             current(),
@@ -754,45 +753,33 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
     },
     deleteJobMoveScenario(input) {
-      return promiseFromSync(() =>
-        write(applyDeleteJobMoveScenario(current(), input)),
-      );
+      return commit(() => write(applyDeleteJobMoveScenario(current(), input)));
     },
     addHouseholdMember(input) {
-      return promiseFromSync(() =>
-        write(applyAddHouseholdMember(current(), input)),
-      );
+      return commit(() => write(applyAddHouseholdMember(current(), input)));
     },
     renameHouseholdMember(input) {
-      return promiseFromSync(() =>
-        write(applyRenameHouseholdMember(current(), input)),
-      );
+      return commit(() => write(applyRenameHouseholdMember(current(), input)));
     },
     setActiveHouseholdScope(scope) {
-      return promiseFromSync(() =>
+      return commit(() =>
         write(applySetActiveHouseholdScope(current(), scope)),
       );
     },
     setAccountOwnership(input) {
-      return promiseFromSync(() =>
-        write(applySetAccountOwnership(current(), input)),
-      );
+      return commit(() => write(applySetAccountOwnership(current(), input)));
     },
     importData(raw) {
-      return promiseFromSync(() => {
-        const data = AssetTrackerDataSchema.parse(raw);
-        buildRepository(data);
-        return write(data);
-      });
+      return commit(() => replaceDataset(AssetTrackerDataSchema.parse(raw)));
     },
     restoreBackup(raw) {
-      return promiseFromSync(() => write(parseAssetTrackerBackup(raw).data));
+      return commit(() => replaceDataset(parseAssetTrackerBackup(raw).data));
     },
     clear() {
-      return promiseFromSync(() => write(getEmptyData()));
+      return commit(() => replaceDataset(getEmptyData()));
     },
     reset() {
-      return promiseFromSync(() => {
+      return commit(() => {
         storage.removeItem(ASSET_TRACKER_STORAGE_KEY);
         return getDemoAssetTrackerData();
       });

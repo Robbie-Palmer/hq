@@ -148,6 +148,7 @@ const commandMappings = [
   ],
   ["materializeFlow", "materializeFlow", "recurring flow materialized"],
   ["setExpectedReturn", "setExpectedReturn", "expected return changed"],
+  ["setAccountWrapper", "setAccountWrapper", "account wrapper changed"],
   ["setAccountLiquidity", "setAccountLiquidity", "account liquidity changed"],
   ["setMortgageTerms", "setMortgageTerms", "mortgage terms changed"],
   [

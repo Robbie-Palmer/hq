@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ASSET_TRACKER_STORAGE_KEY,
   createLocalAssetTrackerApi,
 } from "@/app/_projects/personal-finance-app/api/assettracker";
 import {
   AssetTrackerDataSchema,
+  balanceReviewKey,
   createAssetTrackerBackup,
 } from "@/app/_projects/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib/demoData";
@@ -12,6 +13,10 @@ import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/li
 describe("createLocalAssetTrackerApi", () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("retains the existing browser storage contract", () => {
@@ -47,6 +52,232 @@ describe("createLocalAssetTrackerApi", () => {
       date: "2025-06-01",
       balance: 42000,
     });
+  });
+
+  function mockLocks() {
+    const request = vi.fn((_name: string, save: () => unknown) =>
+      Promise.resolve().then(save),
+    );
+    vi.stubGlobal("navigator", { locks: { request } });
+    return request;
+  }
+
+  it("requires a cross-tab lock for imports while leaving manual entry available", async () => {
+    vi.stubGlobal("navigator", {});
+    const api = createApi();
+    const { data } = await api.load();
+    const accountId = data.accounts.find((a) => !a.closedAt)?.id;
+    if (!accountId) throw new Error("Missing demo account");
+    const input = { accountId, date: "2030-04-05", balance: 120 };
+    await expect(
+      api.recordBalance({
+        ...input,
+        reviewedAccountKey: balanceReviewKey(data, accountId),
+      }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_LOCK_UNAVAILABLE" });
+    const reviewedAccountKey = balanceReviewKey(data, accountId);
+    if (!reviewedAccountKey) throw new Error("Missing review key");
+    await expect(
+      api.setAccountWrapper({
+        accountId,
+        reviewedAccountKey,
+        taxWrapper: "isa",
+      }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_LOCK_UNAVAILABLE" });
+    expect((await api.load()).persisted).toBe(false);
+    expect((await api.recordBalance(input)).snapshots).toContainEqual(input);
+  });
+
+  it("rejects a queued statement save when a backup replaces its destination", async () => {
+    const request = mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const account = data.accounts.find((a) => !a.closedAt);
+    if (!account) throw new Error("Missing demo account");
+    const restored = {
+      ...data,
+      accounts: data.accounts.map((a) =>
+        a.id === account.id ? { ...a, provider: "Different provider" } : a,
+      ),
+    };
+    const restore = createApi().restoreBackup(
+      createAssetTrackerBackup(restored),
+    );
+    const save = api.recordBalance({
+      accountId: account.id,
+      date: "2030-04-05",
+      balance: 120,
+      reviewedAccountKey: balanceReviewKey(data, account.id),
+    });
+    await expect(save).rejects.toMatchObject({
+      code: "SNAPSHOT_TARGET_CHANGED",
+    });
+    expect((await api.load()).data).toEqual(await restore);
+    expect(request.mock.calls.map(([key]) => key)).toEqual([
+      ASSET_TRACKER_STORAGE_KEY,
+      ASSET_TRACKER_STORAGE_KEY,
+    ]);
+  });
+
+  it.each(["restore", "import"])(
+    "invalidates pending edits after an identical %s, even when the old ID is supplied",
+    async (mode) => {
+      mockLocks();
+      const api = createApi();
+      await api.clear();
+      const original = await api.createAccount({
+        name: "Investments",
+        provider: "Example",
+        assetType: "stocks",
+        currency: "GBP",
+        taxWrapper: "isa",
+        expectedAnnualReturn: 0.04,
+      });
+      const accountId = original.accounts[0]?.id;
+      if (!accountId) throw new Error("Missing test account");
+      const reviewedAccountKey = balanceReviewKey(original, accountId);
+      if (!reviewedAccountKey) throw new Error("Missing review key");
+      const backup = createAssetTrackerBackup(original);
+      const other = createApi();
+      const replacement =
+        mode === "restore"
+          ? other.restoreBackup(backup)
+          : other.importData(original);
+      const save = api.recordBalance({
+        accountId,
+        reviewedAccountKey,
+        date: "2030-01-01",
+        balance: 100,
+      });
+      const edit = api.setAccountWrapper({
+        accountId,
+        reviewedAccountKey,
+        taxWrapper: "pension",
+      });
+      await expect(save).rejects.toMatchObject({
+        code: "SNAPSHOT_TARGET_CHANGED",
+      });
+      await expect(edit).rejects.toMatchObject({
+        code: "ACCOUNT_TARGET_CHANGED",
+      });
+      const loaded = (await api.load()).data;
+      expect(loaded).toEqual(await replacement);
+      expect(balanceReviewKey(loaded, accountId)).not.toBe(reviewedAccountKey);
+      expect(loaded.snapshots).toEqual([]);
+      expect(loaded.accounts).toEqual(original.accounts);
+      expect(backup.data).not.toHaveProperty("localDatasetId");
+    },
+  );
+
+  it("persists wrappers on new and existing investment accounts", async () => {
+    mockLocks();
+    const api = createApi();
+    const input = {
+      name: "My investments",
+      provider: "Example",
+      currency: "GBP",
+      assetType: "stocks",
+      expectedAnnualReturn: 0.05,
+      taxWrapper: "isa",
+    } as const;
+    const accountId = (await api.createAccount(input)).accounts.at(-1)?.id;
+    if (!accountId) throw new Error("Missing new account");
+    const read = async () =>
+      (await createApi().load()).data.accounts.find((a) => a.id === accountId);
+    expect(await read()).toMatchObject(input);
+    const key = async () => {
+      const value = balanceReviewKey((await api.load()).data, accountId);
+      if (!value) throw new Error("Missing review key");
+      return value;
+    };
+    const reviewedAccountKey = await key();
+    await api.setAccountWrapper({
+      accountId,
+      reviewedAccountKey,
+      taxWrapper: "pension",
+    });
+    expect(await read()).toMatchObject({
+      taxWrapper: "pension",
+      liquidity: "illiquid",
+    });
+    await expect(
+      api.setAccountWrapper({
+        accountId,
+        reviewedAccountKey,
+        taxWrapper: null,
+      }),
+    ).rejects.toMatchObject({ code: "ACCOUNT_TARGET_CHANGED" });
+    await api.setAccountWrapper({
+      accountId,
+      reviewedAccountKey: await key(),
+      taxWrapper: null,
+    });
+    expect((await read())?.taxWrapper).toBeUndefined();
+    await expect(
+      api.createAccount({ ...input, assetType: "property" }),
+    ).rejects.toMatchObject({ code: "INVALID_ACCOUNT_WRAPPER" });
+  });
+
+  it("preserves a balance saved in another tab after a statement review starts", async () => {
+    mockLocks();
+    const review = createApi();
+    const otherTab = createApi();
+    const { data } = await review.load();
+    const accountId = data.accounts.find((a) => !a.closedAt)?.id;
+    if (!accountId) throw new Error("seed data has no open account");
+    const date = "2030-05-01";
+    expect(
+      data.snapshots.some((s) => s.accountId === accountId && s.date === date),
+    ).toBe(false);
+
+    await otherTab.recordBalance({ accountId, date, balance: 0 });
+    const stored = window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY);
+    await expect(
+      review.recordBalance({
+        accountId,
+        date,
+        balance: 125,
+        reviewedAccountKey: balanceReviewKey(data, accountId),
+      }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_ALREADY_EXISTS" });
+    expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBe(stored);
+
+    const result = await review.recordBalance({
+      accountId,
+      date: "2030-05-02",
+      balance: 125,
+      reviewedAccountKey: balanceReviewKey(data, accountId),
+    });
+    expect(result.snapshots).toContainEqual({ accountId, date, balance: 0 });
+    expect(result.snapshots).toContainEqual({
+      accountId,
+      date: "2030-05-02",
+      balance: 125,
+    });
+  });
+
+  it("reads current storage after obtaining the cross-tab balance lock", async () => {
+    const api = createApi();
+    const { data } = await api.load();
+    const accountId = data.accounts.find((a) => !a.closedAt)?.id;
+    if (!accountId) throw new Error("seed data has no open account");
+    const date = "2030-05-01";
+    const request = mockLocks();
+    const first = api.recordBalance({ accountId, date, balance: 90 });
+    const second = createApi().recordBalance({
+      accountId,
+      date,
+      balance: 125,
+      reviewedAccountKey: balanceReviewKey(data, accountId),
+    });
+    await expect(second).rejects.toMatchObject({
+      code: "SNAPSHOT_ALREADY_EXISTS",
+    });
+    expect((await api.load()).data).toEqual(await first);
+    expect(request.mock.calls.map(([key]) => key)).toEqual([
+      ASSET_TRACKER_STORAGE_KEY,
+      ASSET_TRACKER_STORAGE_KEY,
+    ]);
   });
 
   it("persists created accounts", async () => {
@@ -844,7 +1075,10 @@ describe("createLocalAssetTrackerApi", () => {
     const exported = getDemoAssetTrackerData();
     const imported = await createApi().importData(exported);
 
-    expect(imported).toEqual(exported);
+    expect(imported).toEqual({
+      ...exported,
+      localDatasetId: expect.any(String),
+    });
     const { persisted } = await createApi().load();
     expect(persisted).toBe(true);
   });
@@ -856,9 +1090,9 @@ describe("createLocalAssetTrackerApi", () => {
     const restored = await createApi().restoreBackup(backup);
     const loaded = await createApi().load();
 
-    expect(restored).toEqual(data);
+    expect(restored).toEqual({ ...data, localDatasetId: expect.any(String) });
     expect(loaded.persisted).toBe(true);
-    expect(loaded.data).toEqual(data);
+    expect(loaded.data).toEqual(restored);
     expect(loaded.data.household.members).toHaveLength(2);
     expect(loaded.data.ownership).toEqual(data.ownership);
   });
