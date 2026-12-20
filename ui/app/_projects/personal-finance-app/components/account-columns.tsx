@@ -141,7 +141,7 @@ function SharedFields({
 }>) {
   return (
     <label className="grid gap-1 text-sm">
-      Shared values in this sheet
+      <span>Shared values in this sheet</span>
       <select
         className={selection}
         aria-label="Shared values in this sheet"
@@ -359,7 +359,7 @@ function useBalanceMapping(
   accounts: AccountList,
   shared?: SharedSource,
 ) {
-  const [amended, amend] = useState<HistoryLayout>();
+  const [amended, setAmended] = useState<HistoryLayout>();
   const current = amended ?? layout;
   const columns = useMemo(() => balanceColumns(current), [current]);
   const checks = useMemo(() => {
@@ -371,7 +371,7 @@ function useBalanceMapping(
     }
   }, [current, columns]);
   function correct(index: number, column: number, value: number) {
-    amend(amendCell(current, index, column, value));
+    setAmended(amendCell(current, index, column, value));
     setAllowUpdates(false);
   }
   const [choices, setChoices] = useState<Record<number, string>>(() =>
@@ -406,7 +406,7 @@ function useBalanceMapping(
       if (column.issues.length) delete restored[column.index];
     }
     setChoices(restored);
-    amend(undefined);
+    setAmended(undefined);
     setAllowUpdates(false);
   }
   return {
