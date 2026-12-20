@@ -346,6 +346,7 @@ bash -n \
   hosts/vector-development/scripts/thermal-monitor.bash \
   hosts/vector-development/scripts/collect-gpu-health.bash \
   hosts/vector-development/scripts/vector-remote-unlock.bash \
+  hosts/vector-development/scripts/vector-power-control.bash \
   scripts/host-ssh.sh \
   scripts/vector-development-ssh.sh \
   scripts/install-vector-development.sh \

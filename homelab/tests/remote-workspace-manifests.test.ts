@@ -4024,6 +4024,13 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
     ),
     "utf8",
   );
+  const powerControl = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/vector-power-control.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
 
   assert.ok(hostConfig.includes("interfaces.enp58s0.wakeOnLan"));
   assert.ok(hostConfig.includes('policy = [ "magic" ]'));
@@ -4034,6 +4041,12 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   assert.ok(hostConfig.includes("network.ssh"));
   assert.ok(hostConfig.includes("port = 2222"));
   assert.ok(hostConfig.includes('restrict,command="/bin/vector-remote-unlock"'));
+  assert.ok(hostConfig.includes("operatorKeys ++ [ powerControllerKey ]"));
+  assert.ok(
+    hostConfig.includes(
+      'restrict,command="${vectorPowerControl}/bin/vector-power-control"',
+    ),
+  );
   assert.ok(hostConfig.includes("AllowTcpForwarding no"));
   assert.ok(hostConfig.includes("PermitTTY no"));
   assert.ok(
@@ -4043,6 +4056,9 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   );
   assert.ok(remoteUnlock.includes("systemd-reply-password"));
   assert.ok(remoteUnlock.includes("cryptsetup:*"));
+  assert.ok(powerControl.includes('case "${SSH_ORIGINAL_COMMAND:-}"'));
+  assert.ok(powerControl.includes("systemctl poweroff"));
+  assert.ok(powerControl.includes('echo "only health and shutdown are available"'));
   assert.ok(hostConfig.includes('matchConfig.Name = "enp58s0"'));
   assert.ok(hostConfig.includes('ClientIdentifier = "mac"'));
 
