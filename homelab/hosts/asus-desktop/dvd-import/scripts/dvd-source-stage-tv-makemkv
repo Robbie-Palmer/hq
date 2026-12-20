@@ -22,7 +22,12 @@ if [[ ! -b "$device" ]]; then
   exit 3
 fi
 
-if [[ ! "$minimum_length" =~ ^[0-9]+$ ]] || (( minimum_length < 60 )); then
+if [[ ! "$minimum_length" =~ ^[0-9]+$ ]]; then
+  echo "DVD_TV_MIN_LENGTH must be an integer of at least 60 seconds." >&2
+  exit 64
+fi
+minimum_length="$((10#$minimum_length))"
+if (( minimum_length < 60 )); then
   echo "DVD_TV_MIN_LENGTH must be an integer of at least 60 seconds." >&2
   exit 64
 fi

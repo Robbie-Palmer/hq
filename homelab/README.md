@@ -27,8 +27,24 @@ source. Movie and episode jobs can resume after a failed stage. The Mac mini
 receiver verifies SHA-256 checksums before moving files into the Jellyfin
 library.
 
-Install the receiver and restrict the ASUS transfer key before deploying the
-NixOS module:
+The private transfer key must exist on the ASUS as
+`~/.ssh/id_ed25519_dvd_import` with mode `0600`. Restore the private key that
+matches `dvd_import_receiver_asus_public_key` in
+`ansible/roles/dvd_import_receiver/defaults/main.yml` over a secure channel.
+Keep the private key out of this repository.
+
+To rotate the key instead, generate it on the ASUS, replace the tracked public
+key with the contents of the new `.pub` file, and commit that change before
+configuring the receiver:
+
+```bash
+install -d -m 0700 ~/.ssh
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_dvd_import \
+  -C dvd-import@asus-desktop
+chmod 0600 ~/.ssh/id_ed25519_dvd_import
+```
+
+Install the matching receiver key restriction, then deploy the NixOS module:
 
 ```bash
 mise run //homelab:ansible-configure-dvd-import-receiver

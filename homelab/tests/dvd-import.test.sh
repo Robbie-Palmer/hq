@@ -22,6 +22,11 @@ grep -F "dvd-protection-status \"\$device\"" \
   "$asus_scripts/dvd-source-stage-makemkv" >/dev/null
 grep -F "dvd-protection-status \"\$device\"" \
   "$asus_scripts/dvd-source-stage-tv-makemkv" >/dev/null
+grep -F "minimum_length=\"\$((10#\$minimum_length))\"" \
+  "$asus_scripts/dvd-source-stage-tv-makemkv" >/dev/null
+minimum_length=060
+minimum_length="$((10#$minimum_length))"
+[[ "$minimum_length" -eq 60 ]]
 
 write_import_test_runtime() {
   local destination="$1"
