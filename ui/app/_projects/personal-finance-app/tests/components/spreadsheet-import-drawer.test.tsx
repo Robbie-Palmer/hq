@@ -1,5 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { suggestLayout } from "finance-imports";
+import * as reader from "finance-imports/browser";
 import {
   afterAll,
   beforeAll,
@@ -9,6 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { BalanceMapping } from "@/app/_projects/personal-finance-app/components/account-columns";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { SpreadsheetImportDrawer } from "@/app/_projects/personal-finance-app/components/spreadsheet-import-drawer";
 import type { AccountDetailView } from "@/app/_projects/personal-finance-app/domain";
@@ -219,6 +222,45 @@ describe("SpreadsheetImportDrawer", () => {
     return user;
   }
 
+  it("ignores form submission until the user presses the multi-account save button", async () => {
+    const user = await openMatrix("Date,Stocks ISA\n2024-07-01,125");
+    fireEvent.submit(screen.getByRole("form"));
+    expect(importAccountHistory).not.toHaveBeenCalled();
+    expect(mergeAccountBalances).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /Save 1 balance/ }));
+    await waitFor(() => expect(mergeAccountBalances).toHaveBeenCalledOnce());
+  });
+
+  it("saves a reviewed series without offering reuse when the reader has no layout", async () => {
+    const read = vi.spyOn(reader, "readHistoryFile").mockResolvedValueOnce({
+      fileName: "series.csv",
+      result: { rows: [{ date: "2024-07-01", value: 55 }], issues: [] },
+    });
+    try {
+      const user = userEvent.setup();
+      render(<SpreadsheetImportDrawer />);
+      const open = () =>
+        user.click(screen.getByRole("button", { name: "Import spreadsheet" }));
+      await open();
+      const form = screen.getByRole("form");
+      fireEvent.submit(form);
+      expect(importAccountHistory).not.toHaveBeenCalled();
+      await user.upload(
+        screen.getByLabelText("CSV, TSV or Excel file"),
+        spreadsheetFile("series.csv", "2024-07-01,55"),
+      );
+      await user.click(
+        await screen.findByRole("button", { name: "Import 1 row" }),
+      );
+      await waitFor(() => expect(form).not.toBeInTheDocument());
+      expect(importAccountHistory).toHaveBeenCalledOnce();
+      await open();
+      expect(screen.queryByRole("button", { name: /Reuse/ })).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it("blocks repeated mappings, clears consent on remap and reuses the sheet without the old selection", async () => {
     const user = await openMatrix("Date,Stocks ISA,Cash\n01/06/2024,120,54");
     const consent = screen.getByLabelText(/Update 1 existing/);
@@ -244,6 +286,28 @@ describe("SpreadsheetImportDrawer", () => {
     expect(
       screen.getByRole("button", { name: "Import reviewed rows" }),
     ).toBeDisabled();
+  });
+
+  it("propagates invalid cell errors instead of treating them as numeric overflow", () => {
+    const layout = suggestLayout([
+      {
+        sheet: "Balances",
+        data: [
+          ["Date", "Stocks ISA", "Total"],
+          ["2024-07-01", 42, { unexpected: true }],
+        ],
+      },
+    ]);
+    expect(() =>
+      render(
+        <BalanceMapping
+          layout={layout}
+          owner="member:alex"
+          disabled={false}
+          submit={vi.fn()}
+        />,
+      ),
+    ).toThrow("Expected a plain spreadsheet cell");
   });
 
   it("reviews and undoes a single malformed amount using the total", async () => {

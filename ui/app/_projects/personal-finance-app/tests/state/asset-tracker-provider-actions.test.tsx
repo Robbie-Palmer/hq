@@ -74,6 +74,7 @@ function renderProvider(children: ReactNode = <CaptureTracker />) {
 
 const commandMappings = [
   ["createAccount", "createAccount", "account created"],
+  ["mergeAccountBalances", "mergeAccountBalances", "account balances imported"],
   ["recordBalance", "recordBalance", "balance recorded"],
   ["recordTransfer", "recordTransfer", "transfer recorded"],
   ["closeAccount", "closeAccount", "account closed"],
@@ -261,6 +262,18 @@ describe("AssetTrackerProvider action facade", () => {
     expect(adapterState.loadCalls).toBe(2);
     view.unmount();
     expect(adapterState.disposeCalls).toBe(1);
+  });
+
+  it("builds the import preview from recorded snapshots before property valuations", () => {
+    renderProvider();
+    const source = getTracker().getBalanceImportSource();
+    const { snapshots } = getDemoAssetTrackerData();
+    const recorded = snapshots.filter((row) => row.accountId === "home");
+    expect(recorded.length).toBeGreaterThan(0);
+    expect(source.accounts.find((a) => a.id === "home")?.snapshots).toEqual(
+      recorded,
+    );
+    expect(adapterState.operations).toEqual([]);
   });
 
   it("keeps browser exports and backup previews at the provider boundary", async () => {

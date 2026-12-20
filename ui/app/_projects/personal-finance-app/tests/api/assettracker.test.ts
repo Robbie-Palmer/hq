@@ -90,6 +90,29 @@ describe("createLocalAssetTrackerApi", () => {
     expect((await api.recordBalance(input)).snapshots).toContainEqual(input);
   });
 
+  it("accepts the first imported balance for an account opened without a valuation", async () => {
+    mockLocks();
+    const api = createApi();
+    await api.clear();
+    const data = await api.createAccount({
+      name: "Rainy day",
+      provider: "Example",
+      assetType: "cash",
+      currency: "GBP",
+      expectedAnnualReturn: 0,
+      openingDate: "2025-01-01",
+    });
+    const { accounts, reviewKey } = balanceImportSource(data);
+    const [account] = accounts;
+    if (!account) throw new Error("Expected a new account");
+    expect(account.snapshots).toEqual([]);
+    const balances = [
+      { accountId: account.id, date: account.createdAt, balance: 0 },
+    ];
+    await api.mergeAccountBalances({ reviewKey, balances });
+    expect((await api.load()).data.snapshots).toEqual(balances);
+  });
+
   it("writes a whole batch once, preserving other dates and the saved split", async () => {
     const locks = mockLocks();
     const api = createApi();
