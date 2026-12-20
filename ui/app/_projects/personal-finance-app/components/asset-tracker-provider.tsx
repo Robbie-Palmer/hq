@@ -147,11 +147,17 @@ import {
   selectLocalDataStatus,
   useAssetTrackerSelector,
 } from "@/app/_projects/personal-finance-app/state/asset-tracker-store";
+import {
+  balanceImportSource,
+  type ReviewedBalances,
+} from "../domain/balanceImport";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
   accountDetails: AccountDetailView[];
   investmentPerformance: () => ReturnType<typeof getInvestmentPerformance>;
+  getBalanceImportSource(): ReturnType<typeof balanceImportSource>;
+  mergeAccountBalances(input: ReviewedBalances): Promise<void>;
   balanceReviewKey(id: string): string | undefined;
   netWorthData: NetWorthDataPoint[];
   netWorthDataByCurrency: Record<Currency, NetWorthDataPoint[]>;
@@ -577,6 +583,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     accounts,
     accountDetails,
     investmentPerformance: () => getInvestmentPerformance(repository),
+    getBalanceImportSource: () => balanceImportSource(data),
     balanceReviewKey: (id: string) => balanceReviewKey(data, id),
     netWorthData,
     netWorthDataByCurrency,
@@ -698,6 +705,35 @@ const AssetTrackerContext = createContext<AssetTrackerActions | null>(null);
 
 type AssetTrackerProviderProps = Readonly<{ children: ReactNode }>;
 
+function importActions(
+  mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
+): Pick<
+  AssetTrackerActions,
+  | "mergeAccountBalances"
+  | "importAccountHistory"
+  | "importIncomeHistory"
+  | "importSalaryHistory"
+> {
+  return {
+    mergeAccountBalances: (input) =>
+      mutate("account balances imported", (api) =>
+        api.mergeAccountBalances(input),
+      ),
+    importAccountHistory: (input) =>
+      mutate("account history imported", (api) =>
+        api.importAccountHistory(input),
+      ),
+    importIncomeHistory: (input) =>
+      mutate("income history imported", (api) =>
+        api.importIncomeHistory(input),
+      ),
+    importSalaryHistory: (input) =>
+      mutate("salary history imported", (api) =>
+        api.importSalaryHistory(input),
+      ),
+  };
+}
+
 export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
   const [store] = useState(createAssetTrackerStore);
   const adapter = useMemo(
@@ -740,18 +776,7 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         mutate("snapshot deleted", (api) => api.deleteSnapshot(input)),
       deleteCapitalFlow: (input) =>
         mutate("capital flow deleted", (api) => api.deleteCapitalFlow(input)),
-      importAccountHistory: (input) =>
-        mutate("account history imported", (api) =>
-          api.importAccountHistory(input),
-        ),
-      importIncomeHistory: (input) =>
-        mutate("income history imported", (api) =>
-          api.importIncomeHistory(input),
-        ),
-      importSalaryHistory: (input) =>
-        mutate("salary history imported", (api) =>
-          api.importSalaryHistory(input),
-        ),
+      ...importActions(mutate),
       acceptHmrcImport: (input) =>
         mutate("HMRC import accepted", (api) => api.acceptHmrcImport(input)),
       saveSalaryRecord: (input) =>

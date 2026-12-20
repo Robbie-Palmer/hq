@@ -1,3 +1,4 @@
+import { balanceColumns, pastedPaydays, reviewBalances } from "finance-imports";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ASSET_TRACKER_STORAGE_KEY,
@@ -9,6 +10,11 @@ import {
   createAssetTrackerBackup,
 } from "@/app/_projects/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib/demoData";
+import { balanceImportSource } from "../../domain/balanceImport";
+import {
+  scopeAssetTrackerData,
+  snapshotOwnershipKey,
+} from "../../domain/household";
 
 describe("createLocalAssetTrackerApi", () => {
   beforeEach(() => {
@@ -86,6 +92,205 @@ describe("createLocalAssetTrackerApi", () => {
     ).rejects.toMatchObject({ code: "SNAPSHOT_LOCK_UNAVAILABLE" });
     expect((await api.load()).persisted).toBe(false);
     expect((await api.recordBalance(input)).snapshots).toContainEqual(input);
+  });
+
+  it("accepts the first imported balance for an account opened without a valuation", async () => {
+    mockLocks();
+    const api = createApi();
+    await api.clear();
+    const data = await api.createAccount({
+      name: "Rainy day",
+      provider: "Example",
+      assetType: "cash",
+      currency: "GBP",
+      expectedAnnualReturn: 0,
+      openingDate: "2025-01-01",
+    });
+    const { accounts, reviewKey } = balanceImportSource(data);
+    const [account] = accounts;
+    if (!account) throw new Error("Expected a new account");
+    expect(account.snapshots).toEqual([]);
+    const balances = [
+      { accountId: account.id, date: account.createdAt, balance: 0 },
+    ];
+    await api.mergeAccountBalances({ reviewKey, balances });
+    expect((await api.load()).data.snapshots).toEqual(balances);
+  });
+
+  it("writes a whole batch once, preserving other dates and the saved split", async () => {
+    const locks = mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const accountId = "marcus-savings";
+    const date = "2030-01-01";
+    const initial = await api.recordBalance({ accountId, date, balance: 4 });
+    const source = balanceImportSource(initial);
+    expect(
+      source.accounts.find((a) => a.id === accountId)?.snapshots,
+    ).toContainEqual({ accountId, date, balance: 4 });
+    const balances = [
+      { accountId, date, balance: 0 },
+      { accountId: "home", date, balance: 100 },
+    ];
+    const updated = await api.mergeAccountBalances({
+      balances,
+      reviewKey: source.reviewKey,
+    });
+    expect(locks).toHaveBeenCalledTimes(2);
+    expect(updated.snapshots.filter((s) => s.date === date)).toEqual(balances);
+    expect(updated.snapshots.filter((s) => s.date !== date)).toEqual(
+      data.snapshots,
+    );
+    expect(updated.ownership.accounts).toEqual(initial.ownership.accounts);
+    expect(
+      updated.ownership.snapshots[snapshotOwnershipKey("home", date)],
+    ).toEqual(initial.ownership.accounts.home);
+    expect((await api.load()).data).toEqual(updated);
+  });
+
+  it("keeps a member's balances intact across a change from sole to shared ownership", async () => {
+    mockLocks();
+    const api = createApi();
+    const accountId = "marcus-savings";
+    const oldDate = "2030-01-01";
+    const newDate = "2030-03-01";
+    await api.recordBalance({ accountId, date: oldDate, balance: 10 });
+    const data = await api.importAccountHistory({
+      accountId,
+      balances: [{ date: "2030-02-01", value: 80 }],
+      capitalFlows: [],
+      ownership: {
+        kind: "shared",
+        shares: [
+          { memberId: "alex", share: 0.5 },
+          { memberId: "sam", share: 0.5 },
+        ],
+      },
+    });
+    const source = balanceImportSource(data);
+    expect(source.memberShare("missing", newDate, "sam")).toBe(0);
+    const review = reviewBalances(
+      balanceColumns(pastedPaydays(`Date,Joint\n${oldDate},50\n${newDate},50`)),
+      { 1: accountId },
+      source.accounts,
+      (id, date) => source.memberShare(id, date, "sam"),
+    );
+    expect(review.errors).toEqual([]);
+    await api.mergeAccountBalances({
+      reviewKey: source.reviewKey,
+      balances: review.balances,
+    });
+    const saved = (await api.load()).data;
+    const sam = scopeAssetTrackerData({
+      ...saved,
+      household: {
+        ...saved.household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+    });
+    expect(sam.snapshots).toEqual(
+      expect.arrayContaining([
+        { accountId, date: oldDate, balance: 50 },
+        { accountId, date: newDate, balance: 50 },
+      ]),
+    );
+  });
+
+  it.each(["delete", "clear"])(
+    "uses the current split when reimporting a date after %s",
+    async (operation) => {
+      mockLocks();
+      const api = createApi();
+      const accountId = "nationwide-current";
+      const date = "2030-01-01";
+      await api.recordBalance({ accountId, date, balance: 100 });
+      if (operation === "delete") await api.deleteSnapshot({ accountId, date });
+      else await api.clearAccountHistory({ accountId, kind: "balances" });
+      const ownership = {
+        kind: "shared" as const,
+        shares: [
+          { memberId: "alex", share: 0.25 },
+          { memberId: "sam", share: 0.75 },
+        ],
+      };
+      const data = await api.setAccountOwnership({ accountId, ownership });
+      const source = balanceImportSource(data);
+      const review = reviewBalances(
+        balanceColumns(pastedPaydays(`Date,Joint\n${date},50`)),
+        { 1: accountId },
+        source.accounts,
+        (id, day) => source.memberShare(id, day, "alex"),
+      );
+      expect(review.balances).toEqual([{ accountId, date, balance: 200 }]);
+      await api.mergeAccountBalances({
+        reviewKey: source.reviewKey,
+        balances: review.balances,
+      });
+      const saved = (await api.load()).data;
+      expect(
+        saved.ownership.snapshots[snapshotOwnershipKey(accountId, date)],
+      ).toEqual(ownership);
+      expect(saved.snapshots).toContainEqual({ accountId, date, balance: 200 });
+    },
+  );
+
+  it("rejects a personal correction attributed to an earlier owner before writing any row", async () => {
+    mockLocks();
+    const api = createApi();
+    const accountId = "marcus-savings";
+    const date = "2030-01-01";
+    await api.recordBalance({ accountId, date, balance: 10 });
+    const data = await api.importAccountHistory({
+      accountId,
+      balances: [{ date: "2030-02-01", value: 30 }],
+      capitalFlows: [],
+      ownership: { kind: "personal", memberId: "alex" },
+    });
+    await expect(
+      api.mergeAccountBalances({
+        reviewKey: balanceImportSource(data).reviewKey,
+        balances: [
+          { accountId, date: "2030-03-01", balance: 90 },
+          { accountId, date, balance: 50 },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_TARGET_CHANGED" });
+    expect((await api.load()).data).toEqual(data);
+  });
+
+  it("rejects an entire batch when another tab changes a reviewed balance", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const reviewKey = balanceImportSource(data).reviewKey;
+    const row = { accountId: "marcus-savings", date: "2030-01-01", balance: 4 };
+    const other = await createApi().recordBalance({ ...row, balance: 8 });
+    await expect(
+      api.mergeAccountBalances({
+        reviewKey,
+        balances: [{ ...row, accountId: "home" }, row],
+      }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_TARGET_CHANGED" });
+    expect((await api.load()).data).toEqual(other);
+  });
+
+  it("leaves storage unchanged for a duplicate, unknown account or out-of-range date", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const reviewKey = balanceImportSource(data).reviewKey;
+    const row = { accountId: "marcus-savings", date: "2030-01-01", balance: 4 };
+    for (const invalid of [
+      row,
+      { ...row, accountId: "missing" },
+      { ...row, accountId: "old-mutual-pension" },
+      { ...row, date: "2000-01-01" },
+    ]) {
+      await expect(
+        api.mergeAccountBalances({ reviewKey, balances: [row, invalid] }),
+      ).rejects.toMatchObject({ code: "SNAPSHOT_TARGET_CHANGED" });
+    }
+    expect((await api.load()).persisted).toBe(false);
   });
 
   it("rejects a queued statement save when a backup replaces its destination", async () => {

@@ -221,6 +221,55 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("saves two account columns together without storing totals", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker/imports`, {
+        waitUntil: "networkidle0",
+      });
+      await page.click("button::-p-text(Import spreadsheet)");
+      await page.waitForSelector("#spreadsheet-import-kind");
+      await page.select("#spreadsheet-import-kind", "matrix");
+      await page.select("#spreadsheet-import-owner", "member:sam");
+      await page.$eval("#spreadsheet-import-file", (input) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(
+          new File(
+            ["Date,Marcus Savings,Trading 212 ISA,Total\n2030-01-01,0,125,125"],
+            "balances.csv",
+            { type: "text/csv" },
+          ),
+        );
+        (input as HTMLInputElement).files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      const save = "button::-p-text(Save 2 balances)";
+      await page.waitForSelector(save, { timeout: 5000 });
+      expect(
+        await page.evaluate(() => localStorage.getItem("assettracker:data:v1")),
+      ).toBeNull();
+      await page.locator(save).setTimeout(5000).click();
+      await page.waitForSelector("#spreadsheet-import-file", {
+        hidden: true,
+        timeout: 5000,
+      });
+      const rows = await page.evaluate(() =>
+        JSON.parse(
+          localStorage.getItem("assettracker:data:v1") ?? "{}",
+        ).snapshots.filter(
+          (row: { date: string }) => row.date === "2030-01-01",
+        ),
+      );
+      expect(rows).toEqual([
+        { accountId: "marcus-savings", date: "2030-01-01", balance: 0 },
+        { accountId: "trading-212-isa", date: "2030-01-01", balance: 125 },
+      ]);
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("imports only the selected Excel worksheet after confirmation", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

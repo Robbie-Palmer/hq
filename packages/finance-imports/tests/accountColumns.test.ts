@@ -70,6 +70,41 @@ it.each([
   expect(half.balances.map((r) => r.balance)).toEqual([-251, 0]);
 });
 
+it("converts by date before detecting corrections and blocks dates with no member share", () => {
+  const columns = balanceColumns(pastedPaydays("Date,Joint\n01/03/2023,50\n24/03/2023,50"));
+  const choices = { 1: "joint" };
+  const prior = [{
+    id: "joint",
+    name: "Joint",
+    createdAt: "2023-03-01",
+    snapshots: [{ date: "2023-03-01", balance: 50 }, { date: "2023-03-24", balance: 90 }],
+  }];
+  const review = reviewBalances(columns, choices, prior, (_, date) => date === "2023-03-01" ? 1 : 0.5);
+  expect(review).toMatchObject({
+    balances: [{ accountId: "joint", date: "2023-03-24", balance: 100 }],
+    corrections: 1,
+    errors: [],
+  });
+  expect(reviewBalances(columns, choices, prior, () => 0).errors).toEqual([
+    "The selected member has no share of Joint on 2023-03-01.",
+  ]);
+});
+
+it("checks replacement permission only for changed balances", () => {
+  const columns = balanceColumns(pastedPaydays("Date,Current\n01/03/2023,50\n10/03/2023,60\n24/03/2023,75"));
+  const prior = [{
+    id: "current",
+    name: "Current",
+    createdAt: "2023-03-01",
+    snapshots: [{ date: "2023-03-01", balance: 50 }, { date: "2023-03-24", balance: 90 }],
+    canReplace: () => false,
+  }];
+  const review = reviewBalances(columns, { 1: "current" }, prior);
+  expect(review.errors).toEqual([expect.stringContaining("different ownership on 2023-03-24")]);
+  expect(review.corrections).toBe(0);
+  expect(review.balances).toEqual([{ accountId: "current", date: "2023-03-10", balance: 60 }]);
+});
+
 it("offers a balancing amount only for a single invalid cell and skips incomplete rows", () => {
   const layout = pastedPaydays(
     "Date,Cash,Joint,Total\n01/01/2025,12,xx,21.52\n02/01/2025,10,,20\n03/01/2025,-2,3,1",

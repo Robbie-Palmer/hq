@@ -124,6 +124,10 @@ import {
 } from "@/app/_projects/personal-finance-app/domain";
 import { todayIsoDate } from "@/app/_projects/personal-finance-app/lib/date";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib/demoData";
+import {
+  applyBalanceImport,
+  type ReviewedBalances,
+} from "../domain/balanceImport";
 
 /**
  * The Asset Tracker API boundary. Every method is async and mirrors the
@@ -136,6 +140,7 @@ import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/li
 export interface AssetTrackerApi {
   load(): Promise<AssetTrackerLoadResult>;
   createAccount(input: CreateAccountInput): Promise<AssetTrackerData>;
+  mergeAccountBalances(input: ReviewedBalances): Promise<AssetTrackerData>;
   recordBalance(input: RecordBalanceInput): Promise<AssetTrackerData>;
   recordTransfer(input: RecordTransferInput): Promise<AssetTrackerData>;
   closeAccount(input: CloseAccountInput): Promise<AssetTrackerData>;
@@ -373,7 +378,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving a statement or changing a tax wrapper requires a browser with Web Locks.",
+        "Saving reviewed balances or changing a tax wrapper requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -438,6 +443,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
         const { data } = applyCreateAccount(current(), input, currentDate());
         return data.localDatasetId ? write(data) : replaceDataset(data);
       });
+    },
+    mergeAccountBalances(input) {
+      return commit(() => write(applyBalanceImport(current(), input)), true);
     },
     recordBalance(input) {
       return commit(

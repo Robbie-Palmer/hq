@@ -27,6 +27,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
+import { BalanceMapping } from "./account-columns";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { HistoryLayoutFields } from "./history-layout-fields";
@@ -39,7 +40,7 @@ import {
   spreadsheetImportMachine,
 } from "./spreadsheet-import-machine";
 
-type SpreadsheetImportKind = "balances" | "capitalFlows" | "income";
+type SpreadsheetImportKind = "matrix" | "balances" | "capitalFlows" | "income";
 
 const EMPTY_RESULT: PastedHistoryResult = { rows: [], issues: [] };
 function ownerSelectionFor(
@@ -63,7 +64,7 @@ function spreadsheetImportRequest(input: {
   accountId: string;
   capitalKind: CapitalFlowKind;
   contributionFormat: ContributionHistoryFormat;
-  kind: SpreadsheetImportKind;
+  kind: Exclude<SpreadsheetImportKind, "matrix">;
   ownership: Ownership;
   rows: PastedHistoryResult["rows"];
 }): SpreadsheetImportRequest {
@@ -106,7 +107,7 @@ function drawerVisibilityEvent(open: boolean): { type: "OPEN" | "CLOSE" } {
 }
 
 async function runSpreadsheetImport(
-  request: SpreadsheetImportRequest,
+  request: Exclude<SpreadsheetImportRequest, { kind: "matrix" }>,
   importAccountHistory: ReturnType<
     typeof useAssetTracker
   >["importAccountHistory"],
@@ -190,11 +191,33 @@ function PasteCells({ send, submitting }: SourceControls) {
   );
 }
 
+function ReuseSheet({
+  previous,
+  send,
+}: Readonly<{ previous: HistoryReview; send: SourceControls["send"] }>) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => send({ type: "FILE.REUSED", review: previous })}
+    >
+      Reuse {previous.fileName}
+    </Button>
+  );
+}
 function SpreadsheetSource({
   review,
+  previous,
+  multiple,
   send,
   submitting,
-}: SourceControls & Readonly<{ review: HistoryReview | null }>) {
+}: SourceControls &
+  Readonly<{
+    review: HistoryReview | null;
+    previous?: HistoryReview;
+    multiple: boolean;
+  }>) {
   return (
     <div className="space-y-1.5">
       <label htmlFor="spreadsheet-import-file" className="text-sm font-medium">
@@ -208,6 +231,7 @@ function SpreadsheetSource({
         onChange={(event) => chooseSpreadsheetFile(event, send)}
       />
       <PasteCells send={send} submitting={submitting} />
+      {previous && <ReuseSheet previous={previous} send={send} />}
       {review && (
         <p className="text-xs text-muted-foreground">
           Reviewing {review.fileName}
@@ -216,10 +240,12 @@ function SpreadsheetSource({
       {review?.layout && (
         <fieldset disabled={submitting}>
           <HistoryLayoutFields
+            multiple={multiple}
             layout={review.layout}
             change={(layout) => send({ type: "LAYOUT.CHANGED", layout })}
           />
-          {review.result.rows.length === 0 &&
+          {!multiple &&
+            review.result.rows.length === 0 &&
             review.result.issues.length === 0 && (
               <output className="mt-2 block text-sm">
                 No rows selected. Choose distinct dates and values, then check
@@ -358,14 +384,120 @@ function SpreadsheetReview({
 const selectSpreadsheetImportDrawer = selectAssetTrackerFields(
   "household",
   "householdAccounts",
+  "mergeAccountBalances",
   "importAccountHistory",
   "importIncomeHistory",
 );
+
+function ImportFooter({
+  multiple,
+  error,
+  kind,
+  result,
+  confirmation,
+  confirmed,
+  setConfirmed,
+  submitting,
+  canImport,
+}: Readonly<{
+  multiple: boolean;
+  error: string | null;
+  kind: SpreadsheetImportKind;
+  result: PastedHistoryResult;
+  confirmation: string;
+  confirmed: boolean;
+  setConfirmed: (checked: boolean) => void;
+  submitting: boolean;
+  canImport: boolean;
+}>) {
+  return (
+    <div className="shrink-0 space-y-2 border-t bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <p className="text-xs text-muted-foreground">
+        Nothing changes until you confirm this review.
+        {incomeReplacementCopy(kind, result.rows.length)}
+      </p>
+      {!multiple &&
+        confirmation.length > 0 &&
+        result.rows.length > 0 &&
+        result.issues.length === 0 && (
+          <ImportConsent
+            message={confirmation}
+            checked={confirmed}
+            disabled={submitting}
+            onConfirm={setConfirmed}
+          />
+        )}
+      <div className="flex gap-2">
+        {!multiple && (
+          <Button type="submit" disabled={submitting || !canImport}>
+            {spreadsheetImportButtonLabel(result.rows.length)}
+          </Button>
+        )}
+        <DrawerClose asChild>
+          <Button type="button" variant="outline" disabled={submitting}>
+            Cancel
+          </Button>
+        </DrawerClose>
+      </div>
+    </div>
+  );
+}
+
+function ImportOwner({
+  ownerSelection,
+  setOwnerSelection,
+  household,
+  multiple,
+  selectedOwnership,
+  submitting,
+}: Readonly<{
+  ownerSelection: string;
+  setOwnerSelection: (owner: string) => void;
+  household: ReturnType<typeof useAssetTracker>["household"];
+  multiple: boolean;
+  selectedOwnership: Ownership;
+  submitting: boolean;
+}>) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor="spreadsheet-import-owner" className="text-sm font-medium">
+        Owned by
+      </label>
+      <select
+        id="spreadsheet-import-owner"
+        disabled={submitting}
+        value={ownerSelection}
+        onChange={(event) => setOwnerSelection(event.target.value)}
+        className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-11 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+      >
+        {household.members.map((member) => (
+          <option key={member.id} value={`member:${member.id}`}>
+            {member.displayName}
+          </option>
+        ))}
+        {household.members.length > 1 && (
+          <option value="shared">
+            {multiple ? "Shared accounts" : "Shared equally"}
+          </option>
+        )}
+      </select>
+      <p className="text-xs text-muted-foreground">
+        The review and imported rows will use{" "}
+        {multiple && ownerSelection === "shared"
+          ? "the saved ownership split"
+          : ownershipLabel(selectedOwnership, household.members)}
+        .
+      </p>
+    </div>
+  );
+}
 
 export function SpreadsheetImportDrawer() {
   const {
     household,
     householdAccounts,
+    mergeAccountBalances,
     importAccountHistory,
     importIncomeHistory,
   } = useAssetTracker(selectSpreadsheetImportDrawer);
@@ -380,7 +512,9 @@ export function SpreadsheetImportDrawer() {
   const [capitalKind, setCapitalKind] =
     useState<CapitalFlowKind>("personalSaving");
   const [confirmed, setConfirmed] = useState(false);
-  const needsAccount = kind !== "income";
+  const [previous, setPrevious] = useState<HistoryReview>();
+  const multiple = kind === "matrix";
+  const needsAccount = !multiple && kind !== "income";
   const selectedOwnership = ownershipForSelection(
     ownerSelection,
     household.members,
@@ -391,16 +525,18 @@ export function SpreadsheetImportDrawer() {
         actors: {
           submitSpreadsheetImport: createSubmitSpreadsheetImportActor(
             (request) =>
-              runSpreadsheetImport(
-                request,
-                importAccountHistory,
-                importIncomeHistory,
-              ),
+              request.kind === "matrix"
+                ? mergeAccountBalances(request.batch)
+                : runSpreadsheetImport(
+                    request,
+                    importAccountHistory,
+                    importIncomeHistory,
+                  ),
             formatAssetTrackerError,
           ),
         },
       }),
-    [importAccountHistory, importIncomeHistory],
+    [importAccountHistory, importIncomeHistory, mergeAccountBalances],
   );
   const trace = useMemo(
     () => createSpreadsheetImportTrace(reportSpreadsheetImportTrace),
@@ -408,6 +544,7 @@ export function SpreadsheetImportDrawer() {
   );
   const [snapshot, send] = useMachine(machine, { inspect: trace.inspect });
   const open = snapshot.matches("open");
+  const layout = snapshot.context.review?.layout;
   const result = snapshot.context.review?.result ?? EMPTY_RESULT;
   const error = snapshot.context.error;
   const submitting = snapshot.matches({ open: "submitting" });
@@ -422,9 +559,22 @@ export function SpreadsheetImportDrawer() {
     result.issues.length === 0 &&
     (!needsAccount || accountId !== "");
 
+  function submit(request: SpreadsheetImportRequest) {
+    if (layout && snapshot.context.review) {
+      const next = { ...layout, value: -1, match: "" };
+      setPrevious({
+        fileName: snapshot.context.review.fileName,
+        layout: next,
+        result: EMPTY_RESULT,
+      });
+    }
+    setConfirmed(false);
+    send({ type: "SUBMIT.REQUESTED", request });
+  }
+
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canImport) return;
+    if (multiple || !canImport) return;
 
     const request = spreadsheetImportRequest({
       accountId,
@@ -434,8 +584,7 @@ export function SpreadsheetImportDrawer() {
       ownership: selectedOwnership,
       rows: result.rows,
     });
-    setConfirmed(false);
-    send({ type: "SUBMIT.REQUESTED", request });
+    submit(request);
   }
 
   function handleOpenChange(nextOpen: boolean) {
@@ -478,40 +627,16 @@ export function SpreadsheetImportDrawer() {
               </p>
             </div>
 
-            <SpreadsheetSource
-              review={snapshot.context.review}
-              send={send}
-              submitting={submitting}
+            <ImportOwner
+              {...{
+                ownerSelection,
+                setOwnerSelection,
+                household,
+                multiple,
+                selectedOwnership,
+                submitting,
+              }}
             />
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="spreadsheet-import-owner"
-                className="text-sm font-medium"
-              >
-                Owned by
-              </label>
-              <select
-                id="spreadsheet-import-owner"
-                value={ownerSelection}
-                onChange={(event) => setOwnerSelection(event.target.value)}
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-11 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
-              >
-                {household.members.map((member) => (
-                  <option key={member.id} value={`member:${member.id}`}>
-                    {member.displayName}
-                  </option>
-                ))}
-                {household.members.length > 1 && (
-                  <option value="shared">Shared equally</option>
-                )}
-              </select>
-              <p className="text-xs text-muted-foreground">
-                The review and imported rows will use{" "}
-                {ownershipLabel(selectedOwnership, household.members)}.
-              </p>
-            </div>
-
             <div className="space-y-1.5">
               <label
                 htmlFor="spreadsheet-import-kind"
@@ -521,6 +646,7 @@ export function SpreadsheetImportDrawer() {
               </label>
               <select
                 id="spreadsheet-import-kind"
+                disabled={submitting}
                 value={kind}
                 onChange={(event) =>
                   setKind(event.target.value as SpreadsheetImportKind)
@@ -528,6 +654,7 @@ export function SpreadsheetImportDrawer() {
                 className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
               >
                 <option value="balances">Account market values</option>
+                <option value="matrix">Multiple account balances</option>
                 <option value="capitalFlows">
                   Account contributed capital
                 </option>
@@ -535,6 +662,35 @@ export function SpreadsheetImportDrawer() {
               </select>
             </div>
 
+            <SpreadsheetSource
+              review={snapshot.context.review}
+              previous={
+                snapshot.matches({ open: "awaitingFile" })
+                  ? previous
+                  : undefined
+              }
+              multiple={multiple}
+              send={send}
+              submitting={submitting}
+            />
+            {multiple && layout && (
+              <BalanceMapping
+                key={JSON.stringify([
+                  ownerSelection,
+                  layout.sheet,
+                  layout.across,
+                  layout.start,
+                  layout.header,
+                  layout.date,
+                  layout.group,
+                  layout.match,
+                ])}
+                layout={layout}
+                owner={ownerSelection}
+                disabled={submitting}
+                submit={(batch) => submit({ kind: "matrix", batch })}
+              />
+            )}
             {needsAccount && (
               <div className="space-y-1.5">
                 <label
@@ -626,36 +782,22 @@ export function SpreadsheetImportDrawer() {
               </div>
             )}
 
-            <SpreadsheetReview result={result} />
+            {!multiple && <SpreadsheetReview result={result} />}
           </div>
 
-          <div className="shrink-0 space-y-2 border-t bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <p className="text-xs text-muted-foreground">
-              Nothing changes until you confirm this review.
-              {incomeReplacementCopy(kind, result.rows.length)}
-            </p>
-            {confirmation.length > 0 &&
-              result.rows.length > 0 &&
-              result.issues.length === 0 && (
-                <ImportConsent
-                  message={confirmation}
-                  checked={confirmed}
-                  disabled={submitting}
-                  onConfirm={setConfirmed}
-                />
-              )}
-            <div className="flex gap-2">
-              <Button type="submit" disabled={submitting || !canImport}>
-                {spreadsheetImportButtonLabel(result.rows.length)}
-              </Button>
-              <DrawerClose asChild>
-                <Button type="button" variant="outline" disabled={submitting}>
-                  Cancel
-                </Button>
-              </DrawerClose>
-            </div>
-          </div>
+          <ImportFooter
+            {...{
+              multiple,
+              error,
+              kind,
+              result,
+              confirmation,
+              confirmed,
+              setConfirmed,
+              submitting,
+              canImport,
+            }}
+          />
         </form>
       </DrawerContent>
     </Drawer>

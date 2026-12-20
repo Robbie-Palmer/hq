@@ -375,6 +375,7 @@ describe("spreadsheetImportMachine graph", () => {
   };
   const graphEvents: SpreadsheetImportEvent[] = [
     remapEvent,
+    { type: "FILE.REUSED", review: invalidReview },
     { type: "OPEN" },
     { type: "CLOSE" },
     { type: "FILE.CHOSEN", file: graphFile },
@@ -443,7 +444,7 @@ describe("spreadsheetImportMachine graph", () => {
     );
 
     expect(Object.keys(adjacency)).toHaveLength(8);
-    expect(simplePaths).toHaveLength(11);
+    expect(simplePaths).toHaveLength(26);
     const transitionEvents = new Set(
       Object.values(adjacency).flatMap(({ state, transitions }) =>
         (
@@ -465,6 +466,7 @@ describe("spreadsheetImportMachine graph", () => {
         "OPEN",
         "CLOSE",
         "FILE.CHOSEN",
+        "FILE.REUSED",
         "FILE.READ.SUCCEEDED",
         "LAYOUT.CHANGED",
         "FILE.READ.FAILED",
@@ -482,6 +484,13 @@ describe("spreadsheetImportMachine graph", () => {
       events: SpreadsheetImportEvent[];
       state: ExpectedState;
     }> = [
+      {
+        events: [
+          { type: "OPEN" },
+          { type: "FILE.REUSED", review: invalidReview },
+        ],
+        state: { open: "reviewInvalid" },
+      },
       {
         events: [
           { type: "OPEN" },
