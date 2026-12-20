@@ -253,6 +253,35 @@ class MarketArchiveTest(unittest.TestCase):
         ):
             markets.refresh(self.initial, 2022)
         self.assertEqual(self.path.read_text(), "{}")
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_overlapping_refresh_cannot_replace_the_winning_release(self):
+        # Start a competing refresh after the first writer has checked the file
+        # but before its rename. Both writers see the same original snapshot.
+        replace = Path.replace
+        revised = self.files["cpi"].replace(b"115.5", b"110.0")
+
+        def compete(temporary, destination):
+            with (
+                patch.object(Path, "replace", replace),
+                patch.dict(self.files, {"cpi": revised}),
+                self.assertRaisesRegex(FileExistsError, "refresh"),
+            ):
+                markets.run(2022, update=True)
+            return replace(temporary, destination)
+
+        with (
+            patch.object(markets, "download", self.fetch),
+            patch.object(Path, "replace", compete),
+        ):
+            markets.run(2022, update=True)
+        saved = json.loads(self.path.read_bytes())
+        self.assertEqual(saved["years"][-1]["inflation"], 0.1)
+        self.assertEqual(
+            saved["releases"][-1]["sha256"]["cpi"],
+            hashlib.sha256(self.files["cpi"]).hexdigest(),
+        )
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
 
     def test_build_checks_are_offline_and_read_only(self):
         original = self.path.read_bytes()

@@ -257,6 +257,24 @@ def validate(snapshot, through):
     return last_year
 
 
+def publish(temporary, current):
+    # The snapshot itself is replaced, so lock a stable sibling path.
+    lock = SNAPSHOT.with_suffix(".json.lock")
+    try:
+        lock.mkdir()
+    except FileExistsError as error:
+        raise FileExistsError(
+            f"Another market refresh holds {lock}. Retry when it finishes. "
+            "Remove the empty lock directory only if the writer was interrupted."
+        ) from error
+    try:
+        if json.loads(SNAPSHOT.read_text()) != current:
+            raise ValueError("Market archive changed during download")
+        temporary.replace(SNAPSHOT)
+    finally:
+        lock.rmdir()
+
+
 def refresh(current, through):
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
         files = dict(zip(SOURCES, pool.map(download, SOURCES.values()), strict=True))
@@ -284,9 +302,7 @@ def refresh(current, through):
     with TemporaryDirectory(dir=SNAPSHOT.parent) as directory:
         temporary = Path(directory) / SNAPSHOT.name
         temporary.write_text(json.dumps(updated, indent=2, allow_nan=False) + "\n")
-        if json.loads(SNAPSHOT.read_text()) != current:
-            raise ValueError("Market archive changed during download")
-        temporary.replace(SNAPSHOT)
+        publish(temporary, current)
     print(f"Added complete annual observations {additions}")
 
 
