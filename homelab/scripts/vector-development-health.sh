@@ -14,13 +14,19 @@ trap 'status=$?
   exit "$status"' ERR
 test "$(hostname)" = vector-development
 test "$(id -u robbie)" = 1000
+test "$(id -u gaming)" = 1001
 test "$(id -u t3code)" = 2000
+test "$(id -nG gaming | tr ' ' '\n' | sort)" = "$(printf '%s\n' gamemode gaming video)"
+test "$(passwd --status gaming | awk '{ print $2 }')" = L
+test ! -s /home/gaming/.ssh/authorized_keys
 findmnt --noheadings --output OPTIONS / | tr ',' '\n' | grep -Fx prjquota >/dev/null
 findmnt --noheadings --output SOURCE / | grep -Fx /dev/mapper/vector-development-root >/dev/null
 test "$(cryptsetup luksUUID /dev/disk/by-partlabel/disk-root-root)" = 526bbc1a-bafd-45df-92c7-c668dd3ffde4
 test "$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/disk-root-root | jq '.keyslots | length')" -ge 2
 test -s /etc/secrets/initrd/vector-development_ssh_host_ed25519_key
 test "$(stat -c %a /etc/secrets/initrd/vector-development_ssh_host_ed25519_key)" = 600
+test -L /lib64/ld-linux-x86-64.so.2
+readlink -f /lib64/ld-linux-x86-64.so.2 | grep -F /nix/store/ >/dev/null
 ethtool enp58s0 | grep -Eq '^[[:space:]]*Supports Wake-on:.*g'
 ethtool enp58s0 | grep -Eq '^[[:space:]]*Wake-on: g$'
 awk '$1 == "/dev/zram0" { found = 1 } END { if (!found) exit 1 }' /proc/swaps
@@ -34,7 +40,52 @@ systemctl is-active --quiet vector-development-quiet-profile.service
 systemctl is-active --quiet vector-development-fan-curve.service
 systemctl is-active --quiet vector-development-thermal-monitor.service
 test -x /sbin/apparmor_parser
+test -x /run/current-system/sw/bin/azahar
+test -x /run/current-system/sw/bin/cemu
+test -x /run/current-system/sw/bin/dolphin-emu
+test -x /run/current-system/sw/bin/gamemoderun
+test -x /run/current-system/sw/bin/igir
+test -x /run/current-system/sw/bin/ludusavi
+test -x /run/current-system/sw/bin/mangohud
+test -x /run/current-system/sw/bin/chdman
+test -x /run/current-system/sw/bin/ppsspp
+test -x /run/current-system/sw/bin/rpcs3
+test -x /run/current-system/sw/bin/retroarch
+test -x /run/current-system/sw/bin/steam
+test -x /run/current-system/sw/bin/steam-rom-manager
+test -x /run/current-system/sw/bin/xenia-canary
+test -x /run/current-system/sw/bin/xenia-canary-proton
+test -x /run/current-system/sw/bin/gamescope
 test -r /etc/apparmor.d/tunables/global
+display_manager_prestart=$(
+  systemctl show display-manager.service -p ExecStartPre --value \
+    | sed -n 's/^{ path=\([^ ;]*\).*/\1/p'
+)
+test -x "${display_manager_prestart}"
+grep -F 'set-session gnome' "${display_manager_prestart}" >/dev/null
+grep -Fx 'AutomaticLoginEnable=true' /etc/gdm/custom.conf >/dev/null
+grep -Fx 'AutomaticLogin=gaming' /etc/gdm/custom.conf >/dev/null
+gaming_display_unit=$(readlink -f /etc/systemd/user/vector-gaming-display.service)
+test -r "${gaming_display_unit}"
+grep -Fx 'ConditionUser=gaming' "${gaming_display_unit}" >/dev/null
+grep -F 'ExecStart=' "${gaming_display_unit}" | grep -F 'vector-development-gaming-display' >/dev/null
+test -L /etc/systemd/user/graphical-session.target.wants/vector-gaming-display.service
+steam_rom_library_unit=$(readlink -f /etc/systemd/user/steam-rom-library.service)
+test -r "${steam_rom_library_unit}"
+grep -Fx 'ConditionUser=gaming' "${steam_rom_library_unit}" >/dev/null
+grep -F 'ExecStart=' "${steam_rom_library_unit}" \
+  | grep -F 'vector-development-steam-rom-library' >/dev/null
+test -L /etc/systemd/user/graphical-session.target.wants/steam-rom-library.service
+steam_big_picture_unit=$(readlink -f /etc/systemd/user/steam-big-picture.service)
+test -r "${steam_big_picture_unit}"
+grep -Fx 'ConditionUser=gaming' "${steam_big_picture_unit}" >/dev/null
+grep -F 'ExecStart=' "${steam_big_picture_unit}" | grep -F 'steam -gamepadui' >/dev/null
+test -L /etc/systemd/user/graphical-session.target.wants/steam-big-picture.service
+ludusavi_unit=$(readlink -f /etc/systemd/user/ludusavi-save-backup.service)
+test -r "${ludusavi_unit}"
+grep -Fx 'ConditionUser=gaming' "${ludusavi_unit}" >/dev/null
+grep -F 'ExecStart=' "${ludusavi_unit}" | grep -F 'ludusavi backup' >/dev/null
+test -L /etc/systemd/user/timers.target.wants/ludusavi-save-backup.timer
 grep -Fx 't3-code-agent-browser (unconfined)' /sys/kernel/security/apparmor/profiles >/dev/null
 test "$(powerprofilesctl get)" = power-saver
 test "$(cat /sys/devices/platform/msi-ec/fan_mode)" = advanced
@@ -151,5 +202,5 @@ fi
 smoke_run_id="health-$(date +%s)"
 KUBECONFIG=/etc/rancher/k3s/k3s.yaml \
   vector-gpu-benchmark smoke "${smoke_run_id}"
-echo "desktop, encrypted remote boot, sandboxed browser, PostHog read access, exclusive GPU Jobs, NVIDIA telemetry, Tailscale, and the independent K3s server are healthy"
+echo "desktop, couch gaming and saves, encrypted remote boot, sandboxed browser, PostHog read access, exclusive GPU Jobs, NVIDIA telemetry, Tailscale, and the independent K3s server are healthy"
 REMOTE

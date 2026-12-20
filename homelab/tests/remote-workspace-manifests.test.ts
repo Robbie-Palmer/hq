@@ -4067,6 +4067,73 @@ fi
   }
 });
 
+test("Vector couch gaming is declarative and preserves saves and credentials", () => {
+  const hostConfig = readFileSync(
+    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const gamingConfig = readFileSync(
+    new URL("../hosts/vector-development/gaming.nix", import.meta.url),
+    "utf8",
+  );
+  const controllerRemap = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/remap-gaming-controller.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const saveBackup = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/backup-emulator-saves.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const rpcnInstaller = readFileSync(
+    new URL("../scripts/configure-vector-rpcn.sh", import.meta.url),
+    "utf8",
+  );
+  const rpcnWriter = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-rpcn.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+
+  assert.ok(hostConfig.includes("./gaming.nix"));
+  assert.ok(gamingConfig.includes("hardware.graphics.enable32Bit = true"));
+  assert.ok(gamingConfig.includes("programs.steam"));
+  assert.ok(gamingConfig.includes('user = "gaming"'));
+  assert.ok(gamingConfig.includes('initialHashedPassword = "!"'));
+  assert.ok(gamingConfig.includes("steam-big-picture"));
+  assert.ok(gamingConfig.includes("emulator-save-backup"));
+  assert.ok(gamingConfig.includes("ludusavi-save-backup"));
+
+  assert.ok(controllerRemap.includes("grab persist=reopen"));
+  assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
+  assert.ok(controllerRemap.includes("btn:trigger_happy2@controller"));
+  assert.ok(controllerRemap.includes("--block btn:mode@controller"));
+  assert.ok(
+    controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
+  );
+
+  assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
+  assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
+  assert.ok(saveBackup.includes("skipping save backup while"));
+  assert.ok(saveBackup.includes("-mtime +30 -delete"));
+
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_USERNAME"));
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_PASSWORD"));
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_TOKEN"));
+  assert.ok(rpcnInstaller.includes("hashlib.pbkdf2_hmac"));
+  assert.ok(rpcnInstaller.includes("unset RPCN_PASSWORD"));
+  assert.ok(rpcnWriter.includes("umask 077"));
+  assert.ok(rpcnWriter.includes("chown gaming:gaming"));
+  assert.ok(rpcnWriter.includes("chmod 0600"));
+});
+
 test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", () => {
   const hostConfig = readFileSync(
     new URL("../hosts/vector-development/default.nix", import.meta.url),
