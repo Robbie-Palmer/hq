@@ -9,11 +9,13 @@ import {
   futureCashFlowStageAccountId,
 } from "./futureCashFlow";
 import { retainKnownAssetTrackerChecklistLinks } from "./planningChecklist";
+import { BirthMonthSchema, validBirthMonth } from "./profileAge";
 import type { SpendingBaseline } from "./spendingBaseline";
 
 export const DEFAULT_HOUSEHOLD_MEMBER_ID = "primary";
 
 export const HouseholdMemberSchema = z.object({
+  birthMonth: BirthMonthSchema.optional(),
   id: z.string().trim().min(1),
   displayName: z.string().trim().min(1, "Enter a display name"),
 });
@@ -354,17 +356,56 @@ export function applyRenameHouseholdMember(
   input: RenameHouseholdMemberInput,
 ): AssetTrackerData {
   const parsed = RenameHouseholdMemberInputSchema.parse(input);
-  if (!data.household.members.some(({ id }) => id === parsed.memberId)) {
-    throw new Error(`Unknown household member "${parsed.memberId}"`);
+  return updateMember(data, parsed.memberId, (member) => ({
+    ...member,
+    displayName: parsed.displayName,
+  }));
+}
+
+const SetBirthMonthSchema = z.object({
+  memberId: HouseholdMemberSchema.shape.id,
+  birthMonth: BirthMonthSchema.nullable(),
+  expectedBirthMonth: BirthMonthSchema.nullable(),
+  localDatasetId: z.uuid().optional(),
+});
+export type SetBirthMonthInput = z.infer<typeof SetBirthMonthSchema>;
+
+export function applySetBirthMonth(
+  data: AssetTrackerData,
+  input: SetBirthMonthInput,
+  today: string,
+) {
+  const { memberId, birthMonth, expectedBirthMonth, localDatasetId } =
+    SetBirthMonthSchema.parse(input);
+  if (!validBirthMonth(birthMonth, today))
+    throw new Error("Invalid birth month");
+  return updateMember(data, memberId, (member) => {
+    if (
+      localDatasetId !== data.localDatasetId ||
+      (member.birthMonth ?? null) !== expectedBirthMonth
+    ) {
+      throw new Error(
+        "Profile changed. Reload before editing the birth month.",
+      );
+    }
+    return { ...member, birthMonth: birthMonth ?? undefined };
+  });
+}
+
+function updateMember(
+  data: AssetTrackerData,
+  memberId: string,
+  update: (member: HouseholdMember) => HouseholdMember,
+): AssetTrackerData {
+  if (!data.household.members.some(({ id }) => id === memberId)) {
+    throw new Error(`Unknown household member "${memberId}"`);
   }
   return {
     ...data,
     household: {
       ...data.household,
       members: data.household.members.map((member) =>
-        member.id === parsed.memberId
-          ? { ...member, displayName: parsed.displayName }
-          : member,
+        member.id === memberId ? update(member) : member,
       ),
     },
   };

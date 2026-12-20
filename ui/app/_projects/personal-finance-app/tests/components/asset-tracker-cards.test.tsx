@@ -1080,6 +1080,14 @@ describe("PortfolioGoal", () => {
     vi.useFakeTimers();
     vi.setSystemTime(FIXED_NOW);
     mockAssetTracker({
+      household: {
+        id: "household",
+        activeScope: { kind: "household" },
+        members: [
+          { id: "alex", displayName: "Alex", birthMonth: "1990-08" },
+          { id: "sam", displayName: "Sam", birthMonth: "1991-07" },
+        ],
+      },
       plannedExpenditures: [
         {
           id: "holiday",
@@ -1203,7 +1211,7 @@ describe("PortfolioGoal", () => {
     expect(screen.getByText("Simple FI projection")).toBeVisible();
     expect(
       screen.getByText(
-        /Around Jul 2038.*dated future plans appear in Expected runway and Decision outlook/,
+        /Around Jul 2038 · Alex age 47 · Sam age 47.*dated future plans appear in Expected runway and Decision outlook/,
       ),
     ).toBeVisible();
     expect(

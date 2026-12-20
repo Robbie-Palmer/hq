@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
@@ -329,6 +335,72 @@ describe("Asset Tracker project routes", () => {
     expect(
       screen.queryByText("Planning tools without income: true"),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps incomplete or future profile edits local and saves only the selected member", async () => {
+    const setBirthMonth = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Stale"))
+      .mockResolvedValue(undefined);
+    mockUseAssetTracker.mockReturnValue({
+      ...mockUseAssetTracker(),
+      setBirthMonth,
+    });
+    render(<SettingsRoute />);
+    const year = screen.getByLabelText("Sam birth year");
+    const month = screen.getByLabelText("Sam birth month");
+    const form = screen.getByRole("form", { name: "Sam birth details" });
+    const save = within(form).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.change(year, { target: { value: "19a7" } });
+    expect(year).toHaveValue("197");
+    expect(year).toHaveAccessibleDescription(/Enter a month/);
+    fireEvent.submit(form);
+    fireEvent.change(month, { target: { value: "12" } });
+    fireEvent.change(year, { target: { value: "2999" } });
+    expect(save).toBeDisabled();
+    expect(setBirthMonth).not.toHaveBeenCalled();
+    fireEvent.change(year, { target: { value: "1992" } });
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Reload");
+    expect(year).toHaveValue("1992");
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(setBirthMonth).toHaveBeenLastCalledWith({
+      memberId: "sam",
+      birthMonth: "1992-12",
+      expectedBirthMonth: null,
+    });
+    expect(screen.getByLabelText("Alex birth year")).toHaveValue("");
+  });
+
+  it("only removes a saved birth month after the user saves the cleared form", async () => {
+    const setBirthMonth = vi.fn().mockResolvedValue(undefined);
+    const tracker = mockUseAssetTracker();
+    mockUseAssetTracker.mockReturnValue({
+      ...tracker,
+      household: {
+        ...tracker.household,
+        members: [{ id: "alex", displayName: "Alex", birthMonth: "1989-06" }],
+      },
+      setBirthMonth,
+    });
+    render(<SettingsRoute />);
+    const form = within(
+      screen.getByRole("form", { name: "Alex birth details" }),
+    );
+    expect(form.getByLabelText("Alex birth month")).toHaveValue("06");
+    expect(form.getByLabelText("Alex birth year")).toHaveValue("1989");
+    fireEvent.click(form.getByRole("button", { name: "Clear" }));
+    expect(setBirthMonth).not.toHaveBeenCalled();
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(setBirthMonth).toHaveBeenCalledWith({
+        memberId: "alex",
+        birthMonth: null,
+        expectedBirthMonth: "1989-06",
+      }),
+    );
   });
 
   it("separates imports from household settings", () => {

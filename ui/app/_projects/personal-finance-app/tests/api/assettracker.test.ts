@@ -846,6 +846,69 @@ describe("createLocalAssetTrackerApi", () => {
     });
   });
 
+  it("saves a birth month independently of a rename and rejects stale edits across tabs", async () => {
+    const first = createApi();
+    const second = createApi();
+    const input = {
+      memberId: "alex",
+      birthMonth: "1990-02",
+      expectedBirthMonth: null,
+    };
+    await second.renameHouseholdMember({
+      memberId: "alex",
+      displayName: "Alexandra",
+    });
+    await first.setBirthMonth(input);
+    await expect(
+      second.setBirthMonth({ ...input, birthMonth: "1988-03" }),
+    ).rejects.toThrow("Profile changed");
+    const { data } = await createApi().load();
+    expect(data.household.members[0]).toEqual({
+      id: "alex",
+      displayName: "Alexandra",
+      birthMonth: "1990-02",
+    });
+    expect(data.household.members[1]).toEqual({
+      id: "sam",
+      displayName: "Sam",
+    });
+    await second.renameHouseholdMember({ memberId: "alex", displayName: "Al" });
+    await first.setBirthMonth({
+      ...input,
+      birthMonth: null,
+      expectedBirthMonth: "1990-02",
+    });
+    expect((await createApi().load()).data.household.members[0]).toEqual({
+      id: "alex",
+      displayName: "Al",
+    });
+  });
+
+  it("prevents invalid dates and edits left open across a backup restore", async () => {
+    const api = createApi();
+    const edit = {
+      memberId: "alex",
+      birthMonth: "1990-02",
+      expectedBirthMonth: null,
+    };
+    await expect(
+      api.setBirthMonth({ ...edit, birthMonth: "2999-02" }),
+    ).rejects.toThrow("Invalid birth month");
+    await expect(
+      api.setBirthMonth({ ...edit, memberId: "unknown" }),
+    ).rejects.toThrow("Unknown household member");
+    expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBeNull();
+    const restored = await api.restoreBackup(
+      createAssetTrackerBackup(getDemoAssetTrackerData()),
+    );
+    await expect(api.setBirthMonth(edit)).rejects.toThrow("Profile changed");
+    const saved = await api.setBirthMonth({
+      ...edit,
+      localDatasetId: restored.localDatasetId,
+    });
+    expect(saved.household.members[0]?.birthMonth).toBe("1990-02");
+  });
+
   it("persists household members, display names, scope, and account ownership", async () => {
     const api = createApi();
     await api.addHouseholdMember({ displayName: "Jordan" });

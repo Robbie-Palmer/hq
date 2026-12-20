@@ -61,6 +61,7 @@ import {
   applySetAccountWrapper,
   applySetActiveHouseholdScope,
   applySetBaseCurrency,
+  applySetBirthMonth,
   applySetCashFlowDecisionStatus,
   applySetCommitmentStatus,
   applySetExpectedReturn,
@@ -110,6 +111,7 @@ import {
   type SetAccountOwnershipInput,
   type SetAccountWrapperInput,
   type SetBaseCurrencyInput,
+  type SetBirthMonthInput,
   type SetCashFlowDecisionStatusInput,
   type SetCommitmentStatusInput,
   type SetExpectedReturnInput,
@@ -262,6 +264,7 @@ export interface AssetTrackerApi {
   renameHouseholdMember(
     input: RenameHouseholdMemberInput,
   ): Promise<AssetTrackerData>;
+  setBirthMonth(input: SetBirthMonthInput): Promise<AssetTrackerData>;
   setActiveHouseholdScope(scope: HouseholdScope): Promise<AssetTrackerData>;
   setAccountOwnership(
     input: SetAccountOwnershipInput,
@@ -768,6 +771,11 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     },
     renameHouseholdMember(input) {
       return commit(() => write(applyRenameHouseholdMember(current(), input)));
+    },
+    setBirthMonth(input) {
+      return commit(() =>
+        write(applySetBirthMonth(current(), input, currentDate())),
+      );
     },
     setActiveHouseholdScope(scope) {
       return commit(() =>

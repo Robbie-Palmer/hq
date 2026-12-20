@@ -117,6 +117,7 @@ import {
   type SaveTaxSetupInput,
   type SetAccountLiquidityInput,
   type SetAccountWrapperInput,
+  type SetBirthMonthInput,
   type SetExpectedReturnInput,
   type SetMortgageTermsInput,
   type SetPlanningChecklistItemStatusInput,
@@ -227,6 +228,7 @@ export interface AssetTrackerContextValue {
   propertyComparableViews: PropertyComparableView[];
   propertyValueHistories: PropertyValueHistoryView[];
   household: Household;
+  localDatasetId: string | undefined;
   householdAccounts: Array<{
     id: string;
     name: string;
@@ -321,6 +323,7 @@ export interface AssetTrackerContextValue {
   ): Promise<void>;
   addHouseholdMember(displayName: string): Promise<void>;
   renameHouseholdMember(memberId: string, displayName: string): Promise<void>;
+  setBirthMonth(input: SetBirthMonthInput): Promise<void>;
   setActiveHouseholdScope(scope: HouseholdScope): Promise<void>;
   setAccountOwnership(accountId: string, ownership: Ownership): Promise<void>;
   clearData(): Promise<void>;
@@ -676,6 +679,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     valuationIssues: latestValuation?.issues ?? [],
     ...propertyEvidence,
     household: data.household,
+    localDatasetId: data.localDatasetId,
     householdAccounts: data.accounts.map(({ id, name, provider }) => ({
       id,
       name,
@@ -943,6 +947,8 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         mutate("household member renamed", (api) =>
           api.renameHouseholdMember({ memberId, displayName }),
         ),
+      setBirthMonth: (input) =>
+        mutate("birth month changed", (api) => api.setBirthMonth(input)),
       setActiveHouseholdScope: (scope) =>
         mutate("household scope changed", (api) =>
           api.setActiveHouseholdScope(scope),
