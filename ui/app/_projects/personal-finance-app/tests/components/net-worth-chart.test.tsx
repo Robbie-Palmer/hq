@@ -190,6 +190,32 @@ describe("NetWorthChart", () => {
     expect(screen.getByText(/over 1 Jan 2024 to 1 Feb 2024/)).toBeVisible();
   });
 
+  it("keeps calendar boundaries on refresh, clamps removed dates and resets to all dates", () => {
+    const history = (days: number[]) =>
+      days.map((day) => ({ date: `2024-01-${day}`, total: day }));
+    const { rerender } = render(
+      <NetWorthChart data={history([11, 12, 13, 14, 15])} />,
+    );
+    const start = screen.getByRole("slider", { name: "Net worth start" });
+    const end = screen.getByRole("slider", { name: "Net worth end" });
+    start.focus();
+    fireEvent.keyDown(start, { key: "ArrowRight" });
+    end.focus();
+    fireEvent.keyDown(end, { key: "ArrowLeft" });
+    expect(start).toHaveAttribute("aria-valuetext", "12 Jan 2024");
+    expect(end).toHaveAttribute("aria-valuetext", "15 Jan 2024");
+    rerender(<NetWorthChart data={history([10, 11, 12, 13, 14, 15, 16])} />);
+    expect(start).toHaveAttribute("aria-valuetext", "12 Jan 2024");
+    expect(end).toHaveAttribute("aria-valuetext", "15 Jan 2024");
+    rerender(<NetWorthChart data={history([10, 11, 13, 14, 16])} />);
+    expect(start).toHaveAttribute("aria-valuetext", "13 Jan 2024");
+    expect(end).toHaveAttribute("aria-valuetext", "14 Jan 2024");
+    fireEvent.click(screen.getByRole("button", { name: "Full range" }));
+    rerender(<NetWorthChart data={history([10, 11, 12])} />);
+    expect(start).toHaveAttribute("aria-valuetext", "10 Jan 2024");
+    expect(screen.getByText(/over all time/)).toBeVisible();
+  });
+
   it("retains closed accounts, respects valuation gaps and resets the window", async () => {
     const user = userEvent.setup();
     render(

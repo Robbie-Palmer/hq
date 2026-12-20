@@ -6,6 +6,7 @@ import {
   Area,
   CartesianGrid,
   ComposedChart,
+  type DotItemDotProps,
   Line,
   ReferenceLine,
   ResponsiveContainer,
@@ -98,11 +99,29 @@ function valueChartData(
   );
 }
 
-function periodLabel(
-  range: [number, number] | null,
-  from?: string,
-  to?: string,
-) {
+type CalendarRange = readonly [string, string] | null;
+
+function visibleWindow(dates: string[], range: CalendarRange) {
+  if (!range || dates.length < 2) return planningDateWindow(dates.length, null);
+  // Snap missing endpoints inward, keeping two dates when the window collapses.
+  const first = dates.findIndex((date) => date >= range[0]);
+  const last = dates.findLastIndex((date) => date <= range[1]);
+  const start = first === -1 ? dates.length - 1 : first;
+  return planningDateWindow(dates.length, [start, Math.max(1, last)]);
+}
+
+function selectedDates(
+  dates: string[],
+  indices: [number, number] | null,
+): CalendarRange {
+  if (!indices || (indices[0] === 0 && indices[1] === dates.length - 1))
+    return null;
+  const from = dates[indices[0]];
+  const to = dates[indices[1]];
+  return from && to ? [from, to] : null;
+}
+
+function periodLabel(range: CalendarRange, from?: string, to?: string) {
   if (range == null) return "all time";
   return from && to
     ? `${format(parseISO(from), "d MMM yyyy")} to ${format(parseISO(to), "d MMM yyyy")}`
@@ -189,12 +208,12 @@ export function NetWorthChart({
   householdBaseCurrency = currency,
   currencyControl,
 }: Readonly<NetWorthChartProps>) {
-  const [range, setRange] = useState<[number, number] | null>(null);
+  const [range, setRange] = useState<CalendarRange>(null);
   const [chartMode, setChartMode] = useState<ChartMode>("value");
   const [showAccounts, setShowAccounts] = useState(false);
   const fullData = useMemo(() => carryLatestValue(data), [data]);
   const dates = useMemo(() => fullData.map(({ date }) => date), [fullData]);
-  const [start, end] = planningDateWindow(dates.length, range);
+  const [start, end] = visibleWindow(dates, range);
   const from = dates[start];
   const to = dates[end];
   const rangedData = useMemo(
@@ -380,11 +399,7 @@ export function NetWorthChart({
           dates={dates}
           range={[start, end]}
           precision="day"
-          onChange={(next) =>
-            setRange(
-              next?.[0] === 0 && next[1] === dates.length - 1 ? null : next,
-            )
-          }
+          onChange={(next) => setRange(selectedDates(dates, next))}
         />
         <NetWorthChartLegend
           hasEstimatedTotal={hasEstimatedTotal}
@@ -578,6 +593,12 @@ function NetWorthChartSummary({
   );
 }
 
+function isolatedDot({ cx, cy, points, index, stroke }: DotItemDotProps) {
+  if (cx == null || cy == null) return null;
+  if (points[index - 1]?.y != null || points[index + 1]?.y != null) return null;
+  return <circle cx={cx} cy={cy} r={3} fill={stroke} />;
+}
+
 function AccountSeries({
   name,
   index,
@@ -585,12 +606,13 @@ function AccountSeries({
 }: Readonly<{ name: string; index: number; standalone: boolean }>) {
   const color = seriesColor(index);
   return standalone ? (
-    <Line type="linear" dataKey={name} stroke={color} dot={false} />
+    <Line type="linear" dataKey={name} stroke={color} dot={isolatedDot} />
   ) : (
     <Area
       type="monotone"
       dataKey={name}
       stackId="1"
+      dot={isolatedDot}
       stroke={color}
       fill={color}
       fillOpacity={0.3}
@@ -622,7 +644,7 @@ function NetWorthChartSeries({
         strokeWidth={2.5}
         fill="hsl(220, 70%, 55%)"
         fillOpacity={0.2}
-        dot={false}
+        dot={isolatedDot}
       />
     );
   }
@@ -643,7 +665,7 @@ function NetWorthChartSeries({
         dataKey="total"
         stroke="var(--foreground)"
         strokeWidth={2.5}
-        dot={false}
+        dot={isolatedDot}
       />
       {hasEstimatedTotal && !isFiltered && (
         <Line
@@ -652,7 +674,7 @@ function NetWorthChartSeries({
           stroke="hsl(220, 10%, 55%)"
           strokeWidth={2}
           strokeDasharray="6 4"
-          dot={false}
+          dot={isolatedDot}
         />
       )}
     </>
