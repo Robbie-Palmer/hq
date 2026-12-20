@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from http.cookiejar import CookieJar
 
 USER_HOME = os.path.expanduser("~")
@@ -30,7 +30,13 @@ FORWARDS = {
     "radarr": ("svc/radarr", 7878),
     "sonarr": ("svc/sonarr", 8989),
 }
-STALLED_DOWNLOAD_STATES = {"stalledDL", "metaDL", "downloading"}
+STALLED_DOWNLOAD_STATES = {
+    "stalledDL",
+    "metaDL",
+    "forcedMetaDL",
+    "downloading",
+    "forcedDL",
+}
 SLOW_DOWNLOAD_BYTES = 64 * 1024
 
 
@@ -155,21 +161,27 @@ class QbittorrentRequestHeaders(urllib.request.BaseHandler):
 @contextmanager
 def connect():
     kubectl = find_kubectl()
-    forwards = {}
-    try:
+    with ExitStack() as stack:
+        forwards = {}
         for name, (service, remote_port) in FORWARDS.items():
             forward = PortForward(kubectl, name, service, remote_port)
             forwards[name] = forward
+            stack.callback(forward.close)
             forward.wait_until_ready()
         services = {
             "qb": Service(forwards["qb"], opener=qb_opener(forwards["qb"].url)),
-            "radarr": Service(forwards["radarr"], key=api_key("radarr")),
-            "sonarr": Service(forwards["sonarr"], key=api_key("sonarr")),
+            "radarr": Service(
+                forwards["radarr"],
+                key=api_key("radarr"),
+                opener=direct_opener(),
+            ),
+            "sonarr": Service(
+                forwards["sonarr"],
+                key=api_key("sonarr"),
+                opener=direct_opener(),
+            ),
         }
         yield services
-    finally:
-        for forward in forwards.values():
-            forward.close()
 
 
 def json_request(url, opener=urllib.request, method="GET", payload=None, headers=None):
@@ -185,8 +197,12 @@ def json_request(url, opener=urllib.request, method="GET", payload=None, headers
     return json.loads(raw) if raw else None
 
 
+def direct_opener(*handlers):
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), *handlers)
+
+
 def qb_opener(base):
-    opener = urllib.request.build_opener(
+    opener = direct_opener(
         QbittorrentRequestHeaders(),
         urllib.request.HTTPCookieProcessor(CookieJar()),
     )
@@ -211,9 +227,17 @@ def qb_opener(base):
     return opener
 
 
-def arr_queue(base, key):
-    url = f"{base}/api/v3/queue?pageSize=10000"
-    records = json_request(url, headers={"X-Api-Key": key})
+def arr_queue(base, key, app, opener):
+    unknown_flag = {
+        "radarr": "includeUnknownMovieItems",
+        "sonarr": "includeUnknownSeriesItems",
+    }[app]
+    query = urllib.parse.urlencode({"pageSize": 10000, unknown_flag: "true"})
+    records = json_request(
+        f"{base}/api/v3/queue?{query}",
+        opener=opener,
+        headers={"X-Api-Key": key},
+    )
     return records.get("records", [])
 
 

@@ -23,12 +23,24 @@ class MediaStatusTest(unittest.TestCase):
         opener.open.return_value = response
 
         with (
-            patch.object(media_api.urllib.request, "build_opener", return_value=opener),
+            patch.object(
+                media_api.urllib.request,
+                "build_opener",
+                return_value=opener,
+            ) as build_opener,
             patch.object(media_api, "env_value", return_value="secret"),
             self.assertRaisesRegex(SystemExit, "qBittorrent login failed"),
         ):
             media_api.qb_opener("http://qb")
 
+        handlers = build_opener.call_args.args
+        self.assertTrue(
+            any(
+                isinstance(handler, media_api.urllib.request.ProxyHandler)
+                and handler.proxies == {}
+                for handler in handlers
+            )
+        )
         request = opener.open.call_args.args[0]
         headers = dict(request.header_items())
         self.assertEqual(headers["Host"], "127.0.0.1:8080")
@@ -71,6 +83,49 @@ class MediaStatusTest(unittest.TestCase):
         self.assertEqual(len(created), 1)
         self.assertTrue(created[0].closed)
 
+    def test_connect_attempts_every_forward_cleanup(self):
+        closed = []
+
+        class Forward:
+            def __init__(self, _kubectl, name, _service, _port):
+                self.name = name
+                self.url = f"http://{name}"
+
+            def wait_until_ready(self):
+                pass
+
+            def close(self):
+                closed.append(self.name)
+                if self.name == "sonarr":
+                    raise RuntimeError("close failed")
+
+        with (
+            patch.object(media_api, "find_kubectl", return_value="kubectl"),
+            patch.object(media_api, "PortForward", Forward),
+            patch.object(media_api, "qb_opener", return_value=object()),
+            patch.object(media_api, "api_key", return_value="key"),
+            patch.object(media_api, "direct_opener", return_value=object()),
+            self.assertRaisesRegex(RuntimeError, "close failed"),
+        ):
+            with media_api.connect():
+                pass
+
+        self.assertCountEqual(closed, ["qb", "radarr", "sonarr"])
+
+    def test_arr_queue_includes_unknown_items_and_uses_direct_opener(self):
+        opener = object()
+        with patch.object(
+            media_api,
+            "json_request",
+            return_value={"records": [{"title": "Unknown"}]},
+        ) as request:
+            records = media_api.arr_queue("http://sonarr", "key", "sonarr", opener)
+
+        self.assertEqual(records, [{"title": "Unknown"}])
+        url = request.call_args.args[0]
+        self.assertIn("includeUnknownSeriesItems=true", url)
+        self.assertIs(request.call_args.kwargs["opener"], opener)
+
     def test_human_formatters_bound_unknown_and_large_values(self):
         self.assertEqual(media_status.human_bytes(None), "?")
         self.assertEqual(media_status.human_bytes(1536), "1.5K")
@@ -85,6 +140,7 @@ class MediaStatusTest(unittest.TestCase):
         self.assertEqual(media_status.bucket("queuedDL"), "queued")
         self.assertEqual(media_status.bucket("stalledUP"), "seeding")
         self.assertEqual(media_status.bucket("metaDL"), "stalled")
+        self.assertEqual(media_status.bucket("forcedMetaDL"), "stalled")
         self.assertEqual(media_status.bucket("error"), "failed")
         self.assertEqual(media_status.bucket("missingFiles"), "failed")
         self.assertEqual(media_status.bucket("checkingDL"), "other")
@@ -99,13 +155,22 @@ class MediaStatusTest(unittest.TestCase):
             "num_seeds": 0,
             "num_leechs": 0,
         }
-        previous = {"downloaded": 100, "last_progress": now - media_status.STALL_SECONDS}
-        self.assertEqual(media_status.attention(stalled, previous, now), "no progress 30m")
+        with patch.object(media_status, "STALL_SECONDS", 1800):
+            previous = {"downloaded": 100, "last_progress": now - 1800}
+            self.assertEqual(media_status.attention(stalled, previous, now), "no progress 30m")
 
-        progressing = dict(stalled, downloaded=media_status.PROGRESS_BYTES + 100)
-        self.assertIsNone(media_status.attention(progressing, previous, now))
+            progressing = dict(stalled, downloaded=media_status.PROGRESS_BYTES + 100)
+            self.assertIsNone(media_status.attention(progressing, previous, now))
+            self.assertEqual(
+                media_status.attention(dict(stalled, state="forcedDL"), previous, now),
+                "no progress 30m",
+            )
         self.assertEqual(
             media_status.attention(dict(stalled, state="stalledDL"), None, now),
+            "qB stalled",
+        )
+        self.assertEqual(
+            media_status.attention(dict(stalled, state="forcedMetaDL"), None, now),
             "qB stalled",
         )
         self.assertEqual(
@@ -128,8 +193,16 @@ class MediaStatusTest(unittest.TestCase):
     def test_main_prints_read_only_pipeline_summary(self):
         services = {
             "qb": SimpleNamespace(url="http://qb", opener=object()),
-            "radarr": SimpleNamespace(url="http://radarr", key="radarr-key"),
-            "sonarr": SimpleNamespace(url="http://sonarr", key="sonarr-key"),
+            "radarr": SimpleNamespace(
+                url="http://radarr",
+                key="radarr-key",
+                opener=object(),
+            ),
+            "sonarr": SimpleNamespace(
+                url="http://sonarr",
+                key="sonarr-key",
+                opener=object(),
+            ),
         }
 
         @contextlib.contextmanager
@@ -168,7 +241,14 @@ class MediaStatusTest(unittest.TestCase):
         queues = {
             "http://radarr": [{"status": "downloading", "title": "Film"}],
             "http://sonarr": [
-                {"status": "warning", "title": "Episode", "errorMessage": "No peers"}
+                {"status": "warning", "title": "Episode", "errorMessage": "No peers"},
+                {
+                    "status": "completed",
+                    "title": "Blocked import",
+                    "statusMessages": [
+                        {"title": "Import failed", "messages": ["No eligible files"]}
+                    ],
+                },
             ],
         }
 
@@ -179,7 +259,7 @@ class MediaStatusTest(unittest.TestCase):
             patch.object(
                 media_status,
                 "arr_queue",
-                side_effect=lambda base, _key: queues[base],
+                side_effect=lambda base, _key, _app, _opener: queues[base],
             ),
             patch.object(media_status, "load_state", return_value={}),
             patch.object(media_status.time, "time", return_value=10_000),
@@ -195,6 +275,7 @@ class MediaStatusTest(unittest.TestCase):
         self.assertIn("[qB error] Broken download", rendered)
         self.assertIn("Radarr: 1 in queue (1 downloading)", rendered)
         self.assertIn("Sonarr: [warning] Episode — No peers", rendered)
+        self.assertIn("Sonarr: [completed] Blocked import — Import failed: No eligible files", rendered)
         self.assertIn("Fast download", rendered)
         self.assertIn("Waiting", rendered)
 

@@ -16,6 +16,7 @@ ACTIVE_DOWNLOAD_STATES = {"downloading", "forcedDL"}
 SEEDING_STATES = {"uploading", "stalledUP", "forcedUP", "queuedUP"}
 QUEUED_DOWNLOAD_STATES = {"queuedDL", "queued"}
 FAILED_DOWNLOAD_STATES = {"error", "missingFiles"}
+STALLED_DISPLAY_STATES = {"stalledDL", "metaDL", "forcedMetaDL"}
 BUCKET_NAMES = ("downloading", "queued", "stalled", "failed", "seeding", "other")
 
 
@@ -53,7 +54,7 @@ def bucket(state):
         return "queued"
     if state in SEEDING_STATES:
         return "seeding"
-    if state in {"stalledDL", "metaDL"}:
+    if state in STALLED_DISPLAY_STATES:
         return "stalled"
     if state in FAILED_DOWNLOAD_STATES:
         return "failed"
@@ -76,7 +77,7 @@ def attention(torrent, previous, now):
         slow = torrent.get("dlspeed", 0) < SLOW_DOWNLOAD_BYTES
         if elapsed >= STALL_SECONDS and delta < PROGRESS_BYTES and (peers == 0 or slow):
             return f"no progress {human_duration(elapsed)}"
-    if state in {"stalledDL", "metaDL"}:
+    if state in STALLED_DISPLAY_STATES:
         return "qB stalled"
     return None
 
@@ -98,8 +99,18 @@ def fetch_pipeline():
     with connect() as services:
         qb = services["qb"]
         torrents = json_request(f"{qb.url}/api/v2/torrents/info", opener=qb.opener)
-        radarr = arr_queue(services["radarr"].url, services["radarr"].key)
-        sonarr = arr_queue(services["sonarr"].url, services["sonarr"].key)
+        radarr = arr_queue(
+            services["radarr"].url,
+            services["radarr"].key,
+            "radarr",
+            services["radarr"].opener,
+        )
+        sonarr = arr_queue(
+            services["sonarr"].url,
+            services["sonarr"].key,
+            "sonarr",
+            services["sonarr"].opener,
+        )
     return torrents, radarr, sonarr
 
 
@@ -111,7 +122,7 @@ def summarize_torrents(torrents, state, now):
     for torrent in torrents:
         buckets[bucket(torrent.get("state"))] += 1
         upload_speed += torrent.get("upspeed", 0)
-        if torrent.get("state") in ACTIVE_DOWNLOAD_STATES | {"stalledDL", "metaDL"}:
+        if torrent.get("state") in ACTIVE_DOWNLOAD_STATES | STALLED_DISPLAY_STATES:
             download_speed += torrent.get("dlspeed", 0)
         note = attention(torrent, state.get(str(torrent.get("hash", "")).lower()), now)
         if note:
@@ -177,8 +188,24 @@ def print_arr_issues(radarr, sonarr):
     print()
     print("Arr items outside normal download/queue states")
     for app, record in arr_items[:12]:
-        error = f" — {record.get('errorMessage')}" if record.get("errorMessage") else ""
-        print(f"  {app}: [{record.get('status')}] {record.get('title', '')[:65]}{error}")
+        diagnostics = arr_diagnostics(record)
+        detail = f" — {' | '.join(diagnostics)}" if diagnostics else ""
+        print(f"  {app}: [{record.get('status')}] {record.get('title', '')[:65]}{detail}")
+
+
+def arr_diagnostics(record):
+    diagnostics = []
+    if record.get("errorMessage"):
+        diagnostics.append(record["errorMessage"])
+    for status in record.get("statusMessages") or []:
+        title = status.get("title")
+        messages = status.get("messages") or []
+        message = "; ".join(messages)
+        if title and message:
+            diagnostics.append(f"{title}: {message}")
+        elif title or message:
+            diagnostics.append(title or message)
+    return diagnostics
 
 
 def main():
