@@ -4141,9 +4141,9 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(rpcnInstaller.includes("--only-secrets RPCN_USERNAME"));
   assert.ok(rpcnInstaller.includes("--only-secrets RPCN_PASSWORD"));
   assert.ok(rpcnInstaller.includes("--only-secrets RPCN_TOKEN"));
-  assert.ok(
-    rpcnInstaller.includes("--config prd_tailnet_values_vector_gaming"),
-  );
+  assert.ok(rpcnInstaller.includes("--project gaming"));
+  assert.ok(rpcnInstaller.includes("--config prd"));
+  assert.ok(!rpcnInstaller.includes("prd_tailnet_values_vector_gaming"));
   assert.ok(!rpcnInstaller.includes("--config prd_vector_development"));
   assert.ok(rpcnInstaller.includes("hashlib.pbkdf2_hmac"));
   assert.ok(rpcnInstaller.includes("unset RPCN_PASSWORD"));

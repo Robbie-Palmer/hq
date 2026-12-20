@@ -423,9 +423,9 @@ Dolphin, and PPSSPP without retaining the password. Softcore achievements stay
 enabled so save states continue to work.
 
 RPCN provides RPCS3's online-network account. RetroAchievements is a separate
-service. The recoverable RPCN login lives in the dedicated Doppler config
-`homelab/prd_tailnet_values_vector_gaming` as `RPCN_USERNAME`,
-`RPCN_PASSWORD`, and `RPCN_TOKEN`. Install it with:
+service. The recoverable RPCN login lives in the independent `gaming/prd`
+Doppler project and config as `RPCN_USERNAME`, `RPCN_PASSWORD`, and
+`RPCN_TOKEN`. Install it with:
 
 ```bash
 mise run //homelab:vector-rpcn-configure
