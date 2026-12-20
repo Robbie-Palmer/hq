@@ -1,10 +1,9 @@
-import contextlib
 import io
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 OVERLAY_DIR = Path(__file__).parent.parent / "k3s/overlays/home-media"
 sys.path.insert(0, str(OVERLAY_DIR))
@@ -26,114 +25,33 @@ class MediaStatusTest(unittest.TestCase):
         self.assertIn("http://127.0.0.1:8080/api/v2/torrents/info", command)
         self.assertNotIn("port-forward", command)
 
-    def test_port_forward_uses_a_kubectl_allocated_loopback_port(self):
-        process = MagicMock()
-        with patch.object(media_api.subprocess, "Popen", return_value=process) as popen:
-            media_api.PortForward("kubectl", "qb", "svc/qbittorrent", 8080)
-
-        command = popen.call_args.args[0]
-        self.assertIn("--address", command)
-        self.assertIn("127.0.0.1", command)
-        self.assertIn(":8080", command)
-        self.assertNotIn("8080:8080", command)
-
-    def test_connect_closes_a_forward_when_startup_fails(self):
-        created = []
-
-        class FailingForward:
-            def __init__(self, *_args):
-                self.closed = False
-                created.append(self)
-
-            def wait_until_ready(self):
-                raise RuntimeError("not ready")
-
-            def close(self):
-                self.closed = True
-
-        with (
-            patch.object(media_api, "find_kubectl", return_value="kubectl"),
-            patch.object(media_api, "PortForward", FailingForward),
-            self.assertRaisesRegex(RuntimeError, "not ready"),
-        ):
-            with media_api.connect():
-                pass
-
-        self.assertEqual(len(created), 1)
-        self.assertTrue(created[0].closed)
-
-    def test_connect_attempts_every_forward_cleanup(self):
-        closed = []
-
-        class Forward:
-            def __init__(self, _kubectl, name, _service, _port):
-                self.name = name
-                self.url = f"http://{name}"
-
-            def wait_until_ready(self):
-                pass
-
-            def close(self):
-                closed.append(self.name)
-                if self.name == "sonarr":
-                    raise RuntimeError("close failed")
-
-        with (
-            patch.object(media_api, "find_kubectl", return_value="kubectl"),
-            patch.object(media_api, "PortForward", Forward),
-            patch.object(media_api, "api_key", return_value="key"),
-            patch.object(media_api, "direct_opener", return_value=object()),
-            self.assertRaisesRegex(RuntimeError, "close failed"),
-        ):
-            with media_api.connect():
-                pass
-
-        self.assertCountEqual(closed, ["radarr", "sonarr"])
-
-    def test_destination_override_requires_an_explicit_credential_source(self):
-        with (
-            patch.object(media_api, "KUBE_CONTEXT", "another-cluster"),
-            patch.dict(media_api.os.environ, {}, clear=True),
-            self.assertRaisesRegex(SystemExit, "MEDIA_DATA_PATH must be set explicitly"),
-        ):
-            media_api.validate_destination_credentials()
-
-        with (
-            patch.object(media_api, "KUBE_CONTEXT", "another-cluster"),
-            patch.dict(
-                media_api.os.environ,
-                {"MEDIA_DATA_PATH": "/explicit/media/credentials"},
-                clear=True,
-            ),
-        ):
-            media_api.validate_destination_credentials()
-
-    def test_arr_queue_includes_unknown_items_and_uses_direct_opener(self):
-        opener = object()
-        with patch.object(
-            media_api,
-            "json_request",
-            return_value={"records": [{"title": "Unknown"}]},
-        ) as request:
-            records = media_api.arr_queue("http://sonarr", "key", "sonarr", opener)
+    def test_arr_queue_reads_its_key_and_queue_inside_the_pod(self):
+        result = SimpleNamespace(stdout='{"records": [{"title": "Unknown"}]}')
+        with patch.object(media_api.subprocess, "run", return_value=result) as run:
+            records = media_api.arr_queue("sonarr", "kubectl")
 
         self.assertEqual(records, [{"title": "Unknown"}])
-        url = request.call_args.args[0]
-        self.assertIn("includeUnknownSeriesItems=true", url)
-        self.assertIs(request.call_args.kwargs["opener"], opener)
+        command = run.call_args.args[0]
+        self.assertIn("exec", command)
+        self.assertIn("deployment/sonarr", command)
+        self.assertNotIn("port-forward", command)
+        script = command[-4]
+        self.assertIn("/config/config.xml", script)
+        self.assertIn("X-Api-Key: $api_key", script)
+        self.assertIn("includeUnknownSeriesItems", command)
 
-    def test_direct_opener_disables_environment_proxies(self):
-        opener = object()
-        with patch.object(
-            media_api.urllib.request,
-            "build_opener",
-            return_value=opener,
-        ) as build_opener:
-            self.assertIs(media_api.direct_opener(), opener)
+    def test_fetch_pipeline_reuses_one_kubectl_binary(self):
+        with (
+            patch.object(media_status, "find_kubectl", return_value="kubectl"),
+            patch.object(media_status, "qb_torrents", return_value=["torrent"]) as qb,
+            patch.object(media_status, "arr_queue", side_effect=[["movie"], ["episode"]]) as arr,
+        ):
+            result = media_status.fetch_pipeline()
 
-        handler = build_opener.call_args.args[0]
-        self.assertIsInstance(handler, media_api.urllib.request.ProxyHandler)
-        self.assertEqual(handler.proxies, {})
+        self.assertEqual(result, (["torrent"], ["movie"], ["episode"]))
+        qb.assert_called_once_with("kubectl")
+        self.assertEqual(arr.call_args_list[0].args, ("radarr", "kubectl"))
+        self.assertEqual(arr.call_args_list[1].args, ("sonarr", "kubectl"))
 
     def test_human_formatters_bound_unknown_and_large_values(self):
         self.assertEqual(media_status.human_bytes(None), "?")
@@ -200,23 +118,6 @@ class MediaStatusTest(unittest.TestCase):
         self.assertIn('HOME_KUBE_CONTEXT:-colima-homelab-k3s', task)
 
     def test_main_prints_read_only_pipeline_summary(self):
-        services = {
-            "radarr": SimpleNamespace(
-                url="http://radarr",
-                key="radarr-key",
-                opener=object(),
-            ),
-            "sonarr": SimpleNamespace(
-                url="http://sonarr",
-                key="sonarr-key",
-                opener=object(),
-            ),
-        }
-
-        @contextlib.contextmanager
-        def connected():
-            yield services
-
         torrents = [
             {
                 "hash": "ABC",
@@ -246,9 +147,9 @@ class MediaStatusTest(unittest.TestCase):
                 "progress": 0.4,
             },
         ]
-        queues = {
-            "http://radarr": [{"status": "downloading", "title": "Film"}],
-            "http://sonarr": [
+        queues = (
+            [{"status": "downloading", "title": "Film"}],
+            [
                 {"status": "warning", "title": "Episode", "errorMessage": "No peers"},
                 {
                     "status": "downloading",
@@ -266,21 +167,15 @@ class MediaStatusTest(unittest.TestCase):
                     ],
                 },
             ],
-        }
+        )
 
         output = io.StringIO()
         with (
-            patch.object(media_status, "connect", connected),
-            patch.object(media_status, "qb_torrents", return_value=torrents),
-            patch.object(
-                media_status,
-                "arr_queue",
-                side_effect=lambda base, _key, _app, _opener: queues[base],
-            ),
+            patch.object(media_status, "fetch_pipeline", return_value=(torrents, *queues)),
             patch.object(media_status, "load_state", return_value={}),
             patch.object(media_status.time, "time", return_value=10_000),
             patch.object(media_status.time, "strftime", return_value="2026-12-19 22:00:00"),
-            contextlib.redirect_stdout(output),
+            patch("sys.stdout", output),
         ):
             media_status.main()
 

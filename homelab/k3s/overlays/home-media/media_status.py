@@ -7,7 +7,7 @@ from media_api import (
     STALL_SECONDS,
     STALLED_DOWNLOAD_STATES,
     arr_queue,
-    connect,
+    find_kubectl,
     load_state,
     qb_torrents,
 )
@@ -96,20 +96,10 @@ def print_torrent(torrent, note=None):
 
 
 def fetch_pipeline():
-    with connect() as services:
-        torrents = qb_torrents()
-        radarr = arr_queue(
-            services["radarr"].url,
-            services["radarr"].key,
-            "radarr",
-            services["radarr"].opener,
-        )
-        sonarr = arr_queue(
-            services["sonarr"].url,
-            services["sonarr"].key,
-            "sonarr",
-            services["sonarr"].opener,
-        )
+    kubectl = find_kubectl()
+    torrents = qb_torrents(kubectl)
+    radarr = arr_queue("radarr", kubectl)
+    sonarr = arr_queue("sonarr", kubectl)
     return torrents, radarr, sonarr
 
 

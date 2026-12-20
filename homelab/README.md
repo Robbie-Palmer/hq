@@ -744,12 +744,11 @@ mise run //homelab:media-k3s-provision
 mise run //homelab:media-k3s-backup
 ```
 
-`media-pipeline-status` is read-only. It reads qBittorrent inside its pod and
-opens authenticated temporary local port forwards only for Radarr and Sonarr.
-It summarizes active, queued, stalled, seeding, and attention-worthy downloads
-without changing the clients or their queues. Set `MEDIA_DATA_PATH` explicitly
-when overriding the home kubeconfig, context, or namespace so credentials cannot
-silently target another media stack.
+`media-pipeline-status` is read-only. It reads qBittorrent, Radarr, and Sonarr
+through loopback requests made inside their own pods, so it creates no local
+listeners and keeps each Arr API key inside its application pod. It summarizes
+active, queued, stalled, seeding, and attention-worthy downloads without
+changing the clients or their queues.
 
 The normal VPN verification is read-only:
 
