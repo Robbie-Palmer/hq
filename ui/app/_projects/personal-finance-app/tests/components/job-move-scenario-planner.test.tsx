@@ -607,7 +607,7 @@ describe("consultancy comparison", () => {
     );
     const save = screen.getByRole("button", { name: "Save comparison" });
     expect(save).toBeDisabled();
-    expect(screen.getByText("Comparison saved.")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Comparison saved.");
     fireEvent.submit(
       screen.getByRole("form", { name: "Consultancy comparison" }),
     );
@@ -666,7 +666,7 @@ describe("consultancy comparison", () => {
     await user.clear(costs);
     expect(save).toBeDisabled();
     await user.type(costs, "99000");
-    expect(screen.getByText(/Revenue is too low/)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/Revenue is too low/);
     expect(screen.getAllByText("Unavailable")).toHaveLength(2);
     const salary = screen.getByLabelText("Annual director salary (£)");
     await user.clear(salary);

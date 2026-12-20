@@ -196,14 +196,14 @@ function ComparisonResults({
       </p>
       <ComparisonTable role={role} result={result} />
       {!result.available && (
-        <p className="text-sm text-destructive" role="status">
+        <output className="block text-sm text-destructive">
           {result.issues.some(
             ({ code }) => code === "insufficient-company-cash",
           )
             ? "Revenue is too low to cover the company costs, salary and pension entered."
             : (result.issues[0]?.detail ??
               "This contractor case could not be calculated.")}
-        </p>
+        </output>
       )}
     </div>
   );
@@ -391,7 +391,7 @@ function LeaveFields({ model }: Readonly<{ model: Model }>) {
             })
           }
         />
-        Match the salaried role’s time off
+        <span>Match the salaried role’s time off</span>
       </label>
       <p className="mt-1 text-xs text-muted-foreground">
         Count annual leave, bank holidays you take off and expected sick days
@@ -446,7 +446,7 @@ function CompanyFields({
             })
           }
         />
-        Match the salaried role’s total pension
+        <span>Match the salaried role’s total pension</span>
       </label>
       <p className="mt-2 text-xs text-muted-foreground">
         The estimate uses {CONSULTANCY_TAX_YEAR} rules and distributes all
@@ -498,9 +498,9 @@ function ConsultancyEditor(props: EditorProps) {
               </p>
             )}
             {model.comparison && !model.changed && (
-              <p className="text-sm text-muted-foreground" role="status">
+              <output className="text-sm text-muted-foreground">
                 Comparison saved.
-              </p>
+              </output>
             )}
           </div>
         </fieldset>
