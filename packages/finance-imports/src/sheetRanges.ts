@@ -5,6 +5,7 @@ export type Sheet = {
   data: unknown[][];
   origin?: { row: number; column: number; across: boolean; adjacent?: boolean };
   wholeSheet?: boolean;
+  groupedAmounts?: boolean;
 };
 const isHeader = (v: unknown) =>
   typeof v === "string" && /^(date|as of|month|valuation date|payment date)$/i.test(v.trim());

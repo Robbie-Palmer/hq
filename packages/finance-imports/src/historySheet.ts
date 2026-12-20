@@ -25,10 +25,15 @@ export function text(value: unknown) {
   return String(value).trim();
 }
 
-function matrix(sheets: Sheet[], sheet: number, across: boolean) {
-  const data = sheets[sheet]?.data ?? [];
+function checkedWidth(data: Sheet["data"]) {
   const width = data.reduce((n, r) => Math.max(n, r.length), 0);
   if (width * data.length > 500000) throw new Error("Sheet too large");
+  return width;
+}
+
+function matrix(sheets: Sheet[], sheet: number, across: boolean) {
+  const data = sheets[sheet]?.data ?? [];
+  const width = checkedWidth(data);
   return across ? Array.from({ length: width }, (_, i) => data.map((row) => row[i])) : data;
 }
 
@@ -46,7 +51,9 @@ export function suggestLayout(sheets: Sheet[], sheet = 0, across?: boolean, star
       v,
     ),
   );
-  const header = !heading.some((v) => normaliseDate(v)) && (date >= 0 || known >= 0 || horizontal);
+  // An impossible calendar date is still an observation and must reach validation.
+  const hasDateCell = heading.some((v) => /^\d{1,4}[-/]\d{1,2}[-/]\d{1,4}$/.test(v));
+  const header = !hasDateCell && (date >= 0 || known >= 0 || horizontal);
   const group = header
     ? heading.findIndex(
         (v, i) => i !== Math.max(0, date) && /^(account|account name|person|owner|member)$/i.test(v),
@@ -108,7 +115,11 @@ export function mapHistory(layout: HistoryLayout, source = layoutColumns(layout)
   return result;
 }
 
-export function reviewSheets(fileName: string, sheets: Sheet[]) {
+export function reviewSheets(fileName: string, sheets: Sheet[], options?: { checkAllSheets: boolean }) {
+  // Browser remapping is synchronous. Node callers can validate each selected sheet on demand.
+  if (options?.checkAllSheets) {
+    for (const sheet of sheets) checkedWidth(sheet.data);
+  }
   const layout = suggestLayout(withTableRanges(sheets));
   return { fileName, layout, result: mapHistory(layout) };
 }

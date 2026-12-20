@@ -10,6 +10,7 @@
         "api-governance/spectral-functions/*.js",
         "cpp/autonomic-satellite-swarm/browser/tests/browser_parity.mjs",
         "cpp/autonomic-satellite-swarm/scripts/*.ts",
+        "homelab/images/virgin-tv-remote/app.js",
         "homelab/scripts/codex-add-provider.mjs",
         "homelab/tests/**/*.test.ts",
         "infra/project-modules/examples/minimal-bootstrap/scripts/*.ts",

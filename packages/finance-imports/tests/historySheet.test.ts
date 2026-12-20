@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type HistoryLayout, mapHistory, suggestLayout } from "finance-imports";
+import { type HistoryLayout, mapHistory, reviewSheets, suggestLayout } from "finance-imports";
 import { readHistoryFile } from "finance-imports/browser";
 
 async function review(source: string, changes: Partial<HistoryLayout> = {}) {
@@ -43,7 +43,7 @@ describe("household spreadsheet layouts", () => {
   });
   it.each([
     "31/2/2026,90\n2026-01-31,70",
-    "Date,Amount\n2026-01-31,1,200",
+    "Date,Amount\n2026-01-31,1,20",
     "Date,Amount\n2026-01-31,100\n2026-01-31,150",
   ])("flags invalid rows in %s", async (source) => {
     expect((await review(source)).issues.length).toBeGreaterThan(0);
@@ -105,4 +105,64 @@ it.each([
     issues: [{ line: 3 }],
     rows: [{ date: "2025-01-01", value: 10 }, { date: "2025-01-03", value: 15 }],
   });
+});
+
+it("returns an empty review when a workbook has no worksheets", () => {
+  const { layout, result } = reviewSheets("empty.xlsx", []);
+  expect(layout.sheets).toEqual([]);
+  expect(result).toEqual({ rows: [], issues: [] });
+});
+
+it("keeps an oversized secondary sheet out of the initial Node review", () => {
+  const largeRow = Array.from({ length: 1001 }, () => 1);
+  const sheets = [
+    { sheet: "First", data: [["2026-01-31", 42]] },
+    { sheet: "Second", data: Array.from({ length: 500 }, () => largeRow) },
+  ];
+  const { result } = reviewSheets("data.xlsx", sheets);
+  expect(result.rows).toEqual([{ date: "2026-01-31", value: 42 }]);
+  expect(() => suggestLayout(sheets, 1)).toThrow("Sheet too large");
+  expect(() => reviewSheets("data.xlsx", sheets, { checkAllSheets: true })).toThrow("Sheet too large");
+});
+
+it("rejects excess fields in a raw sheet without the CSV grouping choice", () => {
+  const { result } = reviewSheets("data.xlsx", [
+    { sheet: "Data", data: [["Date", "Amount"], ["2026-01-31", "1", "200"]] },
+  ]);
+  expect(result.issues).toMatchObject([{ line: 2 }]);
+});
+
+it.each(["2024-02-30", "30/02/2024"])("validates the first horizontal date %s", async (date) => {
+  const result = await review(`${date},2024-02-29,2024-03-31\n10,20,30`);
+  expect(result.issues).toMatchObject([{ line: 1 }]);
+  expect(result.rows.map((row) => row.value)).toEqual([20, 30]);
+});
+
+it.each([
+  '2024-01-31,"1,234.56"',
+  "2024-01-31,1,234.56",
+  "Date,Amount\n2024-01-31,1,234.56",
+])("preserves legacy CSV amounts in %s", async (source) => {
+  expect(await review(source)).toEqual({ rows: [{ date: "2024-01-31", value: 1234.56 }], issues: [] });
+});
+
+it.each([
+  "Date,Amount,Bonus\n2024-01-31,1,234",
+  "2024-01-31\t1\t234",
+  "2024-01-31,1,234\n2024-02-29,3,45",
+  '2024-01-31,"1","234"',
+])("keeps separate series in %s", async (source) => {
+  const { layout } = await readHistoryFile(
+    { name: "data.csv", text: async () => source }, new AbortController().signal,
+  );
+  expect(layout?.sheets).toHaveLength(1);
+  expect(layout?.sheets[0]?.data[0]).toHaveLength(3);
+});
+
+it("recognises tab-separated cells after a standalone title", async () => {
+  const { layout } = await readHistoryFile(
+    { name: "Clipboard.tsv", text: async () => "Balances\nDate\tAmount\n2026-01-31\t1,250" },
+    new AbortController().signal,
+  );
+  expect(layout?.sheets[0]?.data[2]).toEqual(["2026-01-31", "1,250"]);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMachine } from "@xstate/react";
+import type { HistoryReview } from "finance-imports";
 import { FileSpreadsheetIcon } from "lucide-react";
 import { type ChangeEvent, type SubmitEvent, useMemo, useState } from "react";
 import {
@@ -28,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { HistoryLayoutFields } from "./history-layout-fields";
 import {
   createSpreadsheetImportTrace,
   createSubmitSpreadsheetImportActor,
@@ -151,7 +153,87 @@ function chooseSpreadsheetFile(
   if (file) send({ type: "FILE.CHOSEN", file });
 }
 
+function pastedCells(source: string): SpreadsheetImportEvent {
+  return {
+    type: "FILE.CHOSEN",
+    file: {
+      name: "Clipboard.tsv",
+      size: new Blob([source]).size,
+      text: async () => source,
+    },
+  };
+}
+
+type SourceControls = Readonly<{
+  send: (event: SpreadsheetImportEvent) => void;
+  submitting: boolean;
+}>;
+
+function PasteCells({ send, submitting }: SourceControls) {
+  return (
+    <label className="block text-sm font-medium">
+      <span>Or paste cells</span>
+      <textarea
+        className="mt-1 block w-full rounded-md border bg-transparent p-2 text-xs"
+        rows={2}
+        onChange={(event) => {
+          event.currentTarget.value = "";
+        }}
+        disabled={submitting}
+        placeholder="Paste a range from Excel or Google Sheets"
+        onPaste={(e) => {
+          e.preventDefault();
+          send(pastedCells(e.clipboardData.getData("text/plain")));
+        }}
+      />
+    </label>
+  );
+}
+
+function SpreadsheetSource({
+  review,
+  send,
+  submitting,
+}: SourceControls & Readonly<{ review: HistoryReview | null }>) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor="spreadsheet-import-file" className="text-sm font-medium">
+        CSV, TSV or Excel file
+      </label>
+      <Input
+        id="spreadsheet-import-file"
+        type="file"
+        accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        disabled={submitting}
+        onChange={(event) => chooseSpreadsheetFile(event, send)}
+      />
+      <PasteCells send={send} submitting={submitting} />
+      {review && (
+        <p className="text-xs text-muted-foreground">
+          Reviewing {review.fileName}
+        </p>
+      )}
+      {review?.layout && (
+        <fieldset disabled={submitting}>
+          <HistoryLayoutFields
+            layout={review.layout}
+            change={(layout) => send({ type: "LAYOUT.CHANGED", layout })}
+          />
+          {review.result.rows.length === 0 &&
+            review.result.issues.length === 0 && (
+              <output className="mt-2 block text-sm">
+                No rows selected. Choose distinct dates and values, then check
+                the filter and range.
+              </output>
+            )}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
 function spreadsheetImportButtonLabel(rowCount: number) {
+  if (rowCount === 1) return "Import 1 row";
   return rowCount > 0 ? `Import ${rowCount} rows` : "Import reviewed rows";
 }
 
@@ -161,6 +243,49 @@ function incomeReplacementCopy(kind: SpreadsheetImportKind, rowCount: number) {
     : "";
 }
 
+function importConfirmation(
+  kind: SpreadsheetImportKind,
+  format: ContributionHistoryFormat,
+  review: HistoryReview | null,
+) {
+  const layout = review?.layout;
+  const warnings: string[] = [];
+  if (layout?.sheets[layout.sheet]?.groupedAmounts) {
+    warnings.push("Treat commas as thousands separators in a single amount.");
+  }
+  if (kind === "capitalFlows" && format === "cumulative") {
+    warnings.push(
+      "Replace all contributions for the selected account and capital source, including dates outside this review. The first total is measured from zero.",
+    );
+  }
+  return warnings.join(" ");
+}
+
+function ImportConsent({
+  message,
+  checked,
+  disabled,
+  onConfirm,
+}: Readonly<{
+  message: string;
+  checked: boolean;
+  disabled: boolean;
+  onConfirm: (checked: boolean) => void;
+}>) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        required
+        disabled={disabled}
+        checked={checked}
+        onChange={(event) => onConfirm(event.target.checked)}
+      />
+      <span>{message}</span>
+    </label>
+  );
+}
+
 function SpreadsheetReview({
   result,
 }: Readonly<{ result: PastedHistoryResult }>) {
@@ -168,7 +293,7 @@ function SpreadsheetReview({
     return (
       <div className="space-y-2" aria-live="polite">
         <p className="text-sm font-medium text-destructive">
-          {`Fix ${result.issues.length} invalid ${result.issues.length === 1 ? "row" : "rows"} in the spreadsheet, then choose the corrected file.`}
+          {`Fix ${result.issues.length} invalid ${result.issues.length === 1 ? "row" : "rows"} in the spreadsheet, then choose the corrected file or paste the cells again.`}
         </p>
         <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-destructive/30 p-2 text-xs">
           {result.issues.map((issue) => (
@@ -254,6 +379,7 @@ export function SpreadsheetImportDrawer() {
     useState<ContributionHistoryFormat>("cumulative");
   const [capitalKind, setCapitalKind] =
     useState<CapitalFlowKind>("personalSaving");
+  const [confirmed, setConfirmed] = useState(false);
   const needsAccount = kind !== "income";
   const selectedOwnership = ownershipForSelection(
     ownerSelection,
@@ -282,11 +408,16 @@ export function SpreadsheetImportDrawer() {
   );
   const [snapshot, send] = useMachine(machine, { inspect: trace.inspect });
   const open = snapshot.matches("open");
-  const fileName = snapshot.context.review?.fileName ?? null;
   const result = snapshot.context.review?.result ?? EMPTY_RESULT;
   const error = snapshot.context.error;
   const submitting = snapshot.matches({ open: "submitting" });
+  const confirmation = importConfirmation(
+    kind,
+    contributionFormat,
+    snapshot.context.review,
+  );
   const canImport =
+    (!confirmation || confirmed) &&
     result.rows.length > 0 &&
     result.issues.length === 0 &&
     (!needsAccount || accountId !== "");
@@ -303,11 +434,13 @@ export function SpreadsheetImportDrawer() {
       ownership: selectedOwnership,
       rows: result.rows,
     });
+    setConfirmed(false);
     send({ type: "SUBMIT.REQUESTED", request });
   }
 
   function handleOpenChange(nextOpen: boolean) {
     if (submitting && !nextOpen) return;
+    setConfirmed(false);
     send(drawerVisibilityEvent(nextOpen));
   }
 
@@ -323,8 +456,8 @@ export function SpreadsheetImportDrawer() {
         <DrawerHeader className="mx-auto w-full max-w-2xl shrink-0">
           <DrawerTitle>Import spreadsheet history</DrawerTitle>
           <DrawerDescription>
-            Choose a two-column CSV or TSV file with a date and value on each
-            row. A header is optional.
+            Choose a file or paste cells, then select the dates and values to
+            import.
           </DrawerDescription>
         </DrawerHeader>
         <form
@@ -332,7 +465,11 @@ export function SpreadsheetImportDrawer() {
           onSubmit={handleSubmit}
           className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-hidden"
         >
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">
+          <div
+            className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4"
+            onChangeCapture={() => setConfirmed(false)}
+            onPasteCapture={() => setConfirmed(false)}
+          >
             <div className="rounded-md border bg-muted/30 p-3">
               <p className="text-sm font-medium">Your file stays private</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -341,26 +478,11 @@ export function SpreadsheetImportDrawer() {
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="spreadsheet-import-file"
-                className="text-sm font-medium"
-              >
-                CSV or TSV file
-              </label>
-              <Input
-                id="spreadsheet-import-file"
-                type="file"
-                accept=".csv,.tsv,text/csv,text/tab-separated-values"
-                disabled={submitting}
-                onChange={(event) => chooseSpreadsheetFile(event, send)}
-              />
-              {fileName && (
-                <p className="text-xs text-muted-foreground">
-                  Reviewing {fileName}
-                </p>
-              )}
-            </div>
+            <SpreadsheetSource
+              review={snapshot.context.review}
+              send={send}
+              submitting={submitting}
+            />
 
             <div className="space-y-1.5">
               <label
@@ -513,6 +635,16 @@ export function SpreadsheetImportDrawer() {
               Nothing changes until you confirm this review.
               {incomeReplacementCopy(kind, result.rows.length)}
             </p>
+            {confirmation.length > 0 &&
+              result.rows.length > 0 &&
+              result.issues.length === 0 && (
+                <ImportConsent
+                  message={confirmation}
+                  checked={confirmed}
+                  disabled={submitting}
+                  onConfirm={setConfirmed}
+                />
+              )}
             <div className="flex gap-2">
               <Button type="submit" disabled={submitting || !canImport}>
                 {spreadsheetImportButtonLabel(result.rows.length)}

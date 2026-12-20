@@ -221,6 +221,48 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("imports only the selected Excel worksheet after confirmation", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker/imports`, {
+        waitUntil: "networkidle0",
+      });
+      await page.click("button::-p-text(Import spreadsheet)");
+      const input = await page.waitForSelector("input#spreadsheet-import-file");
+      if (!input) throw new Error("Missing spreadsheet picker");
+      await input.uploadFile(
+        resolve(UI_ROOT, "tests/integration/fixtures/synthetic-history.xlsx"),
+      );
+      const form = 'form[aria-label="Import spreadsheet history"]';
+      const sheet = `${form} select[aria-label="Worksheet"]`;
+      await page.waitForSelector(sheet, { timeout: 5000 });
+      await page.select("#spreadsheet-import-kind", "income");
+      const submit = `${form} button[type="submit"]:enabled`;
+      expect(await page.$(submit)).toBeNull();
+      await page.select(sheet, "1");
+      await page.waitForSelector(submit, { timeout: 5000 });
+      const review = await page.$eval(form, (node) => node.textContent);
+      expect(review).toContain("Review 2 rows");
+      expect(review).toContain("2024-02-29");
+      const income = () =>
+        page.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("assettracker:data:v1") ?? "{}")
+              .incomeHistory ?? [],
+        );
+      expect(await income()).toEqual([]);
+      await page.locator(submit).setTimeout(5000).click();
+      await page.waitForSelector(form, { hidden: true, timeout: 5000 });
+      expect(await income()).toMatchObject([
+        { date: "2024-01-31", amount: 1850 },
+        { date: "2024-02-29", amount: 1950 },
+      ]);
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("previews and imports a dated annual salary file in an isolated browser", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
