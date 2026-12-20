@@ -16,6 +16,10 @@ import {
 import { buildRepository } from "@/app/_projects/personal-finance-app/domain/assetTrackerRepository";
 import { defaultHouseholdFields } from "@/app/_projects/personal-finance-app/domain/household";
 import {
+  applyImportAccountHistory,
+  applyRecordTransfer,
+} from "../../domain/assetTrackerCommands";
+import {
   getInvestmentPerformance,
   summarizePerformance,
 } from "../../domain/historicalPerformance";
@@ -293,6 +297,143 @@ describe("getPortfolioPositionSummary", () => {
 });
 
 describe("cash-inclusive investment performance", () => {
+  function investmentData(): AssetTrackerData {
+    return {
+      ...homeData(),
+      accounts: [
+        {
+          id: "fund",
+          name: "Fund",
+          assetType: "stocks",
+          currency: "GBP",
+          provider: "Broker",
+          expectedAnnualReturn: 0,
+          createdAt: "2023-12-31",
+        },
+      ],
+      snapshots: [{ accountId: "fund", date: "2023-12-31", balance: 1000 }],
+    };
+  }
+
+  it("counts a recorded deposit once when the monthly statement includes it", () => {
+    const deposit = applyRecordTransfer(investmentData(), {
+      date: "2024-01-15",
+      toAccountId: "fund",
+      amount: 100,
+    });
+    const data = applyImportAccountHistory(deposit, {
+      accountId: "fund",
+      balances: [{ date: "2024-01-31", value: 1100 }],
+      capitalFlows: [{ date: "2024-01-31", value: 100 }],
+    });
+    const groups = getInvestmentPerformance(buildRepository(data));
+    expect(groups.map(({ group }) => group)).toEqual(["financial", "stocks"]);
+    for (const group of groups) {
+      expect(group.points.at(-1)?.totalReturn).toBe(0);
+      expect(group.externalFlows).toEqual([
+        { date: "2024-01-15", amount: 100 },
+      ]);
+    }
+  });
+
+  it("retains transfer dates and only adds the outstanding net contribution at the statement date", () => {
+    const deposit = applyRecordTransfer(investmentData(), {
+      date: "2024-01-15",
+      toAccountId: "fund",
+      amount: 100,
+    });
+    const withdrawal = applyRecordTransfer(deposit, {
+      date: "2024-01-24",
+      fromAccountId: "fund",
+      amount: 30,
+    });
+    const data = applyImportAccountHistory(withdrawal, {
+      accountId: "fund",
+      balances: [{ date: "2024-01-31", value: 1120 }],
+      capitalFlows: [{ date: "2024-01-31", value: 120 }],
+    });
+    const [group] = getInvestmentPerformance(buildRepository(data));
+    expect(group?.externalFlows).toEqual([
+      { date: "2024-01-15", amount: 100 },
+      { date: "2024-01-24", amount: -30 },
+      { date: "2024-01-31", amount: 50 },
+    ]);
+    expect(group?.points.at(-1)?.totalReturn).toBe(0);
+  });
+
+  it("includes same-day fees as costs when a statement nets several transfers", () => {
+    const date = "2024-01-15";
+    const deposit = applyRecordTransfer(investmentData(), {
+      date,
+      toAccountId: "fund",
+      amount: 100.29,
+    });
+    const paid = applyRecordTransfer(deposit, {
+      date,
+      fromAccountId: "fund",
+      amount: 40.1,
+      feeAmount: 2,
+    });
+    const imported = applyImportAccountHistory(paid, {
+      accountId: "fund",
+      balances: [{ date: "2024-01-31", value: 1058.19 }],
+      capitalFlows: [{ date: "2024-01-31", value: 60.19 }],
+    });
+    const [group] = getInvestmentPerformance(buildRepository(imported));
+    expect(group?.externalFlows).toEqual([
+      { date, amount: 100.29 },
+      { date, amount: -40.1 },
+    ]);
+    expect(group?.points.at(-1)?.totalReturn).toBeCloseTo(
+      -2 / (1000 + (60.19 * 16) / 31),
+      8,
+    );
+  });
+
+  it("does not carry a transfer past a manual valuation on the same day", () => {
+    const date = "2024-01-15";
+    const deposit = applyRecordTransfer(investmentData(), {
+      date,
+      toAccountId: "fund",
+      amount: 100,
+    });
+    const imported = applyImportAccountHistory(deposit, {
+      accountId: "fund",
+      balances: [
+        { date, value: 1110 },
+        { date: "2024-01-31", value: 1160 },
+      ],
+      capitalFlows: [{ date: "2024-01-31", value: 50 }],
+    });
+    const [group] = getInvestmentPerformance(buildRepository(imported));
+    expect(group?.externalFlows).toEqual([
+      { date, amount: 100 },
+      { date: "2024-01-31", amount: 50 },
+    ]);
+  });
+
+  it("keeps an earlier transfer separate when a closing balance intervenes", () => {
+    const deposit = applyRecordTransfer(investmentData(), {
+      date: "2024-01-15",
+      toAccountId: "fund",
+      amount: 100,
+    });
+    const data = applyImportAccountHistory(deposit, {
+      accountId: "fund",
+      balances: [
+        { date: "2024-01-31", value: 1100 },
+        { date: "2024-02-29", value: 1200 },
+      ],
+      capitalFlows: [{ date: "2024-02-29", value: 100 }],
+    });
+    const [group] = getInvestmentPerformance(buildRepository(data));
+    expect(group?.externalFlows).toEqual([
+      { date: "2024-01-15", amount: 100 },
+      { date: "2024-02-29", amount: 100 },
+    ]);
+    expect(group?.points.at(-1)?.totalReturn).toBe(0);
+  });
+
   it("orders unsorted observations across accounts and preserves the source history", () => {
     const data = homeData();
     data.accounts = ["fund", "bond"].map((id) => ({

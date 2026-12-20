@@ -76,6 +76,49 @@ describe("Investment performance", () => {
     rerender(<InvestmentPerformance series={[flat]} currency="GBP" />);
     expect(screen.getByText(/No fall below a previous peak/)).toBeVisible();
   });
+  it("stops at the last stock valuation covered by cash and skips later deposits", () => {
+    const stocks = series("stocks");
+    const cash = series("cash");
+    cash.points = points
+      .slice(0, 2)
+      .map(({ date }) => ({ date, totalReturn: 0 }));
+    stocks.externalFlows = [{ date: "2019-12-01", amount: 200 }];
+    render(<InvestmentPerformance series={[stocks, cash]} currency="GBP" />);
+    fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
+    expect(screen.getByText(/vs benchmark/)).toHaveTextContent(
+      "-£20 vs benchmark",
+    );
+    expect(screen.getByText(/Comparison ends 2019-06-01/)).toBeVisible();
+    expect(
+      screen.getByRole("slider", { name: "Performance end" }),
+    ).toHaveAttribute("aria-valuetext", "Jan 2020");
+  });
+
+  it("uses the first shared valuation when the cash history starts later", () => {
+    const stocks = series("stocks");
+    const cash = series("cash");
+    cash.points = points.slice(1).map(({ date }) => ({ date, totalReturn: 0 }));
+    render(<InvestmentPerformance series={[stocks, cash]} currency="GBP" />);
+    fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
+    expect(screen.getByText(/vs benchmark/)).toHaveTextContent(
+      "£20 vs benchmark",
+    );
+    expect(screen.getByText(/Comparison starts 2019-06-01/)).toBeVisible();
+  });
+
+  it("does not compare on a single shared valuation", () => {
+    const stocks = series("stocks");
+    const cash = series("cash");
+    cash.points = [
+      { date: "2020-01-01", totalReturn: 0 },
+      { date: "2020-03-01", totalReturn: 0 },
+    ];
+    render(<InvestmentPerformance series={[stocks, cash]} currency="GBP" />);
+    fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
+    expect(screen.getByText(/benchmark needs prices/)).toBeVisible();
+    expect(screen.queryByText(/vs benchmark/)).toBeNull();
+  });
+
   it("compares through the last common valuation when the current year is incomplete", () => {
     const dates = [marketThrough, marketThrough + 1, marketThrough + 2].map(
       (year) => `${year}-01-01`,

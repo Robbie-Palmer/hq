@@ -3,6 +3,7 @@ import {
   InflationDataError,
 } from "finance-inflation-indices";
 import { latestOnsInflationRelease } from "finance-inflation-indices/dataset";
+import { settle, sumAmounts } from "finance-money";
 import {
   annualizeHistoricalReturn,
   computeLinkedModifiedDietz,
@@ -17,7 +18,11 @@ import {
   convertAccountAmountAtDate,
   valueAccountAtDate,
 } from "./portfolioValuation";
-import { transferAmountFrom, transferAmountTo } from "./transfer";
+import {
+  transferAmountFrom,
+  transferAmountTo,
+  transferFeeAmount,
+} from "./transfer";
 import { effectiveObservations, observationAgeDays } from "./valuation";
 
 const CHECKPOINT_MAX_AGE_DAYS = 31;
@@ -131,7 +136,7 @@ function accountObservations(
   return { account, dates, markedToMarket: holdings.length > 0 };
 }
 
-type AccountFlow = ExternalFlow & { accountId: string };
+type AccountFlow = ExternalFlow & { accountId: string; fee?: number };
 
 function scopedTransferLegs(
   transfer: AssetTrackerRepository["transfers"][number],
@@ -144,6 +149,7 @@ function scopedTransferLegs(
       accountId: fromAccountId,
       date,
       amount: -transferAmountFrom(transfer),
+      fee: transferFeeAmount(transfer),
     });
   }
   if (toAccountId != null && ids.has(toAccountId)) {
@@ -156,53 +162,96 @@ function scopedTransferLegs(
   return legs;
 }
 
+type ContributionDay = {
+  balance?: number;
+  contribution?: number;
+  transfer?: number;
+  fees: number;
+};
+
+function contributionDays(
+  repository: AssetTrackerRepository,
+  accountId: string,
+  transfers: readonly AccountFlow[],
+) {
+  const days = new Map<string, ContributionDay>();
+  function day(date: string) {
+    const entry = days.get(date) ?? { fees: 0 };
+    days.set(date, entry);
+    return entry;
+  }
+  for (const flow of repository.capitalFlows) {
+    if (
+      flow.accountId !== accountId ||
+      capitalFlowKind(flow) === "debtPrincipal"
+    )
+      continue;
+    const entry = day(flow.date);
+    entry.contribution = sumAmounts(entry.contribution ?? 0, flow.amount);
+  }
+  if (!days.size) return [];
+  for (const snapshot of repository.snapshots) {
+    if (snapshot.accountId === accountId)
+      day(snapshot.date).balance = snapshot.balance;
+  }
+  for (const leg of transfers) {
+    if (leg.accountId !== accountId) continue;
+    const entry = day(leg.date);
+    entry.transfer = sumAmounts(entry.transfer ?? 0, leg.amount);
+    entry.fees = sumAmounts(entry.fees, leg.fee ?? 0);
+  }
+  return [...days].sort(([a], [b]) => a.localeCompare(b));
+}
+
+function remainingContributions(
+  repository: AssetTrackerRepository,
+  accountId: string,
+  transfers: readonly AccountFlow[],
+): AccountFlow[] {
+  const result: AccountFlow[] = [];
+  let previousBalance = 0;
+  let transferred = 0;
+  for (const [
+    date,
+    { balance, contribution, transfer, fees },
+  ] of contributionDays(repository, accountId, transfers)) {
+    transferred = sumAmounts(transferred, transfer ?? 0);
+    // Snapshots have no origin flag. applyRecordTransfer writes the previous
+    // balance plus the day's signed transfers less fees. That derived balance
+    // (and any market prices) must not close an imported contribution period.
+    const derived =
+      transfer != null &&
+      balance != null &&
+      settle(sumAmounts(previousBalance, transfer, -fees)) === settle(balance);
+    if (contribution != null) {
+      const amount = sumAmounts(contribution, -transferred);
+      if (amount !== 0) result.push({ accountId, date, amount });
+    }
+    if (contribution != null || (balance != null && !derived)) transferred = 0;
+    if (balance != null) previousBalance = balance;
+  }
+  return result;
+}
+
 function portfolioBoundaryFlows(
   repository: AssetTrackerRepository,
   accounts: readonly AccountSeries[],
 ) {
-  const datesByAccount = new Map(
-    accounts.map(({ account, dates }) => [account.id, dates]),
-  );
-  const ids = new Set(datesByAccount.keys());
-  const ledgerAdjustments = new Map<string, AccountFlow>();
-  const ledger = repository.capitalFlows.filter(
-    (flow) =>
-      ids.has(flow.accountId) && capitalFlowKind(flow) !== "debtPrincipal",
-  );
-  const periodKey = ({ accountId, date }: AccountFlow) => {
-    const close =
-      datesByAccount.get(accountId)?.find((value) => value >= date) ?? date;
-    return JSON.stringify([accountId, close]);
-  };
-  for (const flow of ledger) {
-    const key = periodKey(flow);
-    const previous = ledgerAdjustments.get(key);
-    if (previous == null || previous.date < flow.date) {
-      ledgerAdjustments.set(key, {
-        accountId: flow.accountId,
-        date: flow.date,
-        amount: 0,
-      });
-    }
-  }
+  const ids = new Set(accounts.map(({ account }) => account.id));
   const boundary: AccountFlow[] = [];
   const transfers: AccountFlow[] = [];
   for (const transfer of repository.transfers) {
     const legs = scopedTransferLegs(transfer, ids);
     transfers.push(...legs);
     if (legs.length === 1) boundary.push(...legs);
-    for (const leg of legs) {
-      const entry = ledgerAdjustments.get(periodKey(leg));
-      // Imported net capital already includes movements within its valuation
-      // period. Keep the known transfer timing and remove the duplicate amount
-      // at the ledger's date. Transfers inside this scope still net to zero.
-      if (entry) entry.amount -= leg.amount;
-    }
   }
-  const adjustedLedger = [...ledger, ...ledgerAdjustments.values()];
+  // Keep both legs for account balances, but only external legs for returns.
+  const remaining = accounts.flatMap(({ account }) =>
+    remainingContributions(repository, account.id, transfers),
+  );
   return {
-    boundary: [...boundary, ...adjustedLedger],
-    movements: [...transfers, ...adjustedLedger],
+    boundary: [...boundary, ...remaining],
+    movements: [...transfers, ...remaining],
   };
 }
 

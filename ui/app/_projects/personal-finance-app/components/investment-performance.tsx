@@ -258,6 +258,7 @@ function ReturnNotes({
       {compare && reference && (
         <BenchmarkNotes
           reference={reference}
+          first={chart.first}
           last={chart.last}
           currency={currency}
         />
@@ -268,10 +269,12 @@ function ReturnNotes({
 
 function BenchmarkNotes({
   reference,
+  first,
   last,
   currency,
 }: Readonly<{
   reference: NonNullable<PerformanceData["reference"]>;
+  first: PerformanceData["first"];
   last: PerformanceData["last"];
   currency: Currency;
 }>) {
@@ -281,8 +284,7 @@ function BenchmarkNotes({
         {reference.group.startsWith("jst") ? (
           <>
             Annual UK total returns include reinvested income in GBP. Growth
-            within each year is estimated.{" "}
-            {last && `Comparison ends ${last.date}. `}
+            within each year is estimated.
           </>
         ) : (
           <>
@@ -291,6 +293,9 @@ function BenchmarkNotes({
             {reference.points[0]?.date} to {reference.points.at(-1)?.date}.
           </>
         )}{" "}
+        {first &&
+          last &&
+          `Comparison starts ${first.date}. Comparison ends ${last.date}. `}
         Deposits and withdrawals use their original dates. Between nearby
         observations, growth is estimated at a steady rate. The extra fee
         applies only to the benchmark.
@@ -603,17 +608,11 @@ function chartData({
     choices.find((g) => g.group === "cash") ??
     choices[0];
   const compare = mode === "Same deposits";
-  const end = reference?.group.startsWith("jst") ? covered : result.end;
   const replay =
-    compare && reference && fee !== "" && end && end > result.start
-      ? replayBenchmark(
-          series,
-          reference.points,
-          result.start,
-          end,
-          Number(fee) / 100,
-        )
+    compare && reference && fee !== ""
+      ? replayCommonRange(series, visible, reference.points, Number(fee) / 100)
       : [];
+  const first = replay[0];
   const last = replay.at(-1);
   const lines = comparisonLines(mode, series, reference?.label, fee, currency);
   const data = compare ? replay : history;
@@ -625,5 +624,32 @@ function chartData({
     !!reference,
     fee,
   );
-  return { history, choices, reference, compare, last, lines, data, warning };
+  return {
+    history,
+    choices,
+    reference,
+    compare,
+    first,
+    last,
+    lines,
+    data,
+    warning,
+  };
+}
+
+// Use actual selected portfolio valuations on both edges. replayBenchmark
+// still rejects missing prices and unfundable withdrawals inside the range.
+function replayCommonRange(
+  series: PerformanceSeries,
+  visible: PerformanceSeries["points"],
+  index: PerformanceSeries["points"],
+  fee: number,
+) {
+  const from = index[0]?.date;
+  const through = index.at(-1)?.date;
+  if (!from || !through) return [];
+  const start = visible.find((point) => point.date >= from)?.date;
+  const end = visible.findLast((point) => point.date <= through)?.date;
+  if (!start || !end || start >= end) return [];
+  return replayBenchmark(series, index, start, end, fee);
 }
