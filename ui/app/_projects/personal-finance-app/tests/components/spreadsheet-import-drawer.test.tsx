@@ -110,7 +110,7 @@ describe("SpreadsheetImportDrawer", () => {
     await user.click(
       screen.getByRole("button", { name: "Import spreadsheet" }),
     );
-    const clipboard = screen.getByLabelText("Or paste cells");
+    const clipboard = screen.getByRole("textbox", { name: "Or paste cells" });
     await user.click(clipboard);
     await user.paste(
       "Owner\tDate\tSavings\tCash\nAlex\t31/1/2024\t12\t999\nSam\t31/1/2024\t33\t1,200\nSam\t29/2/2024\t55\t\nSam\t31/3/2024\t88\t0",
@@ -155,7 +155,7 @@ describe("SpreadsheetImportDrawer", () => {
     await user.selectOptions(filter, "1");
     expect(screen.getByText("Review 1 row")).toBeVisible();
     await user.selectOptions(filter, "-1");
-    expect(screen.getByText(/No rows selected/)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/No rows selected/);
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Filter by" }),
       "-1",

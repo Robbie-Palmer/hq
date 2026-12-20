@@ -172,7 +172,7 @@ type SourceControls = Readonly<{
 function PasteCells({ send, submitting }: SourceControls) {
   return (
     <label className="block text-sm font-medium">
-      Or paste cells
+      <span>Or paste cells</span>
       <textarea
         className="mt-1 block w-full rounded-md border bg-transparent p-2 text-xs"
         rows={2}
@@ -221,10 +221,10 @@ function SpreadsheetSource({
           />
           {review.result.rows.length === 0 &&
             review.result.issues.length === 0 && (
-              <p role="status" className="mt-2 text-sm">
+              <output className="mt-2 block text-sm">
                 No rows selected. Choose distinct dates and values, then check
                 the filter and range.
-              </p>
+              </output>
             )}
         </fieldset>
       )}
