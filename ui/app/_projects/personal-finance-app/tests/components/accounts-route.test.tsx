@@ -101,6 +101,8 @@ const mockUseAssetTracker = vi.mocked(useAssetTracker);
 function trackerWithAccounts(accountDetails: AccountDetailView[]) {
   return {
     accountDetails,
+    baseCurrency: "GBP",
+    investmentPerformance: () => [],
     household: {
       members: [
         { id: "alex", displayName: "Alex" },

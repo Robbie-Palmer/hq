@@ -1,0 +1,105 @@
+"use client";
+
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@/components/ui/chart";
+
+type SeriesChartProps = Readonly<{
+  data: Array<{ time: number } & Record<string, number | undefined>>;
+  series: ReadonlyArray<{ id: string; label: string; color: string }>;
+  label: string;
+  timeLabel(value: number): string;
+  formatValue(value: number): string;
+  formatTooltipValue(value: number): string;
+}>;
+
+function includeZero(min: number) {
+  return Math.min(0, min);
+}
+
+export function PlanningSeriesChart({
+  data,
+  series,
+  label,
+  timeLabel,
+  formatValue,
+  formatTooltipValue,
+}: SeriesChartProps) {
+  if (data.length < 2) return null;
+  return (
+    <ChartContainer
+      config={Object.fromEntries(
+        series.map(({ id, label }) => [id, { label }]),
+      )}
+      className="aspect-auto min-w-0 w-full"
+      role="img"
+      aria-label={label}
+    >
+      <ResponsiveContainer width="100%" height={250}>
+        <LineChart
+          data={data}
+          margin={{ top: 10, right: 18, left: 0, bottom: 5 }}
+        >
+          <CartesianGrid vertical={false} className="stroke-muted" />
+          <XAxis
+            dataKey="time"
+            type="number"
+            domain={["dataMin", "dataMax"]}
+            allowDecimals={false}
+            tickFormatter={timeLabel}
+            minTickGap={28}
+          />
+          <YAxis
+            width={66}
+            tickFormatter={formatValue}
+            domain={[includeZero, "auto"]}
+          />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent
+                formatHeading={(value) => timeLabel(Number(value))}
+                formatValue={(value) => formatTooltipValue(Number(value))}
+              />
+            }
+          />
+          <ReferenceLine
+            y={0}
+            stroke="var(--muted-foreground)"
+            strokeDasharray="5 4"
+            ifOverflow="extendDomain"
+          />
+          {plotLines(series, data)}
+        </LineChart>
+      </ResponsiveContainer>
+    </ChartContainer>
+  );
+}
+
+function plotLines(
+  series: SeriesChartProps["series"],
+  data: SeriesChartProps["data"],
+) {
+  return series.map(({ id, label: name, color }) => (
+    <Line
+      key={id}
+      name={name}
+      dataKey={id}
+      stroke={color}
+      strokeWidth={2}
+      dot={data.filter((point) => point[id] != null).length === 1}
+      type="linear"
+      isAnimationActive={false}
+    />
+  ));
+}

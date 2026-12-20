@@ -289,6 +289,19 @@ describe("AssetTrackerProvider action facade", () => {
     expect(click).toHaveBeenCalledTimes(3);
   });
 
+  it("separates the demo household’s financial performance from its property", () => {
+    renderProvider();
+    const groups = getTracker().investmentPerformance();
+    const portfolio = groups.find(({ group }) => group === "financial");
+    expect(portfolio?.points.length).toBeGreaterThan(1);
+    expect(portfolio?.accountIds).toContain("vanguard-global-all-cap");
+    expect(portfolio?.accountIds).not.toContain("home");
+    expect(
+      groups.find(({ group }) => group === "property")?.accountIds,
+    ).toContain("home");
+    expect(adapterState.operations).toEqual([]);
+  });
+
   it("selects an explicit stable field set", () => {
     renderProvider();
     const selectSettings = selectAssetTrackerFields(

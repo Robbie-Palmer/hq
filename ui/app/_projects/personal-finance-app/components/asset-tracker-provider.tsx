@@ -66,6 +66,7 @@ import {
   getAssetAllocationTimeSeries,
   getHouseholdTaxEstimate,
   getHousingPlanningPosition,
+  getInvestmentPerformance,
   getLatestPortfolioValuation,
   getNetWorthTimeSeries,
   getPortfolioAnnualReturn,
@@ -150,6 +151,7 @@ import {
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
   accountDetails: AccountDetailView[];
+  investmentPerformance: () => ReturnType<typeof getInvestmentPerformance>;
   balanceReviewKey(id: string): string | undefined;
   netWorthData: NetWorthDataPoint[];
   netWorthDataByCurrency: Record<Currency, NetWorthDataPoint[]>;
@@ -574,6 +576,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   return {
     accounts,
     accountDetails,
+    investmentPerformance: () => getInvestmentPerformance(repository),
     balanceReviewKey: (id: string) => balanceReviewKey(data, id),
     netWorthData,
     netWorthDataByCurrency,

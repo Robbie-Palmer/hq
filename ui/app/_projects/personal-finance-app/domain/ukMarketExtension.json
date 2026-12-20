@@ -1,0 +1,47 @@
+{
+  "releases": [
+    {
+      "fromYear": 2021,
+      "throughYear": 2025,
+      "sha256": {
+        "equity": "7bf5c8c251a42f6c32e8fdd69193033d5c57ef60260303cc194808be12a61d22",
+        "bills": "f1a8f8fbe751f733e5d4382744cbf0732160a288f10af8aba400867d8fa029ba",
+        "fx": "02ddd29b5a5270889453226a6011cb395776c7b1d1334c85c1abf264dfef3198",
+        "gilts": "0888b43080f19404ee9cd5df2d71b1351957f2830e81a2b819a4895a0c13fc76",
+        "cpi": "fe1d758dfed5205f458062a27097983e266989c8a2d262642b80c4e827a3bfab"
+      }
+    }
+  ],
+  "years": [
+    {
+      "year": 2021,
+      "equity": 0.16564984,
+      "gilt": -0.05837096,
+      "inflation": 0.02667893
+    },
+    {
+      "year": 2022,
+      "equity": -0.02176536,
+      "gilt": -0.19858125,
+      "inflation": 0.09050179
+    },
+    {
+      "year": 2023,
+      "equity": 0.08187041,
+      "gilt": 0.05583386,
+      "inflation": 0.07230896
+    },
+    {
+      "year": 2024,
+      "equity": 0.10282372,
+      "gilt": -0.03201739,
+      "inflation": 0.02605364
+    },
+    {
+      "year": 2025,
+      "equity": 0.25090799,
+      "gilt": 0.05710788,
+      "inflation": 0.03360717
+    }
+  ]
+}
