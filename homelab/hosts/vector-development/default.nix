@@ -140,6 +140,7 @@ in
 {
   imports = [
     ./disk-config.nix
+    ./gaming.nix
     ./hardware-configuration.nix
   ];
 
@@ -152,6 +153,7 @@ in
       authorizedKeys = operatorKeys;
       extraGroups = [
         "docker"
+        "gamemode"
         "networkmanager"
         "video"
         "wheel"
@@ -441,6 +443,8 @@ in
     enable = true;
     binfmt = true;
   };
+
+  programs.nix-ld.enable = true;
 
   programs.dconf.profiles.user.databases = [
     {

@@ -4067,6 +4067,260 @@ fi
   }
 });
 
+test("Vector couch gaming is declarative and preserves saves and credentials", () => {
+  const hostConfig = readFileSync(
+    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const gamingConfig = readFileSync(
+    new URL("../hosts/vector-development/gaming.nix", import.meta.url),
+    "utf8",
+  );
+  const controllerRemap = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/remap-gaming-controller.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const saveBackup = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/backup-emulator-saves.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const rpcnInstaller = readFileSync(
+    new URL("../scripts/configure-vector-rpcn.sh", import.meta.url),
+    "utf8",
+  );
+  const rpcnWriter = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-rpcn.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const romLibrary = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-steam-rom-library.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const xeniaLauncher = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+
+  assert.ok(hostConfig.includes("./gaming.nix"));
+  assert.ok(gamingConfig.includes("hardware.graphics.enable32Bit = true"));
+  assert.ok(gamingConfig.includes("programs.steam"));
+  assert.ok(gamingConfig.includes('user = "gaming"'));
+  assert.ok(gamingConfig.includes('initialHashedPassword = "!"'));
+  assert.ok(gamingConfig.includes("steam-big-picture"));
+  assert.ok(gamingConfig.includes("emulator-save-backup"));
+  assert.ok(gamingConfig.includes("ludusavi-save-backup"));
+
+  assert.ok(controllerRemap.includes("grab persist=reopen"));
+  assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
+  assert.ok(controllerRemap.includes("btn:trigger_happy2@controller"));
+  assert.ok(controllerRemap.includes("--block btn:mode@controller"));
+  assert.ok(
+    controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
+  );
+
+  assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
+  assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
+  assert.ok(saveBackup.includes("skipping save backup while"));
+  assert.ok(saveBackup.includes("-mtime +30 -delete"));
+
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_USERNAME"));
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_PASSWORD"));
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_TOKEN"));
+  assert.ok(rpcnInstaller.includes("--project gaming"));
+  assert.ok(rpcnInstaller.includes("--config prd"));
+  assert.ok(!rpcnInstaller.includes("prd_tailnet_values_vector_gaming"));
+  assert.ok(!rpcnInstaller.includes("--config prd_vector_development"));
+  assert.ok(rpcnInstaller.includes("hashlib.pbkdf2_hmac"));
+  assert.ok(rpcnInstaller.includes("unset RPCN_PASSWORD"));
+  assert.ok(rpcnWriter.includes("umask 077"));
+  assert.ok(rpcnWriter.includes("runuser -u gaming"));
+  assert.ok(!rpcnWriter.includes("chown gaming:gaming"));
+  assert.ok(rpcnWriter.includes("chmod 0600"));
+
+  assert.ok(romLibrary.includes("move_retroarch_rom_if_present"));
+  assert.ok(romLibrary.includes(".config/retroarch/saves"));
+  assert.ok(romLibrary.includes(".config/retroarch/states"));
+  assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
+  assert.ok(xeniaLauncher.includes("--logged_profile_slot_0_xuid="));
+  assert.ok(!xeniaLauncher.includes("restore the emulator save backup"));
+});
+
+test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profiles", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-gaming-"));
+  const testHome = join(temporaryDirectory, "home");
+  const binDirectory = join(temporaryDirectory, "bin");
+  const romDirectory = join(testHome, "ROMs", "n64");
+  const saveDirectory = join(testHome, ".config", "retroarch", "saves");
+  const stateDirectory = join(testHome, ".config", "retroarch", "states");
+  const xeniaProfileRoot = join(testHome, "xenia-content");
+  const xeniaArguments = join(temporaryDirectory, "xenia-arguments");
+  const romLibrary = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/configure-steam-rom-library.bash",
+      import.meta.url,
+    ),
+  );
+  const xeniaLauncher = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
+      import.meta.url,
+    ),
+  );
+
+  try {
+    mkdirSync(binDirectory, { recursive: true });
+    mkdirSync(romDirectory, { recursive: true });
+    mkdirSync(saveDirectory, { recursive: true });
+    mkdirSync(stateDirectory, { recursive: true });
+
+    writeFileSync(join(romDirectory, "DK64 - Tag Anywhere.n64"), "rom");
+    writeFileSync(join(saveDirectory, "DK64 - Tag Anywhere.srm"), "save");
+    writeFileSync(join(stateDirectory, "DK64 - Tag Anywhere.state1"), "state");
+    const configSource = join(temporaryDirectory, "config.json");
+    const settingsSource = join(temporaryDirectory, "settings.json");
+    const melonDsSource = join(temporaryDirectory, "melonds.opt");
+    writeFileSync(configSource, "{}\n");
+    writeFileSync(settingsSource, "{}\n");
+    writeFileSync(melonDsSource, "option = value\n");
+
+    writeFileSync(
+      join(binDirectory, "id"),
+      "#!/usr/bin/env bash\nprintf 'gaming\\n'\n",
+    );
+    writeFileSync(join(binDirectory, "pgrep"), "#!/usr/bin/env bash\nexit 1\n");
+    writeFileSync(
+      join(binDirectory, "steam-rom-manager"),
+      "#!/usr/bin/env bash\nexit 0\n",
+    );
+    writeFileSync(
+      join(binDirectory, "find"),
+      "#!/usr/bin/env bash\nfor argument in \"$@\"; do\n  [[ ${argument} == -printf ]] && exit 0\ndone\nexec /usr/bin/find \"$@\"\n",
+    );
+    writeFileSync(join(binDirectory, "sort"), "#!/usr/bin/env bash\ncat\n");
+    writeFileSync(
+      join(binDirectory, "umu-run"),
+      "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >\"${XENIA_ARGUMENTS_LOG}\"\n",
+    );
+    writeFileSync(join(binDirectory, "xenia_canary.exe"), "#!/usr/bin/env bash\n");
+    for (const command of [
+      "id",
+      "pgrep",
+      "steam-rom-manager",
+      "find",
+      "sort",
+      "umu-run",
+      "xenia_canary.exe",
+    ]) {
+      chmodSync(join(binDirectory, command), 0o755);
+    }
+
+    const environment = {
+      ...process.env,
+      HOME: testHome,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+    };
+    const libraryResult = spawnSync(
+      "bash",
+      [romLibrary, configSource, settingsSource, melonDsSource],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(libraryResult.status, 0, libraryResult.stderr);
+    assert.ok(
+      existsSync(
+        join(
+          testHome,
+          "ROMs",
+          "n64-mods",
+          "tag-anywhere",
+          "Donkey Kong 64 - Tag Anywhere.n64",
+        ),
+      ),
+    );
+    assert.equal(
+      readFileSync(
+        join(saveDirectory, "Donkey Kong 64 - Tag Anywhere.srm"),
+        "utf8",
+      ),
+      "save",
+    );
+    assert.equal(
+      readFileSync(
+        join(stateDirectory, "Donkey Kong 64 - Tag Anywhere.state1"),
+        "utf8",
+      ),
+      "state",
+    );
+
+    const xboxRom = join(testHome, "halo.iso");
+    writeFileSync(xboxRom, "rom");
+    const xeniaEnvironment = {
+      ...environment,
+      XENIA_ARGUMENTS_LOG: xeniaArguments,
+      XENIA_PROFILE_ROOT: xeniaProfileRoot,
+      XENIA_PROFILE_XUID: "E0300000C06C287C",
+    };
+    const firstLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
+      encoding: "utf8",
+      env: xeniaEnvironment,
+    });
+    assert.equal(firstLaunch.status, 0, firstLaunch.stderr);
+    assert.match(firstLaunch.stdout, /create its default profile/);
+    assert.doesNotMatch(
+      readFileSync(xeniaArguments, "utf8"),
+      /logged_profile_slot_0_xuid/,
+    );
+
+    const generatedXuid = "E0123456789ABCDE";
+    mkdirSync(
+      join(
+        xeniaProfileRoot,
+        generatedXuid,
+        "FFFE07D1",
+        "00010000",
+        generatedXuid,
+      ),
+      { recursive: true },
+    );
+    writeFileSync(
+      join(
+        xeniaProfileRoot,
+        generatedXuid,
+        "FFFE07D1",
+        "00010000",
+        generatedXuid,
+        "Account",
+      ),
+      "account",
+    );
+    const subsequentLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
+      encoding: "utf8",
+      env: xeniaEnvironment,
+    });
+    assert.equal(subsequentLaunch.status, 0, subsequentLaunch.stderr);
+    assert.match(
+      readFileSync(xeniaArguments, "utf8"),
+      new RegExp(`--logged_profile_slot_0_xuid=${generatedXuid}`),
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
 test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", () => {
   const hostConfig = readFileSync(
     new URL("../hosts/vector-development/default.nix", import.meta.url),
