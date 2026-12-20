@@ -457,7 +457,7 @@ test("ebook acquisition is durable, internal-first, and forced through programma
     shelfbridgeContainer.env.map((entry) => [entry.name, entry]),
   );
   assert.equal(shelfbridge.spec.template.spec.automountServiceAccountToken, false);
-  assert.equal(shelfbridgeContainer.image, "homelab/shelfbridge-english:v0.1.0-3");
+  assert.equal(shelfbridgeContainer.image, "homelab/shelfbridge-english:v0.1.0-4");
   assert.equal(shelfbridgeContainer.imagePullPolicy, "Never");
   assert.equal(shelfbridgeEnv.SOURCE_LIBGEN?.value, "true");
   assert.equal(shelfbridgeEnv.SOURCE_ANNAS?.value, "false");
@@ -526,6 +526,17 @@ test("the deployment path prepares ebook secrets and egress policy before its wo
   assert.ok(secretPreparation >= 0, "the ebook API keys must exist before deployment");
   assert.ok(policyApply > secretPreparation, "the egress policy must follow secret preparation");
   assert.ok(workloadApply > policyApply, "the ebook workloads must be applied after their policy");
+});
+
+test("ebook secret values enter kubectl through stdin", () => {
+  const script = readFileSync(
+    new URL("../scripts/prepare-ebook-acquisition-secrets.sh", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(script, /--from-file=API_KEY=\/dev\/stdin/);
+  assert.match(script, /--from-file=BINDERY_API_KEY=\/dev\/stdin/);
+  assert.doesNotMatch(script, /--from-literal/);
 });
 
 test("the media namespace receives only the Proton WireGuard private key", () => {

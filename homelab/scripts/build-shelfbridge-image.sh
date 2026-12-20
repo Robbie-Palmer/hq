@@ -2,7 +2,7 @@
 set -euo pipefail
 
 profile="${COLIMA_K3S_PROFILE:-homelab-k3s}"
-readonly image="homelab/shelfbridge-english:v0.1.0-3"
+readonly image="homelab/shelfbridge-english:v0.1.0-4"
 
 for command in colima docker git; do
   command -v "$command" >/dev/null 2>&1 || { echo "$command is required" >&2; exit 1; }

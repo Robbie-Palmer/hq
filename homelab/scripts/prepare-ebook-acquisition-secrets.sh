@@ -43,13 +43,15 @@ bindery_key="$(tr -d '\n' < "$bindery_key_file")"
 kubectl --context "$context" create namespace "$namespace" \
   --dry-run=client --output=yaml \
   | kubectl --context "$context" apply --filename=- >/dev/null
-kubectl --context "$context" --namespace "$namespace" create secret generic shelfbridge-api-key \
-  --from-literal="API_KEY=$api_key" \
-  --dry-run=client --output=yaml \
+printf '%s' "$api_key" \
+  | kubectl --context "$context" --namespace "$namespace" create secret generic shelfbridge-api-key \
+    --from-file=API_KEY=/dev/stdin \
+    --dry-run=client --output=yaml \
   | kubectl --context "$context" --namespace "$namespace" apply --filename=- >/dev/null
-kubectl --context "$context" --namespace "$namespace" create secret generic bindery-api-key \
-  --from-literal="BINDERY_API_KEY=$bindery_key" \
-  --dry-run=client --output=yaml \
+printf '%s' "$bindery_key" \
+  | kubectl --context "$context" --namespace "$namespace" create secret generic bindery-api-key \
+    --from-file=BINDERY_API_KEY=/dev/stdin \
+    --dry-run=client --output=yaml \
   | kubectl --context "$context" --namespace "$namespace" apply --filename=- >/dev/null
 
 echo "ShelfBridge and Bindery API keys are present in Kubernetes."
