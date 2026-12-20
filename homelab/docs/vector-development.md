@@ -56,8 +56,9 @@ The cache's public signing key is committed in the Vector and
 `remote-development` lifecycle settings. Clients stop waiting after three
 seconds and fall back to local builds when Vector is asleep. A new client can
 consume the cache through `homelab.hostLifecycle.binaryCaches`. To give a
-machine push access, generate a dedicated token on Vector and enter it on that
-client without storing it in shell history:
+machine push access, generate a dedicated token on Vector, then store it in a
+mode-0600 token file on that client without putting it in shell history or a
+process argument:
 
 ```bash
 sudo atticd-atticadm make-token \
@@ -66,10 +67,17 @@ sudo atticd-atticadm make-token \
   --pull homelab \
   --push homelab
 read -r -s ATTIC_TOKEN
-attic login vector \
-  https://vector-development.tailaa0e46.ts.net:8443/ \
-  "$ATTIC_TOKEN"
+attic_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/attic"
+install -d -m 0700 "$attic_config_dir"
+umask 077
+printf '%s\n' "$ATTIC_TOKEN" >"$attic_config_dir/vector.token"
 unset ATTIC_TOKEN
+cat >"$attic_config_dir/config.toml" <<EOF
+[servers.vector]
+endpoint = "https://vector-development.tailaa0e46.ts.net:8443/"
+token-file = "$attic_config_dir/vector.token"
+EOF
+chmod 0600 "$attic_config_dir/config.toml"
 attic push vector:homelab ./result
 ```
 

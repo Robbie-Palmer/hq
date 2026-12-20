@@ -12,11 +12,11 @@ if [[ "$(cat "${quota_state_file}" 2>/dev/null || true)" != "${quota_state}" ]];
   find "${VECTOR_ATTIC_DATA_PATH}" -xdev ! -type l -exec chattr -p "${VECTOR_ATTIC_PROJECT_ID}" {} +
 fi
 
-chattr +P "${VECTOR_OPERATOR_DATA_PATH}"
+find "${VECTOR_OPERATOR_DATA_PATH}" -xdev -type d -exec chattr +P {} +
 setquota --project "${VECTOR_OPERATOR_PROJECT_ID}" 0 "${VECTOR_OPERATOR_BLOCK_HARD_LIMIT}" 0 "${VECTOR_OPERATOR_INODE_HARD_LIMIT}" /
-chattr +P "${VECTOR_CACHE_DATA_PATH}"
+find "${VECTOR_CACHE_DATA_PATH}" -xdev -type d -exec chattr +P {} +
 setquota --project "${VECTOR_CACHE_PROJECT_ID}" 0 "${VECTOR_CACHE_BLOCK_HARD_LIMIT}" 0 "${VECTOR_CACHE_INODE_HARD_LIMIT}" /
-chattr +P "${VECTOR_ATTIC_DATA_PATH}"
+find "${VECTOR_ATTIC_DATA_PATH}" -xdev -type d -exec chattr +P {} +
 setquota --project "${VECTOR_ATTIC_PROJECT_ID}" 0 "${VECTOR_ATTIC_BLOCK_HARD_LIMIT}" 0 "${VECTOR_ATTIC_INODE_HARD_LIMIT}" /
 
 repquota --project --verbose --no-names --output=csv / \

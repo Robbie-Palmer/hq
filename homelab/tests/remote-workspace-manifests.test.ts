@@ -119,6 +119,10 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
     new URL("../scripts/initialize-vector-attic-cache.sh", import.meta.url),
     "utf8",
   );
+  const vectorRunbook = readFileSync(
+    new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
 
   const cacheUrl =
     "https://vector-development.tailaa0e46.ts.net:8443/homelab";
@@ -144,7 +148,7 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
   assert.ok(
     quotaScript.includes(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
-      'chattr +P "${VECTOR_ATTIC_DATA_PATH}"',
+      'find "${VECTOR_ATTIC_DATA_PATH}" -xdev -type d -exec chattr +P {} +',
     ),
   );
   assert.ok(quotaScript.includes("!attic_found"));
@@ -159,6 +163,16 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
   assert.ok(secretInstaller.includes("test ! -L"));
   assert.ok(secretInstaller.includes("root:root"));
   assert.ok(secretInstaller.includes("chmod 0600"));
+  assert.ok(
+    secretInstaller.includes(
+      'ln -- \\"\\${secret_tmp}\\" /etc/secrets/atticd.env',
+    ),
+  );
+  assert.ok(
+    !secretInstaller.includes(
+      'mv -fT -- \\"\\${secret_tmp}\\" /etc/secrets/atticd.env',
+    ),
+  );
   assert.ok(secretInstaller.includes("Refusing to replace an existing invalid Attic secret"));
   assert.doesNotMatch(secretInstaller, /doppler|ATTIC_TOKEN=/);
   assert.ok(cacheInitializer.includes("--validity 10m"));
@@ -171,6 +185,8 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
     ),
   );
   assert.ok(!cacheInitializer.includes("attic login"));
+  assert.ok(!vectorRunbook.includes("attic login"));
+  assert.ok(vectorRunbook.includes('token-file = "$attic_config_dir/vector.token"'));
   assert.ok(cacheInitializer.includes("Attic cache public key mismatch"));
   assert.ok(cacheInitializer.includes(publicKey));
   assert.ok(

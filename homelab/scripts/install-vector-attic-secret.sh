@@ -56,8 +56,17 @@ fi
   grep -Eq '\''^ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=\"[A-Za-z0-9+/=]+\"$'\'' \"\${secret_tmp}\"
   chown root:root \"\${secret_tmp}\"
   chmod 0600 \"\${secret_tmp}\"
-  mv -fT -- \"\${secret_tmp}\" /etc/secrets/atticd.env
-  trap - EXIT
+  if ln -- \"\${secret_tmp}\" /etc/secrets/atticd.env; then
+    rm -f -- \"\${secret_tmp}\"
+    trap - EXIT
+  else
+    test -f /etc/secrets/atticd.env
+    test ! -L /etc/secrets/atticd.env
+    test \"\$(stat -c %U:%G /etc/secrets/atticd.env)\" = root:root
+    test \"\$(stat -c %a /etc/secrets/atticd.env)\" = 600
+    test \"\$(wc -l </etc/secrets/atticd.env)\" = 1
+    grep -Eq '\''^ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=\"[A-Za-z0-9+/=]+\"$'\'' /etc/secrets/atticd.env
+  fi
 '"
 
 echo "Installed Vector's Attic token-signing secret without writing it to the repository"
