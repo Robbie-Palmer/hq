@@ -183,6 +183,10 @@ run = "docker compose up -d --pull always"
 description = "Check the SilverBullet health endpoint"
 run = 'curl -sS -o /dev/null "http://localhost:${SB_PORT:-3001}/" && echo "SilverBullet is healthy"'
 
+[tasks.tailscale-serve-reapply-check]
+description = "Test the Mac mini Tailscale Serve repair guard"
+run = "bash tests/tailscale-serve-reapply.test.sh"
+
 # ---------------------------------------------------------------------------
 # Basic Memory (host-level tool, no container)
 # ---------------------------------------------------------------------------
