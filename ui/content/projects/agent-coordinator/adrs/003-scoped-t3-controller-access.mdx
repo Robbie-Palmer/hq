@@ -23,18 +23,18 @@ still require access to the authority capable of issuing arbitrary sessions.
 ## Decision
 
 Run a dedicated token-issuer sidecar that alone can read the T3 home. It issues
-one labelled, time-bounded token and writes the token plus its expiry metadata
-to a memory-backed shared volume. Mount that volume into the vulnerability
-controller without mounting the T3 home or provider authentication state
-there.
+one labelled token with a 24-hour lifetime and writes the token plus its expiry
+metadata to a memory-backed shared volume. Mount that volume into the
+vulnerability controller without mounting the T3 home or provider
+authentication state there.
 
-The issuer rotates the token before a fixed safety margin from expiry and
-replaces the file atomically. Start the controller only after the token file
-exists and the local T3 API is healthy. The controller reads the current file
-when it creates an authenticated client and reloads it once after an
-authentication failure. If no valid token remains, it stops launching or
-steering work and reports itself unready until rotation succeeds. A sustained
-issuer failure makes the Pod unhealthy so Kubernetes replaces the whole Pod.
+The issuer rotates the token at least one hour before expiry and replaces the
+file atomically. Start the controller only after the token file exists and the
+local T3 API is healthy. The controller reads the current file when it creates
+an authenticated client and reloads it once after an authentication failure.
+If no valid token remains, it stops launching or steering work and reports
+itself unready until rotation succeeds. A sustained issuer failure makes the
+Pod unhealthy so Kubernetes replaces the whole Pod.
 
 Keep the token out of the Pod specification, logs, command arguments,
 repository, process environment, and long-lived Kubernetes Secrets. The
