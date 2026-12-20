@@ -32,12 +32,13 @@ export function NetWorthHistory() {
   const currencies = CurrencySchema.options.filter((currency) =>
     netWorthDataByCurrency[currency].some(({ total }) => total != null),
   );
+  const defaultCurrency = currencies.includes(baseCurrency)
+    ? baseCurrency
+    : (currencies[0] ?? baseCurrency);
   const currency =
     selectedCurrency && currencies.includes(selectedCurrency)
       ? selectedCurrency
-      : currencies.includes(baseCurrency)
-        ? baseCurrency
-        : (currencies[0] ?? baseCurrency);
+      : defaultCurrency;
   const data = netWorthDataByCurrency[currency];
   return (
     <div className="space-y-3">

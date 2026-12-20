@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NetWorthChart } from "@/app/_projects/personal-finance-app/components/net-worth-chart";
 import type { NetWorthDataPoint } from "@/app/_projects/personal-finance-app/domain";
@@ -28,9 +28,33 @@ vi.mock("recharts", () => ({
   ),
   CartesianGrid: () => null,
   ReferenceLine: () => null,
-  XAxis: () => null,
-  YAxis: () => null,
-  Tooltip: () => null,
+  XAxis: ({
+    dataKey,
+    tickFormatter,
+  }: {
+    dataKey: (point: { date: string }) => number;
+    tickFormatter: (value: number) => string;
+  }) => (
+    <span data-testid="date-axis">
+      {tickFormatter(dataKey({ date: "2024-07-15" }))}
+    </span>
+  ),
+  YAxis: ({ tickFormatter }: { tickFormatter: (value: number) => string }) => (
+    <span data-testid="value-axis">{tickFormatter(500)}</span>
+  ),
+  Tooltip: ({
+    content,
+  }: {
+    content: ReactElement<Record<string, unknown>>;
+  }) => (
+    <div data-testid="chart-tooltip">
+      {cloneElement(content, {
+        active: true,
+        label: new Date(2024, 6, 15).getTime(),
+        payload: [{ dataKey: "total", value: 1250, color: "blue" }],
+      })}
+    </div>
+  ),
   Legend: () => null,
 }));
 
@@ -53,6 +77,43 @@ describe("NetWorthChart", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("labels dates and switches from display to household currency for FX", async () => {
+    const user = userEvent.setup();
+    render(
+      <NetWorthChart
+        data={data}
+        currency="EUR"
+        householdBaseCurrency="GBP"
+        baseCurrencyData={data}
+      />,
+    );
+    expect(screen.getByTestId("date-axis")).toHaveTextContent("Jul 24");
+    expect(screen.getByTestId("value-axis")).toHaveTextContent("€500");
+    expect(screen.getByTestId("chart-tooltip")).toHaveTextContent(
+      "15 Jul 2024",
+    );
+    expect(screen.getByTestId("chart-tooltip")).toHaveTextContent("€1,250");
+    await user.click(screen.getByRole("button", { name: "FX impact" }));
+    expect(screen.getByTestId("value-axis")).toHaveTextContent("£500");
+    expect(screen.getByTestId("chart-tooltip")).toHaveTextContent("£1,250");
+  });
+
+  it("restores a hidden account and resets when the last visible account is toggled off", () => {
+    render(<NetWorthChart data={data} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show accounts" }));
+    const cash = screen.getByRole("button", { name: "Cash" });
+    const shares = screen.getByRole("button", { name: "US shares" });
+    fireEvent.click(cash, { ctrlKey: true });
+    expect(cash).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(cash, { ctrlKey: true });
+    expect(cash).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(cash, { ctrlKey: true });
+    fireEvent.click(shares, { ctrlKey: true });
+    expect(cash).toHaveAttribute("aria-pressed", "true");
+    expect(shares).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(/for the selected accounts/)).toBeNull();
   });
 
   it("compares actual portfolio value with the same portfolio at fixed rates", async () => {
