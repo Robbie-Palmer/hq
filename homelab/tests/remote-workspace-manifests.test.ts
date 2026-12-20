@@ -130,7 +130,11 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
       'url = "https://${atticTailnetHost}:${toString atticTailnetPort}/homelab"',
     ),
   );
-  assert.ok(remoteHost.includes(cacheUrl));
+  assert.ok(
+    remoteHost
+      .split("\n")
+      .some((line) => line.trim() === `url = "${cacheUrl}";`),
+  );
   assert.ok(vectorHost.includes(publicKey));
   assert.ok(remoteHost.includes(publicKey));
   assert.ok(vectorHost.includes("package = stablePkgs.attic-server"));
