@@ -2,7 +2,7 @@
 title: "Agent Coordinator"
 description: "A coordination layer that puts available agent capacity to work across automatable software-development tasks and carries them to verified outcomes"
 date: "2026-09-04"
-updated: "2026-11-01"
+updated: "2026-12-20"
 status: "in_progress"
 initiatives:
   - "semi-autonomous-software-development"
@@ -125,6 +125,37 @@ execution begins with a webhook.
 defines the T3 Code boundary. [ADR
 002](/projects/agent-coordinator/adrs/002-event-driven-incident-ledger) defines
 the event-driven Work Graph boundary.
+
+## Vector controller deployment
+
+The first reconciliation controller runs beside T3 Code on Vector. [ADR
+003](/projects/agent-coordinator/adrs/003-scoped-t3-controller-access) keeps it
+outside the provider-authentication boundary: an init container issues one
+time-bounded token, places it in a memory-backed file, and the controller uses
+that token against the local T3 API. The controller never receives the T3 home
+directory or provider sessions.
+
+<Mermaid
+  chart={`flowchart LR
+T3Home[("T3 home and provider auth")] --> Issuer["Token issuer init container"]
+Issuer --> Token[("Memory-backed token file")]
+Token --> Controller["Vulnerability controller"]
+Controller --> T3API["Local T3 API"]
+T3API --> Workers["Managed worker threads"]
+GitHub["GitHub alert and delivery state"] --> Controller
+Controller --> Ledger["Work Graph incident ledger"]
+
+classDef secret fill:#4338ca,color:#fff,stroke:#3730a3
+classDef boundary fill:#2563eb,color:#fff,stroke:#1d4ed8
+classDef service fill:#0f766e,color:#fff,stroke:#115e59
+classDef external fill:#475569,color:#fff,stroke:#334155
+class T3Home,Token secret
+class Issuer,T3API boundary
+class Controller,Workers service
+class GitHub,Ledger external
+`}
+  className="w-full justify-start overflow-x-auto [&>svg]:min-w-[38rem]"
+/>
 
 # Authority model
 

@@ -1,0 +1,94 @@
+---
+title: "ADR 003: Issue scoped T3 access to the vulnerability controller"
+date: "2026-12-20"
+status: "Proposed"
+implements_product_decisions:
+  - "agent-coordinator:001-severe-vulnerability-resolution"
+---
+
+## Context
+
+[ADR 001](/projects/agent-coordinator/adrs/001-t3-code-orchestration-control-plane)
+makes T3 Code the execution control plane for vulnerability remediation. The
+first Vector controller runs beside T3 Code and needs to inspect and launch
+threads. It does not need the provider logins, browser state, project
+credentials, or long-lived authentication material held in T3 Code's home
+directory.
+
+Letting the controller invoke the T3 CLI against that shared home would make a
+domain-specific reconciliation process part of the complete agent-runtime
+trust boundary. Issuing a token inside the controller on every start would
+still require access to the authority capable of issuing arbitrary sessions.
+
+## Decision
+
+Issue one labelled, time-bounded T3 access token in a dedicated Kubernetes
+init container that can read the T3 home. Write only that token to a
+memory-backed shared volume. Mount the volume into the vulnerability
+controller, but do not mount the T3 home or provider authentication state
+there.
+
+Start the controller only after the token file exists and the local T3 API is
+healthy. Read the token from the file into the client environment at process
+startup. Keep the token out of the Pod specification, logs, command arguments,
+repository, and long-lived Kubernetes Secrets. The token expires after a
+bounded period; a Pod restart obtains a replacement through the init
+container.
+
+Use T3's thread launch and interrupt APIs for execution lifecycle. The
+controller may correlate incidents and launch the workers allowed by its
+policy, but T3 Code continues to own provider credentials, worktrees, runtime
+modes, sessions, and thread state.
+
+<Mermaid
+  chart={`flowchart LR
+Home[("T3 home and provider auth")] --> Issuer["Token issuer init container"]
+Issuer --> Token[("Memory-backed token file")]
+Token --> Controller["Vulnerability controller"]
+Controller --> API["Local T3 API"]
+API --> Workers["Isolated worker threads"]
+Policy["Admission and authority policy"] --> Controller
+
+classDef secret fill:#4338ca,color:#fff,stroke:#3730a3
+classDef boundary fill:#2563eb,color:#fff,stroke:#1d4ed8
+classDef service fill:#0f766e,color:#fff,stroke:#115e59
+class Home,Token secret
+class Issuer,API boundary
+class Controller,Workers,Policy service
+`}
+/>
+
+## Alternatives considered
+
+### Mount the T3 home into the controller
+
+This is the simplest way to run authenticated CLI commands. It grants the
+controller access to unrelated provider sessions and persistent runtime state,
+which is materially broader than its reconciliation role.
+
+### Store a long-lived token in Doppler or a Kubernetes Secret
+
+This separates the controller from the T3 home, but creates another durable
+credential, rotation procedure, and secret-distribution path. The local T3
+runtime can issue the credential immediately before use and keep it tied to
+the Pod lifecycle.
+
+### Issue a token in the controller process
+
+The process would still need token-issuing authority or access to the T3 home.
+Keeping that authority in a short-lived init container makes the runtime
+controller's filesystem and process boundary narrower.
+
+## Consequences
+
+A controller compromise exposes its current T3 token and policy authority, but
+not the complete provider-authentication home. Restarting the Pod rotates the
+token without editing a secret manager.
+
+The design still relies on T3's token scope and expiry enforcement. The init
+container remains privileged relative to the controller because it can issue
+the token. Pod manifests, volume permissions, logs, and process environments
+must be tested to show that the token is visible only where intended. A future
+T3 API with narrower per-operation scopes should replace the general
+controller token rather than layering another local authorization system over
+it.

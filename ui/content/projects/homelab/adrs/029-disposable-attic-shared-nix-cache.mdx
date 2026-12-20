@@ -1,0 +1,118 @@
+---
+title: "ADR 029: Use Attic as a disposable shared Nix cache"
+date: "2026-12-13"
+status: "Accepted"
+tech_stack: ["Attic"]
+implements_product_decisions:
+  - "homelab:005-run-persistent-agent-work-from-personal-devices"
+---
+
+## Context
+
+The home lab now has several NixOS machines that can build the same project
+closures. Reusing those outputs is useful, but the cache host is a development
+laptop that sleeps. A cache miss or an unavailable host must therefore make a
+build slower, not make it fail.
+
+The cache also needs a different lifecycle from Vector's main Nix store. It
+must accept outputs from more than one machine, sign downloads without giving
+the signing key to writers, expire unused data, and stay within a separate disk
+quota. Reads should work through ordinary Nix substituters, while writes should
+use narrower credentials than root SSH access to the host.
+
+[Attic](https://docs.attic.rs/) fits those requirements with authenticated
+pushes, server-managed signing, deduplicated storage, and garbage collection.
+It also states plainly that it is an early prototype. Its tutorial warns that
+APIs may change without backward compatibility and that an upgrade may require
+resetting the database. That warning rules it out as an authoritative artifact
+store, but not necessarily as a cache whose contents can be rebuilt.
+
+## Decision
+
+Use Attic as a disposable, tailnet-only shared Nix binary cache. Do not make it
+a source of truth, a required CI service, or the only way to obtain an
+artifact.
+
+Run the server on Vector from the stable Nixpkgs package. Keep its SQLite
+database and local chunk store under a dedicated 200 GiB project quota. Retain
+paths for three months since their last access. Bind Attic to loopback and
+publish it only through Tailscale Serve. Allow reads from the tailnet and
+require cache-scoped tokens for pushes. Keep the server signing key away from
+writers.
+
+Configure clients to try `cache.nixos.org` and then the home-lab cache. Use a
+three-second connection timeout and Nix fallback so a sleeping or unreachable
+Vector continues as a normal local build. Cache data is excluded from backups;
+the declarative service configuration and bootstrap procedure are the recovery
+mechanism.
+
+This is a bounded adoption. Re-evaluate Attic before any upgrade that requires
+a database reset or an unsupported migration, if stable Nixpkgs stops shipping
+a compatible client and server, if cache failures escape the configured Nix
+fallback, or if waking Vector costs more time than the cache saves. If the
+service is replaced, clients can remove its substituter without changing the
+derivations that produce the artifacts.
+
+<Mermaid
+  chart={`flowchart LR
+Builders["NixOS builders"] -->|"cache-scoped push token"| Attic["Attic on Vector"]
+Attic --> Metadata[("SQLite metadata")]
+Attic --> Chunks[("200 GiB chunk store")]
+Clients["Home-lab Nix clients"] -->|"tailnet read"| Attic
+Public["cache.nixos.org"] --> Clients
+Attic -.->|"sleeping or unavailable"| Fallback["Local build fallback"]
+Fallback --> Clients
+
+classDef external fill:#475569,color:#fff,stroke:#334155
+classDef service fill:#0f766e,color:#fff,stroke:#115e59
+classDef data fill:#4338ca,color:#fff,stroke:#3730a3
+class Builders,Clients,Public external
+class Attic,Fallback service
+class Metadata,Chunks data
+`}
+/>
+
+## Alternatives
+
+| Alternative                                                                                                       | Strength                                                                                                    | Mismatch for this fleet                                                                                                                                      | When to choose it                                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| [Harmonia](https://github.com/nix-community/harmonia)                                                             | A fast, actively maintained HTTP cache with signing, compression, metrics, and Nix-store garbage collection | Its documented cache service exposes a host Nix store or another complete store. Populating that store and authenticating writers remains a separate concern | Prefer it if useful outputs are built on Vector, or if SSH-based store population is acceptable |
+| [nix-serve](https://github.com/edolstra/nix-serve)                                                                | A small service that exposes a Nix store as a signed binary cache                                           | It deliberately provides less policy around uploads, authentication, storage isolation, and retention                                                        | Use it for a temporary or read-only cache where simplicity matters more than writer isolation   |
+| Native [`nix copy`](https://releases.nixos.org/nix/nix-2.29.2/manual/command-ref/new-cli/nix3-copy.html) over SSH | No additional cache daemon and good for explicit machine-to-machine transfers                               | It requires machine credentials and explicit transfer rather than giving every build an ordinary HTTP substituter                                            | Keep it as a rescue and one-off transfer path                                                   |
+| Native S3-compatible binary cache                                                                                 | Storage remains available while Vector sleeps and can use an existing object-storage provider               | It adds cloud credentials, bucket policy, signing, lifecycle, and ongoing storage and transfer cost for rebuildable data                                     | Prefer it if cache availability becomes more valuable than using owned storage                  |
+| [Cachix](https://docs.cachix.org/getting-started)                                                                 | Managed signing, scoped tokens, garbage collection, and no home-lab service to maintain                     | It adds an external service dependency; private caches require a paid subscription                                                                           | Prefer it if reducing operator time becomes more important than self-hosting                    |
+
+Harmonia is the closest replacement. Its current cache server serves the local
+or a separately populated Nix store, and its garbage collector can enforce age
+or free-space policies. That is an attractive model for a read-only cache of
+Vector's own outputs. It is less attractive while builds originate on several
+machines, because store population and writer authorization would move into
+SSH, the Nix daemon protocol, or another service.
+
+An S3-compatible cache is the strongest answer to Vector's sleep schedule.
+Native Nix can copy closures directly to one, so Attic is not required for that
+topology. The home lab does not yet need a cache to be always available, and a
+miss already has a safe local-build path. Paying for durable cloud storage
+would solve a weaker problem than the existing fallback.
+
+## Consequences
+
+Repeated derivations can move between NixOS machines without rebuilding, and
+writers do not receive the cache signing key or general shell access. The
+separate quota and retention policy keep a useful optimization from consuming
+the workstation's development storage.
+
+Attic adds a database, tokens, a signing secret, garbage collection, and an
+HTTP service to maintain. Vector must be awake for a cache hit. The first build
+after a long sleep or retention expiry may still compile locally, which is an
+accepted property rather than an availability incident.
+
+The early-prototype warning remains real. A breaking upgrade can discard every
+cached path. Recovery is to recreate the cache, distribute its new public key
+if signing material changed, and let subsequent builds repopulate it. No
+release, backup, or deployment may depend on recovering the old cache contents.
+
+Keep Harmonia as the first self-hosted replacement to test if the fleet
+centralizes builds on Vector. Move to a native S3-compatible cache if avoiding
+wake-up latency becomes the main requirement. Move to Cachix if maintenance,
+rather than storage location, becomes the main problem.
