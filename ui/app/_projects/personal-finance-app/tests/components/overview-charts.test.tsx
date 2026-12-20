@@ -128,6 +128,39 @@ describe("overview charts", () => {
     expect(rows[2]).toHaveTextContent("$250.00No balance recorded");
   });
 
+  it("only intercepts chart gestures when the balance list overflows", () => {
+    const account = {
+      id: "cash",
+      name: "Cash",
+      currency: "GBP",
+      snapshots: [{ date: "2026-02-01", balance: 0 }],
+    } as AccountDetailView;
+    const selectDate = vi.fn();
+    render(
+      <section
+        aria-label="Portfolio"
+        onMouseMove={selectDate}
+        onTouchMove={selectDate}
+        onFocus={selectDate}
+      >
+        <AccountBalanceChart accounts={[account]} />
+      </section>,
+    );
+    const panel = screen.getByRole("tooltip", {
+      name: "Account balances on 2026-02-01",
+    });
+    Object.defineProperty(panel, "clientHeight", { value: 320 });
+    fireEvent.mouseMove(panel);
+    fireEvent.touchMove(panel);
+    expect(selectDate).toHaveBeenCalledTimes(2);
+
+    Object.defineProperty(panel, "scrollHeight", { value: 560 });
+    fireEvent.mouseMove(panel);
+    fireEvent.touchMove(panel);
+    fireEvent.focus(panel);
+    expect(selectDate).toHaveBeenCalledTimes(2);
+  });
+
   it("explains when the allocation chart has no data", () => {
     render(<AssetAllocationChart currency="GBP" data={[]} />);
 

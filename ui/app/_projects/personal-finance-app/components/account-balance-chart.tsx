@@ -1,5 +1,6 @@
 "use client";
 
+import type { SyntheticEvent } from "react";
 import {
   CartesianGrid,
   Line,
@@ -57,6 +58,13 @@ function balanceRows(series: Series) {
   return Array.from(rows.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function keepDateWhileScrolling(event: SyntheticEvent<HTMLElement>) {
+  // Recharts uses movement over the plot to select a date. Only intercept it
+  // when the pointer is over a list that actually needs scrolling.
+  const panel = event.currentTarget;
+  if (panel.scrollHeight > panel.clientHeight) event.stopPropagation();
+}
+
 function BalanceTooltip({
   series,
   active,
@@ -69,8 +77,17 @@ function BalanceTooltip({
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   return (
-    <div className="mx-auto max-h-80 max-w-sm overflow-y-auto rounded-md border bg-background/95 p-2 text-xs shadow-md">
-      <p className="mb-1 font-medium">{point.date}</p>
+    <div
+      role="tooltip"
+      aria-label={`Account balances on ${point.date}`}
+      className="pointer-events-auto mx-auto max-h-80 max-w-sm overflow-y-auto overscroll-contain rounded-md border bg-background/95 px-2 pb-2 text-xs shadow-md"
+      onMouseMoveCapture={keepDateWhileScrolling}
+      onTouchMoveCapture={keepDateWhileScrolling}
+      onFocusCapture={keepDateWhileScrolling}
+    >
+      <p className="sticky top-0 bg-background pb-1 pt-2 font-medium">
+        {point.date}
+      </p>
       {series.map(({ account, key, color, label }) => {
         const amount = point[key];
         if (typeof amount !== "number") return null;
