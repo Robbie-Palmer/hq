@@ -44,8 +44,8 @@ case "${action}" in
     docker --context "${docker_context}" run --rm "${test_image}"
     ;;
   lint)
-    uvx --from ruff==0.17.3 ruff check images/virgin-tv-remote
-    uvx --from ruff==0.17.3 ruff format --check images/virgin-tv-remote
+    uvx --no-build --from ruff==0.17.3 ruff check images/virgin-tv-remote
+    uvx --no-build --from ruff==0.17.3 ruff format --check images/virgin-tv-remote
     node --check images/virgin-tv-remote/app.js
     bash -n scripts/home-virgin-tv.sh \
       scripts/install-home-virgin-tv-secret.sh \
