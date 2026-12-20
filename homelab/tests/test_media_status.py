@@ -59,6 +59,18 @@ def test_qbittorrent_is_read_inside_its_pod() -> None:
     assert kwargs["input"] is None
 
 
+def test_qbittorrent_5_stopped_states_are_deserialized() -> None:
+    torrents = TypeAdapter(tuple[Torrent, ...]).validate_json(
+        '[{"state":"stoppedDL"},{"state":"stoppedUP"}]'
+    )
+
+    assert tuple(torrent.state for torrent in torrents) == (
+        TorrentState.STOPPED_DOWNLOAD,
+        TorrentState.STOPPED_UPLOAD,
+    )
+    assert all(torrent.state.bucket is TorrentBucket.OTHER for torrent in torrents)
+
+
 def test_arr_queue_uses_the_checked_in_pod_script() -> None:
     calls: list[tuple[tuple[str, ...], dict[str, Any]]] = []
 
