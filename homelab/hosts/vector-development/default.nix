@@ -22,11 +22,22 @@ let
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM10tppAS+3nlXzecNqk+YUuzwN2KtT5//gwoUqhDt36 robbiepalmer@live.co.uk"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk"
   ];
-  initrdUnlockKeys = map (key: ''restrict,command="/bin/vector-remote-unlock" ${key}'') operatorKeys;
+  powerControllerKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInJUnyoIv+ERl1/xpFb0qZC7E09qr8otnowZ+hvw1Cy vector-power-controller@raspberrypi";
+  initrdUnlockKeys = map (key: ''restrict,command="/bin/vector-remote-unlock" ${key}'') (
+    operatorKeys ++ [ powerControllerKey ]
+  );
   initrdHostKey = "/etc/secrets/initrd/vector-development_ssh_host_ed25519_key";
   remoteUnlockScript = pkgs.writeShellScript "vector-remote-unlock" (
     builtins.readFile ./scripts/vector-remote-unlock.bash
   );
+  vectorPowerControl = pkgs.writeShellApplication {
+    name = "vector-power-control";
+    runtimeInputs = with pkgs; [
+      coreutils
+      systemd
+    ];
+    text = builtins.readFile ./scripts/vector-power-control.bash;
+  };
   t3CodeDesktop = pkgs.callPackage ../../packages/t3-code-desktop.nix { };
   msiEc = config.boot.kernelPackages.callPackage ../../packages/msi-ec.nix { };
   nvidiaContainerTools = lib.getOutput "tools" config.hardware.nvidia-container-toolkit.package;
@@ -129,6 +140,7 @@ in
 {
   imports = [
     ./disk-config.nix
+    ./gaming.nix
     ./hardware-configuration.nix
   ];
 
@@ -141,6 +153,7 @@ in
       authorizedKeys = operatorKeys;
       extraGroups = [
         "docker"
+        "gamemode"
         "networkmanager"
         "video"
         "wheel"
@@ -367,6 +380,9 @@ in
       home = "${operatorDataPath}/home";
       createHome = false;
     };
+    users.root.openssh.authorizedKeys.keys = [
+      ''restrict,command="${vectorPowerControl}/bin/vector-power-control" ${powerControllerKey}''
+    ];
   };
 
   virtualisation.docker = {
@@ -427,6 +443,8 @@ in
     enable = true;
     binfmt = true;
   };
+
+  programs.nix-ld.enable = true;
 
   programs.dconf.profiles.user.databases = [
     {

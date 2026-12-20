@@ -278,6 +278,10 @@ run = "bash scripts/fetch-vector-development-kubeconfig.sh"
 description = "Build and switch vector-development over the tailnet"
 run = "bash scripts/rebuild-vector-development.sh"
 
+[tasks.vector-rpcn-configure]
+description = "Install RPCN credentials from the scoped secret provider without exposing the raw password to Vector"
+run = "bash scripts/configure-vector-rpcn.sh"
+
 [tasks.vector-health]
 description = "Verify the laptop desktop, encrypted disk, NVIDIA GPU, Tailscale, K3s, and T3 Code"
 run = "bash scripts/vector-development-health.sh"
@@ -338,20 +342,31 @@ run = "bash scripts/shutdown-vector-development.sh"
 description = "Syntax-check vector-development commissioning scripts"
 run = '''
 bash -n \
+  hosts/vector-development/scripts/backup-emulator-saves.bash \
+  hosts/vector-development/scripts/configure-gaming-display.bash \
+  hosts/vector-development/scripts/configure-retroachievements.bash \
+  hosts/vector-development/scripts/configure-rpcn.bash \
+  hosts/vector-development/scripts/configure-rpcs3.bash \
+  hosts/vector-development/scripts/configure-steam-rom-library.bash \
   hosts/vector-development/scripts/create-data-layout.bash \
+  hosts/vector-development/scripts/exit-current-steam-game.bash \
   hosts/vector-development/scripts/apply-project-quotas.bash \
   hosts/vector-development/scripts/configure-tailscale-serve.bash \
   hosts/vector-development/scripts/apply-fan-curve.bash \
   hosts/vector-development/scripts/apply-quiet-profile.bash \
   hosts/vector-development/scripts/thermal-monitor.bash \
   hosts/vector-development/scripts/collect-gpu-health.bash \
+  hosts/vector-development/scripts/launch-xenia-canary-proton.bash \
+  hosts/vector-development/scripts/remap-gaming-controller.bash \
   hosts/vector-development/scripts/vector-remote-unlock.bash \
+  hosts/vector-development/scripts/vector-power-control.bash \
   scripts/host-ssh.sh \
   scripts/vector-development-ssh.sh \
   scripts/install-vector-development.sh \
   scripts/set-vector-development-password.sh \
   scripts/enrol-vector-development-tailscale.sh \
   scripts/fetch-vector-development-kubeconfig.sh \
+  scripts/configure-vector-rpcn.sh \
   scripts/rebuild-vector-development.sh \
   scripts/vector-development-health.sh \
   scripts/vector-gpu-benchmark.sh \

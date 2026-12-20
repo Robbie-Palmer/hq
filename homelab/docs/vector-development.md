@@ -340,6 +340,117 @@ Brave runs directly on the host. GNOME applications send print jobs to the
 `canon-mg3100` queue served by CUPS on
 `raspberrypi.tailaa0e46.ts.net`.
 
+## Couch gaming and emulation
+
+GDM automatically signs the restricted `gaming` account into GNOME. A user
+service selects the known Sony TV as the only display at 1920x1080 and 60 Hz,
+selects its NVIDIA HDMI audio output, and starts Steam in its controller
+interface on the NVIDIA GPU. If the TV is absent, GNOME retains its automatic
+display layout and Steam opens on the laptop. Idle blanking and screen locking
+are disabled only for this dedicated account.
+
+Sign into Steam manually on first launch, complete Steam Guard, and let Steam
+remember its own login token. Do not put a Steam password or Steam Guard secret
+in Nix or Doppler. The `gaming` account has a locked password, no sudo, SSH
+keys, development credentials, or network-administration access. Its groups
+grant only GameMode and GPU access.
+
+Embedded Gamescope remains disabled for the full Steam session because its
+NVIDIA DRM backend corrupts repainted portions of Big Picture on this machine.
+Gamescope remains installed for individual games. Steam also includes 32-bit
+graphics support, GE-Proton, Protontricks, GameMode, and MangoHud. A demanding
+game can use this launch option:
+
+```text
+gamemoderun mangohud %command%
+```
+
+Steam ROM Manager scans `~/ROMs` before Steam starts. It adds each supported
+dump as a controller-accessible Steam tile, downloads available artwork, and
+groups entries by console. It keeps regional N64 variants out of Steam,
+separates labelled Donkey Kong 64 modifications, and presents the two Metal
+Gear Solid: The Twin Snakes discs distinctly without changing filenames used
+for save lookup.
+
+The installed emulator families are:
+
+| Systems | Emulator |
+| --- | --- |
+| Nintendo 64 | Mupen64Plus through RetroArch |
+| PlayStation | PCSX-ReARMed through RetroArch with HLE BIOS |
+| PlayStation 2 | Play! through RetroArch with high-level emulation |
+| Dreamcast | Flycast through RetroArch |
+| Nintendo DS | melonDS DS through RetroArch |
+| Nintendo 3DS | Azahar |
+| GameCube and Wii | Dolphin |
+| Wii U | Cemu |
+| PlayStation Portable | PPSSPP |
+| PlayStation 3 | RPCS3 |
+| Xbox 360 | Xenia Canary's Windows build through GE-Proton and UMU |
+
+The couch library omits Saturn and original Xbox because their practical Linux
+emulators require proprietary console firmware. PlayStation and PlayStation 2
+use high-level emulation to avoid proprietary firmware, with lower
+compatibility than firmware-backed emulators. RPCS3 uses Sony's published PS3
+firmware. Nintendo 3DS dumps must be decrypted before copying them to Vector.
+
+The primary couch controller is an 8BitDo Ultimate 2 Wireless Controller using
+its 2.4 GHz receiver in DInput mode. Hold B while powering it on to choose that
+mode. The host grabs the physical controller and exposes the stable virtual
+`Vector 8BitDo Couch Controller`; emulator profiles target that device. Rumble
+is deliberately omitted because forwarding it through the remapper can stall
+input and leave a direction held.
+
+RetroArch and Dolphin use View + Menu to exit and View + Y to toggle
+fast-forward. RPCS3 uses L4 for fast-forward. Home is consumed by the remapper
+and emits Alt + Tab, switching directly between an emulator and Steam. R4
+stops the active Steam game supervisor and returns to the library. The L4 and
+R4 events are consumed instead of also reaching the game as face buttons.
+
+The `emulator-save-backup` user timer creates a compressed archive daily under
+`~/SaveBackups/automatic` and keeps thirty days. It skips backups while an
+emulator is running. Coverage includes RetroArch, Dolphin, Azahar, PPSSPP,
+RPCS3, Cemu, Xenia, sidecar saves beside ROMs, and RPCS3's local trophy
+database. RPCN does not synchronize trophies to a web profile. Ludusavi makes
+a separate daily backup of Steam and Proton saves under
+`~/SaveBackups/ludusavi`.
+
+RetroAchievements authentication remains in private emulator configuration,
+not Git or Doppler. Exchange the account password for a login token and run
+`vector-development-configure-retroachievements` as `gaming`, providing the
+username and token on separate input lines. The helper configures RetroArch,
+Dolphin, and PPSSPP without retaining the password. Softcore achievements stay
+enabled so save states continue to work.
+
+RPCN provides RPCS3's online-network account. RetroAchievements is a separate
+service. The recoverable RPCN login lives in the independent `gaming/prd`
+Doppler project and config as `RPCN_USERNAME`, `RPCN_PASSWORD`, and
+`RPCN_TOKEN`. Install it with:
+
+```bash
+mise run //homelab:vector-rpcn-configure
+```
+
+This separate config is not synchronized to the `t3-code-runtime` Kubernetes
+secret used by agents. The installer derives RPCS3's one-way password locally
+and sends only that derived value and the activation token over verified
+tailnet SSH. The resulting `/home/gaming/.config/rpcs3/rpcn.yml` belongs to
+`gaming` with mode `0600` and continues to work offline. Neither the raw
+password nor a Doppler service token is installed on Vector. Proton Pass can be
+selected instead with `VECTOR_RPCN_SECRET_PROVIDER=proton-pass` when the account
+includes CLI access.
+
+The system supplies no games, console firmware, encryption keys, or
+copyrighted BIOS images. Put dumps from hardware and media you own in the
+matching folder below `~/ROMs`; the next gaming login refreshes Steam. `igir`,
+7-Zip, and `chdman` are installed for staging, verification, and lossless disc
+compression.
+
+The 10 TB media drive remains attached to the Mac mini. Keep Vector's playable
+set locally so couch gaming does not depend on the Mac or network. An external
+NVMe SSD is suitable for a larger local Steam or ROM library after adding a
+stable ext4 mount by filesystem UUID; keep Proton prefixes off exFAT.
+
 ## Severe vulnerability controller
 
 The Vector overlay mounts the versioned controller policy, Cedar schema, and
