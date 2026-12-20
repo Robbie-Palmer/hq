@@ -1,4 +1,5 @@
 import type { HousingValue } from "finance-housing-indices/browser";
+import type { AccountWrapper } from "personal-finance-contracts/account-wrapper";
 import {
   type Account,
   type AccountAccessPolicy,
@@ -60,7 +61,7 @@ export type AccountSummaryView = {
   currency: Currency;
   assetType: AssetType;
   liquidity?: LiquidityTier;
-  taxWrapper?: Account["taxWrapper"];
+  taxWrapper?: AccountWrapper;
   lifetimeIsaAccessDate?: string;
   accessPolicy?: AccountAccessPolicy;
   expectedAnnualReturn: number;
