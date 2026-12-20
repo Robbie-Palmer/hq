@@ -1,13 +1,15 @@
 "use client";
 
+import {
+  type AccountWrapper,
+  AccountWrapperSchema,
+} from "personal-finance-contracts/account-wrapper";
 import { useId, useState } from "react";
 import {
   type AccountDetailView,
   accountLiquidity,
   formatAssetTrackerError,
   type LiquidityTier,
-  type TaxWrapper,
-  TaxWrapperSchema,
 } from "@/app/_projects/personal-finance-app/domain";
 import { LIQUIDITY_TIER_LABELS } from "@/app/_projects/personal-finance-app/lib";
 import {
@@ -31,10 +33,11 @@ const OPTIONS = Object.entries(LIQUIDITY_TIER_LABELS) as [
   string,
 ][];
 
-const wrapperLabels: Record<TaxWrapper, string> = {
+const wrapperLabels: Record<AccountWrapper, string> = {
   isa: "ISA (cash or stocks and shares)",
   taxable: "Taxable account",
   pension: "Pension",
+  "lifetime-isa": "Lifetime ISA",
 };
 
 export function WrapperField({
@@ -42,8 +45,8 @@ export function WrapperField({
   change,
   disabled,
 }: Readonly<{
-  value?: TaxWrapper;
-  change: (value: TaxWrapper | undefined) => void;
+  value?: AccountWrapper;
+  change: (value: AccountWrapper | undefined) => void;
   disabled: boolean;
 }>) {
   const id = useId();
@@ -56,7 +59,7 @@ export function WrapperField({
         disabled={disabled}
         value={value ?? "unknown"}
         onValueChange={(v) =>
-          change(v === "unknown" ? undefined : TaxWrapperSchema.parse(v))
+          change(v === "unknown" ? undefined : AccountWrapperSchema.parse(v))
         }
       >
         <SelectTrigger id={id} className="w-full">
@@ -64,13 +67,19 @@ export function WrapperField({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="unknown">Unclassified</SelectItem>
-          {TaxWrapperSchema.options.map((v) => (
+          {AccountWrapperSchema.options.map((v) => (
             <SelectItem key={v} value={v}>
               {wrapperLabels[v]}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
+      {value === "lifetime-isa" && (
+        <p className="text-xs text-muted-foreground">
+          Lifetime ISAs count towards net worth and stay outside cash and liquid
+          runway. Retirement forecasts use the month the owner turns 60.
+        </p>
+      )}
     </div>
   );
 }
@@ -139,6 +148,7 @@ function AccessField({
   saving: boolean;
   change: (value: string) => void;
 }>) {
+  if (account.taxWrapper === "lifetime-isa") return null;
   return (
     <>
       <div>

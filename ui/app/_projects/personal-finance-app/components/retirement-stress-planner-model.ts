@@ -47,6 +47,7 @@ export type RetirementPlannerAccount = Pick<
   | "assetType"
   | "liquidity"
   | "taxWrapper"
+  | "lifetimeIsaAccessDate"
   | "accessPolicy"
   | "expectedAnnualReturn"
   | "expectedReturnChanges"
@@ -193,7 +194,9 @@ export function useStoredRetirementStressDraft(
 function fallbackAccessPolicy(
   account: RetirementPlannerAccount,
   draft: RetirementStressDraft,
-): AccountAccessPolicy {
+): AccountAccessPolicy | undefined {
+  // The projection derives this policy from the individual owner's access date.
+  if (account.taxWrapper === "lifetime-isa") return;
   if (isLiability(account.assetType) || account.assetType === "property") {
     return {
       accessDelayMonths: 0,
@@ -237,6 +240,7 @@ function fallbackAccessPolicy(
 }
 
 function withdrawalPriority(account: RetirementCapitalAccount): number {
+  if (account.taxWrapper === "lifetime-isa") return 2;
   if (account.assetType === "cash") return 0;
   if (account.taxWrapper === "taxable" || account.taxWrapper == null) return 1;
   if (account.taxWrapper === "isa") return 2;
@@ -262,6 +266,7 @@ export function buildRetirementProjectionFacts(
         assetType: account.assetType,
         liquidity: account.liquidity,
         taxWrapper: account.taxWrapper,
+        lifetimeIsaAccessDate: account.lifetimeIsaAccessDate,
         accessPolicy:
           account.accessPolicy ?? fallbackAccessPolicy(account, draft),
         expectedAnnualReturn: account.expectedAnnualReturn,
@@ -282,8 +287,9 @@ export function buildRetirementProjectionFacts(
     .map(({ id }) => id);
   const pension = accounts.find(({ taxWrapper }) => taxWrapper === "pension");
   const property = accounts.find(({ assetType }) => assetType === "property");
-  const releaseDestination = accounts.find(({ id }) =>
-    withdrawalOrder.includes(id),
+  const releaseDestination = accounts.find(
+    ({ id, taxWrapper }) =>
+      taxWrapper !== "lifetime-isa" && withdrawalOrder.includes(id),
   );
   const contributionPlan = {
     accountId: pension?.id ?? "",

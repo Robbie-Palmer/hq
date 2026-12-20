@@ -3,6 +3,7 @@ import {
   type HouseholdTaxEstimate,
   type HouseholdTaxRequest,
 } from "finance-tax-rules/household-tax";
+import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import { z } from "zod";
 import type { AssetTrackerData } from "./assetTrackerData";
 import { ownershipShare, personalOwnership } from "./household";
@@ -386,9 +387,9 @@ function isaSubscriptionDestination(
     transfer.fromAccountId == null
       ? null
       : accounts.get(transfer.fromAccountId);
-  return destination?.taxWrapper === "isa" &&
-    destination.currency === "GBP" &&
-    source?.taxWrapper !== "isa"
+  return taxTreatmentWrapper(destination?.taxWrapper) === "isa" &&
+    destination?.currency === "GBP" &&
+    taxTreatmentWrapper(source?.taxWrapper) !== "isa"
     ? destination
     : null;
 }
@@ -514,7 +515,8 @@ export function buildHouseholdTaxRequest(
   );
   const accounts = data.accounts.flatMap(({ id, name, taxWrapper }) => {
     const wrapper =
-      taxWrapper ?? (inferredPensionAccountIds.has(id) ? "pension" : null);
+      taxTreatmentWrapper(taxWrapper) ??
+      (inferredPensionAccountIds.has(id) ? "pension" : null);
     if (wrapper == null) return [];
     const ownership = data.ownership.accounts[id];
     if (ownership?.kind === "shared") {

@@ -38,6 +38,21 @@ function scenario(
 }
 
 describe("projectRetirementCapital", () => {
+  it("still requires withdrawal tax assumptions for unclassified investments", () => {
+    const result = projectRetirementCapital(
+      scenario([
+        account({
+          id: "other",
+          name: "Other",
+          balance: 2500,
+          taxWrapper: undefined,
+        }),
+      ]),
+    );
+    expect(result.withdrawalOrder[0]?.taxWrapper).toBe("taxable");
+    expect(result.openingAccessibleCapital).toBe(0);
+  });
+
   it("rejects access policies whose tax and fee consume the withdrawal", () => {
     expect(() =>
       AccountAccessPolicySchema.parse({

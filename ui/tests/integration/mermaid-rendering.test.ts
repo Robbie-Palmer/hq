@@ -221,6 +221,58 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("projects Lifetime ISA access from the selected account owner's birth month", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.evaluateOnNewDocument(() => {
+        localStorage.setItem(
+          "assettracker:data:v1",
+          JSON.stringify({
+            format: "assettracker-local-profile-v1",
+            data: {
+              accounts: [
+                {
+                  id: "fund",
+                  name: "Future savings",
+                  provider: "Example",
+                  currency: "GBP",
+                  createdAt: "2025-01-01",
+                  assetType: "cash",
+                  taxWrapper: "lifetime-isa",
+                  expectedAnnualReturn: 0,
+                },
+              ],
+              snapshots: [
+                { accountId: "fund", date: "2025-01-01", balance: 1200 },
+              ],
+              household: {
+                id: "home",
+                members: [
+                  { id: "alex", displayName: "Alex", birthMonth: "1980-01" },
+                  { id: "sam", displayName: "Sam", birthMonth: "1990-07" },
+                ],
+                activeScope: { kind: "household" },
+              },
+              ownership: {
+                accounts: { fund: { kind: "personal", memberId: "sam" } },
+              },
+            },
+          }),
+        );
+      });
+      await page.goto(`${BASE_URL}/assettracker/planning`, {
+        waitUntil: "networkidle0",
+      });
+      const text = await page.evaluate(() => document.body.innerText);
+      expect(text).toContain("Lifetime ISA · Future savings");
+      expect(text).toContain("Estimated access from 2050-07-01");
+      expect(text).toContain("Retirement stress ranges");
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("saves and clears an optional birth month across Settings reloads", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

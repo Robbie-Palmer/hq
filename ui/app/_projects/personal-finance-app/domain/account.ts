@@ -1,3 +1,5 @@
+import { addMonths, format, parseISO } from "date-fns";
+import { AccountWrapperSchema } from "personal-finance-contracts/account-wrapper";
 import { z } from "zod";
 import { CurrencySchema } from "./currency";
 import { MortgageTermsSchema } from "./mortgage";
@@ -85,7 +87,7 @@ export const AccountContentSchema = z
     /** Stable debt identity used to prevent duplicating an account as an obligation. */
     liabilityId: z.string().trim().min(1).optional(),
     /** UK tax treatment for income, disposals, and annual contributions. */
-    taxWrapper: TaxWrapperSchema.optional(),
+    taxWrapper: AccountWrapperSchema.optional(),
     /** How readily this account can fund spending without waiting or penalties. */
     liquidity: LiquidityTierSchema.optional(),
     /** Retirement withdrawal rules, separate from the account's net-worth value. */
@@ -107,6 +109,15 @@ export const AccountContentSchema = z
     closedAt: z.iso.date().optional(),
   })
   .refine(
+    (account) =>
+      account.taxWrapper !== "lifetime-isa" ||
+      (account.assetType !== "property" && !isLiability(account.assetType)),
+    {
+      message: "Property and debt accounts cannot be Lifetime ISAs",
+      path: ["taxWrapper"],
+    },
+  )
+  .refine(
     (account) => account.liabilityId == null || isLiability(account.assetType),
     {
       message: "Only liability accounts can carry a liability ID",
@@ -116,11 +127,56 @@ export const AccountContentSchema = z
 
 export type AccountContent = z.infer<typeof AccountContentSchema>;
 
-export type Account = AccountContent;
+export type Account = AccountContent & {
+  /** Derived from current ownership when indexing, never stored in backups. */
+  lifetimeIsaAccessDate?: string;
+};
+
+export function startsIlliquid(wrapper: Account["taxWrapper"]) {
+  return wrapper === "pension" || wrapper === "lifetime-isa";
+}
+
+export function forecastAccessPolicy(
+  account: Pick<
+    Account,
+    "taxWrapper" | "lifetimeIsaAccessDate" | "accessPolicy"
+  >,
+): AccountAccessPolicy | undefined {
+  const saved = account.accessPolicy;
+  if (account.taxWrapper !== "lifetime-isa") return saved;
+  const earliest = account.lifetimeIsaAccessDate;
+  const requested = saved?.accessibleFromDate;
+  return {
+    accessDelayMonths: 0,
+    withdrawalFeeRate: 0,
+    ...saved,
+    accessibleFromDate:
+      earliest && requested && requested > earliest ? requested : earliest,
+    canFundOrdinarySpending:
+      !!earliest && saved?.canFundOrdinarySpending !== false,
+    taxTreatment: saved?.taxTreatment ?? { kind: "tax-free" },
+  };
+}
+
+export function firstWithdrawalDate(
+  policy: AccountAccessPolicy,
+  startDate: string,
+) {
+  const delayed =
+    policy.accessDelayMonths === 0
+      ? startDate
+      : format(
+          addMonths(parseISO(startDate), policy.accessDelayMonths),
+          "yyyy-MM-dd",
+        );
+  return policy.accessibleFromDate && policy.accessibleFromDate > delayed
+    ? policy.accessibleFromDate
+    : delayed;
+}
 
 type LiquidityAccount = Pick<
   Account,
-  "assetType" | "liquidity" | "name" | "provider"
+  "assetType" | "liquidity" | "name" | "provider" | "taxWrapper"
 >;
 
 /**
@@ -129,6 +185,7 @@ type LiquidityAccount = Pick<
  * migration rule while ordinary investments remain liquid.
  */
 export function accountLiquidity(account: LiquidityAccount): LiquidityTier {
+  if (account.taxWrapper === "lifetime-isa") return "illiquid";
   if (account.liquidity != null) return account.liquidity;
   if (account.assetType === "cash") return "cash";
   if (account.assetType === "property" || account.assetType === "mortgage") {

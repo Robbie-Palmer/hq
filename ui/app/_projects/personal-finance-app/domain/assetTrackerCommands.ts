@@ -1,3 +1,4 @@
+import { AccountWrapperSchema } from "personal-finance-contracts/account-wrapper";
 import {
   CreatePlanningChecklistItemInputSchema,
   createPlanningChecklistItem,
@@ -17,7 +18,7 @@ import {
   accountLiquidity,
   isLiability,
   LiquidityTierSchema,
-  TaxWrapperSchema,
+  startsIlliquid,
 } from "./account";
 import {
   type AssetTrackerData,
@@ -173,7 +174,7 @@ export const CreateAccountInputSchema = z.object({
   provider: z.string().trim().min(1, "Provider is required"),
   currency: CurrencySchema,
   assetType: AssetTypeSchema,
-  taxWrapper: TaxWrapperSchema.optional(),
+  taxWrapper: AccountWrapperSchema.optional(),
   liquidity: LiquidityTierSchema.optional(),
   accessPolicy: AccountAccessPolicySchema.optional(),
   expectedAnnualReturn: AnnualRateSchema,
@@ -610,7 +611,7 @@ export type SetExpectedReturnInput = z.infer<
 export const SetAccountWrapperInputSchema = z.object({
   reviewedAccountKey: z.string().min(1),
   accountId: AccountIdSchema,
-  taxWrapper: TaxWrapperSchema.nullable(),
+  taxWrapper: AccountWrapperSchema.nullable(),
 });
 export type SetAccountWrapperInput = z.infer<
   typeof SetAccountWrapperInputSchema
@@ -807,7 +808,9 @@ export function applyCreateAccount(
     currency: parsed.currency,
     assetType: parsed.assetType,
     taxWrapper: parsed.taxWrapper,
-    liquidity: parsed.taxWrapper === "pension" ? "illiquid" : parsed.liquidity,
+    liquidity: startsIlliquid(parsed.taxWrapper)
+      ? "illiquid"
+      : parsed.liquidity,
     accessPolicy: parsed.accessPolicy,
     expectedAnnualReturn: parsed.expectedAnnualReturn,
     linkedAccountId: parsed.linkedAccountId,
@@ -2320,13 +2323,12 @@ export function applySetAccountWrapper(
   const account = requireAccount(data, parsed.accountId);
   const taxWrapper = parsed.taxWrapper ?? undefined;
   checkWrapper({ assetType: account.assetType, taxWrapper });
-  const next =
-    taxWrapper === "pension"
-      ? applySetAccountLiquidity(data, {
-          accountId: account.id,
-          liquidity: "illiquid",
-        })
-      : data;
+  const next = startsIlliquid(taxWrapper)
+    ? applySetAccountLiquidity(data, {
+        accountId: account.id,
+        liquidity: "illiquid",
+      })
+    : data;
   return {
     ...next,
     accounts: next.accounts.map((a) =>
@@ -2341,6 +2343,15 @@ export function applySetAccountLiquidity(
 ): AssetTrackerData {
   const parsed = SetAccountLiquidityInputSchema.parse(input);
   const account = requireAccount(data, parsed.accountId);
+  if (
+    account.taxWrapper === "lifetime-isa" &&
+    parsed.liquidity !== "illiquid"
+  ) {
+    throw new AssetTrackerCommandError(
+      "INVALID_ACCOUNT_WRAPPER",
+      "Lifetime ISAs are excluded from available cash and liquid runway.",
+    );
+  }
   if (parsed.liquidity === "illiquid") {
     assertNoPlannedExpendituresFrom(
       data,

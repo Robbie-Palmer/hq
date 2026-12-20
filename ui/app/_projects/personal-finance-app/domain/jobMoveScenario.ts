@@ -15,7 +15,12 @@ import {
   type WorkplacePensionEmployerPolicy,
 } from "finance-tax-rules/workplace-pension";
 import type { JobMoveScenario } from "personal-finance-contracts/job-move-scenarios";
-import { accountLiquidity, isLiability } from "./account";
+import {
+  accountLiquidity,
+  firstWithdrawalDate,
+  forecastAccessPolicy,
+  isLiability,
+} from "./account";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import type { Currency } from "./currency";
 import type { EmergencyFundAnalysis } from "./emergencyFund";
@@ -684,6 +689,7 @@ function emergencyFundAtPoint(
 function capitalAtPoint(
   repository: AssetTrackerRepository,
   point: RunwayScenarioPoint,
+  startDate: string,
 ) {
   let accessibleRetirementCapital = 0;
   let pensionCapital = 0;
@@ -691,14 +697,14 @@ function capitalAtPoint(
     if (isLiability(account.assetType)) continue;
     const balance = Math.max(point.accountBalances[account.id] ?? 0, 0);
     if (account.taxWrapper === "pension") pensionCapital += balance;
-    const policy = account.accessPolicy;
+    const policy = forecastAccessPolicy(account);
     const isAccessible =
       account.assetType !== "property" &&
       policy?.canFundOrdinarySpending !== false &&
       (account.taxWrapper !== "pension" ||
         policy?.accessibleFromDate != null) &&
-      (policy?.accessibleFromDate == null ||
-        policy.accessibleFromDate <= point.date) &&
+      (policy == null ||
+        firstWithdrawalDate(policy, startDate) <= point.date) &&
       policy?.taxTreatment?.kind !== "unsupported";
     if (isAccessible) accessibleRetirementCapital += balance;
   }
@@ -940,6 +946,7 @@ function comparisonTimeline(input: {
   projected: readonly RunwayScenarioPoint[];
   baselineRepository: AssetTrackerRepository;
   scenarioRepository: AssetTrackerRepository;
+  projectionStartDate: string;
   comparisonStartDate: string;
   emergencyFundAnalysis: EmergencyFundAnalysis | null;
 }): JobMoveScenarioComparison["timeline"] {
@@ -962,7 +969,11 @@ function comparisonTimeline(input: {
           cashBalance: baselinePoint.cashBalance,
           totalBalance: baselinePoint.totalBalance,
           liquidBalance: baselinePoint.liquidBalance,
-          ...capitalAtPoint(input.baselineRepository, baselinePoint),
+          ...capitalAtPoint(
+            input.baselineRepository,
+            baselinePoint,
+            input.projectionStartDate,
+          ),
           liquidMonths: baselinePoint.liquidMonths,
           totalMonths: baselinePoint.totalMonths,
           emergencyFundBalance: baselineEmergencyFund.balance,
@@ -973,7 +984,11 @@ function comparisonTimeline(input: {
           cashBalance: scenarioPoint.cashBalance,
           totalBalance: scenarioPoint.totalBalance,
           liquidBalance: scenarioPoint.liquidBalance,
-          ...capitalAtPoint(input.scenarioRepository, scenarioPoint),
+          ...capitalAtPoint(
+            input.scenarioRepository,
+            scenarioPoint,
+            input.projectionStartDate,
+          ),
           liquidMonths: scenarioPoint.liquidMonths,
           totalMonths: scenarioPoint.totalMonths,
           emergencyFundBalance: scenarioEmergencyFund.balance,
@@ -1139,6 +1154,7 @@ export function compareJobMoveScenario(
     projected,
     baselineRepository: repositories.baseline,
     scenarioRepository,
+    projectionStartDate: input.startDate,
     comparisonStartDate: window.startDate,
     emergencyFundAnalysis: input.emergencyFundAnalysis,
   });

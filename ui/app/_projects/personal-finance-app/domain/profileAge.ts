@@ -1,6 +1,6 @@
 import { differenceInCalendarMonths, parseISO } from "date-fns";
 import { z } from "zod";
-import type { Household } from "./household";
+import type { Household, Ownership } from "./household";
 
 export const BirthMonthSchema = z
   .string()
@@ -36,4 +36,17 @@ export function agesAtFi(household: Household | undefined, date: string) {
         : [multiple ? `${m.displayName} age ${age}` : `age ${age}`];
     })
     .join(" · ");
+}
+
+// Only a month is recorded, so forecasts use the start of the owner's 60th birthday month.
+export function lifetimeIsaAccessDate(
+  household: Household,
+  ownership?: Ownership,
+) {
+  if (ownership?.kind !== "personal") return;
+  const birth = household.members.find(
+    (m) => m.id === ownership.memberId,
+  )?.birthMonth;
+  if (!birth) return;
+  return `${Number(birth.slice(0, 4)) + 60}-${birth.slice(5)}-01`;
 }

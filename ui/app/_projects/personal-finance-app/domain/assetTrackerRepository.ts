@@ -46,6 +46,7 @@ import type { JobMoveScenario } from "./jobMoveScenario";
 import type { MortgageScenario } from "./mortgageCalculator";
 import type { PlannedExpenditure } from "./plannedExpenditure";
 import { validateAssetTrackerPlanningCaseChecklist } from "./planningChecklist";
+import { lifetimeIsaAccessDate } from "./profileAge";
 import type { PropertyComparableSearchDefinition } from "./propertyComparables";
 import type { PropertyIndexHistoryDefinition } from "./propertyIndexHistory";
 import type { RecurringFlow } from "./recurringFlow";
@@ -99,7 +100,11 @@ export function getEmptyData(): AssetTrackerData {
   return AssetTrackerDataSchema.parse({ accounts: [], snapshots: [] });
 }
 
-function indexAccounts(accounts: Account[]): Map<AccountId, Account> {
+function indexAccounts({
+  accounts,
+  household,
+  ownership,
+}: AssetTrackerData): Map<AccountId, Account> {
   const byId = new Map<AccountId, Account>();
   for (const account of accounts) {
     const existing = byId.get(account.id);
@@ -108,7 +113,18 @@ function indexAccounts(accounts: Account[]): Map<AccountId, Account> {
         `Duplicate account ID "${account.id}": "${existing.name}" and "${account.name}" both use the same ID`,
       );
     }
-    byId.set(account.id, account);
+    byId.set(
+      account.id,
+      account.taxWrapper === "lifetime-isa"
+        ? {
+            ...account,
+            lifetimeIsaAccessDate: lifetimeIsaAccessDate(
+              household,
+              ownership.accounts[account.id],
+            ),
+          }
+        : account,
+    );
   }
   return byId;
 }
@@ -950,7 +966,7 @@ export function buildRepository(
     data.hmrcEmploymentObservations ?? [],
     data.hmrcEmploymentLabels ?? [],
   );
-  const accounts = indexAccounts(data.accounts);
+  const accounts = indexAccounts(data);
   validateReferences(data, accounts);
   const businessData = migrateLegacyBusinessWealth(
     migrateHouseholdOwnership(data),

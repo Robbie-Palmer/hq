@@ -5,6 +5,7 @@ import {
   activeSpendingBaseline,
   annualOrdinarySpending,
   type Currency,
+  forecastAccessPolicy,
   type RetirementProjectionRangeComparison,
 } from "@/app/_projects/personal-finance-app/domain";
 import { formatCurrency } from "@/app/_projects/personal-finance-app/lib";
@@ -20,6 +21,7 @@ import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
+  type RetirementPlannerAccount,
   useStoredRetirementStressDraft,
 } from "./retirement-stress-planner-model";
 import { RetirementStressResults } from "./retirement-stress-results";
@@ -41,16 +43,45 @@ function defaultAnnualSpending(input: {
   return baseline == null ? 36_000 : annualOrdinarySpending(baseline);
 }
 
+function LifetimeIsaAccess({
+  accounts,
+}: Readonly<{ accounts: RetirementPlannerAccount[] }>) {
+  return accounts
+    .filter((account) => account.taxWrapper === "lifetime-isa")
+    .map((account) => {
+      const policy = forecastAccessPolicy(account);
+      let message =
+        "Add a sole owner and their birth month to estimate access.";
+      if (policy?.canFundOrdinarySpending) {
+        message = `Estimated access from ${policy.accessibleFromDate} before any withdrawal delay. The forecast uses the month the owner turns 60 as the earliest date.`;
+      } else if (account.accessPolicy?.canFundOrdinarySpending === false) {
+        message = "Withdrawals are disabled by the saved policy.";
+      }
+      return (
+        <p className="text-sm text-muted-foreground" key={account.id}>
+          <strong className="block">Lifetime ISA · {account.name}</strong>
+          {message}
+        </p>
+      );
+    });
+}
+
 function HouseholdAccountSummary({
-  accountCount,
-  balance,
+  accounts,
   currency,
-}: Readonly<{ accountCount: number; balance: number; currency: Currency }>) {
+}: Readonly<{ accounts: RetirementPlannerAccount[]; currency: Currency }>) {
+  const balance = accounts.reduce(
+    (sum, account) => sum + (account.latestBalance ?? 0),
+    0,
+  );
   return (
-    <div className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
-      Uses {accountCount} open household accounts in {currency} with a current
-      net balance of {formatCurrency(balance, currency)}. Unvalued records do
-      not fund withdrawals.
+    <div className="space-y-2 rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
+      <p>
+        Uses {accounts.length} open household accounts in {currency} with a
+        current net balance of {formatCurrency(balance, currency)}. Unvalued
+        records do not fund withdrawals.
+      </p>
+      <LifetimeIsaAccess accounts={accounts} />
     </div>
   );
 }
@@ -92,10 +123,6 @@ export function RetirementStressPlanner() {
     () => calculateRetirementStressComparison({ draft, accounts }),
     [accounts, draft],
   );
-  const trackedBalance = accounts.reduce(
-    (sum, account) => sum + (account.latestBalance ?? 0),
-    0,
-  );
 
   return (
     <Card className="min-w-0">
@@ -110,8 +137,7 @@ export function RetirementStressPlanner() {
       </CardHeader>
       <CardContent className="space-y-6">
         <HouseholdAccountSummary
-          accountCount={accounts.length}
-          balance={trackedBalance}
+          accounts={accounts}
           currency={tracker.baseCurrency}
         />
         {accounts.length === 0 && (

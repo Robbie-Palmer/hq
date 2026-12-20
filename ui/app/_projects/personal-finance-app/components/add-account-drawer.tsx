@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusIcon } from "lucide-react";
+import type { AccountWrapper } from "personal-finance-contracts/account-wrapper";
 import { type FormEvent, useState } from "react";
 import {
   type AssetType,
@@ -13,7 +14,7 @@ import {
   type LiquidityTier,
   personalOwnership,
   SUPPORTED_CURRENCIES,
-  type TaxWrapper,
+  startsIlliquid,
 } from "@/app/_projects/personal-finance-app/domain";
 import {
   ASSET_TYPE_LABELS,
@@ -159,7 +160,7 @@ export function AddAccountDrawer() {
   const [name, setName] = useState("");
   const [provider, setProvider] = useState("");
   const [assetType, setAssetType] = useState<AssetType>("cash");
-  const [taxWrapper, setTaxWrapper] = useState<TaxWrapper>();
+  const [taxWrapper, setTaxWrapper] = useState<AccountWrapper>();
   const [liquidity, setLiquidity] = useState<LiquidityTier>("cash");
   const [currency, setCurrency] = useState(baseCurrency);
   const [expectedReturnPercent, setExpectedReturnPercent] = useState("");
@@ -203,7 +204,7 @@ export function AddAccountDrawer() {
         provider,
         assetType,
         taxWrapper,
-        liquidity,
+        liquidity: startsIlliquid(taxWrapper) ? "illiquid" : liquidity,
         currency,
         expectedAnnualReturn: Number(expectedReturnPercent) / 100,
         linkedAccountId:
@@ -336,7 +337,7 @@ export function AddAccountDrawer() {
               disabled={submitting}
             />
           )}
-          {!isLiability(assetType) && taxWrapper !== "pension" && (
+          {!isLiability(assetType) && !startsIlliquid(taxWrapper) && (
             <LiquidityField liquidity={liquidity} setLiquidity={setLiquidity} />
           )}
           <div className="flex flex-col gap-1.5">

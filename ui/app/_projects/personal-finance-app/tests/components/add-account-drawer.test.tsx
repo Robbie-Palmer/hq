@@ -64,23 +64,39 @@ describe("AddAccountDrawer", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
-  it("can classify a new GBP account for statement imports", async () => {
-    const user = userEvent.setup();
-    render(<AddAccountDrawer />);
-    await user.click(screen.getByRole("button", { name: "Add account" }));
-    const form = within(screen.getByRole("dialog"));
-    await user.type(form.getByLabelText("Name"), "My investments");
-    await user.type(form.getByLabelText("Provider"), "Example");
-    await user.type(form.getByLabelText(/Expected annual return/), "5");
-    await user.click(form.getByLabelText("Tax wrapper"));
-    await user.click(screen.getByRole("option", { name: /^ISA/ }));
-    await user.click(form.getByRole("button", { name: "Add account" }));
-    expect(
-      mockUseAssetTracker.mock.results[0]?.value.createAccount,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({ taxWrapper: "isa", currency: "GBP" }),
-    );
-  });
+  it.each([
+    ["isa", /^ISA/],
+    ["lifetime-isa", /^Lifetime ISA$/],
+  ] as const)(
+    "can classify a new GBP account as %s",
+    async (taxWrapper, label) => {
+      const user = userEvent.setup();
+      render(<AddAccountDrawer />);
+      await user.click(screen.getByRole("button", { name: "Add account" }));
+      const form = within(screen.getByRole("dialog"));
+      await user.type(form.getByLabelText("Name"), "My investments");
+      await user.type(form.getByLabelText("Provider"), "Example");
+      await user.type(form.getByLabelText(/Expected annual return/), "5");
+      await user.click(form.getByLabelText("Tax wrapper"));
+      await user.click(screen.getByRole("option", { name: label }));
+      if (taxWrapper === "lifetime-isa") {
+        expect(
+          form.queryByLabelText("Access to funds"),
+        ).not.toBeInTheDocument();
+        expect(form.getByText(/month the owner turns 60/)).toBeVisible();
+      }
+      await user.click(form.getByRole("button", { name: "Add account" }));
+      expect(
+        mockUseAssetTracker.mock.results[0]?.value.createAccount,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taxWrapper,
+          currency: "GBP",
+          liquidity: taxWrapper === "isa" ? "cash" : "illiquid",
+        }),
+      );
+    },
+  );
 
   it("lets users classify an existing account and remove the classification", async () => {
     const user = userEvent.setup();
@@ -102,7 +118,20 @@ describe("AddAccountDrawer", () => {
       setAccountWrapper,
       balanceReviewKey: () => "reviewed-fund",
     } as unknown as ReturnType<typeof useAssetTracker>);
-    render(<AccountLiquidityEditor account={detail} />);
+    const { rerender } = render(<AccountLiquidityEditor account={detail} />);
+    await user.click(screen.getByLabelText("Tax wrapper"));
+    await user.click(screen.getByRole("option", { name: "Lifetime ISA" }));
+    expect(setAccountWrapper).toHaveBeenCalledWith({
+      accountId: "fund",
+      reviewedAccountKey: "reviewed-fund",
+      taxWrapper: "lifetime-isa",
+    });
+    rerender(
+      <AccountLiquidityEditor
+        account={{ ...detail, taxWrapper: "lifetime-isa" }}
+      />,
+    );
+    expect(screen.queryByLabelText(/Access to funds/)).not.toBeInTheDocument();
     await user.click(screen.getByLabelText("Tax wrapper"));
     await user.click(screen.getByRole("option", { name: "Pension" }));
     expect(setAccountWrapper).toHaveBeenCalledWith({
