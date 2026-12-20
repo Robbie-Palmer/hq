@@ -1,5 +1,5 @@
 ---
-title: "ADR 030: Keep Nix cache distribution demand-driven"
+title: "ADR 031: Keep Nix cache distribution demand-driven"
 date: "2026-12-13"
 status: "Proposed"
 implements_product_decisions:
@@ -8,7 +8,7 @@ implements_product_decisions:
 
 ## Context
 
-[ADR 029](/projects/homelab/adrs/029-disposable-attic-shared-nix-cache)
+[ADR 030](/projects/homelab/adrs/030-disposable-attic-shared-nix-cache)
 puts the shared Nix cache on Vector and makes every client fall back to a normal
 build when that laptop sleeps. Vector is also the primary development machine,
 so most expensive outputs already exist in its local Nix store before another

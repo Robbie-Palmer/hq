@@ -593,7 +593,7 @@ the whole house depends on: DNS and monitoring.
   Canon no longer supports the printer, but Gutenprint lets every device on
   the network use it, including my phone over Tailscale.
 * **Proposed Vector update controller.** [ADR
-  033](/projects/homelab/adrs/033-pull-based-vector-update-controller) adds a
+  034](/projects/homelab/adrs/034-pull-based-vector-update-controller) adds a
   root-owned timer that polls reviewed `main`, uses the existing constrained
   wake and unlock path, and records a revision only after a rebooted Vector
   passes its full health check. It is not a GitHub runner and accepts no
@@ -616,25 +616,25 @@ fan evidence needed to revisit the choice.
 
 [PDR 012](/projects/homelab/pdrs/012-play-owned-games-from-the-sofa) gives the
 same hardware a controller-first living-room role. [ADR
-031](/projects/homelab/adrs/031-controller-first-vector-gaming) keeps Steam as
+032](/projects/homelab/adrs/032-controller-first-vector-gaming) keeps Steam as
 the couch shell, launches specialist emulators through generated shortcuts,
 isolates mutable state under a locked gaming user, and backs up saves and local
 trophies separately from ROMs. [ADR
-032](/projects/homelab/adrs/032-tailnet-romm-game-catalog) proposes a
+033](/projects/homelab/adrs/033-tailnet-romm-game-catalog) proposes a
 read-only RomM catalog without making web metadata or the Mac mini's archive a
 dependency of local play.
 
-[ADR 029](/projects/homelab/adrs/029-disposable-attic-shared-nix-cache)
+[ADR 030](/projects/homelab/adrs/030-disposable-attic-shared-nix-cache)
 accepts a disposable, tailnet-only Attic cache on Vector. Every client retains
 a normal local-build fallback, so the laptop's sleep schedule cannot become a
 fleet availability dependency. [ADR
-030](/projects/homelab/adrs/030-demand-driven-nix-cache-distribution) keeps
+031](/projects/homelab/adrs/031-demand-driven-nix-cache-distribution) keeps
 distribution demand-driven until measured duplicate builds justify an
 always-available object-store cache.
 
 [PDR
 013](/projects/homelab/pdrs/013-apply-reviewed-vector-updates-without-local-interaction)
-and [ADR 033](/projects/homelab/adrs/033-pull-based-vector-update-controller)
+and [ADR 034](/projects/homelab/adrs/034-pull-based-vector-update-controller)
 propose letting the Raspberry Pi poll reviewed changes, wake and unlock
 Vector, stage a boot generation, reboot, verify the exact revision, and
 restore the laptop's prior power state.
