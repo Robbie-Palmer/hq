@@ -739,9 +739,16 @@ Radarr still need one interactive Trakt OAuth grant each.
 
 ```bash
 mise run //homelab:media-k3s-status
+mise run //homelab:media-pipeline-status
 mise run //homelab:media-k3s-provision
 mise run //homelab:media-k3s-backup
 ```
+
+`media-pipeline-status` is read-only. It reads qBittorrent, Radarr, and Sonarr
+through loopback requests made inside their own pods, so it creates no local
+listeners and keeps each Arr API key inside its application pod. It summarizes
+active, queued, stalled, seeding, and attention-worthy downloads without
+changing the clients or their queues.
 
 The normal VPN verification is read-only:
 

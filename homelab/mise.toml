@@ -3,6 +3,7 @@
 
 [tools]
 python = "3.12.14"
+uv = "0.12.22"
 "aqua:abiosoft/colima" = "0.10.3"
 "aqua:lima-vm/lima" = "2.2.1"
 "pipx:ansible-core" = "2.21.4"
@@ -559,6 +560,19 @@ depends = ["//:install", "k3s-lint-home-media-scripts"]
 run = '''
 pnpm exec tsc --project tsconfig.json
 pnpm exec tsx --test tests/media-vpn-manifests.test.ts
+uvx --from ruff==0.17.3 ruff check \
+  k3s/overlays/home-media/media_status.py tests/test_media_status.py
+uv run --with mypy==2.4.1 --with pytest==9.2.0 \
+  --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
+  mypy --strict k3s/overlays/home-media/media_status.py tests/test_media_status.py
+export MEDIA_STATUS_COVERAGE_FILE="${TMPDIR:-/tmp}/homelab-media-status.coverage"
+export COVERAGE_FILE="$MEDIA_STATUS_COVERAGE_FILE"
+trap 'rm -f "$MEDIA_STATUS_COVERAGE_FILE"' EXIT
+PYTHONPATH=k3s/overlays/home-media uv run --python 3.12 \
+  --with pytest==9.2.0 --with pytest-cov==7.0.0 \
+  --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
+  pytest tests/test_media_status.py --cov=media_status \
+  --cov-report=term-missing --cov-fail-under=90
 '''
 
 [tasks.k3s-lint-home-media-scripts]
@@ -660,6 +674,14 @@ run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 kubectl --context "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   --namespace media get deployments,pods,services,persistentvolumeclaims
+'''
+
+[tasks.media-pipeline-status]
+description = "Show qBittorrent and arr download pipeline status without changing it"
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+export MEDIA_KUBE_CONTEXT="${MEDIA_KUBE_CONTEXT:-${HOME_KUBE_CONTEXT:-colima-homelab-k3s}}"
+uv run --script k3s/overlays/home-media/media_status.py
 '''
 
 [tasks.media-k3s-backup]
