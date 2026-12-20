@@ -17,9 +17,35 @@ description = "Start dev server and show QR code for mobile testing"
 depends = ["//ui:install", "//cpp/autonomic-satellite-swarm:browser:build"]
 run = "pnpm dev:qr"
 
+[tasks."markets:refresh"]
+description = "Append complete UK annual market observations with source checksums"
+env = { REFRESH_UK_MARKETS = "1" }
+run = "python3 scripts/refresh_uk_markets.py"
+
+[tasks."markets:check"]
+description = "Validate the pinned UK market archive offline and flag overdue years"
+env = { REFRESH_UK_MARKETS = "0" }
+run = "python3 scripts/refresh_uk_markets.py"
+
+[tasks."markets:test"]
+description = "Test the UK annual market refresh offline"
+env = { PYTHONPATH = "scripts" }
+run = "python3 -B -m unittest discover -s scripts/tests -p test_uk_markets.py"
+
+[tasks."markets:coverage"]
+description = "Measure UK market archive test coverage for Sonar and Codecov"
+dir = "{{config_root}}/.."
+tools = { uv = "0.12.22" }
+env = { PYTHONDONTWRITEBYTECODE = "1", PYTHONPATH = "ui/scripts", COVERAGE_FILE = "ui/tests/coverage/uk-markets/.coverage" }
+run = [
+  "mkdir -p ui/tests/coverage/uk-markets",
+  "uvx --from coverage==7.17.2 coverage run --branch --include=ui/scripts/refresh_uk_markets.py -m unittest discover -s ui/scripts/tests -p test_uk_markets.py",
+  "uvx --from coverage==7.17.2 coverage xml --fail-under=80 -o ui/tests/coverage/uk-markets/coverage.xml",
+]
+
 [tasks.build]
 description = "Build Next.js application for production"
-depends = ["//ui:install", "//cpp/autonomic-satellite-swarm:browser:build"]
+depends = ["//ui:markets:check", "//ui:install", "//cpp/autonomic-satellite-swarm:browser:build"]
 run = "pnpm exec tsx ../scripts/shared-task-cache.ts run --task ui-build --cwd ui --output ui/out --env CF_PAGES_URL --env CODECOV_BUNDLE_ANALYSIS --env CODECOV_BUNDLE_DRY_RUN --env CODECOV_USE_OIDC --env NEXT_PUBLIC_ANNOTATION_WORKBENCH_SERVICE_URL --env NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH --env NEXT_PUBLIC_POSTHOG_HOST --env NEXT_PUBLIC_POSTHOG_KEY --env NEXT_PUBLIC_PREVIEW_BACKEND --env NODE_ENV -- pnpm build"
 sources = ["app/**/*", "components/**/*", "content/**/*", "lib/**/*", "public/**/*", "scripts/**/*", "../packages/mdx-rendering/package.json", "../packages/mdx-rendering/src/**/*", "../packages/wedding-planner-domain/src/**/*", "*.ts", "*.tsx", "*.json"]
 outputs = ["out/**/*"]
@@ -172,7 +198,7 @@ rm -rf out
 
 [tasks.check]
 description = "Run all checks (lint, format, typecheck, test)"
-depends = ["//ui:lint", "//ui:lint:duplicate-jsx", "//ui:audit:react-components", "//ui:format:check", "//ui:typecheck", "//ui:test"]
+depends = ["//ui:markets:test", "//ui:lint", "//ui:lint:duplicate-jsx", "//ui:audit:react-components", "//ui:format:check", "//ui:typecheck", "//ui:test"]
 
 [tasks."check:static"]
 description = "Static checks the production build relies on (type-check + lint + component audits), without the slower test suite — gates deploy/preview workflows that skip the in-build type-check"

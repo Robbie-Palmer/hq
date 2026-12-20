@@ -709,6 +709,7 @@ depends = [
     "//ai-review:test:coverage",
     "//cpp/autonomic-satellite-swarm:coverage",
     "//ui:test:coverage",
+    "//ui:markets:coverage",
     "//packages/agent-auth:test:coverage",
     "//packages/agent-auth-mcp:test:coverage",
     "//packages/agent-coordinator-domain:test:coverage",
