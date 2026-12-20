@@ -214,9 +214,11 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
   assert.ok(cacheInitializer.includes("Attic cache public key mismatch"));
   assert.ok(cacheInitializer.includes(publicKey));
   assert.ok(
-    vectorHealth.includes(
-      "https://vector-development.tailaa0e46.ts.net:8443/homelab/nix-cache-info",
-    ),
+    vectorHealth
+      .split("\n")
+      .some(
+        (line) => line.trim() === `${cacheUrl}/nix-cache-info \\`,
+      ),
   );
   assert.ok(
     cacheInitializer.includes(
