@@ -18,6 +18,9 @@ from media_status import (
     KubectlClient,
     MediaPipelineReport,
     PipelineSnapshot,
+    QbittorrentPreferences,
+    QbittorrentPreferenceUpdate,
+    QbittorrentSeedLimitAction,
     Settings,
     Torrent,
     TorrentBucket,
@@ -173,7 +176,11 @@ def test_attention_notes_cover_terminal_and_stalled_states(
 
 
 def test_attention_detects_stalled_progress_and_forced_downloads() -> None:
-    previous = TorrentHistory(downloaded=100, last_progress=8200)
+    previous = TorrentHistory(
+        downloaded=100,
+        last_progress=8200,
+        active_download=True,
+    )
     stalled = Torrent(
         state=TorrentState.DOWNLOADING,
         progress=0.5,
@@ -195,6 +202,75 @@ def test_attention_detects_stalled_progress_and_forced_downloads() -> None:
     assert progressing.attention_note(previous, now=10_000, stall_seconds=1800) is None
 
 
+def test_download_history_accumulates_small_gains_until_meaningful_progress() -> None:
+    checkpoint = TorrentHistory(
+        downloaded=0,
+        last_progress=0,
+        active_download=True,
+    )
+    first_poll = Torrent(
+        state=TorrentState.DOWNLOADING,
+        progress=0.1,
+        downloaded=700 * 1024,
+    )
+
+    after_first_poll = first_poll.next_history(checkpoint, now=900)
+
+    assert after_first_poll == checkpoint
+
+    second_poll = first_poll.model_copy(update={"downloaded": 1400 * 1024})
+
+    assert not second_poll.is_stalled(
+        after_first_poll,
+        now=1800,
+        stall_seconds=1800,
+    )
+    assert second_poll.next_history(after_first_poll, now=1800) == TorrentHistory(
+        downloaded=1400 * 1024,
+        last_progress=1800,
+        active_download=True,
+    )
+
+
+def test_download_history_gives_resumed_downloads_a_fresh_window() -> None:
+    active_checkpoint = TorrentHistory(
+        downloaded=100,
+        last_progress=0,
+        active_download=True,
+    )
+    paused = Torrent(
+        state=TorrentState.QUEUED_DOWNLOAD,
+        progress=0.2,
+        downloaded=100,
+    )
+
+    paused_checkpoint = paused.next_history(active_checkpoint, now=1800)
+
+    assert paused_checkpoint == TorrentHistory(
+        downloaded=100,
+        last_progress=1800,
+        active_download=False,
+    )
+
+    resumed = paused.model_copy(
+        update={
+            "state": TorrentState.DOWNLOADING,
+            "downloaded": 200,
+        }
+    )
+
+    assert not resumed.is_stalled(
+        paused_checkpoint,
+        now=1900,
+        stall_seconds=1800,
+    )
+    assert resumed.next_history(paused_checkpoint, now=1900) == TorrentHistory(
+        downloaded=200,
+        last_progress=1900,
+        active_download=True,
+    )
+
+
 def test_download_state_uses_pydantic_json_deserialization(tmp_path: Path) -> None:
     state_path = tmp_path / "state.json"
     state_path.write_text(
@@ -204,6 +280,70 @@ def test_download_state_uses_pydantic_json_deserialization(tmp_path: Path) -> No
     state = DownloadState.from_path(state_path)
 
     assert state.history_for("ABC") == TorrentHistory(downloaded=42, last_progress=99)
+
+    copied_path = tmp_path / "copied.json"
+    state.write_to(copied_path)
+    assert DownloadState.from_path(copied_path) == state
+
+
+def test_qbittorrent_mutations_use_typed_serialization_inside_the_pod() -> None:
+    calls: list[tuple[tuple[str, ...], dict[str, Any]]] = []
+
+    def run(
+        command: tuple[str, ...], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append((command, kwargs))
+        if command[-1].endswith("/app/preferences"):
+            return completed(
+                '{"max_ratio_enabled":true,"max_ratio":1.5,"max_ratio_act":1}'
+            )
+        return completed("")
+
+    client = KubectlClient(Settings(), kubectl=Path("kubectl"), runner=run)
+
+    assert client.qbittorrent_preferences() == QbittorrentPreferences(
+        max_ratio_enabled=True,
+        max_ratio=1.5,
+        max_ratio_act=QbittorrentSeedLimitAction.REMOVE_TORRENT,
+    )
+    update = QbittorrentPreferenceUpdate(
+        max_ratio=2,
+        max_ratio_enabled=True,
+        max_ratio_act=QbittorrentSeedLimitAction.PAUSE_TORRENT,
+    )
+    client.set_qbittorrent_preferences(update)
+    client.delete_qbittorrent_torrent("ABC", delete_files=True)
+
+    assert all("deployment/qbittorrent" in call[0] for call in calls)
+    preference_command = calls[1][0]
+    assert (
+        'json={"max_ratio_enabled":true,"max_ratio":2.0,"max_ratio_act":0}'
+        in preference_command
+    )
+    assert str(update) == "max_ratio_enabled=True, max_ratio=2.0, max_ratio_act=0"
+    delete_command = calls[2][0]
+    assert "hashes=ABC" in delete_command
+    assert "deleteFiles=true" in delete_command
+
+
+def test_arr_removal_uses_checked_in_pod_script() -> None:
+    calls: list[tuple[tuple[str, ...], dict[str, Any]]] = []
+
+    def run(
+        command: tuple[str, ...], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append((command, kwargs))
+        return completed("")
+
+    client = KubectlClient(Settings(), kubectl=Path("kubectl"), runner=run)
+
+    client.remove_arr_queue(ArrApplication.RADARR, 42)
+
+    command, kwargs = calls[0]
+    assert "deployment/radarr" in command
+    assert command[-5:] == ("sh", "-s", "--", "7878", "42")
+    assert kwargs["input"] == media_status.ARR_REMOVE_SCRIPT.read_text(encoding="utf-8")
+    assert "removeFromDownloadClient=true&blocklist=true" in kwargs["input"]
 
 
 def test_status_task_uses_uv_for_runtime_and_pytest() -> None:

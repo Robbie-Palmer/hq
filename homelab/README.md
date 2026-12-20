@@ -719,8 +719,8 @@ apps' quality profiles on the TRaSH Guides with a nightly sync.
 
 K3s owns the six deployments. Ansible owns the host boundary: the Colima
 profile, durable mounts, exact disk check, deployment reconciler, and nightly
-backup. It installs the two operational scripts under `~/.local/bin`, so
-deleting a repository checkout cannot stop either launchd job. qBittorrent
+backup. It installs the operational runtimes outside the checkout, so deleting
+a repository checkout cannot stop the launchd jobs. qBittorrent
 shares its pod network with Gluetun. Gluetun's firewall leaves it no fallback
 route when the Proton WireGuard tunnel is down. Prowlarr sends public requests
 through Gluetun's cluster-only HTTP proxy while bypassing local service calls.
@@ -794,6 +794,7 @@ Radarr still need one interactive Trakt OAuth grant each.
 ```bash
 mise run //homelab:media-k3s-status
 mise run //homelab:media-pipeline-status
+mise run //homelab:media-download-health-dry-run
 mise run //homelab:media-k3s-provision
 mise run //homelab:media-k3s-backup
 ```
@@ -803,6 +804,19 @@ through loopback requests made inside their own pods, so it creates no local
 listeners and keeps each Arr API key inside its application pod. It summarizes
 active, queued, stalled, seeding, and attention-worthy downloads without
 changing the clients or their queues.
+
+The download-health launchd job checks the pipeline every 15 minutes. It pauses
+torrents when they reach either a 1.0 share ratio or seven seeding days, then
+deletes their download data only after neither Sonarr nor Radarr tracks the
+torrent. A download with less than 1 MiB of progress for 30 minutes is removed
+and blocklisted through its owning Arr application; an untracked stalled
+torrent is removed directly. Run `media-download-health-dry-run` to inspect the
+current decisions without changing preferences, queues, torrents, or progress
+state. Reinstall only this job with:
+
+```bash
+mise run //homelab:ansible-configure-media-download-health
+```
 
 The normal VPN verification is read-only:
 

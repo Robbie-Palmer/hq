@@ -4,6 +4,7 @@ macos_required_commands:
   - docker
   - kubectl
   - launchctl
+  - uv
 
 colima_k3s_profile: homelab-k3s
 colima_k3s_launchd_label: homelab.colima-k3s
@@ -25,6 +26,16 @@ media_k3s_gate_launchd_label: homelab.media-k3s
 media_k3s_gate_script_path: "{{ ansible_facts.env.HOME }}/.local/bin/homelab-media-k3s-gate"
 media_k3s_backup_launchd_label: homelab.media-k3s-backup
 media_k3s_backup_script_path: "{{ ansible_facts.env.HOME }}/.local/bin/homelab-media-k3s-backup"
+media_download_health_launchd_label: homelab.media-download-health
+media_download_health_install_directory: >-
+  {{ ansible_facts.env.HOME }}/.local/share/homelab/media-download-health
+media_download_health_script_path: >-
+  {{ media_download_health_install_directory }}/media_health.py
+media_download_health_state_path: >-
+  {{ media_download_health_install_directory }}/state.json
+media_download_health_log_path: >-
+  {{ ansible_facts.env.HOME }}/Library/Logs/homelab/media-download-health.log
+media_download_health_interval_seconds: 900
 colima_k3s_node_labels:
   homelab.dev/capability: agent-workspace
   homelab.dev/location: home
