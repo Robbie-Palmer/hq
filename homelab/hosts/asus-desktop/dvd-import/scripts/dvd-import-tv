@@ -81,19 +81,20 @@ case "$codec" in
     ;;
 esac
 
-work_root="/data/dvd-imports/tv-work"
-completed_root="/data/dvd-imports/tv-completed"
-remote_host="robbie@robbies-mac-mini"
-remote_helper="/Users/robbie/.local/bin/dvd-tv-library-accept"
-remote_rsync_helper="/Users/robbie/.local/bin/dvd-import-rsync-receive"
-identity_file="$HOME/.ssh/id_ed25519_dvd_import"
+work_root="${DVD_IMPORT_TV_WORK_ROOT:-/data/dvd-imports/tv-work}"
+completed_root="${DVD_IMPORT_TV_COMPLETED_ROOT:-/data/dvd-imports/tv-completed}"
+remote_host="${DVD_IMPORT_REMOTE_HOST:-robbie@robbies-mac-mini}"
+remote_helper="${DVD_IMPORT_TV_REMOTE_HELPER:-/Users/robbie/.local/bin/dvd-tv-library-accept}"
+remote_rsync_helper="${DVD_IMPORT_RSYNC_HELPER:-/Users/robbie/.local/bin/dvd-import-rsync-receive}"
+identity_file="${DVD_IMPORT_IDENTITY_FILE:-$HOME/.ssh/id_ed25519_dvd_import}"
+lock_file="${DVD_IMPORT_LOCK_FILE:-/data/dvd-imports/.lock}"
 
 if [[ ! -f "$identity_file" ]]; then
   echo "Missing transfer key: $identity_file" >&2
   exit 1
 fi
 
-exec 9>"/data/dvd-imports/.lock"
+exec 9>"$lock_file"
 if ! flock --nonblock 9; then
   echo "Another DVD import is already running." >&2
   exit 1
@@ -204,16 +205,30 @@ plan_is_valid() {
   (( count > 0 ))
 }
 
-checksum_is_valid() {
+checksum_status() {
   local output_file="$1"
   local checksum_file="$2"
   local expected_hash actual_hash
 
-  [[ -f "$output_file" && -f "$checksum_file" ]] || return 1
+  if [[ ! -f "$checksum_file" ]]; then
+    echo missing
+    return
+  fi
+  if [[ ! -f "$output_file" ]]; then
+    echo invalid
+    return
+  fi
   expected_hash="$(awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
-  [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
-  actual_hash="$(sha256sum "$output_file" | awk '{ print $1 }')"
-  [[ "$actual_hash" == "$expected_hash" ]]
+  if [[ ! "$expected_hash" =~ ^[0-9a-f]{64}$ ]]; then
+    echo invalid
+    return
+  fi
+  actual_hash="$(sha256sum -- "$output_file" | awk '{ print $1 }')"
+  if [[ "$actual_hash" == "$expected_hash" ]]; then
+    echo match
+  else
+    echo mismatch
+  fi
 }
 
 ensure_source() {
@@ -371,7 +386,7 @@ source_required=false
 while IFS=$'\t' read -r _episode_number _source_basename output_stem; do
   output_file="$episodes_dir/$output_stem.mkv"
   partial_file="$output_file.partial"
-  if ! media_is_valid "$output_file" && ! media_is_valid "$partial_file"; then
+  if ! media_is_valid "$output_file"; then
     source_required=true
   fi
 done <"$plan_file"
@@ -395,10 +410,6 @@ while IFS=$'\t' read -r episode_number source_basename output_stem; do
       rm -f -- "$partial_file"
     fi
     echo "SKIP encode S${season_number}E$(printf '%02d' "$episode_number"): validated MKV exists."
-  elif media_is_valid "$partial_file"; then
-    echo "RESUME encode S${season_number}E$(printf '%02d' "$episode_number"): promoting completed partial."
-    rm -f -- "$output_file" "$checksum_file"
-    mv "$partial_file" "$output_file"
   else
     source_is_valid "$source_file" || {
       echo "Planned source title is missing or invalid: $source_file" >&2
@@ -434,16 +445,24 @@ while IFS=$'\t' read -r episode_number source_basename output_stem; do
     mv "$partial_file" "$output_file"
   fi
 
-  if checksum_is_valid "$output_file" "$checksum_file"; then
-    echo "SKIP checksum S${season_number}E$(printf '%02d' "$episode_number"): SHA-256 matches."
-  else
-    echo "CHANGED checksum S${season_number}E$(printf '%02d' "$episode_number"): writing SHA-256."
-    (
-      cd "$episodes_dir"
-      sha256sum "$output_stem.mkv" >"$output_stem.mkv.sha256.tmp"
-      mv "$output_stem.mkv.sha256.tmp" "$output_stem.mkv.sha256"
-    )
-  fi
+  case "$(checksum_status "$output_file" "$checksum_file")" in
+    match)
+      echo "SKIP checksum S${season_number}E$(printf '%02d' "$episode_number"): SHA-256 matches."
+      ;;
+    missing)
+      echo "CHANGED checksum S${season_number}E$(printf '%02d' "$episode_number"): writing SHA-256."
+      (
+        cd "$episodes_dir"
+        sha256sum -- "$output_stem.mkv" >"$output_stem.mkv.sha256.tmp"
+        mv -- "$output_stem.mkv.sha256.tmp" "$output_stem.mkv.sha256"
+      )
+      ;;
+    invalid|mismatch)
+      echo "Existing checksum is invalid or does not match $output_file." >&2
+      echo "Refusing to replace integrity state; inspect the local copy." >&2
+      exit 1
+      ;;
+  esac
 done <"$plan_file"
 
 if [[ -f "$source_dir/makemkv.log" ]]; then

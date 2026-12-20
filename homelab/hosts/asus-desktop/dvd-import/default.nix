@@ -106,6 +106,14 @@ in
   # MakeMKV enumerates optical drives through the SCSI generic interface.
   boot.kernelModules = [ "sg" ];
 
+  users.groups.cdrom = { };
+  users.users.robbie.extraGroups = [ "cdrom" ];
+
+  services.udev.extraRules = ''
+    SUBSYSTEM=="block", KERNEL=="sr[0-9]*", GROUP="cdrom", MODE="0660"
+    SUBSYSTEM=="scsi_generic", KERNEL=="sg[0-9]*", GROUP="cdrom", MODE="0660"
+  '';
+
   environment.systemPackages = [
     dvdImport
     dvdImportTv

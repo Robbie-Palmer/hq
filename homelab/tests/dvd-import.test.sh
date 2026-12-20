@@ -16,12 +16,166 @@ done < <(find "$asus_scripts" "$receiver_files" -maxdepth 1 -type f -print | sor
 for script in "${scripts[@]}"; do
   bash -n "$script"
 done
-shellcheck "${scripts[@]}"
+shellcheck "$0" "${scripts[@]}"
 
-grep -F 'dvd-protection-status "$device"' \
+grep -F "dvd-protection-status \"\$device\"" \
   "$asus_scripts/dvd-source-stage-makemkv" >/dev/null
-grep -F 'dvd-protection-status "$device"' \
+grep -F "dvd-protection-status \"\$device\"" \
   "$asus_scripts/dvd-source-stage-tv-makemkv" >/dev/null
+
+write_import_test_runtime() {
+  local destination="$1"
+
+  cat >"$destination/dvd-dev-runtime" <<'EOF'
+ffprobe() {
+  case "$*" in
+    *stream=codec_name*) printf 'h264\n' ;;
+    *stream=index*) printf '0\n' ;;
+    *format=duration*) printf '700\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+HandBrakeCLI() {
+  local output=""
+
+  while (($# > 0)); do
+    if [[ "$1" == "--output" ]]; then
+      output="$2"
+      shift 2
+    else
+      shift
+    fi
+  done
+  [[ -n "$output" ]]
+  printf 'completed encode\n' >"$output"
+  printf 'called\n' >>"$DVD_IMPORT_TEST_TRACE"
+}
+
+ssh() { printf 'published\n'; }
+rsync() { echo 'Unexpected rsync call.' >&2; return 1; }
+flock() { return 0; }
+eject() { return 0; }
+dvd-source-stage() { echo 'Unexpected movie source staging.' >&2; return 1; }
+dvd-source-stage-tv() { echo 'Unexpected TV source staging.' >&2; return 1; }
+EOF
+}
+
+prepare_import_test_script() {
+  local source="$1"
+  local destination="$2"
+
+  mkdir -p "$destination"
+  cp "$source" "$destination/$(basename -- "$source")"
+  chmod 0700 "$destination/$(basename -- "$source")"
+  write_import_test_runtime "$destination"
+}
+
+movie_case="$fixture_root/movie-retry"
+prepare_import_test_script "$asus_scripts/dvd-import" "$movie_case/bin"
+movie_work_root="$movie_case/work"
+movie_completed_root="$movie_case/completed"
+movie_name="-Retry Film (2099)"
+movie_pending="$movie_work_root/$movie_name"
+movie_source="$movie_pending/source/title.mkv"
+movie_partial="$movie_pending/$movie_name.mkv.partial"
+movie_trace="$movie_case/handbrake.trace"
+movie_identity="$movie_case/id_ed25519"
+mkdir -p "$(dirname -- "$movie_source")" "$movie_completed_root"
+printf 'source\n' >"$movie_source"
+printf '%s\n' "$movie_source" >"$movie_pending/.dvd-source-file"
+printf 'readable but unfinished\n' >"$movie_partial"
+: >"$movie_identity"
+DVD_DEVICE=/dev/not-a-disc \
+DVD_IMPORT_WORK_ROOT="$movie_work_root" \
+DVD_IMPORT_COMPLETED_ROOT="$movie_completed_root" \
+DVD_IMPORT_IDENTITY_FILE="$movie_identity" \
+DVD_IMPORT_LOCK_FILE="$movie_case/import.lock" \
+DVD_IMPORT_TEST_TRACE="$movie_trace" \
+  "$movie_case/bin/dvd-import" "-Retry Film" 2099 >/dev/null
+movie_completed="$movie_completed_root/$movie_name"
+[[ "$(<"$movie_completed/$movie_name.mkv")" == "completed encode" ]]
+[[ "$(<"$movie_trace")" == "called" ]]
+(
+  cd "$movie_completed"
+  sha256sum --check -- "$movie_name.mkv.sha256" >/dev/null
+)
+
+checksum_case="$fixture_root/movie-checksum-mismatch"
+prepare_import_test_script "$asus_scripts/dvd-import" "$checksum_case/bin"
+checksum_work_root="$checksum_case/work"
+checksum_completed_root="$checksum_case/completed"
+checksum_name="Checksum Film (2099)"
+checksum_pending="$checksum_work_root/$checksum_name"
+checksum_file="$checksum_pending/$checksum_name.mkv.sha256"
+checksum_identity="$checksum_case/id_ed25519"
+mkdir -p "$checksum_pending" "$checksum_completed_root"
+printf 'changed encoded media\n' >"$checksum_pending/$checksum_name.mkv"
+printf '%064d  %s\n' 0 "$checksum_name.mkv" >"$checksum_file"
+: >"$checksum_identity"
+if DVD_DEVICE=/dev/not-a-disc \
+  DVD_IMPORT_WORK_ROOT="$checksum_work_root" \
+  DVD_IMPORT_COMPLETED_ROOT="$checksum_completed_root" \
+  DVD_IMPORT_IDENTITY_FILE="$checksum_identity" \
+  DVD_IMPORT_LOCK_FILE="$checksum_case/import.lock" \
+  DVD_IMPORT_TEST_TRACE="$checksum_case/handbrake.trace" \
+  "$checksum_case/bin/dvd-import" "Checksum Film" 2099 >/dev/null 2>&1; then
+  echo "The movie importer replaced a mismatched checksum." >&2
+  exit 1
+fi
+[[ "$(awk 'NR == 1 { print $1 }' "$checksum_file")" == "$(printf '%064d' 0)" ]]
+[[ ! -e "$checksum_case/handbrake.trace" ]]
+
+tv_case="$fixture_root/tv-retry"
+prepare_import_test_script "$asus_scripts/dvd-import-tv" "$tv_case/bin"
+tv_work_root="$tv_case/work"
+tv_completed_root="$tv_case/completed"
+series_name="-Retry Show (2099)"
+job_name="$series_name - Season 01 - E01"
+tv_pending="$tv_work_root/$job_name"
+tv_source="$tv_pending/source/title01.mkv"
+episode_stem="$series_name - S01E01"
+episode_partial="$tv_pending/episodes/$episode_stem.mkv.partial"
+tv_trace="$tv_case/handbrake.trace"
+tv_identity="$tv_case/id_ed25519"
+mkdir -p "$(dirname -- "$tv_source")" "$(dirname -- "$episode_partial")" \
+  "$tv_pending/logs" "$tv_completed_root"
+printf 'source\n' >"$tv_source"
+printf '1\t700\ttitle01.mkv\n' >"$tv_pending/source/titles.tsv"
+printf '1\ttitle01.mkv\t%s\n' "$episode_stem" >"$tv_pending/episodes.tsv"
+printf '1\n' >"$tv_pending/selection.txt"
+printf 'readable but unfinished\n' >"$episode_partial"
+: >"$tv_identity"
+DVD_DEVICE=/dev/not-a-disc \
+DVD_IMPORT_TV_WORK_ROOT="$tv_work_root" \
+DVD_IMPORT_TV_COMPLETED_ROOT="$tv_completed_root" \
+DVD_IMPORT_IDENTITY_FILE="$tv_identity" \
+DVD_IMPORT_LOCK_FILE="$tv_case/import.lock" \
+DVD_IMPORT_TEST_TRACE="$tv_trace" \
+  "$tv_case/bin/dvd-import-tv" "-Retry Show" 2099 1 1 h264 1 >/dev/null
+tv_completed="$tv_completed_root/$job_name"
+[[ "$(<"$tv_completed/episodes/$episode_stem.mkv")" == "completed encode" ]]
+[[ "$(<"$tv_trace")" == "called" ]]
+(
+  cd "$tv_completed/episodes"
+  sha256sum --check -- "$episode_stem.mkv.sha256" >/dev/null
+)
+
+tv_checksum="$tv_completed/episodes/$episode_stem.mkv.sha256"
+printf '%064d  %s\n' 0 "$episode_stem.mkv" >"$tv_checksum"
+if DVD_DEVICE=/dev/not-a-disc \
+  DVD_IMPORT_TV_WORK_ROOT="$tv_work_root" \
+  DVD_IMPORT_TV_COMPLETED_ROOT="$tv_completed_root" \
+  DVD_IMPORT_IDENTITY_FILE="$tv_identity" \
+  DVD_IMPORT_LOCK_FILE="$tv_case/import.lock" \
+  DVD_IMPORT_TEST_TRACE="$tv_trace" \
+  "$tv_case/bin/dvd-import-tv" "-Retry Show" 2099 1 1 h264 1 \
+  >/dev/null 2>&1; then
+  echo "The TV importer replaced a mismatched checksum." >&2
+  exit 1
+fi
+[[ "$(awk 'NR == 1 { print $1 }' "$tv_checksum")" == "$(printf '%064d' 0)" ]]
+[[ "$(wc -l <"$tv_trace")" -eq 1 ]]
 
 media_root="$fixture_root/Media"
 movie_name="Receiver QA (2099)"

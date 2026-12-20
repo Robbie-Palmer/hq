@@ -97,12 +97,13 @@ else
   exit 64
 fi
 
-work_root="/data/dvd-imports/work"
-completed_root="/data/dvd-imports/completed"
-remote_host="robbie@robbies-mac-mini"
-remote_helper="/Users/robbie/.local/bin/dvd-library-accept"
-remote_rsync_helper="/Users/robbie/.local/bin/dvd-import-rsync-receive"
-identity_file="$HOME/.ssh/id_ed25519_dvd_import"
+work_root="${DVD_IMPORT_WORK_ROOT:-/data/dvd-imports/work}"
+completed_root="${DVD_IMPORT_COMPLETED_ROOT:-/data/dvd-imports/completed}"
+remote_host="${DVD_IMPORT_REMOTE_HOST:-robbie@robbies-mac-mini}"
+remote_helper="${DVD_IMPORT_REMOTE_HELPER:-/Users/robbie/.local/bin/dvd-library-accept}"
+remote_rsync_helper="${DVD_IMPORT_RSYNC_HELPER:-/Users/robbie/.local/bin/dvd-import-rsync-receive}"
+identity_file="${DVD_IMPORT_IDENTITY_FILE:-$HOME/.ssh/id_ed25519_dvd_import}"
+lock_file="${DVD_IMPORT_LOCK_FILE:-/data/dvd-imports/.lock}"
 
 if [[ ! "$year" =~ ^[0-9]{4}$ ]]; then
   echo "YEAR must contain four digits." >&2
@@ -145,7 +146,7 @@ if [[ ! -f "$identity_file" ]]; then
   exit 1
 fi
 
-exec 9>"/data/dvd-imports/.lock"
+exec 9>"$lock_file"
 if ! flock --nonblock 9; then
   echo "Another DVD import is already running." >&2
   exit 1
@@ -226,14 +227,28 @@ source_is_valid() {
   awk -v seconds="$duration" 'BEGIN { exit !(seconds >= 600) }'
 }
 
-checksum_is_valid() {
+checksum_status() {
   local expected_hash actual_hash
 
-  [[ -f "$checksum_file" && -f "$output_file" ]] || return 1
+  if [[ ! -f "$checksum_file" ]]; then
+    echo missing
+    return
+  fi
+  if [[ ! -f "$output_file" ]]; then
+    echo invalid
+    return
+  fi
   expected_hash="$(awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
-  [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
-  actual_hash="$(sha256sum "$output_file" | awk '{ print $1 }')"
-  [[ "$actual_hash" == "$expected_hash" ]]
+  if [[ ! "$expected_hash" =~ ^[0-9a-f]{64}$ ]]; then
+    echo invalid
+    return
+  fi
+  actual_hash="$(sha256sum -- "$output_file" | awk '{ print $1 }')"
+  if [[ "$actual_hash" == "$expected_hash" ]]; then
+    echo match
+  else
+    echo mismatch
+  fi
 }
 
 if media_is_valid "$output_file"; then
@@ -243,11 +258,6 @@ if media_is_valid "$output_file"; then
   fi
   echo "SKIP source: a validated encoded MKV already exists."
   echo "SKIP encode: $output_file passed media validation."
-elif media_is_valid "$partial_file"; then
-  echo "SKIP source: the completed HandBrake partial passed media validation."
-  echo "RESUME encode: promoting the completed HandBrake partial."
-  rm -f -- "$output_file" "$checksum_file"
-  mv "$partial_file" "$output_file"
 else
   if [[ "$local_complete" == true ]]; then
     echo "Completed local copy failed validation: $output_file" >&2
@@ -316,16 +326,24 @@ else
   mv "$partial_file" "$output_file"
 fi
 
-if checksum_is_valid; then
-  echo "SKIP checksum: the encoded MKV matches its SHA-256 file."
-else
-  echo "CHANGED checksum: writing a SHA-256 file."
-  (
-    cd "$work_dir"
-    sha256sum "$media_name.mkv" >"$media_name.mkv.sha256.tmp"
-    mv "$media_name.mkv.sha256.tmp" "$media_name.mkv.sha256"
-  )
-fi
+case "$(checksum_status)" in
+  match)
+    echo "SKIP checksum: the encoded MKV matches its SHA-256 file."
+    ;;
+  missing)
+    echo "CHANGED checksum: writing a SHA-256 file."
+    (
+      cd "$work_dir"
+      sha256sum -- "$media_name.mkv" >"$media_name.mkv.sha256.tmp"
+      mv -- "$media_name.mkv.sha256.tmp" "$media_name.mkv.sha256"
+    )
+    ;;
+  invalid|mismatch)
+    echo "Existing checksum is invalid or does not match $output_file." >&2
+    echo "Refusing to replace integrity state; inspect the local copy." >&2
+    exit 1
+    ;;
+esac
 
 if [[ -f "$source_dir/makemkv.log" ]]; then
   mv -f "$source_dir/makemkv.log" "$work_dir/makemkv.log"
