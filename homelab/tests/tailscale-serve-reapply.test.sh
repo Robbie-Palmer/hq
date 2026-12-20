@@ -16,21 +16,22 @@ cat >"${mock_tailscale}" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "$*" in
-  status)
-    exit 0
-    ;;
-  "serve status --json")
-    printf '%s\n' "${TAILSCALE_STATUS_JSON}"
-    ;;
-  "serve --bg "*)
-    printf '%s\n' "$*" >>"${TAILSCALE_SERVE_TRACE}"
-    ;;
-  *)
-    printf 'Unexpected tailscale arguments: %s\n' "$*" >&2
-    exit 1
-    ;;
-esac
+if [[ "$*" == "status" ]]; then
+  exit 0
+fi
+
+if [[ "$*" == "serve status --json" ]]; then
+  printf '%s\n' "${TAILSCALE_STATUS_JSON}"
+  exit 0
+fi
+
+if [[ "$1" == "serve" ]]; then
+  printf '%s\n' "$*" >>"${TAILSCALE_SERVE_TRACE}"
+  exit 0
+fi
+
+printf 'Unexpected tailscale arguments: %s\n' "$*" >&2
+exit 1
 EOF
 chmod +x "${mock_tailscale}"
 
@@ -43,10 +44,13 @@ run_reapply() {
 }
 
 healthy_status='{
-  "TCP": {"443": {"HTTPS": true}},
+  "TCP": {"8444": {"HTTPS": true}, "8445": {"HTTPS": true}},
   "Web": {
-    "mac-mini.example.ts.net:443": {
+    "mac-mini.example.ts.net:8444": {
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:3001"}}
+    },
+    "mac-mini.example.ts.net:8445": {
+      "Handlers": {"/": {"Proxy": "http://127.0.0.1:30775"}}
     }
   }
 }'
@@ -54,34 +58,51 @@ run_reapply "${healthy_status}"
 [[ ! -e "${trace_file}" ]]
 
 wrong_target_status='{
-  "TCP": {"443": {"HTTPS": true}},
+  "TCP": {"8444": {"HTTPS": true}, "8445": {"HTTPS": true}},
   "Web": {
-    "mac-mini.example.ts.net:443": {
+    "mac-mini.example.ts.net:8444": {
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:9999"}}
+    },
+    "mac-mini.example.ts.net:8445": {
+      "Handlers": {"/": {"Proxy": "http://127.0.0.1:30775"}}
     }
   }
 }'
 run_reapply "${wrong_target_status}"
-[[ "$(<"${trace_file}")" == "serve --bg 3001" ]]
+[[ "$(<"${trace_file}")" == "serve --yes --bg --https=8444 3001" ]]
 
 : >"${trace_file}"
 wrong_listener_status='{
-  "TCP": {"443": {"HTTPS": true}, "8445": {"HTTPS": true}},
+  "TCP": {
+    "443": {"HTTPS": true},
+    "8444": {"HTTPS": true},
+    "8445": {"HTTPS": true}
+  },
   "Web": {
-    "mac-mini.example.ts.net:8445": {
+    "mac-mini.example.ts.net:443": {
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:3001"}}
+    },
+    "mac-mini.example.ts.net:8445": {
+      "Handlers": {"/": {"Proxy": "http://127.0.0.1:30775"}}
     }
   }
 }'
 run_reapply "${wrong_listener_status}"
-[[ "$(<"${trace_file}")" == "serve --bg 3001" ]]
+[[ "$(<"${trace_file}")" == "serve --yes --bg --https=8444 3001" ]]
 
 : >"${trace_file}"
-SB_PORT=3002 run_reapply '{
-  "TCP": {"443": {"HTTPS": true}},
+SB_PORT=3002 \
+SB_HTTPS_PORT=9444 \
+VIRGIN_TV_PORT=30776 \
+VIRGIN_TV_HTTPS_PORT=9445 \
+  run_reapply '{
+  "TCP": {"9444": {"HTTPS": true}, "9445": {"HTTPS": true}},
   "Web": {
-    "mac-mini.example.ts.net:443": {
+    "mac-mini.example.ts.net:9444": {
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:3002"}}
+    },
+    "mac-mini.example.ts.net:9445": {
+      "Handlers": {"/": {"Proxy": "http://127.0.0.1:30776"}}
     }
   }
 }'
