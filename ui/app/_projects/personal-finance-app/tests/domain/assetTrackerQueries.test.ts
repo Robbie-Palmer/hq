@@ -15,6 +15,10 @@ import {
 } from "@/app/_projects/personal-finance-app/domain/assetTrackerQueries";
 import { buildRepository } from "@/app/_projects/personal-finance-app/domain/assetTrackerRepository";
 import { defaultHouseholdFields } from "@/app/_projects/personal-finance-app/domain/household";
+import {
+  getInvestmentPerformance,
+  summarizePerformance,
+} from "../../domain/historicalPerformance";
 
 function homeData(): AssetTrackerData {
   return {
@@ -285,6 +289,215 @@ describe("getPortfolioPositionSummary", () => {
       liquidAssets: 0,
       netWorth: 88_000,
     });
+  });
+});
+
+describe("cash-inclusive investment performance", () => {
+  it("ignores prices before acquisition and treats one month as a single checkpoint", () => {
+    const data = mixedCurrencyData();
+    data.priceObservations?.push({
+      id: "past",
+      instrumentId: "fund-usd",
+      currency: "USD",
+      price: 70,
+      validAt: "2024-12-01",
+      acceptedAt: "2024-12-01T12:00:00Z",
+      source: { kind: "manual", id: "test" },
+    });
+    const groups = getInvestmentPerformance(buildRepository(data));
+    expect(groups.find((g) => g.group === "stocks")).toMatchObject({
+      accountCount: 0,
+      excludedAccountCount: 1,
+      points: [],
+    });
+    expect(
+      groups.find((g) => g.group === "financial")?.excludedAccountCount,
+    ).toBe(2);
+  });
+  it("uses holding quantities and exchange rates on each date and refuses unpriced flows", () => {
+    const data = mixedCurrencyData();
+    data.capitalFlows = [];
+    data.transfers = [];
+    data.priceObservations?.push({
+      id: "later",
+      instrumentId: "fund-usd",
+      currency: "USD",
+      price: 110,
+      validAt: "2025-02-28",
+      acceptedAt: "2025-02-28T12:00:00Z",
+      source: { kind: "manual", id: "test" },
+    });
+    const stocks = () =>
+      getInvestmentPerformance(buildRepository(data)).find(
+        (g) => g.group === "stocks",
+      );
+    expect(stocks()?.balances).toEqual([
+      { date: "2025-01-31", balance: 800 },
+      { date: "2025-02-28", balance: 880 },
+    ]);
+    expect(stocks()?.points.at(-1)?.totalReturn).toBeCloseTo(0.1);
+    data.settings.valuationMaxAgeDays = 31;
+    data.exchangeRateObservations?.push({
+      id: "later-fx",
+      fromCurrency: "USD",
+      toCurrency: "GBP",
+      rate: 0.75,
+      validAt: "2025-02-28",
+      acceptedAt: "2025-02-28T12:00:00Z",
+      source: { kind: "manual", id: "test" },
+    });
+    expect(stocks()?.balances.at(-1)?.balance).toBe(825);
+    data.capitalFlows = [
+      { accountId: "broker-usd", date: "2025-02-17", amount: 40 },
+    ];
+    expect(stocks()?.points).toEqual([]);
+  });
+  it("keeps historical performance when an account closes and its balance transfers", () => {
+    const data = homeData();
+    const opened = "2024-01-01";
+    const closed = "2024-06-01";
+    const end = "2025-01-01";
+    data.accounts = ["old", "new"].map((id) => ({
+      id,
+      name: id,
+      provider: "Broker",
+      assetType: "stocks",
+      currency: "GBP",
+      createdAt: opened,
+      expectedAnnualReturn: 0,
+      ...(id === "old" ? { closedAt: closed } : {}),
+    }));
+    data.snapshots = [
+      { accountId: "old", date: opened, balance: 100 },
+      { accountId: "old", date: closed, balance: 0 },
+      { accountId: "new", date: opened, balance: 100 },
+      { accountId: "new", date: closed, balance: 200 },
+      { accountId: "new", date: end, balance: 210 },
+    ];
+    data.transfers = [
+      {
+        id: "move",
+        fromAccountId: "old",
+        toAccountId: "new",
+        amount: 100,
+        date: closed,
+      },
+    ];
+    data.capitalFlows = [];
+    const portfolio = getInvestmentPerformance(buildRepository(data)).find(
+      (s) => s.group === "financial",
+    );
+    expect(portfolio?.externalFlows).toEqual([]);
+    expect(portfolio?.points.at(-1)?.totalReturn).toBeCloseTo(0.05);
+  });
+  it("uses saved cash rates and reconciles transfers across asset groups", () => {
+    const data = homeData();
+    const start = "2025-01-01";
+    const end = "2026-01-01";
+    data.accounts = [
+      {
+        id: "cash",
+        name: "Cash",
+        provider: "Bank",
+        assetType: "cash",
+        currency: "GBP",
+        createdAt: start,
+        expectedAnnualReturn: 0,
+      },
+      {
+        id: "fund",
+        name: "Fund",
+        provider: "Broker",
+        assetType: "stocks",
+        currency: "GBP",
+        createdAt: start,
+        expectedAnnualReturn: 0,
+      },
+      {
+        id: "bond",
+        name: "Bond",
+        provider: "Broker",
+        assetType: "bonds",
+        currency: "GBP",
+        createdAt: start,
+        expectedAnnualReturn: 0,
+      },
+    ];
+    data.snapshots = [
+      { accountId: "cash", date: start, balance: 100 },
+      { accountId: "fund", date: start, balance: 100 },
+      { accountId: "bond", date: end, balance: 1_000 },
+      { accountId: "cash", date: end, balance: 85 },
+      { accountId: "fund", date: end, balance: 130 },
+    ];
+    data.transfers = [
+      {
+        id: "buy",
+        fromAccountId: "cash",
+        toAccountId: "fund",
+        amount: 20,
+        date: end,
+      },
+    ];
+    data.capitalFlows = [{ accountId: "fund", date: end, amount: 20 }];
+    const groups = getInvestmentPerformance(buildRepository(data));
+    const result = (name: string) => groups.find(({ group }) => group === name);
+    expect(result("cash")?.points.at(-1)?.totalReturn).toBeCloseTo(0);
+    expect(result("stocks")?.points.at(-1)?.totalReturn).toBeCloseTo(0.1);
+    expect(result("financial")?.points.at(-1)?.totalReturn).toBeCloseTo(0.05);
+    expect(result("financial")?.excludedAccountCount).toBe(1);
+    expect(result("bonds")?.points).toEqual([]);
+    const performance = summarizePerformance(
+      result("financial")?.points ?? [],
+      "GBP",
+    );
+    expect(performance?.real).toBeLessThan(performance?.nominal ?? 0);
+
+    data.transfers[0] = {
+      id: "buy",
+      fromAccountId: "cash",
+      toAccountId: "fund",
+      amount: 20,
+      date: "2025-07-01",
+    };
+    data.capitalFlows.push({ accountId: "cash", date: end, amount: -15 });
+    const reconciled = getInvestmentPerformance(buildRepository(data));
+    expect(
+      reconciled.find(({ group }) => group === "cash")?.points.at(-1)
+        ?.totalReturn,
+    ).toBeCloseTo(0);
+    expect(
+      reconciled.find(({ group }) => group === "financial")?.points.at(-1)
+        ?.totalReturn,
+    ).toBeCloseTo(0.05);
+
+    const cash = data.accounts.find(({ id }) => id === "cash");
+    if (!cash) throw new Error("Missing cash test account");
+    cash.expectedReturnChanges = [{ date: "2026-01-16", rate: 0.12 }];
+    data.snapshots.push({
+      accountId: "cash",
+      date: "2026-02-01",
+      balance: 5_000,
+    });
+    data.snapshots.push({
+      accountId: "fund",
+      date: "2026-02-01",
+      balance: 130,
+    });
+    const estimatedGroups = getInvestmentPerformance(buildRepository(data));
+    const estimatedCash = estimatedGroups.find(({ group }) => group === "cash");
+    // A large cash deposit at the closing valuation contributes no return.
+    // Only interest from the effective date of the new rate contributes.
+    expect(estimatedCash?.includesEstimatedCashInterest).toBe(true);
+    expect(estimatedCash?.points.at(-1)?.date).toBe("2026-02-01");
+    expect(estimatedCash?.points.at(-1)?.totalReturn).toBeCloseTo(
+      1.12 ** (16 / 365.25) - 1,
+      4,
+    );
+    expect(
+      estimatedGroups.find(({ group }) => group === "financial")?.points.at(-1)
+        ?.totalReturn,
+    ).toBeCloseTo(1.05 * (1 + 0.42 / 215) - 1, 4);
   });
 });
 

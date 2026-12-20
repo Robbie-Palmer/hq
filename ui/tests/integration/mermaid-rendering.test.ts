@@ -75,6 +75,36 @@ describe("Visualization browser rendering", () => {
     );
   });
 
+  it("plots the demo accounts and replays their deposits against UK equities", async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker/accounts`, {
+        waitUntil: "domcontentloaded",
+      });
+      await page.waitForSelector(
+        '[role="img"][aria-label$="cumulative return"] .recharts-line-curve',
+        { timeout: 10000 },
+      );
+      await page.evaluate(() => {
+        const buttons = Array.from(document.querySelectorAll("button"));
+        buttons
+          .find((button) => button.textContent === "Same deposits")
+          ?.click();
+      });
+      await page.waitForSelector('select:has(option[value="jst1"])');
+      await page.select('select:has(option[value="jst1"])', "jst1");
+      await page.waitForSelector(
+        '[aria-label$="same deposits"] .recharts-line-curve',
+        { timeout: 10000 },
+      );
+      const text = await page.evaluate(() => document.body.innerText);
+      expect(text).toContain("vs benchmark");
+      expect(text).toContain("Comparison ends");
+    } finally {
+      await page.close();
+    }
+  }, 30000);
+
   it("reads a Vanguard PDF in the exported app and clears the review", async () => {
     const page = await browser.newPage();
     try {

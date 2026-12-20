@@ -36,6 +36,7 @@ export * from "./exchangeRateIngestion";
 export * from "./forecastAssumption";
 export * from "./futureCashFlow";
 export * from "./grossSalaryTrajectory";
+export * from "./historicalPerformance";
 export * from "./hmrcStaticImport";
 export * from "./household";
 export * from "./housingStrategy";

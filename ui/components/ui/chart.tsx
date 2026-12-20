@@ -64,6 +64,9 @@ const ChartTooltipContent = React.forwardRef<
   HTMLDivElement,
   React.ComponentProps<typeof RechartsPrimitive.Tooltip> & {
     heading?: React.ReactNode;
+    label?: string | number;
+    formatHeading?(label: string | number): React.ReactNode;
+    formatValue?(value: string | number): React.ReactNode;
     hideLabel?: boolean;
     hideIndicator?: boolean;
     active?: boolean;
@@ -73,49 +76,64 @@ const ChartTooltipContent = React.forwardRef<
       color: string;
     }>;
   }
->(({ active, payload, hideIndicator, heading }, ref) => {
-  const { config } = useChart();
+>(
+  (
+    {
+      active,
+      payload,
+      hideIndicator,
+      heading,
+      label,
+      formatHeading,
+      formatValue,
+    },
+    ref,
+  ) => {
+    const { config } = useChart();
 
-  if (!active || !payload?.length) {
-    return null;
-  }
+    if (!active || !payload?.length) {
+      return null;
+    }
 
-  return (
-    <div
-      ref={ref}
-      className="grid min-w-[8rem] gap-1.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xl"
-    >
-      {heading != null && (
-        <p className="font-medium text-muted-foreground">{heading}</p>
-      )}
-      {payload.map((item) => {
-        const key = item.dataKey as string;
-        const itemConfig = config[key];
+    const title = heading ?? (label != null ? formatHeading?.(label) : null);
+    return (
+      <div
+        ref={ref}
+        className="grid min-w-[8rem] gap-1.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xl"
+      >
+        {title != null && (
+          <p className="font-medium text-muted-foreground">{title}</p>
+        )}
+        {payload.map((item) => {
+          const key = item.dataKey as string;
+          const itemConfig = config[key];
 
-        return (
-          <div key={key} className="flex w-full items-center gap-2">
-            {!hideIndicator && (
-              <div
-                className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                style={{
-                  backgroundColor: item.color,
-                }}
-              />
-            )}
-            <div className="flex flex-1 justify-between gap-2">
-              <span className="font-medium">{itemConfig?.label || key}</span>
-              <span className="font-mono font-medium tabular-nums">
-                {typeof item.value === "number"
-                  ? item.value.toLocaleString()
-                  : item.value}
-              </span>
+          return (
+            <div key={key} className="flex w-full items-center gap-2">
+              {!hideIndicator && (
+                <div
+                  className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                  style={{
+                    backgroundColor: item.color,
+                  }}
+                />
+              )}
+              <div className="flex flex-1 justify-between gap-2">
+                <span className="font-medium">{itemConfig?.label || key}</span>
+                <span className="font-mono font-medium tabular-nums">
+                  {formatValue?.(item.value) ??
+                    (typeof item.value === "number"
+                      ? item.value.toLocaleString()
+                      : item.value)}
+                </span>
+              </div>
             </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-});
+          );
+        })}
+      </div>
+    );
+  },
+);
 ChartTooltipContent.displayName = "ChartTooltipContent";
 
 const ChartLegend = RechartsPrimitive.Legend;

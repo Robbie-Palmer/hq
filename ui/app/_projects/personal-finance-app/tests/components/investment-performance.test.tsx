@@ -1,0 +1,150 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
+import { InvestmentPerformance } from "../../components/investment-performance";
+import type { PerformanceSeries } from "../../domain/historicalPerformance";
+import { marketThrough } from "../../domain/ukMarketHistory";
+
+const points = [
+  { date: "2019-01-01", totalReturn: 0 },
+  { date: "2019-06-01", totalReturn: -0.2 },
+  { date: "2020-01-01", totalReturn: 0 },
+];
+function series(group: PerformanceSeries["group"]): PerformanceSeries {
+  return {
+    group,
+    points,
+    balances: points.map(({ date, totalReturn }) => ({
+      date,
+      balance: 100 * (1 + totalReturn),
+    })),
+    externalFlows: [],
+    accountIds: [group],
+    accountCount: 1,
+    excludedAccountCount: 0,
+    includesEstimatedCashInterest: group === "cash",
+  };
+}
+
+describe("Investment performance", () => {
+  beforeEach(() =>
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    ),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+  it("keeps the selected group and switches to a cash or market benchmark", () => {
+    render(
+      <InvestmentPerformance
+        series={[series("financial"), series("cash")]}
+        currency="GBP"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Drawdown" }));
+    expect(
+      screen.getByText(/Largest fall -20.0% in Jun 2019 · recovered Jan 2020/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
+    const benchmark = screen.getByRole("combobox", { name: /Compare with/ });
+    expect(benchmark).toHaveValue("cash");
+    fireEvent.change(benchmark, { target: { value: "jst1" } });
+    expect(screen.getByText("JST Macrohistory 6")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Extra annual fee (%)"), {
+      target: { value: "100" },
+    });
+    expect(
+      screen.getByText("Enter a fee from 0 to under 100%."),
+    ).toBeInTheDocument();
+  });
+  it("compares through the last common valuation when the current year is incomplete", () => {
+    const dates = [marketThrough, marketThrough + 1, marketThrough + 2].map(
+      (year) => `${year}-01-01`,
+    );
+    const portfolio = series("financial");
+    portfolio.points = dates.map((date) => ({ date, totalReturn: 0 }));
+    portfolio.balances = dates.map((date) => ({ date, balance: 100 }));
+    render(<InvestmentPerformance series={[portfolio]} currency="GBP" />);
+    fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
+    expect(
+      screen.getByText(
+        new RegExp(`Comparison ends ${marketThrough + 1}-01-01`),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/estimates from 2021/)).toBeInTheDocument();
+  });
+
+  it("rebases the selected range and restores the full history", () => {
+    render(
+      <InvestmentPerformance series={[series("financial")]} currency="GBP" />,
+    );
+    const start = screen.getByRole("slider", { name: "Performance start" });
+    start.focus();
+    fireEvent.keyDown(start, { key: "ArrowRight" });
+    expect(screen.getByText(/Showing Jun 2019 to Jan 2020/)).toBeVisible();
+    expect(screen.getByText(/\+25.0% total/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Rolling year" }));
+    expect(screen.getByText(/Choose at least a year/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Full range" }));
+    expect(screen.getByText(/Showing Jan 2019 to Jan 2020/)).toBeVisible();
+    expect(
+      screen.getByRole("img", { name: "Financial portfolio rolling year" }),
+    ).toBeVisible();
+  });
+  it("switches groups and omits sterling comparisons for other currencies", () => {
+    const cash = series("cash");
+    cash.excludedAccountCount = 1;
+    render(
+      <InvestmentPerformance
+        series={[series("financial"), cash]}
+        currency="USD"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cash" }));
+    expect(screen.getByText("Cash cumulative return")).toBeVisible();
+    expect(
+      screen.getByText("1 of 2 accounts have enough valuations"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Rolling year" }));
+    expect(screen.queryByText(/CPIH/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
+    expect(screen.queryByText(/UK equities/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Extra annual fee (%)"), {
+      target: { value: "0.25" },
+    });
+    expect(screen.getByText("Fee impact")).toBeVisible();
+  });
+  it("explains missing history and never substitutes an unpriced benchmark", () => {
+    const portfolio = series("financial");
+    portfolio.points = [];
+    render(
+      <InvestmentPerformance
+        series={[portfolio, series("cash")]}
+        currency="USD"
+      />,
+    );
+    expect(screen.getByText("Needs comparable valuations")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Same deposits" }));
+    expect(screen.getByText(/No other asset group/)).toBeVisible();
+  });
+  it("formats numeric tooltip headings and returns, including a zero observation", () => {
+    render(
+      <ChartContainer config={{ rolling: { label: "Annual return" } }}>
+        <ChartTooltipContent
+          active
+          label={0}
+          formatHeading={(value) => `Month ${value}`}
+          formatValue={(value) => `${value}%`}
+          payload={[{ dataKey: "rolling", color: "blue", value: 0 }]}
+        />
+      </ChartContainer>,
+    );
+    expect(screen.getByText("Month 0")).toBeInTheDocument();
+    expect(screen.getByText("Annual return")).toBeInTheDocument();
+    expect(screen.getByText("0%")).toBeInTheDocument();
+  });
+});
