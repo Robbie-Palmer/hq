@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Granny's TV</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <svg class="icon-sprite" aria-hidden="true">
+      <defs>
+        <symbol id="icon-power" viewBox="0 0 24 24">
+          <path d="M12 2v10"></path>
+          <path d="M6.35 5.35a8 8 0 1 0 11.3 0"></path>
+        </symbol>
+        <symbol id="icon-guide" viewBox="0 0 24 24">
+          <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+          <path d="M8 3v4M16 3v4M3 10h18M7 14h3M14 14h3M7 18h3M14 18h3"></path>
+        </symbol>
+        <symbol id="icon-info" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 11v6"></path>
+          <circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"></circle>
+        </symbol>
+        <symbol id="icon-chevron" viewBox="0 0 24 24">
+          <path d="m5 15 7-7 7 7"></path>
+        </symbol>
+        <symbol id="icon-back" viewBox="0 0 24 24">
+          <path d="m9 14-5-5 5-5"></path>
+          <path d="M4 9h10a6 6 0 0 1 6 6v2"></path>
+        </symbol>
+        <symbol id="icon-tv" viewBox="0 0 24 24">
+          <rect x="3" y="6" width="18" height="13" rx="2"></rect>
+          <path d="m9 3 3 3 3-3M8 22h8"></path>
+        </symbol>
+        <symbol id="icon-rewind" viewBox="0 0 24 24">
+          <path d="m11 6-8 6 8 6V6Zm10 0-8 6 8 6V6Z" fill="currentColor" stroke="none"></path>
+        </symbol>
+        <symbol id="icon-play-pause" viewBox="0 0 24 24">
+          <path d="m3 5 9 7-9 7V5Z" fill="currentColor" stroke="none"></path>
+          <rect x="15" y="5" width="2.5" height="14" rx="1" fill="currentColor" stroke="none"></rect>
+          <rect x="20" y="5" width="2.5" height="14" rx="1" fill="currentColor" stroke="none"></rect>
+        </symbol>
+        <symbol id="icon-fast-forward" viewBox="0 0 24 24">
+          <path d="m13 6 8 6-8 6V6ZM3 6l8 6-8 6V6Z" fill="currentColor" stroke="none"></path>
+        </symbol>
+      </defs>
+    </svg>
+    <main>
+      <header>
+        <div>
+          <p class="eyebrow">Virgin TV 360</p>
+          <h1>Granny's TV</h1>
+        </div>
+        <span id="connection" class="badge waiting">Connecting…</span>
+      </header>
+
+      <section class="now" aria-live="polite">
+        <figure id="artwork-frame" class="artwork" hidden>
+          <img id="artwork" alt="" referrerpolicy="no-referrer">
+          <figcaption id="artwork-caption">Programme artwork</figcaption>
+        </figure>
+        <div class="now-playing">
+          <select id="device-select" aria-label="Virgin TV box" hidden></select>
+          <p id="device-name" class="muted">Looking for the box</p>
+          <p><span id="playback-state" class="playback-state" hidden></span></p>
+          <h2 id="channel">—</h2>
+          <p id="programme">Current programme will appear here</p>
+          <p id="episode" class="episode" hidden></p>
+          <div id="playback-progress" class="playback-progress" hidden>
+            <div
+              id="progress-track"
+              class="progress-track"
+              role="progressbar"
+              aria-label="Programme progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <span id="progress-fill"></span>
+            </div>
+            <div class="programme-time">
+              <span id="programme-time"></span>
+              <span id="position-time"></span>
+            </div>
+          </div>
+        </div>
+        <div class="box-details">
+          <span id="box-state">Unknown</span>
+          <span id="box-model">Model not reported yet</span>
+          <span id="updated">Waiting for live status</span>
+        </div>
+        <div class="watch-along">
+          <a id="watch-link" href="https://virgintvgo.virginmedia.com/en/epg/initial" target="_blank" rel="noreferrer">Open TV Go</a>
+          <span id="watch-note">The exact channel link will appear when the box reports live TV.</span>
+        </div>
+      </section>
+
+      <section class="controls">
+        <div class="power-row">
+          <button data-action="turn_on" class="power on icon-button" aria-label="Power on" title="Power on">
+            <svg class="icon" aria-hidden="true"><use href="#icon-power"></use></svg>
+            <span class="button-caption">On</span>
+          </button>
+          <button data-action="turn_off" class="power off icon-button" aria-label="Standby" title="Standby">
+            <svg class="icon" aria-hidden="true"><use href="#icon-power"></use></svg>
+            <span class="button-caption">Standby</span>
+          </button>
+        </div>
+
+        <form id="channel-form">
+          <label for="channel-input">Go straight to a channel</label>
+          <div class="channel-entry">
+            <input id="channel-input" name="channel" inputmode="numeric" pattern="[0-9]{1,4}" list="channels" placeholder="e.g. 101" required>
+            <datalist id="channels"></datalist>
+            <button type="submit">Go</button>
+          </div>
+        </form>
+
+        <div class="remote" aria-label="Remote control">
+          <button data-action="guide" class="icon-button" aria-label="Guide" title="Guide">
+            <svg class="icon" aria-hidden="true"><use href="#icon-guide"></use></svg>
+          </button>
+          <button data-action="up" class="icon-button" aria-label="Up" title="Up">
+            <svg class="icon" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+          </button>
+          <button data-action="info" class="icon-button" aria-label="Information" title="Information">
+            <svg class="icon" aria-hidden="true"><use href="#icon-info"></use></svg>
+          </button>
+          <button data-action="left" class="icon-button" aria-label="Left" title="Left">
+            <svg class="icon rotate-left" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+          </button>
+          <button data-action="enter" class="ok">OK</button>
+          <button data-action="right" class="icon-button" aria-label="Right" title="Right">
+            <svg class="icon rotate-right" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+          </button>
+          <button data-action="back" class="icon-button" aria-label="Back" title="Back">
+            <svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>
+          </button>
+          <button data-action="down" class="icon-button" aria-label="Down" title="Down">
+            <svg class="icon rotate-down" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+          </button>
+          <button data-action="tv" class="icon-button" aria-label="Live TV" title="Live TV">
+            <svg class="icon" aria-hidden="true"><use href="#icon-tv"></use></svg>
+          </button>
+        </div>
+
+        <div class="transport">
+          <button data-action="rewind" class="icon-button" aria-label="Rewind" title="Rewind">
+            <svg class="icon" aria-hidden="true"><use href="#icon-rewind"></use></svg>
+          </button>
+          <button data-action="play_pause" class="icon-button" aria-label="Play or pause" title="Play or pause">
+            <svg class="icon" aria-hidden="true"><use href="#icon-play-pause"></use></svg>
+          </button>
+          <button data-action="fast_forward" class="icon-button" aria-label="Fast forward" title="Fast forward">
+            <svg class="icon" aria-hidden="true"><use href="#icon-fast-forward"></use></svg>
+          </button>
+          <button data-action="channel_down" class="icon-button channel-button" aria-label="Channel down" title="Channel down">
+            <span>CH</span>
+            <svg class="icon small rotate-down" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+          </button>
+          <button data-action="channel_up" class="icon-button channel-button" aria-label="Channel up" title="Channel up">
+            <span>CH</span>
+            <svg class="icon small" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="schedule-panel" aria-labelledby="schedule-heading">
+        <div class="schedule-heading">
+          <div>
+            <p class="eyebrow">Automation</p>
+            <h2 id="schedule-heading">Programme schedule</h2>
+          </div>
+          <span id="schedule-timezone" class="badge"></span>
+        </div>
+        <p id="schedule-empty" class="muted">No scheduled changes configured.</p>
+        <ul id="schedule-list" class="schedule-list"></ul>
+        <div id="schedule-recent-section" hidden>
+          <h3>Most recent change</h3>
+          <p id="schedule-recent" class="muted"></p>
+        </div>
+      </section>
+
+      <p id="message" class="message" aria-live="polite"></p>
+    </main>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

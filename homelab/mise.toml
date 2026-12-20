@@ -578,6 +578,105 @@ run = "bash scripts/load-remote-development-image.sh"
 description = "Wait for idle T3 work, deploy the remote image, and verify the rollout"
 run = "bash scripts/deploy-remote-development-t3-image.sh"
 
+# ---------------------------------------------------------------------------
+# Virgin TV 360 automation
+# ---------------------------------------------------------------------------
+
+[tasks.virgin-tv-image-build]
+description = "Build the Virgin TV remote image in the home Colima profile"
+run = '''
+docker --context "${HOME_DOCKER_CONTEXT:-colima-homelab-k3s}" build \
+  --platform linux/arm64 \
+  --pull=false \
+  --tag localhost/virgin-tv-remote:0.1.0 \
+  images/virgin-tv-remote
+'''
+
+[tasks.virgin-tv-image-test]
+description = "Run the Virgin TV remote unit tests in its image"
+run = '''
+docker --context "${HOME_DOCKER_CONTEXT:-colima-homelab-k3s}" run --rm \
+  --entrypoint python \
+  localhost/virgin-tv-remote:0.1.0 \
+  -m unittest discover -s tests -p 'test_*.py'
+'''
+
+[tasks.virgin-tv-image-load-home]
+description = "Load the Virgin TV controller image into home K3s"
+run = "bash scripts/load-home-virgin-tv-image.sh"
+
+[tasks.virgin-tv-schedule-check]
+description = "Validate the tracked Virgin TV programme schedule"
+run = '''
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=images/virgin-tv-remote python3 -c '
+from schedule import load_schedule
+config = load_schedule("k3s/base/virgin-tv-remote/schedule.json")
+print(f"Virgin TV schedule is valid: {len(config.entries)} entries in {config.timezone_name}")
+'
+'''
+
+[tasks.k3s-render-home-virgin-tv]
+description = "Render the home Virgin TV automation overlay"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = "kubectl kustomize k3s/overlays/home-virgin-tv-remote"
+
+[tasks.k3s-dry-run-home-virgin-tv]
+description = "Server-side dry run of the home Virgin TV automation overlay"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-virgin-tv-remote \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  dry-run
+'''
+
+[tasks.virgin-tv-secret-install]
+description = "Install or replace the encrypted K3s Virgin TV runtime secret"
+run = "bash scripts/install-home-virgin-tv-secret.sh"
+
+[tasks.k3s-deploy-home-virgin-tv]
+description = "Deploy and verify the home Virgin TV automation controller"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+context="${HOME_KUBE_CONTEXT:-colima-homelab-k3s}"
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-virgin-tv-remote \
+  "${context}" \
+  home \
+  apply
+kubectl --context "${context}" --namespace virgin-tv-remote \
+  rollout status deployment/virgin-tv-remote --timeout=180s
+bash hosts/mac-mini/tailscale-serve/scripts/re-apply.sh
+'''
+
+[tasks.virgin-tv-status]
+description = "Show the Virgin TV workload and its safe connection status"
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+context="${HOME_KUBE_CONTEXT:-colima-homelab-k3s}"
+kubectl --context "${context}" --namespace virgin-tv-remote \
+  get deployment,pods,service,persistentvolumeclaim
+curl --fail --silent --show-error http://127.0.0.1:30775/api/state \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"connected": d["connected"], "devices": [{"name": x["name"], "model": x["model"], "state": x["state"], "channel": x["channel_name"]} for x in d["devices"]], "schedule": {"timezone": d["schedule"]["timezone"], "entries": d["schedule"]["entries"], "recent": d["schedule"]["recent"][:1]}}, indent=2))'
+'''
+
+[tasks.virgin-tv-restart]
+description = "Restart the Virgin TV controller and verify it reconnects"
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+context="${HOME_KUBE_CONTEXT:-colima-homelab-k3s}"
+kubectl --context "${context}" --namespace virgin-tv-remote \
+  rollout restart deployment/virgin-tv-remote
+kubectl --context "${context}" --namespace virgin-tv-remote \
+  rollout status deployment/virgin-tv-remote --timeout=180s
+curl --retry 10 --retry-delay 2 --retry-connrefused \
+  --fail --silent --show-error http://127.0.0.1:30775/readyz >/dev/null
+echo "Virgin TV controller reconnected"
+'''
+
 [tasks.k3s-render-home]
 description = "Render the home t3-code overlay"
 run = "kubectl kustomize k3s/overlays/home"
