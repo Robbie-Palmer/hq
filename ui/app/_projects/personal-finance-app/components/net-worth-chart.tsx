@@ -41,7 +41,12 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { cn } from "@/lib/generic/styles";
-import { PlanningDateRange, planningDateWindow } from "./planning-date-range";
+import {
+  type CalendarRange,
+  PlanningDateRange,
+  selectedDates,
+  visibleWindow,
+} from "./planning-date-range";
 
 const LONG_PRESS_MS = 450;
 
@@ -97,28 +102,6 @@ function valueChartData(
         ),
       ) as RenderedChartDataPoint,
   );
-}
-
-type CalendarRange = readonly [string, string] | null;
-
-function visibleWindow(dates: string[], range: CalendarRange) {
-  if (!range || dates.length < 2) return planningDateWindow(dates.length, null);
-  // Snap missing endpoints inward, keeping two dates when the window collapses.
-  const first = dates.findIndex((date) => date >= range[0]);
-  const last = dates.findLastIndex((date) => date <= range[1]);
-  const start = first === -1 ? dates.length - 1 : first;
-  return planningDateWindow(dates.length, [start, Math.max(1, last)]);
-}
-
-function selectedDates(
-  dates: string[],
-  indices: [number, number] | null,
-): CalendarRange {
-  if (!indices || (indices[0] === 0 && indices[1] === dates.length - 1))
-    return null;
-  const from = dates[indices[0]];
-  const to = dates[indices[1]];
-  return from && to ? [from, to] : null;
 }
 
 function periodLabel(range: CalendarRange, from?: string, to?: string) {

@@ -3,45 +3,172 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { ownershipLabel } from "@/app/_projects/personal-finance-app/domain";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatTotalBalances } from "../lib";
+import { AccountBalanceChart } from "./account-balance-chart";
 import { AccountDetailSheet } from "./account-detail-sheet";
 import { AccountHistoryImportDrawer } from "./account-history-import-drawer";
 import { AccountsTable } from "./accounts-table";
 import { AddAccountDrawer } from "./add-account-drawer";
+import { AssetAllocationHistoryChart } from "./asset-allocation-history-chart";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { InvestmentPerformance } from "./investment-performance";
 import { LogBalanceDrawer } from "./log-balance-drawer";
+import { PortfolioContributionChart } from "./portfolio-contribution-chart";
 import { RecordTransferDrawer } from "./record-transfer-drawer";
 
 const ACCOUNTS_PATH = "/assettracker/accounts";
 const select = selectAssetTrackerFields(
   "accountDetails",
-  "baseCurrency",
-  "investmentPerformance",
   "household",
   "householdAccounts",
 );
 
-export function AccountsRoute() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const {
-    accountDetails,
-    household,
-    householdAccounts,
-    investmentPerformance,
-    baseCurrency,
-  } = useAssetTracker(select);
-  const performance = useMemo(
+type AccountsView = ReturnType<typeof select>;
+const selectAnalysis = selectAssetTrackerFields(
+  "baseCurrency",
+  "contributionData",
+  "investmentPerformance",
+  "assetAllocationHistory",
+);
+
+function InvestmentReturns() {
+  const { investmentPerformance, baseCurrency } =
+    useAssetTracker(selectAnalysis);
+  const series = useMemo(
     () => investmentPerformance(),
     [investmentPerformance],
   );
+  return series.length ? (
+    <InvestmentPerformance series={series} currency={baseCurrency} />
+  ) : (
+    <p className="text-sm text-muted-foreground">
+      Record balances and cash flows to compare investment returns.
+    </p>
+  );
+}
+
+function AccountAnalysis({
+  accounts,
+}: Readonly<{ accounts: AccountsView["accountDetails"] }>) {
+  const { baseCurrency, contributionData, assetAllocationHistory } =
+    useAssetTracker(selectAnalysis);
+  return (
+    <section
+      aria-labelledby="account-analysis-heading"
+      className="min-w-0 space-y-3"
+    >
+      <h2 id="account-analysis-heading" className="text-2xl font-semibold">
+        Portfolio analysis
+      </h2>
+      <Tabs defaultValue="contributions" className="min-w-0 space-y-3">
+        <TabsList aria-label="Portfolio charts" className="h-auto flex-wrap">
+          <TabsTrigger value="contributions">Contributions</TabsTrigger>
+          <TabsTrigger value="balances">Balances and allocation</TabsTrigger>
+          <TabsTrigger value="returns">Investment returns</TabsTrigger>
+        </TabsList>
+        <TabsContent value="contributions">
+          <PortfolioContributionChart
+            data={contributionData}
+            currency={baseCurrency}
+          />
+        </TabsContent>
+        <TabsContent value="balances" className="space-y-4">
+          <AccountBalanceChart accounts={accounts} />
+          <AssetAllocationHistoryChart data={assetAllocationHistory} />
+        </TabsContent>
+        <TabsContent value="returns">
+          <InvestmentReturns />
+        </TabsContent>
+      </Tabs>
+    </section>
+  );
+}
+
+function ownerGroups({
+  household,
+  accountDetails,
+  householdAccounts,
+}: AccountsView) {
+  const groups = new Map<string, AccountsView["accountDetails"]>();
+  if (
+    household.activeScope.kind !== "household" ||
+    household.members.length < 2
+  )
+    return groups;
+  const owners = new Map(
+    householdAccounts.map(({ id, ownership }) => [id, ownership]),
+  );
+  for (const account of accountDetails) {
+    const owner = owners.get(account.id);
+    const key = owner?.kind === "personal" ? owner.memberId : "";
+    const rows = groups.get(key) ?? [];
+    rows.push(account);
+    groups.set(key, rows);
+  }
+  return groups;
+}
+
+function AccountTables({
+  view,
+  selectedClosedId,
+}: Readonly<{
+  view: AccountsView;
+  selectedClosedId?: string;
+}>) {
+  const { accountDetails, household, householdAccounts } = view;
   const ownerLabels = Object.fromEntries(
     householdAccounts.map((account) => [
       account.id,
       ownershipLabel(account.ownership, household.members),
     ]),
   );
+  const groups = ownerGroups(view);
+  if (groups.size < 2)
+    return (
+      <AccountsTable
+        accounts={accountDetails}
+        ownerLabels={ownerLabels}
+        initialShowClosed={selectedClosedId !== undefined}
+      />
+    );
+  return (
+    <>
+      {Array.from(groups, ([id, rows]) => {
+        const member = household.members.find((m) => m.id === id);
+        const heading = id
+          ? (member?.displayName ?? "Unknown member")
+          : "Shared accounts";
+        return (
+          <section key={id} className="space-y-2" aria-label={heading}>
+            <h2 className="text-lg font-semibold">{heading}</h2>
+            <AccountsTable
+              accounts={rows}
+              ownerLabels={ownerLabels}
+              initialShowClosed={rows.some(
+                (row) => row.id === selectedClosedId,
+              )}
+              grouped
+            />
+          </section>
+        );
+      })}
+      <p className="flex flex-wrap justify-between gap-2 font-semibold">
+        Household net worth
+        <span className="font-mono">
+          {formatTotalBalances(accountDetails.filter((row) => row.isOpen))}
+        </span>
+      </p>
+    </>
+  );
+}
+
+export function AccountsRoute() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const view = useAssetTracker(select);
+  const { accountDetails } = view;
   const requestedAccountId = searchParams.get("account");
   const selectedAccount =
     accountDetails.find((account) => account.id === requestedAccountId) ?? null;
@@ -61,14 +188,17 @@ export function AccountsRoute() {
       {accountDetails.length === 0 ? (
         <EmptyAccounts />
       ) : (
-        <AccountsTable
-          accounts={accountDetails}
-          ownerLabels={ownerLabels}
-          initialShowClosed={selectedAccount?.isOpen === false}
-        />
+        <>
+          <AccountTables
+            view={view}
+            selectedClosedId={
+              selectedAccount?.isOpen === false ? selectedAccount.id : undefined
+            }
+          />
+          <AccountAnalysis accounts={accountDetails} />
+        </>
       )}
 
-      <InvestmentPerformance series={performance} currency={baseCurrency} />
       <AccountDetailSheet
         accountId={selectedAccount?.id ?? null}
         onClose={closeAccountDetail}

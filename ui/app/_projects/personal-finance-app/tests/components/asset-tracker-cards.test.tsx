@@ -461,21 +461,25 @@ describe("HousingStrategyPlanner", () => {
   });
 });
 
+function stubResizeObserver() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return () => {
+    vi.unstubAllGlobals();
+  };
+}
+
 describe("AssetTrackerDashboard", () => {
   it("switches historical values only between available currencies", async ({
     onTestFinished,
   }) => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    onTestFinished(stubResizeObserver());
     const user = userEvent.setup();
     const date = "2026-01-31";
     mockAssetTracker({
@@ -2647,6 +2651,42 @@ describe("FutureCashFlowManager", () => {
 });
 
 describe("AssetAllocationHistoryChart", () => {
+  it("keeps allocation changes and the data table aligned to selected calendar dates", ({
+    onTestFinished,
+  }) => {
+    onTestFinished(stubResizeObserver());
+    const data = [
+      { date: "2026-01-01", totalAssets: 100, cash: 1 },
+      { date: "2026-01-08", totalAssets: 100, cash: 0.8, stocks: 0.2 },
+      { date: "2026-01-22", totalAssets: 100, cash: 0.5, stocks: 0.5 },
+    ];
+    const { rerender } = render(<AssetAllocationHistoryChart data={data} />);
+    expect(screen.getByText("+50.0 pp")).toBeVisible();
+    const start = screen.getByRole("slider", {
+      name: "Asset allocation start",
+    });
+    fireEvent.keyDown(start, { key: "ArrowRight" });
+    expect(start).toHaveAttribute("aria-valuetext", "8 Jan 2026");
+    expect(screen.getByText("+30.0 pp")).toBeVisible();
+    expect(screen.getByText("-30.0 pp")).toBeVisible();
+    expect(screen.queryByText("2026-01-01")).toBeNull();
+    rerender(
+      <AssetAllocationHistoryChart
+        data={[{ date: "2025-12-01", totalAssets: 100, stocks: 1 }, ...data]}
+      />,
+    );
+    expect(start).toHaveAttribute("aria-valuetext", "8 Jan 2026");
+    expect(screen.getByText("+30.0 pp")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Full range" }));
+    expect(screen.getByText("2025-12-01")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 Dec 2025 to 22 Jan 2026")).toBeVisible();
+    rerender(<AssetAllocationHistoryChart data={data.slice(0, 1)} />);
+    expect(screen.queryByText("Change in percentage points")).toBeNull();
+    expect(screen.queryByRole("slider")).toBeNull();
+    rerender(<AssetAllocationHistoryChart data={[]} />);
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
   it("plots percentage series and exposes an accessible data table", () => {
     render(
       <AssetAllocationHistoryChart

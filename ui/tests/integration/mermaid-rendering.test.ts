@@ -122,6 +122,19 @@ describe("Visualization browser rendering", () => {
       await page.goto(`${BASE_URL}/assettracker/accounts`, {
         waitUntil: "domcontentloaded",
       });
+      await page.waitForSelector('[aria-label="Portfolio charts"]');
+      await page.locator("button::-p-text(Balances and allocation)").click();
+      await page.waitForSelector(
+        '[aria-label="Account balances over time"] .recharts-line-curve',
+      );
+      const start = '[role="slider"][aria-label="Asset allocation start"]';
+      await page.waitForSelector(start);
+      await page.focus(start);
+      await page.keyboard.press("ArrowRight");
+      await page.waitForSelector(`${start}[aria-valuenow="1"]`);
+      await page.locator("button::-p-text(Full range)").click();
+      await page.waitForSelector(`${start}[aria-valuenow="0"]`);
+      await page.locator("button::-p-text(Investment returns)").click();
       await page.waitForSelector(
         '[role="img"][aria-label$="cumulative return"] .recharts-line-curve',
         { timeout: 10000 },
