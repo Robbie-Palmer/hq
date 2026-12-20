@@ -2,7 +2,7 @@
 title: "Home Lab"
 description: "A private home fleet that backs up personal data, runs coding agents, filters DNS, and gives each active machine a real job"
 date: "2026-08-02"
-updated: "2026-11-02"
+updated: "2026-12-20"
 status: "live"
 tech_stack:
   - "Ansible"
@@ -23,6 +23,13 @@ tech_stack:
   - "DVC"
   - "Netdata"
   - "NixOS"
+  - "Attic"
+  - "Steam"
+  - "RetroArch"
+  - "Dolphin Emulator"
+  - "RPCS3"
+  - "RomM"
+  - "MariaDB"
   - "msi-ec"
   - "K3s"
   - "Terraform"
@@ -201,11 +208,14 @@ class Cloud,Code,Alerts,Trakt external
 
 ### Interactive services
 
-Tailscale is the private entry point for DNS, development, media, and printing.
+Tailscale is the private entry point for DNS, development, media, printing,
+and the proposed game catalog. The Vector's Steam session is local to the
+television and does not require a network round trip.
 
 <Mermaid
   chart={`flowchart TB
 People["Owner and household devices"]
+Controller["Couch controller"]
 
 subgraph lab["Home lab"]
 Access["Tailscale<br/>Private access network"]
@@ -213,19 +223,25 @@ DNS["AdGuard Home<br/>Filtered DNS"]
 Dev["t3-code and coding agents<br/>Development workspace"]
 Media["Jellyfin<br/>Media server"]
 Print["CUPS<br/>Print server"]
+Games["Steam and emulators<br/>Vector couch session"]
+Catalog["RomM<br/>Proposed game catalog"]
 end
 
 People --> Access
+Controller --> Games
 Access --> DNS
 Access --> Dev
 Access --> Media
 Access --> Print
-DNS ~~~ Dev ~~~ Media ~~~ Print
+Access --> Catalog
+DNS ~~~ Dev ~~~ Media ~~~ Print ~~~ Games ~~~ Catalog
 
 classDef external fill:#475569,color:#fff,stroke:#334155
 classDef service fill:#0f766e,color:#fff,stroke:#115e59
-class People external
-class Access,DNS,Dev,Media,Print service
+classDef proposed fill:#fef3c7,color:#78350f,stroke:#d97706,stroke-dasharray:5 5
+class People,Controller external
+class Access,DNS,Dev,Media,Print,Games service
+class Catalog proposed
 `}
 />
 
@@ -263,7 +279,9 @@ class Storage data
 ### Device context
 
 The Mac mini is the home hub. The Raspberry Pi keeps DNS available during hub
-maintenance and owns the printer connection.
+maintenance, owns the printer connection, and is the proposed pull-based
+controller for reviewed Vector updates. Vector provides development, GPU, and
+living-room gaming while remaining powered only when needed.
 
 <Mermaid
   chart={`flowchart TB
@@ -273,9 +291,12 @@ Slack["Slack"]
 Printer["Canon MX3100"]
 FireTV["Fire TV Stick"]
 Drive[("10TB HDD")]
+TV["Living-room television"]
+GitHub["GitHub main"]
 
 Mini["Mac mini<br/>Home hub"]
 Pi["Raspberry Pi<br/>Fallback host"]
+Vector["Vector laptop<br/>Development and gaming"]
 
 Router -->|"Primary DNS"| Mini
 Router -->|"Fallback DNS"| Pi
@@ -285,10 +306,15 @@ Mini --> FireTV
 Mini --> Slack
 Mini -->|"VPN egress"| Internet
 Pi --> Printer
+GitHub -.->|"Polls reviewed changes"| Pi
+Pi -.->|"Wake, deploy, and verify"| Vector
+Vector --> TV
 
 classDef live fill:#0f766e,color:#fff,stroke:#115e59
 classDef data fill:#4338ca,color:#fff,stroke:#3730a3
-class Mini,Pi live
+classDef proposed fill:#fef3c7,color:#78350f,stroke:#d97706,stroke-dasharray:5 5
+class Mini,Pi,Vector live
+class GitHub proposed
 class Drive data
 `}
 />
@@ -360,10 +386,11 @@ class Trakt external
 `}
 />
 
-### Raspberry Pi containers
+### Raspberry Pi services
 
 The Pi runs the fallback DNS resolver, sends metrics to the Mac mini, and
-connects the old Canon printer to the network.
+connects the old Canon printer to the network. The proposed update controller
+adds a root-owned reconciler without moving those services into K3s.
 
 <Mermaid
   chart={`flowchart LR
@@ -371,14 +398,19 @@ subgraph pi["Raspberry Pi"]
 DNS["AdGuard Home<br/>Fallback DNS"]
 Monitor["Netdata<br/>Child node"]
 Print["CUPS<br/>Print server"]
+Update["Vector update controller<br/>Proposed systemd timer"]
 end
 
 DNS -->|"Syncs config"| Primary["Primary DNS<br/>Mac mini"]
 Monitor -->|"Sends metrics"| Hub["Netdata parent<br/>Mac mini"]
 Print --> Printer["Canon MX3100"]
+Main["Reviewed GitHub main"] --> Update
+Update -->|"Wake, unlock, stage,<br/>reboot, and verify"| Vector["Vector laptop"]
 
 classDef service fill:#0f766e,color:#fff,stroke:#115e59
+classDef proposed fill:#fef3c7,color:#78350f,stroke:#d97706,stroke-dasharray:5 5
 class DNS,Monitor,Print service
+class Update proposed
 `}
 />
 
@@ -419,6 +451,41 @@ classDef data fill:#4338ca,color:#fff,stroke:#3730a3
 class Mini,Pi live
 class Laptop accepted
 class Companion,Phones,Watchdog,Remote proposed
+`}
+/>
+
+### Vector workstation services
+
+Vector combines three bounded roles. The gaming session and development plane
+are live. The shared Nix cache and RomM catalog remain independently removable
+services: neither is required to build locally or launch a game.
+
+<Mermaid
+  chart={`flowchart TB
+Controller["Wireless controller"] --> Steam["Steam controller session"]
+Steam --> Emulators["Native games and emulators"]
+ROMs[("Vector-local playable ROMs")] --> Emulators
+Emulators --> Saves[("Saves and trophies")]
+
+Tailnet["Approved tailnet devices"] --> T3["T3 Code development plane"]
+Tailnet -.-> RomM["RomM catalog<br/>Proposed"]
+ROMs -->|"read-only"| RomM
+RomM --> Catalog[("Metadata and artwork")]
+
+Builders["Home-lab Nix builders"] -.-> Attic["Attic shared cache<br/>Accepted"]
+Attic --> Cache[("Disposable cache quota")]
+Attic -.->|"miss or unavailable"| Local["Normal local build"]
+
+T3 ~~~ Steam
+
+classDef live fill:#0f766e,color:#fff,stroke:#115e59
+classDef accepted fill:#dbeafe,color:#1e3a8a,stroke:#2563eb
+classDef proposed fill:#fef3c7,color:#78350f,stroke:#d97706,stroke-dasharray:5 5
+classDef data fill:#4338ca,color:#fff,stroke:#3730a3
+class Steam,Emulators,T3,Local live
+class Attic accepted
+class RomM proposed
+class ROMs,Saves,Catalog,Cache data
 `}
 />
 
@@ -525,6 +592,12 @@ the whole house depends on: DNS and monitoring.
 * **CUPS print server.** It connects CUPS to my 2011 Canon MX3100 printer.
   Canon no longer supports the printer, but Gutenprint lets every device on
   the network use it, including my phone over Tailscale.
+* **Proposed Vector update controller.** [ADR
+  034](/projects/homelab/adrs/034-pull-based-vector-update-controller) adds a
+  root-owned timer that polls reviewed `main`, uses the existing constrained
+  wake and unlock path, and records a revision only after a rebooted Vector
+  passes its full health check. It is not a GitHub runner and accepts no
+  inbound webhook.
 
 ## Vector development workstation, accepted
 
@@ -540,6 +613,31 @@ model- and firmware-guarded `msi-ec` integration for the Vector's living-room
 noise constraint. It changes only the low-temperature CPU fan thresholds,
 preserves the factory high-temperature response, and records the thermal and
 fan evidence needed to revisit the choice.
+
+[PDR 012](/projects/homelab/pdrs/012-play-owned-games-from-the-sofa) gives the
+same hardware a controller-first living-room role. [ADR
+032](/projects/homelab/adrs/032-controller-first-vector-gaming) keeps Steam as
+the couch shell, launches specialist emulators through generated shortcuts,
+isolates mutable state under a locked gaming user, and backs up saves and local
+trophies separately from ROMs. [ADR
+033](/projects/homelab/adrs/033-tailnet-romm-game-catalog) proposes a
+read-only RomM catalog without making web metadata or the Mac mini's archive a
+dependency of local play.
+
+[ADR 030](/projects/homelab/adrs/030-disposable-attic-shared-nix-cache)
+accepts a disposable, tailnet-only Attic cache on Vector. Every client retains
+a normal local-build fallback, so the laptop's sleep schedule cannot become a
+fleet availability dependency. [ADR
+031](/projects/homelab/adrs/031-demand-driven-nix-cache-distribution) keeps
+distribution demand-driven until measured duplicate builds justify an
+always-available object-store cache.
+
+[PDR
+013](/projects/homelab/pdrs/013-apply-reviewed-vector-updates-without-local-interaction)
+and [ADR 034](/projects/homelab/adrs/034-pull-based-vector-update-controller)
+propose letting the Raspberry Pi poll reviewed changes, wake and unlock
+Vector, stage a boot generation, reboot, verify the exact revision, and
+restore the laptop's prior power state.
 
 ## Quiet NixOS service companion, proposed
 
@@ -590,6 +688,10 @@ workloads and layering on the rest:
 | 12    | Encrypted offsite non-photo archive                          | Proposed |
 | 13    | Programmable VPN egress and container kill switch            | Live     |
 | 14    | Quiet NixOS companion for persistent Linux services          | Proposed |
+| 15    | Controller-first PC and console gaming on Vector             | Live     |
+| 16    | Disposable shared Nix cache on Vector                        | Accepted |
+| 17    | Read-only tailnet game catalog with RomM                     | Proposed |
+| 18    | Pull-based reviewed Vector updates from the Raspberry Pi     | Proposed |
 
 # What this is not
 
