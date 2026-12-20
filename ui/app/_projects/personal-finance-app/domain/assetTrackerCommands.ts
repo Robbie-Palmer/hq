@@ -76,6 +76,7 @@ import {
   snapshotOwnershipKey,
 } from "./household";
 import {
+  type ConsultancyComparison,
   calculateJobMoveCompensation,
   type JobMoveScenarioIdInput,
   JobMoveScenarioIdInputSchema,
@@ -146,6 +147,7 @@ export type AssetTrackerCommandErrorCode =
   | "INVALID_SPENDING_BASELINE"
   | "INVALID_RECURRING_FLOW_CONVERSION"
   | "HOUSEHOLD_MEMBER_NOT_FOUND"
+  | "JOB_MOVE_SCENARIO_CHANGED"
   | "JOB_MOVE_SCENARIO_NOT_FOUND"
   | "DUPLICATE_INCOME_DATE"
   | "RECEIVED_AMOUNT_REQUIRED"
@@ -2867,6 +2869,39 @@ function validateJobMoveScenarioReferences(
   }
 }
 
+export type SaveConsultancyComparisonInput = {
+  id: string;
+  localDatasetId: string | undefined;
+  expectedUpdatedAt: string;
+  comparison: ConsultancyComparison;
+};
+
+export function applySaveConsultancyComparison(
+  data: AssetTrackerData,
+  input: SaveConsultancyComparisonInput,
+  recordedAt: string,
+): AssetTrackerData {
+  const existing = requireJobMoveScenario(data, input.id);
+  if (
+    input.localDatasetId !== data.localDatasetId ||
+    input.expectedUpdatedAt !== existing.updatedAt
+  ) {
+    throw new AssetTrackerCommandError(
+      "JOB_MOVE_SCENARIO_CHANGED",
+      "The job scenario changed. Reload it before saving this comparison.",
+    );
+  }
+  // The member view can omit household flows. Patch the full stored scenario.
+  return applySaveJobMoveScenario(
+    data,
+    {
+      id: existing.id,
+      scenario: { ...existing, consultancyComparison: input.comparison },
+    },
+    recordedAt,
+  );
+}
+
 export function applySaveJobMoveScenario(
   data: AssetTrackerData,
   input: SaveJobMoveScenarioInput,
@@ -2884,9 +2919,14 @@ export function applySaveJobMoveScenario(
     );
   const scenario = JobMoveScenarioSchema.parse({
     ...parsed.scenario,
+    consultancyComparison:
+      parsed.scenario.consultancyComparison ?? existing?.consultancyComparison,
     id,
     createdAt: existing?.createdAt ?? recordedAt,
-    updatedAt: recordedAt,
+    updatedAt:
+      existing && Date.parse(existing.updatedAt) >= Date.parse(recordedAt)
+        ? new Date(Date.parse(existing.updatedAt) + 1).toISOString()
+        : recordedAt,
   });
   calculateJobMoveCompensation(scenario);
   return {

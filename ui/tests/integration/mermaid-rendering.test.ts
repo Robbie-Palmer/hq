@@ -221,6 +221,36 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("saves a consultancy comparison on the chosen offer across reloads", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.goto(`${BASE_URL}/assettracker/decisions`, {
+        waitUntil: "networkidle0",
+      });
+      const offer = "button::-p-text(Northstar product lead offer)";
+      const form = 'form[aria-label="Consultancy comparison"]';
+      await page.locator(offer).setTimeout(5000).click();
+      await page.type(`${form} input[placeholder="500"]`, "600");
+      await page.type("::-p-aria(Paid weeks off in salaried role)", "6");
+      await page
+        .locator(`${form} button[type="submit"]`)
+        .setTimeout(5000)
+        .click();
+      await page.waitForSelector(`${form} ::-p-text(Comparison saved.)`, {
+        timeout: 5000,
+      });
+      await page.reload({ waitUntil: "networkidle0" });
+      await page.locator(offer).setTimeout(5000).click();
+      await page.waitForSelector(`${form} button:disabled`, { timeout: 5000 });
+      const text = await page.$eval(form, (el) => el.textContent);
+      expect(text).toContain("230 billable days");
+      expect(text).toContain("£138,000 invoiced");
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("projects Lifetime ISA access from the selected account owner's birth month", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

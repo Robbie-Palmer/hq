@@ -109,6 +109,7 @@ import {
   type RevisitAdoptedDecisionInput,
   reconcileAdoptedDecisionForecast,
   type SalaryHistoryRecord,
+  type SaveConsultancyComparisonInput,
   type SaveEmergencyFundPlanInput,
   type SaveJobMoveScenarioInput,
   type SaveMortgageScenarioInput,
@@ -314,6 +315,9 @@ export interface AssetTrackerContextValue {
   ): Promise<void>;
   saveEmergencyFundPlan(input: SaveEmergencyFundPlanInput): Promise<void>;
   saveSpendingBaseline(input: SaveSpendingBaselineInput): Promise<void>;
+  saveConsultancyComparison(
+    input: SaveConsultancyComparisonInput,
+  ): Promise<void>;
   saveJobMoveScenario(input: SaveJobMoveScenarioInput): Promise<void>;
   duplicateJobMoveScenario(id: string): Promise<void>;
   deleteJobMoveScenario(id: string): Promise<void>;
@@ -922,6 +926,10 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
       saveSpendingBaseline: (input) =>
         mutate("spending baseline saved", (api) =>
           api.saveSpendingBaseline(input),
+        ),
+      saveConsultancyComparison: (input) =>
+        mutate("consultancy comparison saved", (api) =>
+          api.saveConsultancyComparison(input),
         ),
       saveJobMoveScenario: (input) =>
         mutate("job-move scenario saved", (api) =>

@@ -752,6 +752,80 @@ describe("createLocalAssetTrackerApi", () => {
     );
   });
 
+  it("patches only the reviewed job scenario and rejects stale comparison saves", async () => {
+    const api = createApi();
+    const saved = await api.saveJobMoveScenario({
+      scenario: {
+        name: "Offer",
+        employmentStatus: "employed",
+        transitionDate: "2027-04-01",
+        employer: "Example",
+        roleStartDate: "2027-04-01",
+        currency: "GBP",
+        baseGrossPay: 50000,
+        destinationAccountId: getDemoAssetTrackerData().accounts[0]?.id,
+        replacedRecurringFlowIds: ["salary"],
+      },
+    });
+    const offer = saved.jobMoveScenarios?.find(({ name }) => name === "Offer");
+    if (!offer) throw new Error("Missing offer");
+    const input = {
+      localDatasetId: saved.localDatasetId,
+      id: offer.id,
+      expectedUpdatedAt: offer.updatedAt,
+      comparison: {
+        salariedRole: "prospective",
+        salariedWeeksOff: 5,
+        workingDaysPerWeek: 5,
+        dayRate: 450,
+        annualCosts: 0,
+        directorSalary: 12570,
+      },
+    } as const;
+    vi.stubGlobal("navigator", {});
+    await expect(api.saveConsultancyComparison(input)).rejects.toThrow(
+      "Web Locks",
+    );
+    mockLocks();
+    await expect(
+      api.saveConsultancyComparison({ ...input, localDatasetId: "other" }),
+    ).rejects.toThrow("scenario changed");
+    await expect(
+      api.saveConsultancyComparison({
+        ...input,
+        comparison: { ...input.comparison, dayRate: 0 },
+      }),
+    ).rejects.toThrow();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(offer.updatedAt));
+    try {
+      const first = api.saveConsultancyComparison(input);
+      const stale = createApi().saveConsultancyComparison({
+        ...input,
+        comparison: { ...input.comparison, dayRate: 900 },
+      });
+      expect((await first).jobMoveScenarios).toContainEqual({
+        ...offer,
+        updatedAt: new Date(Date.parse(offer.updatedAt) + 1).toISOString(),
+        consultancyComparison: input.comparison,
+      });
+      await expect(stale).rejects.toThrow("scenario changed");
+    } finally {
+      vi.useRealTimers();
+    }
+    const edited = await api.saveJobMoveScenario({
+      id: offer.id,
+      scenario: { ...offer, name: "Revised" },
+    });
+    expect(edited.jobMoveScenarios).toContainEqual(
+      expect.objectContaining({
+        name: "Revised",
+        replacedRecurringFlowIds: ["salary"],
+        consultancyComparison: input.comparison,
+      }),
+    );
+  });
+
   it("persists an atomic account-history import", async () => {
     const seed = getDemoAssetTrackerData();
     const accountId = seed.accounts.find((account) => !account.closedAt)?.id;
