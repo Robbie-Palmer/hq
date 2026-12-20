@@ -23,10 +23,11 @@ let
   cacheBlockHardLimit = "250G";
   cacheBlockHardLimitKiB = "262144000";
   cacheInodeHardLimit = "5000000";
-  atticBlockHardLimit = "200G";
-  atticBlockHardLimitKiB = "209715200";
+  atticBlockHardLimit = "100G";
+  atticBlockHardLimitKiB = "104857600";
   atticInodeHardLimit = "4000000";
   projectQuotaLayoutVersion = "2";
+  atticProjectQuotaLayoutVersion = "1";
   operatorKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM10tppAS+3nlXzecNqk+YUuzwN2KtT5//gwoUqhDt36 robbiepalmer@live.co.uk"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk"
@@ -88,6 +89,23 @@ let
       util-linux
     ];
     text = builtins.readFile ./scripts/apply-project-quotas.bash;
+  };
+  atticDataLayoutScript = pkgs.writeShellApplication {
+    name = "vector-development-attic-data-layout";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/create-attic-data-layout.bash;
+  };
+  atticProjectQuotaScript = pkgs.writeShellApplication {
+    name = "vector-development-attic-project-quota";
+    runtimeInputs = with pkgs; [
+      coreutils
+      e2fsprogs
+      findutils
+      gawk
+      quota
+      util-linux
+    ];
+    text = builtins.readFile ./scripts/apply-attic-project-quota.bash;
   };
   tailscaleServeScript = pkgs.writeShellApplication {
     name = "vector-development-tailscale-serve";
@@ -559,7 +577,6 @@ in
       VECTOR_DATA_MOUNT = dataMount;
       VECTOR_OPERATOR_DATA_PATH = operatorDataPath;
       VECTOR_CACHE_DATA_PATH = cacheDataPath;
-      VECTOR_ATTIC_DATA_PATH = atticDataPath;
     };
   };
 
@@ -588,6 +605,40 @@ in
       VECTOR_CACHE_BLOCK_HARD_LIMIT = cacheBlockHardLimit;
       VECTOR_CACHE_BLOCK_HARD_LIMIT_KIB = cacheBlockHardLimitKiB;
       VECTOR_CACHE_INODE_HARD_LIMIT = cacheInodeHardLimit;
+    };
+  };
+
+  systemd.services.vector-development-attic-data-layout = {
+    description = "Create Vector Attic data directories";
+    after = [ "vector-development-data-layout.service" ];
+    requires = [ "vector-development-data-layout.service" ];
+    serviceConfig = {
+      ExecStart = "${atticDataLayoutScript}/bin/vector-development-attic-data-layout";
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    environment.VECTOR_ATTIC_DATA_PATH = atticDataPath;
+  };
+
+  systemd.services.vector-development-attic-project-quota = {
+    description = "Apply the Vector Attic project quota";
+    after = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-project-quotas.service"
+    ];
+    requires = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-project-quotas.service"
+    ];
+    serviceConfig = {
+      ExecStart = "${atticProjectQuotaScript}/bin/vector-development-attic-project-quota";
+      Type = "oneshot";
+      RemainAfterExit = true;
+      StateDirectory = "vector-development";
+      StateDirectoryMode = "0700";
+    };
+    environment = {
+      VECTOR_ATTIC_PROJECT_QUOTA_LAYOUT_VERSION = atticProjectQuotaLayoutVersion;
       VECTOR_ATTIC_DATA_PATH = atticDataPath;
       VECTOR_ATTIC_PROJECT_ID = atticProjectId;
       VECTOR_ATTIC_BLOCK_HARD_LIMIT = atticBlockHardLimit;
@@ -598,12 +649,12 @@ in
 
   systemd.services.atticd = {
     after = [
-      "vector-development-data-layout.service"
-      "vector-development-project-quotas.service"
+      "vector-development-attic-data-layout.service"
+      "vector-development-attic-project-quota.service"
     ];
     requires = [
-      "vector-development-data-layout.service"
-      "vector-development-project-quotas.service"
+      "vector-development-attic-data-layout.service"
+      "vector-development-attic-project-quota.service"
     ];
     serviceConfig.ReadWritePaths = [ atticDataPath ];
   };

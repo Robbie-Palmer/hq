@@ -113,6 +113,7 @@
             assert vectorCaches == remoteCaches;
             assert builtins.length vectorCaches == 1;
             assert self.nixosConfigurations.vector-development.config.nix.settings.connect-timeout == 3;
+            assert self.nixosConfigurations.vector-development.config.nix.settings.download-attempts == 1;
             assert self.nixosConfigurations.vector-development.config.nix.settings.fallback;
             assert vectorNvidiaContainerToolkit.device-name-strategy == "uuid";
             assert vectorPowerProfile.wantedBy == [ "graphical.target" ];

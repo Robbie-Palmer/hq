@@ -70,30 +70,31 @@ EOF
     --retention-period "3 months" \
     "${server_name}:${cache_name}"
 
-  writer_token=$(
-    atticd-atticadm make-token \
-      --sub vector-attic-writer \
-      --validity 1y \
-      --pull "${cache_name}" \
-      --push "${cache_name}"
-  )
-  install -d -m 0700 -o root -g root "${root_config}/attic"
-  writer_token_tmp=$(mktemp "${root_config}/attic/vector.token.XXXXXX")
-  writer_config_tmp=$(mktemp "${root_config}/attic/config.toml.XXXXXX")
-  printf '%s\n' "${writer_token}" >"${writer_token_tmp}"
-  unset writer_token
-  cat >"${writer_config_tmp}" <<EOF
+fi
+
+writer_token=$(
+  atticd-atticadm make-token \
+    --sub vector-attic-writer \
+    --validity 1y \
+    --pull "${cache_name}" \
+    --push "${cache_name}"
+)
+install -d -m 0700 -o root -g root "${root_config}/attic"
+writer_token_tmp=$(mktemp "${root_config}/attic/vector.token.XXXXXX")
+writer_config_tmp=$(mktemp "${root_config}/attic/config.toml.XXXXXX")
+printf '%s\n' "${writer_token}" >"${writer_token_tmp}"
+unset writer_token
+cat >"${writer_config_tmp}" <<EOF
 [servers.${server_name}]
 endpoint = "${local_endpoint}"
 token-file = "${root_config}/attic/vector.token"
 EOF
-  chown root:root "${writer_token_tmp}" "${writer_config_tmp}"
-  chmod 0600 "${writer_token_tmp}" "${writer_config_tmp}"
-  mv -fT -- "${writer_token_tmp}" "${root_config}/attic/vector.token"
-  writer_token_tmp=
-  mv -fT -- "${writer_config_tmp}" "${root_config}/attic/config.toml"
-  writer_config_tmp=
-fi
+chown root:root "${writer_token_tmp}" "${writer_config_tmp}"
+chmod 0600 "${writer_token_tmp}" "${writer_config_tmp}"
+mv -fT -- "${writer_token_tmp}" "${root_config}/attic/vector.token"
+writer_token_tmp=
+mv -fT -- "${writer_config_tmp}" "${root_config}/attic/config.toml"
+writer_config_tmp=
 
 cache_info=$(XDG_CONFIG_HOME=${root_config} attic cache info "${server_name}:${cache_name}" 2>&1)
 actual_public_key=$(sed -n 's/^[[:space:]]*Public Key: //p' <<<"${cache_info}")

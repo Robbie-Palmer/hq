@@ -7,6 +7,11 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "${script_dir}/vector-development-ssh.sh"
 vector_development_prepare_ssh "${target}"
 
+if ! command -v curl >/dev/null 2>&1; then
+  echo "curl is required to verify Vector's advertised Attic endpoint" >&2
+  exit 1
+fi
+
 ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" 'bash -se' <<'REMOTE'
 set -euo pipefail
 trap 'status=$?
@@ -224,3 +229,7 @@ KUBECONFIG=/etc/rancher/k3s/k3s.yaml \
   vector-gpu-benchmark smoke "${smoke_run_id}"
 echo "desktop, couch gaming and saves, shared Nix cache, encrypted remote boot, sandboxed browser, PostHog read access, exclusive GPU Jobs, NVIDIA telemetry, Tailscale, and the independent K3s server are healthy"
 REMOTE
+
+curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \
+  https://vector-development.tailaa0e46.ts.net:8443/homelab/nix-cache-info \
+  | grep -Fx 'StoreDir: /nix/store' >/dev/null

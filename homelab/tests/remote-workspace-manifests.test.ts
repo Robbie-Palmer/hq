@@ -72,7 +72,6 @@ test("the Vector root filesystem and initrd support project quotas", () => {
     ),
     "utf8",
   );
-
   assert.ok(diskConfig.includes('"project,quota"'));
   assert.ok(diskConfig.includes('"quotatype=prjquota"'));
   assert.ok(diskConfig.includes('"prjquota"'));
@@ -104,6 +103,13 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
     ),
     "utf8",
   );
+  const atticQuotaScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/apply-attic-project-quota.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const serveScript = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/configure-tailscale-serve.bash",
@@ -121,6 +127,10 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
   );
   const vectorRunbook = readFileSync(
     new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
+  const vectorHealth = readFileSync(
+    new URL("../scripts/vector-development-health.sh", import.meta.url),
     "utf8",
   );
 
@@ -143,21 +153,31 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
   assert.ok(remoteHost.includes(publicKey));
   assert.ok(vectorHost.includes("package = stablePkgs.attic-server"));
   assert.ok(vectorHost.includes('listen = "127.0.0.1:8080"'));
-  assert.ok(vectorHost.includes('atticBlockHardLimit = "200G"'));
+  assert.ok(vectorHost.includes('atticBlockHardLimit = "100G"'));
   assert.ok(vectorHost.includes('projectQuotaLayoutVersion = "2"'));
   assert.ok(
-    quotaScript.includes(
+    atticQuotaScript.includes(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
       'find "${VECTOR_ATTIC_DATA_PATH}" -xdev -type d -exec chattr +P {} +',
     ),
   );
-  assert.ok(quotaScript.includes("!attic_found"));
+  assert.ok(atticQuotaScript.includes("!attic_found"));
+  assert.ok(!quotaScript.includes("VECTOR_ATTIC"));
+  const k3sService = vectorHost.match(
+    /systemd\.services\.k3s = \{([\s\S]*?)\n  \};/,
+  )?.[1];
+  assert.ok(k3sService);
+  assert.ok(!k3sService.includes("attic"));
   assert.ok(
     serveScript.includes(
       "tailscale serve --bg --https=8443 http://127.0.0.1:8080",
     ),
   );
+  assert.ok(
+    serveScript.indexOf("--https=8443") > serveScript.lastIndexOf("done"),
+  );
   assert.ok(lifecycle.includes("connect-timeout = 3"));
+  assert.ok(lifecycle.includes("download-attempts = 1"));
   assert.ok(lifecycle.includes("fallback = true"));
 
   assert.ok(secretInstaller.includes("test ! -L"));
@@ -185,10 +205,19 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
     ),
   );
   assert.ok(!cacheInitializer.includes("attic login"));
+  assert.ok(
+    cacheInitializer.includes("fi\n\nwriter_token=$("),
+    "the initializer must rotate the writer token even when public cache metadata is readable",
+  );
   assert.ok(!vectorRunbook.includes("attic login"));
   assert.ok(vectorRunbook.includes('token-file = "$attic_config_dir/vector.token"'));
   assert.ok(cacheInitializer.includes("Attic cache public key mismatch"));
   assert.ok(cacheInitializer.includes(publicKey));
+  assert.ok(
+    vectorHealth.includes(
+      "https://vector-development.tailaa0e46.ts.net:8443/homelab/nix-cache-info",
+    ),
+  );
   assert.ok(
     cacheInitializer.includes(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.

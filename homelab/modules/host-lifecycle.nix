@@ -271,6 +271,7 @@ in
       }
       // lib.optionalAttrs (cfg.binaryCaches != [ ]) {
         connect-timeout = 3;
+        download-attempts = 1;
         extra-substituters = cacheSubstituters;
         extra-trusted-public-keys = cachePublicKeys;
         fallback = true;
