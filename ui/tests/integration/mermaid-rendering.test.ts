@@ -116,12 +116,87 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("scrolls long balance tooltips without changing the selected date", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.evaluateOnNewDocument(() => {
+        const accounts = Array.from({ length: 24 }, (_, index) => ({
+          id: `savings-${index}`,
+          name: `Savings ${index + 1}`,
+          provider: "Bank",
+          currency: "GBP",
+          createdAt: "2025-01-01",
+          assetType: "cash",
+          taxWrapper: "taxable",
+          liquidity: "cash",
+          expectedAnnualReturn: 0,
+        }));
+        const snapshots = accounts.flatMap(({ id }, index) =>
+          ["2025-01-01", "2025-02-01", "2025-03-01"].map((date) => ({
+            accountId: id,
+            date,
+            balance: 100 + index,
+          })),
+        );
+        localStorage.setItem(
+          "assettracker:data:v1",
+          JSON.stringify({ accounts, snapshots }),
+        );
+      });
+      await page.goto(`${BASE_URL}/assettracker/accounts`, {
+        waitUntil: "domcontentloaded",
+      });
+      await page.locator("button::-p-text(Balances and allocation)").click();
+      const chart = '[aria-label="Account balances over time"]';
+      const plot = await page.waitForSelector(`${chart} [role="application"]`);
+      await plot?.evaluate((node) => {
+        node.scrollIntoView({ block: "center" });
+        if (node instanceof SVGElement) node.focus();
+      });
+      const panel = `${chart} [aria-label="Account balances on 2025-01-01"]`;
+      await page.waitForSelector(panel, { visible: true });
+      await page.hover(panel);
+      await page.mouse.wheel({ deltaY: 800 });
+      await page.waitForFunction(
+        (selector) => {
+          const node = document.querySelector(selector);
+          return (
+            node &&
+            node.scrollTop > 0 &&
+            node.scrollTop + node.clientHeight >= node.scrollHeight - 1
+          );
+        },
+        { timeout: 3000 },
+        panel,
+      );
+      expect(
+        await page.$eval(panel, (node) => node.lastElementChild?.textContent),
+      ).toContain("£123.00");
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("plots the demo accounts and replays their deposits against UK equities", async () => {
     const page = await browser.newPage();
     try {
       await page.goto(`${BASE_URL}/assettracker/accounts`, {
         waitUntil: "domcontentloaded",
       });
+      await page.waitForSelector('[aria-label="Portfolio charts"]');
+      await page.locator("button::-p-text(Balances and allocation)").click();
+      await page.waitForSelector(
+        '[aria-label="Account balances over time"] .recharts-line-curve',
+      );
+      const start = '[role="slider"][aria-label="Asset allocation start"]';
+      await page.waitForSelector(start);
+      await page.focus(start);
+      await page.keyboard.press("ArrowRight");
+      await page.waitForSelector(`${start}[aria-valuenow="1"]`);
+      await page.locator("button::-p-text(Full range)").click();
+      await page.waitForSelector(`${start}[aria-valuenow="0"]`);
+      await page.locator("button::-p-text(Investment returns)").click();
       await page.waitForSelector(
         '[role="img"][aria-label$="cumulative return"] .recharts-line-curve',
         { timeout: 10000 },

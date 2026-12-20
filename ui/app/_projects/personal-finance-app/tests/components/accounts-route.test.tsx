@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountsRoute } from "@/app/_projects/personal-finance-app/components/accounts-route";
@@ -102,6 +102,8 @@ function trackerWithAccounts(accountDetails: AccountDetailView[]) {
   return {
     accountDetails,
     baseCurrency: "GBP",
+    contributionData: [],
+    assetAllocationHistory: [],
     investmentPerformance: () => [],
     household: {
       members: [
@@ -150,6 +152,153 @@ describe("AccountsRoute", () => {
 
     expect(screen.getByRole("columnheader", { name: "Owner" })).toBeVisible();
     expect(screen.getByText("Alex 60%, Sam 40%")).toBeVisible();
+  });
+
+  it("groups household accounts and includes only open balances in subtotals and net worth", async () => {
+    const user = userEvent.setup();
+    const tracker = trackerWithAccounts([
+      account,
+      {
+        ...account,
+        id: "former",
+        name: "Old cash",
+        latestBalance: 9300,
+        isOpen: false,
+      },
+      { ...account, id: "pension", name: "Pension", latestBalance: 4000 },
+      { ...account, id: "joint", name: "Joint savings", latestBalance: 500 },
+      {
+        ...account,
+        id: "former-joint",
+        name: "Old savings",
+        latestBalance: 800,
+        isOpen: false,
+      },
+    ]);
+    for (const row of tracker.householdAccounts) {
+      if (!row.id.includes("joint"))
+        row.ownership = {
+          kind: "personal",
+          memberId: row.id === "pension" ? "sam" : "alex",
+        };
+    }
+    mockUseAssetTracker.mockReturnValue(tracker);
+    const { rerender } = render(<AccountsRoute />);
+    const alex = within(screen.getByRole("region", { name: "Alex" }));
+    const shared = within(
+      screen.getByRole("region", { name: "Shared accounts" }),
+    );
+    expect(alex.getByText("Current account")).toBeVisible();
+    expect(alex.getByText("Alex", { selector: "td" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Sam" })).toHaveTextContent(
+      "Pension",
+    );
+    expect(shared.getByText("Alex 60%, Sam 40%")).toBeVisible();
+    expect(
+      screen.getByText("Household net worth").parentElement,
+    ).toHaveTextContent("£6,500.00");
+    expect(screen.queryByText("Old cash")).toBeNull();
+    mocks.accountId = "former";
+    rerender(<AccountsRoute />);
+    expect(alex.getByText("Old cash")).toBeVisible();
+    expect(
+      alex.getByRole("row", { name: /Open accounts subtotal/ }),
+    ).toHaveTextContent("£2,000.00");
+    expect(alex.getByRole("row", { name: /Assets total/ })).toHaveTextContent(
+      "£2,000.00",
+    );
+    expect(shared.queryByText("Old savings")).toBeNull();
+    const toggle = shared.getByRole("button", { name: /Show closed/ });
+    const controlled = toggle.getAttribute("aria-controls");
+    expect(controlled && document.getElementById(controlled)).toContainElement(
+      shared.getByRole("table"),
+    );
+    await user.click(toggle);
+    expect(shared.getByText("Old savings")).toBeVisible();
+    expect(
+      screen.getByText("Household net worth").parentElement,
+    ).toHaveTextContent("£6,500.00");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps a single table for a member looking at personal and shared accounts", () => {
+    const tracker = trackerWithAccounts([
+      account,
+      { ...account, id: "joint", name: "Joint savings" },
+    ]);
+    tracker.household.activeScope = { kind: "member", memberId: "alex" };
+    for (const row of tracker.householdAccounts) {
+      if (row.id === account.id)
+        row.ownership = { kind: "personal", memberId: "alex" };
+    }
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<AccountsRoute />);
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(screen.getByText("Joint savings")).toBeVisible();
+    expect(screen.queryByText("Household net worth")).toBeNull();
+  });
+
+  it("loads returns only when requested and offers a way forward without cash flows", async () => {
+    const user = userEvent.setup();
+    const tracker = trackerWithAccounts([account]);
+    const investmentPerformance = vi.fn(() => []);
+    mockUseAssetTracker.mockReturnValue({ ...tracker, investmentPerformance });
+    render(<AccountsRoute />);
+    expect(screen.getByRole("tab", { name: "Contributions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByText("Contributed capital over time")).toBeVisible();
+    expect(investmentPerformance).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("tab", { name: "Investment returns" }));
+    expect(investmentPerformance).toHaveBeenCalledOnce();
+    expect(screen.getByText(/Record balances and cash flows/)).toBeVisible();
+  });
+
+  it("keeps orphaned personal balances separate from shared accounts", () => {
+    const tracker = trackerWithAccounts([
+      account,
+      { ...account, id: "joint", name: "Joint savings" },
+    ]);
+    for (const row of tracker.householdAccounts) {
+      if (row.id === account.id)
+        row.ownership = {
+          kind: "personal",
+          memberId: "former-member",
+        };
+    }
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<AccountsRoute />);
+    expect(
+      screen.getByRole("region", { name: "Unknown member" }),
+    ).toHaveTextContent("Current account");
+    expect(
+      screen.getByRole("region", { name: "Shared accounts" }),
+    ).toHaveTextContent("Joint savings");
+  });
+
+  it("shows a portfolio with too little history for a return chart", async () => {
+    const user = userEvent.setup();
+    const tracker = trackerWithAccounts([account]);
+    tracker.investmentPerformance = () => [
+      {
+        group: "financial",
+        points: [],
+        balances: [],
+        externalFlows: [],
+        accountIds: [account.id],
+        accountCount: 1,
+        excludedAccountCount: 0,
+        includesEstimatedCashInterest: false,
+      },
+    ];
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<AccountsRoute />);
+    await user.click(screen.getByRole("tab", { name: "Investment returns" }));
+    expect(
+      screen.getByRole("heading", { name: "Investment performance" }),
+    ).toBeVisible();
+    expect(screen.getByText("Financial portfolio")).toBeVisible();
   });
 
   it("handles an unknown account URL without opening account controls", async () => {

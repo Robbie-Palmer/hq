@@ -1,7 +1,8 @@
 "use client";
 
+import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   type AccountDetailView,
   type AssetType,
@@ -42,38 +43,68 @@ interface AccountsTableProps {
   accounts: AccountDetailView[];
   ownerLabels: Readonly<Record<string, string>>;
   initialShowClosed?: boolean;
+  grouped?: boolean;
+}
+
+function ClosedAccountsToggle({
+  count,
+  expanded,
+  toggle,
+  tableId,
+}: Readonly<{
+  count: number;
+  expanded: boolean;
+  toggle(): void;
+  tableId: string;
+}>) {
+  if (!count) return null;
+  return (
+    <div className="flex items-center justify-end">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-expanded={expanded}
+        aria-controls={tableId}
+        onClick={toggle}
+      >
+        <ChevronDownIcon
+          aria-hidden="true"
+          className={expanded ? "rotate-180" : undefined}
+        />
+        {expanded ? "Hide closed accounts" : `Show closed accounts (${count})`}
+      </Button>
+    </div>
+  );
 }
 
 export function AccountsTable({
   accounts,
   ownerLabels,
   initialShowClosed = false,
+  grouped = false,
 }: Readonly<AccountsTableProps>) {
   const [showClosed, setShowClosed] = useState(initialShowClosed);
+  const tableId = useId();
+  useEffect(() => {
+    if (initialShowClosed) setShowClosed(true);
+  }, [initialShowClosed]);
   const openAccounts = accounts.filter((account) => account.isOpen);
   const closedAccounts = accounts.filter((account) => !account.isOpen);
+  const totalLabel = showClosed ? "Open-account net worth" : "Net worth";
   const visibleAccounts = showClosed ? accounts : openAccounts;
   const assets = visibleAccounts.filter((a) => !isLiability(a.assetType));
   const liabilities = visibleAccounts.filter((a) => isLiability(a.assetType));
 
   return (
     <div className="space-y-2">
-      {closedAccounts.length > 0 && (
-        <div className="flex items-center justify-end">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-expanded={showClosed}
-            onClick={() => setShowClosed((shown) => !shown)}
-          >
-            {showClosed
-              ? "Hide closed accounts"
-              : `Show closed accounts (${closedAccounts.length})`}
-          </Button>
-        </div>
-      )}
-      <div className="overflow-hidden rounded-lg border">
+      <ClosedAccountsToggle
+        count={closedAccounts.length}
+        expanded={showClosed}
+        tableId={tableId}
+        toggle={() => setShowClosed((shown) => !shown)}
+      />
+      <div id={tableId} className="overflow-hidden rounded-lg border">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -105,7 +136,7 @@ export function AccountsTable({
             <tfoot>
               <tr className="bg-muted/50">
                 <td colSpan={6} className="p-3 font-semibold">
-                  {showClosed ? "Open-account net worth" : "Net worth"}
+                  {grouped ? "Open accounts subtotal" : totalLabel}
                 </td>
                 <td className="p-3 text-right font-mono font-semibold">
                   {formatTotalBalances(openAccounts)}
@@ -152,7 +183,7 @@ function AccountsSection({
           {label} total
         </td>
         <td className="p-3 text-right font-mono text-muted-foreground">
-          {formatTotalBalances(accounts)}
+          {formatTotalBalances(accounts.filter((row) => row.isOpen))}
         </td>
         <td colSpan={3} />
       </tr>

@@ -14,6 +14,28 @@ export function planningDateWindow(
   return [start, end];
 }
 
+export type CalendarRange = readonly [string, string] | null;
+
+export function visibleWindow(dates: string[], range: CalendarRange) {
+  if (!range || dates.length < 2) return planningDateWindow(dates.length, null);
+  // Snap missing endpoints inward, keeping two dates when the window collapses.
+  const first = dates.findIndex((date) => date >= range[0]);
+  const last = dates.findLastIndex((date) => date <= range[1]);
+  const start = first === -1 ? dates.length - 1 : first;
+  return planningDateWindow(dates.length, [start, Math.max(1, last)]);
+}
+
+export function selectedDates(
+  dates: string[],
+  indices: [number, number] | null,
+): CalendarRange {
+  if (!indices || (indices[0] === 0 && indices[1] === dates.length - 1))
+    return null;
+  const from = dates[indices[0]];
+  const to = dates[indices[1]];
+  return from && to ? [from, to] : null;
+}
+
 export function PlanningDateRange({
   dates,
   range,
