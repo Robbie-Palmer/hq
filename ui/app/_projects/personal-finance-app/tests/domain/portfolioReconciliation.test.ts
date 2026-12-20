@@ -3,6 +3,7 @@ import type { AssetTrackerData } from "@/app/_projects/personal-finance-app/doma
 import {
   buildRepository,
   defaultHouseholdFields,
+  getCurrentRecurringPayBasis,
   getHousingPlanningPosition,
   getNetWorthTimeSeries,
   getPortfolioFinancialIndependence,
@@ -58,6 +59,38 @@ function portfolioData(): AssetTrackerData {
     },
   };
 }
+
+describe("getCurrentRecurringPayBasis", () => {
+  it("selects the latest active pay start regardless of flow order", () => {
+    const data = portfolioData();
+    data.recurringFlows = [
+      "2024-02-01",
+      "2024-03-01",
+      "2024-01-01",
+      "2024-04-01",
+    ].map((startDate) => ({
+      id: startDate,
+      name: "Pay",
+      toAccountId: "portfolio",
+      currency: "GBP",
+      amount: 4000,
+      frequency: "monthly",
+      startDate,
+      compensationKind: "takeHomeIncome",
+    }));
+    const repository = buildRepository(data);
+    const basis = getCurrentRecurringPayBasis(
+      repository,
+      "2024-03-31",
+      () => 1,
+    );
+    expect(basis.latestRecordedPayStart).toBe("2024-03-01");
+    expect(
+      getCurrentRecurringPayBasis(repository, "2024-03-31", () => 0)
+        .latestRecordedPayStart,
+    ).toBeNull();
+  });
+});
 
 describe("reconcilePortfolio", () => {
   it("requires spending evidence for savings even when employment pay is known", () => {

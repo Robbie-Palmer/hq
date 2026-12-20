@@ -9,18 +9,33 @@ import { WorkspaceViews } from "./workspace-views";
 
 const selectIncome = selectAssetTrackerFields(
   "baseCurrency",
-  "employmentPayReferences",
   "incomeHistory",
   "salaryHistory",
 );
 
+const selectForecast = selectAssetTrackerFields("employmentPayReferences");
+
+function IncomeForecast({ active }: Readonly<{ active: boolean }>) {
+  const { employmentPayReferences } = useAssetTracker(selectForecast);
+  return (
+    <>
+      <ConsultancyBreakEven
+        references={employmentPayReferences}
+        showChart={active}
+      />
+      <Link
+        className="inline-flex rounded-md border px-3 py-2 font-medium hover:bg-muted"
+        href="/assettracker/decisions?tab=jobs"
+      >
+        Job moves and income loss
+      </Link>
+    </>
+  );
+}
+
 export function IncomeRoute() {
-  const {
-    baseCurrency,
-    employmentPayReferences,
-    incomeHistory,
-    salaryHistory,
-  } = useAssetTracker(selectIncome);
+  const { baseCurrency, incomeHistory, salaryHistory } =
+    useAssetTracker(selectIncome);
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold sm:text-4xl">Income</h1>
@@ -49,20 +64,7 @@ export function IncomeRoute() {
           {
             id: "forecast",
             label: "Income forecast",
-            content: (active) => (
-              <>
-                <ConsultancyBreakEven
-                  references={employmentPayReferences}
-                  showChart={active}
-                />
-                <Link
-                  className="inline-flex rounded-md border px-3 py-2 font-medium hover:bg-muted"
-                  href="/assettracker/decisions?tab=jobs"
-                >
-                  Job moves and income loss
-                </Link>
-              </>
-            ),
+            content: IncomeForecast,
           },
         ]}
       />

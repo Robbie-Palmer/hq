@@ -1,12 +1,12 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type View = {
   id: string;
   label: string;
-  content: ReactNode | ((active: boolean) => ReactNode);
+  content: ReactNode | ComponentType<{ active: boolean }>;
 };
 
 // Delay expensive charts until first use, then keep drafts alive across switches.
@@ -26,9 +26,11 @@ function ViewPanel({
       className="min-w-0 space-y-5 data-[state=inactive]:hidden"
     >
       {(active || opened) &&
-        (typeof view.content === "function"
-          ? view.content(active)
-          : view.content)}
+        (typeof view.content === "function" ? (
+          <view.content active={active} />
+        ) : (
+          view.content
+        ))}
     </TabsContent>
   );
 }

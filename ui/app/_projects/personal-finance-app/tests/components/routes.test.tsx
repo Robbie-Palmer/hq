@@ -223,7 +223,7 @@ describe("Asset Tracker project routes", () => {
   });
 
   it("keeps contracting out of the default Income history view", async () => {
-    render(<IncomeRoute />);
+    const { rerender } = render(<IncomeRoute />);
     expect(
       screen.queryByRole("heading", { name: "Outside-IR35 day rate" }),
     ).not.toBeInTheDocument();
@@ -245,6 +245,7 @@ describe("Asset Tracker project routes", () => {
     fireEvent.change(screen.getByLabelText("Current days off per year"), {
       target: { value: "40" },
     });
+    rerender(<IncomeRoute />);
     expect(screen.getByText(/220 billable days/)).toBeVisible();
     expect(screen.getByText("Compare rates in a table")).toBeVisible();
     fireEvent.keyDown(screen.getByRole("tab", { name: "Income history" }), {

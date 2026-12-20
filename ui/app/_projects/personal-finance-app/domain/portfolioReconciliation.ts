@@ -697,11 +697,11 @@ export function getCurrentRecurringPayBasis(
       gross.length > 0 && gross.every((value) => value != null)
         ? gross.reduce((total, value) => total + value, 0)
         : null,
-    latestRecordedPayStart:
-      pay
-        .map(({ flow }) => flow.startDate)
-        .sort()
-        .at(-1) ?? null,
+    latestRecordedPayStart: pay.reduce<string | null>(
+      (latest, { flow }) =>
+        latest == null || flow.startDate > latest ? flow.startDate : latest,
+      null,
+    ),
   };
 }
 
