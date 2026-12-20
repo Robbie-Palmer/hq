@@ -3986,6 +3986,87 @@ test("the Vector applies a guarded zero-RPM idle fan curve", () => {
   assert.ok(health.includes("history.jsonl"));
 });
 
+test("Vector power control accepts only health and shutdown", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-power-control-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const callsPath = join(temporaryDirectory, "systemctl-calls");
+  const powerControlPath = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/vector-power-control.bash",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(join(binDirectory, "hostname"), "#!/bin/sh\nprintf '%s\\n' vector-development\n");
+  writeFileSync(
+    join(binDirectory, "systemctl"),
+    `#!/bin/sh
+printf '%s\\n' "$*" >>"$VECTOR_POWER_SYSTEMCTL_CALLS"
+if [ -n "\${VECTOR_POWER_FAIL_SERVICE:-}" ] && [ "\${VECTOR_POWER_FAIL_SERVICE:-}" = "\${3:-}" ]; then
+  exit 1
+fi
+`,
+  );
+  chmodSync(join(binDirectory, "hostname"), 0o755);
+  chmodSync(join(binDirectory, "systemctl"), 0o755);
+
+  const invoke = (command: string, failService = "") => {
+    writeFileSync(callsPath, "");
+    const result = spawnSync("bash", [powerControlPath], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+        SSH_ORIGINAL_COMMAND: command,
+        VECTOR_POWER_FAIL_SERVICE: failService,
+        VECTOR_POWER_SYSTEMCTL_CALLS: callsPath,
+      },
+      timeout: 5000,
+    });
+    return {
+      calls: readFileSync(callsPath, "utf8").trim().split("\n").filter(Boolean),
+      result,
+    };
+  };
+
+  try {
+    const health = invoke("health");
+    assert.equal(health.result.status, 0, health.result.stderr);
+    assert.equal(health.result.stdout, "Vector is healthy\n");
+    assert.deepEqual(health.calls, [
+      "is-active --quiet NetworkManager.service",
+      "is-active --quiet tailscaled.service",
+      "is-active --quiet k3s.service",
+      "is-active --quiet vector-development-fan-curve.service",
+    ]);
+
+    const shutdown = invoke("shutdown");
+    assert.equal(shutdown.result.status, 0, shutdown.result.stderr);
+    assert.equal(shutdown.result.stdout, "Vector shutdown requested\n");
+    assert.deepEqual(shutdown.calls, ["poweroff"]);
+
+    const failedHealth = invoke("health", "tailscaled.service");
+    assert.notEqual(failedHealth.result.status, 0);
+    assert.deepEqual(failedHealth.calls, [
+      "is-active --quiet NetworkManager.service",
+      "is-active --quiet tailscaled.service",
+    ]);
+
+    for (const unsupportedCommand of ["", "reboot", "shutdown now"]) {
+      const unsupported = invoke(unsupportedCommand);
+      assert.equal(unsupported.result.status, 64);
+      assert.match(
+        unsupported.result.stderr,
+        /only health and shutdown are available/,
+      );
+      assert.deepEqual(unsupported.calls, []);
+    }
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
 test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", () => {
   const hostConfig = readFileSync(
     new URL("../hosts/vector-development/default.nix", import.meta.url),
