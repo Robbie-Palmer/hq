@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { CashFlowRoute } from "@/app/_projects/personal-finance-app/components/cash-flow-route";
@@ -59,7 +60,12 @@ vi.mock(
 vi.mock(
   "@/app/_projects/personal-finance-app/components/net-worth-chart",
   () => ({
-    NetWorthChart: () => <p>Net worth history</p>,
+    NetWorthChart: ({ currencyControl }: { currencyControl?: ReactNode }) => (
+      <>
+        <p>Net worth history</p>
+        {currencyControl}
+      </>
+    ),
   }),
 );
 

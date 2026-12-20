@@ -1,11 +1,12 @@
 "use client";
 
-import { format, parseISO, subYears } from "date-fns";
-import { useMemo, useRef, useState } from "react";
+import { format, parseISO } from "date-fns";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   Area,
   CartesianGrid,
   ComposedChart,
+  type DotItemDotProps,
   Line,
   ReferenceLine,
   ResponsiveContainer,
@@ -40,42 +41,18 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { cn } from "@/lib/generic/styles";
+import { PlanningDateRange, planningDateWindow } from "./planning-date-range";
 
 const LONG_PRESS_MS = 450;
-
-const RANGE_OPTIONS = [
-  { label: "1Y", years: 1 },
-  { label: "5Y", years: 5 },
-  { label: "All", years: null },
-] as const;
 
 function seriesColor(index: number): string {
   return ACCOUNT_COLORS[index % ACCOUNT_COLORS.length] ?? ACCOUNT_COLORS[0];
 }
 
-/**
- * Windows the series to the last N years. Balances carry forward between
- * snapshots, so a synthetic point at the cutoff (last values before it) and
- * one at today (latest values) keep the window truthful even when nothing
- * was logged inside it.
- */
-function windowToRange(
-  data: NetWorthDataPoint[],
-  years: number | null,
-): NetWorthDataPoint[] {
+function carryLatestValue(data: NetWorthDataPoint[]): NetWorthDataPoint[] {
   const last = data.at(-1);
-  if (!last) return data;
   const today = todayIsoDate();
-  const extended =
-    last.date < today ? [...data, { ...last, date: today }] : data;
-  if (years == null) return extended;
-  const cutoff = format(subYears(parseISO(today), years), "yyyy-MM-dd");
-  const windowed = extended.filter((point) => point.date >= cutoff);
-  const baseline = [...extended].reverse().find((point) => point.date < cutoff);
-  if (baseline && windowed[0]?.date !== cutoff) {
-    windowed.unshift({ ...baseline, date: cutoff });
-  }
-  return windowed;
+  return last && last.date < today ? [...data, { ...last, date: today }] : data;
 }
 
 function formatSignedCurrency(value: number, currency: Currency): string {
@@ -88,128 +65,96 @@ interface NetWorthChartProps {
   currency?: Currency;
   baseCurrencyData?: NetWorthDataPoint[];
   householdBaseCurrency?: Currency;
+  currencyControl?: ReactNode;
 }
 
 type ChartMode = "value" | "fxImpact";
 type ChartDataValue = string | number | null | undefined;
 type RenderedChartDataPoint = Record<string, ChartDataValue>;
 
-export function NetWorthChart({
-  data,
-  currency = DEFAULT_BASE_CURRENCY,
-  baseCurrencyData = data,
-  householdBaseCurrency = currency,
-}: Readonly<NetWorthChartProps>) {
-  const [rangeYears, setRangeYears] = useState<number | null>(null);
-  const [chartMode, setChartMode] = useState<ChartMode>("value");
-  const rangedData = useMemo(
-    () => windowToRange(data, rangeYears),
-    [data, rangeYears],
-  );
-  const rangedBaseCurrencyData = useMemo(
-    () => windowToRange(baseCurrencyData, rangeYears),
-    [baseCurrencyData, rangeYears],
-  );
-  const canShowFxImpact = useMemo(
-    () => hasFxExposure(baseCurrencyData, householdBaseCurrency),
-    [baseCurrencyData, householdBaseCurrency],
-  );
-  const showingFxImpact = chartMode === "fxImpact" && canShowFxImpact;
-  const fxImpactData = useMemo(
-    () => toFxImpactTimeSeries(rangedBaseCurrencyData, householdBaseCurrency),
-    [rangedBaseCurrencyData, householdBaseCurrency],
-  );
+function marketChartLabel(withAccounts: boolean) {
+  return withAccounts
+    ? "Market net worth by account over time"
+    : "Market net worth over time";
+}
 
-  // The last point names every account with at least one market valuation.
-  // Mortgages folded into their property and contribution-only accounts do
-  // not produce dead legend pills.
-  const seriesNames = useMemo(() => {
-    const last = rangedData[rangedData.length - 1];
-    if (!last) return [];
-    return Object.keys(last).filter(
-      (key) =>
-        key !== "date" &&
-        key !== "total" &&
-        key !== "estimatedTotal" &&
-        key !== "conversion",
-    );
-  }, [rangedData]);
-  const hasEstimatedTotal = rangedData.some(
-    (point) => point.estimatedTotal != null,
+function chartTime(point: RenderedChartDataPoint) {
+  return parseISO(String(point.date)).getTime();
+}
+
+const netWorthKeys = new Set(["date", "total", "estimatedTotal"]);
+
+function valueChartData(
+  data: NetWorthDataPoint[],
+  showAccounts: boolean,
+): RenderedChartDataPoint[] {
+  return data.map(
+    (point) =>
+      Object.fromEntries(
+        Object.entries(point).filter(
+          ([key]) =>
+            key !== "conversion" && (showAccounts || netWorthKeys.has(key)),
+        ),
+      ) as RenderedChartDataPoint,
   );
+}
 
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  // Ignore hidden entries for series that no longer exist (import/reset)
-  const isFiltered = seriesNames.some((name) => hidden.has(name));
-  const visibleSeriesNames = useMemo(
-    () => seriesNames.filter((name) => !hidden.has(name)),
-    [hidden, seriesNames],
-  );
+type CalendarRange = readonly [string, string] | null;
 
-  // The bold total line tracks the visible subset, so focusing one account
-  // shows that account's own trajectory rather than the full net worth
-  const chartData = useMemo(() => {
-    if (visibleSeriesNames.length === seriesNames.length) return rangedData;
-    return rangedData.map((point) => ({
-      ...point,
-      total: visibleSeriesNames.reduce(
-        (sum, name) => sum + (Number(point[name]) || 0),
-        0,
-      ),
-    }));
-  }, [rangedData, seriesNames.length, visibleSeriesNames]);
-  const renderedChartData: RenderedChartDataPoint[] = showingFxImpact
-    ? fxImpactData
-    : chartData.map(
-        (point) =>
-          Object.fromEntries(
-            Object.entries(point).filter(([key]) => key !== "conversion"),
-          ) as RenderedChartDataPoint,
-      );
+function visibleWindow(dates: string[], range: CalendarRange) {
+  if (!range || dates.length < 2) return planningDateWindow(dates.length, null);
+  // Snap missing endpoints inward, keeping two dates when the window collapses.
+  const first = dates.findIndex((date) => date >= range[0]);
+  const last = dates.findLastIndex((date) => date <= range[1]);
+  const start = first === -1 ? dates.length - 1 : first;
+  return planningDateWindow(dates.length, [start, Math.max(1, last)]);
+}
 
-  const first = chartData[0];
-  const latest = chartData[chartData.length - 1];
-  const change =
-    first?.total != null && latest?.total != null && chartData.length > 1
-      ? latest.total - first.total
-      : null;
-  const changePercent =
-    change != null && first?.total != null && first.total !== 0
-      ? change / Math.abs(first.total)
-      : null;
-  const latestFxImpact = fxImpactData.at(-1)?.impact;
-  let rangeLabel: string;
-  if (rangeYears == null) {
-    rangeLabel = "all time";
-  } else if (rangeYears === 1) {
-    rangeLabel = "the past year";
-  } else {
-    rangeLabel = `the past ${rangeYears} years`;
+function selectedDates(
+  dates: string[],
+  indices: [number, number] | null,
+): CalendarRange {
+  if (!indices || (indices[0] === 0 && indices[1] === dates.length - 1))
+    return null;
+  const from = dates[indices[0]];
+  const to = dates[indices[1]];
+  return from && to ? [from, to] : null;
+}
+
+function periodLabel(range: CalendarRange, from?: string, to?: string) {
+  if (range == null) return "all time";
+  return from && to
+    ? `${format(parseISO(from), "d MMM yyyy")} to ${format(parseISO(to), "d MMM yyyy")}`
+    : "the selected period";
+}
+
+function accountNames(data: NetWorthDataPoint[]) {
+  const names = new Set<string>();
+  for (const point of data) {
+    for (const [name, value] of Object.entries(point)) {
+      if (!netWorthKeys.has(name) && typeof value === "number") names.add(name);
+    }
   }
+  return [...names];
+}
 
-  function soloSeries(name: string) {
-    setHidden((previous) => {
-      const isOnlyVisible =
-        !previous.has(name) && previous.size === seriesNames.length - 1;
-      if (isOnlyVisible) return new Set();
-      return new Set(seriesNames.filter((other) => other !== name));
-    });
+function selectedPoint(
+  point: NetWorthDataPoint,
+  names: string[],
+): NetWorthDataPoint {
+  let total = 0;
+  for (const name of names) {
+    const value = point[name];
+    // A missing entry can mean a closed or unopened account on a complete
+    // date, but an incomplete valuation cannot establish a zero balance.
+    if (value === null || (value === undefined && point.total == null))
+      return { ...point, total: null, estimatedTotal: undefined };
+    if (typeof value === "number") total += value;
   }
+  return { ...point, total, estimatedTotal: undefined };
+}
 
-  function toggleSeries(name: string) {
-    setHidden((previous) => {
-      const next = new Set(previous);
-      if (next.has(name)) {
-        next.delete(name);
-      } else {
-        next.add(name);
-      }
-      // Hiding the last visible series means "start over", not an empty chart
-      if (next.size === seriesNames.length) return new Set();
-      return next;
-    });
-  }
-
+function netWorthConfig(seriesNames: string[], isFiltered: boolean) {
   const chartConfig: ChartConfig = {
     total: {
       label: isFiltered ? "Selected total" : "Net worth",
@@ -239,6 +184,114 @@ export function NetWorthChart({
     };
   }
 
+  return chartConfig;
+}
+
+function valueChange(chartData: NetWorthDataPoint[]) {
+  const first = chartData[0];
+  const latest = chartData[chartData.length - 1];
+  const change =
+    first?.total != null && latest?.total != null && chartData.length > 1
+      ? latest.total - first.total
+      : null;
+  const changePercent =
+    change != null && first?.total != null && first.total !== 0
+      ? change / Math.abs(first.total)
+      : null;
+  return { change, changePercent };
+}
+
+export function NetWorthChart({
+  data,
+  currency = DEFAULT_BASE_CURRENCY,
+  baseCurrencyData = data,
+  householdBaseCurrency = currency,
+  currencyControl,
+}: Readonly<NetWorthChartProps>) {
+  const [range, setRange] = useState<CalendarRange>(null);
+  const [chartMode, setChartMode] = useState<ChartMode>("value");
+  const [showAccounts, setShowAccounts] = useState(false);
+  const fullData = useMemo(() => carryLatestValue(data), [data]);
+  const dates = useMemo(() => fullData.map(({ date }) => date), [fullData]);
+  const [start, end] = visibleWindow(dates, range);
+  const from = dates[start];
+  const to = dates[end];
+  const rangedData = useMemo(
+    () => fullData.slice(start, end + 1),
+    [fullData, start, end],
+  );
+  const rangedBaseCurrencyData = useMemo(
+    () =>
+      carryLatestValue(baseCurrencyData).filter(
+        ({ date }) =>
+          (from == null || date >= from) && (to == null || date <= to),
+      ),
+    [baseCurrencyData, from, to],
+  );
+  const canShowFxImpact = useMemo(
+    () => hasFxExposure(baseCurrencyData, householdBaseCurrency),
+    [baseCurrencyData, householdBaseCurrency],
+  );
+  const showingFxImpact = chartMode === "fxImpact" && canShowFxImpact;
+  const fxImpactData = useMemo(
+    () => toFxImpactTimeSeries(rangedBaseCurrencyData, householdBaseCurrency),
+    [rangedBaseCurrencyData, householdBaseCurrency],
+  );
+
+  const seriesNames = useMemo(
+    () => (showAccounts ? accountNames(rangedData) : []),
+    [rangedData, showAccounts],
+  );
+  const hasEstimatedTotal = rangedData.some(
+    (point) => point.estimatedTotal != null,
+  );
+  const unstackedSeries = useMemo(
+    () =>
+      new Set(
+        seriesNames.filter((name) =>
+          data.some((point) => Number(point[name]) < 0),
+        ),
+      ),
+    [data, seriesNames],
+  );
+
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const selected = seriesNames.filter((name) => !hidden.has(name));
+  const visibleSeriesNames = selected.length ? selected : seriesNames;
+  const isFiltered = visibleSeriesNames.length < seriesNames.length;
+  const chartData = isFiltered
+    ? rangedData.map((point) => selectedPoint(point, visibleSeriesNames))
+    : rangedData;
+  const chartCurrency = showingFxImpact ? householdBaseCurrency : currency;
+  const effectiveHidden = isFiltered ? hidden : new Set<string>();
+  const renderedChartData = showingFxImpact
+    ? fxImpactData
+    : valueChartData(chartData, showAccounts);
+
+  const { change, changePercent } = valueChange(chartData);
+  const latestFxImpact = fxImpactData.at(-1)?.impact;
+  const rangeLabel = periodLabel(range, from, to);
+  const lastRecorded = data.at(-1)?.date;
+  const carriedFrom =
+    to && lastRecorded && to > lastRecorded ? lastRecorded : null;
+
+  function soloSeries(name: string) {
+    const reset =
+      visibleSeriesNames.length === 1 && visibleSeriesNames.includes(name);
+    setHidden(
+      new Set(reset ? [] : seriesNames.filter((other) => other !== name)),
+    );
+  }
+
+  function toggleSeries(name: string) {
+    const next = new Set(
+      seriesNames.filter((item) => effectiveHidden.has(item)),
+    );
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    setHidden(next.size === seriesNames.length ? new Set() : next);
+  }
+
   if (data.length === 0) {
     return (
       <Card>
@@ -264,66 +317,93 @@ export function NetWorthChart({
         change={change}
         changePercent={changePercent}
         currency={currency}
+        currencyControl={currencyControl}
         householdBaseCurrency={householdBaseCurrency}
         isFiltered={isFiltered}
         latestFxImpact={latestFxImpact}
         onModeChange={setChartMode}
-        onRangeChange={setRangeYears}
+        onToggleAccounts={() => setShowAccounts((current) => !current)}
         rangeLabel={rangeLabel}
-        rangeYears={rangeYears}
+        showAccounts={showAccounts}
         showingFxImpact={showingFxImpact}
       />
       <CardContent className="px-2 sm:px-6">
         <ChartContainer
-          config={chartConfig}
+          config={netWorthConfig(seriesNames, isFiltered)}
           className="aspect-auto w-full"
           role="img"
           aria-label={
             showingFxImpact
               ? "Currency impact on net worth over time"
-              : "Market net worth by account over time"
+              : marketChartLabel(showAccounts)
           }
         >
           <ResponsiveContainer width="100%" height={400}>
             <ComposedChart
               accessibilityLayer
               data={renderedChartData}
-              stackOffset="sign"
               margin={{ top: 10, right: 30, left: 20, bottom: 5 }}
             >
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-              <XAxis dataKey="date" className="text-xs" />
+              <XAxis
+                dataKey={chartTime}
+                type="number"
+                scale="time"
+                domain={["dataMin", "dataMax"]}
+                tickFormatter={(time: number) => format(time, "MMM yy")}
+                className="text-xs"
+              />
               <YAxis
                 className="text-xs"
                 tickFormatter={(value: number) =>
-                  formatCurrencyAxisTick(
-                    value,
-                    showingFxImpact ? householdBaseCurrency : currency,
-                  )
+                  formatCurrencyAxisTick(value, chartCurrency)
                 }
               />
               <ReferenceLine y={0} className="stroke-muted-foreground" />
               <ChartTooltip
-                content={<ChartTooltipContent />}
-                formatter={(value) =>
-                  formatCurrency(
-                    value as number,
-                    showingFxImpact ? householdBaseCurrency : currency,
-                  )
+                content={
+                  <ChartTooltipContent
+                    formatHeading={(time) => format(Number(time), "d MMM yyyy")}
+                    formatValue={(value) =>
+                      formatCurrency(Number(value), chartCurrency)
+                    }
+                  />
                 }
               />
               <NetWorthChartSeries
                 hasEstimatedTotal={hasEstimatedTotal}
-                hidden={hidden}
+                hidden={effectiveHidden}
                 isFiltered={isFiltered}
                 seriesNames={seriesNames}
+                unstackedSeries={unstackedSeries}
                 showingFxImpact={showingFxImpact}
               />
             </ComposedChart>
           </ResponsiveContainer>
         </ChartContainer>
+        {!showingFxImpact &&
+          visibleSeriesNames.some((name) => unstackedSeries.has(name)) && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Accounts that have had a negative balance are shown as lines at
+              their recorded values.
+            </p>
+          )}
+        {carriedFrom && (
+          <p className="my-2 text-xs text-muted-foreground">
+            The final point carries forward the valuation from{" "}
+            {format(parseISO(carriedFrom), "d MMM yyyy")}.
+          </p>
+        )}
+        <PlanningDateRange
+          name="Net worth"
+          dates={dates}
+          range={[start, end]}
+          precision="day"
+          onChange={(next) => setRange(selectedDates(dates, next))}
+        />
         <NetWorthChartLegend
-          hidden={hidden}
+          hasEstimatedTotal={hasEstimatedTotal}
+          hidden={effectiveHidden}
           isFiltered={isFiltered}
           onReset={() => setHidden(new Set())}
           onSolo={soloSeries}
@@ -350,13 +430,14 @@ interface NetWorthChartHeaderProps {
   change: number | null;
   changePercent: number | null;
   currency: Currency;
+  currencyControl?: ReactNode;
   householdBaseCurrency: Currency;
   isFiltered: boolean;
   latestFxImpact?: number | null;
   onModeChange(mode: ChartMode): void;
-  onRangeChange(years: number | null): void;
+  onToggleAccounts(): void;
   rangeLabel: string;
-  rangeYears: number | null;
+  showAccounts: boolean;
   showingFxImpact: boolean;
 }
 
@@ -365,13 +446,14 @@ function NetWorthChartHeader({
   change,
   changePercent,
   currency,
+  currencyControl,
   householdBaseCurrency,
   isFiltered,
   latestFxImpact,
   onModeChange,
-  onRangeChange,
+  onToggleAccounts,
   rangeLabel,
-  rangeYears,
+  showAccounts,
   showingFxImpact,
 }: Readonly<NetWorthChartHeaderProps>) {
   return (
@@ -383,6 +465,7 @@ function NetWorthChartHeader({
             : "Market net worth over time"}
         </CardTitle>
         <div className="flex flex-wrap justify-end gap-2">
+          {showingFxImpact ? null : currencyControl}
           {canShowFxImpact && (
             <fieldset className="flex min-w-0 gap-1 border-0 p-0">
               <legend className="sr-only">Chart view</legend>
@@ -406,21 +489,17 @@ function NetWorthChartHeader({
               </Button>
             </fieldset>
           )}
-          <fieldset className="flex min-w-0 gap-1 border-0 p-0">
-            <legend className="sr-only">Chart period</legend>
-            {RANGE_OPTIONS.map((option) => (
-              <Button
-                key={option.label}
-                variant={rangeYears === option.years ? "secondary" : "ghost"}
-                size="sm"
-                aria-pressed={rangeYears === option.years}
-                className="min-h-11 min-w-11"
-                onClick={() => onRangeChange(option.years)}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </fieldset>
+          {!showingFxImpact && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={showAccounts}
+              onClick={onToggleAccounts}
+            >
+              {showAccounts ? "Hide accounts" : "Show accounts"}
+            </Button>
+          )}
         </div>
       </div>
       <NetWorthChartSummary
@@ -435,16 +514,16 @@ function NetWorthChartHeader({
       />
       {showingFxImpact ? (
         <CardDescription>
-          This is actual net worth minus the same portfolio valued at fixed
-          start rates. Positive values mean currency movements added value.
-          Holdings, prices, cash flows, account openings, and closures stay the
-          same in both calculations.
+          This shows the difference in {householdBaseCurrency} between actual
+          net worth and the same portfolio valued at fixed start rates. Positive
+          values mean currency movements added value. Holdings, prices, cash
+          flows, account openings, and closures stay the same in both
+          calculations.
         </CardDescription>
       ) : (
         <CardDescription>
-          The bold line uses logged market valuations. The dashed line estimates
-          unvalued investments from their last valuation, dated contributions,
-          and expected return. Linked mortgages reduce property to home equity.
+          Assets less liabilities, using logged valuations. A dashed line shows
+          estimates where investment valuations are missing.
         </CardDescription>
       )}
     </CardHeader>
@@ -514,18 +593,47 @@ function NetWorthChartSummary({
   );
 }
 
+function isolatedDot({ cx, cy, points, index, stroke }: DotItemDotProps) {
+  if (cx == null || cy == null) return null;
+  if (points[index - 1]?.y != null || points[index + 1]?.y != null) return null;
+  return <circle cx={cx} cy={cy} r={3} fill={stroke} />;
+}
+
+function AccountSeries({
+  name,
+  index,
+  standalone,
+}: Readonly<{ name: string; index: number; standalone: boolean }>) {
+  const color = seriesColor(index);
+  return standalone ? (
+    <Line type="linear" dataKey={name} stroke={color} dot={isolatedDot} />
+  ) : (
+    <Area
+      type="monotone"
+      dataKey={name}
+      stackId="1"
+      dot={isolatedDot}
+      stroke={color}
+      fill={color}
+      fillOpacity={0.3}
+    />
+  );
+}
+
 function NetWorthChartSeries({
   hasEstimatedTotal,
   hidden,
   isFiltered,
   seriesNames,
   showingFxImpact,
+  unstackedSeries,
 }: Readonly<{
   hasEstimatedTotal: boolean;
   hidden: ReadonlySet<string>;
   isFiltered: boolean;
   seriesNames: string[];
   showingFxImpact: boolean;
+  unstackedSeries: ReadonlySet<string>;
 }>) {
   if (showingFxImpact) {
     return (
@@ -536,8 +644,7 @@ function NetWorthChartSeries({
         strokeWidth={2.5}
         fill="hsl(220, 70%, 55%)"
         fillOpacity={0.2}
-        dot={false}
-        connectNulls
+        dot={isolatedDot}
       />
     );
   }
@@ -545,14 +652,11 @@ function NetWorthChartSeries({
     <>
       {seriesNames.map((name, i) =>
         hidden.has(name) ? null : (
-          <Area
+          <AccountSeries
             key={name}
-            type="monotone"
-            dataKey={name}
-            stackId="1"
-            stroke={seriesColor(i)}
-            fill={seriesColor(i)}
-            fillOpacity={0.3}
+            name={name}
+            index={i}
+            standalone={unstackedSeries.has(name)}
           />
         ),
       )}
@@ -561,7 +665,7 @@ function NetWorthChartSeries({
         dataKey="total"
         stroke="var(--foreground)"
         strokeWidth={2.5}
-        dot={false}
+        dot={isolatedDot}
       />
       {hasEstimatedTotal && !isFiltered && (
         <Line
@@ -570,8 +674,7 @@ function NetWorthChartSeries({
           stroke="hsl(220, 10%, 55%)"
           strokeWidth={2}
           strokeDasharray="6 4"
-          dot={false}
-          connectNulls
+          dot={isolatedDot}
         />
       )}
     </>
@@ -579,6 +682,7 @@ function NetWorthChartSeries({
 }
 
 function NetWorthChartLegend({
+  hasEstimatedTotal,
   hidden,
   isFiltered,
   onReset,
@@ -587,6 +691,7 @@ function NetWorthChartLegend({
   seriesNames,
   showingFxImpact,
 }: Readonly<{
+  hasEstimatedTotal: boolean;
   hidden: ReadonlySet<string>;
   isFiltered: boolean;
   onReset(): void;
@@ -595,14 +700,12 @@ function NetWorthChartLegend({
   seriesNames: string[];
   showingFxImpact: boolean;
 }>) {
-  if (showingFxImpact) {
+  if (showingFxImpact || seriesNames.length === 0) {
     return (
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs font-medium">
-        <ChartLineKey
-          color="hsl(220, 70%, 55%)"
-          label="FX impact on net worth"
-        />
-      </div>
+      <NetWorthKeys
+        showingFxImpact={showingFxImpact}
+        hasEstimatedTotal={hasEstimatedTotal}
+      />
     );
   }
   return (
@@ -636,14 +739,51 @@ function NetWorthChartLegend({
   );
 }
 
+function NetWorthKeys({
+  showingFxImpact,
+  hasEstimatedTotal,
+}: Readonly<{ showingFxImpact: boolean; hasEstimatedTotal: boolean }>) {
+  if (showingFxImpact) {
+    return (
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs font-medium">
+        <ChartLineKey
+          color="hsl(220, 70%, 55%)"
+          label="FX impact on net worth"
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="my-3 flex flex-wrap gap-4 text-xs">
+      <ChartLineKey color="var(--foreground)" label="Net worth" />
+      {hasEstimatedTotal && (
+        <ChartLineKey
+          color="hsl(220, 10%, 55%)"
+          label="Estimated net worth"
+          dashed
+        />
+      )}
+    </div>
+  );
+}
+
 function ChartLineKey({
   color,
+  dashed,
   label,
-}: Readonly<{ color: string; label: string }>) {
+}: Readonly<{ color: string; dashed?: boolean; label: string }>) {
   return (
     <span className="flex items-center gap-1.5">
       <svg aria-hidden="true" className="h-2 w-5" viewBox="0 0 20 8">
-        <line x1="0" x2="20" y1="4" y2="4" stroke={color} strokeWidth="2" />
+        <line
+          x1="0"
+          x2="20"
+          y1="4"
+          y2="4"
+          stroke={color}
+          strokeWidth="2"
+          strokeDasharray={dashed ? "4 2" : undefined}
+        />
       </svg>
       {label}
     </span>
@@ -782,12 +922,12 @@ function MarketNetWorthDataTable({
       <summary className="cursor-pointer">View net worth data</summary>
       <div className="mt-2 hidden max-h-80 overflow-auto rounded-md border group-open:block">
         <table className="w-full text-left">
-          <caption>Market net worth by account over time</caption>
+          <caption>{marketChartLabel(seriesNames.length > 0)}</caption>
           <thead>
             <tr>
               <th>Date</th>
               <th>{isFiltered ? "Selected total" : "Net worth"}</th>
-              <th>Estimated net worth</th>
+              {!isFiltered && <th>Estimated net worth</th>}
               {seriesNames.map((name) => (
                 <th key={name}>{name}</th>
               ))}
@@ -798,7 +938,9 @@ function MarketNetWorthDataTable({
               <tr key={point.date}>
                 <td>{point.date}</td>
                 <td>{formatTableValue(point.total, currency)}</td>
-                <td>{formatTableValue(point.estimatedTotal, currency)}</td>
+                {!isFiltered && (
+                  <td>{formatTableValue(point.estimatedTotal, currency)}</td>
+                )}
                 {seriesNames.map((name) => (
                   <td key={name}>{formatTableValue(point[name], currency)}</td>
                 ))}

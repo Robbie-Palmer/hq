@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NetWorthChart } from "@/app/_projects/personal-finance-app/components/net-worth-chart";
 import type { NetWorthDataPoint } from "@/app/_projects/personal-finance-app/domain";
 
@@ -20,13 +20,41 @@ vi.mock("recharts", () => ({
       {children}
     </div>
   ),
-  Area: ({ dataKey }: { dataKey: string }) => <div data-series={dataKey} />,
-  Line: ({ dataKey }: { dataKey: string }) => <div data-series={dataKey} />,
+  Area: ({ dataKey }: { dataKey: string }) => (
+    <div data-series={dataKey} data-shape="area" />
+  ),
+  Line: ({ dataKey }: { dataKey: string }) => (
+    <div data-series={dataKey} data-shape="line" />
+  ),
   CartesianGrid: () => null,
   ReferenceLine: () => null,
-  XAxis: () => null,
-  YAxis: () => null,
-  Tooltip: () => null,
+  XAxis: ({
+    dataKey,
+    tickFormatter,
+  }: {
+    dataKey: (point: { date: string }) => number;
+    tickFormatter: (value: number) => string;
+  }) => (
+    <span data-testid="date-axis">
+      {tickFormatter(dataKey({ date: "2024-07-15" }))}
+    </span>
+  ),
+  YAxis: ({ tickFormatter }: { tickFormatter: (value: number) => string }) => (
+    <span data-testid="value-axis">{tickFormatter(500)}</span>
+  ),
+  Tooltip: ({
+    content,
+  }: {
+    content: ReactElement<Record<string, unknown>>;
+  }) => (
+    <div data-testid="chart-tooltip">
+      {cloneElement(content, {
+        active: true,
+        label: new Date(2024, 6, 15).getTime(),
+        payload: [{ dataKey: "total", value: 1250, color: "blue" }],
+      })}
+    </div>
+  ),
   Legend: () => null,
 }));
 
@@ -36,7 +64,57 @@ const data: NetWorthDataPoint[] = [
 ];
 
 describe("NetWorthChart", () => {
-  afterEach(() => vi.useRealTimers());
+  beforeEach(() =>
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    ),
+  );
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("labels dates and switches from display to household currency for FX", async () => {
+    const user = userEvent.setup();
+    render(
+      <NetWorthChart
+        data={data}
+        currency="EUR"
+        householdBaseCurrency="GBP"
+        baseCurrencyData={data}
+      />,
+    );
+    expect(screen.getByTestId("date-axis")).toHaveTextContent("Jul 24");
+    expect(screen.getByTestId("value-axis")).toHaveTextContent("€500");
+    expect(screen.getByTestId("chart-tooltip")).toHaveTextContent(
+      "15 Jul 2024",
+    );
+    expect(screen.getByTestId("chart-tooltip")).toHaveTextContent("€1,250");
+    await user.click(screen.getByRole("button", { name: "FX impact" }));
+    expect(screen.getByTestId("value-axis")).toHaveTextContent("£500");
+    expect(screen.getByTestId("chart-tooltip")).toHaveTextContent("£1,250");
+  });
+
+  it("restores a hidden account and resets when the last visible account is toggled off", () => {
+    render(<NetWorthChart data={data} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show accounts" }));
+    const cash = screen.getByRole("button", { name: "Cash" });
+    const shares = screen.getByRole("button", { name: "US shares" });
+    fireEvent.click(cash, { ctrlKey: true });
+    expect(cash).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(cash, { ctrlKey: true });
+    expect(cash).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(cash, { ctrlKey: true });
+    fireEvent.click(shares, { ctrlKey: true });
+    expect(cash).toHaveAttribute("aria-pressed", "true");
+    expect(shares).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(/for the selected accounts/)).toBeNull();
+  });
 
   it("compares actual portfolio value with the same portfolio at fixed rates", async () => {
     const user = userEvent.setup();
@@ -85,6 +163,8 @@ describe("NetWorthChart", () => {
     expect(
       container.querySelector('[data-series="estimatedTotal"]'),
     ).toBeVisible();
+    expect(container.querySelector('[data-series="Cash"]')).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show accounts" }));
     expect(container.querySelector('[data-series="Cash"]')).toBeVisible();
     expect(container.querySelector('[data-series="US shares"]')).toBeVisible();
 
@@ -103,15 +183,76 @@ describe("NetWorthChart", () => {
     expect(container.querySelector('[data-series="US shares"]')).toBeNull();
     await user.click(screen.getByRole("button", { name: "Show all" }));
 
-    await user.click(screen.getByRole("button", { name: "1Y" }));
-    expect(screen.getByText(/over the past year/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "5Y" }));
-    expect(screen.getByText(/over the past 5 years/)).toBeVisible();
+    const end = screen.getByRole("slider", { name: "Net worth end" });
+    end.focus();
+    fireEvent.keyDown(end, { key: "ArrowLeft" });
+    expect(end).toHaveAttribute("aria-valuetext", "1 Feb 2024");
+    expect(screen.getByText(/over 1 Jan 2024 to 1 Feb 2024/)).toBeVisible();
+  });
+
+  it("keeps calendar boundaries on refresh, clamps removed dates and resets to all dates", () => {
+    const history = (days: number[]) =>
+      days.map((day) => ({ date: `2024-01-${day}`, total: day }));
+    const { rerender } = render(
+      <NetWorthChart data={history([11, 12, 13, 14, 15])} />,
+    );
+    const start = screen.getByRole("slider", { name: "Net worth start" });
+    const end = screen.getByRole("slider", { name: "Net worth end" });
+    start.focus();
+    fireEvent.keyDown(start, { key: "ArrowRight" });
+    end.focus();
+    fireEvent.keyDown(end, { key: "ArrowLeft" });
+    expect(start).toHaveAttribute("aria-valuetext", "12 Jan 2024");
+    expect(end).toHaveAttribute("aria-valuetext", "15 Jan 2024");
+    rerender(<NetWorthChart data={history([10, 11, 12, 13, 14, 15, 16])} />);
+    expect(start).toHaveAttribute("aria-valuetext", "12 Jan 2024");
+    expect(end).toHaveAttribute("aria-valuetext", "15 Jan 2024");
+    rerender(<NetWorthChart data={history([10, 11, 13, 14, 16])} />);
+    expect(start).toHaveAttribute("aria-valuetext", "13 Jan 2024");
+    expect(end).toHaveAttribute("aria-valuetext", "14 Jan 2024");
+    fireEvent.click(screen.getByRole("button", { name: "Full range" }));
+    rerender(<NetWorthChart data={history([10, 11, 12])} />);
+    expect(start).toHaveAttribute("aria-valuetext", "10 Jan 2024");
+    expect(screen.getByText(/over all time/)).toBeVisible();
+  });
+
+  it("retains closed accounts, respects valuation gaps and resets the window", async () => {
+    const user = userEvent.setup();
+    render(
+      <NetWorthChart
+        data={[
+          { date: "2024-01-01", total: 50, Cash: 10, Previous: 40 },
+          { date: "2024-01-15", total: null, Cash: 10, estimatedTotal: 52 },
+          { date: "2024-01-31", total: 10, Cash: 10 },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Show accounts" }));
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    const rows = JSON.parse(
+      screen.getByTestId("net-worth-chart").dataset.chartData ?? "[]",
+    );
+    expect(rows.slice(0, 3).map((row: NetWorthDataPoint) => row.total)).toEqual(
+      [40, null, 0],
+    );
+    expect(screen.queryByText("Estimated net worth")).toBeNull();
+    expect(
+      screen.getByText(/carries forward the valuation from/),
+    ).toBeVisible();
+    const start = screen.getByRole("slider", { name: "Net worth start" });
+    fireEvent.keyDown(start, { key: "ArrowRight" });
+    expect(start).toHaveAttribute("aria-valuetext", "15 Jan 2024");
+    expect(screen.queryByRole("button", { name: "Previous" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Full range" }));
+    expect(screen.getByText(/over all time/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Hide accounts" }));
+    expect(screen.queryByText(/for the selected accounts/)).toBeNull();
   });
 
   it("supports long-press account toggling without also focusing it", () => {
     vi.useFakeTimers();
     const { container } = render(<NetWorthChart data={data} currency="GBP" />);
+    fireEvent.click(screen.getByRole("button", { name: "Show accounts" }));
     const cash = screen.getByRole("button", { name: "Cash" });
 
     fireEvent.pointerDown(cash);
@@ -122,6 +263,34 @@ describe("NetWorthChart", () => {
 
     expect(container.querySelector('[data-series="Cash"]')).toBeNull();
     expect(container.querySelector('[data-series="US shares"]')).toBeVisible();
+  });
+
+  it("draws an account crossing zero at its own balance while keeping it in the total", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <NetWorthChart
+        data={[
+          { date: "2024-01-01", total: 105, Cash: 100, Card: 5 },
+          { date: "2024-02-01", total: 97, Cash: 100, Card: -3 },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Show accounts" }));
+    expect(container.querySelector('[data-series="Cash"]')).toHaveAttribute(
+      "data-shape",
+      "area",
+    );
+    expect(container.querySelector('[data-series="Card"]')).toHaveAttribute(
+      "data-shape",
+      "line",
+    );
+    expect(screen.getByTestId("net-worth-chart").dataset.chartData).toContain(
+      '"total":97',
+    );
+    await user.click(screen.getByRole("button", { name: "Card" }));
+    expect(screen.getByTestId("net-worth-chart").dataset.chartData).toContain(
+      '"total":-3',
+    );
   });
 
   it("reports when currency movements add value", async () => {
@@ -199,7 +368,9 @@ describe("NetWorthChart", () => {
     render(<NetWorthChart data={gbpOnly} currency="GBP" />);
 
     expect(screen.queryByRole("button", { name: "FX impact" })).toBeNull();
-    expect(screen.getByText("Market net worth over time")).toBeVisible();
+    expect(
+      screen.getByRole("img", { name: "Market net worth over time" }),
+    ).toBeVisible();
   });
 
   it("renders an empty value chart without a change summary", () => {
@@ -217,6 +388,10 @@ describe("NetWorthChart", () => {
     render(<NetWorthChart data={data} currency="GBP" />);
 
     expect(
+      screen.getByRole("img", { name: "Market net worth over time" }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show accounts" }));
+    expect(
       screen.getByRole("img", {
         name: "Market net worth by account over time",
       }),
@@ -226,10 +401,10 @@ describe("NetWorthChart", () => {
     });
     expect(table).toHaveTextContent("Cash");
     expect(table).toHaveTextContent("US shares");
-    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      screen.getByRole("slider", { name: "Net worth start" }),
+    ).toBeVisible();
+    expect(screen.getByRole("slider", { name: "Net worth end" })).toBeVisible();
   });
 });
 

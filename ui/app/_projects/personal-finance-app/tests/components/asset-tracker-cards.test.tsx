@@ -462,6 +462,45 @@ describe("HousingStrategyPlanner", () => {
 });
 
 describe("AssetTrackerDashboard", () => {
+  it("switches historical values only between available currencies", async ({
+    onTestFinished,
+  }) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const user = userEvent.setup();
+    const date = "2026-01-31";
+    mockAssetTracker({
+      accountDetails: [{ id: "account" } as AccountDetailView],
+      netWorthDataByCurrency: {
+        GBP: [{ date, total: 800 }],
+        USD: [{ date, total: 1000 }],
+        EUR: [{ date, total: null }],
+      },
+    });
+    render(<AssetTrackerDashboard />);
+    const history = () =>
+      screen.getByRole("table", { name: "Market net worth over time" });
+    await user.click(screen.getByText("View net worth data"));
+    expect(history()).toHaveTextContent("£800");
+    await user.click(
+      screen.getByRole("combobox", { name: "Historical target currency" }),
+    );
+    expect(screen.queryByRole("option", { name: "EUR" })).toBeNull();
+    await user.click(screen.getByRole("option", { name: "USD" }));
+    await user.click(screen.getByText("View net worth data"));
+    expect(history()).toHaveTextContent("$1,000");
+    expect(history()).not.toHaveTextContent("£800");
+  });
+
   it("shows the household position instead of account and type counts", () => {
     mockAssetTracker({
       accountDetails: [{ id: "account" } as AccountDetailView],

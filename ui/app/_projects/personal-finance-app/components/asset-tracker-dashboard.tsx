@@ -13,6 +13,8 @@ import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { HousingValueDisclosure } from "./housing-value-disclosure";
 
+import { NetWorthHistory } from "./net-worth-history";
+
 function staleObservationMessage(
   count: number,
   singular: string,
@@ -87,38 +89,7 @@ export function AssetTrackerDashboard() {
     "holding price",
     "holding prices",
   );
-  if (accountDetails.length === 0) {
-    return (
-      <div className="space-y-8">
-        <div>
-          <h1 className="mb-2 text-3xl font-bold sm:text-4xl">Asset Tracker</h1>
-          <p className="text-lg text-muted-foreground">
-            Track and visualise your portfolio across accounts.
-          </p>
-        </div>
-        <section
-          aria-labelledby="empty-portfolio-heading"
-          className="rounded-lg border border-dashed px-6 py-12 text-center"
-        >
-          <h2 id="empty-portfolio-heading" className="text-lg font-semibold">
-            Start with an account
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Add an account and its first balance, or import existing history.
-            Your data stays in this browser.
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            <Button asChild className="min-h-11">
-              <Link href="/assettracker/accounts">Add an account</Link>
-            </Button>
-            <Button asChild variant="outline" className="min-h-11">
-              <Link href="/assettracker/imports">Import history</Link>
-            </Button>
-          </div>
-        </section>
-      </div>
-    );
-  }
+  if (accountDetails.length === 0) return <EmptyPortfolio />;
 
   return (
     <div className="space-y-8">
@@ -222,11 +193,45 @@ export function AssetTrackerDashboard() {
           )}
         </div>
       </div>
+      <NetWorthHistory />
       <PropertyValuesInNetWorth />
       <div className="grid gap-8 lg:grid-cols-2">
         <AssetAllocationChart data={assetAllocation} currency={baseCurrency} />
         <AccountBalanceChart accounts={accountDetails} />
       </div>
+    </div>
+  );
+}
+
+function EmptyPortfolio() {
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="mb-2 text-3xl font-bold sm:text-4xl">Asset Tracker</h1>
+        <p className="text-lg text-muted-foreground">
+          Track and visualise your portfolio across accounts.
+        </p>
+      </div>
+      <section
+        aria-labelledby="empty-portfolio-heading"
+        className="rounded-lg border border-dashed px-6 py-12 text-center"
+      >
+        <h2 id="empty-portfolio-heading" className="text-lg font-semibold">
+          Start with an account
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+          Add an account and its first balance, or import existing history. Your
+          data stays in this browser.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Button asChild className="min-h-11">
+            <Link href="/assettracker/accounts">Add an account</Link>
+          </Button>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/assettracker/imports">Import history</Link>
+          </Button>
+        </div>
+      </section>
     </div>
   );
 }
