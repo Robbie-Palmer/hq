@@ -1,0 +1,464 @@
+diff --git a/cmd/shelfbridge/main.go b/cmd/shelfbridge/main.go
+--- a/cmd/shelfbridge/main.go
++++ b/cmd/shelfbridge/main.go
+@@ -34,7 +34,7 @@ func main() {
+ 	registry := buildRegistry(cfg, httpClient)
+ 	store := download.NewStore(cfg.DownloadTTL)
+ 	engine := search.NewEngine(cfg, store, registry)
+-	dlHandler := download.NewHandler(cfg, store, registry, httpClient.Client())
++	dlHandler := download.NewHandler(cfg, store, registry, httpClient.DownloadClient(cfg.DownloadTimeout))
+ 	srv := server.New(cfg, engine, dlHandler)
+ 
+ 	httpServer := &http.Server{
+diff --git a/internal/config/config.go b/internal/config/config.go
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -15,6 +15,7 @@ type Config struct {
+ 	APIKey           string
+ 	PublicBaseURL    string
+ 	SearchTimeout    time.Duration
++	DownloadTimeout  time.Duration
+ 	DownloadTTL      time.Duration
+ 	HTTPUserAgent    string
+ 	HTTPProxy        string
+@@ -42,6 +43,7 @@ func Load() (Config, error) {
+ 		APIKey:           strings.TrimSpace(os.Getenv("API_KEY")),
+ 		PublicBaseURL:    strings.TrimRight(envOr("PUBLIC_BASE_URL", "http://127.0.0.1:8787"), "/"),
+ 		SearchTimeout:    envDuration("SEARCH_TIMEOUT", 15*time.Second),
++		DownloadTimeout:  envDuration("DOWNLOAD_TIMEOUT", 90*time.Second),
+ 		DownloadTTL:      envDuration("DOWNLOAD_TTL", time.Hour),
+ 		HTTPUserAgent:    envOr("HTTP_USER_AGENT", "shelfbridge/0.1"),
+ 		HTTPProxy:        strings.TrimSpace(os.Getenv("HTTP_PROXY")),
+@@ -73,6 +75,9 @@ func Load() (Config, error) {
+ 	if cfg.SearchTimeout <= 0 {
+ 		return Config{}, fmt.Errorf("SEARCH_TIMEOUT must be positive")
+ 	}
++	if cfg.DownloadTimeout <= 0 {
++		return Config{}, fmt.Errorf("DOWNLOAD_TIMEOUT must be positive")
++	}
+ 	if cfg.DownloadTTL <= 0 {
+ 		return Config{}, fmt.Errorf("DOWNLOAD_TTL must be positive")
+ 	}
+diff --git a/internal/config/config_test.go b/internal/config/config_test.go
+--- a/internal/config/config_test.go
++++ b/internal/config/config_test.go
+@@ -1,6 +1,9 @@
+ package config
+ 
+-import "testing"
++import (
++	"testing"
++	"time"
++)
+ 
+ func TestLoadRequiresAPIKey(t *testing.T) {
+ 	t.Setenv("API_KEY", "")
+@@ -26,6 +29,9 @@ func TestLoadDefaults(t *testing.T) {
+ 	if cfg.WebseedMode != "proxy" {
+ 		t.Fatalf("WebseedMode = %q", cfg.WebseedMode)
+ 	}
++	if cfg.DownloadTimeout != 90*time.Second {
++		t.Fatalf("DownloadTimeout = %s", cfg.DownloadTimeout)
++	}
+ }
+ 
+ func TestDefaultIndexerName(t *testing.T) {
+diff --git a/internal/download/download_test.go b/internal/download/download_test.go
+--- a/internal/download/download_test.go
++++ b/internal/download/download_test.go
+@@ -2,6 +2,7 @@ package download
+ 
+ import (
+ 	"bytes"
++	"context"
+ 	"io"
+ 	"net/http"
+ 	"net/http/httptest"
+@@ -263,3 +264,95 @@ func TestServeFilePassesBinary(t *testing.T) {
+ 		t.Fatalf("body = %q want %q", rec.Body.Bytes(), payload)
+ 	}
+ }
++
++type candidateResolver struct {
++	candidates []sources.DownloadCandidate
++}
++
++func (r candidateResolver) Name() model.SourceName { return model.SourceLibgen }
++
++func (r candidateResolver) Resolve(context.Context, string) (string, string, error) {
++	first := r.candidates[0]
++	return first.URL, first.Filename, nil
++}
++
++func (r candidateResolver) ResolveCandidates(context.Context, string) ([]sources.DownloadCandidate, error) {
++	return r.candidates, nil
++}
++
++func TestBuildTorrentRetriesDownloadMirrors(t *testing.T) {
++	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		http.Error(w, "upstream unavailable", http.StatusBadGateway)
++	}))
++	defer bad.Close()
++	payload := []byte("PK\x03\x04healthy-epub")
++	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		w.Header().Set("Content-Type", "application/octet-stream")
++		_, _ = w.Write(payload)
++	}))
++	defer good.Close()
++
++	store := NewStore(time.Minute)
++	id, err := store.Put(PendingGrab{
++		Source: model.SourceLibgen, RemoteKey: "abc", Filename: "book.epub",
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	resolver := candidateResolver{candidates: []sources.DownloadCandidate{
++		{URL: bad.URL, Filename: "book.epub"},
++		{URL: good.URL, Filename: "book.epub"},
++	}}
++	h := NewHandler(config.Config{
++		APIKey: "test-key", WebseedMode: "proxy", MaxWebseedBytes: 1 << 20,
++		DownloadTimeout: 2 * time.Second,
++	}, store, sources.Registry{Resolvers: map[model.SourceName]sources.Resolver{
++		model.SourceLibgen: resolver,
++	}}, good.Client())
++
++	req := httptest.NewRequest(http.MethodGet, "/download/"+id+"?apikey=test-key", nil)
++	req.Host = "shelfbridge.test"
++	rec := httptest.NewRecorder()
++	h.ServeDownload(rec, req, id)
++	if rec.Code != http.StatusOK {
++		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
++	}
++	grab, err := store.Get(id)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if grab.DirectURL != good.URL {
++		t.Fatalf("DirectURL = %q, want failover mirror %q", grab.DirectURL, good.URL)
++	}
++}
++
++func TestServeFileRetriesDownloadMirrors(t *testing.T) {
++	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		http.Error(w, "upstream unavailable", http.StatusBadGateway)
++	}))
++	defer bad.Close()
++	payload := []byte("PK\x03\x04healthy-epub")
++	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		w.Header().Set("Content-Type", "application/octet-stream")
++		_, _ = w.Write(payload)
++	}))
++	defer good.Close()
++
++	store := NewStore(time.Minute)
++	id, _ := store.Put(PendingGrab{Source: model.SourceLibgen, RemoteKey: "abc"})
++	resolver := candidateResolver{candidates: []sources.DownloadCandidate{
++		{URL: bad.URL}, {URL: good.URL},
++	}}
++	h := NewHandler(config.Config{MaxWebseedBytes: 1 << 20}, store, sources.Registry{
++		Resolvers: map[model.SourceName]sources.Resolver{model.SourceLibgen: resolver},
++	}, good.Client())
++	req := httptest.NewRequest(http.MethodGet, "/file/"+id, nil)
++	rec := httptest.NewRecorder()
++	h.ServeFile(rec, req, id)
++	if rec.Code != http.StatusOK {
++		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
++	}
++	if !bytes.Equal(rec.Body.Bytes(), payload) {
++		t.Fatalf("body = %q want %q", rec.Body.Bytes(), payload)
++	}
++}
+diff --git a/internal/download/handler.go b/internal/download/handler.go
+--- a/internal/download/handler.go
++++ b/internal/download/handler.go
+@@ -2,6 +2,7 @@ package download
+ 
+ import (
+ 	"bytes"
++	"context"
+ 	"fmt"
+ 	"io"
+ 	"log/slog"
+@@ -57,29 +58,46 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, id string) {
+ 		http.NotFound(w, r)
+ 		return
+ 	}
+-	url, err := h.resolveDirectURL(r, grab)
++	candidates, err := h.resolveDirectURLs(r.Context(), grab)
+ 	if err != nil {
+ 		http.Error(w, err.Error(), http.StatusBadGateway)
+ 		return
+ 	}
+-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, url, nil)
+-	if err != nil {
+-		http.Error(w, err.Error(), http.StatusInternalServerError)
+-		return
+-	}
+-	if rangeHeader := r.Header.Get("Range"); rangeHeader != "" {
+-		req.Header.Set("Range", rangeHeader)
+-	}
+-	resp, err := h.client.Do(req)
+-	if err != nil {
+-		http.Error(w, err.Error(), http.StatusBadGateway)
+-		return
+-	}
++	var resp *http.Response
++	var lastErr error
++	for _, candidate := range candidates {
++		req, reqErr := http.NewRequestWithContext(r.Context(), http.MethodGet, candidate.URL, nil)
++		if reqErr != nil {
++			lastErr = reqErr
++			continue
++		}
++		if rangeHeader := r.Header.Get("Range"); rangeHeader != "" {
++			req.Header.Set("Range", rangeHeader)
++		}
++		candidateResp, requestErr := h.client.Do(req)
++		if requestErr != nil {
++			lastErr = requestErr
++			continue
++		}
++		if candidateResp.StatusCode != http.StatusOK && candidateResp.StatusCode != http.StatusPartialContent {
++			lastErr = fmt.Errorf("upstream status %d", candidateResp.StatusCode)
++			candidateResp.Body.Close()
++			continue
++		}
++		if responseErr := RejectHTMLResponse(candidateResp.Header.Get("Content-Type"), nil); responseErr != nil {
++			lastErr = responseErr
++			candidateResp.Body.Close()
++			continue
++		}
++		resp = candidateResp
++		_ = h.store.SetDirectURL(id, candidate.URL)
++		break
++	}
++	if resp == nil {
++		http.Error(w, fmt.Sprintf("all download mirrors failed: %v", lastErr), http.StatusBadGateway)
++		return
++	}
+ 	defer resp.Body.Close()
+-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+-		http.Error(w, fmt.Sprintf("upstream status %d", resp.StatusCode), http.StatusBadGateway)
+-		return
+-	}
+ 	ct := resp.Header.Get("Content-Type")
+ 	if resp.StatusCode == http.StatusPartialContent {
+ 		if err := RejectHTMLResponse(ct, nil); err != nil {
+@@ -178,30 +195,92 @@ func (h *Handler) buildTorrent(r *http.Request, grab PendingGrab, id string) ([]byte, error) {
+ 		name = grab.RemoteKey + ".bin"
+ 	}
+ 	webseed := h.webseedURL(r, id, name)
+-	direct, err := h.resolveDirectURL(r, grab)
++	candidates, err := h.resolveDirectURLs(r.Context(), grab)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	data, size, err := FetchFileData(h.client, direct, h.cfg.MaxWebseedBytes)
+-	if err != nil {
+-		return nil, err
++	var data []byte
++	var size int64
++	var direct string
++	var lastErr error
++	for _, candidate := range candidates {
++		attemptCtx, cancel := h.downloadAttemptContext(r.Context(), len(candidates))
++		data, size, err = FetchFileDataContext(attemptCtx, h.client, candidate.URL, h.cfg.MaxWebseedBytes)
++		cancel()
++		if err == nil {
++			direct = candidate.URL
++			if grab.Filename == "" && candidate.Filename != "" {
++				name = candidate.Filename
++				webseed = h.webseedURL(r, id, name)
++			}
++			break
++		}
++		lastErr = err
++		slog.Warn("download mirror failed", "source", grab.Source, "err", err)
++	}
++	if direct == "" {
++		return nil, fmt.Errorf("all download mirrors failed: %w", lastErr)
+ 	}
++	_ = h.store.SetDirectURL(id, direct)
+ 	if h.cfg.WebseedMode == "origin" {
+ 		webseed = direct
+ 	}
+ 	return BuildWebseedTorrent(name, webseed, size, data)
+ }
+ 
+-func (h *Handler) resolveDirectURL(r *http.Request, grab PendingGrab) (string, error) {
++func (h *Handler) downloadAttemptContext(parent context.Context, candidateCount int) (context.Context, context.CancelFunc) {
++	if h.cfg.DownloadTimeout <= 0 {
++		return context.WithCancel(parent)
++	}
++	if candidateCount < 1 {
++		candidateCount = 1
++	}
++	perCandidate := h.cfg.DownloadTimeout / time.Duration(candidateCount)
++	if perCandidate <= 0 {
++		perCandidate = h.cfg.DownloadTimeout
++	}
++	return context.WithTimeout(parent, perCandidate)
++}
++
++func (h *Handler) resolveDirectURLs(ctx context.Context, grab PendingGrab) ([]sources.DownloadCandidate, error) {
++	var candidates []sources.DownloadCandidate
+ 	if grab.DirectURL != "" {
+-		return grab.DirectURL, nil
++		candidates = append(candidates, sources.DownloadCandidate{URL: grab.DirectURL, Filename: grab.Filename})
+ 	}
+ 	res, ok := h.registry.ResolverFor(grab.Source)
+ 	if !ok {
+-		return "", fmt.Errorf("no resolver for source %s", grab.Source)
++		if len(candidates) > 0 {
++			return candidates, nil
++		}
++		return nil, fmt.Errorf("no resolver for source %s", grab.Source)
++	}
++	var resolved []sources.DownloadCandidate
++	var err error
++	if multi, ok := res.(sources.CandidateResolver); ok {
++		resolved, err = multi.ResolveCandidates(ctx, grab.RemoteKey)
++	} else {
++		var directURL, filename string
++		directURL, filename, err = res.Resolve(ctx, grab.RemoteKey)
++		if err == nil {
++			resolved = []sources.DownloadCandidate{{URL: directURL, Filename: filename}}
++		}
++	}
++	if err != nil && len(candidates) == 0 {
++		return nil, err
++	}
++	seen := make(map[string]bool, len(candidates)+len(resolved))
++	out := make([]sources.DownloadCandidate, 0, len(candidates)+len(resolved))
++	for _, candidate := range append(candidates, resolved...) {
++		if candidate.URL == "" || seen[candidate.URL] {
++			continue
++		}
++		seen[candidate.URL] = true
++		out = append(out, candidate)
++	}
++	if len(out) == 0 {
++		return nil, fmt.Errorf("no download mirrors for source %s", grab.Source)
+ 	}
+-	url, _, err := res.Resolve(r.Context(), grab.RemoteKey)
+-	return url, err
++	return out, nil
+ }
+ 
+ func (h *Handler) webseedURL(r *http.Request, id, filename string) string {
+diff --git a/internal/download/torrent.go b/internal/download/torrent.go
+--- a/internal/download/torrent.go
++++ b/internal/download/torrent.go
+@@ -1,6 +1,7 @@
+ package download
+ 
+ import (
++	"context"
+ 	"crypto/sha1"
+ 	"encoding/binary"
+ 	"fmt"
+@@ -55,7 +56,11 @@ func BuildWebseedTorrent(name, webseedURL string, size int64, data []byte) ([]byte, error) {
+ }
+ 
+ func FetchFileData(client *http.Client, url string, maxBytes int64) ([]byte, int64, error) {
+-	req, err := http.NewRequest(http.MethodGet, url, nil)
++	return FetchFileDataContext(context.Background(), client, url, maxBytes)
++}
++
++func FetchFileDataContext(ctx context.Context, client *http.Client, url string, maxBytes int64) ([]byte, int64, error) {
++	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+diff --git a/internal/sources/httpclient.go b/internal/sources/httpclient.go
+--- a/internal/sources/httpclient.go
++++ b/internal/sources/httpclient.go
+@@ -48,6 +48,20 @@ func (c *HTTPClient) Client() *http.Client {
+ 	return c.client
+ }
+ 
++// DownloadClient separates slow file transfers from catalogue searches. The
++// response-header timeout still fails an unresponsive mirror, while the
++// handler owns the total per-grab deadline and can spend it across mirrors.
++func (c *HTTPClient) DownloadClient(timeout time.Duration) *http.Client {
++	clone := *c.client
++	clone.Timeout = 0
++	if transport, ok := c.client.Transport.(*http.Transport); ok {
++		downloadTransport := transport.Clone()
++		downloadTransport.ResponseHeaderTimeout = timeout
++		clone.Transport = downloadTransport
++	}
++	return &clone
++}
++
+ func (c *HTTPClient) Get(ctx context.Context, rawURL string) (*http.Response, error) {
+ 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+ 	if err != nil {
+diff --git a/internal/sources/libgen/search.go b/internal/sources/libgen/search.go
+--- a/internal/sources/libgen/search.go
++++ b/internal/sources/libgen/search.go
+@@ -67,8 +67,19 @@ func (s *Source) Search(ctx context.Context, q sources.Query) ([]model.Release, error) {
+ }
+ 
+ func (s *Source) Resolve(ctx context.Context, remoteKey string) (string, string, error) {
++	candidates, err := s.ResolveCandidates(ctx, remoteKey)
++	if err != nil {
++		return "", "", err
++	}
++	first := candidates[0]
++	return first.URL, first.Filename, nil
++}
++
++func (s *Source) ResolveCandidates(ctx context.Context, remoteKey string) ([]sources.DownloadCandidate, error) {
+ 	md5 := strings.ToLower(strings.TrimSpace(remoteKey))
+ 	var lastErr error
++	var candidates []sources.DownloadCandidate
++	seen := make(map[string]bool)
+ 	for _, mirror := range s.cfg.LibgenDLMirrors {
+ 		adsURL := fmt.Sprintf("%s/ads.php?md5=%s", strings.TrimRight(mirror, "/"), md5)
+ 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, adsURL, nil)
+@@ -94,12 +105,18 @@ func (s *Source) Resolve(ctx context.Context, remoteKey string) (string, string,
+ 			lastErr = err
+ 			continue
+ 		}
+-		return keyed, md5 + ".bin", nil
++		if !seen[keyed] {
++			seen[keyed] = true
++			candidates = append(candidates, sources.DownloadCandidate{URL: keyed, Filename: md5 + ".bin"})
++		}
++	}
++	if len(candidates) > 0 {
++		return candidates, nil
+ 	}
+ 	if lastErr != nil {
+-		return "", "", fmt.Errorf("libgen resolve failed for %s: %w", md5, lastErr)
++		return nil, fmt.Errorf("libgen resolve failed for %s: %w", md5, lastErr)
+ 	}
+-	return "", "", fmt.Errorf("libgen resolve failed for %s", md5)
++	return nil, fmt.Errorf("libgen resolve failed for %s", md5)
+ }
+ 
+ var md5Re = regexp.MustCompile(`(?i)(?:get|ads)\.php\?md5=([a-f0-9]{32})`)
+diff --git a/internal/sources/sources.go b/internal/sources/sources.go
+--- a/internal/sources/sources.go
++++ b/internal/sources/sources.go
+@@ -21,6 +21,17 @@ type Resolver interface {
+ 	Resolve(ctx context.Context, remoteKey string) (directURL string, filename string, err error)
+ }
+ 
++type DownloadCandidate struct {
++	URL      string
++	Filename string
++}
++
++// CandidateResolver lets a source retain all working mirrors so a failed file
++// transfer can move to the next mirror without failing the Torznab indexer.
++type CandidateResolver interface {
++	ResolveCandidates(ctx context.Context, remoteKey string) ([]DownloadCandidate, error)
++}
++
+ type Registry struct {
+ 	Searchers []Searcher
+ 	Resolvers map[model.SourceName]Resolver

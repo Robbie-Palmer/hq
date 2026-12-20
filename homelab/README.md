@@ -717,7 +717,7 @@ Jellyfin-friendly names.
 [Recyclarr](/projects/homelab/adrs/016-recyclarr-trash-guides) keeps both
 apps' quality profiles on the TRaSH Guides with a nightly sync.
 
-K3s owns the six deployments. Ansible owns the host boundary: the Colima
+K3s owns the media deployments. Ansible owns the host boundary: the Colima
 profile, durable mounts, exact disk check, deployment reconciler, and nightly
 backup. It installs the operational runtimes outside the checkout, so deleting
 a repository checkout cannot stop the launchd jobs. qBittorrent
@@ -727,8 +727,10 @@ through Gluetun's cluster-only HTTP proxy while bypassing local service calls.
 A network policy denies Prowlarr any direct public fallback route.
 
 Web UIs (LAN/tailnet only): Prowlarr **9696**, Sonarr **8989**, Radarr
-**7878**, qBittorrent **8080**. Login is `admin`; qBittorrent's password is
-stored in `~/.local/share/homelab/k3s/media/.env`.
+**7878**, qBittorrent **8080**, and Bindery **8787**. Login is `admin` for the
+Arr applications and qBittorrent; qBittorrent's password is stored in
+`~/.local/share/homelab/k3s/media/.env`. Bindery prompts for its administrator
+account on first use.
 
 ### Media automation one-time bootstrap
 
@@ -788,6 +790,24 @@ The provisioner creates the credential file on a fresh host, waits for the
 applications, completes Jellyfin setup, and wires the download clients, root
 folders, indexers, recycle bins, quality profiles, and Trakt lists. Sonarr and
 Radarr still need one interactive Trakt OAuth grant each.
+
+The deploy task also builds
+[ShelfBridge](https://github.com/selmant/shelfbridge) from a pinned commit in
+the isolated Colima runtime. The local image rejects foreign and unknown
+languages, separates search and download timeouts, and retries a second LibGen
+mirror before failing a grab. ShelfBridge remains cluster-internal. Its public
+requests and Bindery's public requests use Gluetun's HTTP proxy, and a network
+policy denies either workload a direct public fallback route.
+
+The task creates independent ShelfBridge and Bindery API keys under
+`~/.local/share/homelab/k3s/media/`, stores them in owner-only files, and
+reconciles the matching Kubernetes Secrets. Bindery keeps its database under
+`~/.local/share/homelab/k3s/media/bindery`, reads completed files from
+`/downloads`, and imports into `/media/Books` or `/media/Audiobooks`. Run
+`mise run //homelab:ansible-configure-mac` before the first deployment so the
+host-backed directories exist. This foundation does not yet change Prowlarr or
+qBittorrent configuration; those connections follow as separate reviewed
+changes.
 
 ### Media automation day-to-day
 

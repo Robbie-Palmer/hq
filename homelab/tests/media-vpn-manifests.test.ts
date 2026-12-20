@@ -368,6 +368,138 @@ test("FlareSolverr is internal-only and cannot bypass programmable egress", () =
   ]);
 });
 
+test("ebook acquisition is durable, internal-first, and forced through programmable egress", () => {
+  const resources = render();
+  const bindery = resource(resources, "Deployment", "bindery") as Resource & {
+    spec: {
+      template: {
+        spec: {
+          automountServiceAccountToken: boolean;
+          containers: Array<{
+            image: string;
+            env: Array<Record<string, unknown>>;
+            securityContext: Record<string, unknown>;
+            volumeMounts: Array<Record<string, unknown>>;
+          }>;
+        };
+      };
+    };
+  };
+  const binderyContainer = bindery.spec.template.spec.containers[0];
+  assert.ok(binderyContainer);
+  const binderyEnv = Object.fromEntries(
+    binderyContainer.env.map((entry) => [entry.name, entry]),
+  );
+  assert.equal(bindery.spec.template.spec.automountServiceAccountToken, false);
+  assert.equal(binderyContainer.image, "ghcr.io/vavallee/bindery:v1.56.0");
+  assert.deepEqual(binderyContainer.securityContext, {
+    allowPrivilegeEscalation: false,
+    readOnlyRootFilesystem: true,
+    capabilities: { drop: ["ALL"] },
+  });
+  assert.deepEqual(binderyEnv.BINDERY_API_KEY, {
+    name: "BINDERY_API_KEY",
+    valueFrom: {
+      secretKeyRef: { name: "bindery-api-key", key: "BINDERY_API_KEY" },
+    },
+  });
+  assert.equal(binderyEnv.BINDERY_PUID?.value, "501");
+  assert.equal(binderyEnv.BINDERY_PGID?.value, "20");
+  assert.equal(binderyEnv.BINDERY_OUTBOUND_PROXY?.value, "http://media-vpn-proxy:8888");
+  assert.deepEqual(
+    binderyContainer.volumeMounts.map((mount) => mount.mountPath),
+    ["/tmp", "/config", "/downloads", "/media"],
+  );
+
+  const binderyService = resource(resources, "Service", "bindery") as Resource & {
+    spec: { type: string; ports: Array<Record<string, unknown>> };
+  };
+  assert.equal(binderyService.spec.type, "LoadBalancer");
+  assert.deepEqual(binderyService.spec.ports, [
+    { name: "http", port: 8787, targetPort: "http", protocol: "TCP" },
+  ]);
+
+  const binderyClaim = resource(resources, "PersistentVolumeClaim", "bindery-config") as
+    Resource & { spec: { volumeName: string; storageClassName: string } };
+  const binderyVolume = resource(resources, "PersistentVolume", "media-bindery-config") as
+    Resource & {
+      spec: {
+        persistentVolumeReclaimPolicy: string;
+        hostPath: { path: string; type: string };
+      };
+    };
+  assert.equal(binderyClaim.spec.volumeName, "media-bindery-config");
+  assert.equal(binderyClaim.spec.storageClassName, "");
+  assert.equal(binderyVolume.spec.persistentVolumeReclaimPolicy, "Retain");
+  assert.deepEqual(binderyVolume.spec.hostPath, {
+    path: "/srv/homelab-media/bindery",
+    type: "Directory",
+  });
+
+  const shelfbridge = resource(resources, "Deployment", "shelfbridge") as Resource & {
+    spec: {
+      template: {
+        spec: {
+          automountServiceAccountToken: boolean;
+          containers: Array<{
+            image: string;
+            imagePullPolicy: string;
+            env: Array<Record<string, unknown>>;
+            securityContext: Record<string, unknown>;
+          }>;
+        };
+      };
+    };
+  };
+  const shelfbridgeContainer = shelfbridge.spec.template.spec.containers[0];
+  assert.ok(shelfbridgeContainer);
+  const shelfbridgeEnv = Object.fromEntries(
+    shelfbridgeContainer.env.map((entry) => [entry.name, entry]),
+  );
+  assert.equal(shelfbridge.spec.template.spec.automountServiceAccountToken, false);
+  assert.equal(shelfbridgeContainer.image, "homelab/shelfbridge-english:v0.1.0-3");
+  assert.equal(shelfbridgeContainer.imagePullPolicy, "Never");
+  assert.equal(shelfbridgeEnv.SOURCE_LIBGEN?.value, "true");
+  assert.equal(shelfbridgeEnv.SOURCE_ANNAS?.value, "false");
+  assert.equal(shelfbridgeEnv.SOURCE_ZLIB?.value, "false");
+  assert.equal(shelfbridgeEnv.HTTPS_PROXY?.value, "http://media-vpn-proxy:8888");
+  assert.deepEqual(shelfbridgeEnv.API_KEY, {
+    name: "API_KEY",
+    valueFrom: { secretKeyRef: { name: "shelfbridge-api-key", key: "API_KEY" } },
+  });
+  assert.deepEqual(shelfbridgeContainer.securityContext, {
+    allowPrivilegeEscalation: false,
+    readOnlyRootFilesystem: true,
+    capabilities: { drop: ["ALL"] },
+  });
+
+  const shelfbridgeService = resource(resources, "Service", "shelfbridge") as Resource & {
+    spec: { type: string };
+  };
+  assert.equal(shelfbridgeService.spec.type, "ClusterIP");
+
+  const policy = resource(resources, "NetworkPolicy", "ebook-acquisition-egress") as
+    Resource & {
+      spec: {
+        podSelector: {
+          matchExpressions: Array<Record<string, unknown>>;
+        };
+        policyTypes: string[];
+        egress: Array<Record<string, unknown>>;
+      };
+    };
+  assert.deepEqual(policy.spec.podSelector.matchExpressions, [
+    {
+      key: "app.kubernetes.io/name",
+      operator: "In",
+      values: ["bindery", "shelfbridge"],
+    },
+  ]);
+  assert.deepEqual(policy.spec.policyTypes, ["Egress"]);
+  assert.deepEqual(policy.spec.egress[0], { to: [{ podSelector: {} }] });
+  assert.equal(policy.spec.egress.length, 2);
+});
+
 test("the deployment path applies FlareSolverr policies before creating the browser", () => {
   const tasks = readFileSync(new URL("../mise.toml", import.meta.url), "utf8");
   const deployTask = tasks.slice(
@@ -379,6 +511,21 @@ test("the deployment path applies FlareSolverr policies before creating the brow
 
   assert.ok(policyApply >= 0, "the FlareSolverr policies must be applied separately");
   assert.ok(workloadApply > policyApply, "the browser workload must be applied after its policies");
+});
+
+test("the deployment path prepares ebook secrets and egress policy before its workloads", () => {
+  const tasks = readFileSync(new URL("../mise.toml", import.meta.url), "utf8");
+  const deployTask = tasks.slice(
+    tasks.indexOf("[tasks.k3s-deploy-home-media]"),
+    tasks.indexOf("[tasks.media-k3s-provision]"),
+  );
+  const secretPreparation = deployTask.indexOf("prepare-ebook-acquisition-secrets.sh");
+  const policyApply = deployTask.indexOf("k3s/overlays/home-media/ebook-acquisition-policies");
+  const workloadApply = deployTask.lastIndexOf("k3s/overlays/home-media");
+
+  assert.ok(secretPreparation >= 0, "the ebook API keys must exist before deployment");
+  assert.ok(policyApply > secretPreparation, "the egress policy must follow secret preparation");
+  assert.ok(workloadApply > policyApply, "the ebook workloads must be applied after their policy");
 });
 
 test("the media namespace receives only the Proton WireGuard private key", () => {

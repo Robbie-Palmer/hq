@@ -39,6 +39,9 @@ extend-exclude = [
     # Vendored CelesTrak SGP4 reference code retains upstream identifiers and
     # comments so local changes remain auditable against the pinned source.
     "cpp/autonomic-satellite-swarm/third_party/sgp4/",
+    # Reviewed upstream patches contain opaque Git object IDs and preserve
+    # upstream source text verbatim.
+    "homelab/images/shelfbridge/*.patch",
     # Deliberate typo examples demonstrating fuzzy search ("machne" -> "machine")
     "ui/content/projects/personal-knowledge-graph/adrs/022-fuse-js.mdx",
     # The typos ADR quotes the misspellings it fixed
