@@ -25,7 +25,7 @@ if [[ ${1:-} != --resolved ]]; then
       doppler me --json >/dev/null
       exec doppler run \
         --project homelab \
-        --config prd_vector_development \
+        --config prd_tailnet_values_vector_gaming \
         --only-secrets RPCN_USERNAME \
         --only-secrets RPCN_PASSWORD \
         --only-secrets RPCN_TOKEN \

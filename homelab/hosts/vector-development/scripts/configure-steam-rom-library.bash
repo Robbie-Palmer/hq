@@ -65,6 +65,47 @@ move_if_present() {
   mv -- "${source}" "${destination}"
 }
 
+move_retroarch_rom_if_present() {
+  local source=$1
+  local destination=$2
+  local source_stem
+  local destination_stem
+  local data_directory
+  local data_file
+  local data_destination
+
+  if [[ ! -e ${source} ]]; then
+    return
+  fi
+
+  source_stem=$(basename -- "${source%.*}")
+  destination_stem=$(basename -- "${destination%.*}")
+  for data_directory in \
+    "${HOME}/.config/retroarch/saves" \
+    "${HOME}/.config/retroarch/states"; do
+    [[ -d ${data_directory} ]] || continue
+    while IFS= read -r -d '' data_file; do
+      data_destination=${data_directory}/${destination_stem}${data_file#"${data_directory}/${source_stem}"}
+      if [[ -e ${data_destination} ]]; then
+        echo "refusing to overwrite existing RetroArch data: ${data_destination}" >&2
+        exit 1
+      fi
+    done < <(find "${data_directory}" -maxdepth 1 -type f -name "${source_stem}.*" -print0)
+  done
+
+  move_if_present "${source}" "${destination}"
+
+  for data_directory in \
+    "${HOME}/.config/retroarch/saves" \
+    "${HOME}/.config/retroarch/states"; do
+    [[ -d ${data_directory} ]] || continue
+    while IFS= read -r -d '' data_file; do
+      data_destination=${data_directory}/${destination_stem}${data_file#"${data_directory}/${source_stem}"}
+      mv -- "${data_file}" "${data_destination}"
+    done < <(find "${data_directory}" -maxdepth 1 -type f -name "${source_stem}.*" -print0)
+  done
+}
+
 if [[ -d ${incoming_directory} ]]; then
   while IFS= read -r -d '' image; do
     metadata=$(dolphin-tool header --json --input "${image}")
@@ -97,10 +138,10 @@ move_if_present \
 move_if_present \
   "${n64_directory}/Donkey Kong 64 (USA).z64" \
   "${n64_variants_directory}/Donkey Kong 64 (USA).z64"
-move_if_present \
+move_retroarch_rom_if_present \
   "${n64_directory}/DK64 - Tag Anywhere.n64" \
   "${n64_tag_anywhere_directory}/Donkey Kong 64 - Tag Anywhere.n64"
-move_if_present \
+move_retroarch_rom_if_present \
   "${n64_directory}/dk64r-rom-962137.z64" \
   "${n64_randomizer_directory}/Donkey Kong 64 Randomizer.z64"
 move_if_present \

@@ -279,7 +279,7 @@ let
       title = "Xbox 360 - Xenia Canary via Proton";
       category = "Xbox 360";
       emulator = "${xeniaCanaryProton}/bin/xenia-canary-proton";
-      arguments = "\"\${filePath}\" --fullscreen=true --gpu=d3d12 --apu=sdl --hid=sdl --readback_resolve=full --occlusion_query=fast --depth_bias_shader_offset=true --logged_profile_slot_0_xuid=${xeniaProfileXuid} --storage_root=Z:/home/gaming/.local/share/xenia-canary-windows --content_root=Z:/home/gaming/.local/share/xenia-canary/content --cache_root=Z:/home/gaming/.cache/xenia-canary-windows --discord=false";
+      arguments = "\"\${filePath}\" --fullscreen=true --gpu=d3d12 --apu=sdl --hid=sdl --readback_resolve=full --occlusion_query=fast --depth_bias_shader_offset=true --storage_root=Z:/home/gaming/.local/share/xenia-canary-windows --content_root=Z:/home/gaming/.local/share/xenia-canary/content --cache_root=Z:/home/gaming/.cache/xenia-canary-windows --discord=false";
       directory = "${romDirectory}/xbox360";
       glob = "\${title}@(.iso|.ISO)";
     })
@@ -381,7 +381,10 @@ let
   };
   rpcnConfig = pkgs.writeShellApplication {
     name = "vector-development-configure-rpcn";
-    runtimeInputs = with pkgs; [ coreutils ];
+    runtimeInputs = with pkgs; [
+      coreutils
+      util-linux
+    ];
     text = builtins.readFile ./scripts/configure-rpcn.bash;
   };
   rpcs3Config = pkgs.writeShellApplication {

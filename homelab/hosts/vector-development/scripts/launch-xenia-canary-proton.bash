@@ -19,11 +19,31 @@ if [[ ${rom_path} != /* || ! -f ${rom_path} ]]; then
   exit 66
 fi
 
-profile_account=/home/gaming/.local/share/xenia-canary/content/${XENIA_PROFILE_XUID}/FFFE07D1/00010000/${XENIA_PROFILE_XUID}/Account
-if [[ ! -f ${profile_account} ]]; then
-  echo "Xenia profile ${XENIA_PROFILE_XUID} is missing; restore the emulator save backup" >&2
-  exit 78
+profile_root=${XENIA_PROFILE_ROOT:-/home/gaming/.local/share/xenia-canary/content}
+profile_xuid=
+preferred_account=${profile_root}/${XENIA_PROFILE_XUID}/FFFE07D1/00010000/${XENIA_PROFILE_XUID}/Account
+
+if [[ -f ${preferred_account} ]]; then
+  profile_xuid=${XENIA_PROFILE_XUID}
+else
+  shopt -s nullglob
+  for profile_directory in "${profile_root}"/*; do
+    candidate_xuid=$(basename -- "${profile_directory}")
+    if [[ ${candidate_xuid} =~ ^[0-9A-F]{16}$ ]] &&
+      [[ -f ${profile_directory}/FFFE07D1/00010000/${candidate_xuid}/Account ]]; then
+      profile_xuid=${candidate_xuid}
+      break
+    fi
+  done
+  shopt -u nullglob
+fi
+
+profile_arguments=()
+if [[ -n ${profile_xuid} ]]; then
+  profile_arguments+=("--logged_profile_slot_0_xuid=${profile_xuid}")
+else
+  echo "No Xenia profile exists yet; Xenia will create its default profile on first launch."
 fi
 
 windows_rom_path=Z:${rom_path}
-exec umu-run "$(command -v xenia_canary.exe)" "${windows_rom_path}" "$@"
+exec umu-run "$(command -v xenia_canary.exe)" "${windows_rom_path}" "$@" "${profile_arguments[@]}"

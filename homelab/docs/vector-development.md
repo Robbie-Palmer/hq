@@ -423,20 +423,22 @@ Dolphin, and PPSSPP without retaining the password. Softcore achievements stay
 enabled so save states continue to work.
 
 RPCN provides RPCS3's online-network account. RetroAchievements is a separate
-service. The recoverable RPCN login lives in
-`homelab/prd_vector_development` as `RPCN_USERNAME`, `RPCN_PASSWORD`, and
-`RPCN_TOKEN`. Install it with:
+service. The recoverable RPCN login lives in the dedicated Doppler config
+`homelab/prd_tailnet_values_vector_gaming` as `RPCN_USERNAME`,
+`RPCN_PASSWORD`, and `RPCN_TOKEN`. Install it with:
 
 ```bash
 mise run //homelab:vector-rpcn-configure
 ```
 
-The installer derives RPCS3's one-way password locally and sends only that
-derived value and the activation token over verified tailnet SSH. The resulting
-`/home/gaming/.config/rpcs3/rpcn.yml` belongs to `gaming` with mode `0600` and
-continues to work offline. Neither the raw password nor a Doppler service token
-is installed on Vector. Proton Pass can be selected instead with
-`VECTOR_RPCN_SECRET_PROVIDER=proton-pass` when the account includes CLI access.
+This separate config is not synchronized to the `t3-code-runtime` Kubernetes
+secret used by agents. The installer derives RPCS3's one-way password locally
+and sends only that derived value and the activation token over verified
+tailnet SSH. The resulting `/home/gaming/.config/rpcs3/rpcn.yml` belongs to
+`gaming` with mode `0600` and continues to work offline. Neither the raw
+password nor a Doppler service token is installed on Vector. Proton Pass can be
+selected instead with `VECTOR_RPCN_SECRET_PROVIDER=proton-pass` when the account
+includes CLI access.
 
 The system supplies no games, console firmware, encryption keys, or
 copyrighted BIOS images. Put dumps from hardware and media you own in the

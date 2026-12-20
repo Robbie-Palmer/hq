@@ -4,6 +4,24 @@ set -euo pipefail
 
 umask 077
 
+if [[ ${1:-} == --write-for-gaming ]]; then
+  if [[ $(id -un) != gaming ]]; then
+    echo "RPCN configuration must be written by the gaming account." >&2
+    exit 1
+  fi
+
+  rpcn_directory=${HOME}/.config/rpcs3
+  rpcn_file=${rpcn_directory}/rpcn.yml
+  install -d -m 0700 "${rpcn_directory}"
+  temporary_file=$(mktemp "${rpcn_directory}/rpcn.yml.XXXXXX")
+  trap 'rm -f -- "${temporary_file}"' EXIT
+  cat >"${temporary_file}"
+  chmod 0600 "${temporary_file}"
+  mv -f -- "${temporary_file}" "${rpcn_file}"
+  trap - EXIT
+  exit 0
+fi
+
 if [[ ${EUID} -ne 0 ]]; then
   echo "Run this command as root." >&2
   exit 1
@@ -28,13 +46,7 @@ if [[ ! ${rpcn_token} =~ ^[0-9A-Z]{16}$ ]]; then
   exit 1
 fi
 
-rpcn_directory=/home/gaming/.config/rpcs3
-rpcn_file=${rpcn_directory}/rpcn.yml
-install -d -o gaming -g gaming -m 0700 "${rpcn_directory}"
-temporary_file=$(mktemp "${rpcn_directory}/rpcn.yml.XXXXXX")
-trap 'rm -f -- "${temporary_file}"' EXIT
-
-cat >"${temporary_file}" <<EOF
+cat <<EOF | runuser -u gaming -- env HOME=/home/gaming "${BASH_SOURCE[0]}" --write-for-gaming
 Version: 2
 Host: np.rpcs3.net
 NPID: ${rpcn_username}
@@ -43,9 +55,5 @@ Token: ${rpcn_token}
 Hosts: Official RPCN Server|np.rpcs3.net
 Experimental IPv6 support: false
 EOF
-chown gaming:gaming "${temporary_file}"
-chmod 0600 "${temporary_file}"
-mv -f -- "${temporary_file}" "${rpcn_file}"
-trap - EXIT
 
 echo "Configured RPCN credentials for the gaming user."
