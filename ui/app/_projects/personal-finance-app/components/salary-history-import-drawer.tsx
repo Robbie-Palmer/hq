@@ -115,7 +115,7 @@ function SalaryJobFields({
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <label className="grid gap-1 text-sm">
-        Person
+        <span>Person</span>
         <select
           id="salary-import-person"
           className="h-10 rounded-md border bg-background px-3"
@@ -139,7 +139,7 @@ function SalaryJobFields({
         />
       </label>
       <label className="grid gap-1 text-sm">
-        Tax jurisdiction
+        <span>Tax jurisdiction</span>
         <select
           id="salary-import-jurisdiction"
           className="h-10 rounded-md border bg-background px-3"
@@ -188,7 +188,7 @@ function SalaryMapping({
             checked={job !== null}
             onChange={(e) => setJob(e.target.checked ? emptyJob : null)}
           />
-          One job, annual salary in GBP paid monthly
+          <span>One job, annual salary in GBP paid monthly</span>
         </label>
         {job && <SalaryJobFields members={members} job={job} change={setJob} />}
         <p className="text-sm text-muted-foreground">
@@ -198,7 +198,7 @@ function SalaryMapping({
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {requiredSalaryFields(job !== null).map((field) => (
+        {requiredSalaryFields(job).map((field) => (
           <MappingSelect
             key={field}
             field={field}

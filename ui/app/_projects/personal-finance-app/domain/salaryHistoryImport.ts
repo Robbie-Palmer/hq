@@ -500,10 +500,10 @@ function structuralDiagnostics(
 function mappingDiagnostics(
   sheet: SalaryImportSheet,
   mapping: SalaryColumnMapping,
-  simple: boolean,
+  requiredFields: readonly SalaryImportField[],
 ): SalaryImportDiagnostic[] {
   const diagnostics: SalaryImportDiagnostic[] = [];
-  for (const field of requiredSalaryFields(simple)) {
+  for (const field of requiredFields) {
     if (mapping[field] == null) {
       diagnostics.push({
         severity: "error",
@@ -717,12 +717,13 @@ const JOB_FIELDS = [
 
 type JobDefaults = Record<(typeof JOB_FIELDS)[number], string>;
 
-export function requiredSalaryFields(simple: boolean) {
-  return simple
-    ? REQUIRED_SALARY_IMPORT_FIELDS.filter(
-        (field) => !JOB_FIELDS.some((key) => key === field),
-      )
-    : REQUIRED_SALARY_IMPORT_FIELDS;
+const jobFields = new Set<SalaryImportField>(JOB_FIELDS);
+const REQUIRED_SALARY_RATE_FIELDS = REQUIRED_SALARY_IMPORT_FIELDS.filter(
+  (field) => !jobFields.has(field),
+);
+
+export function requiredSalaryFields(job: SalaryJob | null | undefined) {
+  return job ? REQUIRED_SALARY_RATE_FIELDS : REQUIRED_SALARY_IMPORT_FIELDS;
 }
 
 /** Apply one job to all dated rows before the usual record validation. */
@@ -845,7 +846,11 @@ function parseSalaryRows(
   acceptedAt: string,
   job?: JobDefaults,
 ): SalaryImportResult {
-  const diagnostics = mappingDiagnostics(sheet, mapping, job != null);
+  const diagnostics = mappingDiagnostics(
+    sheet,
+    mapping,
+    requiredSalaryFields(job),
+  );
   if (diagnostics.length > 0) {
     return { records: [], diagnostics };
   }

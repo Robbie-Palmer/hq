@@ -305,6 +305,18 @@ describe("one-job salary rates", () => {
     },
   );
 
+  it("allows annual salary aliases but blocks period pay in a rates file", () => {
+    const headers = ["Date", "Salary", "Amount type"];
+    const annual = preview([["2024-01-01", 30000, "annual rate"]], headers);
+    expect(annual.diagnostics).toEqual([]);
+    expect(annual.records[0]?.amountKind).toBe("annualSalary");
+    const period = preview([["2024-01-01", 2500, "period pay"]], headers);
+    expect(period.records).toEqual([]);
+    expect(period.diagnostics[0]?.message).toMatch(
+      /Amount type column conflicts/,
+    );
+  });
+
   it("rejects conflicting file values instead of relabelling another currency", () => {
     const result = preview(
       [["2024-01-01", 30000, "USD"]],

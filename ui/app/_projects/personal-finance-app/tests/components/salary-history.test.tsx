@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -23,6 +24,7 @@ import { SalaryRecordDrawer } from "@/app/_projects/personal-finance-app/compone
 import {
   readSalaryImportFile,
   type SalaryHistoryRecord,
+  type SalaryImportSheet,
 } from "@/app/_projects/personal-finance-app/domain";
 
 vi.mock(
@@ -494,6 +496,50 @@ describe("salary history controls", () => {
       ),
     );
     expect(screen.getByText("Something went wrong")).toBeVisible();
+  });
+
+  it("keeps the latest file selected when earlier reads finish late or fail", async () => {
+    const slow = Promise.withResolvers<SalaryImportSheet>();
+    const broken = Promise.withResolvers<SalaryImportSheet>();
+    const latest = {
+      fileName: "latest.csv",
+      fingerprint: "latest",
+      headers: ["Date", "Salary"],
+      rows: [["2024-01-01", "36000"]],
+    };
+    mockReadSalaryImportFile
+      .mockReturnValueOnce(slow.promise)
+      .mockReturnValueOnce(broken.promise)
+      .mockResolvedValueOnce(latest)
+      .mockRejectedValueOnce(new Error("unreadable"));
+    const user = userEvent.setup();
+    render(<SalaryHistoryImportDrawer />);
+    await user.click(
+      screen.getByRole("button", { name: "Import salary file" }),
+    );
+    const input = screen.getByLabelText("CSV, TSV, or Excel file");
+    const upload = (name: string) =>
+      user.upload(input, new File(["fixture"], name, { type: "text/csv" }));
+    await upload("slow.csv");
+    await upload("broken.csv");
+    await upload(latest.fileName);
+    const simple = await screen.findByRole("checkbox", { name: /One job/ });
+    await user.click(simple);
+    await act(async () => {
+      slow.resolve({ ...latest, fileName: "slow.csv" });
+      broken.reject(new Error("earlier read failed"));
+    });
+    expect(screen.getByText(/Reviewing latest.csv/)).toBeVisible();
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(simple).toBeChecked();
+    await user.click(simple);
+    expect(screen.queryByLabelText("Tax jurisdiction")).toBeNull();
+    await upload("unreadable.csv");
+    expect(await screen.findByText("Something went wrong")).toBeVisible();
+    expect(screen.queryByText(/Reviewing latest.csv/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Import salary history" }),
+    ).toBeDisabled();
   });
 
   it("reviews a one-job file before saving the dated rates", async () => {
