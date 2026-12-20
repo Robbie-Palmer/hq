@@ -9,6 +9,8 @@ import {
   createAssetTrackerBackup,
 } from "@/app/_projects/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib/demoData";
+import { balanceImportSource } from "../../domain/balanceImport";
+import { snapshotOwnershipKey } from "../../domain/household";
 
 describe("createLocalAssetTrackerApi", () => {
   beforeEach(() => {
@@ -86,6 +88,72 @@ describe("createLocalAssetTrackerApi", () => {
     ).rejects.toMatchObject({ code: "SNAPSHOT_LOCK_UNAVAILABLE" });
     expect((await api.load()).persisted).toBe(false);
     expect((await api.recordBalance(input)).snapshots).toContainEqual(input);
+  });
+
+  it("writes a whole batch once, preserving other dates and the saved split", async () => {
+    const locks = mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const accountId = "marcus-savings";
+    const date = "2030-01-01";
+    const initial = await api.recordBalance({ accountId, date, balance: 4 });
+    const source = balanceImportSource(initial);
+    expect(
+      source.accounts.find((a) => a.id === accountId)?.snapshots,
+    ).toContainEqual({ accountId, date, balance: 4 });
+    const balances = [
+      { accountId, date, balance: 0 },
+      { accountId: "home", date, balance: 100 },
+    ];
+    const updated = await api.mergeAccountBalances({
+      balances,
+      reviewKey: source.reviewKey,
+    });
+    expect(locks).toHaveBeenCalledTimes(2);
+    expect(updated.snapshots.filter((s) => s.date === date)).toEqual(balances);
+    expect(updated.snapshots.filter((s) => s.date !== date)).toEqual(
+      data.snapshots,
+    );
+    expect(updated.ownership.accounts).toEqual(initial.ownership.accounts);
+    expect(
+      updated.ownership.snapshots[snapshotOwnershipKey("home", date)],
+    ).toEqual(initial.ownership.accounts.home);
+    expect((await api.load()).data).toEqual(updated);
+  });
+
+  it("rejects an entire batch when another tab changes a reviewed balance", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const reviewKey = balanceImportSource(data).reviewKey;
+    const row = { accountId: "marcus-savings", date: "2030-01-01", balance: 4 };
+    const other = await createApi().recordBalance({ ...row, balance: 8 });
+    await expect(
+      api.mergeAccountBalances({
+        reviewKey,
+        balances: [{ ...row, accountId: "home" }, row],
+      }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_TARGET_CHANGED" });
+    expect((await api.load()).data).toEqual(other);
+  });
+
+  it("leaves storage unchanged for a duplicate, unknown account or out-of-range date", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const reviewKey = balanceImportSource(data).reviewKey;
+    const row = { accountId: "marcus-savings", date: "2030-01-01", balance: 4 };
+    for (const invalid of [
+      row,
+      { ...row, accountId: "missing" },
+      { ...row, accountId: "old-mutual-pension" },
+      { ...row, date: "2000-01-01" },
+    ]) {
+      await expect(
+        api.mergeAccountBalances({ reviewKey, balances: [row, invalid] }),
+      ).rejects.toMatchObject({ code: "SNAPSHOT_TARGET_CHANGED" });
+    }
+    expect((await api.load()).persisted).toBe(false);
   });
 
   it("rejects a queued statement save when a backup replaces its destination", async () => {

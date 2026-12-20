@@ -4,13 +4,21 @@ import {
   mapHistory,
 } from "finance-imports";
 import { readHistoryFile } from "finance-imports/browser";
-import { and, assign, fromCallback, type InspectionEvent, setup } from "xstate";
+import {
+  and,
+  assign,
+  fromCallback,
+  type InspectionEvent,
+  or,
+  setup,
+} from "xstate";
 import type {
   CapitalFlowKind,
   ContributionHistoryFormat,
   Ownership,
   PastedHistoryResult,
 } from "@/app/_projects/personal-finance-app/domain";
+import type { ReviewedBalances } from "../domain/balanceImport";
 
 export const MAX_SPREADSHEET_FILE_BYTES = 1_000_000;
 
@@ -25,6 +33,7 @@ export interface SpreadsheetImportFile {
 export type SpreadsheetFileReview = HistoryReview;
 
 export type SpreadsheetImportRequest =
+  | { readonly kind: "matrix"; readonly batch: ReviewedBalances }
   | {
       readonly kind: "balances";
       readonly accountId: string;
@@ -55,6 +64,7 @@ interface SpreadsheetImportContext {
 export type SpreadsheetImportEvent =
   | { type: "OPEN" }
   | { type: "CLOSE" }
+  | { type: "FILE.REUSED"; review: HistoryReview }
   | { type: "FILE.CHOSEN"; file: SpreadsheetImportFile }
   | { type: "FILE.READ.SUCCEEDED"; review: SpreadsheetFileReview }
   | { type: "FILE.READ.FAILED" }
@@ -67,7 +77,7 @@ export type SpreadsheetImportEvent =
 type FileChosenEvent = Extract<SpreadsheetImportEvent, { type: "FILE.CHOSEN" }>;
 type FileReadSucceededEvent = Extract<
   SpreadsheetImportEvent,
-  { type: "FILE.READ.SUCCEEDED" }
+  { type: "FILE.READ.SUCCEEDED" | "FILE.REUSED" }
 >;
 type SubmitRequestedEvent = Extract<
   SpreadsheetImportEvent,
@@ -159,7 +169,13 @@ export const spreadsheetImportMachine = setup({
     fileSizeIsAllowed: ({ event }) =>
       event.type === "FILE.CHOSEN" &&
       event.file.size <= MAX_SPREADSHEET_FILE_BYTES,
-    reviewIsValid: ({ context }) =>
+    hasReviewedBalances: ({ context, event }) =>
+      event.type === "SUBMIT.REQUESTED" &&
+      event.request.kind === "matrix" &&
+      !!context.review?.layout &&
+      event.request.batch.balances.length > 0,
+    reviewIsValid: ({ context, event }) =>
+      !(event.type === "SUBMIT.REQUESTED" && event.request.kind === "matrix") &&
       context.review != null &&
       context.review.result.rows.length > 0 &&
       context.review.result.issues.length === 0,
@@ -250,7 +266,14 @@ export const spreadsheetImportMachine = setup({
         ],
       },
       states: {
-        awaitingFile: {},
+        awaitingFile: {
+          on: {
+            "FILE.REUSED": {
+              target: "checkingReview",
+              actions: "storeReadReview",
+            },
+          },
+        },
         readingFile: {
           invoke: {
             id: "readSpreadsheetFile",
@@ -277,12 +300,22 @@ export const spreadsheetImportMachine = setup({
             { target: "reviewInvalid" },
           ],
         },
-        reviewInvalid: { on: { "LAYOUT.CHANGED": remap } },
+        // A matrix has its own per-column validation and needs no single value column.
+        reviewInvalid: {
+          on: {
+            "LAYOUT.CHANGED": remap,
+            "SUBMIT.REQUESTED": {
+              guard: "hasReviewedBalances",
+              target: "submitting",
+              actions: "storeSubmission",
+            },
+          },
+        },
         reviewReady: {
           on: {
             "LAYOUT.CHANGED": remap,
             "SUBMIT.REQUESTED": {
-              guard: "reviewIsValid",
+              guard: or(["hasReviewedBalances", "reviewIsValid"]),
               target: "submitting",
               actions: "storeSubmission",
             },
@@ -310,7 +343,7 @@ export const spreadsheetImportMachine = setup({
           on: {
             "LAYOUT.CHANGED": remap,
             "SUBMIT.REQUESTED": {
-              guard: "reviewIsValid",
+              guard: or(["hasReviewedBalances", "reviewIsValid"]),
               target: "submitting",
               actions: "storeSubmission",
             },

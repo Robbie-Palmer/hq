@@ -4,7 +4,7 @@ import {
   suggestLayout,
 } from "finance-imports";
 
-const selection =
+export const selection =
   "h-9 min-w-0 w-full rounded-md border border-input bg-background px-2 text-sm";
 
 function LayoutSelect({
@@ -107,7 +107,11 @@ function SheetRange({ layout, change }: LayoutProps) {
   );
 }
 
-export function HistoryLayoutFields({ layout, change }: LayoutProps) {
+export function HistoryLayoutFields({
+  layout,
+  change,
+  multiple,
+}: LayoutProps & { readonly multiple?: boolean }) {
   const { date, value, group, match } = layout;
   const { labels, groups } = layoutColumns(layout);
   const set = (patch: Partial<HistoryLayout>) =>
@@ -121,13 +125,15 @@ export function HistoryLayoutFields({ layout, change }: LayoutProps) {
         selected={date}
         onSelect={(i) => set({ date: i })}
       />
-      <LayoutSelect
-        label="Values"
-        options={labels}
-        selected={value}
-        onSelect={(i) => set({ value: i })}
-        empty="Choose a series"
-      />
+      {!multiple && (
+        <LayoutSelect
+          label="Values"
+          options={labels}
+          selected={value}
+          onSelect={(i) => set({ value: i })}
+          empty="Choose a series"
+        />
+      )}
       <LayoutSelect
         label="Filter by"
         options={labels}
