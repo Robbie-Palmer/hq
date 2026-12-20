@@ -15,6 +15,7 @@ export type Destination = {
   createdAt: string;
   closedAt?: string;
   snapshots: readonly { date: string; balance: number }[];
+  canReplace?: (date: string) => boolean;
 };
 const calculated =
   /^(total\b|sub.?total\b|increase$|%|max(?:imum)? deposit$|expenditure$|spending$|salary\b|take.home pay$|net (?:worth|pay)$|income$)/i;
@@ -80,8 +81,13 @@ function appendBalances(
       errors.push(balance.error);
       break;
     }
-    if (prior.get(date) === balance) continue;
-    if (prior.has(date)) corrections++;
+    const existing = prior.get(date);
+    if (existing === balance) continue;
+    if (existing !== undefined && account.canReplace?.(date) === false) {
+      errors.push(`${account.name} has different ownership on ${date}. Check the account history before importing.`);
+      break;
+    }
+    if (existing !== undefined) corrections++;
     balances.push({ accountId: account.id, date, balance });
   }
   return corrections;

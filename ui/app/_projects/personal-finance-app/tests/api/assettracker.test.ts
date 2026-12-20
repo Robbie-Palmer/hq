@@ -196,6 +196,68 @@ describe("createLocalAssetTrackerApi", () => {
     );
   });
 
+  it.each(["delete", "clear"])(
+    "uses the current split when reimporting a date after %s",
+    async (operation) => {
+      mockLocks();
+      const api = createApi();
+      const accountId = "nationwide-current";
+      const date = "2030-01-01";
+      await api.recordBalance({ accountId, date, balance: 100 });
+      if (operation === "delete") await api.deleteSnapshot({ accountId, date });
+      else await api.clearAccountHistory({ accountId, kind: "balances" });
+      const ownership = {
+        kind: "shared" as const,
+        shares: [
+          { memberId: "alex", share: 0.25 },
+          { memberId: "sam", share: 0.75 },
+        ],
+      };
+      const data = await api.setAccountOwnership({ accountId, ownership });
+      const source = balanceImportSource(data);
+      const review = reviewBalances(
+        balanceColumns(pastedPaydays(`Date,Joint\n${date},50`)),
+        { 1: accountId },
+        source.accounts,
+        (id, day) => source.memberShare(id, day, "alex"),
+      );
+      expect(review.balances).toEqual([{ accountId, date, balance: 200 }]);
+      await api.mergeAccountBalances({
+        reviewKey: source.reviewKey,
+        balances: review.balances,
+      });
+      const saved = (await api.load()).data;
+      expect(
+        saved.ownership.snapshots[snapshotOwnershipKey(accountId, date)],
+      ).toEqual(ownership);
+      expect(saved.snapshots).toContainEqual({ accountId, date, balance: 200 });
+    },
+  );
+
+  it("rejects a personal correction attributed to an earlier owner before writing any row", async () => {
+    mockLocks();
+    const api = createApi();
+    const accountId = "marcus-savings";
+    const date = "2030-01-01";
+    await api.recordBalance({ accountId, date, balance: 10 });
+    const data = await api.importAccountHistory({
+      accountId,
+      balances: [{ date: "2030-02-01", value: 30 }],
+      capitalFlows: [],
+      ownership: { kind: "personal", memberId: "alex" },
+    });
+    await expect(
+      api.mergeAccountBalances({
+        reviewKey: balanceImportSource(data).reviewKey,
+        balances: [
+          { accountId, date: "2030-03-01", balance: 90 },
+          { accountId, date, balance: 50 },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_TARGET_CHANGED" });
+    expect((await api.load()).data).toEqual(data);
+  });
+
   it("rejects an entire batch when another tab changes a reviewed balance", async () => {
     mockLocks();
     const api = createApi();

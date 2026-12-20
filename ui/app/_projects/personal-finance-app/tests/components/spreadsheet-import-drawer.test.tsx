@@ -116,11 +116,13 @@ describe("SpreadsheetImportDrawer", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
-  function mockSharedAccount(olderOwner: Ownership) {
-    const ownership: Ownership = {
+  function mockAccountOwnership(
+    olderOwner: Ownership,
+    ownership: Ownership = {
       kind: "shared",
       shares: household.members.map((m) => ({ memberId: m.id, share: 0.5 })),
-    };
+    },
+  ) {
     const demo = getDemoAssetTrackerData();
     const data = {
       ...demo,
@@ -147,8 +149,52 @@ describe("SpreadsheetImportDrawer", () => {
     return source.reviewKey;
   }
 
+  it.each<Ownership>([
+    { kind: "personal", memberId: "sam" },
+    {
+      kind: "shared",
+      shares: [
+        { memberId: "alex", share: 0.5 },
+        { memberId: "sam", share: 0.5 },
+      ],
+    },
+  ])(
+    "blocks personal corrections with a different $kind owner on the saved date",
+    async (olderOwner) => {
+      mockAccountOwnership(olderOwner, alexOwnership);
+      const user = await openMatrix(
+        "Date,Stocks ISA\n01/06/2024,50\n01/07/2024,90",
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Stocks ISA.*different ownership.*2024-06-01/i,
+      );
+      expect(screen.queryByLabelText(/Update 1 existing/)).toBeNull();
+      const save = screen.getByRole("button", { name: /Save .*balance/ });
+      expect(save).toBeDisabled();
+      await user.click(save);
+      expect(mergeAccountBalances).not.toHaveBeenCalled();
+    },
+  );
+
+  it("skips unchanged old balances when the current personal owner differs", async () => {
+    const reviewKey = mockAccountOwnership(
+      { kind: "personal", memberId: "sam" },
+      alexOwnership,
+    );
+    const user = await openMatrix(
+      "Date,Stocks ISA\n01/06/2024,12000\n01/07/2024,90",
+    );
+    await user.click(screen.getByRole("button", { name: /Save 1 balance/ }));
+    await waitFor(() =>
+      expect(mergeAccountBalances).toHaveBeenCalledWith({
+        reviewKey,
+        balances: [{ accountId: account.id, date: "2024-07-01", balance: 90 }],
+      }),
+    );
+  });
+
   it("uses the saved split for corrections and the current split for new dates", async () => {
-    const reviewKey = mockSharedAccount(alexOwnership);
+    const reviewKey = mockAccountOwnership(alexOwnership);
     const user = await openMatrix("Date,Joint\n01/06/2024,50\n01/07/2024,50");
     await user.selectOptions(
       screen.getByLabelText("Account for Joint"),
@@ -178,7 +224,7 @@ describe("SpreadsheetImportDrawer", () => {
   });
 
   it("previews the saved share on the latest imported date before comparing amounts", async () => {
-    mockSharedAccount({
+    mockAccountOwnership({
       kind: "shared",
       shares: [
         { memberId: "alex", share: 0.25 },
@@ -204,7 +250,7 @@ describe("SpreadsheetImportDrawer", () => {
   });
 
   it("requires an explicit balance basis before saving a member's share", async () => {
-    const reviewKey = mockSharedAccount(alexOwnership);
+    const reviewKey = mockAccountOwnership(alexOwnership);
     const user = await openMatrix("Date,Joint\n01/07/2024,125");
     await user.selectOptions(
       await screen.findByLabelText("Account for Joint"),
