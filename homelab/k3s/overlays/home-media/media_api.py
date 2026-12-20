@@ -6,19 +6,21 @@ import select
 import shutil
 import subprocess
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import ExitStack, contextmanager
-from http.cookiejar import CookieJar
 
 USER_HOME = os.path.expanduser("~")
+DEFAULT_MEDIA_DIR = os.path.join(USER_HOME, ".local/share/homelab/k3s/media")
+DEFAULT_KUBE_CONTEXT = "colima-homelab-k3s"
+DEFAULT_NAMESPACE = "media"
+DEFAULT_KUBECONFIG = os.path.join(USER_HOME, ".kube/config")
 MEDIA_DIR = os.environ.get(
     "MEDIA_DATA_PATH",
-    os.path.join(USER_HOME, ".local/share/homelab/k3s/media"),
+    DEFAULT_MEDIA_DIR,
 )
-KUBE_CONTEXT = os.environ.get("MEDIA_KUBE_CONTEXT", "colima-homelab-k3s")
-NAMESPACE = os.environ.get("MEDIA_NAMESPACE", "media")
+KUBE_CONTEXT = os.environ.get("MEDIA_KUBE_CONTEXT", DEFAULT_KUBE_CONTEXT)
+NAMESPACE = os.environ.get("MEDIA_NAMESPACE", DEFAULT_NAMESPACE)
 STALL_SECONDS = int(os.environ.get("DOWNLOAD_STALL_SECONDS", "1800"))
 STATE_PATH = os.environ.get(
     "DOWNLOAD_HEALTH_STATE_PATH",
@@ -26,7 +28,6 @@ STATE_PATH = os.environ.get(
 )
 PROGRESS_BYTES = 1024 * 1024
 FORWARDS = {
-    "qb": ("svc/qbittorrent", 8080),
     "radarr": ("svc/radarr", 7878),
     "sonarr": ("svc/sonarr", 8989),
 }
@@ -59,18 +60,6 @@ def find_kubectl():
     if candidates:
         return candidates[-1]
     fail("kubectl not found")
-
-
-def env_value(key):
-    explicit = os.environ.get(key)
-    if explicit:
-        return explicit
-    path = os.path.join(MEDIA_DIR, ".env")
-    with open(path, encoding="utf-8") as handle:
-        match = re.search(rf"^{re.escape(key)}=(.*)$", handle.read(), re.MULTILINE)
-    if not match:
-        fail(f"{key} missing from {path}")
-    return match.group(1).strip().strip("'\"")
 
 
 def api_key(app):
@@ -148,18 +137,23 @@ class Service:
         self.forward = forward
 
 
-class QbittorrentRequestHeaders(urllib.request.BaseHandler):
-    handler_order = 100
-
-    def http_request(self, request):
-        request.add_unredirected_header("Host", "127.0.0.1:8080")
-        request.add_unredirected_header("Origin", "http://127.0.0.1:8080")
-        request.add_unredirected_header("Referer", "http://127.0.0.1:8080/")
-        return request
+def validate_destination_credentials():
+    kubeconfig = os.environ.get("KUBECONFIG", DEFAULT_KUBECONFIG)
+    destination_overridden = (
+        os.path.realpath(kubeconfig) != os.path.realpath(DEFAULT_KUBECONFIG)
+        or KUBE_CONTEXT != DEFAULT_KUBE_CONTEXT
+        or NAMESPACE != DEFAULT_NAMESPACE
+    )
+    if destination_overridden and "MEDIA_DATA_PATH" not in os.environ:
+        fail(
+            "MEDIA_DATA_PATH must be set explicitly when overriding the media "
+            "kubeconfig, context, or namespace"
+        )
 
 
 @contextmanager
 def connect():
+    validate_destination_credentials()
     kubectl = find_kubectl()
     with ExitStack() as stack:
         forwards = {}
@@ -169,7 +163,6 @@ def connect():
             stack.callback(forward.close)
             forward.wait_until_ready()
         services = {
-            "qb": Service(forwards["qb"], opener=qb_opener(forwards["qb"].url)),
             "radarr": Service(
                 forwards["radarr"],
                 key=api_key("radarr"),
@@ -201,30 +194,36 @@ def direct_opener(*handlers):
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), *handlers)
 
 
-def qb_opener(base):
-    opener = direct_opener(
-        QbittorrentRequestHeaders(),
-        urllib.request.HTTPCookieProcessor(CookieJar()),
+def qb_torrents(kubectl=None):
+    command = [
+        kubectl or find_kubectl(),
+        "--context",
+        KUBE_CONTEXT,
+        "--namespace",
+        NAMESPACE,
+        "exec",
+        "deployment/qbittorrent",
+        "-c",
+        "qbittorrent",
+        "--",
+        "curl",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--connect-timeout",
+        "5",
+        "--max-time",
+        "20",
+        "http://127.0.0.1:8080/api/v2/torrents/info",
+    ]
+    result = subprocess.run(
+        command,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
-    canonical_url = "http://127.0.0.1:8080"
-    headers = {
-        "Host": "127.0.0.1:8080",
-        "Origin": canonical_url,
-        "Referer": f"{canonical_url}/",
-    }
-    payload = urllib.parse.urlencode(
-        {"username": "admin", "password": env_value("QBITTORRENT_PASSWORD")}
-    ).encode()
-    request = urllib.request.Request(
-        f"{base}/api/v2/auth/login",
-        data=payload,
-        headers=headers,
-    )
-    with opener.open(request, timeout=20) as response:
-        result = response.read().strip()
-        if response.status not in (200, 204) or result not in (b"Ok.", b""):
-            fail(f"qBittorrent login failed with status {response.status}")
-    return opener
+    return json.loads(result.stdout)
 
 
 def arr_queue(base, key, app, opener):

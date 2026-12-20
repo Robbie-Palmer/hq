@@ -14,38 +14,17 @@ import media_api  # noqa: E402
 
 
 class MediaStatusTest(unittest.TestCase):
-    def test_qb_login_rejects_a_success_status_with_failure_body(self):
-        response = MagicMock()
-        response.status = 200
-        response.read.return_value = b"Fails."
-        response.__enter__.return_value = response
-        opener = MagicMock()
-        opener.open.return_value = response
+    def test_qb_torrents_reads_inside_the_pod_without_a_local_listener(self):
+        result = SimpleNamespace(stdout='[{"name": "torrent"}]')
+        with patch.object(media_api.subprocess, "run", return_value=result) as run:
+            torrents = media_api.qb_torrents("kubectl")
 
-        with (
-            patch.object(
-                media_api.urllib.request,
-                "build_opener",
-                return_value=opener,
-            ) as build_opener,
-            patch.object(media_api, "env_value", return_value="secret"),
-            self.assertRaisesRegex(SystemExit, "qBittorrent login failed"),
-        ):
-            media_api.qb_opener("http://qb")
-
-        handlers = build_opener.call_args.args
-        self.assertTrue(
-            any(
-                isinstance(handler, media_api.urllib.request.ProxyHandler)
-                and handler.proxies == {}
-                for handler in handlers
-            )
-        )
-        request = opener.open.call_args.args[0]
-        headers = dict(request.header_items())
-        self.assertEqual(headers["Host"], "127.0.0.1:8080")
-        self.assertEqual(headers["Origin"], "http://127.0.0.1:8080")
-        self.assertEqual(headers["Referer"], "http://127.0.0.1:8080/")
+        self.assertEqual(torrents, [{"name": "torrent"}])
+        command = run.call_args.args[0]
+        self.assertIn("exec", command)
+        self.assertIn("deployment/qbittorrent", command)
+        self.assertIn("http://127.0.0.1:8080/api/v2/torrents/info", command)
+        self.assertNotIn("port-forward", command)
 
     def test_port_forward_uses_a_kubectl_allocated_loopback_port(self):
         process = MagicMock()
@@ -102,7 +81,6 @@ class MediaStatusTest(unittest.TestCase):
         with (
             patch.object(media_api, "find_kubectl", return_value="kubectl"),
             patch.object(media_api, "PortForward", Forward),
-            patch.object(media_api, "qb_opener", return_value=object()),
             patch.object(media_api, "api_key", return_value="key"),
             patch.object(media_api, "direct_opener", return_value=object()),
             self.assertRaisesRegex(RuntimeError, "close failed"),
@@ -110,7 +88,25 @@ class MediaStatusTest(unittest.TestCase):
             with media_api.connect():
                 pass
 
-        self.assertCountEqual(closed, ["qb", "radarr", "sonarr"])
+        self.assertCountEqual(closed, ["radarr", "sonarr"])
+
+    def test_destination_override_requires_an_explicit_credential_source(self):
+        with (
+            patch.object(media_api, "KUBE_CONTEXT", "another-cluster"),
+            patch.dict(media_api.os.environ, {}, clear=True),
+            self.assertRaisesRegex(SystemExit, "MEDIA_DATA_PATH must be set explicitly"),
+        ):
+            media_api.validate_destination_credentials()
+
+        with (
+            patch.object(media_api, "KUBE_CONTEXT", "another-cluster"),
+            patch.dict(
+                media_api.os.environ,
+                {"MEDIA_DATA_PATH": "/explicit/media/credentials"},
+                clear=True,
+            ),
+        ):
+            media_api.validate_destination_credentials()
 
     def test_arr_queue_includes_unknown_items_and_uses_direct_opener(self):
         opener = object()
@@ -125,6 +121,19 @@ class MediaStatusTest(unittest.TestCase):
         url = request.call_args.args[0]
         self.assertIn("includeUnknownSeriesItems=true", url)
         self.assertIs(request.call_args.kwargs["opener"], opener)
+
+    def test_direct_opener_disables_environment_proxies(self):
+        opener = object()
+        with patch.object(
+            media_api.urllib.request,
+            "build_opener",
+            return_value=opener,
+        ) as build_opener:
+            self.assertIs(media_api.direct_opener(), opener)
+
+        handler = build_opener.call_args.args[0]
+        self.assertIsInstance(handler, media_api.urllib.request.ProxyHandler)
+        self.assertEqual(handler.proxies, {})
 
     def test_human_formatters_bound_unknown_and_large_values(self):
         self.assertEqual(media_status.human_bytes(None), "?")
@@ -192,7 +201,6 @@ class MediaStatusTest(unittest.TestCase):
 
     def test_main_prints_read_only_pipeline_summary(self):
         services = {
-            "qb": SimpleNamespace(url="http://qb", opener=object()),
             "radarr": SimpleNamespace(
                 url="http://radarr",
                 key="radarr-key",
@@ -243,6 +251,14 @@ class MediaStatusTest(unittest.TestCase):
             "http://sonarr": [
                 {"status": "warning", "title": "Episode", "errorMessage": "No peers"},
                 {
+                    "status": "downloading",
+                    "trackedDownloadStatus": "warning",
+                    "title": "Still downloading",
+                    "statusMessages": [
+                        {"title": "Tracked warning", "messages": ["Import blocked"]}
+                    ],
+                },
+                {
                     "status": "completed",
                     "title": "Blocked import",
                     "statusMessages": [
@@ -255,7 +271,7 @@ class MediaStatusTest(unittest.TestCase):
         output = io.StringIO()
         with (
             patch.object(media_status, "connect", connected),
-            patch.object(media_status, "json_request", return_value=torrents),
+            patch.object(media_status, "qb_torrents", return_value=torrents),
             patch.object(
                 media_status,
                 "arr_queue",
@@ -275,6 +291,10 @@ class MediaStatusTest(unittest.TestCase):
         self.assertIn("[qB error] Broken download", rendered)
         self.assertIn("Radarr: 1 in queue (1 downloading)", rendered)
         self.assertIn("Sonarr: [warning] Episode — No peers", rendered)
+        self.assertIn(
+            "Sonarr: [downloading] Still downloading — Tracked warning: Import blocked",
+            rendered,
+        )
         self.assertIn("Sonarr: [completed] Blocked import — Import failed: No eligible files", rendered)
         self.assertIn("Fast download", rendered)
         self.assertIn("Waiting", rendered)

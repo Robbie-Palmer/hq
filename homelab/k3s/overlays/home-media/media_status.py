@@ -8,8 +8,8 @@ from media_api import (
     STALLED_DOWNLOAD_STATES,
     arr_queue,
     connect,
-    json_request,
     load_state,
+    qb_torrents,
 )
 
 ACTIVE_DOWNLOAD_STATES = {"downloading", "forcedDL"}
@@ -97,8 +97,7 @@ def print_torrent(torrent, note=None):
 
 def fetch_pipeline():
     with connect() as services:
-        qb = services["qb"]
-        torrents = json_request(f"{qb.url}/api/v2/torrents/info", opener=qb.opener)
+        torrents = qb_torrents()
         radarr = arr_queue(
             services["radarr"].url,
             services["radarr"].key,
@@ -181,7 +180,7 @@ def print_arr_issues(radarr, sonarr):
     arr_items = []
     for app, records in (("Radarr", radarr), ("Sonarr", sonarr)):
         for record in records:
-            if record.get("status", "unknown") not in {"downloading", "queued"}:
+            if arr_needs_attention(record):
                 arr_items.append((app, record))
     if not arr_items:
         return
@@ -206,6 +205,14 @@ def arr_diagnostics(record):
         elif title or message:
             diagnostics.append(title or message)
     return diagnostics
+
+
+def arr_needs_attention(record):
+    if record.get("status", "unknown") not in {"downloading", "queued"}:
+        return True
+    if arr_diagnostics(record):
+        return True
+    return record.get("trackedDownloadStatus") in {"warning", "error"}
 
 
 def main():
