@@ -1,124 +1,206 @@
-import io
-import sys
-import unittest
+from __future__ import annotations
+
+import subprocess
+from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+from typing import Any
 
-OVERLAY_DIR = Path(__file__).parent.parent / "k3s/overlays/home-media"
-sys.path.insert(0, str(OVERLAY_DIR))
+import media_status
+import pytest
+from media_status import (
+    ArrApplication,
+    ArrQueueRecord,
+    ArrQueueStatus,
+    ArrStatusMessage,
+    ByteSize,
+    DownloadState,
+    Duration,
+    KubectlClient,
+    MediaPipelineReport,
+    PipelineSnapshot,
+    Settings,
+    Torrent,
+    TorrentBucket,
+    TorrentHistory,
+    TorrentState,
+    TorrentSummary,
+    TorrentView,
+    TrackedDownloadStatus,
+    TransferRate,
+)
+from pydantic import TypeAdapter
 
-import media_status  # noqa: E402
-import media_api  # noqa: E402
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-class MediaStatusTest(unittest.TestCase):
-    def test_qb_torrents_reads_inside_the_pod_without_a_local_listener(self):
-        result = SimpleNamespace(stdout='[{"name": "torrent"}]')
-        with patch.object(media_api.subprocess, "run", return_value=result) as run:
-            torrents = media_api.qb_torrents("kubectl")
+def completed(stdout: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(args=(), returncode=0, stdout=stdout, stderr="")
 
-        self.assertEqual(torrents, [{"name": "torrent"}])
-        command = run.call_args.args[0]
-        self.assertIn("exec", command)
-        self.assertIn("deployment/qbittorrent", command)
-        self.assertIn("http://127.0.0.1:8080/api/v2/torrents/info", command)
-        self.assertNotIn("port-forward", command)
 
-    def test_arr_queue_reads_its_key_and_queue_inside_the_pod(self):
-        result = SimpleNamespace(stdout='{"records": [{"title": "Unknown"}]}')
-        with patch.object(media_api.subprocess, "run", return_value=result) as run:
-            records = media_api.arr_queue("sonarr", "kubectl")
+def test_qbittorrent_is_read_inside_its_pod() -> None:
+    calls: list[tuple[tuple[str, ...], dict[str, Any]]] = []
 
-        self.assertEqual(records, [{"title": "Unknown"}])
-        command = run.call_args.args[0]
-        self.assertIn("exec", command)
-        self.assertIn("deployment/sonarr", command)
-        self.assertNotIn("port-forward", command)
-        script = command[-4]
-        self.assertIn("/config/config.xml", script)
-        self.assertIn("X-Api-Key: $api_key", script)
-        self.assertIn("includeUnknownSeriesItems", command)
+    def run(
+        command: tuple[str, ...], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append((command, kwargs))
+        return completed('[{"name":"torrent","state":"unknown"}]')
 
-    def test_fetch_pipeline_reuses_one_kubectl_binary(self):
-        with (
-            patch.object(media_status, "find_kubectl", return_value="kubectl"),
-            patch.object(media_status, "qb_torrents", return_value=["torrent"]) as qb,
-            patch.object(media_status, "arr_queue", side_effect=[["movie"], ["episode"]]) as arr,
-        ):
-            result = media_status.fetch_pipeline()
+    client = KubectlClient(Settings(), kubectl=Path("kubectl"), runner=run)
 
-        self.assertEqual(result, (["torrent"], ["movie"], ["episode"]))
-        qb.assert_called_once_with("kubectl")
-        self.assertEqual(arr.call_args_list[0].args, ("radarr", "kubectl"))
-        self.assertEqual(arr.call_args_list[1].args, ("sonarr", "kubectl"))
+    torrents = client.qbittorrent_torrents()
 
-    def test_human_formatters_bound_unknown_and_large_values(self):
-        self.assertEqual(media_status.human_bytes(None), "?")
-        self.assertEqual(media_status.human_bytes(1536), "1.5K")
-        self.assertEqual(media_status.human_speed(1024 * 1024), "1.0M/s")
-        self.assertEqual(media_status.human_duration(-1), "?")
-        self.assertEqual(media_status.human_duration(59), "59s")
-        self.assertEqual(media_status.human_duration(90), "1m")
-        self.assertEqual(media_status.human_duration(3660), "1h01m")
+    assert torrents == (Torrent(name="torrent"),)
+    command, kwargs = calls[0]
+    assert "exec" in command
+    assert "deployment/qbittorrent" in command
+    assert "http://127.0.0.1:8080/api/v2/torrents/info" in command
+    assert "port-forward" not in command
+    assert kwargs["input"] is None
 
-    def test_bucket_classifies_download_pipeline_states(self):
-        self.assertEqual(media_status.bucket("downloading"), "downloading")
-        self.assertEqual(media_status.bucket("queuedDL"), "queued")
-        self.assertEqual(media_status.bucket("stalledUP"), "seeding")
-        self.assertEqual(media_status.bucket("metaDL"), "stalled")
-        self.assertEqual(media_status.bucket("forcedMetaDL"), "stalled")
-        self.assertEqual(media_status.bucket("error"), "failed")
-        self.assertEqual(media_status.bucket("missingFiles"), "failed")
-        self.assertEqual(media_status.bucket("checkingDL"), "other")
 
-    def test_attention_flags_stalled_or_non_progressing_downloads(self):
-        now = 10_000
-        stalled = {
-            "state": "downloading",
-            "progress": 0.5,
-            "downloaded": 100,
-            "dlspeed": 0,
-            "num_seeds": 0,
-            "num_leechs": 0,
-        }
-        with patch.object(media_status, "STALL_SECONDS", 1800):
-            previous = {"downloaded": 100, "last_progress": now - 1800}
-            self.assertEqual(media_status.attention(stalled, previous, now), "no progress 30m")
+def test_arr_queue_uses_the_checked_in_pod_script() -> None:
+    calls: list[tuple[tuple[str, ...], dict[str, Any]]] = []
 
-            progressing = dict(stalled, downloaded=media_status.PROGRESS_BYTES + 100)
-            self.assertIsNone(media_status.attention(progressing, previous, now))
-            self.assertEqual(
-                media_status.attention(dict(stalled, state="forcedDL"), previous, now),
-                "no progress 30m",
-            )
-        self.assertEqual(
-            media_status.attention(dict(stalled, state="stalledDL"), None, now),
-            "qB stalled",
+    def run(
+        command: tuple[str, ...], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append((command, kwargs))
+        return completed('{"records":[{"status":"queued","title":"Episode"}]}')
+
+    client = KubectlClient(Settings(), kubectl=Path("kubectl"), runner=run)
+
+    records = client.arr_queue(ArrApplication.SONARR)
+
+    assert records == (ArrQueueRecord(status=ArrQueueStatus.QUEUED, title="Episode"),)
+    command, kwargs = calls[0]
+    assert "deployment/sonarr" in command
+    assert ("sh", "-s", "--", "8989", "includeUnknownSeriesItems") == command[-5:]
+    assert kwargs["input"] == media_status.ARR_QUERY_SCRIPT.read_text(encoding="utf-8")
+    assert "port-forward" not in command
+
+
+def test_settings_read_environment_without_direct_environment_access(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    state_path = tmp_path / "state.json"
+    monkeypatch.setenv("MEDIA_KUBE_CONTEXT", "test-cluster")
+    monkeypatch.setenv("MEDIA_NAMESPACE", "test-media")
+    monkeypatch.setenv("DOWNLOAD_STALL_SECONDS", "600")
+    monkeypatch.setenv("DOWNLOAD_HEALTH_STATE_PATH", str(state_path))
+
+    settings = Settings()
+
+    assert settings.kube_context == "test-cluster"
+    assert settings.namespace == "test-media"
+    assert settings.stall_seconds == 600
+    assert settings.state_path == state_path
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (ByteSize(value=None), "?"),
+        (ByteSize(value=1536), "1.5K"),
+        (TransferRate(value=1024 * 1024), "1.0M/s"),
+        (Duration(seconds=-1), "?"),
+        (Duration(seconds=59), "59s"),
+        (Duration(seconds=90), "1m"),
+        (Duration(seconds=3660), "1h01m"),
+    ],
+)
+def test_value_objects_render_units(value: object, expected: str) -> None:
+    assert str(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        (TorrentState.DOWNLOADING, TorrentBucket.DOWNLOADING),
+        (TorrentState.QUEUED_DOWNLOAD, TorrentBucket.QUEUED),
+        (TorrentState.STALLED_UPLOAD, TorrentBucket.SEEDING),
+        (TorrentState.METADATA_DOWNLOAD, TorrentBucket.STALLED),
+        (TorrentState.FORCED_METADATA_DOWNLOAD, TorrentBucket.STALLED),
+        (TorrentState.ERROR, TorrentBucket.FAILED),
+        (TorrentState.MISSING_FILES, TorrentBucket.FAILED),
+        (TorrentState.CHECKING_DOWNLOAD, TorrentBucket.OTHER),
+    ],
+)
+def test_torrent_state_classifies_pipeline_bucket(
+    state: TorrentState,
+    expected: TorrentBucket,
+) -> None:
+    assert state.bucket is expected
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        (TorrentState.STALLED_DOWNLOAD, "qB stalled"),
+        (TorrentState.FORCED_METADATA_DOWNLOAD, "qB stalled"),
+        (TorrentState.ERROR, "qB error"),
+        (TorrentState.MISSING_FILES, "missing files"),
+    ],
+)
+def test_attention_notes_cover_terminal_and_stalled_states(
+    state: TorrentState,
+    expected: str,
+) -> None:
+    torrent = Torrent(state=state, progress=0.4)
+    assert torrent.attention_note(None, now=10_000, stall_seconds=1800) == expected
+
+
+def test_attention_detects_stalled_progress_and_forced_downloads() -> None:
+    previous = TorrentHistory(downloaded=100, last_progress=8200)
+    stalled = Torrent(
+        state=TorrentState.DOWNLOADING,
+        progress=0.5,
+        downloaded=100,
+    )
+    forced = stalled.model_copy(update={"state": TorrentState.FORCED_DOWNLOAD})
+    progressing = stalled.model_copy(
+        update={"downloaded": media_status.PROGRESS_THRESHOLD_BYTES + 100}
+    )
+
+    assert (
+        stalled.attention_note(previous, now=10_000, stall_seconds=1800)
+        == "no progress 30m"
+    )
+    assert (
+        forced.attention_note(previous, now=10_000, stall_seconds=1800)
+        == "no progress 30m"
+    )
+    assert progressing.attention_note(previous, now=10_000, stall_seconds=1800) is None
+
+
+def test_download_state_uses_pydantic_json_deserialization(tmp_path: Path) -> None:
+    state_path = tmp_path / "state.json"
+    state_path.write_text(
+        '{"abc":{"downloaded":42,"last_progress":99}}', encoding="utf-8"
+    )
+
+    state = DownloadState.from_path(state_path)
+
+    assert state.history_for("ABC") == TorrentHistory(downloaded=42, last_progress=99)
+
+
+def test_status_task_uses_uv_for_runtime_and_pytest() -> None:
+    tasks = (PROJECT_ROOT / "mise.toml").read_text(encoding="utf-8")
+    test_task = tasks[tasks.index("[tasks.k3s-test-home-media]") :]
+    status_task = tasks[
+        tasks.index("[tasks.media-pipeline-status]") : tasks.index(
+            "[tasks.media-k3s-backup]"
         )
-        self.assertEqual(
-            media_status.attention(dict(stalled, state="forcedMetaDL"), None, now),
-            "qB stalled",
-        )
-        self.assertEqual(
-            media_status.attention(dict(stalled, state="error"), None, now),
-            "qB error",
-        )
-        self.assertEqual(
-            media_status.attention(dict(stalled, state="missingFiles"), None, now),
-            "missing files",
-        )
+    ]
 
-    def test_status_task_forwards_the_home_kubeconfig_and_context(self):
-        tasks = (Path(__file__).parent.parent / "mise.toml").read_text(encoding="utf-8")
-        start = tasks.index("[tasks.media-pipeline-status]")
-        end = tasks.index("[tasks.media-k3s-backup]")
-        task = tasks[start:end]
-        self.assertIn('KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"', task)
-        self.assertIn('HOME_KUBE_CONTEXT:-colima-homelab-k3s', task)
+    assert "pytest tests/test_media_status.py" in test_task
+    assert "uv run --script k3s/overlays/home-media/media_status.py" in status_task
 
-    def test_main_prints_read_only_pipeline_summary(self):
-        torrents = [
+
+def test_report_renders_pipeline_summary_and_diagnostics() -> None:
+    torrents = TypeAdapter(tuple[Torrent, ...]).validate_python(
+        [
             {
                 "hash": "ABC",
                 "name": "Fast download",
@@ -132,14 +214,8 @@ class MediaStatusTest(unittest.TestCase):
                 "num_leechs": 2,
                 "eta": 90,
             },
-            {"hash": "DEF", "name": "Waiting", "state": "queuedDL", "progress": 0},
-            {
-                "hash": "GHI",
-                "name": "Seeding",
-                "state": "uploading",
-                "progress": 1,
-                "upspeed": 2 * 1024,
-            },
+            {"hash": "DEF", "name": "Waiting", "state": "queuedDL"},
+            {"hash": "GHI", "name": "Seeding", "state": "uploading", "upspeed": 2048},
             {
                 "hash": "JKL",
                 "name": "Broken download",
@@ -147,53 +223,63 @@ class MediaStatusTest(unittest.TestCase):
                 "progress": 0.4,
             },
         ]
-        queues = (
-            [{"status": "downloading", "title": "Film"}],
-            [
-                {"status": "warning", "title": "Episode", "errorMessage": "No peers"},
-                {
-                    "status": "downloading",
-                    "trackedDownloadStatus": "warning",
-                    "title": "Still downloading",
-                    "statusMessages": [
-                        {"title": "Tracked warning", "messages": ["Import blocked"]}
-                    ],
-                },
-                {
-                    "status": "completed",
-                    "title": "Blocked import",
-                    "statusMessages": [
-                        {"title": "Import failed", "messages": ["No eligible files"]}
-                    ],
-                },
-            ],
-        )
+    )
+    snapshot = PipelineSnapshot(
+        torrents=torrents,
+        radarr=(ArrQueueRecord(status=ArrQueueStatus.DOWNLOADING, title="Film"),),
+        sonarr=(
+            ArrQueueRecord(
+                status=ArrQueueStatus.WARNING,
+                title="Episode",
+                error_message="No peers",
+            ),
+            ArrQueueRecord(
+                status=ArrQueueStatus.DOWNLOADING,
+                title="Still downloading",
+                tracked_download_status=TrackedDownloadStatus.WARNING,
+                status_messages=(
+                    ArrStatusMessage(
+                        title="Tracked warning",
+                        messages=("Import blocked",),
+                    ),
+                ),
+            ),
+            ArrQueueRecord(
+                status=ArrQueueStatus.COMPLETED,
+                title="Blocked import",
+                status_messages=(
+                    ArrStatusMessage(
+                        title="Import failed",
+                        messages=("No eligible files",),
+                    ),
+                ),
+            ),
+        ),
+    )
+    summary = TorrentSummary.build(
+        torrents, DownloadState({}), now=10_000, stall_seconds=1800
+    )
+    report = MediaPipelineReport(
+        snapshot=snapshot,
+        summary=summary,
+        generated_at=datetime(2026, 12, 19, 22),
+    )
 
-        output = io.StringIO()
-        with (
-            patch.object(media_status, "fetch_pipeline", return_value=(torrents, *queues)),
-            patch.object(media_status, "load_state", return_value={}),
-            patch.object(media_status.time, "time", return_value=10_000),
-            patch.object(media_status.time, "strftime", return_value="2026-12-19 22:00:00"),
-            patch("sys.stdout", output),
-        ):
-            media_status.main()
+    rendered = str(report)
 
-        rendered = output.getvalue()
-        self.assertIn("Media pipeline — 2026-12-19 22:00:00", rendered)
-        self.assertIn("1 downloading | 1 queued | 0 stalled | 1 failed | 1 seeding", rendered)
-        self.assertIn("down 1.0M/s | up 3.0K/s", rendered)
-        self.assertIn("[qB error] Broken download", rendered)
-        self.assertIn("Radarr: 1 in queue (1 downloading)", rendered)
-        self.assertIn("Sonarr: [warning] Episode — No peers", rendered)
-        self.assertIn(
-            "Sonarr: [downloading] Still downloading — Tracked warning: Import blocked",
-            rendered,
-        )
-        self.assertIn("Sonarr: [completed] Blocked import — Import failed: No eligible files", rendered)
-        self.assertIn("Fast download", rendered)
-        self.assertIn("Waiting", rendered)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    assert "Media pipeline — 2026-12-19 22:00:00" in rendered
+    assert "1 downloading | 1 queued | 0 stalled | 1 failed | 1 seeding" in rendered
+    assert "down 1.0M/s | up 3.0K/s" in rendered
+    assert str(TorrentView(torrent=torrents[3], note="qB error")) in rendered
+    assert "Radarr: 1 in queue (1 downloading)" in rendered
+    assert "Sonarr: [warning] Episode — No peers" in rendered
+    assert (
+        "Sonarr: [downloading] Still downloading — Tracked warning: Import blocked"
+        in rendered
+    )
+    assert (
+        "Sonarr: [completed] Blocked import — Import failed: No eligible files"
+        in rendered
+    )
+    assert "Fast download" in rendered
+    assert "Waiting" in rendered
