@@ -270,8 +270,10 @@ in
         auto-optimise-store = true;
       }
       // lib.optionalAttrs (cfg.binaryCaches != [ ]) {
+        connect-timeout = 3;
         extra-substituters = cacheSubstituters;
         extra-trusted-public-keys = cachePublicKeys;
+        fallback = true;
       };
       gc = {
         automatic = true;
