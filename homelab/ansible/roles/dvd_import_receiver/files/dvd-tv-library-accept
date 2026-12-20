@@ -5,6 +5,7 @@ set -euo pipefail
 media_root="${DVD_IMPORT_MEDIA_ROOT:-/Volumes/Expansion/Media}"
 incoming_root="$media_root/.dvd-import-incoming"
 tv_root="$media_root/TV"
+receiver_lock="$media_root/.dvd-import-receiver.lock"
 
 if [[ $# -ne 6 ]]; then
   echo "Usage: dvd-tv-library-accept status|publish TOKEN ENCODED_SERIES SEASON ENCODED_STEM SHA256" >&2
@@ -95,6 +96,27 @@ pair_is_valid() {
   file_hash_matches_claim "$media_file"
 }
 
+incoming_pair_is_valid() {
+  local -a entries=()
+  local entry
+
+  [[ -d "$incoming_dir" && ! -L "$incoming_dir" ]] || return 1
+  while IFS= read -r -d '' entry; do
+    entries+=("$entry")
+  done < <(find "$incoming_dir" -mindepth 1 -maxdepth 1 -print0)
+  [[ ${#entries[@]} -eq 2 ]] || return 1
+  [[ ! -L "$incoming_file" && ! -L "$incoming_checksum" ]] || return 1
+  pair_is_valid "$incoming_file" "$incoming_checksum"
+}
+
+acquire_receiver_lock() {
+  if ! mkdir "$receiver_lock" 2>/dev/null; then
+    echo "Another DVD receiver operation is in progress." >&2
+    exit 75
+  fi
+  trap 'rmdir "$receiver_lock" 2>/dev/null || true' EXIT HUP INT TERM
+}
+
 mkdir -p "$incoming_root" "$tv_root"
 
 case "$action" in
@@ -115,12 +137,13 @@ case "$action" in
     fi
     ;;
   publish)
+    acquire_receiver_lock
     if pair_is_valid "$destination_file" "$destination_checksum"; then
       echo "published"
       exit 0
     fi
 
-    if ! pair_is_valid "$incoming_file" "$incoming_checksum"; then
+    if ! incoming_pair_is_valid; then
       echo "Checksum verification failed for $incoming_file." >&2
       exit 5
     fi
@@ -131,15 +154,37 @@ case "$action" in
     fi
 
     mkdir -p "$destination_dir"
+    linked_media=false
+    linked_checksum=false
     if [[ ! -e "$destination_file" ]]; then
-      mv "$incoming_file" "$destination_file"
-    else
-      /bin/rm -f -- "$incoming_file"
+      if ! ln "$incoming_file" "$destination_file"; then
+        echo "Refusing to overwrite an episode created concurrently." >&2
+        exit 3
+      fi
+      linked_media=true
     fi
-    mv -f "$incoming_checksum" "$destination_checksum"
-    if [[ -d "$incoming_dir" ]]; then
-      find "$incoming_dir" -depth -delete 2>/dev/null || true
+    if [[ ! -e "$destination_checksum" ]]; then
+      if ! ln "$incoming_checksum" "$destination_checksum"; then
+        if [[ "$linked_media" == true && "$destination_file" -ef "$incoming_file" ]]; then
+          rm -f -- "$destination_file"
+        fi
+        echo "Refusing to overwrite a checksum created concurrently." >&2
+        exit 3
+      fi
+      linked_checksum=true
     fi
+    if ! pair_is_valid "$destination_file" "$destination_checksum"; then
+      if [[ "$linked_media" == true && "$destination_file" -ef "$incoming_file" ]]; then
+        rm -f -- "$destination_file"
+      fi
+      if [[ "$linked_checksum" == true && "$destination_checksum" -ef "$incoming_checksum" ]]; then
+        rm -f -- "$destination_checksum"
+      fi
+      echo "The episode destination changed while it was being published." >&2
+      exit 3
+    fi
+    rm -f -- "$incoming_file" "$incoming_checksum"
+    rmdir "$incoming_dir"
     echo "$media_name: OK"
     echo "published"
     ;;

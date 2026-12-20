@@ -141,7 +141,6 @@ fi
 source_dir="$work_dir/source"
 source_manifest="$source_dir/titles.tsv"
 plan_file="$work_dir/episodes.tsv"
-selection_file="$work_dir/selection.txt"
 episodes_dir="$work_dir/episodes"
 logs_dir="$work_dir/logs"
 mkdir -p "$episodes_dir" "$logs_dir"
@@ -193,13 +192,20 @@ source_manifest_is_valid() {
 }
 
 plan_is_valid() {
-  local episode_number source_basename output_stem extra count=0
+  local episode_number source_basename output_stem saved_selection extra count=0
+  local plan_selection=""
 
   [[ -f "$plan_file" ]] || return 1
-  while IFS=$'\t' read -r episode_number source_basename output_stem extra; do
+  while IFS=$'\t' read -r episode_number source_basename output_stem saved_selection extra; do
     [[ -z "$extra" && "$episode_number" =~ ^[0-9]+$ ]] || return 1
     [[ -n "$source_basename" && "$source_basename" != */* ]] || return 1
     [[ -n "$output_stem" && "$output_stem" != */* ]] || return 1
+    [[ "$saved_selection" =~ ^[0-9]+(,[0-9]+)*$ ]] || return 1
+    if [[ -z "$plan_selection" ]]; then
+      plan_selection="$saved_selection"
+    elif [[ "$saved_selection" != "$plan_selection" ]]; then
+      return 1
+    fi
     ((count += 1))
   done <"$plan_file"
   (( count > 0 ))
@@ -320,8 +326,8 @@ show_staged_titles() {
 }
 
 if plan_is_valid; then
-  if [[ -n "$requested_selection" && -f "$selection_file" ]]; then
-    saved_selection="$(<"$selection_file")"
+  if [[ -n "$requested_selection" ]]; then
+    saved_selection="$(awk -F '\t' 'NR == 1 { print $4 }' "$plan_file")"
     if [[ "$requested_selection" == "all" ]]; then
       plan_count="$(wc -l <"$plan_file")"
       requested_selection="$(normalize_selection all "$plan_count")"
@@ -372,18 +378,18 @@ else
   for selected_title in "${selected_titles[@]}"; do
     padded_episode="$(printf '%02d' "$episode_number")"
     output_stem="$series_name - S${season_number}E${padded_episode}"
-    printf '%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\n' \
       "$episode_number" "${source_basenames[$selected_title]}" "$output_stem" \
+      "$normalized_selection" \
       >>"$plan_file.tmp"
     ((episode_number += 1))
   done
   mv "$plan_file.tmp" "$plan_file"
-  printf '%s\n' "$normalized_selection" >"$selection_file"
   echo "CHANGED plan: mapped titles to sequential Jellyfin episode numbers."
 fi
 
 source_required=false
-while IFS=$'\t' read -r _episode_number _source_basename output_stem; do
+while IFS=$'\t' read -r _episode_number _source_basename output_stem _selection; do
   output_file="$episodes_dir/$output_stem.mkv"
   partial_file="$output_file.partial"
   if ! media_is_valid "$output_file"; then
@@ -397,7 +403,7 @@ else
   echo "SKIP source: every planned episode has validated encoded media."
 fi
 
-while IFS=$'\t' read -r episode_number source_basename output_stem; do
+while IFS=$'\t' read -r episode_number source_basename output_stem _selection; do
   source_file="$source_dir/$source_basename"
   output_file="$episodes_dir/$output_stem.mkv"
   partial_file="$output_file.partial"
@@ -474,7 +480,7 @@ fi
 
 encoded_series="$(printf '%s' "$series_name" | base64 --wrap=0 | tr '+/' '-_' | tr -d '=')"
 
-while IFS=$'\t' read -r episode_number _source_basename output_stem; do
+while IFS=$'\t' read -r episode_number _source_basename output_stem _selection; do
   output_file="$episodes_dir/$output_stem.mkv"
   checksum_file="$episodes_dir/$output_stem.mkv.sha256"
   expected_hash="$(awk 'NR == 1 { print tolower($1) }' "$checksum_file")"

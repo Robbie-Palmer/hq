@@ -147,8 +147,7 @@ mkdir -p "$(dirname -- "$tv_source")" "$(dirname -- "$episode_partial")" \
   "$tv_pending/logs" "$tv_completed_root"
 printf 'source\n' >"$tv_source"
 printf '1\t700\ttitle01.mkv\n' >"$tv_pending/source/titles.tsv"
-printf '1\ttitle01.mkv\t%s\n' "$episode_stem" >"$tv_pending/episodes.tsv"
-printf '1\n' >"$tv_pending/selection.txt"
+printf '1\ttitle01.mkv\t%s\t1\n' "$episode_stem" >"$tv_pending/episodes.tsv"
 printf 'readable but unfinished\n' >"$episode_partial"
 : >"$tv_identity"
 DVD_DEVICE=/dev/not-a-disc \
@@ -161,6 +160,8 @@ DVD_IMPORT_TEST_TRACE="$tv_trace" \
 tv_completed="$tv_completed_root/$job_name"
 [[ "$(<"$tv_completed/episodes/$episode_stem.mkv")" == "completed encode" ]]
 [[ "$(<"$tv_trace")" == "called" ]]
+[[ ! -e "$tv_completed/selection.txt" ]]
+awk -F '\t' 'NF != 4 || $4 != "1" { exit 1 }' "$tv_completed/episodes.tsv"
 (
   cd "$tv_completed/episodes"
   sha256sum --check -- "$episode_stem.mkv.sha256" >/dev/null
@@ -182,6 +183,18 @@ fi
 [[ "$(awk 'NR == 1 { print $1 }' "$tv_checksum")" == "$(printf '%064d' 0)" ]]
 [[ "$(wc -l <"$tv_trace")" -eq 1 ]]
 
+if DVD_DEVICE=/dev/not-a-disc \
+  DVD_IMPORT_TV_WORK_ROOT="$tv_work_root" \
+  DVD_IMPORT_TV_COMPLETED_ROOT="$tv_completed_root" \
+  DVD_IMPORT_IDENTITY_FILE="$tv_identity" \
+  DVD_IMPORT_LOCK_FILE="$tv_case/import.lock" \
+  DVD_IMPORT_TEST_TRACE="$tv_trace" \
+  "$tv_case/bin/dvd-import-tv" "-Retry Show" 2099 1 1 h264 2 \
+  >/dev/null 2>&1; then
+  echo "The TV importer accepted a selection that differs from its atomic plan." >&2
+  exit 1
+fi
+
 media_root="$fixture_root/Media"
 movie_name="Receiver QA (2099)"
 movie_token="$(printf '%s' "$movie_name" | shasum -a 256 | cut -c1-16)"
@@ -201,6 +214,24 @@ movie_hash="$(shasum -a 256 "$movie_incoming/$movie_name.mkv" | awk '{ print $1 
   cd "$movie_incoming"
   shasum -a 256 "$movie_name.mkv" >"$movie_name.mkv.sha256"
 )
+printf 'unexpected\n' >"$movie_incoming/extra.txt"
+if DVD_IMPORT_MEDIA_ROOT="$media_root" \
+  "$movie_helper" publish "$movie_token" "$encoded_movie" "$movie_hash" \
+  >/dev/null 2>&1; then
+  echo "The movie receiver accepted an unexpected incoming file." >&2
+  exit 1
+fi
+rm "$movie_incoming/extra.txt"
+
+mkdir "$media_root/.dvd-import-receiver.lock"
+if DVD_IMPORT_MEDIA_ROOT="$media_root" \
+  "$movie_helper" publish "$movie_token" "$encoded_movie" "$movie_hash" \
+  >/dev/null 2>&1; then
+  echo "The movie receiver ignored its serialization lock." >&2
+  exit 1
+fi
+rmdir "$media_root/.dvd-import-receiver.lock"
+
 DVD_IMPORT_MEDIA_ROOT="$media_root" \
   "$movie_helper" publish "$movie_token" "$encoded_movie" "$movie_hash" >/dev/null
 state="$(DVD_IMPORT_MEDIA_ROOT="$media_root" \
@@ -233,6 +264,15 @@ episode_hash="$(shasum -a 256 "$episode_incoming/$episode_stem.mkv" | awk '{ pri
   cd "$episode_incoming"
   shasum -a 256 "$episode_stem.mkv" >"$episode_stem.mkv.sha256"
 )
+printf 'unexpected\n' >"$episode_incoming/extra.txt"
+if DVD_IMPORT_MEDIA_ROOT="$media_root" \
+  "$tv_helper" publish "$episode_token" "$encoded_series" \
+  "$season_number" "$encoded_stem" "$episode_hash" >/dev/null 2>&1; then
+  echo "The TV receiver accepted an unexpected incoming file." >&2
+  exit 1
+fi
+rm "$episode_incoming/extra.txt"
+
 DVD_IMPORT_MEDIA_ROOT="$media_root" \
   "$tv_helper" publish "$episode_token" "$encoded_series" \
   "$season_number" "$encoded_stem" "$episode_hash" >/dev/null
@@ -274,5 +314,20 @@ if "$rsync_receiver" movie 0123456789abcdef --server -dte.LsfxCIvu \
   echo "The rsync receiver accepted an unrelated destination." >&2
   exit 1
 fi
+
+budget_root="$fixture_root/budget-media"
+budget_incoming="$budget_root/.dvd-import-incoming"
+budget_token=aaaaaaaaaaaaaaaa
+mkdir -p "$budget_incoming/$budget_token"
+dd if=/dev/zero of="$budget_incoming/$budget_token/full" bs=1024 count=2 \
+  >/dev/null 2>&1
+if DVD_IMPORT_MEDIA_ROOT="$budget_root" DVD_IMPORT_STAGING_LIMIT_KIB=1 \
+  "$rsync_receiver" movie "$budget_token" --server -dte.LsfxCIvu \
+  --no-r --delete --partial . "$budget_incoming/$budget_token/" \
+  >/dev/null 2>&1; then
+  echo "The rsync receiver exceeded its staging budget." >&2
+  exit 1
+fi
+[[ ! -e "$budget_root/.dvd-import-receiver.lock" ]]
 
 echo "DVD import checks passed."

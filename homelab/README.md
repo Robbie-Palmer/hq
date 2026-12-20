@@ -44,23 +44,25 @@ ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_dvd_import \
 chmod 0600 ~/.ssh/id_ed25519_dvd_import
 ```
 
-Install the matching receiver key restriction, then deploy the NixOS module:
+From the Mac mini, install the matching receiver key restriction, then deploy
+the ASUS NixOS module:
 
 ```bash
 mise run //homelab:ansible-configure-dvd-import-receiver
 mise run //homelab:asus-deploy
 ```
 
-Run a movie import with inferred disc metadata or explicit metadata:
+On the ASUS, run a movie import with inferred disc metadata or explicit
+metadata:
 
 ```bash
 dvd-import
 dvd-import "Movie title" 2024 h264
 ```
 
-TV imports need the original series year, season, first episode, and an ordered
-title selection. Omit the selection to review the staged title durations at an
-interactive terminal:
+On the ASUS, TV imports need the original series year, season, first episode,
+and an ordered title selection. Omit the selection to review the staged title
+durations at an interactive terminal:
 
 ```bash
 dvd-import-tv "Show name" 2020 1 1

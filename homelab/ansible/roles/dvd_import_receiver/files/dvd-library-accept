@@ -5,6 +5,7 @@ set -euo pipefail
 media_root="${DVD_IMPORT_MEDIA_ROOT:-/Volumes/Expansion/Media}"
 incoming_root="$media_root/.dvd-import-incoming"
 movies_root="$media_root/Movies"
+receiver_lock="$media_root/.dvd-import-receiver.lock"
 
 if [[ $# -lt 3 || $# -gt 4 ]]; then
   echo "Usage: dvd-library-accept check|status|publish TOKEN ENCODED_NAME [SHA256]" >&2
@@ -55,7 +56,9 @@ validate_directory() {
   local checksum_file="$directory/$checksum_name"
   local expected_hash actual_hash
 
-  [[ -f "$media_file" && -f "$checksum_file" ]] || return 1
+  [[ -d "$directory" && ! -L "$directory" ]] || return 1
+  [[ -f "$media_file" && ! -L "$media_file" ]] || return 1
+  [[ -f "$checksum_file" && ! -L "$checksum_file" ]] || return 1
 
   expected_hash="$(/usr/bin/awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
   [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
@@ -68,10 +71,30 @@ validate_directory() {
   fi
 }
 
+validate_incoming_directory() {
+  local -a entries=()
+  local entry
+
+  while IFS= read -r -d '' entry; do
+    entries+=("$entry")
+  done < <(find "$incoming_dir" -mindepth 1 -maxdepth 1 -print0)
+  [[ ${#entries[@]} -eq 2 ]] || return 1
+  validate_directory "$incoming_dir"
+}
+
+acquire_receiver_lock() {
+  if ! mkdir "$receiver_lock" 2>/dev/null; then
+    echo "Another DVD receiver operation is in progress." >&2
+    exit 75
+  fi
+  trap 'rmdir "$receiver_lock" 2>/dev/null || true' EXIT HUP INT TERM
+}
+
 mkdir -p "$incoming_root" "$movies_root"
 
 case "$action" in
   check)
+    acquire_receiver_lock
     if [[ -e "$destination_dir" ]]; then
       echo "Jellyfin already has $media_name." >&2
       exit 3
@@ -97,6 +120,7 @@ case "$action" in
     fi
     ;;
   publish)
+    acquire_receiver_lock
     if [[ -e "$destination_dir" ]]; then
       if validate_directory "$destination_dir"; then
         echo "published"
@@ -105,12 +129,41 @@ case "$action" in
       echo "Refusing to overwrite the conflicting destination $destination_dir." >&2
       exit 3
     fi
-    if ! validate_directory "$incoming_dir"; then
+    if ! validate_incoming_directory; then
       echo "Checksum verification failed for $expected_file." >&2
       exit 5
     fi
     echo "$media_name.mkv: OK"
-    mv "$incoming_dir" "$destination_dir"
+    if ! mkdir "$destination_dir" 2>/dev/null; then
+      echo "Refusing to publish because $destination_dir was created concurrently." >&2
+      exit 3
+    fi
+    destination_file="$destination_dir/$media_name.mkv"
+    destination_checksum="$destination_dir/$checksum_name"
+    linked_media=false
+    linked_checksum=false
+    if ln "$expected_file" "$destination_file"; then
+      linked_media=true
+    fi
+    if [[ "$linked_media" == true ]] && \
+      ln "$incoming_dir/$checksum_name" "$destination_checksum"; then
+      linked_checksum=true
+    fi
+    if [[ "$linked_media" != true || "$linked_checksum" != true ]] || \
+      ! validate_directory "$destination_dir"; then
+      if [[ "$linked_media" == true && "$destination_file" -ef "$expected_file" ]]; then
+        rm -f -- "$destination_file"
+      fi
+      if [[ "$linked_checksum" == true && \
+        "$destination_checksum" -ef "$incoming_dir/$checksum_name" ]]; then
+        rm -f -- "$destination_checksum"
+      fi
+      rmdir "$destination_dir" 2>/dev/null || true
+      echo "The movie destination changed while it was being published." >&2
+      exit 3
+    fi
+    rm -f -- "$expected_file" "$incoming_dir/$checksum_name"
+    rmdir "$incoming_dir"
     echo "published"
     ;;
   *)
