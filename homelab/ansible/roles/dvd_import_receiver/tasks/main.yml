@@ -9,7 +9,7 @@
   ansible.builtin.file:
     path: "{{ ansible_facts.env.HOME }}/.local/bin"
     state: directory
-    mode: "0755"
+    mode: "0700"
 
 - name: Install the DVD import receiver commands
   ansible.builtin.copy:
