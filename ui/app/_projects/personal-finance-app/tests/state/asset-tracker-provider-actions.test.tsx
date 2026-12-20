@@ -183,6 +183,11 @@ const commandMappings = [
     "emergency fund plan saved",
   ],
   ["saveSpendingBaseline", "saveSpendingBaseline", "spending baseline saved"],
+  [
+    "saveConsultancyComparison",
+    "saveConsultancyComparison",
+    "consultancy comparison saved",
+  ],
   ["saveJobMoveScenario", "saveJobMoveScenario", "job-move scenario saved"],
   [
     "duplicateJobMoveScenario",

@@ -50,6 +50,7 @@ import {
   applyRecordTransfer,
   applyRenameHouseholdMember,
   applyRevisitAdoptedDecision,
+  applySaveConsultancyComparison,
   applySaveEmergencyFundPlan,
   applySaveJobMoveScenario,
   applySaveMortgageScenario,
@@ -101,6 +102,7 @@ import {
   type RecordTransferInput,
   type RenameHouseholdMemberInput,
   type RevisitAdoptedDecisionInput,
+  type SaveConsultancyComparisonInput,
   type SaveEmergencyFundPlanInput,
   type SaveJobMoveScenarioInput,
   type SaveMortgageScenarioInput,
@@ -251,6 +253,9 @@ export interface AssetTrackerApi {
   saveSpendingBaseline(
     input: SaveSpendingBaselineInput,
   ): Promise<AssetTrackerData>;
+  saveConsultancyComparison(
+    input: SaveConsultancyComparisonInput,
+  ): Promise<AssetTrackerData>;
   saveJobMoveScenario(
     input: SaveJobMoveScenarioInput,
   ): Promise<AssetTrackerData>;
@@ -394,7 +399,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving reviewed balances, tax wrappers or birth months requires a browser with Web Locks.",
+        "Saving reviewed balances, tax wrappers, birth months or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -757,6 +762,19 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
         write(
           applySaveSpendingBaseline(current(), input, new Date().toISOString()),
         ),
+      );
+    },
+    saveConsultancyComparison(input) {
+      return commit(
+        () =>
+          write(
+            applySaveConsultancyComparison(
+              current(),
+              input,
+              new Date().toISOString(),
+            ),
+          ),
+        true,
       );
     },
     saveJobMoveScenario(input) {

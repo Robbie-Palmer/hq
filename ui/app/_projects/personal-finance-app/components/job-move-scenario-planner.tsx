@@ -31,6 +31,7 @@ import {
   type AssetTrackerContextValue,
   useAssetTracker,
 } from "./asset-tracker-provider";
+import { ConsultancyComparisonPanel } from "./consultancy-comparison";
 import { JobMoveScenarioCharts } from "./job-move-scenario-charts";
 import { ReplacementIncomeThresholdPlanner } from "./replacement-income-threshold-planner";
 
@@ -2255,6 +2256,9 @@ export function JobMoveScenarioPlanner() {
       )}
       {controls.selected != null && (
         <>
+          {controls.editingId == null && (
+            <ConsultancyComparisonPanel scenario={controls.selected} />
+          )}
           <Comparison
             key={`comparison:${controls.selected.id}`}
             scenario={controls.selected}

@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { addMonths, format, parseISO } from "date-fns";
+import * as consultancy from "personal-finance-contracts/consultancy-comparison";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { JobMoveScenarioPlanner } from "@/app/_projects/personal-finance-app/components/job-move-scenario-planner";
 import { todayIsoDate } from "@/app/_projects/personal-finance-app/lib";
+import { ConsultancyComparisonPanel } from "../../components/consultancy-comparison";
+import type { JobMoveScenario } from "../../domain";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -14,6 +17,7 @@ vi.mock(
 );
 
 const mockUseAssetTracker = vi.mocked(useAssetTracker);
+const saveConsultancyComparison = vi.fn().mockResolvedValue(undefined);
 const saveJobMoveScenario = vi.fn().mockResolvedValue(undefined);
 const duplicateJobMoveScenario = vi.fn().mockResolvedValue(undefined);
 const deleteJobMoveScenario = vi.fn().mockResolvedValue(undefined);
@@ -216,6 +220,7 @@ function trackerValue() {
         scenario: "2030-06-01",
       },
     }),
+    saveConsultancyComparison,
     saveJobMoveScenario,
     duplicateJobMoveScenario,
     deleteJobMoveScenario,
@@ -226,6 +231,41 @@ describe("JobMoveScenarioPlanner", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseAssetTracker.mockReturnValue(trackerValue());
+  });
+
+  it("matches paid time off by default and saves an explicit contractor override", async () => {
+    const user = userEvent.setup();
+    render(<JobMoveScenarioPlanner />);
+
+    const paidWeeks = screen.getByLabelText("Paid weeks off in salaried role");
+    const unpaidWeeks = screen.getByLabelText("Unpaid weeks off contracting");
+    const match = screen.getByRole("checkbox", {
+      name: "Match the salaried role’s time off",
+    });
+    expect(match).toBeChecked();
+    expect(unpaidWeeks).toHaveAttribute("readonly");
+    await user.type(screen.getByLabelText("Day rate (£, before VAT)"), "500");
+    await user.type(paidWeeks, "6");
+    expect(unpaidWeeks).toHaveValue(6);
+    expect(screen.getByText("230 billable days")).toBeVisible();
+    expect(screen.getByText("£115,000 invoiced")).toBeVisible();
+
+    await user.click(match);
+    await user.clear(unpaidWeeks);
+    await user.type(unpaidWeeks, "8");
+    expect(screen.getByText("220 billable days")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save comparison" }));
+    expect(saveConsultancyComparison).toHaveBeenCalledWith({
+      id: "offer",
+      localDatasetId: undefined,
+      expectedUpdatedAt: "2026-01-01T00:00:00Z",
+      comparison: expect.objectContaining({
+        salariedWeeksOff: 6,
+        contractorWeeksOff: 8,
+        dayRate: 500,
+      }),
+    });
+    expect(saveJobMoveScenario).not.toHaveBeenCalled();
   });
 
   it("labels assumptions and compares compensation, net worth, runway, and FI", () => {
@@ -522,5 +562,193 @@ describe("JobMoveScenarioPlanner", () => {
     expect(
       screen.getByRole("button", { name: "Compare 1 month vs 3 months" }),
     ).toBeVisible();
+  });
+});
+
+describe("consultancy comparison", () => {
+  const comparison = {
+    salariedRole: "prospective",
+    dayRate: 500,
+    salariedWeeksOff: 6,
+    workingDaysPerWeek: 5,
+    annualCosts: 0,
+    directorSalary: 12_570,
+  } as const;
+
+  function offer(): JobMoveScenario {
+    const scenario = trackerValue().jobMoveScenarios[0];
+    if (!scenario) throw new Error("Missing test offer");
+    return { ...scenario, consultancyComparison: comparison };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAssetTracker.mockReturnValue(trackerValue());
+  });
+
+  it("restores saved terms and switches between matched and explicit pensions", async () => {
+    const user = userEvent.setup();
+    render(
+      <ConsultancyComparisonPanel
+        scenario={{
+          ...offer(),
+          currentRole: {
+            employer: "Example",
+            annualTakeHomePay: 48_000,
+            annualEmployeePensionContribution: 3000,
+            annualEmployerPensionContribution: 2000,
+            currency: "GBP",
+            jurisdiction: "Scotland",
+            activeFrom: "2020-01-01",
+            activeTo: "2026-02-01",
+          },
+        }}
+      />,
+    );
+    const save = screen.getByRole("button", { name: "Save comparison" });
+    expect(save).toBeDisabled();
+    expect(screen.getByText("Comparison saved.")).toBeVisible();
+    fireEvent.submit(
+      screen.getByRole("form", { name: "Consultancy comparison" }),
+    );
+    expect(saveConsultancyComparison).not.toHaveBeenCalled();
+    await user.click(screen.getByText("Company salary, costs and pension"));
+    const pension = screen.getByLabelText("Annual company pension (£)");
+    const paid = screen.getByLabelText("Paid weeks off in salaried role");
+    const role = screen.getByLabelText("Salaried role");
+    await user.selectOptions(role, "current");
+    expect(paid).toHaveValue(null);
+    expect(pension).toHaveValue(5000);
+    await user.type(paid, "4");
+    expect(screen.getByText("£4,000")).toBeVisible();
+    const match = screen.getByLabelText(
+      "Match the salaried role’s total pension",
+    );
+    await user.click(match);
+    await user.clear(pension);
+    expect(save).toBeDisabled();
+    await user.type(pension, "3200");
+    await user.selectOptions(role, "prospective");
+    expect(paid).toHaveValue(6);
+    expect(pension).toHaveValue(3200);
+    await user.click(match);
+    expect(save).toBeDisabled();
+    await user.click(match);
+    await user.click(save);
+    expect(saveConsultancyComparison).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comparison: { ...comparison, companyPension: 3200 },
+      }),
+    );
+  });
+
+  it("validates empty and out-of-range values and reports an unaffordable contract", async () => {
+    const user = userEvent.setup();
+    render(<ConsultancyComparisonPanel scenario={offer()} />);
+    const save = screen.getByRole("button", { name: "Save comparison" });
+    const days = screen.getByLabelText("Working days per week");
+    await user.clear(days);
+    expect(days).toHaveValue(null);
+    await user.type(days, "8");
+    expect(save).toBeDisabled();
+    await user.clear(days);
+    await user.type(days, "4");
+    await user.click(
+      screen.getByLabelText("Match the salaried role’s time off"),
+    );
+    await user.clear(screen.getByLabelText("Unpaid weeks off contracting"));
+    expect(save).toBeDisabled();
+    await user.click(
+      screen.getByLabelText("Match the salaried role’s time off"),
+    );
+    await user.click(screen.getByText("Company salary, costs and pension"));
+    const costs = screen.getByLabelText("Annual allowable company costs (£)");
+    await user.clear(costs);
+    expect(save).toBeDisabled();
+    await user.type(costs, "99000");
+    expect(screen.getByText(/Revenue is too low/)).toBeVisible();
+    expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+    const salary = screen.getByLabelText("Annual director salary (£)");
+    await user.clear(salary);
+    expect(save).toBeDisabled();
+    await user.type(salary, "0");
+    expect(save).toBeEnabled();
+  });
+
+  it("shows a save failure, clears it on edit and resets on a new scenario revision", async () => {
+    const user = userEvent.setup();
+    saveConsultancyComparison.mockRejectedValueOnce(new Error());
+    const { rerender } = render(
+      <ConsultancyComparisonPanel scenario={offer()} />,
+    );
+    const rate = screen.getByLabelText("Day rate (£, before VAT)");
+    await user.clear(rate);
+    await user.type(rate, "450");
+    await user.click(screen.getByRole("button", { name: "Save comparison" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong",
+    );
+    await user.clear(rate);
+    expect(screen.queryByRole("alert")).toBeNull();
+    rerender(
+      <ConsultancyComparisonPanel
+        scenario={{ ...offer(), updatedAt: "2026-04-30T10:00:00Z" }}
+      />,
+    );
+    expect(screen.getByLabelText("Day rate (£, before VAT)")).toHaveValue(500);
+  });
+
+  it("keeps the salaried amounts visible when the company engine has no report", () => {
+    const unavailable = vi
+      .spyOn(consultancy, "evaluateConsultancyComparison")
+      .mockReturnValue({
+        available: false,
+        billableDays: 230,
+        weeksOff: 6,
+        revenuePence: 11500000,
+        report: undefined,
+        companyPensionPence: 0,
+        issues: [],
+      });
+    try {
+      render(<ConsultancyComparisonPanel scenario={offer()} />);
+      expect(
+        screen.getByText("This contractor case could not be calculated."),
+      ).toBeVisible();
+      expect(screen.getByText("Monthly take-home")).toBeVisible();
+      expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+    } finally {
+      unavailable.mockRestore();
+    }
+  });
+
+  it("hides unsupported salaries and resets leave when a saved role disappears", () => {
+    const { rerender, container } = render(
+      <ConsultancyComparisonPanel scenario={{ ...offer(), currency: "USD" }} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(
+      <ConsultancyComparisonPanel
+        scenario={{
+          ...offer(),
+          payFrequency: "irregular",
+          annualTakeHomeOverride: undefined,
+        }}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(
+      <ConsultancyComparisonPanel
+        scenario={{
+          ...offer(),
+          id: "another",
+          consultancyComparison: { ...comparison, salariedRole: "current" },
+        }}
+      />,
+    );
+    expect(
+      screen.getByLabelText("Paid weeks off in salaried role"),
+    ).toHaveValue(null);
+    expect(screen.getByLabelText("Salaried role")).toHaveValue("prospective");
   });
 });

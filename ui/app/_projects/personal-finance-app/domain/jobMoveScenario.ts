@@ -146,7 +146,7 @@ function taxYearForDate(date: string): string {
   return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
 }
 
-function taxJurisdiction(value: string) {
+export function taxJurisdiction(value: string) {
   const normalised = value.trim().toLowerCase().replaceAll("&", "and");
   if (normalised === "scotland") return "scotland" as const;
   if (normalised === "wales") return "wales" as const;
