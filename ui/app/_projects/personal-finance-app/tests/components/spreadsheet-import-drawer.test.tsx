@@ -20,6 +20,9 @@ vi.mock(
   }),
 );
 
+const readWorkbook = vi.hoisted(() => vi.fn());
+vi.mock("read-excel-file/browser", () => ({ default: readWorkbook }));
+
 const mockUseAssetTracker = vi.mocked(useAssetTracker);
 const account: AccountDetailView = {
   id: "stocks-isa",
@@ -200,6 +203,42 @@ describe("SpreadsheetImportDrawer", () => {
     expect(
       screen.getByRole("button", { name: "Import reviewed rows" }),
     ).toBeDisabled();
+  });
+
+  it("switches worksheets and discards the preview for a workbook with no sheets", async () => {
+    const user = userEvent.setup();
+    readWorkbook
+      .mockResolvedValueOnce([
+        { sheet: "Cover", data: [] },
+        {
+          sheet: "Savings",
+          data: [
+            ["Date", "Balance"],
+            [new Date("2024-02-29"), 53],
+          ],
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    render(<SpreadsheetImportDrawer />);
+    await user.click(
+      screen.getByRole("button", { name: "Import spreadsheet" }),
+    );
+    const picker = screen.getByLabelText("CSV, TSV or Excel file");
+    await user.upload(picker, new File([], "history.xlsx"));
+    const worksheet = await screen.findByRole("combobox", {
+      name: "Worksheet",
+    });
+    expect(screen.getByText(/No rows selected/)).toBeVisible();
+    await user.selectOptions(worksheet, "1");
+    expect(screen.getByText("2024-02-29")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Import 1 row" })).toBeEnabled();
+    await user.upload(picker, new File([], "empty.xlsx"));
+    expect(await screen.findByText("Reviewing empty.xlsx")).toBeVisible();
+    expect(screen.queryByText("2024-02-29")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Import reviewed rows" }),
+    ).toBeDisabled();
+    expect(importAccountHistory).not.toHaveBeenCalled();
   });
 
   it("switches between detected tables and drops the review on an empty paste", async () => {

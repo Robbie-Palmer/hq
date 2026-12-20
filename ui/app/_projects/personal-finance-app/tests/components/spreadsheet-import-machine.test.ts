@@ -263,6 +263,25 @@ describe("spreadsheetImportMachine", () => {
     running.actor.stop();
   });
 
+  it("discards a completed read when the drawer closes before delivery", async () => {
+    const running = startMachine();
+    running.actor.send({ type: "OPEN" });
+    running.actor.send({
+      type: "FILE.CHOSEN",
+      file: spreadsheetFile("2024-01-31,12500", {
+        text: () => Promise.resolve("2024-01-31,12500"),
+      }),
+    });
+    // Let the reader parse the text, then close before its success callback runs.
+    await Promise.resolve();
+    running.actor.send({ type: "CLOSE" });
+    await Promise.resolve();
+    expect(running.actor.getSnapshot().matches("closed")).toBe(true);
+    expect(running.actor.getSnapshot().context.review).toBeNull();
+    expect(running.trace.format()).not.toContain("FILE.READ.SUCCEEDED");
+    running.actor.stop();
+  });
+
   it("stops an in-flight submitter when the drawer closes", async () => {
     let submitSignal: AbortSignal | undefined;
     let resolveSubmit: () => void = () => undefined;

@@ -107,6 +107,12 @@ it.each([
   });
 });
 
+it("returns an empty review when a workbook has no worksheets", () => {
+  const { layout, result } = reviewSheets("empty.xlsx", []);
+  expect(layout.sheets).toEqual([]);
+  expect(result).toEqual({ rows: [], issues: [] });
+});
+
 it("rejects oversized later sheets before interactive remapping", () => {
   const largeRow = Array.from({ length: 1001 }, () => 1);
   expect(() =>
