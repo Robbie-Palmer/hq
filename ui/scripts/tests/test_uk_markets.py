@@ -2,6 +2,8 @@ import hashlib
 import io
 import json
 import math
+import os
+import runpy
 import unittest
 from datetime import date
 from pathlib import Path
@@ -13,6 +15,14 @@ import refresh_uk_markets as markets
 
 
 class UKMarketsTest(unittest.TestCase):
+    def test_script_checks_pinned_archive_offline_by_default(self):
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("urllib.request.urlopen") as request,
+        ):
+            runpy.run_path(markets.__file__, run_name="__main__")
+            request.assert_not_called()
+
     def test_gilt_at_constant_spot_rate_includes_coupon(self):
         for annual_rate in [0, 0.01, 0.05]:
             with self.subTest(annual_rate=annual_rate):
@@ -45,6 +55,7 @@ class UKMarketsTest(unittest.TestCase):
             <th>31-DEC-22 </th><td>ND</td>
             <th>30-DEC-22 </th><td>1.2</td>
             <th>29-DEC-22 </th><td>1.1</td>
+            <th>23-DEC-23 </th><td>1.5</td>
             <th>31-DEC-21 </th><td>1.4</td>"""
         self.assertEqual(markets.december_fx(quotes), {2021: 1.4, 2022: 1.2})
         with self.assertRaises(ValueError):
@@ -55,8 +66,9 @@ class UKMarketsTest(unittest.TestCase):
         quote = b"<th>31-DEC-21 </th><td>1.4</td>"
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             markets.december_fx(header + quote + quote)
+        zero_quote = header + quote.replace(b"1.4", b"0")
         with self.assertRaisesRegex(ValueError, "positive"):
-            markets.december_fx(header + quote.replace(b"1.4", b"0"))
+            markets.december_fx(zero_quote)
 
     def test_reject_invalid_month_even_when_two_negatives_cancel(self):
         monthly = {f"2022{m:02}": 0 for m in range(1, 13)}
@@ -67,11 +79,16 @@ class UKMarketsTest(unittest.TestCase):
     def test_download_limits(self):
         with patch.object(markets, "urlopen", return_value=io.BytesIO(b"ok")):
             self.assertEqual(markets.download(markets.SOURCES["cpi"]), b"ok")
+        oversized = zipped({"large.csv": b"too big"})
         with (
             patch.object(markets, "MAX_BYTES", 2),
             self.assertRaisesRegex(ValueError, "size limit"),
         ):
-            markets.rows(zipped({"large.csv": b"too big"}))
+            markets.rows(oversized)
+
+    def test_curves_skip_observations_before_the_opening_year(self):
+        archive = zipped({"current.xlsx": workbook()})
+        self.assertEqual(set(markets.discount_curves(archive)), {2020, 2021, 2022})
 
 
 def zipped(entries):
@@ -93,7 +110,7 @@ def curve_row(number, year):
 
 def workbook(name="4. spot curve", target="worksheets/sheet7.xml", header=None):
     table = (header or curve_row(4, None)) + "".join(
-        curve_row(index, year) for index, year in enumerate(range(2020, 2023), 5)
+        curve_row(index, year) for index, year in enumerate(range(2019, 2023), 5)
     )
     return zipped(
         {
@@ -105,7 +122,7 @@ def workbook(name="4. spot curve", target="worksheets/sheet7.xml", header=None):
                 f'<Relationships><Relationship Id="rId3" Target="{target}"/></Relationships>'
             ),
             "xl/worksheets/sheet7.xml": (
-                f'<worksheet><sheetData>{table}<row r="8"/></sheetData></worksheet>'
+                f'<worksheet><sheetData>{table}<row r="9"/></sheetData></worksheet>'
             ),
         }
     )

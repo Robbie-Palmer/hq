@@ -124,7 +124,7 @@ def spot_sheet(book):
     for link in links:
         target = link.get("Target", "")
         if link.get("Id") == sheet.get(relation) and re.fullmatch(
-            r"worksheets/sheet[0-9]+\.xml", target
+            r"worksheets/sheet\d+\.xml", target, re.ASCII
         ):
             return ElementTree.fromstring(member(book, "xl/" + target))
     raise ValueError("Missing Bank of England spot-curve sheet")
@@ -227,9 +227,9 @@ def observations(files, through):
     return result
 
 
-def validate(snapshot, through):
+def validate_releases(releases, through):
     next_year = FIRST_YEAR
-    for release in snapshot["releases"]:
+    for release in releases:
         end = release["throughYear"]
         if release["fromYear"] != next_year or not next_year <= end <= through:
             raise ValueError("Unexpected UK market release range")
@@ -239,9 +239,14 @@ def validate(snapshot, through):
         ):
             raise ValueError("Incomplete UK market source checksums")
         next_year = end + 1
+    return next_year - 1
+
+
+def validate(snapshot, through):
+    last_year = validate_releases(snapshot["releases"], through)
     years = snapshot["years"]
     if not years or [row["year"] for row in years] != list(
-        range(FIRST_YEAR, next_year)
+        range(FIRST_YEAR, last_year + 1)
     ):
         raise ValueError("UK market years do not match release ranges")
     for row in years:
@@ -249,7 +254,7 @@ def validate(snapshot, through):
             value = row[field]
             if isinstance(value, bool) or not -1 < value < 2:
                 raise ValueError(f"Invalid {field} at {row['year']}")
-    return next_year - 1
+    return last_year
 
 
 def refresh(current, through):
