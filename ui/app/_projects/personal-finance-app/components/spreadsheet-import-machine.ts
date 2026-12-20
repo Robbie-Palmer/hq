@@ -1,15 +1,20 @@
-import { and, assign, fromCallback, type InspectionEvent, setup } from "xstate";
 import {
-  type CapitalFlowKind,
-  type ContributionHistoryFormat,
-  type Ownership,
-  type PastedHistoryResult,
-  parsePastedHistory,
+  type HistoryLayout,
+  type HistoryReview,
+  mapHistory,
+} from "finance-imports";
+import { readHistoryFile } from "finance-imports/browser";
+import { and, assign, fromCallback, type InspectionEvent, setup } from "xstate";
+import type {
+  CapitalFlowKind,
+  ContributionHistoryFormat,
+  Ownership,
+  PastedHistoryResult,
 } from "@/app/_projects/personal-finance-app/domain";
 
 export const MAX_SPREADSHEET_FILE_BYTES = 1_000_000;
 
-const FILE_NAME_PATTERN = /\.(csv|tsv)$/i;
+const FILE_NAME_PATTERN = /\.(csv|tsv|xlsx)$/i;
 
 export interface SpreadsheetImportFile {
   readonly name: string;
@@ -17,10 +22,7 @@ export interface SpreadsheetImportFile {
   text(signal?: AbortSignal): Promise<string>;
 }
 
-export interface SpreadsheetFileReview {
-  readonly fileName: string;
-  readonly result: PastedHistoryResult;
-}
+export type SpreadsheetFileReview = HistoryReview;
 
 export type SpreadsheetImportRequest =
   | {
@@ -56,6 +58,7 @@ export type SpreadsheetImportEvent =
   | { type: "FILE.CHOSEN"; file: SpreadsheetImportFile }
   | { type: "FILE.READ.SUCCEEDED"; review: SpreadsheetFileReview }
   | { type: "FILE.READ.FAILED" }
+  | { type: "LAYOUT.CHANGED"; layout: HistoryLayout }
   | { type: "SUBMIT.REQUESTED"; request: SpreadsheetImportRequest }
   | { type: "SUBMIT.RETRY" }
   | { type: "SUBMIT.SUCCEEDED" }
@@ -84,17 +87,10 @@ export const readSpreadsheetFileActor = fromCallback<
 >(({ input, sendBack }) => {
   const controller = new AbortController();
 
-  input.file
-    .text(controller.signal)
-    .then((source) => {
-      if (controller.signal.aborted) return;
-      sendBack({
-        type: "FILE.READ.SUCCEEDED",
-        review: {
-          fileName: input.file.name,
-          result: parsePastedHistory(source),
-        },
-      });
+  readHistoryFile(input.file, controller.signal)
+    .then((review) => {
+      if (!controller.signal.aborted)
+        sendBack({ type: "FILE.READ.SUCCEEDED", review });
     })
     .catch(() => {
       if (controller.signal.aborted) return;
@@ -146,6 +142,8 @@ const initialContext: SpreadsheetImportContext = {
   submission: null,
 };
 
+const remap = { target: "checkingReview", actions: "remapReview" } as const;
+
 export const spreadsheetImportMachine = setup({
   types: {
     context: {} as SpreadsheetImportContext,
@@ -179,7 +177,7 @@ export const spreadsheetImportMachine = setup({
       };
     }),
     rejectFileType: assign({
-      error: "Choose a CSV or TSV file exported from your spreadsheet.",
+      error: "Choose a CSV or TSV file, or an Excel .xlsx workbook.",
       file: null,
       review: null,
       submission: null,
@@ -193,6 +191,21 @@ export const spreadsheetImportMachine = setup({
     storeReadReview: assign(({ event }) => {
       const succeeded = event as FileReadSucceededEvent;
       return { error: null, file: null, review: succeeded.review };
+    }),
+    remapReview: assign(({ context, event }) => {
+      const { layout } = event as Extract<
+        SpreadsheetImportEvent,
+        { type: "LAYOUT.CHANGED" }
+      >;
+      return {
+        review: {
+          fileName: (context.review as HistoryReview).fileName,
+          layout,
+          result: mapHistory(layout),
+        },
+        error: null,
+        submission: null,
+      };
     }),
     storeReadFailure: assign({
       error: "Asset Tracker could not read that file.",
@@ -247,19 +260,10 @@ export const spreadsheetImportMachine = setup({
             }),
           },
           on: {
-            "FILE.READ.SUCCEEDED": [
-              {
-                guard: ({ event }) =>
-                  event.review.result.rows.length > 0 &&
-                  event.review.result.issues.length === 0,
-                target: "reviewReady",
-                actions: "storeReadReview",
-              },
-              {
-                target: "reviewInvalid",
-                actions: "storeReadReview",
-              },
-            ],
+            "FILE.READ.SUCCEEDED": {
+              target: "checkingReview",
+              actions: "storeReadReview",
+            },
             "FILE.READ.FAILED": {
               target: "fileReadFailed",
               actions: "storeReadFailure",
@@ -267,9 +271,16 @@ export const spreadsheetImportMachine = setup({
           },
         },
         fileReadFailed: {},
-        reviewInvalid: {},
+        checkingReview: {
+          always: [
+            { guard: "reviewIsValid", target: "reviewReady" },
+            { target: "reviewInvalid" },
+          ],
+        },
+        reviewInvalid: { on: { "LAYOUT.CHANGED": remap } },
         reviewReady: {
           on: {
+            "LAYOUT.CHANGED": remap,
             "SUBMIT.REQUESTED": {
               guard: "reviewIsValid",
               target: "submitting",
@@ -297,6 +308,7 @@ export const spreadsheetImportMachine = setup({
         },
         submissionFailed: {
           on: {
+            "LAYOUT.CHANGED": remap,
             "SUBMIT.REQUESTED": {
               guard: "reviewIsValid",
               target: "submitting",

@@ -25,10 +25,15 @@ export function text(value: unknown) {
   return String(value).trim();
 }
 
-function matrix(sheets: Sheet[], sheet: number, across: boolean) {
-  const data = sheets[sheet]?.data ?? [];
+function checkedWidth(data: Sheet["data"]) {
   const width = data.reduce((n, r) => Math.max(n, r.length), 0);
   if (width * data.length > 500000) throw new Error("Sheet too large");
+  return width;
+}
+
+function matrix(sheets: Sheet[], sheet: number, across: boolean) {
+  const data = sheets[sheet]?.data ?? [];
+  const width = checkedWidth(data);
   return across ? Array.from({ length: width }, (_, i) => data.map((row) => row[i])) : data;
 }
 
@@ -109,6 +114,8 @@ export function mapHistory(layout: HistoryLayout, source = layoutColumns(layout)
 }
 
 export function reviewSheets(fileName: string, sheets: Sheet[]) {
+  // Check every worksheet before exposing it to synchronous layout changes.
+  for (const sheet of sheets) checkedWidth(sheet.data);
   const layout = suggestLayout(withTableRanges(sheets));
   return { fileName, layout, result: mapHistory(layout) };
 }

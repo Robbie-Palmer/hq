@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type HistoryLayout, mapHistory, suggestLayout } from "finance-imports";
+import { type HistoryLayout, mapHistory, reviewSheets, suggestLayout } from "finance-imports";
 import { readHistoryFile } from "finance-imports/browser";
 
 async function review(source: string, changes: Partial<HistoryLayout> = {}) {
@@ -105,4 +105,22 @@ it.each([
     issues: [{ line: 3 }],
     rows: [{ date: "2025-01-01", value: 10 }, { date: "2025-01-03", value: 15 }],
   });
+});
+
+it("rejects oversized later sheets before interactive remapping", () => {
+  const largeRow = Array.from({ length: 1001 }, () => 1);
+  expect(() =>
+    reviewSheets("data.xlsx", [
+      { sheet: "First", data: [["2026-01-31", 42]] },
+      { sheet: "Second", data: Array.from({ length: 500 }, () => largeRow) },
+    ]),
+  ).toThrow("Sheet too large");
+});
+
+it("recognises tab-separated cells after a standalone title", async () => {
+  const { layout } = await readHistoryFile(
+    { name: "Clipboard.tsv", text: async () => "Balances\nDate\tAmount\n2026-01-31\t1,250" },
+    new AbortController().signal,
+  );
+  expect(layout?.sheets[0]?.data[2]).toEqual(["2026-01-31", "1,250"]);
 });

@@ -1,3 +1,4 @@
+import { suggestLayout } from "finance-imports";
 import { describe, expect, it, vi } from "vitest";
 import { createActor, waitFor } from "xstate";
 import {
@@ -122,7 +123,9 @@ describe("spreadsheetImportMachine", () => {
     const running = startMachine(submit);
 
     await reachReady(running);
-    expect(running.actor.getSnapshot().context.review).toEqual(validReview);
+    expect(running.actor.getSnapshot().context.review).toMatchObject(
+      validReview,
+    );
 
     running.actor.send({ type: "SUBMIT.REQUESTED", request });
     await expectState(running, "closed");
@@ -182,6 +185,24 @@ describe("spreadsheetImportMachine", () => {
     running.actor.stop();
   });
 
+  it("discards a failed request when the reviewed mapping changes", async () => {
+    const submit = vi.fn().mockRejectedValue(new Error("Storage failed"));
+    const running = startMachine(submit);
+    const ready = await reachReady(running);
+    const layout = ready.context.review?.layout;
+    if (!layout) throw new Error("Expected a mapped review");
+    running.actor.send({ type: "SUBMIT.REQUESTED", request });
+    await expectState(running, { open: "submissionFailed" });
+    running.actor.send({
+      type: "LAYOUT.CHANGED",
+      layout: { ...layout, value: -1 },
+    });
+    const invalid = await expectState(running, { open: "reviewInvalid" });
+    expect(invalid.context).toMatchObject({ error: null, submission: null });
+    running.actor.send({ type: "SUBMIT.RETRY" });
+    expect(submit).toHaveBeenCalledOnce();
+  });
+
   it("rejects unsupported and oversized files before starting a read", () => {
     const running = startMachine();
     const unsupportedText = vi.fn().mockResolvedValue("2024-01-31,1");
@@ -191,7 +212,7 @@ describe("spreadsheetImportMachine", () => {
     running.actor.send({
       type: "FILE.CHOSEN",
       file: spreadsheetFile("", {
-        name: "balances.xlsx",
+        name: "balances.xls",
         text: unsupportedText,
       }),
     });
@@ -325,11 +346,16 @@ describe("spreadsheetImportMachine", () => {
 
 describe("spreadsheetImportMachine graph", () => {
   const graphFile = spreadsheetFile("date,value\n2024-01-31,12500");
-  const unsupportedGraphFile = spreadsheetFile("", { name: "balances.xlsx" });
+  const unsupportedGraphFile = spreadsheetFile("", { name: "balances.xls" });
   const oversizedGraphFile = spreadsheetFile("", {
     size: MAX_SPREADSHEET_FILE_BYTES + 1,
   });
+  const remapEvent: SpreadsheetImportEvent = {
+    type: "LAYOUT.CHANGED",
+    layout: suggestLayout([{ sheet: "Data", data: [["2024-01-31", 12500]] }]),
+  };
   const graphEvents: SpreadsheetImportEvent[] = [
+    remapEvent,
     { type: "OPEN" },
     { type: "CLOSE" },
     { type: "FILE.CHOSEN", file: graphFile },
@@ -348,7 +374,7 @@ describe("spreadsheetImportMachine graph", () => {
     limit: 128,
     serializeEvent: (event: SpreadsheetImportEvent) => {
       if (event.type === "FILE.CHOSEN") {
-        const kind = event.file.name.endsWith(".xlsx")
+        const kind = event.file.name.endsWith(".xls")
           ? "unsupported"
           : event.file.size > MAX_SPREADSHEET_FILE_BYTES
             ? "oversized"
@@ -398,7 +424,7 @@ describe("spreadsheetImportMachine graph", () => {
     );
 
     expect(Object.keys(adjacency)).toHaveLength(8);
-    expect(simplePaths).toHaveLength(8);
+    expect(simplePaths).toHaveLength(11);
     const transitionEvents = new Set(
       Object.values(adjacency).flatMap(({ state, transitions }) =>
         (
@@ -421,6 +447,7 @@ describe("spreadsheetImportMachine graph", () => {
         "CLOSE",
         "FILE.CHOSEN",
         "FILE.READ.SUCCEEDED",
+        "LAYOUT.CHANGED",
         "FILE.READ.FAILED",
         "SUBMIT.REQUESTED",
         "SUBMIT.RETRY",
@@ -436,6 +463,15 @@ describe("spreadsheetImportMachine graph", () => {
       events: SpreadsheetImportEvent[];
       state: ExpectedState;
     }> = [
+      {
+        events: [
+          { type: "OPEN" },
+          { type: "FILE.CHOSEN", file: graphFile },
+          { type: "FILE.READ.SUCCEEDED", review: invalidReview },
+          remapEvent,
+        ],
+        state: { open: "reviewReady" },
+      },
       { events: [{ type: "OPEN" }], state: { open: "awaitingFile" } },
       {
         events: [

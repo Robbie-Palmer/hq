@@ -1,6 +1,7 @@
 "use client";
 
 import { useMachine } from "@xstate/react";
+import type { HistoryReview } from "finance-imports";
 import { FileSpreadsheetIcon } from "lucide-react";
 import { type ChangeEvent, type SubmitEvent, useMemo, useState } from "react";
 import {
@@ -28,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { HistoryLayoutFields } from "./history-layout-fields";
 import {
   createSpreadsheetImportTrace,
   createSubmitSpreadsheetImportActor,
@@ -151,7 +153,87 @@ function chooseSpreadsheetFile(
   if (file) send({ type: "FILE.CHOSEN", file });
 }
 
+function pastedCells(source: string): SpreadsheetImportEvent {
+  return {
+    type: "FILE.CHOSEN",
+    file: {
+      name: "Clipboard.tsv",
+      size: new Blob([source]).size,
+      text: async () => source,
+    },
+  };
+}
+
+type SourceControls = Readonly<{
+  send: (event: SpreadsheetImportEvent) => void;
+  submitting: boolean;
+}>;
+
+function PasteCells({ send, submitting }: SourceControls) {
+  return (
+    <label className="block text-sm font-medium">
+      Or paste cells
+      <textarea
+        className="mt-1 block w-full rounded-md border bg-transparent p-2 text-xs"
+        rows={2}
+        onChange={(event) => {
+          event.currentTarget.value = "";
+        }}
+        disabled={submitting}
+        placeholder="Paste a range from Excel or Google Sheets"
+        onPaste={(e) => {
+          e.preventDefault();
+          send(pastedCells(e.clipboardData.getData("text/plain")));
+        }}
+      />
+    </label>
+  );
+}
+
+function SpreadsheetSource({
+  review,
+  send,
+  submitting,
+}: SourceControls & Readonly<{ review: HistoryReview | null }>) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor="spreadsheet-import-file" className="text-sm font-medium">
+        CSV, TSV or Excel file
+      </label>
+      <Input
+        id="spreadsheet-import-file"
+        type="file"
+        accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        disabled={submitting}
+        onChange={(event) => chooseSpreadsheetFile(event, send)}
+      />
+      <PasteCells send={send} submitting={submitting} />
+      {review && (
+        <p className="text-xs text-muted-foreground">
+          Reviewing {review.fileName}
+        </p>
+      )}
+      {review?.layout && (
+        <fieldset disabled={submitting}>
+          <HistoryLayoutFields
+            layout={review.layout}
+            change={(layout) => send({ type: "LAYOUT.CHANGED", layout })}
+          />
+          {review.result.rows.length === 0 &&
+            review.result.issues.length === 0 && (
+              <p role="status" className="mt-2 text-sm">
+                No rows selected. Choose distinct dates and values, then check
+                the filter and range.
+              </p>
+            )}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
 function spreadsheetImportButtonLabel(rowCount: number) {
+  if (rowCount === 1) return "Import 1 row";
   return rowCount > 0 ? `Import ${rowCount} rows` : "Import reviewed rows";
 }
 
@@ -168,7 +250,7 @@ function SpreadsheetReview({
     return (
       <div className="space-y-2" aria-live="polite">
         <p className="text-sm font-medium text-destructive">
-          {`Fix ${result.issues.length} invalid ${result.issues.length === 1 ? "row" : "rows"} in the spreadsheet, then choose the corrected file.`}
+          {`Fix ${result.issues.length} invalid ${result.issues.length === 1 ? "row" : "rows"} in the spreadsheet, then choose the corrected file or paste the cells again.`}
         </p>
         <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-destructive/30 p-2 text-xs">
           {result.issues.map((issue) => (
@@ -282,7 +364,6 @@ export function SpreadsheetImportDrawer() {
   );
   const [snapshot, send] = useMachine(machine, { inspect: trace.inspect });
   const open = snapshot.matches("open");
-  const fileName = snapshot.context.review?.fileName ?? null;
   const result = snapshot.context.review?.result ?? EMPTY_RESULT;
   const error = snapshot.context.error;
   const submitting = snapshot.matches({ open: "submitting" });
@@ -323,8 +404,8 @@ export function SpreadsheetImportDrawer() {
         <DrawerHeader className="mx-auto w-full max-w-2xl shrink-0">
           <DrawerTitle>Import spreadsheet history</DrawerTitle>
           <DrawerDescription>
-            Choose a two-column CSV or TSV file with a date and value on each
-            row. A header is optional.
+            Choose a file or paste cells, then select the dates and values to
+            import.
           </DrawerDescription>
         </DrawerHeader>
         <form
@@ -341,26 +422,11 @@ export function SpreadsheetImportDrawer() {
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="spreadsheet-import-file"
-                className="text-sm font-medium"
-              >
-                CSV or TSV file
-              </label>
-              <Input
-                id="spreadsheet-import-file"
-                type="file"
-                accept=".csv,.tsv,text/csv,text/tab-separated-values"
-                disabled={submitting}
-                onChange={(event) => chooseSpreadsheetFile(event, send)}
-              />
-              {fileName && (
-                <p className="text-xs text-muted-foreground">
-                  Reviewing {fileName}
-                </p>
-              )}
-            </div>
+            <SpreadsheetSource
+              review={snapshot.context.review}
+              send={send}
+              submitting={submitting}
+            />
 
             <div className="space-y-1.5">
               <label

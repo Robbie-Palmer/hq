@@ -18,7 +18,8 @@ export async function readHistoryFile(
     sheets = await read(file as File);
   } else {
     const source = await file.text(signal);
-    const data = parseDelimitedText(source);
+    const tabular = /\.tsv$/i.test(fileName) && source.includes("\t");
+    const data = parseDelimitedText(source, tabular ? "\t" : undefined);
     sheets = [{ sheet: "Data", data }];
   }
   signal.throwIfAborted();
