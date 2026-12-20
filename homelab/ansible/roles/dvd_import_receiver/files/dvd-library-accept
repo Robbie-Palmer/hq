@@ -1,0 +1,120 @@
+#!/bin/bash
+
+set -euo pipefail
+
+media_root="${DVD_IMPORT_MEDIA_ROOT:-/Volumes/Expansion/Media}"
+incoming_root="$media_root/.dvd-import-incoming"
+movies_root="$media_root/Movies"
+
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "Usage: dvd-library-accept check|status|publish TOKEN ENCODED_NAME [SHA256]" >&2
+  exit 64
+fi
+
+action="$1"
+token="$2"
+encoded_name="${3//-/+}"
+claimed_hash="${4:-}"
+encoded_name="${encoded_name//_/\/}"
+
+case $((${#encoded_name} % 4)) in
+  2) encoded_name="${encoded_name}==" ;;
+  3) encoded_name="${encoded_name}=" ;;
+  0) ;;
+  *) echo "Invalid encoded movie name." >&2; exit 64 ;;
+esac
+
+media_name="$(printf '%s' "$encoded_name" | /usr/bin/base64 -D)"
+expected_token="$(printf '%s' "$media_name" | /usr/bin/shasum -a 256 | /usr/bin/cut -c1-16)"
+
+if [[ "$token" != "$expected_token" ]]; then
+  echo "Movie token does not match its name." >&2
+  exit 64
+fi
+
+if [[ -z "$media_name" || "$media_name" == "." || "$media_name" == ".." || \
+  "$media_name" == *'/'* || "$media_name" == *[[:cntrl:]]* ]]; then
+  echo "Invalid movie name." >&2
+  exit 64
+fi
+
+incoming_dir="$incoming_root/$token"
+destination_dir="$movies_root/$media_name"
+expected_file="$incoming_dir/$media_name.mkv"
+checksum_name="$media_name.mkv.sha256"
+
+if [[ -n "$claimed_hash" && ! "$claimed_hash" =~ ^[0-9a-fA-F]{64}$ ]]; then
+  echo "Invalid claimed SHA-256 hash." >&2
+  exit 64
+fi
+claimed_hash="$(printf '%s' "$claimed_hash" | /usr/bin/tr 'A-F' 'a-f')"
+
+validate_directory() {
+  local directory="$1"
+  local media_file="$directory/$media_name.mkv"
+  local checksum_file="$directory/$checksum_name"
+  local expected_hash actual_hash
+
+  [[ -f "$media_file" && -f "$checksum_file" ]] || return 1
+
+  expected_hash="$(/usr/bin/awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
+  [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
+
+  actual_hash="$(/usr/bin/shasum -a 256 "$media_file" | /usr/bin/awk '{ print $1 }')"
+  [[ "$actual_hash" == "$expected_hash" ]] || return 1
+
+  if [[ -n "$claimed_hash" && "$actual_hash" != "$claimed_hash" ]]; then
+    return 1
+  fi
+}
+
+mkdir -p "$incoming_root" "$movies_root"
+
+case "$action" in
+  check)
+    if [[ -e "$destination_dir" ]]; then
+      echo "Jellyfin already has $media_name." >&2
+      exit 3
+    fi
+    if [[ -e "$incoming_dir" ]]; then
+      /bin/rm -rf -- "$incoming_dir"
+      echo "Removed the incomplete incoming transfer for $media_name."
+    fi
+    ;;
+  status)
+    if [[ -e "$destination_dir" ]]; then
+      if validate_directory "$destination_dir"; then
+        echo "published"
+        exit 0
+      fi
+      echo "Jellyfin has a conflicting or invalid copy of $media_name." >&2
+      exit 3
+    fi
+    if [[ -e "$incoming_dir" ]]; then
+      echo "incoming"
+    else
+      echo "ready"
+    fi
+    ;;
+  publish)
+    if [[ -e "$destination_dir" ]]; then
+      if validate_directory "$destination_dir"; then
+        echo "published"
+        exit 0
+      fi
+      echo "Refusing to overwrite the conflicting destination $destination_dir." >&2
+      exit 3
+    fi
+    if ! validate_directory "$incoming_dir"; then
+      echo "Checksum verification failed for $expected_file." >&2
+      exit 5
+    fi
+    echo "$media_name.mkv: OK"
+    mv "$incoming_dir" "$destination_dir"
+    echo "published"
+    ;;
+  *)
+    echo "Action must be check, status, or publish." >&2
+    exit 64
+    ;;
+esac

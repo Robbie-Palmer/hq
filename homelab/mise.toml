@@ -73,6 +73,11 @@ description = "Install or update only the Mac T3 worktree cleanup job"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_worktree_cleanup"
 
+[tasks.ansible-configure-dvd-import-receiver]
+description = "Install the restricted Mac mini DVD import receiver"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags dvd_import_receiver"
+
 [tasks.ansible-verify-ente-fail-closed]
 description = "Prove the Ente wrapper rejects an absent volume and enforces its runtime limit"
 dir = "ansible"
@@ -234,10 +239,16 @@ run = '''
 bash scripts/nix-command.sh develop --command nixfmt \
   flake.nix \
   modules/*.nix \
+  hosts/asus-desktop/*.nix \
+  hosts/asus-desktop/dvd-import/*.nix \
   hosts/remote-development/*.nix \
   hosts/vector-development/*.nix \
   packages/*.nix
 '''
+
+[tasks.dvd-import-check]
+description = "Check DVD import scripts and receiver behavior"
+run = "bash tests/dvd-import.test.sh"
 
 [tasks.nix-update-nixpkgs]
 description = "Update the locked stable nixpkgs inputs selected by the flake"

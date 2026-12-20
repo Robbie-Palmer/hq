@@ -1,0 +1,61 @@
+#!/bin/bash
+
+set -euo pipefail
+
+if [[ $# -lt 6 ]]; then
+  echo "Invalid DVD import rsync command." >&2
+  exit 64
+fi
+
+mode="$1"
+token="$2"
+shift 2
+
+if [[ ! "$token" =~ ^[0-9a-f]{16}$ ]]; then
+  echo "Invalid DVD import transfer token." >&2
+  exit 64
+fi
+
+case "$mode" in
+  movie)
+    expected_destination="/Volumes/Expansion/Media/.dvd-import-incoming/$token/"
+    ;;
+  tv)
+    expected_destination="/Volumes/Expansion/Media/.dvd-import-incoming/tv-$token/"
+    ;;
+  *)
+    echo "Invalid DVD import transfer type." >&2
+    exit 64
+    ;;
+esac
+
+server_arguments=("$@")
+last_index=$((${#server_arguments[@]} - 1))
+separator_index=$((last_index - 1))
+
+if [[ "${server_arguments[0]}" != "--server" || \
+  "${server_arguments[$separator_index]}" != "." || \
+  "${server_arguments[$last_index]}" != "$expected_destination" ]]; then
+  echo "Refusing an unexpected DVD import rsync destination." >&2
+  exit 64
+fi
+
+for ((index = 1; index < separator_index; index += 1)); do
+  argument="${server_arguments[$index]}"
+  case "$argument" in
+    --delete|--delete-before|--delete-during|--delete-delay|--delete-after|--dirs|--no-r|--partial)
+      ;;
+    -*)
+      if [[ ! "$argument" =~ ^-[dte.LsfxCIvu]+$ ]]; then
+        echo "Refusing an unexpected DVD import rsync option." >&2
+        exit 64
+      fi
+      ;;
+    *)
+      echo "Refusing an unexpected DVD import rsync argument." >&2
+      exit 64
+      ;;
+  esac
+done
+
+exec /usr/bin/rsync "${server_arguments[@]}"

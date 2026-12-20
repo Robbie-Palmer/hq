@@ -1,0 +1,34 @@
+---
+- name: Confirm the DVD receiver is running on macOS
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == "Darwin"
+    fail_msg: The DVD import receiver supports the Mac mini only.
+
+- name: Create the receiver command directory
+  ansible.builtin.file:
+    path: "{{ ansible_facts.env.HOME }}/.local/bin"
+    state: directory
+    mode: "0755"
+
+- name: Install the DVD import receiver commands
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ ansible_facts.env.HOME }}/.local/bin/{{ item }}"
+    mode: "0700"
+    validate: /bin/bash -n %s
+  loop:
+    - dvd-import-ssh-dispatch
+    - dvd-import-rsync-receive
+    - dvd-library-accept
+    - dvd-tv-library-accept
+
+- name: Restrict the ASUS DVD import SSH key
+  ansible.builtin.lineinfile:
+    path: "{{ ansible_facts.env.HOME }}/.ssh/authorized_keys"
+    regexp: " dvd-import@asus-desktop$"
+    line: >-
+      command="{{ ansible_facts.env.HOME }}/.local/bin/dvd-import-ssh-dispatch",from="{{ dvd_import_receiver_asus_tailnet_ip }}",restrict
+      {{ dvd_import_receiver_asus_public_key }}
+    state: present
+    mode: "0600"

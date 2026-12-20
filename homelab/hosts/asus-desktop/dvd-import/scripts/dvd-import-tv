@@ -1,0 +1,516 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_directory/dvd-dev-runtime" ]]; then
+  # shellcheck source=/dev/null
+  source "$script_directory/dvd-dev-runtime"
+fi
+unset script_directory
+
+usage() {
+  cat <<'EOF'
+Usage:
+  dvd-import-tv "Show name" YEAR SEASON FIRST_EPISODE [h264|h265] [SELECTION]
+
+SELECTION is "all" or an ordered comma-separated list of staged title numbers,
+for example 1,2,4. If it is omitted, the command shows title durations and asks.
+
+Examples:
+  dvd-import-tv "Example Show" 2020 1 1
+  dvd-import-tv "Example Show" 2020 1 5 h265 1,2,4
+EOF
+}
+
+if [[ $# -lt 4 || $# -gt 6 ]]; then
+  usage >&2
+  exit 64
+fi
+
+show_name="$1"
+year="$2"
+season="$3"
+first_episode="$4"
+codec="${5:-h264}"
+requested_selection="${6:-${DVD_TV_TITLE_SELECTION:-}}"
+device="${DVD_DEVICE:-/dev/sr0}"
+
+if [[ ! "$year" =~ ^[0-9]{4}$ ]]; then
+  echo "YEAR must contain four digits." >&2
+  exit 64
+fi
+
+if [[ ! "$season" =~ ^[0-9]+$ ]] || (( 10#$season < 1 || 10#$season > 99 )); then
+  echo "SEASON must be between 1 and 99." >&2
+  exit 64
+fi
+
+if [[ ! "$first_episode" =~ ^[0-9]+$ ]] || (( 10#$first_episode < 1 )); then
+  echo "FIRST_EPISODE must be a positive integer." >&2
+  exit 64
+fi
+
+if [[ -z "$show_name" || "$show_name" == "." || "$show_name" == ".." || \
+  "$show_name" == *[[:cntrl:]]* ]]; then
+  echo "Show name is empty or invalid." >&2
+  exit 64
+fi
+
+invalid_name_characters=("/" "\\" ":" "\"" "<" ">" "|" "?" "*")
+for invalid_character in "${invalid_name_characters[@]}"; do
+  if [[ "$show_name" == *"$invalid_character"* ]]; then
+    echo "Show name contains a character Jellyfin does not accept." >&2
+    exit 64
+  fi
+done
+
+case "$codec" in
+  h264)
+    encoder="x264"
+    quality="18"
+    expected_codec="h264"
+    ;;
+  h265)
+    encoder="x265"
+    quality="20"
+    expected_codec="hevc"
+    ;;
+  *)
+    echo "Codec must be h264 or h265." >&2
+    exit 64
+    ;;
+esac
+
+work_root="/data/dvd-imports/tv-work"
+completed_root="/data/dvd-imports/tv-completed"
+remote_host="robbie@robbies-mac-mini"
+remote_helper="/Users/robbie/.local/bin/dvd-tv-library-accept"
+remote_rsync_helper="/Users/robbie/.local/bin/dvd-import-rsync-receive"
+identity_file="$HOME/.ssh/id_ed25519_dvd_import"
+
+if [[ ! -f "$identity_file" ]]; then
+  echo "Missing transfer key: $identity_file" >&2
+  exit 1
+fi
+
+exec 9>"/data/dvd-imports/.lock"
+if ! flock --nonblock 9; then
+  echo "Another DVD import is already running." >&2
+  exit 1
+fi
+
+mkdir -p "$work_root" "$completed_root"
+
+season_number="$(printf '%02d' "$((10#$season))")"
+first_episode_number="$(printf '%02d' "$((10#$first_episode))")"
+series_name="$show_name ($year)"
+job_name="$series_name - Season $season_number - E$first_episode_number"
+pending_dir="$work_root/$job_name"
+completed_dir="$completed_root/$job_name"
+ssh_options=(-i "$identity_file" -o BatchMode=yes -o IdentitiesOnly=yes)
+local_complete=false
+
+if [[ -e "$pending_dir" && -e "$completed_dir" ]]; then
+  echo "Both pending and completed TV state exist for $job_name." >&2
+  echo "Inspect $pending_dir before removing it." >&2
+  exit 1
+fi
+
+if [[ -e "$completed_dir" ]]; then
+  if [[ ! -d "$completed_dir" ]]; then
+    echo "Completed TV import path is not a directory: $completed_dir" >&2
+    exit 1
+  fi
+  work_dir="$completed_dir"
+  local_complete=true
+  echo "RESUME local: using the completed TV copy for $job_name."
+elif [[ -e "$pending_dir" ]]; then
+  if [[ ! -d "$pending_dir" ]]; then
+    echo "Pending TV import path is not a directory: $pending_dir" >&2
+    exit 1
+  fi
+  work_dir="$pending_dir"
+  echo "RESUME local: found an unfinished TV import for $job_name."
+else
+  work_dir="$pending_dir"
+  mkdir -p "$work_dir"
+  echo "CHANGED local: created a new TV import for $job_name."
+fi
+
+source_dir="$work_dir/source"
+source_manifest="$source_dir/titles.tsv"
+plan_file="$work_dir/episodes.tsv"
+selection_file="$work_dir/selection.txt"
+episodes_dir="$work_dir/episodes"
+logs_dir="$work_dir/logs"
+mkdir -p "$episodes_dir" "$logs_dir"
+
+media_is_valid() {
+  local media_file="$1"
+  local video_codec audio_streams duration
+
+  [[ -f "$media_file" ]] || return 1
+  video_codec="$(ffprobe -v error -select_streams v:0 \
+    -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 \
+    "$media_file")" || return 1
+  audio_streams="$(ffprobe -v error -select_streams a \
+    -show_entries stream=index -of csv=p=0 "$media_file" | wc -l)" || return 1
+  duration="$(ffprobe -v error -show_entries format=duration \
+    -of default=noprint_wrappers=1:nokey=1 "$media_file")" || return 1
+
+  [[ "$video_codec" == "$expected_codec" ]] || return 1
+  (( audio_streams >= 1 )) || return 1
+  awk -v seconds="$duration" 'BEGIN { exit !(seconds >= 60) }'
+}
+
+source_is_valid() {
+  local source_file="$1"
+  local duration
+
+  case "$source_file" in
+    "$source_dir"/*.mkv) ;;
+    *) return 1 ;;
+  esac
+
+  [[ -f "$source_file" ]] || return 1
+  duration="$(ffprobe -v error -show_entries format=duration \
+    -of default=noprint_wrappers=1:nokey=1 "$source_file")" || return 1
+  awk -v seconds="$duration" 'BEGIN { exit !(seconds >= 60) }'
+}
+
+source_manifest_is_valid() {
+  local index duration basename extra count=0
+
+  [[ -f "$source_manifest" ]] || return 1
+  while IFS=$'\t' read -r index duration basename extra; do
+    [[ -z "$extra" && "$index" =~ ^[0-9]+$ && -n "$duration" ]] || return 1
+    [[ -n "$basename" && "$basename" != */* && "$basename" == *.mkv ]] || return 1
+    source_is_valid "$source_dir/$basename" || return 1
+    ((count += 1))
+  done <"$source_manifest"
+  (( count > 0 ))
+}
+
+plan_is_valid() {
+  local episode_number source_basename output_stem extra count=0
+
+  [[ -f "$plan_file" ]] || return 1
+  while IFS=$'\t' read -r episode_number source_basename output_stem extra; do
+    [[ -z "$extra" && "$episode_number" =~ ^[0-9]+$ ]] || return 1
+    [[ -n "$source_basename" && "$source_basename" != */* ]] || return 1
+    [[ -n "$output_stem" && "$output_stem" != */* ]] || return 1
+    ((count += 1))
+  done <"$plan_file"
+  (( count > 0 ))
+}
+
+checksum_is_valid() {
+  local output_file="$1"
+  local checksum_file="$2"
+  local expected_hash actual_hash
+
+  [[ -f "$output_file" && -f "$checksum_file" ]] || return 1
+  expected_hash="$(awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
+  [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
+  actual_hash="$(sha256sum "$output_file" | awk '{ print $1 }')"
+  [[ "$actual_hash" == "$expected_hash" ]]
+}
+
+ensure_source() {
+  local returned_manifest
+
+  if source_manifest_is_valid; then
+    echo "SKIP source: staged TV titles passed validation."
+    return
+  fi
+
+  if [[ "$local_complete" == true ]]; then
+    echo "Completed TV copy needs source media again: $work_dir" >&2
+    exit 1
+  fi
+
+  if [[ -e "$source_dir" ]]; then
+    echo "RESET source: removing incomplete TV source staging."
+    rm -rf -- "${source_dir:?}"
+  fi
+
+  echo "CHANGED source: staging episode-length titles through the TV adapter."
+  returned_manifest="$(dvd-source-stage-tv "$device" "$source_dir")"
+  if [[ "$returned_manifest" != "$source_manifest" ]] || ! source_manifest_is_valid; then
+    echo "The TV source adapter returned an invalid manifest." >&2
+    exit 1
+  fi
+}
+
+normalize_selection() {
+  local raw_selection="$1"
+  local title_count="$2"
+  local item normalized=""
+  local -A seen=()
+  local -a items=()
+
+  if [[ "$raw_selection" == "all" ]]; then
+    for ((item = 1; item <= title_count; item += 1)); do
+      items+=("$item")
+    done
+  else
+    [[ "$raw_selection" =~ ^[0-9]+(,[0-9]+)*$ ]] || return 1
+    IFS=',' read -r -a items <<<"$raw_selection"
+  fi
+
+  for item in "${items[@]}"; do
+    (( 10#$item >= 1 && 10#$item <= title_count )) || return 1
+    [[ -z "${seen[$((10#$item))]:-}" ]] || return 1
+    seen[$((10#$item))]=1
+    if [[ -n "$normalized" ]]; then
+      normalized+=","
+    fi
+    normalized+="$((10#$item))"
+  done
+
+  [[ -n "$normalized" ]] || return 1
+  printf '%s\n' "$normalized"
+}
+
+canonicalize_selection_without_limit() {
+  local raw_selection="$1"
+  local item normalized=""
+  local -A seen=()
+  local -a items=()
+
+  [[ "$raw_selection" =~ ^[0-9]+(,[0-9]+)*$ ]] || return 1
+  IFS=',' read -r -a items <<<"$raw_selection"
+  for item in "${items[@]}"; do
+    item="$((10#$item))"
+    (( item >= 1 )) || return 1
+    [[ -z "${seen[$item]:-}" ]] || return 1
+    seen[$item]=1
+    if [[ -n "$normalized" ]]; then
+      normalized+=","
+    fi
+    normalized+="$item"
+  done
+  printf '%s\n' "$normalized"
+}
+
+show_staged_titles() {
+  local index duration basename display_duration
+
+  echo "Staged TV titles:"
+  while IFS=$'\t' read -r index duration basename; do
+    display_duration="$(awk -v seconds="$duration" \
+      'BEGIN { printf "%d:%02d", int(seconds / 60), int(seconds) % 60 }')"
+    printf '  %s. %s  %s\n' "$index" "$display_duration" "$basename"
+  done <"$source_manifest"
+}
+
+if plan_is_valid; then
+  if [[ -n "$requested_selection" && -f "$selection_file" ]]; then
+    saved_selection="$(<"$selection_file")"
+    if [[ "$requested_selection" == "all" ]]; then
+      plan_count="$(wc -l <"$plan_file")"
+      requested_selection="$(normalize_selection all "$plan_count")"
+    else
+      requested_selection="$(canonicalize_selection_without_limit "$requested_selection")" || {
+        echo "Invalid TV title selection: $requested_selection" >&2
+        exit 64
+      }
+    fi
+    if [[ "$requested_selection" != "$saved_selection" ]]; then
+      echo "This import already has selection $saved_selection." >&2
+      exit 1
+    fi
+  fi
+  echo "SKIP plan: the episode mapping already exists."
+else
+  if [[ "$local_complete" == true ]]; then
+    echo "Completed TV copy has no valid episode plan: $plan_file" >&2
+    exit 1
+  fi
+
+  ensure_source
+  show_staged_titles
+  title_count="$(wc -l <"$source_manifest")"
+
+  if [[ -z "$requested_selection" ]]; then
+    if [[ ! -t 0 ]]; then
+      echo "Supply SELECTION when running without a terminal." >&2
+      exit 64
+    fi
+    read -r -p "Titles to import [all]: " requested_selection
+    requested_selection="${requested_selection:-all}"
+  fi
+
+  normalized_selection="$(normalize_selection "$requested_selection" "$title_count")" || {
+    echo "Invalid TV title selection: $requested_selection" >&2
+    exit 64
+  }
+
+  declare -a source_basenames=()
+  while IFS=$'\t' read -r index _duration basename; do
+    source_basenames[index]="$basename"
+  done <"$source_manifest"
+
+  episode_number="$((10#$first_episode))"
+  : >"$plan_file.tmp"
+  IFS=',' read -r -a selected_titles <<<"$normalized_selection"
+  for selected_title in "${selected_titles[@]}"; do
+    padded_episode="$(printf '%02d' "$episode_number")"
+    output_stem="$series_name - S${season_number}E${padded_episode}"
+    printf '%s\t%s\t%s\n' \
+      "$episode_number" "${source_basenames[$selected_title]}" "$output_stem" \
+      >>"$plan_file.tmp"
+    ((episode_number += 1))
+  done
+  mv "$plan_file.tmp" "$plan_file"
+  printf '%s\n' "$normalized_selection" >"$selection_file"
+  echo "CHANGED plan: mapped titles to sequential Jellyfin episode numbers."
+fi
+
+source_required=false
+while IFS=$'\t' read -r _episode_number _source_basename output_stem; do
+  output_file="$episodes_dir/$output_stem.mkv"
+  partial_file="$output_file.partial"
+  if ! media_is_valid "$output_file" && ! media_is_valid "$partial_file"; then
+    source_required=true
+  fi
+done <"$plan_file"
+
+if [[ "$source_required" == true ]]; then
+  ensure_source
+else
+  echo "SKIP source: every planned episode has validated encoded media."
+fi
+
+while IFS=$'\t' read -r episode_number source_basename output_stem; do
+  source_file="$source_dir/$source_basename"
+  output_file="$episodes_dir/$output_stem.mkv"
+  partial_file="$output_file.partial"
+  checksum_file="$episodes_dir/$output_stem.mkv.sha256"
+  log_file="$logs_dir/S${season_number}E$(printf '%02d' "$episode_number")-handbrake.log"
+
+  if media_is_valid "$output_file"; then
+    if [[ -e "$partial_file" ]]; then
+      echo "RESET encode S${season_number}E$(printf '%02d' "$episode_number"): removing stale partial output."
+      rm -f -- "$partial_file"
+    fi
+    echo "SKIP encode S${season_number}E$(printf '%02d' "$episode_number"): validated MKV exists."
+  elif media_is_valid "$partial_file"; then
+    echo "RESUME encode S${season_number}E$(printf '%02d' "$episode_number"): promoting completed partial."
+    rm -f -- "$output_file" "$checksum_file"
+    mv "$partial_file" "$output_file"
+  else
+    source_is_valid "$source_file" || {
+      echo "Planned source title is missing or invalid: $source_file" >&2
+      exit 1
+    }
+    rm -f -- "$partial_file" "$output_file" "$checksum_file"
+    echo "CHANGED encode S${season_number}E$(printf '%02d' "$episode_number"): encoding as $codec."
+    if ! HandBrakeCLI \
+      --input "$source_file" \
+      --output "$partial_file" \
+      --format av_mkv \
+      --encoder "$encoder" \
+      --quality "$quality" \
+      --encoder-preset slow \
+      --comb-detect \
+      --decomb \
+      --all-audio \
+      --aencoder copy \
+      --audio-copy-mask aac,ac3,eac3,dts,dtshd,mp2,mp3 \
+      --audio-fallback ac3 \
+      --all-subtitles \
+      --subtitle-burned none \
+      --markers \
+      --keep-metadata \
+      2>&1 | tee "$log_file"; then
+      echo "HandBrake failed for $output_stem. Run the same command to retry." >&2
+      exit 1
+    fi
+    media_is_valid "$partial_file" || {
+      echo "HandBrake output failed validation for $output_stem." >&2
+      exit 1
+    }
+    mv "$partial_file" "$output_file"
+  fi
+
+  if checksum_is_valid "$output_file" "$checksum_file"; then
+    echo "SKIP checksum S${season_number}E$(printf '%02d' "$episode_number"): SHA-256 matches."
+  else
+    echo "CHANGED checksum S${season_number}E$(printf '%02d' "$episode_number"): writing SHA-256."
+    (
+      cd "$episodes_dir"
+      sha256sum "$output_stem.mkv" >"$output_stem.mkv.sha256.tmp"
+      mv "$output_stem.mkv.sha256.tmp" "$output_stem.mkv.sha256"
+    )
+  fi
+done <"$plan_file"
+
+if [[ -f "$source_dir/makemkv.log" ]]; then
+  mv -f "$source_dir/makemkv.log" "$logs_dir/makemkv.log"
+fi
+if [[ -e "$source_dir" ]]; then
+  rm -rf -- "${source_dir:?}"
+fi
+
+encoded_series="$(printf '%s' "$series_name" | base64 --wrap=0 | tr '+/' '-_' | tr -d '=')"
+
+while IFS=$'\t' read -r episode_number _source_basename output_stem; do
+  output_file="$episodes_dir/$output_stem.mkv"
+  checksum_file="$episodes_dir/$output_stem.mkv.sha256"
+  expected_hash="$(awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
+  encoded_stem="$(printf '%s' "$output_stem" | base64 --wrap=0 | tr '+/' '-_' | tr -d '=')"
+  episode_token="$(printf '%s' "$series_name|$season_number|$output_stem" | sha256sum | cut -c1-16)"
+
+  printf -v status_command '%q status %q %q %q %q %q' \
+    "$remote_helper" "$episode_token" "$encoded_series" "$season_number" \
+    "$encoded_stem" "$expected_hash"
+  # The command is shell-escaped above before SSH evaluates it remotely.
+  # shellcheck disable=SC2029
+  remote_state="$(ssh "${ssh_options[@]}" "$remote_host" "$status_command" </dev/null)"
+
+  case "$remote_state" in
+    published)
+      echo "SKIP publish S${season_number}E$(printf '%02d' "$episode_number"): matching episode exists."
+      ;;
+    ready|incoming)
+      if [[ "$remote_state" == "incoming" ]]; then
+        echo "RESUME transfer S${season_number}E$(printf '%02d' "$episode_number"): continuing incomplete transfer."
+      else
+        echo "CHANGED transfer S${season_number}E$(printf '%02d' "$episode_number"): starting transfer."
+      fi
+      rsync --times --partial --delete --dirs \
+        --rsync-path="$remote_rsync_helper tv $episode_token" \
+        -e "ssh -i $identity_file -o BatchMode=yes -o IdentitiesOnly=yes" \
+        "$output_file" "$checksum_file" \
+        "$remote_host:/Volumes/Expansion/Media/.dvd-import-incoming/tv-$episode_token/" \
+        </dev/null
+
+      printf -v publish_command '%q publish %q %q %q %q %q' \
+        "$remote_helper" "$episode_token" "$encoded_series" "$season_number" \
+        "$encoded_stem" "$expected_hash"
+      # The command is shell-escaped above before SSH evaluates it remotely.
+      # shellcheck disable=SC2029
+      ssh "${ssh_options[@]}" "$remote_host" "$publish_command" </dev/null
+      echo "CHANGED publish S${season_number}E$(printf '%02d' "$episode_number"): published verified episode."
+      ;;
+    *)
+      echo "Unexpected Mac mini TV import state: $remote_state" >&2
+      exit 1
+      ;;
+  esac
+done <"$plan_file"
+
+if [[ "$local_complete" == true ]]; then
+  echo "SKIP local completion: verified TV copy is already completed."
+else
+  mv "$work_dir" "$completed_root/"
+  echo "CHANGED local completion: moved verified TV copy to $completed_dir."
+fi
+
+if [[ -b "$device" ]]; then
+  eject "$device" || true
+fi
+
+echo "Published: /Volumes/Expansion/Media/TV/$series_name/Season $season_number"
+echo "Local verified copy: $completed_dir"

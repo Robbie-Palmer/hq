@@ -1,0 +1,387 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_directory/dvd-dev-runtime" ]]; then
+  # shellcheck source=/dev/null
+  source "$script_directory/dvd-dev-runtime"
+fi
+unset script_directory
+
+usage() {
+  cat <<'EOF'
+Usage:
+  dvd-import
+  dvd-import "Movie title" YEAR [h264|h265]
+
+Imports an unprotected or otherwise authorised DVD, validates the MKV, and
+publishes it to the Mac mini Jellyfin movie library. With no arguments, it
+suggests a title from the disc label and prompts for confirmation and a year.
+H.264 is the default.
+
+Examples:
+  dvd-import "My Home Movie" 2024
+  dvd-import "My Home Movie" 2024 h265
+EOF
+}
+
+prettify_disc_label() {
+  local label="$1"
+
+  label="${label//_/ }"
+  label="${label//./ }"
+
+  printf '%s\n' "$label" | awk '
+    {
+      for (field = 1; field <= NF; field++) {
+        $field = toupper(substr($field, 1, 1)) tolower(substr($field, 2))
+      }
+      print
+    }
+  '
+}
+
+prompt_for_metadata() {
+  local disc_label suggested_title suggested_year entered_title entered_year
+
+  if [[ ! -t 0 ]]; then
+    echo 'Interactive mode requires a terminal.' >&2
+    echo 'Supply an explicit title and year instead.' >&2
+    exit 64
+  fi
+
+  disc_label="$(blkid -s LABEL -o value "$device" 2>/dev/null || true)"
+  suggested_title="$(prettify_disc_label "$disc_label")"
+  suggested_year=""
+
+  if [[ "$disc_label" =~ (^|[^0-9])((19|20)[0-9]{2})([^0-9]|$) ]]; then
+    suggested_year="${BASH_REMATCH[2]}"
+  fi
+
+  if [[ -n "$suggested_title" ]]; then
+    read -r -p "Movie title [$suggested_title]: " entered_title
+    title="${entered_title:-$suggested_title}"
+  else
+    read -r -p 'Movie title: ' title
+  fi
+
+  while true; do
+    if [[ -n "$suggested_year" ]]; then
+      read -r -p "Release year [$suggested_year]: " entered_year
+      year="${entered_year:-$suggested_year}"
+    else
+      read -r -p 'Release year: ' year
+    fi
+
+    if [[ "$year" =~ ^[0-9]{4}$ ]]; then
+      break
+    fi
+
+    echo 'Release year must contain four digits.' >&2
+  done
+}
+
+device="${DVD_DEVICE:-/dev/sr0}"
+
+if [[ $# -eq 0 ]]; then
+  codec="h264"
+  title=""
+  year=""
+  prompt_for_metadata
+elif [[ $# -ge 2 && $# -le 3 ]]; then
+  title="$1"
+  year="$2"
+  codec="${3:-h264}"
+else
+  usage >&2
+  exit 64
+fi
+
+work_root="/data/dvd-imports/work"
+completed_root="/data/dvd-imports/completed"
+remote_host="robbie@robbies-mac-mini"
+remote_helper="/Users/robbie/.local/bin/dvd-library-accept"
+remote_rsync_helper="/Users/robbie/.local/bin/dvd-import-rsync-receive"
+identity_file="$HOME/.ssh/id_ed25519_dvd_import"
+
+if [[ ! "$year" =~ ^[0-9]{4}$ ]]; then
+  echo "YEAR must contain four digits." >&2
+  exit 64
+fi
+
+if [[ -z "$title" || "$title" == "." || "$title" == ".." || \
+  "$title" == *[[:cntrl:]]* ]]; then
+  echo "Movie title is empty or invalid." >&2
+  exit 64
+fi
+
+invalid_title_characters=("/" "\\" ":" "\"" "<" ">" "|" "?" "*")
+for invalid_character in "${invalid_title_characters[@]}"; do
+  if [[ "$title" == *"$invalid_character"* ]]; then
+    echo 'Movie title contains a character Jellyfin does not accept.' >&2
+    exit 64
+  fi
+done
+
+case "$codec" in
+  h264)
+    encoder="x264"
+    quality="18"
+    expected_codec="h264"
+    ;;
+  h265)
+    encoder="x265"
+    quality="20"
+    expected_codec="hevc"
+    ;;
+  *)
+    echo "Codec must be h264 or h265." >&2
+    exit 64
+    ;;
+esac
+
+if [[ ! -f "$identity_file" ]]; then
+  echo "Missing transfer key: $identity_file" >&2
+  exit 1
+fi
+
+exec 9>"/data/dvd-imports/.lock"
+if ! flock --nonblock 9; then
+  echo "Another DVD import is already running." >&2
+  exit 1
+fi
+
+media_name="$title ($year)"
+pending_dir="$work_root/$media_name"
+completed_dir="$completed_root/$media_name"
+name_token="$(printf '%s' "$media_name" | sha256sum | cut -c1-16)"
+encoded_name="$(printf '%s' "$media_name" | base64 --wrap=0 | tr '+/' '-_' | tr -d '=')"
+ssh_options=(-i "$identity_file" -o BatchMode=yes -o IdentitiesOnly=yes)
+local_complete=false
+
+if [[ -e "$pending_dir" && -e "$completed_dir" ]]; then
+  echo "Both pending and completed state exist for $media_name." >&2
+  echo "Inspect $pending_dir before removing it." >&2
+  exit 1
+fi
+
+if [[ -e "$completed_dir" ]]; then
+  if [[ ! -d "$completed_dir" ]]; then
+    echo "Completed import path is not a directory: $completed_dir" >&2
+    exit 1
+  fi
+  work_dir="$completed_dir"
+  local_complete=true
+  echo "RESUME local: using the completed copy for $media_name."
+elif [[ -e "$pending_dir" ]]; then
+  if [[ ! -d "$pending_dir" ]]; then
+    echo "Pending import path is not a directory: $pending_dir" >&2
+    exit 1
+  fi
+  work_dir="$pending_dir"
+  echo "RESUME local: found an unfinished import for $media_name."
+else
+  work_dir="$pending_dir"
+  mkdir -p "$work_dir"
+  echo "CHANGED local: created a new import for $media_name."
+fi
+
+source_dir="$work_dir/source"
+source_state_file="$work_dir/.dvd-source-file"
+output_file="$work_dir/$media_name.mkv"
+partial_file="$output_file.partial"
+checksum_file="$work_dir/$media_name.mkv.sha256"
+log_file="$work_dir/handbrake.log"
+
+media_is_valid() {
+  local media_file="$1"
+  local video_codec audio_streams duration
+
+  [[ -f "$media_file" ]] || return 1
+  video_codec="$(ffprobe -v error -select_streams v:0 \
+    -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 \
+    "$media_file")" || return 1
+  audio_streams="$(ffprobe -v error -select_streams a \
+    -show_entries stream=index -of csv=p=0 "$media_file" | wc -l)" || return 1
+  duration="$(ffprobe -v error -show_entries format=duration \
+    -of default=noprint_wrappers=1:nokey=1 "$media_file")" || return 1
+
+  [[ "$video_codec" == "$expected_codec" ]] || return 1
+  (( audio_streams >= 1 )) || return 1
+  awk -v seconds="$duration" 'BEGIN { exit !(seconds >= 600) }'
+}
+
+source_is_valid() {
+  local source_file="$1"
+  local duration
+
+  case "$source_file" in
+    "$source_dir"/*.mkv) ;;
+    *) return 1 ;;
+  esac
+
+  [[ -f "$source_file" ]] || return 1
+  duration="$(ffprobe -v error -show_entries format=duration \
+    -of default=noprint_wrappers=1:nokey=1 "$source_file")" || return 1
+  awk -v seconds="$duration" 'BEGIN { exit !(seconds >= 600) }'
+}
+
+checksum_is_valid() {
+  local expected_hash actual_hash
+
+  [[ -f "$checksum_file" && -f "$output_file" ]] || return 1
+  expected_hash="$(awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
+  [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
+  actual_hash="$(sha256sum "$output_file" | awk '{ print $1 }')"
+  [[ "$actual_hash" == "$expected_hash" ]]
+}
+
+if media_is_valid "$output_file"; then
+  if [[ -e "$partial_file" ]]; then
+    echo "RESET encode: removing stale partial output."
+    rm -f -- "$partial_file"
+  fi
+  echo "SKIP source: a validated encoded MKV already exists."
+  echo "SKIP encode: $output_file passed media validation."
+elif media_is_valid "$partial_file"; then
+  echo "SKIP source: the completed HandBrake partial passed media validation."
+  echo "RESUME encode: promoting the completed HandBrake partial."
+  rm -f -- "$output_file" "$checksum_file"
+  mv "$partial_file" "$output_file"
+else
+  if [[ "$local_complete" == true ]]; then
+    echo "Completed local copy failed validation: $output_file" >&2
+    exit 1
+  fi
+
+  source_file=""
+  if [[ -f "$source_state_file" ]]; then
+    IFS= read -r source_file <"$source_state_file" || true
+  fi
+
+  if [[ -n "$source_file" ]] && source_is_valid "$source_file"; then
+    echo "SKIP source: $source_file passed source validation."
+  else
+    if [[ -e "$source_dir" ]]; then
+      echo "RESET source: removing incomplete source staging."
+      rm -rf -- "${source_dir:?}"
+    fi
+    rm -f -- "$source_state_file"
+    echo "CHANGED source: preparing a full-quality source through the configured adapter."
+    source_file="$(dvd-source-stage "$device" "$source_dir")"
+    if ! source_is_valid "$source_file"; then
+      echo "The source adapter returned an invalid file: $source_file" >&2
+      exit 1
+    fi
+    printf '%s\n' "$source_file" >"$source_state_file.tmp"
+    mv "$source_state_file.tmp" "$source_state_file"
+  fi
+
+  if [[ -e "$partial_file" ]]; then
+    echo "RESET encode: removing the incomplete HandBrake output."
+    rm -f -- "$partial_file"
+  fi
+  if [[ -e "$output_file" ]]; then
+    echo "RESET encode: removing an invalid encoded MKV."
+    rm -f -- "$output_file" "$checksum_file"
+  fi
+
+  echo "CHANGED encode: encoding $media_name as $codec. This can take a while."
+  if ! HandBrakeCLI \
+    --input "$source_file" \
+    --output "$partial_file" \
+    --format av_mkv \
+    --encoder "$encoder" \
+    --quality "$quality" \
+    --encoder-preset slow \
+    --comb-detect \
+    --decomb \
+    --all-audio \
+    --aencoder copy \
+    --audio-copy-mask aac,ac3,eac3,dts,dtshd,mp2,mp3 \
+    --audio-fallback ac3 \
+    --all-subtitles \
+    --subtitle-burned none \
+    --markers \
+    --keep-metadata \
+    2>&1 | tee "$log_file"; then
+    echo "HandBrake failed. Run the same command to retry." >&2
+    exit 1
+  fi
+
+  if ! media_is_valid "$partial_file"; then
+    echo "HandBrake output failed media validation." >&2
+    exit 1
+  fi
+  mv "$partial_file" "$output_file"
+fi
+
+if checksum_is_valid; then
+  echo "SKIP checksum: the encoded MKV matches its SHA-256 file."
+else
+  echo "CHANGED checksum: writing a SHA-256 file."
+  (
+    cd "$work_dir"
+    sha256sum "$media_name.mkv" >"$media_name.mkv.sha256.tmp"
+    mv "$media_name.mkv.sha256.tmp" "$media_name.mkv.sha256"
+  )
+fi
+
+if [[ -f "$source_dir/makemkv.log" ]]; then
+  mv -f "$source_dir/makemkv.log" "$work_dir/makemkv.log"
+fi
+if [[ -e "$source_dir" ]]; then
+  rm -rf -- "${source_dir:?}"
+fi
+rm -f -- "$source_state_file"
+
+expected_hash="$(awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
+printf -v status_command '%q status %q %q %q' \
+  "$remote_helper" "$name_token" "$encoded_name" "$expected_hash"
+# The command is shell-escaped above before SSH evaluates it remotely.
+# shellcheck disable=SC2029
+remote_state="$(ssh "${ssh_options[@]}" "$remote_host" "$status_command")"
+
+case "$remote_state" in
+  published)
+    echo "SKIP transfer: Jellyfin already has the matching SHA-256 file."
+    echo "SKIP publish: the matching movie is already published."
+    ;;
+  ready|incoming)
+    if [[ "$remote_state" == "incoming" ]]; then
+      echo "RESUME transfer: continuing the incomplete Mac mini transfer."
+    else
+      echo "CHANGED transfer: starting the Mac mini transfer."
+    fi
+    rsync --times --partial --delete --dirs \
+      --rsync-path="$remote_rsync_helper movie $name_token" \
+      -e "ssh -i $identity_file -o BatchMode=yes -o IdentitiesOnly=yes" \
+      "$output_file" "$checksum_file" \
+      "$remote_host:/Volumes/Expansion/Media/.dvd-import-incoming/$name_token/"
+
+    printf -v publish_command '%q publish %q %q %q' \
+      "$remote_helper" "$name_token" "$encoded_name" "$expected_hash"
+    # The command is shell-escaped above before SSH evaluates it remotely.
+    # shellcheck disable=SC2029
+    ssh "${ssh_options[@]}" "$remote_host" "$publish_command"
+    echo "CHANGED publish: published the verified movie."
+    ;;
+  *)
+    echo "Unexpected Mac mini import state: $remote_state" >&2
+    exit 1
+    ;;
+esac
+
+if [[ "$local_complete" == true ]]; then
+  echo "SKIP local completion: the verified local copy is already completed."
+else
+  mv "$work_dir" "$completed_root/"
+  echo "CHANGED local completion: moved the verified copy to $completed_dir."
+fi
+
+if [[ -b "$device" ]]; then
+  eject "$device" || true
+fi
+
+echo "Published: /Volumes/Expansion/Media/Movies/$media_name/$media_name.mkv"
+echo "Local verified copy: $completed_dir/$media_name.mkv"

@@ -18,6 +18,42 @@ development plane. [ADR 025](/projects/homelab/adrs/025-graphical-nixos-developm
 records its architecture, and its installation and commissioning runbook is in
 [`docs/vector-development.md`](docs/vector-development.md).
 
+## DVD import worker
+
+The ASUS desktop imports authorised, unprotected DVD-Video discs. Its NixOS
+module keeps MakeMKV inside source adapters, selects the longest movie title or
+an operator-approved list of TV titles, and gives HandBrake a full-quality MKV
+source. Movie and episode jobs can resume after a failed stage. The Mac mini
+receiver verifies SHA-256 checksums before moving files into the Jellyfin
+library.
+
+Install the receiver and restrict the ASUS transfer key before deploying the
+NixOS module:
+
+```bash
+mise run //homelab:ansible-configure-dvd-import-receiver
+mise run //homelab:asus-deploy
+```
+
+Run a movie import with inferred disc metadata or explicit metadata:
+
+```bash
+dvd-import
+dvd-import "Movie title" 2024 h264
+```
+
+TV imports need the original series year, season, first episode, and an ordered
+title selection. Omit the selection to review the staged title durations at an
+interactive terminal:
+
+```bash
+dvd-import-tv "Show name" 2020 1 1
+dvd-import-tv "Show name" 2020 1 1 h264 1,2,4
+```
+
+Both physical-disc adapters stop when the drive reports CSS, CPPM, or an
+unknown protection type. The importer does not include a protection bypass.
+
 [ADR 021](/projects/homelab/adrs/021-cloud-remote-development-plane) proposes
 an off-site t3-code environment for continuity during a home power or broadband
 outage. It is an independent, single-node K3s cluster on a NixOS VPS, not a
