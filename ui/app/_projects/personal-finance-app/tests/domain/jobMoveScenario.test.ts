@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import {
   AssetTrackerCommandError,
   type AssetTrackerData,
@@ -115,9 +115,10 @@ function employedScenario(): JobMoveScenario {
 function comparison(
   scenario: JobMoveScenario,
   emergencyFundAnalysis: EmergencyFundAnalysis | null = null,
+  records = data(),
 ) {
   return compareJobMoveScenario({
-    repository: buildRepository(data()),
+    repository: buildRepository(records),
     scenario,
     horizonMonths: 12,
     startDate: "2026-01-01",
@@ -134,6 +135,46 @@ function comparison(
 }
 
 describe("job-move scenarios", () => {
+  it.each([
+    [0, "2026-03-01"],
+    [3, "2026-04-01"],
+  ] as const)(
+    "respects the Lifetime ISA age boundary and %i months of delay",
+    (accessDelayMonths, firstDate) => {
+      const records = data();
+      const [member] = records.household.members;
+      const [current] = records.accounts;
+      assert.isDefined(member);
+      assert.isDefined(current);
+      member.birthMonth = "1966-03";
+      records.accounts.push({
+        ...current,
+        id: "lifetime",
+        name: "Lifetime",
+        taxWrapper: "lifetime-isa",
+        accessPolicy: { accessDelayMonths, withdrawalFeeRate: 0 },
+      });
+      records.snapshots.push({
+        accountId: "lifetime",
+        date: "2026-01-01",
+        balance: 1500,
+      });
+      const { timeline } = comparison(
+        employedScenario(),
+        null,
+        AssetTrackerDataSchema.parse(records),
+      );
+      expect(timeline[0]?.date).toBe("2026-02-01");
+      for (const { date, baseline, scenario } of timeline) {
+        for (const path of [baseline, scenario]) {
+          expect(
+            path.totalBalance - path.accessibleRetirementCapital,
+          ).toBeCloseTo(date < firstDate ? 1500 : 0);
+        }
+      }
+    },
+  );
+
   it("uses an explicit take-home fallback and keeps its reason", () => {
     const result = calculateJobMoveCompensation(employedScenario());
 

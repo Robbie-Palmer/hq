@@ -3,14 +3,16 @@ import {
   differenceInCalendarMonths,
   format,
   isAfter,
-  max,
   parseISO,
 } from "date-fns";
+import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import {
   type Account,
   type AccountAccessPolicy,
   accountLiquidity,
   effectiveExpectedReturn,
+  firstWithdrawalDate,
+  forecastAccessPolicy,
   isLiability,
   type TaxWrapper,
   type WithdrawalTaxTreatment,
@@ -32,6 +34,7 @@ export type RetirementCapitalAccount = Pick<
   | "assetType"
   | "liquidity"
   | "taxWrapper"
+  | "lifetimeIsaAccessDate"
   | "accessPolicy"
   | "expectedAnnualReturn"
   | "expectedReturnChanges"
@@ -172,7 +175,7 @@ const roundMoney = (amount: number): number =>
   Math.round((amount + Number.EPSILON) * 100) / 100;
 
 function taxWrapper(account: RetirementCapitalAccount): TaxWrapper {
-  return account.taxWrapper ?? "taxable";
+  return taxTreatmentWrapper(account.taxWrapper) ?? "taxable";
 }
 
 function defaultAccessPolicy(
@@ -201,13 +204,13 @@ function accountAccessPolicy(
   account: RetirementCapitalAccount,
 ): ResolvedAccountAccessPolicy {
   const defaults = defaultAccessPolicy(account);
+  const policy = forecastAccessPolicy(account);
   return {
     ...defaults,
-    ...account.accessPolicy,
-    taxTreatment: account.accessPolicy?.taxTreatment ?? defaults.taxTreatment,
+    ...policy,
+    taxTreatment: policy?.taxTreatment ?? defaults.taxTreatment,
     canFundOrdinarySpending:
-      account.accessPolicy?.canFundOrdinarySpending ??
-      defaults.canFundOrdinarySpending,
+      policy?.canFundOrdinarySpending ?? defaults.canFundOrdinarySpending,
   };
 }
 
@@ -267,17 +270,7 @@ function resolveAccess(
       feeRate: policy.withdrawalFeeRate,
     };
   }
-  const delayedDate = format(
-    addMonths(parseISO(scenarioStartDate), policy.accessDelayMonths),
-    "yyyy-MM-dd",
-  );
-  const accessibleFromDate =
-    policy.accessibleFromDate == null
-      ? delayedDate
-      : format(
-          max([parseISO(delayedDate), parseISO(policy.accessibleFromDate)]),
-          "yyyy-MM-dd",
-        );
+  const accessibleFromDate = firstWithdrawalDate(policy, scenarioStartDate);
   if (date < accessibleFromDate) {
     return {
       accessible: false,

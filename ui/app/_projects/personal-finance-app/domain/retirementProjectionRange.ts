@@ -5,6 +5,7 @@ import {
   format,
   parseISO,
 } from "date-fns";
+import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import { isLiability } from "./account";
 import {
   projectRetirementCapital,
@@ -206,7 +207,7 @@ function withdrawalSupportIssues(
     }
     if (
       account.accessPolicy?.taxTreatment == null &&
-      account.taxWrapper !== "isa" &&
+      taxTreatmentWrapper(account.taxWrapper) !== "isa" &&
       account.assetType !== "cash"
     ) {
       issues.push(

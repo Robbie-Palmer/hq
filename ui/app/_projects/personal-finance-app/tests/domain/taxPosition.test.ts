@@ -219,76 +219,83 @@ describe("household tax position", () => {
     expect(person?.allowances.pensionContributionsPence).toBe(3_000_000);
   });
 
-  it("counts transfers into an ISA as subscriptions", () => {
-    const data = AssetTrackerDataSchema.parse({
-      accounts: [
-        {
-          id: "current",
-          name: "Current account",
-          provider: "Bank",
-          currency: "GBP",
-          assetType: "cash",
-          expectedAnnualReturn: 0,
-          createdAt: "2020-01-01",
-        },
-        {
-          id: "isa",
-          name: "Stocks ISA",
-          provider: "Broker",
-          currency: "GBP",
-          assetType: "stocks",
-          taxWrapper: "isa",
-          expectedAnnualReturn: 0.05,
-          createdAt: "2020-01-01",
-        },
-        {
-          id: "old-isa",
-          name: "Old ISA",
-          provider: "Old broker",
-          currency: "GBP",
-          assetType: "stocks",
-          taxWrapper: "isa",
-          expectedAnnualReturn: 0.05,
-          createdAt: "2020-01-01",
-        },
-      ],
-      snapshots: [],
-      transfers: [
-        {
-          id: "cash-to-isa",
-          date: "2026-05-01",
-          fromAccountId: "current",
-          toAccountId: "isa",
-          amount: 5_000,
-        },
-        {
-          id: "external-to-isa",
-          date: "2026-06-01",
-          toAccountId: "isa",
-          amount: 1_000,
-        },
-        {
-          id: "isa-provider-transfer",
-          date: "2026-07-01",
-          fromAccountId: "old-isa",
-          toAccountId: "isa",
-          amount: 2_000,
-        },
-      ],
-    });
+  it.each([
+    ["isa", "isa"],
+    ["lifetime-isa", "isa"],
+    ["isa", "lifetime-isa"],
+  ])(
+    "counts new subscriptions to %s and excludes transfers from %s",
+    (destination, source) => {
+      const data = AssetTrackerDataSchema.parse({
+        accounts: [
+          {
+            id: "current",
+            name: "Current account",
+            provider: "Bank",
+            currency: "GBP",
+            assetType: "cash",
+            expectedAnnualReturn: 0,
+            createdAt: "2020-01-01",
+          },
+          {
+            id: "isa",
+            name: "Stocks ISA",
+            provider: "Broker",
+            currency: "GBP",
+            assetType: "stocks",
+            taxWrapper: destination,
+            expectedAnnualReturn: 0.05,
+            createdAt: "2020-01-01",
+          },
+          {
+            id: "old-isa",
+            name: "Old ISA",
+            provider: "Old broker",
+            currency: "GBP",
+            assetType: "stocks",
+            taxWrapper: source,
+            expectedAnnualReturn: 0.05,
+            createdAt: "2020-01-01",
+          },
+        ],
+        snapshots: [],
+        transfers: [
+          {
+            id: "cash-to-isa",
+            date: "2026-05-01",
+            fromAccountId: "current",
+            toAccountId: "isa",
+            amount: 5_000,
+          },
+          {
+            id: "external-to-isa",
+            date: "2026-06-01",
+            toAccountId: "isa",
+            amount: 1_000,
+          },
+          {
+            id: "isa-provider-transfer",
+            date: "2026-07-01",
+            fromAccountId: "old-isa",
+            toAccountId: "isa",
+            amount: 2_000,
+          },
+        ],
+      });
 
-    const result = getHouseholdTaxEstimate(data, "2026-10-08");
-    const person = result.people[0];
+      const result = getHouseholdTaxEstimate(data, "2026-10-08");
+      const person = result.people[0];
 
-    expect(person?.allowances.isaObservedContributionsPence).toBe(600_000);
-    expect(person?.allowances.isaContributionsPence).toBe(600_000);
-    expect(result.lineage.observedRecordIds).toEqual(
-      expect.arrayContaining(["cash-to-isa", "external-to-isa"]),
-    );
-    expect(result.lineage.observedRecordIds).not.toContain(
-      "isa-provider-transfer",
-    );
-  });
+      expect(person?.allowances.isaObservedContributionsPence).toBe(600_000);
+      expect(person?.allowances.isaContributionsPence).toBe(600_000);
+      expect(result.lineage.observedRecordIds).toEqual(
+        expect.arrayContaining(["cash-to-isa", "external-to-isa"]),
+      );
+      expect(result.lineage.observedRecordIds).not.toContain(
+        "isa-provider-transfer",
+      );
+    },
+  );
 
   it("flags a referenced account without a tax wrapper", () => {
     const data = getDemoAssetTrackerData();

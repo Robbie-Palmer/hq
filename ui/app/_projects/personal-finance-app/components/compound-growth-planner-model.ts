@@ -1,6 +1,7 @@
 "use client";
 
 import type { InflationDatasetRelease } from "finance-inflation-indices";
+import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import {
   type PlannerDraft,
   PlannerDraftSchema,
@@ -114,7 +115,7 @@ export function buildGrowthScenario(
       id: account.id,
       name: account.name,
       balance: account.latestBalance ?? 0,
-      taxWrapper: account.taxWrapper,
+      taxWrapper: taxTreatmentWrapper(account.taxWrapper),
     }));
   const {
     selectedAccountIds: _selectedAccountIds,

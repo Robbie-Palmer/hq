@@ -6,7 +6,6 @@ import {
   type ExpectedReturnChange,
   isLiability,
   type LiquidityTier,
-  type TaxWrapper,
 } from "./account";
 import {
   type BalanceEstimatePoint,
@@ -61,7 +60,8 @@ export type AccountSummaryView = {
   currency: Currency;
   assetType: AssetType;
   liquidity?: LiquidityTier;
-  taxWrapper?: TaxWrapper;
+  taxWrapper?: Account["taxWrapper"];
+  lifetimeIsaAccessDate?: string;
   accessPolicy?: AccountAccessPolicy;
   expectedAnnualReturn: number;
   isOpen: boolean;
@@ -324,6 +324,7 @@ export function buildAccountReadModel(
     assetType: account.assetType,
     liquidity: account.liquidity,
     taxWrapper: account.taxWrapper,
+    lifetimeIsaAccessDate: account.lifetimeIsaAccessDate,
     accessPolicy: account.accessPolicy,
     expectedAnnualReturn: account.expectedAnnualReturn,
     isOpen: !account.closedAt,

@@ -384,6 +384,47 @@ describe("createLocalAssetTrackerApi", () => {
     },
   );
 
+  it("keeps Lifetime ISAs illiquid across creation, reclassification and reload", async () => {
+    mockLocks();
+    const api = createApi();
+    const input = {
+      name: "Lifetime savings",
+      provider: "Bank",
+      assetType: "cash",
+      currency: "GBP",
+      expectedAnnualReturn: 0,
+      liquidity: "cash",
+      taxWrapper: "lifetime-isa",
+    } as const;
+    const data = await api.createAccount(input);
+    const account = data.accounts.at(-1);
+    if (!account) throw new Error("Missing account");
+    expect(account.liquidity).toBe("illiquid");
+    await expect(
+      api.setAccountLiquidity({ accountId: account.id, liquidity: "cash" }),
+    ).rejects.toMatchObject({ code: "INVALID_ACCOUNT_WRAPPER" });
+    const next = await api.createAccount({
+      ...input,
+      name: "Savings",
+      taxWrapper: "isa",
+    });
+    const accountId = next.accounts.at(-1)?.id;
+    if (!accountId) throw new Error("Missing ISA");
+    await api.setAccountWrapper({
+      accountId,
+      reviewedAccountKey: balanceReviewKey(next, accountId) ?? "",
+      taxWrapper: "lifetime-isa",
+    });
+    expect((await createApi().load()).data.accounts.slice(-2)).toEqual([
+      account,
+      expect.objectContaining({
+        id: accountId,
+        taxWrapper: "lifetime-isa",
+        liquidity: "illiquid",
+      }),
+    ]);
+  });
+
   it("persists wrappers on new and existing investment accounts", async () => {
     mockLocks();
     const api = createApi();

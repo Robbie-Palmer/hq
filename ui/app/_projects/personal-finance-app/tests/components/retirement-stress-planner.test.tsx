@@ -56,6 +56,46 @@ describe("RetirementStressPlanner", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
+  it("explains estimated Lifetime ISA access and missing or disabled withdrawals", () => {
+    mockUseAssetTracker.mockReturnValue({
+      accountDetails: [
+        account({
+          id: "a",
+          name: "Known",
+          taxWrapper: "lifetime-isa",
+          lifetimeIsaAccessDate: "2040-07-01",
+        }),
+        account({
+          id: "b",
+          name: "Shared",
+          taxWrapper: "lifetime-isa",
+          assetType: "cash",
+        }),
+        account({
+          id: "c",
+          name: "Locked",
+          latestBalance: null,
+          taxWrapper: "lifetime-isa",
+          accessPolicy: {
+            canFundOrdinarySpending: false,
+            accessDelayMonths: 0,
+            withdrawalFeeRate: 0,
+          },
+        }),
+      ],
+      baseCurrency: "GBP",
+      spendingBaselines: [],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    expect(screen.getByText(/current net balance of £600,000/)).toBeVisible();
+    expect(screen.getByText(/Estimated access from 2040-07-01/)).toBeVisible();
+    expect(screen.getByText(/sole owner and their birth month/)).toBeVisible();
+    expect(screen.getByText(/disabled by the saved policy/)).toBeVisible();
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+  });
+
   it("shows fixed-horizon ranges, stress attribution, and retirement choices", () => {
     render(<RetirementStressPlanner />);
 
