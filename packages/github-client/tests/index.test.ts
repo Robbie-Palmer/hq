@@ -111,6 +111,79 @@ describe("GithubClient", () => {
     ]);
   });
 
+  it("reports when a cursor pagination safety limit is reached", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json([1, 2], {
+        headers: {
+          Link: '<https://api.github.com/repos/acme/widgets/dependabot/alerts?after=cursor-2>; rel="next"',
+        },
+      }),
+    );
+    const client = new GithubClient("installation-token", {
+      userAgent: "test-client/1",
+      fetch,
+    });
+
+    await expect(
+      client.paginateByCursor<number>(
+        "/repos/acme/widgets/dependabot/alerts",
+        { perPage: 2, maxPages: 1 },
+      ),
+    ).resolves.toEqual({ items: [1, 2], pages: 1, complete: false });
+  });
+
+  it("finishes cursor pagination when Link has no next relation", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json([1], {
+        headers: {
+          Link: '<https://api.github.com/repos/acme/widgets/dependabot/alerts?before=cursor-1>; rel="prev"',
+        },
+      }),
+    );
+    const client = new GithubClient("installation-token", {
+      userAgent: "test-client/1",
+      fetch,
+    });
+
+    await expect(
+      client.paginateByCursor<number>(
+        "/repos/acme/widgets/dependabot/alerts",
+      ),
+    ).resolves.toEqual({ items: [1], pages: 1, complete: true });
+  });
+
+  it("rejects a next cursor link without an after parameter", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json([1], {
+        headers: {
+          Link: '<https://api.github.com/repos/acme/widgets/dependabot/alerts?before=cursor-1>; rel="next"',
+        },
+      }),
+    );
+    const client = new GithubClient("installation-token", {
+      userAgent: "test-client/1",
+      fetch,
+    });
+
+    await expect(
+      client.paginateByCursor<number>(
+        "/repos/acme/widgets/dependabot/alerts",
+      ),
+    ).rejects.toThrow("did not contain an after cursor");
+  });
+
+  it("rejects non-array responses from cursor-paginated endpoints", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ id: 1 }));
+    const client = new GithubClient("installation-token", {
+      userAgent: "test-client/1",
+      fetch,
+    });
+
+    await expect(
+      client.paginateByCursor("/repos/acme/widgets/dependabot/alerts"),
+    ).rejects.toThrow("must return an array");
+  });
+
   it("paginates a collection nested inside the response", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
