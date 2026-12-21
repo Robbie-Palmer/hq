@@ -99,7 +99,12 @@ function plotLines(
       dataKey={id}
       stroke={color}
       strokeWidth={2}
-      dot={data.filter((point) => point[id] != null).length === 1}
+      dot={data.some(
+        (point, index) =>
+          point[id] != null &&
+          data[index - 1]?.[id] == null &&
+          data[index + 1]?.[id] == null,
+      )}
       type={step ? "stepAfter" : "linear"}
       isAnimationActive={false}
     />

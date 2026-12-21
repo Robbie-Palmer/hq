@@ -34,6 +34,7 @@ export type PerformanceSeries = {
   balances: { date: string; balance: number }[];
   externalFlows: ExternalFlow[];
   accountIds: string[];
+  closureDates?: string[];
   includesEstimatedCashInterest: boolean;
 };
 
@@ -370,6 +371,7 @@ function performanceForGroup(
     points,
     balances,
     externalFlows,
+    closureDates: closingDates,
     accountIds: accounts.map(({ account }) => account.id),
     includesEstimatedCashInterest: cashHistories.size > 0,
   };
