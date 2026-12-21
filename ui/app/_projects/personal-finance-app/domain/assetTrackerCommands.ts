@@ -72,6 +72,8 @@ import {
 import {
   assertOwnershipMembers,
   capitalFlowOwnershipKey,
+  incomeOwner,
+  isOriginalIncome,
   OwnershipSchema,
   snapshotOwnershipKey,
 } from "./household";
@@ -150,6 +152,7 @@ export type AssetTrackerCommandErrorCode =
   | "JOB_MOVE_SCENARIO_CHANGED"
   | "JOB_MOVE_SCENARIO_NOT_FOUND"
   | "DUPLICATE_INCOME_DATE"
+  | "INVALID_INCOME_OWNER"
   | "RECEIVED_AMOUNT_REQUIRED"
   | "INVALID_ACCOUNT_NAME";
 
@@ -1011,13 +1014,29 @@ export function applyImportAccountHistory(
   };
 }
 
-/** Replaces the complete portfolio income series atomically. */
+/** Keep date-based ownership only for legacy receipts that still exist. */
+function withIncomeHistory(
+  data: AssetTrackerData,
+  incomeHistory: AssetTrackerData["incomeHistory"],
+): AssetTrackerData {
+  const owners: AssetTrackerData["ownership"]["incomeHistory"] = {};
+  for (const row of incomeHistory) {
+    if (!row.memberId) owners[row.date] = incomeOwner(data, row);
+  }
+  return {
+    ...data,
+    incomeHistory,
+    ownership: { ...data.ownership, incomeHistory: owners },
+  };
+}
+
+// Spreadsheets update one person's dates. Paste replaces the original series.
 export function applyImportIncomeHistory(
   data: AssetTrackerData,
   input: ImportIncomeHistoryInput,
 ): AssetTrackerData {
   const parsed = ImportIncomeHistoryInputSchema.parse(input);
-  const byDate = new Map<string, number>();
+  const byDate = new Set<string>();
   for (const row of parsed.income) {
     if (byDate.has(row.date)) {
       throw new AssetTrackerCommandError(
@@ -1025,32 +1044,49 @@ export function applyImportIncomeHistory(
         `Duplicate income record on ${row.date}`,
       );
     }
-    byDate.set(row.date, row.amount);
+    byDate.add(row.date);
   }
-  const incomeOwnership = { ...data.ownership.incomeHistory };
-  if (parsed.ownership != null) {
-    for (const row of parsed.income) {
-      incomeOwnership[row.date] = parsed.ownership;
-    }
-  }
-  return {
-    ...data,
-    incomeHistory: Array.from(byDate, ([date, amount]) => ({
-      date,
-      amount,
-      currency: data.settings.baseCurrency,
-    })).sort((a, b) => a.date.localeCompare(b.date)),
-    ownership: {
-      ...data.ownership,
-      incomeHistory: incomeOwnership,
-    },
-  };
+  if (parsed.ownership?.kind === "shared")
+    throw new AssetTrackerCommandError(
+      "INVALID_INCOME_OWNER",
+      "Select one person for income",
+    );
+  if (parsed.ownership)
+    assertOwnershipMembers(data.household, parsed.ownership);
+  const memberId = parsed.ownership?.memberId;
+  const retained = data.incomeHistory.filter((row) => {
+    if (!memberId) return !isOriginalIncome(data, row);
+    if (!byDate.has(row.date)) return true;
+    const owner = incomeOwner(data, row);
+    if (owner.kind === "shared")
+      throw new AssetTrackerCommandError(
+        "INVALID_INCOME_OWNER",
+        `Clear or replace the shared income total for ${row.date} before importing individual pay.`,
+      );
+    return owner.memberId !== memberId;
+  });
+  const added = parsed.income.map((row) => ({
+    ...row,
+    currency: data.settings.baseCurrency,
+    memberId:
+      memberId ??
+      (data.household.members.length > 1
+        ? data.household.members[0]?.id
+        : undefined),
+  }));
+  return withIncomeHistory(
+    data,
+    [...retained, ...added].sort((a, b) => a.date.localeCompare(b.date)),
+  );
 }
 
 export function applyClearIncomeHistory(
   data: AssetTrackerData,
 ): AssetTrackerData {
-  return { ...data, incomeHistory: [] };
+  return withIncomeHistory(
+    data,
+    data.incomeHistory.filter((row) => !isOriginalIncome(data, row)),
+  );
 }
 
 export function applyRecordTransfer(

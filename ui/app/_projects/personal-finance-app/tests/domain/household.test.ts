@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AssetTrackerDataSchema,
   applyAddHouseholdMember,
+  applyClearIncomeHistory,
   applyImportAccountHistory,
   applyImportIncomeHistory,
   applyRenameHouseholdMember,
@@ -17,6 +18,7 @@ import {
   ownershipLabel,
   ownershipShare,
   personalOwnership,
+  reconcilePortfolio,
   scopeAssetTrackerData,
   snapshotOwnershipKey,
   validateHouseholdOwnership,
@@ -573,10 +575,116 @@ describe("browser household ownership", () => {
         "cash\u00002025-02-15\u0000personalSaving"
       ],
     ).toEqual(sam);
-    expect(withIncome.ownership.incomeHistory).toMatchObject({
-      "2025-01-31": sam,
-      "2025-02-28": sam,
+    expect(withIncome.ownership.incomeHistory["2025-01-31"]).toEqual(
+      personalOwnership("primary"),
+    );
+    expect(
+      withIncome.incomeHistory.filter((row) => row.memberId === "sam"),
+    ).toHaveLength(2);
+    const retry = applyImportIncomeHistory(withIncome, {
+      income: [{ date: "2025-02-28", amount: 4200 }],
+      ownership: sam,
     });
+    const combined = applyImportIncomeHistory(retry, {
+      income: [{ date: "2025-02-28", amount: 3100 }],
+      ownership: personalOwnership("primary"),
+    });
+    const repository = buildRepository(combined);
+    expect(repository.incomeHistory.map((r) => r.amount)).toEqual([7000, 7300]);
+    expect(reconcilePortfolio(repository).at(-1)?.income).toEqual(7300);
+    for (const [memberId, expected] of [
+      ["primary", [3000, 3100]],
+      ["sam", [4000, 4200]],
+    ] as const) {
+      const scoped = scopeAssetTrackerData({
+        ...combined,
+        household: {
+          ...combined.household,
+          activeScope: { kind: "member", memberId },
+        },
+      });
+      expect(scoped.incomeHistory.map((r) => r.amount)).toEqual(expected);
+    }
+  });
+
+  it("updates legacy personal receipts by their saved owner even on the primary pay date", () => {
+    const date = "2025-01-31";
+    const ownership = personalOwnership("sam");
+    const legacy = AssetTrackerDataSchema.parse({
+      ...oldSinglePersonData(),
+      household: {
+        members: [
+          { id: "alex", displayName: "Alex" },
+          { id: "sam", displayName: "Sam" },
+        ],
+        activeScope: { kind: "household" },
+      },
+      ownership: { incomeHistory: { [date]: ownership } },
+    });
+    const pasted = applyImportIncomeHistory(legacy, {
+      income: [{ date, amount: 0.1 }],
+    });
+    expect(applyClearIncomeHistory(pasted).incomeHistory).toEqual(
+      legacy.incomeHistory,
+    );
+    const corrected = applyImportIncomeHistory(pasted, {
+      income: [{ date, amount: 0.2 }],
+      ownership,
+    });
+    expect(corrected.ownership.incomeHistory).toEqual({});
+    expect(buildRepository(corrected).incomeHistory).toEqual([
+      { date, amount: 0.3, currency: "GBP" },
+    ]);
+    expect(() =>
+      applyImportIncomeHistory(legacy, {
+        income: [{ date, amount: 100 }],
+        ownership: equalSharedOwnership(legacy.household.members),
+      }),
+    ).toThrow(/Select one person/);
+  });
+
+  it("rounds same-day household income once regardless of receipt order", () => {
+    const date = "2025-01-31";
+    const data = AssetTrackerDataSchema.parse({
+      ...oldSinglePersonData(),
+      household: {
+        members: ["alex", "sam", "jo"].map((id) => ({ id, displayName: id })),
+        activeScope: { kind: "household" },
+      },
+      incomeHistory: [
+        { date, memberId: "alex", amount: 100.004 },
+        { date, memberId: "sam", amount: 200.004 },
+        { date, memberId: "jo", amount: 300 },
+      ],
+    });
+    const expected = [{ date, amount: 600.01, currency: "GBP" }];
+    expect(buildRepository(data).incomeHistory).toEqual(expected);
+    expect(
+      buildRepository({
+        ...data,
+        incomeHistory: data.incomeHistory.toReversed(),
+      }).incomeHistory,
+    ).toEqual(expected);
+  });
+
+  it("rejects unknown owners, overlapping totals and mixed currencies on the same date", () => {
+    const data = applyAddHouseholdMember(
+      AssetTrackerDataSchema.parse(oldSinglePersonData()),
+      { displayName: "Sam" },
+    );
+    const row = { date: "2025-01-31", amount: 100, currency: "GBP" } as const;
+    const withReceipt = (memberId: string, currency: "GBP" | "USD" = "GBP") =>
+      buildRepository({
+        ...data,
+        incomeHistory: [...data.incomeHistory, { ...row, memberId, currency }],
+      });
+    expect(() => withReceipt("missing")).toThrow(/unknown household member/);
+    expect(() => withReceipt("primary")).toThrow(/Duplicate income record/);
+    expect(() => withReceipt("sam", "USD")).toThrow(/same currency/);
+    data.ownership.incomeHistory[row.date] = equalSharedOwnership(
+      data.household.members,
+    );
+    expect(() => withReceipt("sam")).toThrow(/Shared income overlaps/);
   });
 
   it("validates shared ownership and formats known and unknown owners", () => {

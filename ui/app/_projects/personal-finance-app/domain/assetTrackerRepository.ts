@@ -1,4 +1,5 @@
 import type { HousingValue } from "finance-housing-indices/browser";
+import { settle, sumAmounts } from "finance-money";
 import {
   type Account,
   type AccountId,
@@ -38,6 +39,7 @@ import {
   validateHmrcObservationHistory,
 } from "./hmrcStaticImport";
 import {
+  incomeOwner,
   migrateHouseholdOwnership,
   validateHouseholdOwnership,
 } from "./household";
@@ -207,16 +209,59 @@ function assertValidCorrections<
   }
 }
 
-function assertUniqueIncomeDates(incomeHistory: readonly IncomeRecord[]): void {
-  const incomeDates = new Set<string>();
-  for (const income of incomeHistory) {
-    if (incomeDates.has(income.date)) {
-      throw new AssetTrackerDataError(
-        `Duplicate income record on ${income.date}`,
-      );
-    }
-    incomeDates.add(income.date);
+// Scope before combining receipts. Saved data and backups keep each person's rows.
+function incomePeriods(data: AssetTrackerData): IncomeRecord[] {
+  const members = new Set(data.household.members.map((member) => member.id));
+  const groups = new Map<string, [IncomeRecord, ...IncomeRecord[]]>();
+  for (const row of data.incomeHistory) {
+    const group = groups.get(row.date);
+    if (group) group.push(row);
+    else groups.set(row.date, [row]);
   }
+  return Array.from(groups.values(), (rows) => {
+    validateIncomeOwners(data, rows, members);
+    return rows.length === 1 ? rows[0] : combineIncome(rows);
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function validateIncomeOwners(
+  data: AssetTrackerData,
+  rows: readonly IncomeRecord[],
+  members: ReadonlySet<string>,
+) {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const owner = incomeOwner(data, row);
+    if (owner.kind === "shared") {
+      if (rows.length > 1)
+        throw new AssetTrackerDataError(
+          `Shared income overlaps another record on ${row.date}`,
+        );
+      return;
+    }
+    if (!members.has(owner.memberId))
+      throw new AssetTrackerDataError(
+        "Income belongs to an unknown household member",
+      );
+    if (seen.has(owner.memberId))
+      throw new AssetTrackerDataError(`Duplicate income record on ${row.date}`);
+    seen.add(owner.memberId);
+  }
+}
+
+function combineIncome(
+  rows: readonly [IncomeRecord, ...IncomeRecord[]],
+): IncomeRecord {
+  const { date, currency } = rows[0];
+  if (rows.some((row) => row.currency !== currency))
+    throw new AssetTrackerDataError(
+      "Use the same currency for household income on the same date",
+    );
+  return {
+    date,
+    currency,
+    amount: settle(sumAmounts(...rows.map((row) => row.amount))),
+  };
 }
 
 function validateSalaryHistory(records: readonly SalaryHistoryRecord[]): void {
@@ -295,7 +340,6 @@ function validateCoreReferences(
 ): void {
   assertUniqueAccountDates(data.snapshots, "snapshot");
   assertUniqueCapitalFlows(data.capitalFlows);
-  assertUniqueIncomeDates(data.incomeHistory);
   validateSalaryHistory(data.salaryHistory);
   for (const account of data.accounts) {
     assertKnownAccount(
@@ -982,9 +1026,7 @@ export function buildRepository(
     accounts,
     snapshots,
     capitalFlows,
-    incomeHistory: [...data.incomeHistory].sort((a, b) =>
-      a.date.localeCompare(b.date),
-    ),
+    incomeHistory: incomePeriods(data),
     salaryHistory: [...data.salaryHistory].sort((a, b) =>
       compareAcceptedAt(a.acceptedAt, b.acceptedAt),
     ),

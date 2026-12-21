@@ -20,7 +20,8 @@ import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
 const selectIncomeHistoryImportDrawer = selectAssetTrackerFields(
-  "incomeHistory",
+  "household",
+  "hasOriginalIncome",
   "importIncomeHistory",
   "clearIncomeHistory",
 );
@@ -31,9 +32,31 @@ function parseIncomeSource(source: string) {
     : parsePastedHistory(source);
 }
 
+function IncomeHistoryHeader({
+  name,
+  hasOriginalIncome,
+}: Readonly<{ name: string | undefined; hasOriginalIncome: boolean }>) {
+  return (
+    <DrawerHeader className="mx-auto w-full max-w-2xl">
+      <DrawerTitle>Portfolio income history</DrawerTitle>
+      <DrawerDescription>
+        Paste net income for {name} using matching period ends.
+        {hasOriginalIncome &&
+          " Importing or clearing removes this person’s existing income history and any shared household totals."}{" "}
+        Other people’s individual entries are kept. Use Import spreadsheet to
+        update one person’s selected dates.
+      </DrawerDescription>
+    </DrawerHeader>
+  );
+}
+
 export function IncomeHistoryImportDrawer() {
-  const { incomeHistory, importIncomeHistory, clearIncomeHistory } =
-    useAssetTracker(selectIncomeHistoryImportDrawer);
+  const {
+    household,
+    hasOriginalIncome,
+    importIncomeHistory,
+    clearIncomeHistory,
+  } = useAssetTracker(selectIncomeHistoryImportDrawer);
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -84,21 +107,14 @@ export function IncomeHistoryImportDrawer() {
       <DrawerTrigger asChild>
         <Button variant="outline" size="sm">
           <ClipboardPasteIcon />
-          {incomeHistory.length > 0
-            ? "Replace income history"
-            : "Add income history"}
+          {hasOriginalIncome ? "Replace income history" : "Add income history"}
         </Button>
       </DrawerTrigger>
       <DrawerContent>
-        <DrawerHeader className="mx-auto w-full max-w-2xl">
-          <DrawerTitle>Portfolio income history</DrawerTitle>
-          <DrawerDescription>
-            Paste income received in each period. Use the period-end date and
-            the total income across the household.
-            {incomeHistory.length > 0 &&
-              " Importing will replace all existing income history."}
-          </DrawerDescription>
-        </DrawerHeader>
+        <IncomeHistoryHeader
+          name={household.members[0]?.displayName}
+          hasOriginalIncome={hasOriginalIncome}
+        />
         <form
           aria-label="Import portfolio income history"
           onSubmit={handleSubmit}
@@ -160,7 +176,7 @@ export function IncomeHistoryImportDrawer() {
                 Cancel
               </Button>
             </DrawerClose>
-            {incomeHistory.length > 0 && (
+            {hasOriginalIncome && (
               <Button type="button" variant="ghost" onClick={handleClear}>
                 <Trash2Icon />
                 Clear income history

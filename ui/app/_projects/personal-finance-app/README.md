@@ -8,6 +8,9 @@ The `routes` modules are the project's public entry points. Files under
 delegate rendering here. Product components, domain logic, browser persistence,
 demo data, and unit tests stay inside this directory.
 
-Keep the `assettracker:data:v1` browser storage key compatible when changing
-the host or adding a dedicated domain. A separate deployment does not require a
-new project or component identity.
+The browser reads existing workspaces from `assettracker:data:v1`. Saving or
+restoring income with member IDs moves the workspace to `assettracker:data:v2`.
+Once present, v2 takes precedence even after a clear or reset. Changes from
+older tabs that still write v1 are ignored. Reload those tabs before editing.
+Income imports and clears require Web Locks and share the original v1 lock
+with other workspace changes.

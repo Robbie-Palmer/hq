@@ -548,18 +548,35 @@ describe("Visualization browser rendering", () => {
       expect(review).toContain("Review 2 rows");
       expect(review).toContain("2024-02-29");
       const income = () =>
-        page.evaluate(
-          () =>
-            JSON.parse(localStorage.getItem("assettracker:data:v1") ?? "{}")
-              .incomeHistory ?? [],
-        );
+        page.evaluate(() => {
+          const stored = JSON.parse(
+            localStorage.getItem("assettracker:data:v2") ??
+              localStorage.getItem("assettracker:data:v1") ??
+              "{}",
+          );
+          return stored.data?.incomeHistory ?? stored.incomeHistory ?? [];
+        });
       expect(await income()).toEqual([]);
+      await page.select("#spreadsheet-import-owner", "member:sam");
       await page.locator(submit).setTimeout(5000).click();
       await page.waitForSelector(form, { hidden: true, timeout: 5000 });
-      expect(await income()).toMatchObject([
-        { date: "2024-01-31", amount: 1850 },
-        { date: "2024-02-29", amount: 1950 },
-      ]);
+      const saved = await income();
+      expect(saved).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            date: "2024-01-31",
+            amount: 1850,
+            memberId: "sam",
+          }),
+          expect.objectContaining({
+            date: "2024-02-29",
+            amount: 1950,
+            memberId: "sam",
+          }),
+          expect.objectContaining({ date: "2024-06-01", amount: 19200 }),
+        ]),
+      );
+      expect(saved).toHaveLength(12);
     } finally {
       await context.close();
     }

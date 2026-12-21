@@ -51,7 +51,8 @@ describe("IncomeHistoryImportDrawer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseAssetTracker.mockReturnValue({
-      incomeHistory: [],
+      household: { members: [{ id: "alex", displayName: "Alex" }] },
+      hasOriginalIncome: false,
       importIncomeHistory,
       clearIncomeHistory,
     } as unknown as ReturnType<typeof useAssetTracker>);
@@ -64,7 +65,7 @@ describe("IncomeHistoryImportDrawer", () => {
       screen.getByRole("button", { name: "Add income history" }),
     );
     expect(
-      screen.queryByText(/replace all existing income history/i),
+      screen.queryByText(/importing or clearing/i),
     ).not.toBeInTheDocument();
     await userEvent.type(
       screen.getByLabelText("Period end and income"),
@@ -84,7 +85,8 @@ describe("IncomeHistoryImportDrawer", () => {
 
   it("warns before replacing and can clear existing income history", async () => {
     mockUseAssetTracker.mockReturnValue({
-      incomeHistory: [{ date: "2025-01-31", amount: 4100 }],
+      household: { members: [{ id: "alex", displayName: "Alex" }] },
+      hasOriginalIncome: true,
       importIncomeHistory,
       clearIncomeHistory,
     } as unknown as ReturnType<typeof useAssetTracker>);
@@ -94,7 +96,9 @@ describe("IncomeHistoryImportDrawer", () => {
       screen.getByRole("button", { name: "Replace income history" }),
     );
     expect(
-      screen.getByText(/importing will replace all existing income history/i),
+      screen.getByText(
+        /net income for Alex.*importing or clearing.*shared household totals/i,
+      ),
     ).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Clear income history" }),

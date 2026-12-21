@@ -51,32 +51,35 @@ describe("Asset Tracker household backups", () => {
       },
     };
     const backup = createAssetTrackerBackup(data, createdAt);
-    expect(backup.schemaVersion).toBe(3);
+    expect(backup.schemaVersion).toBe(ASSET_TRACKER_BACKUP_VERSION);
     expect(
       parseAssetTrackerBackup(JSON.parse(JSON.stringify(backup))).data
         .household,
     ).toEqual(data.household);
   });
 
-  it("upgrades v2 backups only after validating the original summary", () => {
-    const demo = getDemoAssetTrackerData();
-    const backup = {
-      ...createAssetTrackerBackup(demo, createdAt),
-      schemaVersion: 2,
-    };
-    const preview = previewAssetTrackerBackup(demo, backup);
-    expect(preview.sourceVersion).toBe(2);
-    expect(preview.migrated).toBe(true);
-    expect(preview.backup.schemaVersion).toBe(3);
-    expect(preview.backup.createdAt).toBe(createdAt);
-    expect(preview.backup.data.household).toEqual(demo.household);
-    expect(() =>
-      parseAssetTrackerBackup({
-        ...backup,
-        summary: { ...backup.summary, accounts: 0 },
-      }),
-    ).toThrow(/summary does not match/);
-  });
+  it.each([2, 3])(
+    "upgrades v%i backups only after validating the original summary",
+    (schemaVersion) => {
+      const demo = getDemoAssetTrackerData();
+      const backup = {
+        ...createAssetTrackerBackup(demo, createdAt),
+        schemaVersion,
+      };
+      const preview = previewAssetTrackerBackup(demo, backup);
+      expect(preview.sourceVersion).toBe(schemaVersion);
+      expect(preview.migrated).toBe(true);
+      expect(preview.backup.schemaVersion).toBe(ASSET_TRACKER_BACKUP_VERSION);
+      expect(preview.backup.createdAt).toBe(createdAt);
+      expect(preview.backup.data.household).toEqual(demo.household);
+      expect(() =>
+        parseAssetTrackerBackup({
+          ...backup,
+          summary: { ...backup.summary, accounts: 0 },
+        }),
+      ).toThrow(/summary does not match/);
+    },
+  );
 
   it("previews current and replacement totals without changing either dataset", () => {
     const current = getDemoAssetTrackerData();
