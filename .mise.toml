@@ -705,10 +705,12 @@ run = "pnpm install"
 
 [tasks."sonar:reports"]
 description = "Stage or restore the CI coverage artifacts"
+env = { SONAR_MISE_BIN = "{{mise_bin}}" }
 run = "node scripts/sonar-reports.mjs"
 
 [tasks."sonar:reports:test"]
 description = "Check the coverage groups and CI report handoff"
+env = { SONAR_MISE_BIN = "{{mise_bin}}" }
 depends = ["//:install"]
 run = "pnpm exec vitest run scripts/sonar-reports.test.ts"
 

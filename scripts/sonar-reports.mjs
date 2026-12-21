@@ -6,12 +6,16 @@ import {
   mkdirSync,
   readdirSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 function dependencies(task) {
+  const executable = process.env.SONAR_MISE_BIN;
+  if (!executable || !isAbsolute(executable)) {
+    throw new Error("Expected an absolute path to the running mise executable");
+  }
   return JSON.parse(
-    execFileSync("mise", ["tasks", "info", task, "--json"], { encoding: "utf8" }),
+    execFileSync(executable, ["tasks", "info", task, "--json"], { encoding: "utf8" }),
   ).depends;
 }
 

@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
 import { codecovInputs, inventory, runReports, transfer } from "./sonar-reports.mjs";
 
@@ -16,6 +16,12 @@ function temporaryDirectory() {
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
+
+it.each([undefined, "mise", "./mise"])("rejects a missing or relative mise path (%s)", (path) => {
+  onTestFinished(() => vi.unstubAllEnvs());
+  vi.stubEnv("SONAR_MISE_BIN", path);
+  expect(() => inventory()).toThrow("absolute path");
+});
 
 it("runs every coverage group once and waits for both publishers", () => {
   const { jobs } = parse(
