@@ -291,14 +291,23 @@ function checkpointBalance(
   return balance;
 }
 
+export type PerformanceFrequency = "monthly" | "observed";
+
 function performanceForGroup(
   repository: AssetTrackerRepository,
   group: PerformanceGroup,
   candidates: readonly AccountSeries[],
+  frequency: PerformanceFrequency,
 ): PerformanceSeries {
-  const accounts = candidates.filter(
-    ({ dates }) => dates[0]?.slice(0, 7) !== dates.at(-1)?.slice(0, 7),
-  );
+  // Apply the same granularity to eligibility, balances and the flow window.
+  // Two paydays can be distinct observations within a single calendar month.
+  const checkpoint = (date: string) =>
+    frequency === "monthly" ? date.slice(0, 7) : date;
+  const accounts = candidates.filter(({ dates }) => {
+    const first = dates[0];
+    const last = dates.at(-1);
+    return first && last && checkpoint(first) !== checkpoint(last);
+  });
   const { boundary, movements } = portfolioBoundaryFlows(repository, accounts);
   const closingDates = accounts.flatMap(({ account }) =>
     account.closedAt ? [account.closedAt] : [],
@@ -324,7 +333,7 @@ function performanceForGroup(
         : [],
     ),
   );
-  const monthEndBalances = new Map<string, { date: string; balance: number }>();
+  const checkpoints = new Map<string, { date: string; balance: number }>();
   for (const date of dates) {
     const balance = checkpointBalance(
       repository,
@@ -333,10 +342,9 @@ function performanceForGroup(
       cashHistories,
       date,
     );
-    if (balance != null)
-      monthEndBalances.set(date.slice(0, 7), { date, balance });
+    if (balance != null) checkpoints.set(checkpoint(date), { date, balance });
   }
-  const balances = [...monthEndBalances.values()];
+  const balances = [...checkpoints.values()];
   const start = balances.find(({ balance }) => balance > 0)?.date;
   const end = balances.at(-1)?.date;
   const inferredCashFlows = [...cashHistories.values()].flatMap(
@@ -379,6 +387,7 @@ function performanceForGroup(
 
 export function getInvestmentPerformance(
   repository: AssetTrackerRepository,
+  frequency: PerformanceFrequency = "monthly",
 ): PerformanceSeries[] {
   const candidates = Array.from(repository.accounts.values())
     .filter(({ assetType }) => !isLiability(assetType))
@@ -402,6 +411,6 @@ export function getInvestmentPerformance(
     );
     return accounts.length === 0
       ? []
-      : [performanceForGroup(repository, group, accounts)];
+      : [performanceForGroup(repository, group, accounts, frequency)];
   });
 }

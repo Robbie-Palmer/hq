@@ -306,7 +306,7 @@ export function WealthAttribution() {
   const [start, end] = visibleWindow(dates, range);
   const selected = periods.slice(start, end);
   const groups = useMemo(
-    () => (periods.length ? investmentPerformance() : []),
+    () => (periods.length ? investmentPerformance("observed") : []),
     [investmentPerformance, periods.length],
   );
   const result = wealthBridge(selected, netWorthData, groups, baseCurrency);

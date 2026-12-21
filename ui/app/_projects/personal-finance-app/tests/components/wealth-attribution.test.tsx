@@ -85,6 +85,7 @@ describe("net worth changes", () => {
   it("shows signed values, changes the endpoints and resets the range", () => {
     tracker.financialIndependence.periods = [first, second];
     render(<WealthAttribution />);
+    expect(tracker.investmentPerformance).toHaveBeenCalledWith("observed");
     expect(screen.getByText("-£100.13")).toBeVisible();
     expect(screen.getByText("-£70.00")).toBeVisible();
     expect(screen.getByText("+£20.00")).toBeVisible();
