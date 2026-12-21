@@ -635,6 +635,7 @@ function assumptionBreakdown(
 }
 
 function projectBalances(input: {
+  openingAdjustments?: ReadonlyMap<string, number>;
   repository: AssetTrackerRepository;
   annualExpenditure: number;
   expenditureChange?: {
@@ -674,7 +675,9 @@ function projectBalances(input: {
     .filter((account) => account.closedAt == null)
     .map((account) => ({
       account,
-      balance: latest.get(account.id) ?? 0,
+      balance:
+        (latest.get(account.id) ?? 0) +
+        (input.openingAdjustments?.get(account.id) ?? 0),
     }));
   const points = [
     {
@@ -848,6 +851,7 @@ export function buildRunwayForecast(input: {
 }
 
 export function buildRunwayScenarioProjection(input: {
+  openingAdjustments?: ReadonlyMap<string, number>;
   repository: AssetTrackerRepository;
   annualExpenditure: number | null;
   annualCurrentExpenditure: number | null;
@@ -869,6 +873,7 @@ export function buildRunwayScenarioProjection(input: {
   }
   return projectBalances({
     repository: input.repository,
+    openingAdjustments: input.openingAdjustments,
     annualExpenditure: input.annualExpenditure,
     expenditureChange: input.expenditureChange,
     months: input.months,

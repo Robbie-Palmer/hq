@@ -107,6 +107,28 @@ describe("cash calendar", () => {
     });
     expect(build).toHaveBeenCalledWith(start, 12);
   });
+  it("shows when an opening adjustment was recorded without charging it again", () => {
+    setup({
+      ...schedule,
+      events: [
+        {
+          kind: "Actual",
+          accountId: "a",
+          name: "Repairs",
+          amount: -200,
+          date: "2025-12-15",
+          inBaseline: true,
+        },
+      ],
+    });
+    fireEvent.click(screen.getByText(/Daily changes/));
+    fireEvent.click(screen.getByText(/1 Jan 2026 · 1 change/));
+    expect(
+      screen.getByText(/Actual · Repairs · Current · recorded 15 Dec 2025/),
+    ).toBeVisible();
+    expect(screen.getByText("£200.00 available")).toBeVisible();
+  });
+
   it("uses the active policy’s risk and fee deductions before testing reserve cover", () => {
     setup(
       { ...schedule, events: [], pending: [], paid: [] },

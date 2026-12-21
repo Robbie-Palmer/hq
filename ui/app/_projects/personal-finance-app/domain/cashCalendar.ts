@@ -21,6 +21,7 @@ import {
   buildRunwayScenarioProjection,
   type RunwayScenarioPoint,
 } from "./runwayForecast";
+import { effectiveObservations } from "./valuation";
 
 type CashEvent = {
   date: string;
@@ -35,15 +36,45 @@ type EventWindow = {
   start: string;
   end: string;
   ids: ReadonlySet<string>;
+  balanceDates: ReadonlyMap<string, string>;
   convert: (value: Money) => number | null;
 };
 
-function actualEvents(record: FutureCashFlow, start: string, paid: string[]) {
+// A price, FX rate or another account can advance the portfolio valuation
+// without recording a new balance in the account that funded a payment.
+function openingBalanceDates(
+  repository: AssetTrackerRepository,
+  start: string,
+) {
+  // The repository orders snapshots by date. As in valueAccountAtDate,
+  // holdings take precedence over balance snapshots when present.
+  const dates = new Map(
+    repository.snapshots
+      .filter((s) => s.date <= start)
+      .map((s) => [s.accountId, s.date]),
+  );
+  const holdings = effectiveObservations(
+    repository.holdingObservations.filter((h) => h.validAt <= start),
+  );
+  for (const h of holdings.toSorted((a, b) =>
+    a.validAt.localeCompare(b.validAt),
+  )) {
+    dates.set(h.accountId, h.validAt);
+  }
+  return dates;
+}
+
+function actualEvents(
+  record: FutureCashFlow,
+  balanceDates: EventWindow["balanceDates"],
+  paid: string[],
+) {
   return record.stages.flatMap((stage) => {
     const name = stage.name ?? record.name;
     const accountId = futureCashFlowStageAccountId(stage);
+    const balanceDate = balanceDates.get(accountId);
     return stage.actuals.flatMap((actual): CashEvent[] => {
-      if (actual.date <= start) {
+      if (balanceDate != null && actual.date <= balanceDate) {
         paid.push(
           [
             actual.date,
@@ -144,14 +175,14 @@ function paymentKind(status: string | undefined) {
 
 export function cashCalendarEvents(
   records: readonly FutureCashFlow[],
-  { start, end, ids, convert }: EventWindow,
+  { start, end, ids, balanceDates, convert }: EventWindow,
 ) {
   const events: CashEvent[] = [];
   const pending: string[] = [];
   const paid: string[] = [];
   for (const record of records) {
     const items = [
-      ...actualEvents(record, start, paid),
+      ...actualEvents(record, balanceDates, paid),
       ...plannedEvents(record, start, pending),
     ];
     for (const item of items) {
@@ -192,7 +223,27 @@ export function buildCashSchedule(
   const ids = new Set(accounts.map((a) => a.id));
   const endDate = addMonths(parseISO(start > today ? start : today), months);
   const end = format(endDate, "yyyy-MM-dd");
+  const items = cashCalendarEvents(repository.futureCashFlows, {
+    start,
+    end,
+    ids,
+    balanceDates: openingBalanceDates(repository, start),
+    convert: (value) => convertMoneyAtDate(repository, value, start),
+  });
+  // Reconcile before the runway compounds balances and chooses which account
+  // funds spending. Keep the events in the daily breakdown for auditability.
+  const openingAdjustments = new Map<string, number>();
+  for (const event of items.events) {
+    if (event.kind === "Actual" && event.accountId && event.date <= start) {
+      openingAdjustments.set(
+        event.accountId,
+        (openingAdjustments.get(event.accountId) ?? 0) + event.amount,
+      );
+      event.inBaseline = true;
+    }
+  }
   const timeline = buildRunwayScenarioProjection({
+    openingAdjustments,
     repository,
     annualExpenditure: spending.representativeAnnualExpenditure,
     annualCurrentExpenditure: spending.representativeAnnualCurrentExpenditure,
@@ -204,12 +255,6 @@ export function buildCashSchedule(
       amount: "expected",
     },
   }).filter((p) => p.date <= end);
-  const items = cashCalendarEvents(repository.futureCashFlows, {
-    start,
-    end,
-    ids,
-    convert: (value) => convertMoneyAtDate(repository, value, start),
-  });
   return { accounts, ids, start, end, timeline, ...items };
 }
 
@@ -317,6 +362,7 @@ export function projectCashCalendar(
   let unassigned = 0;
   const history = byDay.map(([date, items]) => {
     for (const item of items) {
+      if (item.kind === "Actual" && item.inBaseline) continue;
       if (item.accountId)
         balances.set(
           item.accountId,

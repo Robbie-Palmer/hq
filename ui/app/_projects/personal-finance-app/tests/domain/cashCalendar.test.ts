@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildRepository, defaultHouseholdFields } from "../../domain";
+import { applyRecordActualCashFlow } from "../../domain/assetTrackerCommands";
+import { getEmptyData } from "../../domain/assetTrackerRepository";
 import {
   buildCashSchedule,
   cashCalendarEvents,
@@ -16,6 +18,10 @@ describe("available cash", () => {
     start,
     end,
     ids,
+    balanceDates: new Map([
+      ["a", start],
+      ["b", start],
+    ]),
     convert: ({ amount }: { amount: number }) => amount,
   };
   const timeline = [
@@ -269,6 +275,168 @@ describe("available cash", () => {
     expect(result?.available).toBe(0);
   });
 
+  const spending = {
+    representativeAnnualExpenditure: 120,
+    representativeAnnualCurrentExpenditure: 120,
+  };
+
+  function cashAccounts() {
+    const data = getEmptyData();
+    data.settings.expectedAnnualInflation = 0;
+    data.accounts = ["a", "b"].map((id) => ({
+      id,
+      name: id,
+      provider: "Bank",
+      assetType: "cash",
+      currency: "GBP",
+      createdAt: start,
+      expectedAnnualReturn: 0,
+    }));
+    return data;
+  }
+
+  it("applies payments since each account’s own balance exactly once at opening", () => {
+    const asOf = "2018-01-20";
+    const data = cashAccounts();
+    data.snapshots = [
+      { accountId: "a", date: start, balance: 1000 },
+      { accountId: "b", date: asOf, balance: 50 },
+    ];
+    data.futureCashFlows = [
+      FutureCashFlowSchema.parse({
+        id: "repairs",
+        kind: "commitment",
+        name: "Repairs",
+        stages: [
+          { id: "payment", fromAccountId: "a", dueDate: middle, amount: 200 },
+          {
+            id: "receipt",
+            direction: "receipt",
+            toAccountId: "b",
+            dueDate: middle,
+            amount: 50,
+            actuals: [
+              {
+                id: "received",
+                direction: "receipt",
+                date: middle,
+                amount: 50,
+              },
+            ],
+          },
+        ],
+      }),
+    ];
+    const paid = applyRecordActualCashFlow(
+      data,
+      {
+        futureCashFlowId: "repairs",
+        stageId: "payment",
+        date: middle,
+        amount: 200,
+        direction: "payment",
+      },
+      asOf,
+    );
+    const project = () => {
+      const schedule = buildCashSchedule(
+        buildRepository(paid),
+        spending,
+        asOf,
+        asOf,
+        1,
+      );
+      if (!schedule) throw new Error("Missing schedule");
+      const result = projectCashCalendar(schedule, 900, asOf);
+      expect(result?.days.map((day) => day.cash)).toEqual([850, 840]);
+      expect(result?.firstBreach?.date).toBe(asOf);
+      expect(result?.available).toBe(0);
+      return schedule;
+    };
+    const before = project();
+    expect(before.timeline[0]?.accountBalances.a).toBe(800);
+    expect(before.paid).toHaveLength(1);
+    expect(before.events).toMatchObject([
+      { kind: "Actual", accountId: "a", date: middle, amount: -200 },
+    ]);
+    paid.snapshots.push({ accountId: "a", date: middle, balance: 800 });
+    const after = project();
+    expect(after.events).toEqual([]);
+    expect(after.paid).toHaveLength(2);
+  });
+
+  it("keeps payments after the latest holding through price changes and counts receipts without a snapshot", () => {
+    const data = cashAccounts();
+    data.snapshots = [{ accountId: "a", date: end, balance: 999 }];
+    data.instruments = [
+      { id: "fund", symbol: "FUND", name: "Cash fund", currency: "GBP" },
+    ];
+    const source = { kind: "manual" as const, id: "statement" };
+    data.holdingObservations = [middle, start].map((validAt) => ({
+      id: validAt,
+      accountId: "a",
+      instrumentId: "fund",
+      quantity: 10,
+      validAt,
+      acceptedAt: `${validAt}T12:00:00Z`,
+      source,
+    }));
+    data.priceObservations = [
+      {
+        id: "latest",
+        instrumentId: "fund",
+        price: 10,
+        currency: "GBP",
+        validAt: end,
+        acceptedAt: `${end}T12:00:00Z`,
+        source,
+      },
+    ];
+    data.futureCashFlows = [
+      FutureCashFlowSchema.parse({
+        id: "bill",
+        kind: "commitment",
+        name: "Booking",
+        stages: [
+          {
+            id: "cost",
+            fromAccountId: "a",
+            dueDate: end,
+            amount: 30,
+            actuals: [
+              { id: "old", direction: "payment", date: middle, amount: 10 },
+              { id: "new", direction: "payment", date: end, amount: 15 },
+              { id: "last", direction: "payment", date: end, amount: 5 },
+            ],
+          },
+          {
+            id: "transfer",
+            direction: "receipt",
+            toAccountId: "b",
+            dueDate: end,
+            amount: 20,
+            actuals: [
+              { id: "added", direction: "receipt", date: end, amount: 20 },
+            ],
+          },
+        ],
+      }),
+    ];
+    const schedule = buildCashSchedule(
+      buildRepository(data),
+      spending,
+      end,
+      end,
+      1,
+    );
+    expect(schedule?.timeline[0]?.accountBalances).toMatchObject({
+      a: 80,
+      b: 20,
+    });
+    expect(schedule?.paid).toHaveLength(1);
+    expect(schedule?.events.map((e) => e.amount)).toEqual([-15, -5, 20]);
+  });
+
   it("keeps the opening balance in base currency and converts a bill just once at the same rate", () => {
     const repository = buildRepository({
       ...defaultHouseholdFields(),
@@ -311,10 +479,6 @@ describe("available cash", () => {
         withdrawalRate: 0.04,
       },
     });
-    const spending = {
-      representativeAnnualExpenditure: 120,
-      representativeAnnualCurrentExpenditure: 120,
-    };
     const schedule = buildCashSchedule(repository, spending, start, start, 1);
     if (!schedule) throw new Error("Missing schedule");
     expect(
