@@ -8,7 +8,7 @@ source "${script_dir}/vector-development-ssh.sh"
 vector_development_prepare_ssh "${target}"
 
 if ! command -v curl >/dev/null 2>&1; then
-  echo "curl is required to verify Vector's advertised Attic endpoint" >&2
+  echo "curl is required to verify Vector's advertised service endpoints" >&2
   exit 1
 fi
 
@@ -45,6 +45,8 @@ systemctl is-active --quiet tailscaled.service
 systemctl is-active --quiet k3s.service
 systemctl is-active --quiet apparmor.service
 systemctl is-active --quiet atticd.service
+systemctl is-active --quiet vector-development-romm-data-layout.service
+systemctl is-active --quiet vector-development-romm-project-quota.service
 systemctl is-active --quiet vector-development-power-profile.service
 systemctl is-active --quiet vector-development-quiet-profile.service
 systemctl is-active --quiet vector-development-fan-curve.service
@@ -190,6 +192,17 @@ if k3s kubectl --namespace gpu-telemetry get daemonset dcgm-exporter >/dev/null 
     --as=system:serviceaccount:t3-code:t3-code \
     --namespace=default)" = no
 fi
+if k3s kubectl --namespace gaming get deployment romm >/dev/null 2>&1; then
+  k3s kubectl --namespace gaming rollout status statefulset/romm-db --timeout=180s
+  k3s kubectl --namespace gaming rollout status deployment/romm --timeout=180s
+  k3s kubectl --namespace gaming get secret romm-runtime --output=json \
+    | jq -e '
+        .data as $data
+        | ["ROMM_AUTH_SECRET_KEY", "ROMM_DB_PASSWORD", "ROMM_DB_ROOT_PASSWORD"]
+        | all(.[]; (($data[.] // "") | @base64d | length) >= 32)
+      ' >/dev/null
+  curl --fail --silent --show-error http://10.43.80.80:8080/ >/dev/null
+fi
 if k3s kubectl --namespace t3-code get deployment t3-code >/dev/null 2>&1; then
   k3s kubectl --namespace t3-code rollout status deployment/t3-code --timeout=180s
   pod=$(k3s kubectl --namespace t3-code get pod \
@@ -227,9 +240,11 @@ fi
 smoke_run_id="health-$(date +%s)"
 KUBECONFIG=/etc/rancher/k3s/k3s.yaml \
   vector-gpu-benchmark smoke "${smoke_run_id}"
-echo "desktop, couch gaming and saves, shared Nix cache, encrypted remote boot, sandboxed browser, PostHog read access, exclusive GPU Jobs, NVIDIA telemetry, Tailscale, and the independent K3s server are healthy"
+echo "desktop, couch gaming and saves, the RomM catalog, shared Nix cache, encrypted remote boot, sandboxed browser, PostHog read access, exclusive GPU Jobs, NVIDIA telemetry, Tailscale, and the independent K3s server are healthy"
 REMOTE
 
 curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \
   https://vector-development.tailaa0e46.ts.net:8443/homelab/nix-cache-info \
   | grep -Fx 'StoreDir: /nix/store' >/dev/null
+curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \
+  https://vector-development.tailaa0e46.ts.net:8080/ >/dev/null

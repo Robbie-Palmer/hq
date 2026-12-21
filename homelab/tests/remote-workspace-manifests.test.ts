@@ -228,6 +228,186 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
   );
 });
 
+test("Vector exposes a read-only tailnet RomM catalog with isolated state", () => {
+  const resources = parseResources(overlays.vector);
+  const vectorHost = readFileSync(
+    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const quotaScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/apply-romm-project-quota.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const serveScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-tailscale-serve.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const bootstrap = readFileSync(
+    new URL("../scripts/bootstrap-vector-gaming-secrets.sh", import.meta.url),
+    "utf8",
+  );
+  const health = readFileSync(
+    new URL("../scripts/vector-development-health.sh", import.meta.url),
+    "utf8",
+  );
+  const runbook = readFileSync(
+    new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
+
+  resource(resources, "Namespace", "gaming");
+  const romm = resource(resources, "Deployment", "romm", "gaming");
+  resource(resources, "StatefulSet", "romm-db", "gaming");
+  const service = resource(resources, "Service", "romm", "gaming");
+  const secret = resource(resources, "DopplerSecret", "romm", "gaming");
+  const webPolicy = resource(
+    resources,
+    "NetworkPolicy",
+    "romm-web",
+    "gaming",
+  );
+  const stateVolume = resource(
+    resources,
+    "PersistentVolume",
+    "romm-state-vector-development",
+  );
+  const libraryVolume = resource(
+    resources,
+    "PersistentVolume",
+    "romm-library-vector-development",
+  );
+  const libraryClaim = resource(
+    resources,
+    "PersistentVolumeClaim",
+    "romm-library",
+    "gaming",
+  );
+
+  assert.equal(valueAt(service, ["spec", "type"]), "ClusterIP");
+  assert.equal(valueAt(service, ["spec", "clusterIP"]), "10.43.80.80");
+  assert.equal(valueAt(stateVolume, ["spec", "capacity", "storage"]), "20Gi");
+  assert.equal(
+    valueAt(libraryVolume, ["spec", "capacity", "storage"]),
+    "250Gi",
+  );
+  assert.deepEqual(valueAt(libraryVolume, ["spec", "accessModes"]), [
+    "ReadOnlyMany",
+  ]);
+  assert.deepEqual(valueAt(libraryClaim, ["spec", "accessModes"]), [
+    "ReadOnlyMany",
+  ]);
+  assert.deepEqual(valueAt(webPolicy, ["spec", "podSelector", "matchLabels"]), {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/name": "romm",
+  });
+  assert.deepEqual(valueAt(webPolicy, ["spec", "policyTypes"]), ["Ingress"]);
+  assert.deepEqual(valueAt(webPolicy, ["spec", "ingress"]), []);
+
+  const mounts = valueAt(romm, [
+    "spec",
+    "template",
+    "spec",
+    "containers",
+    0,
+    "volumeMounts",
+  ]);
+  assert.ok(Array.isArray(mounts));
+  const libraryMount = mounts.find(
+    (mount) =>
+      typeof mount === "object" &&
+      mount !== null &&
+      "name" in mount &&
+      mount.name === "library",
+  );
+  assert.ok(libraryMount);
+  assert.equal(valueAt(libraryMount, ["readOnly"]), true);
+  assert.equal(
+    valueAt(romm, [
+      "spec",
+      "template",
+      "spec",
+      "volumes",
+      1,
+      "persistentVolumeClaim",
+      "readOnly",
+    ]),
+    true,
+  );
+
+  assert.equal(valueAt(secret, ["spec", "project"]), "gaming");
+  assert.equal(valueAt(secret, ["spec", "config"]), "prd");
+  assert.deepEqual(valueAt(secret, ["spec", "secrets"]), [
+    "ROMM_AUTH_SECRET_KEY",
+    "ROMM_DB_PASSWORD",
+    "ROMM_DB_ROOT_PASSWORD",
+  ]);
+
+  const gamingResources = resources.filter(
+    ({ metadata }) => metadata.namespace === "gaming",
+  );
+  assert.equal(
+    gamingResources.some(({ kind }) =>
+      ["Ingress", "Gateway", "HTTPRoute"].includes(kind),
+    ),
+    false,
+  );
+  assert.equal(renderOverlay(overlays.vector).includes("10Ti"), false);
+
+  assert.ok(vectorHost.includes('rommBlockHardLimit = "20G"'));
+  assert.ok(vectorHost.includes('rommProjectId = "3003"'));
+  assert.ok(
+    vectorHost.includes("systemd.services.vector-development-romm-project-quota"),
+  );
+  const k3sService = vectorHost.match(
+    /systemd\.services\.k3s = \{([\s\S]*?)\n {2}\};/,
+  )?.[1];
+  assert.ok(k3sService);
+  assert.ok(!k3sService.includes("romm"));
+  assert.ok(
+    quotaScript.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'find "${VECTOR_ROMM_DATA_PATH}" -xdev -type d -exec chattr +P {} +',
+    ),
+  );
+  assert.ok(quotaScript.includes("!romm_found"));
+
+  assert.ok(
+    serveScript.includes(
+      "tailscale serve --bg --https=8080 http://10.43.80.80:8080",
+    ),
+  );
+  assert.ok(
+    serveScript.includes(
+      "Tailscale Serve terminates HTTPS before this same-host, ClusterIP-only hop.",
+    ),
+  );
+  assert.ok(
+    serveScript.indexOf("--https=8080") > serveScript.indexOf("--https=8443"),
+  );
+  assert.match(bootstrap, /^project=gaming$/m);
+  assert.match(bootstrap, /^config=prd$/m);
+  assert.ok(bootstrap.includes("--only-names"));
+  assert.ok(!bootstrap.includes("prd_vector_development"));
+  assert.ok(health.includes("rollout status deployment/romm"));
+  const healthLines = health.split("\n").map((line) => line.trim());
+  const rommEndpointLine = healthLines.indexOf(
+    "https://vector-development.tailaa0e46.ts.net:8080/ >/dev/null",
+  );
+  assert.ok(rommEndpointLine > 0);
+  assert.equal(
+    healthLines[rommEndpointLine - 1],
+    "curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \\",
+  );
+  assert.ok(runbook.includes("Mac mini's 10 TB media drive"));
+  assert.ok(runbook.includes("independent `gaming/prd`"));
+});
+
 test("Serve health accepts the private Netdata route and rejects unexpected routes", () => {
   const healthCheck = readFileSync(
     new URL("../scripts/remote-development-health.sh", import.meta.url),

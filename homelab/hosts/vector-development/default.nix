@@ -11,12 +11,14 @@ let
   operatorDataPath = "${dataMount}/t3-code";
   cacheDataPath = "${dataMount}/t3-code-cache";
   atticDataPath = "${dataMount}/attic";
+  rommDataPath = "${dataMount}/romm";
   atticEnvironmentFile = "/etc/secrets/atticd.env";
   atticTailnetHost = "vector-development.tailaa0e46.ts.net";
   atticTailnetPort = 8443;
   operatorProjectId = "3000";
   cacheProjectId = "3001";
   atticProjectId = "3002";
+  rommProjectId = "3003";
   operatorBlockHardLimit = "500G";
   operatorBlockHardLimitKiB = "524288000";
   operatorInodeHardLimit = "8000000";
@@ -26,8 +28,12 @@ let
   atticBlockHardLimit = "100G";
   atticBlockHardLimitKiB = "104857600";
   atticInodeHardLimit = "4000000";
+  rommBlockHardLimit = "20G";
+  rommBlockHardLimitKiB = "20971520";
+  rommInodeHardLimit = "1000000";
   projectQuotaLayoutVersion = "2";
   atticProjectQuotaLayoutVersion = "1";
+  rommProjectQuotaLayoutVersion = "1";
   operatorKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM10tppAS+3nlXzecNqk+YUuzwN2KtT5//gwoUqhDt36 robbiepalmer@live.co.uk"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk"
@@ -106,6 +112,23 @@ let
       util-linux
     ];
     text = builtins.readFile ./scripts/apply-attic-project-quota.bash;
+  };
+  rommDataLayoutScript = pkgs.writeShellApplication {
+    name = "vector-development-romm-data-layout";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/create-romm-data-layout.bash;
+  };
+  rommProjectQuotaScript = pkgs.writeShellApplication {
+    name = "vector-development-romm-project-quota";
+    runtimeInputs = with pkgs; [
+      coreutils
+      e2fsprogs
+      findutils
+      gawk
+      quota
+      util-linux
+    ];
+    text = builtins.readFile ./scripts/apply-romm-project-quota.bash;
   };
   tailscaleServeScript = pkgs.writeShellApplication {
     name = "vector-development-tailscale-serve";
@@ -481,11 +504,13 @@ in
         ${operatorProjectId}:${operatorDataPath}
         ${cacheProjectId}:${cacheDataPath}
         ${atticProjectId}:${atticDataPath}
+        ${rommProjectId}:${rommDataPath}
       '';
       projid.text = ''
         t3-code-operator:${operatorProjectId}
         t3-code-cache:${cacheProjectId}
         attic-cache:${atticProjectId}
+        romm-state:${rommProjectId}
       '';
     };
     systemPackages = with pkgs; [
@@ -618,6 +643,49 @@ in
       RemainAfterExit = true;
     };
     environment.VECTOR_ATTIC_DATA_PATH = atticDataPath;
+  };
+
+  systemd.services.vector-development-romm-data-layout = {
+    description = "Create Vector RomM data directories";
+    after = [ "vector-development-data-layout.service" ];
+    requires = [ "vector-development-data-layout.service" ];
+    before = [ "k3s.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      ExecStart = "${rommDataLayoutScript}/bin/vector-development-romm-data-layout";
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    environment.VECTOR_ROMM_DATA_PATH = rommDataPath;
+  };
+
+  systemd.services.vector-development-romm-project-quota = {
+    description = "Apply the Vector RomM project quota";
+    after = [
+      "vector-development-project-quotas.service"
+      "vector-development-romm-data-layout.service"
+    ];
+    requires = [
+      "vector-development-project-quotas.service"
+      "vector-development-romm-data-layout.service"
+    ];
+    before = [ "k3s.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      ExecStart = "${rommProjectQuotaScript}/bin/vector-development-romm-project-quota";
+      Type = "oneshot";
+      RemainAfterExit = true;
+      StateDirectory = "vector-development";
+      StateDirectoryMode = "0700";
+    };
+    environment = {
+      VECTOR_ROMM_PROJECT_QUOTA_LAYOUT_VERSION = rommProjectQuotaLayoutVersion;
+      VECTOR_ROMM_DATA_PATH = rommDataPath;
+      VECTOR_ROMM_PROJECT_ID = rommProjectId;
+      VECTOR_ROMM_BLOCK_HARD_LIMIT = rommBlockHardLimit;
+      VECTOR_ROMM_BLOCK_HARD_LIMIT_KIB = rommBlockHardLimitKiB;
+      VECTOR_ROMM_INODE_HARD_LIMIT = rommInodeHardLimit;
+    };
   };
 
   systemd.services.vector-development-attic-project-quota = {
