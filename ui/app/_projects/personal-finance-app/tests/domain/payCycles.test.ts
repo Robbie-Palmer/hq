@@ -8,6 +8,7 @@ import {
   reconcilePortfolio,
   scopeAssetTrackerData,
 } from "../../domain";
+import { withDepositFlows } from "../../domain/propertyFunding";
 
 function household() {
   const members = [
@@ -300,5 +301,181 @@ it("does not count prior contributions or principal a second time for a new depo
     personalCapitalFlow: 1450,
     debtPrincipalFlow: 100,
     valuationGain: 0,
+  });
+});
+
+it("counts untracked cash saving when the ledger only moves money between cash accounts", () => {
+  const data = household();
+  data.incomeHistory = [{ date: "2024-02-29", amount: 2500, currency: "GBP" }];
+  const date = "2024-02-10";
+  data.capitalFlows = [
+    { accountId: "a", date, amount: -100 },
+    { accountId: "joint", date, amount: 100 },
+  ];
+  data.transfers = [
+    { id: "move", fromAccountId: "a", toAccountId: "joint", date, amount: 100 },
+  ];
+  expect(reconcilePortfolio(buildRepository(data))[0]).toMatchObject({
+    personalCapitalFlow: 250,
+    retainedIncomeSource: "mixed",
+    propertyTransfers: [],
+  });
+});
+
+it("omits an opening payday without a prior balance and flags a short first interval", () => {
+  const data = household();
+  data.incomeHistory = [{ date: "2024-01-31", amount: 2500, currency: "GBP" }];
+  expect(reconcilePortfolio(buildRepository(data))).toEqual([]);
+  data.snapshots.push({ accountId: "a", date: "2024-01-29", balance: 900 });
+  expect(reconcilePortfolio(buildRepository(data))[0]).toMatchObject({
+    startDate: "2024-01-29",
+    days: 2,
+    partialPayPeriod: true,
+  });
+});
+
+it("uses only known accounts and ownership for a member’s history", () => {
+  const data = household();
+  data.household.activeScope = { kind: "member", memberId: "sam" };
+  const date = "2024-02-20";
+  data.capitalFlows = [{ date, accountId: "b", amount: 100 }];
+  data.recurringFlows = [
+    {
+      id: "move",
+      name: "Monthly deposit",
+      fromAccountId: "a",
+      toAccountId: "joint",
+      currency: "GBP",
+      amount: 100,
+      startDate: date,
+      frequency: "monthly",
+    },
+  ];
+  data.ownership.recurringFlows.move = personalOwnership("sam");
+  const scoped = scopeAssetTrackerData(data);
+  expect(scoped.capitalFlows).toEqual([]);
+  expect(scoped.recurringFlows).toEqual([]);
+});
+
+it("allocates a shared penny once and leaves no zero-value transfer for the other owner", () => {
+  const data = household();
+  const date = "2024-02-29";
+  data.accounts.push({
+    id: "home",
+    name: "Home",
+    provider: "Home",
+    currency: "GBP",
+    assetType: "property",
+    expectedAnnualReturn: 0,
+    createdAt: date,
+  });
+  data.ownership.accounts.home = equalSharedOwnership(data.household.members);
+  data.transfers = [
+    {
+      id: "deposit",
+      date,
+      fromAccountId: "joint",
+      toAccountId: "home",
+      amount: 0.01,
+    },
+  ];
+  const shares = data.household.members.map(({ id }) => {
+    data.household.activeScope = { kind: "member", memberId: id };
+    return scopeAssetTrackerData(data);
+  });
+  expect(shares.map((row) => row.transfers.map((t) => t.amount))).toEqual([
+    [0.01],
+    [],
+  ]);
+  expect(shares.map((row) => row.capitalFlows[0]?.amount)).toEqual([0.01, 0]);
+  delete data.ownership.accounts.joint;
+  expect(scopeAssetTrackerData(data).capitalFlows[0]?.amount).toEqual(0);
+});
+
+it("ignores an unchanged credit account and requires a rate for each observed change", () => {
+  const data = household();
+  data.accounts.push({
+    id: "card",
+    name: "Card",
+    provider: "Bank",
+    currency: "USD",
+    assetType: "debt",
+    expectedAnnualReturn: 0,
+    createdAt: "2023-10-01",
+  });
+  data.snapshots.push({ accountId: "card", date: "2024-01-31", balance: -100 });
+  const periods = () => reconcilePortfolio(buildRepository(data));
+  expect(periods()).toEqual([]);
+  const rate = (validAt: string) => ({
+    id: validAt,
+    validAt,
+    acceptedAt: `${validAt}T00:00:00Z`,
+    fromCurrency: "USD" as const,
+    toCurrency: "GBP" as const,
+    rate: 0.8,
+    source: { kind: "manual" as const, id: "test" },
+  });
+  data.settings.valuationMaxAgeDays = 7;
+  data.exchangeRateObservations = [rate("2024-01-31"), rate("2024-02-29")];
+  expect(periods()[0]?.personalCapitalFlow).toBe(950);
+  data.snapshots.push({ accountId: "card", date: "2024-02-15", balance: -150 });
+  expect(periods()).toEqual([]);
+  data.exchangeRateObservations.push(rate("2024-02-15"));
+  expect(periods()[0]?.personalCapitalFlow).toBe(910);
+});
+
+it("ignores ordinary transfers and never infers a home deposit across currencies", () => {
+  const accounts = new Map([
+    ["current", { assetType: "cash", currency: "GBP" }],
+    ["savings", { assetType: "cash", currency: "GBP" }],
+    ["home", { assetType: "property", currency: "USD" }],
+  ]);
+  const transfer = {
+    date: "2024-02-29",
+    fromAccountId: "current",
+    amount: 100,
+  };
+  expect(
+    withDepositFlows(
+      [],
+      [
+        { ...transfer, id: "ordinary", toAccountId: "savings" },
+        { ...transfer, id: "foreign", toAccountId: "home" },
+      ],
+      accounts,
+    ),
+  ).toEqual([]);
+});
+
+it("keeps cash saving when another owner funded the entire home deposit", () => {
+  const data = household();
+  const date = "2024-02-29";
+  data.accounts.push({
+    id: "home",
+    name: "Home",
+    provider: "Home",
+    currency: "GBP",
+    assetType: "property",
+    expectedAnnualReturn: 0,
+    createdAt: date,
+  });
+  data.snapshots.push({ accountId: "home", date, balance: 5000 });
+  data.capitalFlows = [{ accountId: "home", date, amount: 0 }];
+  data.incomeHistory = [{ date, amount: 2000, currency: "GBP" }];
+  expect(reconcilePortfolio(buildRepository(data))[0]).toMatchObject({
+    personalCapitalFlow: 950,
+    valuationGain: 5000,
+    expenditure: 1050,
+  });
+});
+
+it("uses household dates for repositories that only have period totals", () => {
+  const data = household();
+  data.incomeHistory = [{ date: "2024-02-29", amount: 2000, currency: "GBP" }];
+  const repo = buildRepository(data);
+  delete repo.incomeContext;
+  expect(reconcilePortfolio(repo)[0]).toMatchObject({
+    income: 2000,
+    endDate: "2024-02-29",
   });
 });
