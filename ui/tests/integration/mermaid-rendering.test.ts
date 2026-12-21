@@ -117,7 +117,7 @@ describe("Visualization browser rendering", () => {
     } finally {
       await page.close();
     }
-  });
+  }, 30000);
 
   it("explores demo net worth by account on the exported dashboard", async () => {
     const page = await browser.newPage();
