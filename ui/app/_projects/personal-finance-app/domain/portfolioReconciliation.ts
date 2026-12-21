@@ -388,19 +388,38 @@ function median(values: readonly number[]): number | null {
   return lower == null || upper == null ? null : (lower + upper) / 2;
 }
 
+// Shared accounts follow the household close. Personal accounts follow the
+// same (from, through] interval as their owner's receipts.
+function accountInterval(
+  repository: AssetTrackerRepository,
+  window: PayWindow,
+  accountId: string,
+) {
+  const owner = repository.incomeContext?.ownership[accountId];
+  const payment =
+    owner?.kind === "personal"
+      ? window.receipts.find((row) => row.memberId === owner.memberId)
+      : undefined;
+  return {
+    from: payment?.from ?? window.opening.date,
+    through: payment?.through ?? window.closing.date,
+  };
+}
+
 function observedSaving(
   repository: AssetTrackerRepository,
   account: Account,
   window: PayWindow,
 ): CapitalFlow | null | undefined {
+  const { from, through } = accountInterval(repository, window, account.id);
   const latest = repository.snapshots.findLast(
-    (r) => r.accountId === account.id && r.date <= window.closing.date,
+    (r) => r.accountId === account.id && r.date <= through,
   );
-  if (!latest || latest.date <= window.opening.date) return undefined;
+  if (!latest || latest.date <= from) return undefined;
   const opening = repository.snapshots.findLast(
-    (r) => r.accountId === account.id && r.date <= window.opening.date,
+    (r) => r.accountId === account.id && r.date <= from,
   );
-  if (!opening && account.createdAt <= window.opening.date) return null;
+  if (!opening && account.createdAt <= from) return null;
   const amount = convertAccountAmountAtDate(
     repository,
     account.id,
@@ -633,9 +652,14 @@ function reconcileIncomePeriod(
     sumAmounts(...payments.map((payment) => payment.amount)),
   );
 
-  const nativePeriodFlows = repository.capitalFlows.filter(
-    (flow) => flow.date > startDate && flow.date <= endDate,
-  );
+  const nativePeriodFlows = repository.capitalFlows.filter((flow) => {
+    const { from, through } = accountInterval(
+      repository,
+      window,
+      flow.accountId,
+    );
+    return flow.date > from && flow.date <= through;
+  });
   const periodFlows = nativePeriodFlows.flatMap((flow) => {
     const amount = convertAccountAmountAtDate(
       repository,
@@ -752,13 +776,18 @@ export function representativeAnnualCurrentExpenditure(
   );
 }
 
-/** Median annualised total capital added resists one unusually lumpy period. */
+/** Multi-month principal belongs in net worth, outside the pay-period saving rate. */
 export function representativeAnnualSavings(
   periods: readonly PortfolioReconciliationPeriod[],
 ): number | null {
   return median(
     periods
-      .map((period) => (period.netCapitalFlow * DAYS_PER_YEAR) / period.days)
+      .map(
+        ({ personalCapitalFlow, externalCapitalFlow, days }) =>
+          (sumAmounts(personalCapitalFlow, externalCapitalFlow) *
+            DAYS_PER_YEAR) /
+          days,
+      )
       .filter(Number.isFinite),
   );
 }

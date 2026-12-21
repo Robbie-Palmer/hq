@@ -608,6 +608,9 @@ it.each(["2024-02-20", "2024-03-03", null])(
       netCapitalFlow: 12000,
     });
     expect(periods[1]?.debtPrincipalFlow).toBe(0);
+    expect(representativeAnnualSavings(periods)).toBeCloseTo(
+      ((8000 / 29 + 5000 / 31) * 365.2425) / 2,
+    );
   },
 );
 
@@ -696,4 +699,47 @@ it("waits for a statement-date conversion even when both period ends have rates"
   expect(periods()).toEqual([]);
   data.exchangeRateObservations.push(rate("2024-02-29"));
   expect(periods()[0]?.cumulativePrincipal).toBe(3200);
+});
+
+it("keeps an exact investment balance period when a later payday has no balance", () => {
+  const data = portfolioData();
+  data.capitalFlows = [];
+  data.incomeHistory = [
+    { date: "2024-02-29", amount: 10000, currency: "GBP" },
+    { date: "2024-03-30", amount: 8000, currency: "GBP" },
+  ];
+  expect(reconcilePortfolio(buildRepository(data))).toMatchObject([
+    { endDate: "2024-02-29", expenditure: 2000, personalCapitalFlow: 8000 },
+  ]);
+});
+
+it("mixes exact and monthly periods without counting any pay or balance change twice", () => {
+  const data = portfolioData();
+  data.capitalFlows = [];
+  const account = data.accounts[0];
+  if (!account) throw new Error("Missing portfolio");
+  account.assetType = "cash";
+  data.snapshots.push(
+    { accountId: "portfolio", date: "2024-02-20", balance: 105000 },
+    { accountId: "portfolio", date: "2024-04-30", balance: 114000 },
+  );
+  data.incomeHistory = [
+    { date: "2024-02-20", amount: 7000, currency: "GBP" },
+    { date: "2024-02-27", amount: 4000, currency: "GBP" },
+    { date: "2024-03-31", amount: 8000, currency: "GBP" },
+    { date: "2024-04-30", amount: 6000, currency: "GBP" },
+  ];
+  expect(
+    reconcilePortfolio(buildRepository(data)).map((p) => [
+      p.startDate,
+      p.endDate,
+      p.income,
+      p.personalCapitalFlow,
+    ]),
+  ).toEqual([
+    ["2024-01-31", "2024-02-20", 7000, 5000],
+    ["2024-02-20", "2024-02-29", 4000, 3000],
+    ["2024-02-29", "2024-03-31", 8000, 5000],
+    ["2024-03-31", "2024-04-30", 6000, 1000],
+  ]);
 });

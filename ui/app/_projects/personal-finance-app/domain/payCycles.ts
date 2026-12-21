@@ -1,3 +1,4 @@
+import type { Account } from "./account";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import type { NetWorthDataPoint } from "./assetTrackerViews";
 import { ownershipShare } from "./household";
@@ -13,39 +14,110 @@ export type PayWindow = {
 
 const payer = (row: IncomeRecord) => row.memberId;
 
-function exactWindows(
-  points: NetWorthDataPoint[],
-  receipts: IncomeRecord[],
-): PayWindow[] {
-  const byDate = new Map(points.map((p) => [p.date, p]));
-  return receipts.flatMap((row, i) => {
-    const prior = receipts[i - 1];
-    const opening = prior
-      ? byDate.get(prior.date)
-      : points.findLast((p) => p.date < row.date);
-    const closing = byDate.get(row.date);
-    return opening && closing
-      ? [
-          {
-            opening,
-            closing,
-            receipts: [row],
-            monthly: false,
-            openingIsPayday: prior != null,
-          },
-        ]
-      : [];
-  });
-}
-
 const monthIndex = (date: string) =>
   Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
 
-// Prefer personal balances. Updating a joint account alone doesn't prove
-// that the other person's latest salary is reflected in their cash.
+function monthEnds(points: NetWorthDataPoint[]) {
+  return new Map(points.map((p) => [monthIndex(p.date), p]));
+}
+
+// A month-end estimate can follow an exact payday in the same month.
+// Start at that payday so neither the pay nor the savings count twice.
+function monthlyWindow(
+  household: Map<number, NetWorthDataPoint>,
+  personal: Map<number, NetWorthDataPoint>,
+  previous: NetWorthDataPoint | undefined,
+  close: NetWorthDataPoint,
+  rows: IncomeRecord[],
+): PayWindow | undefined {
+  const month = monthIndex(close.date);
+  const sameMonth = previous && monthIndex(previous.date) === month;
+  const opening = sameMonth ? previous : household.get(month - 1);
+  const from = sameMonth ? previous.date : personal.get(month - 1)?.date;
+  if (!opening || !from) return;
+  const receipts = rows.map((row) => ({ ...row, from, through: close.date }));
+  // A matching payday can also be the opening of the next exact interval.
+  const closing =
+    rows.at(-1)?.date === close.date ? close : household.get(month);
+  if (closing) return { opening, closing, receipts, monthly: true };
+}
+
+function* receiptGroups(
+  points: NetWorthDataPoint[],
+  receipts: IncomeRecord[],
+  closes: Map<number, NetWorthDataPoint>,
+) {
+  const paydays = new Set(receipts.map((r) => r.date));
+  let cursor = 0;
+  for (const [index, closing] of points.entries()) {
+    const payday = paydays.has(closing.date);
+    if (!payday && closing !== closes.get(monthIndex(closing.date))) continue;
+    const first = cursor;
+    let next = receipts[cursor];
+    while (next && next.date <= closing.date) {
+      cursor++;
+      next = receipts[cursor];
+    }
+    if (cursor > first)
+      yield {
+        index,
+        closing,
+        payday,
+        prior: receipts[first - 1],
+        rows: receipts.slice(first, cursor),
+      };
+  }
+}
+
+// Close exact pay periods independently. An unmatched receipt can use
+// monthly balances without changing how earlier paydays were reconciled.
+function singlePayerWindows(
+  points: NetWorthDataPoint[],
+  receipts: IncomeRecord[],
+  household: Map<number, NetWorthDataPoint>,
+): PayWindow[] {
+  const byDate = new Map(points.map((p) => [p.date, p]));
+  const closes = monthEnds(points);
+  const windows: PayWindow[] = [];
+  for (const { index, closing, payday, prior, rows } of receiptGroups(
+    points,
+    receipts,
+    closes,
+  )) {
+    const opening = prior ? byDate.get(prior.date) : points[index - 1];
+    if (payday && rows.length === 1 && opening) {
+      windows.push({
+        opening,
+        closing,
+        receipts: rows,
+        monthly: false,
+        openingIsPayday: !!prior,
+      });
+    } else {
+      const monthly = monthlyWindow(
+        household,
+        closes,
+        windows.at(-1)?.closing,
+        closing,
+        rows,
+      );
+      if (monthly) windows.push(monthly);
+    }
+  }
+  return windows;
+}
+
+function activeOn(account: Account, date: string) {
+  return (
+    account.createdAt <= date && (!account.closedAt || date < account.closedAt)
+  );
+}
+
+// A joint update only proves receipt when the earner has no personal cash
+// account open on that date. Keep earlier personal observations intact.
 function cashDates(repository: AssetTrackerRepository, member: string) {
-  const personal = new Set<string>();
-  const shared = new Set<string>();
+  const personal: Account[] = [];
+  const shared: Account[] = [];
   for (const [id, account] of repository.accounts) {
     const owner = repository.incomeContext?.ownership[id];
     if (
@@ -54,13 +126,21 @@ function cashDates(repository: AssetTrackerRepository, member: string) {
       !ownershipShare(owner, member)
     )
       continue;
-    (owner.kind === "personal" ? personal : shared).add(id);
+    (owner.kind === "personal" ? personal : shared).push(account);
   }
-  const ids = personal.size ? personal : shared;
-  if (!ids.size) return;
+  if (!personal.length && !shared.length) return;
   const dates = new Set<string>();
   for (const row of repository.snapshots) {
-    if (ids.has(row.accountId)) dates.add(row.date);
+    const accounts = personal.some((account) => activeOn(account, row.date))
+      ? personal
+      : shared;
+    if (
+      accounts.some(
+        (account) =>
+          account.id === row.accountId && activeOn(account, row.date),
+      )
+    )
+      dates.add(row.date);
   }
   return dates;
 }
@@ -109,6 +189,7 @@ function windowsForSeries(
   const observations = new Map(
     [...members].map((id) => [id, id ? cashDates(repository, id) : undefined]),
   );
+  const closes = monthEnds(points);
   if (members.size === 1) {
     // A joint or investment update on payday alone does not establish
     // that this person's cash balance already includes the receipt.
@@ -116,12 +197,9 @@ function windowsForSeries(
     const eligible = cash
       ? points.filter((point) => cash.has(point.date))
       : points;
-    const dates = new Set(eligible.map((point) => point.date));
-    if (receipts.every((row) => dates.has(row.date)))
-      return exactWindows(eligible, receipts);
+    return singlePayerWindows(eligible, receipts, closes);
   }
 
-  const closes = new Map(points.map((p) => [monthIndex(p.date), p]));
   const byMonth = receiptsByClose(receipts, closes, observations);
   const windows: PayWindow[] = [];
   for (const [month, closing] of closes) {

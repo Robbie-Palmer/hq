@@ -479,3 +479,77 @@ it("uses household dates for repositories that only have period totals", () => {
     endDate: "2024-02-29",
   });
 });
+
+it("tracks each earner’s contributions only between their own balance dates", () => {
+  const data = household();
+  data.snapshots.push(
+    { accountId: "a", date: "2024-03-31", balance: 1700 },
+    { accountId: "b", date: "2024-03-20", balance: 1250 },
+    { accountId: "joint", date: "2024-03-31", balance: 220 },
+  );
+  data.incomeHistory.push(
+    { date: "2024-03-20", amount: 1000, currency: "GBP", memberId: "sam" },
+    { date: "2024-03-31", amount: 2500, currency: "GBP" },
+  );
+  data.capitalFlows.push(
+    { accountId: "b", date: "2024-02-25", amount: 300 },
+    { accountId: "joint", date: "2024-02-25", amount: 80 },
+  );
+  const periods = () => reconcilePortfolio(buildRepository(data));
+  expect(periods().map((p) => p.personalCapitalFlow)).toEqual([930, 420]);
+  data.capitalFlows.push(
+    { accountId: "b", date: "2024-01-20", amount: 999 },
+    { accountId: "b", date: "2024-01-25", amount: 100 },
+    { accountId: "b", date: "2024-02-20", amount: 50 },
+  );
+  expect(periods().map((p) => p.personalCapitalFlow)).toEqual([830, 420]);
+});
+
+it("uses the earner's closing dates for changes in untracked personal debt", () => {
+  const data = household();
+  data.accounts.push({
+    id: "card",
+    name: "Card",
+    provider: "Bank",
+    currency: "GBP",
+    assetType: "debt",
+    expectedAnnualReturn: 0,
+    createdAt: "2023-01-01",
+  });
+  data.ownership.accounts.card = personalOwnership("sam");
+  data.snapshots.push(
+    { accountId: "card", date: "2024-01-20", balance: -100 },
+    { accountId: "card", date: "2024-01-26", balance: -160 },
+    { accountId: "card", date: "2024-02-25", balance: -300 },
+  );
+  expect(
+    reconcilePortfolio(buildRepository(data))[0]?.personalCapitalFlow,
+  ).toBe(890);
+});
+
+it("keeps earlier personal closes and uses joint balances after the last personal account closes", () => {
+  const data = household();
+  data.accounts = data.accounts.map((a) =>
+    a.id === "b" ? { ...a, closedAt: "2024-03-01" } : a,
+  );
+  data.snapshots.push(
+    { accountId: "b", date: "2024-03-01", balance: 0 },
+    { accountId: "joint", date: "2024-03-31", balance: 1100 },
+    { accountId: "joint", date: "2024-04-30", balance: 1150 },
+    { accountId: "a", date: "2024-03-31", balance: 1800 },
+    { accountId: "a", date: "2024-04-30", balance: 1900 },
+  );
+  data.incomeHistory.push(
+    { date: "2024-03-19", amount: 1000, currency: "GBP", memberId: "sam" },
+    { date: "2024-03-29", amount: 2500, currency: "GBP" },
+    { date: "2024-04-19", amount: 1100, currency: "GBP", memberId: "sam" },
+    { date: "2024-04-29", amount: 2500, currency: "GBP" },
+  );
+  const periods = reconcilePortfolio(buildRepository(data));
+  expect(periods.map((p) => p.payments?.[0]?.through)).toEqual([
+    "2024-02-20",
+    "2024-03-31",
+    "2024-04-30",
+  ]);
+  expect(periods.map((p) => p.personalCapitalFlow)).toEqual([950, 250, 150]);
+});
