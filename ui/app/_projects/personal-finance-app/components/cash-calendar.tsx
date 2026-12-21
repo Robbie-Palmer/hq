@@ -35,6 +35,9 @@ function useCashCalendar() {
   if (!schedule) return null;
   const { accounts, start, end, events, pending, paid } = schedule;
   const name = (id: string) => accounts.find((a) => a.id === id)?.name;
+  const sameDay = schedule.sameDay.map(
+    ({ accountId, detail }) => `${name(accountId) ?? accountId} · ${detail}`,
+  );
   const coverage = reserveMonths ?? policy?.policyTargets[0]?.months ?? 3;
   const need =
     policy?.monthlyEssentialNeed ??
@@ -50,7 +53,8 @@ function useCashCalendar() {
   const all = hasOptional
     ? projectCashCalendar(schedule, reserve, today, policy?.sources)
     : committed;
-  if (!committed || !all) return { unavailable: true } as const;
+  if (!committed || !all)
+    return { unavailable: true, pending, paid, sameDay } as const;
   const result = optional ? all : committed;
   const money = (n: number) => formatAccountCurrency(n, baseCurrency);
   const date = (s: string) => format(parseISO(s), "d MMM yyyy");
@@ -76,6 +80,7 @@ function useCashCalendar() {
     name,
     pending,
     paid,
+    sameDay,
   } as const;
 }
 type Calendar = Extract<
@@ -270,27 +275,41 @@ function DailyChanges({ calendar }: Readonly<{ calendar: Calendar }>) {
 export function CashCalendar() {
   const calendar = useCashCalendar();
   if (!calendar) return null;
-  if (calendar.unavailable)
-    return (
-      <p>
-        Check balances, exchange rates and spending history to project available
-        cash.
-      </p>
-    );
-  const { pending, paid } = calendar;
+  const { pending, paid, sameDay } = calendar;
   const notes = [
     ["Outside calendar", pending],
-    ["Already settled at opening", paid],
+    ["Recorded before the account balance", paid],
   ] as const;
   return (
     <section
       aria-label="Cash calendar"
       className="space-y-4 rounded-xl border p-4 sm:p-6"
     >
-      <CalendarControls calendar={calendar} />
-      <CalendarSummary calendar={calendar} />
-      <AccountHeadroom calendar={calendar} />
-      <DailyChanges calendar={calendar} />
+      {sameDay.length > 0 && (
+        <div className="space-y-1 text-sm">
+          <p className="font-medium">Check same-day payments and receipts</p>
+          <p>
+            The forecast assumes these are included in the balance recorded on
+            the same day. Update the balance if it was recorded first.
+          </p>
+          {sameDay.map((item, i) => (
+            <p key={item + i}>{item}</p>
+          ))}
+        </div>
+      )}
+      {calendar.unavailable ? (
+        <p>
+          Check balances, exchange rates and spending history to project
+          available cash.
+        </p>
+      ) : (
+        <>
+          <CalendarControls calendar={calendar} />
+          <CalendarSummary calendar={calendar} />
+          <AccountHeadroom calendar={calendar} />
+          <DailyChanges calendar={calendar} />
+        </>
+      )}
       {notes.map(([title, items]) =>
         items.length > 0 ? (
           <details key={title}>

@@ -321,6 +321,72 @@ describe("browser household ownership", () => {
     );
   });
 
+  it("scales dated and undated group costs with the decision owner's share", () => {
+    const members = [
+      { id: "primary", displayName: "Alex" },
+      { id: "sam", displayName: "Sam" },
+    ];
+    const shared = equalSharedOwnership(members);
+    const costs = [
+      { id: "fee", name: "Fee", amount: 100, date: "2025-02-01" },
+      { id: "food", name: "Food", amount: 30 },
+      { id: "fare", name: "Fare", date: "2025-02-02" },
+    ];
+    const data = AssetTrackerDataSchema.parse({
+      ...oldSinglePersonData(),
+      household: { members, activeScope: { kind: "household" } },
+      ownership: {
+        accounts: { cash: shared },
+        futureCashFlows: { trip: shared },
+      },
+      futureCashFlows: [
+        {
+          id: "trip",
+          name: "Trip",
+          currency: "GBP",
+          kind: "decision",
+          groups: [
+            {
+              id: "travel",
+              name: "Travel",
+              status: "committed",
+              unresolvedCosts: costs,
+            },
+            { id: "other", name: "Other", status: "considering" },
+          ],
+          stages: [
+            {
+              id: "booking",
+              groupId: "travel",
+              fromAccountId: "cash",
+              expectedDate: "2025-02-01",
+              minimumAmount: 100,
+              expectedAmount: 200,
+              maximumAmount: 300,
+            },
+          ],
+        },
+      ],
+    });
+    const scoped = scopeAssetTrackerData({
+      ...data,
+      household: {
+        ...data.household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+    });
+    expect(scoped.futureCashFlows[0]).toMatchObject({
+      stages: [{ expectedAmount: 100 }],
+      groups: [
+        { unresolvedCosts: [{ amount: 50 }, { amount: 15 }, costs[2]] },
+        { id: "other" },
+      ],
+    });
+    expect(scopeAssetTrackerData(data).futureCashFlows[0]).toMatchObject({
+      groups: [{ unresolvedCosts: costs }, { id: "other" }],
+    });
+  });
+
   it("removes scoped references to accounts and future cash flows that were dropped", () => {
     const migrated = AssetTrackerDataSchema.parse(oldSinglePersonData());
     const data = AssetTrackerDataSchema.parse({

@@ -268,24 +268,32 @@ function compoundAccounts(
   }
 }
 
-function applyFutureCashFlows(
+type AccountMovement = { accountId: string; date: string; amount: number };
+
+export function accountMovementsBetween(
+  movements: readonly AccountMovement[],
+  afterDate: string,
+  throughDate: string,
+) {
+  const totals = new Map<string, number>();
+  for (const { accountId, date, amount } of movements) {
+    if (dateIsInForecastWindow(date, afterDate, throughDate)) {
+      totals.set(accountId, (totals.get(accountId) ?? 0) + amount);
+    }
+  }
+  return totals;
+}
+
+function applyMovements(
   accounts: ProjectedAccount[],
-  cashFlows: ForecastCashFlow[],
+  movements: readonly AccountMovement[],
   afterDate: string,
   throughDate: string,
 ): void {
-  const byId = new Map(
-    accounts.map((projected) => [projected.account.id, projected]),
-  );
-  for (const cashFlow of cashFlows) {
-    if (cashFlow.date <= afterDate || cashFlow.date > throughDate) {
-      continue;
-    }
-    const account = byId.get(forecastCashFlowAccountId(cashFlow));
-    if (account) {
-      account.balance +=
-        cashFlow.direction === "receipt" ? cashFlow.amount : -cashFlow.amount;
-    }
+  if (!movements.length) return;
+  const totals = accountMovementsBetween(movements, afterDate, throughDate);
+  for (const projected of accounts) {
+    projected.balance += totals.get(projected.account.id) ?? 0;
   }
 }
 
@@ -635,7 +643,7 @@ function assumptionBreakdown(
 }
 
 function projectBalances(input: {
-  openingAdjustments?: ReadonlyMap<string, number>;
+  calendarMovements?: readonly AccountMovement[];
   repository: AssetTrackerRepository;
   annualExpenditure: number;
   expenditureChange?: {
@@ -660,12 +668,22 @@ function projectBalances(input: {
     convertProjectionFlow(input.repository, flow, valuationDate),
   );
   if (flows.some((flow) => flow == null)) return [];
-  const cashFlows = convertProjectionCashFlows(
-    input.repository,
-    valuationDate,
-    input.decisionSelection,
-  );
+  // The calendar has already reconciled recorded amounts and isolated
+  // commitments it cannot value. The standard runway still requires every rate.
+  const cashFlows = input.calendarMovements
+    ? []
+    : convertProjectionCashFlows(
+        input.repository,
+        valuationDate,
+        input.decisionSelection,
+      );
   if (cashFlows == null) return [];
+  const planned = cashFlows.map((flow) => ({
+    accountId: forecastCashFlowAccountId(flow),
+    date: flow.date,
+    amount: flow.direction === "receipt" ? flow.amount : -flow.amount,
+  }));
+  const calendar = input.calendarMovements ?? [];
   const assumptions = convertForecastAssumptions(
     input.repository,
     valuationDate,
@@ -675,10 +693,9 @@ function projectBalances(input: {
     .filter((account) => account.closedAt == null)
     .map((account) => ({
       account,
-      balance:
-        (latest.get(account.id) ?? 0) +
-        (input.openingAdjustments?.get(account.id) ?? 0),
+      balance: latest.get(account.id) ?? 0,
     }));
+  applyMovements(accounts, calendar, "", input.startDate);
   const points = [
     {
       date: input.startDate,
@@ -738,6 +755,9 @@ function projectBalances(input: {
       date >= input.expenditureChange.startDate
         ? input.expenditureChange.annualExpenditure
         : input.annualExpenditure) / 12;
+    // Dated payments have already used their funding accounts by the
+    // time the calendar allocates ordinary spending at this checkpoint.
+    applyMovements(accounts, calendar, previousDate, date);
     const spendingDrawdown = applySpending(
       accounts,
       Math.max(
@@ -752,7 +772,7 @@ function projectBalances(input: {
       },
     );
     if (input.includePlannedExpenditures) {
-      applyFutureCashFlows(accounts, cashFlows, previousDate, date);
+      applyMovements(accounts, planned, previousDate, date);
     }
     points.push({
       date,
@@ -851,7 +871,7 @@ export function buildRunwayForecast(input: {
 }
 
 export function buildRunwayScenarioProjection(input: {
-  openingAdjustments?: ReadonlyMap<string, number>;
+  calendarMovements?: readonly AccountMovement[];
   repository: AssetTrackerRepository;
   annualExpenditure: number | null;
   annualCurrentExpenditure: number | null;
@@ -873,7 +893,7 @@ export function buildRunwayScenarioProjection(input: {
   }
   return projectBalances({
     repository: input.repository,
-    openingAdjustments: input.openingAdjustments,
+    calendarMovements: input.calendarMovements,
     annualExpenditure: input.annualExpenditure,
     expenditureChange: input.expenditureChange,
     months: input.months,

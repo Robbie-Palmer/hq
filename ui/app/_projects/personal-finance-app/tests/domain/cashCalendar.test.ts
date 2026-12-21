@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildRepository, defaultHouseholdFields } from "../../domain";
+import {
+  buildRepository,
+  buildRunwayForecast,
+  defaultHouseholdFields,
+} from "../../domain";
 import { applyRecordActualCashFlow } from "../../domain/assetTrackerCommands";
 import { getEmptyData } from "../../domain/assetTrackerRepository";
 import {
@@ -15,7 +19,6 @@ const end = "2018-02-01";
 describe("available cash", () => {
   const ids = new Set(["a", "b"]);
   const window = {
-    start,
     end,
     ids,
     balanceDates: new Map([
@@ -24,8 +27,9 @@ describe("available cash", () => {
     ]),
     convert: ({ amount }: { amount: number }) => amount,
   };
+  const opening = { date: start, accountBalances: { a: 500, b: 100 } };
   const timeline = [
-    { date: start, accountBalances: { a: 500, b: 100 } },
+    opening,
     // A transfer of 60 to b and the remaining 180 in commitments.
     { date: end, accountBalances: { a: 260, b: 160 } },
   ];
@@ -58,8 +62,8 @@ describe("available cash", () => {
     ],
   });
   it("never repeats deposits or transfers and aggregates simultaneous bills", () => {
-    const { events, paid } = cashCalendarEvents([record], window);
-    expect(paid).toHaveLength(2);
+    const { events, sameDay } = cashCalendarEvents([record], window);
+    expect(sameDay).toHaveLength(2);
     const result = projectCashCalendar(
       { timeline, ids, events, end },
       200,
@@ -104,7 +108,12 @@ describe("available cash", () => {
     });
     const { events } = cashCalendarEvents([late], window);
     const result = projectCashCalendar(
-      { timeline: timeline.slice(0, 1), ids, events, end: middle },
+      {
+        timeline: [{ date: start, accountBalances: { a: 480, b: 100 } }],
+        ids,
+        events,
+        end: middle,
+      },
       520,
       start,
     );
@@ -134,9 +143,19 @@ describe("available cash", () => {
     const { events } = cashCalendarEvents([receipt], window);
     expect(events.map((e) => e.amount)).toEqual([40, -10, 60]);
     expect(
-      projectCashCalendar({ timeline, ids, events, end }, 0, middle)?.days.map(
-        (d) => d.cash,
-      ),
+      projectCashCalendar(
+        {
+          timeline: [
+            opening,
+            { date: end, accountBalances: { a: 260, b: 190 } },
+          ],
+          ids,
+          events,
+          end,
+        },
+        0,
+        middle,
+      )?.days.map((d) => d.cash),
     ).toEqual([630, 450]);
     const cancelled = FutureCashFlowSchema.parse({
       ...receipt,
@@ -201,7 +220,12 @@ describe("available cash", () => {
       ["Committed", -30],
     ]);
     const projection = projectCashCalendar(
-      { timeline, ids, events, end },
+      {
+        timeline: [opening, { date: end, accountBalances: { a: 230, b: 160 } }],
+        ids,
+        events,
+        end,
+      },
       100,
       start,
     );
@@ -215,6 +239,7 @@ describe("available cash", () => {
       events: [],
       pending: [],
       paid: [],
+      sameDay: [],
     });
   });
 
@@ -280,7 +305,9 @@ describe("available cash", () => {
     representativeAnnualCurrentExpenditure: 120,
   };
 
-  function cashAccounts() {
+  function cashAccounts(
+    second: { assetType?: "stocks"; currency?: "USD" } = {},
+  ) {
     const data = getEmptyData();
     data.settings.expectedAnnualInflation = 0;
     data.accounts = ["a", "b"].map((id) => ({
@@ -291,9 +318,117 @@ describe("available cash", () => {
       currency: "GBP",
       createdAt: start,
       expectedAnnualReturn: 0,
+      ...(id === "b" ? second : {}),
     }));
     return data;
   }
+
+  function scheduleFor(data: ReturnType<typeof cashAccounts>, annual = 120) {
+    const schedule = buildCashSchedule(
+      buildRepository(data),
+      {
+        representativeAnnualExpenditure: annual,
+        representativeAnnualCurrentExpenditure: annual,
+      },
+      start,
+      start,
+      1,
+    );
+    if (!schedule) throw new Error("Missing schedule");
+    return schedule;
+  }
+
+  it("uses remaining cash then liquid assets for spending after a recorded payment", () => {
+    const data = cashAccounts({ assetType: "stocks" });
+    data.snapshots = ["a", "b"].map((accountId) => ({
+      accountId,
+      date: start,
+      balance: 100,
+    }));
+    data.futureCashFlows = [
+      FutureCashFlowSchema.parse({
+        ...record,
+        stages: [
+          {
+            id: "ticket",
+            fromAccountId: "a",
+            dueDate: end,
+            amount: 90,
+            actuals: [
+              { id: "paid", direction: "payment", date: middle, amount: 90 },
+            ],
+          },
+        ],
+      }),
+    ];
+    const schedule = scheduleFor(data, 600);
+    const result = projectCashCalendar(schedule, 0, start);
+    expect(result?.days.map((day) => day.cash)).toEqual([100, 10, 0]);
+    expect(result?.days[1]?.items).toMatchObject([
+      { kind: "Actual", amount: -90 },
+    ]);
+    expect(result?.firstBreach).toBeUndefined();
+    expect(schedule.timeline[1]?.accountBalances).toEqual({ a: 0, b: 60 });
+  });
+
+  it.each(["2017-12-31", start, middle])(
+    "reserves commitments due %s before allocating monthly spending",
+    (dueDate) => {
+      const data = cashAccounts();
+      data.snapshots = [
+        { accountId: "a", date: start, balance: 100 },
+        { accountId: "b", date: start, balance: 90 },
+      ];
+      data.futureCashFlows = [
+        FutureCashFlowSchema.parse({
+          ...record,
+          stages: [{ id: "ticket", fromAccountId: "a", dueDate, amount: 100 }],
+        }),
+      ];
+      const schedule = scheduleFor(data);
+      const result = projectCashCalendar(schedule, 0, start);
+      expect(schedule.timeline[0]?.accountBalances.a).toBe(
+        dueDate <= start ? 0 : 100,
+      );
+      expect(schedule.timeline[1]?.accountBalances).toEqual({ a: 0, b: 80 });
+      expect(result?.days.at(-1)?.cash).toBe(80);
+      expect(result?.firstBreach).toBeUndefined();
+      expect(result?.available).toBe(80);
+    },
+  );
+
+  it("lists an unconvertible commitment while forecasting the other bills", () => {
+    const data = cashAccounts({ currency: "USD" });
+    data.snapshots = [{ accountId: "a", date: start, balance: 500 }];
+    data.futureCashFlows = [
+      record,
+      FutureCashFlowSchema.parse({
+        ...record,
+        id: "dollars",
+        name: "Dollar bill",
+        currency: "USD",
+        stages: [
+          { id: "cost", fromAccountId: "b", dueDate: middle, amount: 20 },
+        ],
+      }),
+    ];
+    const schedule = scheduleFor(data);
+    expect(schedule.pending).toEqual([
+      "Dollar bill · USD 20 · Check funding account or exchange rate",
+    ]);
+    expect(
+      projectCashCalendar(schedule, 0, start)?.days.map((day) => day.cash),
+    ).toEqual([500, 320, 310]);
+    expect(
+      buildRunwayForecast({
+        repository: buildRepository(data),
+        annualExpenditure: 120,
+        annualCurrentExpenditure: 120,
+        startDate: start,
+        months: 1,
+      }),
+    ).toEqual([]);
+  });
 
   it("applies payments since each account’s own balance exactly once at opening", () => {
     const asOf = "2018-01-20";
@@ -362,7 +497,10 @@ describe("available cash", () => {
     paid.snapshots.push({ accountId: "a", date: middle, balance: 800 });
     const after = project();
     expect(after.events).toEqual([]);
-    expect(after.paid).toHaveLength(2);
+    expect(after.paid).toHaveLength(1);
+    expect(after.sameDay).toEqual([
+      { accountId: "a", detail: "2018-01-15 · Repairs · GBP 200 · payment" },
+    ]);
   });
 
   it("keeps payments after the latest holding through price changes and counts receipts without a snapshot", () => {
@@ -433,7 +571,7 @@ describe("available cash", () => {
       a: 80,
       b: 20,
     });
-    expect(schedule?.paid).toHaveLength(1);
+    expect(schedule?.sameDay).toHaveLength(1);
     expect(schedule?.events.map((e) => e.amount)).toEqual([-15, -5, 20]);
   });
 
