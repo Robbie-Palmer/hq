@@ -23,7 +23,7 @@ const manual: ReturnType<typeof employmentPayReferences>[number] = {
   annualGrossSalary: null,
   annualRecordedGrossPay: null,
   salaryNewerThanTakeHome: false,
-  annualPension: null,
+  annualEmployerPension: 0,
   annualEmployeePension: 0,
   pensionMethod: null,
   jurisdiction: null,
@@ -63,12 +63,15 @@ it("allows manual comparison for a member without recorded pay and detects incom
   enter("UK tax jurisdiction", "scotland");
   expect(screen.getByText(/outside the supported company/)).toBeVisible();
   enter("UK tax jurisdiction", "england-and-northern-ireland");
+  enter("Annual take-home pay (£)", "100000000000000");
+  expect(screen.getByText(/Check the time off/)).toBeVisible();
+  enter("Annual take-home pay (£)", "35000");
   expect(screen.getByText(/235 billable days/)).toBeVisible();
   expect(container.querySelector(".recharts-line-curve")).toBeInTheDocument();
   fireEvent.click(screen.getByText("Company costs and tax assumptions"));
-  enter("Annual workplace pension (£)", "");
+  enter("Annual employer pension (£)", "");
   expect(screen.getByText(/Complete the working days/)).toBeVisible();
-  enter("Annual workplace pension (£)", "5000");
+  enter("Annual employer pension (£)", "5000");
   expect(screen.getByText(/£5,000 annual pension/)).toBeVisible();
   enter("Annual company costs (£)", "");
   expect(screen.getByText(/Complete the working days/)).toBeVisible();
@@ -92,7 +95,7 @@ it("lets the pension method and the selected take-home basis drive the chart", a
         {
           ...manual,
           annualTakeHome: 45000,
-          annualPension: 8000,
+          annualEmployerPension: 3000,
           annualEmployeePension: 5000,
           annualRecordedGrossPay: 65000,
           annualGrossSalary: 80000,
@@ -146,6 +149,23 @@ it("shows no calculator without members and handles a salary-only member", () =>
   ).toBeVisible();
   expect(screen.queryByLabelText("Annual take-home pay (£)")).toBeNull();
   expect(screen.queryByLabelText("Take-home pay to match")).toBeNull();
+  fireEvent.click(screen.getByText("Company costs and tax assumptions"));
+  enter("Annual employer pension (£)", "5000");
+  const employerOnly = screen.getByRole("status").textContent;
+  enter("Annual employee pension, gross (£)", "100000000000000");
+  expect(screen.getByText(/Check the time off/)).toBeVisible();
+  expect(screen.queryByText("Compare rates in a table")).toBeNull();
+  enter("Annual employee pension, gross (£)", "10000000");
+  expect(screen.getByText(/Check the time off/)).toBeVisible();
+  enter("Annual employee pension, gross (£)", "");
+  expect(screen.getByText(/Complete the working days/)).toBeVisible();
+  enter("Annual employee pension, gross (£)", "3000");
+  enter("Annual employer pension (£)", "2000");
+  expect(
+    screen.getByText(/£3,000 employee pension · £2,000 employer pension/),
+  ).toBeVisible();
+  expect(screen.getByText(/£5,000 annual pension/)).toBeVisible();
+  expect(screen.getByRole("status").textContent).not.toBe(employerOnly);
 });
 
 it("prefers newer salary history when a take-home flow has no gross value", () => {

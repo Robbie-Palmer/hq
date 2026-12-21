@@ -126,6 +126,9 @@ export type SalaryRecordFacts = z.infer<typeof SalaryRecordFactsSchema>;
 export const SalaryHistoryRecordSchema = z
   .object({
     ...SalaryRecordFactsObjectSchema.shape,
+    // Preserve the original person label for audit and import deduplication.
+    // Null means the label could not be linked before a roster change.
+    householdMemberId: z.string().min(1).nullable().optional(),
     id: z.string().min(1),
     source: SalaryRecordSourceSchema,
     acceptedAt: z.iso.datetime(),
@@ -269,6 +272,29 @@ export function applyImportSalaryHistory(
   return Array.from(byId.values());
 }
 
+function priorSalaryRecord(
+  records: readonly SalaryHistoryRecord[],
+  input: SaveSalaryRecordInput,
+) {
+  const { correctsId, replacesRateId } = input;
+  if (correctsId != null && replacesRateId != null) {
+    throw new AssetTrackerDataError(
+      "A salary record cannot be a correction and a pay change",
+    );
+  }
+  const priorId = correctsId ?? replacesRateId;
+  if (priorId == null) return undefined;
+  const prior = currentSalaryHistory(records).find(({ id }) => id === priorId);
+  if (prior == null) {
+    throw new AssetTrackerDataError(
+      correctsId != null
+        ? "The salary record being corrected is no longer current"
+        : "The previous salary rate is no longer current",
+    );
+  }
+  return prior;
+}
+
 export function applySaveSalaryRecord(
   records: readonly SalaryHistoryRecord[],
   input: SaveSalaryRecordInput,
@@ -276,31 +302,9 @@ export function applySaveSalaryRecord(
   acceptedAt: string,
 ): SalaryHistoryRecord[] {
   const parsed = SaveSalaryRecordInputSchema.parse(input);
-  if (parsed.correctsId != null && parsed.replacesRateId != null) {
-    throw new AssetTrackerDataError(
-      "A salary record cannot be a correction and a pay change",
-    );
-  }
-  if (
-    parsed.correctsId != null &&
-    !currentSalaryHistory(records).some(
-      (record) => record.id === parsed.correctsId,
-    )
-  ) {
-    throw new AssetTrackerDataError(
-      "The salary record being corrected is no longer current",
-    );
-  }
+  const previous = priorSalaryRecord(records, parsed);
   const nextRecords = [...records];
-  if (parsed.replacesRateId != null) {
-    const previous = currentSalaryHistory(records).find(
-      ({ id: recordId }) => recordId === parsed.replacesRateId,
-    );
-    if (previous == null) {
-      throw new AssetTrackerDataError(
-        "The previous salary rate is no longer current",
-      );
-    }
+  if (parsed.replacesRateId != null && previous != null) {
     if (
       previous.person !== parsed.facts.person ||
       previous.employer !== parsed.facts.employer
@@ -327,6 +331,7 @@ export function applySaveSalaryRecord(
         contribution == null ? undefined : { ...contribution, effectiveEnd };
       const closedPrevious = SalaryHistoryRecordSchema.parse({
         ...SalaryRecordFactsSchema.parse(previous),
+        householdMemberId: previous.householdMemberId,
         employmentId: parsed.facts.employmentId,
         effectiveEnd,
         employeePension: closeContribution(previous.employeePension),
@@ -341,6 +346,10 @@ export function applySaveSalaryRecord(
   }
   const next = SalaryHistoryRecordSchema.parse({
     ...parsed.facts,
+    householdMemberId:
+      previous?.person === parsed.facts.person
+        ? previous.householdMemberId
+        : undefined,
     id,
     source: { kind: "manual" },
     acceptedAt,

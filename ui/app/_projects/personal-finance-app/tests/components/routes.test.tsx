@@ -200,7 +200,8 @@ describe("Asset Tracker project routes", () => {
           id: "alex",
           displayName: "Alex",
           annualTakeHome: 52000,
-          annualPension: 8000,
+          annualEmployeePension: 0,
+          annualEmployerPension: 8000,
           jurisdiction: "england-and-northern-ireland",
           savedDaysOff: 30,
           savedWorkingDaysPerWeek: 5,
@@ -267,7 +268,7 @@ describe("Asset Tracker project routes", () => {
         {
           ...first,
           annualTakeHome: 66_000,
-          annualPension: 30_000,
+          annualEmployerPension: 6_000,
           annualEmployeePension: 24_000,
           annualGrossSalary: 127_000,
           annualRecordedGrossPay: 120_000,
@@ -291,7 +292,7 @@ describe("Asset Tracker project routes", () => {
     fireEvent.change(basis, { target: { value: "recorded" } });
     expect(
       screen.getByText(
-        /£66,000 annual take-home · £30,000 annual pension from active pay records/,
+        /£66,000 annual take-home · £30,000 annual pension · recorded take-home/,
       ),
     ).toBeVisible();
   });

@@ -10,6 +10,7 @@ import {
 } from "./futureCashFlow";
 import { retainKnownAssetTrackerChecklistLinks } from "./planningChecklist";
 import { BirthMonthSchema, validBirthMonth } from "./profileAge";
+import type { SalaryHistoryRecord } from "./salaryHistory";
 import type { SpendingBaseline } from "./spendingBaseline";
 
 export const DEFAULT_HOUSEHOLD_MEMBER_ID = "primary";
@@ -331,13 +332,37 @@ function nextMemberId(data: AssetTrackerData, displayName: string): string {
   return `${base}-${suffix}`;
 }
 
+export function salaryMemberId(
+  record: SalaryHistoryRecord,
+  members: readonly HouseholdMember[],
+) {
+  if (record.householdMemberId !== undefined) return record.householdMemberId;
+  if (members.some(({ id }) => id === record.person)) return record.person;
+  const matches = members.filter(
+    ({ displayName }) =>
+      displayName.toLowerCase() === record.person.toLowerCase(),
+  );
+  return matches.length === 1 ? matches[0]?.id : null;
+}
+
+// Resolve legacy labels against the old roster before another member can reuse a name.
+function preserveSalaryMembers(data: AssetTrackerData) {
+  return {
+    ...data,
+    salaryHistory: data.salaryHistory.map((record) => ({
+      ...record,
+      householdMemberId: salaryMemberId(record, data.household.members),
+    })),
+  };
+}
+
 export function applyAddHouseholdMember(
   data: AssetTrackerData,
   input: AddHouseholdMemberInput,
 ): AssetTrackerData {
   const parsed = AddHouseholdMemberInputSchema.parse(input);
   return {
-    ...data,
+    ...preserveSalaryMembers(data),
     household: {
       ...data.household,
       members: [
@@ -356,10 +381,14 @@ export function applyRenameHouseholdMember(
   input: RenameHouseholdMemberInput,
 ): AssetTrackerData {
   const parsed = RenameHouseholdMemberInputSchema.parse(input);
-  return updateMember(data, parsed.memberId, (member) => ({
-    ...member,
-    displayName: parsed.displayName,
-  }));
+  return updateMember(
+    preserveSalaryMembers(data),
+    parsed.memberId,
+    (member) => ({
+      ...member,
+      displayName: parsed.displayName,
+    }),
+  );
 }
 
 const SetBirthMonthSchema = z.object({

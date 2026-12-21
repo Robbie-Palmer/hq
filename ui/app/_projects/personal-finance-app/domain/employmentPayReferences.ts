@@ -1,12 +1,13 @@
 import type { AssetTrackerData } from "./assetTrackerData";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
-import { ownershipShare } from "./household";
+import { ownershipShare, salaryMemberId } from "./household";
 import { taxJurisdiction } from "./jobMoveScenario";
 import {
   getCurrentCompensationAmounts,
   getCurrentRecurringPayBasis,
 } from "./portfolioReconciliation";
 import type { RecurringFlow } from "./recurringFlow";
+import { isOneOffPay, salaryForecastAmounts } from "./salaryCalculation";
 import {
   annualisedGrossPay,
   currentSalaryHistory,
@@ -22,13 +23,8 @@ function currentSalaryFacts(roles: SalaryHistoryRecord[], asOfDate: string) {
     : undefined;
   const annualGrossSalary =
     role?.currency === "GBP" ? annualisedGrossPay(role) : null;
-  const pension = role?.employeePension;
-  const pensionMethod =
-    (pension?.effectiveStart != null && pension.effectiveStart > asOfDate) ||
-    (pension?.effectiveEnd != null && pension.effectiveEnd < asOfDate)
-      ? null
-      : pension?.arrangement;
-  return { role, annualGrossSalary, pensionMethod };
+  const salary = role && salaryForecastAmounts(role, asOfDate);
+  return { role, annualGrossSalary, salary };
 }
 
 export function employmentPayReferences(
@@ -38,14 +34,6 @@ export function employmentPayReferences(
 ) {
   const { members, activeScope } = data.household;
   const primaryId = members[0]?.id;
-  const salaryMember = (person: string) => {
-    const exact = members.find((member) => member.id === person);
-    if (exact) return exact.id;
-    const matches = members.filter(
-      (member) => member.displayName.toLowerCase() === person.toLowerCase(),
-    );
-    return matches.length === 1 ? matches[0]?.id : undefined;
-  };
   const visibleFlowIds = new Set(
     repository.recurringFlows.map((flow) => flow.id),
   );
@@ -58,9 +46,10 @@ export function employmentPayReferences(
     settings: { ...repository.settings, baseCurrency: "GBP" as const },
   };
   const salaryHistory = currentSalaryHistory(repository.salaryHistory).filter(
-    ({ effectiveStart, effectiveEnd }) =>
-      effectiveStart <= asOfDate &&
-      (effectiveEnd == null || effectiveEnd >= asOfDate),
+    (record) =>
+      !isOneOffPay(record) &&
+      record.effectiveStart <= asOfDate &&
+      (record.effectiveEnd == null || record.effectiveEnd >= asOfDate),
   );
   const savedComparisons = (data.jobMoveScenarios ?? [])
     .filter(
@@ -96,12 +85,12 @@ export function employmentPayReferences(
         shareOf,
       );
       const roles = salaryHistory.filter(
-        ({ person }) => salaryMember(person) === id,
+        (record) => salaryMemberId(record, members) === id,
       );
       const {
         role: currentRole,
         annualGrossSalary,
-        pensionMethod,
+        salary,
       } = currentSalaryFacts(roles, asOfDate);
       const profile = data.taxPosition?.profiles.find(
         ({ memberId }) => memberId === id,
@@ -114,20 +103,25 @@ export function employmentPayReferences(
       return {
         id,
         displayName,
-        annualTakeHome: amounts?.annualTakeHomeIncome ?? null,
+        annualTakeHome:
+          recurring.latestRecordedPayStart == null
+            ? (salary?.annualTakeHome ?? null)
+            : (amounts?.annualTakeHomeIncome ?? null),
         annualGrossSalary,
         annualRecordedGrossPay: recurring.annualRecordedGrossPay,
         salaryNewerThanTakeHome:
           currentRole != null &&
           recurring.latestRecordedPayStart != null &&
           currentRole.effectiveStart > recurring.latestRecordedPayStart,
-        annualEmployeePension: amounts?.annualEmployeePensionContribution ?? 0,
-        pensionMethod,
-        annualPension:
-          amounts == null
-            ? null
-            : amounts.annualEmployeePensionContribution +
-              amounts.annualEmployerPensionContribution,
+        annualEmployeePension:
+          amounts?.annualEmployeePensionContribution ||
+          salary?.annualEmployeePension ||
+          0,
+        annualEmployerPension:
+          amounts?.annualEmployerPensionContribution ||
+          salary?.annualEmployerPension ||
+          0,
+        pensionMethod: salary?.pensionMethod ?? null,
         jurisdiction:
           profile?.jurisdiction ??
           taxJurisdiction(currentRole?.jurisdiction ?? ""),

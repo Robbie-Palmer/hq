@@ -21,6 +21,15 @@ type PayReference = AssetTrackerContextValue["employmentPayReferences"][number];
 type Estimate = ReturnType<typeof estimateConsultancyBreakEven>;
 const gbp = (amount: number) => formatCurrency(amount, "GBP");
 
+const MAX_COMPANY_AMOUNT = 10_000_000;
+
+function invalidAmount(amount: number | null | undefined) {
+  return (
+    amount != null &&
+    (amount < 0 || !Number.isSafeInteger(Math.round(amount * 100)))
+  );
+}
+
 const recordedMethods: Partial<
   Record<NonNullable<PayReference["pensionMethod"]>, PensionContributionMethod>
 > = {
@@ -69,34 +78,44 @@ function useSalaryBenchmark(
   reference: PayReference,
   jurisdiction: Jurisdiction | "",
   manualTakeHome: number | undefined,
-  manualPension: number,
 ) {
   const recordedMethod = recordedMethods[reference.pensionMethod ?? "unknown"];
   const [pensionMethod, setPensionMethod] = useState<PensionContributionMethod>(
     recordedMethod ?? "salary-sacrifice",
   );
   const [selectedBasis, setSelectedBasis] = useState<"latest" | "recorded">();
-  const annualPension = reference.annualPension ?? manualPension;
-  const annualEmployeePension = reference.annualEmployeePension ?? 0;
+  const [employee, setEmployee] = useState<number | undefined>(
+    reference.annualEmployeePension,
+  );
+  const [employer, setEmployer] = useState<number | undefined>(
+    reference.annualEmployerPension,
+  );
+  const annualPension =
+    employee != null && employer != null ? employee + employer : undefined;
   const payroll = useMemo<ConsultancySalaryPayroll>(
     () => ({
-      annualEmployeePension,
-      annualEmployerPension: Math.max(0, annualPension - annualEmployeePension),
+      annualEmployeePension: employee ?? 0,
+      annualEmployerPension: employer ?? 0,
       pensionMethod,
     }),
-    [annualEmployeePension, annualPension, pensionMethod],
+    [employee, employer, pensionMethod],
   );
   const latestGross = reference.annualGrossSalary;
+  const invalidPension =
+    invalidAmount(employee) ||
+    invalidAmount(employer) ||
+    (annualPension != null && annualPension > MAX_COMPANY_AMOUNT);
+  const canEstimate = !invalidPension && !invalidAmount(latestGross);
   const latestTakeHome = useMemo(
     () =>
-      latestGross != null && jurisdiction !== ""
+      canEstimate && latestGross != null && jurisdiction !== ""
         ? estimateConsultancySalariedTakeHome(
             latestGross,
             jurisdiction,
             payroll,
           )
         : null,
-    [latestGross, jurisdiction, payroll],
+    [canEstimate, latestGross, jurisdiction, payroll],
   );
   return {
     ...selectTakeHomeBenchmark(
@@ -106,6 +125,11 @@ function useSalaryBenchmark(
       manualTakeHome,
     ),
     annualPension,
+    invalidPension,
+    employee,
+    employer,
+    setEmployee,
+    setEmployer,
     payroll,
     setPensionMethod,
     setSelectedBasis,
@@ -213,7 +237,7 @@ function BreakEvenSummary({
   const { annualTakeHome, annualPension, source } = benchmark;
   const sources = {
     estimate: " · latest salary estimate",
-    recorded: " from active pay records",
+    recorded: " · recorded take-home",
     manual: "",
   };
   return (
@@ -227,7 +251,7 @@ function BreakEvenSummary({
             : missingInputMessage(annualTakeHome, daysOff)
         }
       />
-      {annualTakeHome != null && !incomplete && (
+      {annualTakeHome != null && annualPension != null && !incomplete && (
         <span className="block mt-3 text-xs text-muted-foreground">
           {gbp(annualTakeHome)} annual take-home · {gbp(annualPension)} annual
           pension{sources[source]}
@@ -323,21 +347,21 @@ function useBreakEven(reference: PayReference) {
   );
   const [annualCosts, setAnnualCosts] = useState<number | undefined>(0);
   const [manualTakeHome, setManualTakeHome] = useState<number>();
-  const [manualPension, setManualPension] = useState<number | undefined>(0);
-  const benchmark = useSalaryBenchmark(
-    reference,
-    jurisdiction,
-    manualTakeHome,
-    manualPension ?? 0,
-  );
-  const { annualTakeHome, annualPension } = benchmark;
+  const benchmark = useSalaryBenchmark(reference, jurisdiction, manualTakeHome);
+  const { annualTakeHome, annualPension, invalidPension } = benchmark;
+  const invalid =
+    invalidPension ||
+    invalidAmount(annualTakeHome) ||
+    invalidAmount(annualCosts) ||
+    (annualCosts != null && annualCosts > MAX_COMPANY_AMOUNT);
   const pattern = useMemo(
     () =>
+      !invalid &&
       daysOff != null &&
       jurisdiction !== "" &&
       workingDaysPerWeek != null &&
       annualCosts != null &&
-      (reference.annualPension != null || manualPension != null)
+      annualPension != null
         ? {
             annualPension,
             annualCosts,
@@ -347,22 +371,20 @@ function useBreakEven(reference: PayReference) {
           }
         : null,
     [
+      invalid,
       annualPension,
       annualCosts,
       workingDaysPerWeek,
       daysOff,
       jurisdiction,
-      manualPension,
-      reference.annualPension,
     ],
   );
-  const estimate = useMemo(
-    () =>
-      pattern != null && annualTakeHome != null
-        ? estimateConsultancyBreakEven({ ...pattern, annualTakeHome })
-        : null,
-    [pattern, annualTakeHome],
-  );
+  const estimate = useMemo(() => {
+    if (invalid) return { kind: "invalid" } as const;
+    return pattern != null && annualTakeHome != null
+      ? estimateConsultancyBreakEven({ ...pattern, annualTakeHome })
+      : null;
+  }, [invalid, pattern, annualTakeHome]);
   return {
     daysOff,
     setDaysOff,
@@ -374,8 +396,6 @@ function useBreakEven(reference: PayReference) {
     setAnnualCosts,
     manualTakeHome,
     setManualTakeHome,
-    manualPension,
-    setManualPension,
     benchmark,
     estimate,
     pattern,
@@ -440,8 +460,6 @@ function CompanyAssumptions({ model }: Inputs) {
   const {
     annualCosts,
     setAnnualCosts,
-    manualPension,
-    setManualPension,
     reference,
     jurisdiction,
     setJurisdiction,
@@ -455,21 +473,29 @@ function CompanyAssumptions({ model }: Inputs) {
         <NumberField
           label="Annual company costs (£)"
           value={annualCosts}
-          max={10_000_000}
+          max={MAX_COMPANY_AMOUNT}
           onChange={setAnnualCosts}
         />
-        {reference.annualPension == null && (
-          <NumberField
-            label="Annual workplace pension (£)"
-            value={manualPension}
-            max={10_000_000}
-            onChange={setManualPension}
-          />
-        )}
+        <NumberField
+          label="Annual employee pension, gross (£)"
+          value={model.benchmark.employee}
+          max={MAX_COMPANY_AMOUNT}
+          onChange={model.benchmark.setEmployee}
+        />
+        <NumberField
+          label="Annual employer pension (£)"
+          value={model.benchmark.employer}
+          max={MAX_COMPANY_AMOUNT}
+          onChange={model.benchmark.setEmployer}
+        />
         {reference.jurisdiction && (
           <JurisdictionField value={jurisdiction} onChange={setJurisdiction} />
         )}
       </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Check both pension amounts. Missing contributions start at zero. Enter
+        employee contributions including any provider tax relief.
+      </p>
       <p className="mt-2 text-xs text-muted-foreground">
         Uses {CONSULTANCY_TAX_YEAR} rules for a single-director UK limited
         company with a {gbp(DEFAULT_DIRECTOR_SALARY)} director salary. The

@@ -657,7 +657,6 @@ export function getCurrentCompensationAmounts(
         break;
     }
   }
-  if (annualTakeHomeIncome <= 0) return null;
 
   return {
     annualTakeHomeIncome,
@@ -712,12 +711,11 @@ function currentCompensation(
 ): PortfolioCurrentCompensation | null {
   if (annualExpenditure == null) return null;
   const amounts = getCurrentCompensationAmounts(repository, asOfDate);
-  return (
-    amounts && {
-      ...amounts,
-      annualTakeHomeSavings: amounts.annualTakeHomeIncome - annualExpenditure,
-    }
-  );
+  if (amounts == null || amounts.annualTakeHomeIncome <= 0) return null;
+  return {
+    ...amounts,
+    annualTakeHomeSavings: amounts.annualTakeHomeIncome - annualExpenditure,
+  };
 }
 
 function expectedPortfolioRealReturn(

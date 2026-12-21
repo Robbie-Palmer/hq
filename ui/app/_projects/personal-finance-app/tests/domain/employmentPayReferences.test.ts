@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   type AssetTrackerData,
+  AssetTrackerDataSchema,
+  applyAddHouseholdMember,
+  applyRenameHouseholdMember,
+  applySaveSalaryRecord,
   buildRepository,
   type JobMoveScenario,
   scopeAssetTrackerData,
@@ -54,7 +58,174 @@ function household() {
   return data;
 }
 
+function salaryOnly() {
+  const data = household();
+  data.jobMoveScenarios = [];
+  data.recurringFlows = [];
+  const role = data.salaryHistory.find((row) => row.grossPay === 72000);
+  if (!role) throw new Error("Missing salary history");
+  return { data, role };
+}
+
 describe("employment pay references", () => {
+  it("keeps the salary with its member when another person takes the old name", () => {
+    const { data, role } = salaryOnly();
+    const renamed = applyRenameHouseholdMember(data, {
+      memberId: "alex",
+      displayName: "Al",
+    });
+    const swapped = applyRenameHouseholdMember(renamed, {
+      memberId: "sam",
+      displayName: "Alex",
+    });
+    const restored = AssetTrackerDataSchema.parse(swapped);
+    expect(pay(restored).map((row) => row.annualTakeHome)).toEqual([
+      47300, 36600,
+    ]);
+    restored.salaryHistory = applySaveSalaryRecord(
+      restored.salaryHistory,
+      { facts: { ...role, takeHomePay: 49000 }, correctsId: role.id },
+      "correction",
+      "2026-09-01T00:00:00Z",
+    );
+    expect(pay(restored).map((row) => row.annualTakeHome)).toEqual([
+      49000, 36600,
+    ]);
+  });
+
+  it("does not assign unlinked salary history when a new member joins", () => {
+    const { data, role } = salaryOnly();
+    role.person = "New person";
+    const added = applyAddHouseholdMember(data, { displayName: role.person });
+    expect(pay(added).at(-1)?.annualTakeHome).toBeNull();
+  });
+
+  it("keeps a regular gross salary when a bonus is paid on the forecast date", () => {
+    const { data, role } = salaryOnly();
+    data.salaryHistory.push({
+      ...role,
+      id: "one-off",
+      grossPay: 1000,
+      correctsId: undefined,
+      amountKind: "periodPay",
+      payFrequency: "irregular",
+      effectiveStart: "2026-10-01",
+      effectiveEnd: "2026-10-01",
+    });
+    expect(pay(data)[0]?.annualGrossSalary).toBe(72000);
+  });
+
+  it("leaves unsupported rate calculations editable when the pay basis is unavailable", () => {
+    const { data, role } = salaryOnly();
+    role.payFrequency = "irregular";
+    expect(pay(data)[0]?.annualEmployeePension).toBe(4320);
+    role.employeePension = {
+      arrangement: "netPay",
+      basis: "qualifyingEarnings",
+      rate: 0.06,
+    };
+    expect(pay(data)[0]?.annualEmployeePension).toBe(0);
+    delete role.grossPay;
+    expect(pay(data)[0]?.annualEmployerPension).toBe(0);
+    role.grossPay = 72000;
+    role.employeePension = {
+      arrangement: "reliefAtSource",
+      rate: 1,
+      basis: "grossPay",
+    };
+    expect(pay(data)[0]?.annualEmployeePension).toBe(0);
+  });
+
+  it("uses the corrected annual salary, take-home and pension rates without recurring pay", () => {
+    const { data } = salaryOnly();
+    const [alex, sam] = pay(data);
+    expect(alex).toMatchObject({
+      annualTakeHome: 47300,
+      annualGrossSalary: 72000,
+      annualEmployeePension: 4320,
+      annualEmployerPension: 5760,
+      pensionMethod: "salarySacrifice",
+      salaryNewerThanTakeHome: false,
+    });
+    expect(sam).toMatchObject({
+      annualTakeHome: 36600,
+      annualEmployeePension: 2400,
+      annualEmployerPension: 2400,
+      pensionMethod: "netPay",
+    });
+  });
+
+  it("annualises net-only pay and explicit pension amounts without counting a later bonus", () => {
+    const { data, role } = salaryOnly();
+    delete role.grossPay;
+    role.amountKind = "periodPay";
+    role.takeHomePay = 3000;
+    role.employeePension = {
+      arrangement: "reliefAtSource",
+      amount: 80,
+      basis: "unknown",
+    };
+    role.employerPension = {
+      arrangement: "other",
+      amount: 150,
+      basis: "unknown",
+    };
+    data.salaryHistory.push({
+      ...role,
+      id: "bonus",
+      correctsId: undefined,
+      payFrequency: "irregular",
+      effectiveStart: "2026-09-01",
+      takeHomePay: 999,
+    });
+    expect(pay(data)[0]).toMatchObject({
+      annualTakeHome: 36000,
+      annualGrossSalary: null,
+      annualEmployeePension: 1200,
+      annualEmployerPension: 1800,
+    });
+  });
+
+  it("keeps independent recurring pension flows when only the pay comes from history", () => {
+    const data = household();
+    data.jobMoveScenarios = [];
+    data.recurringFlows = data.recurringFlows.filter(
+      ({ id }) => id === "employee",
+    );
+    expect(pay(data)[0]).toMatchObject({
+      annualTakeHome: 47300,
+      annualEmployeePension: 2400,
+      annualEmployerPension: 5760,
+    });
+  });
+
+  it("uses the active contribution on gross-only pay and ignores expired and future terms", () => {
+    const { data, role } = salaryOnly();
+    delete role.takeHomePay;
+    role.employeePension = {
+      arrangement: "netPay",
+      amount: 1800,
+      basis: "unknown",
+    };
+    role.employerPension = {
+      arrangement: "other",
+      amount: 900,
+      basis: "unknown",
+      effectiveStart: "2027-01-01",
+    };
+    expect(pay(data)[0]).toMatchObject({
+      annualTakeHome: null,
+      annualEmployeePension: 1800,
+      annualEmployerPension: 0,
+      pensionMethod: "netPay",
+    });
+    role.employeePension.effectiveEnd = "2026-09-30";
+    expect(pay(data)[0]?.annualEmployeePension).toBe(0);
+    role.currency = "USD";
+    role.takeHomePay = 3000;
+    expect(pay(data)[0]?.annualTakeHome).toBeNull();
+  });
+
   it("counts only active employment, applying ownership once in either scope", () => {
     const data = household();
     const [alex, sam] = pay(data);
@@ -64,12 +235,12 @@ describe("employment pay references", () => {
       annualRecordedGrossPay: 54000,
       salaryNewerThanTakeHome: true,
       annualEmployeePension: 2400,
-      annualPension: 6000,
+      annualEmployerPension: 3600,
     });
     expect(sam).toMatchObject({
       annualTakeHome: 12000,
       annualRecordedGrossPay: 18000,
-      annualPension: 0,
+      annualEmployerPension: 2400,
     });
     data.household.activeScope = { kind: "member", memberId: "sam" };
     expect(pay(data)).toEqual([sam]);
