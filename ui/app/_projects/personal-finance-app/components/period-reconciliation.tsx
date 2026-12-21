@@ -100,6 +100,14 @@ function PeriodAmounts({
     ["Current spending", period.currentExpenditure],
     ["Retained income", period.personalCapitalFlow],
     ["Debt principal within current spending", period.debtPrincipalFlow],
+    ...(period.cumulativePrincipal
+      ? [
+          [
+            "Principal across multiple months",
+            period.cumulativePrincipal,
+          ] as const,
+        ]
+      : []),
     ["External capital", period.externalCapitalFlow],
     ["Valuation gain", period.valuationGain],
     ["Spending excluding debt principal", period.expenditure],
@@ -110,7 +118,12 @@ function PeriodAmounts({
         {period.startDate} to {period.endDate}
         {period.retainedIncomeSource === "balance-change" &&
           ". Savings estimated from the change in balances."}
+        {period.retainedIncomeSource === "mixed" &&
+          ". Savings include recorded flows and changes in cash or credit balances for accounts without flows."}
       </p>
+      {period.payments && (
+        <PeriodPayments payments={period.payments} currency={currency} />
+      )}
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         {rows.map(([label, value]) => (
           <div
@@ -125,5 +138,36 @@ function PeriodAmounts({
         ))}
       </dl>
     </>
+  );
+}
+
+function PeriodPayments({
+  payments,
+  currency,
+}: Readonly<{
+  payments: NonNullable<PortfolioReconciliationPeriod["payments"]>;
+  currency: Currency;
+}>) {
+  return (
+    <section
+      aria-label="Pay used for this estimate"
+      className="space-y-1 rounded-md border p-3 text-sm"
+    >
+      <h4 className="font-medium">Pay used for this estimate</h4>
+      {payments.map((payment) => (
+        <div
+          key={`${payment.memberId}:${payment.date}`}
+          className="flex flex-wrap justify-between gap-2 tabular-nums"
+        >
+          <span>
+            {payment.person} · {payment.date}
+            <span className="block text-xs text-muted-foreground">
+              Balances from {payment.from} to {payment.through}
+            </span>
+          </span>
+          <span>{formatAccountCurrency(payment.amount, currency)}</span>
+        </div>
+      ))}
+    </section>
   );
 }

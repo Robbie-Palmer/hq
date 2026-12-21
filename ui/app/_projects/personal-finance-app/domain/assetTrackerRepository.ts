@@ -67,6 +67,11 @@ export interface AssetTrackerRepository {
   snapshots: BalanceSnapshot[];
   capitalFlows: CapitalFlow[];
   incomeHistory: IncomeRecord[];
+  incomeContext?: {
+    receipts: IncomeRecord[];
+    ownership: AssetTrackerData["ownership"]["accounts"];
+    names: Map<string, string>;
+  };
   salaryHistory: SalaryHistoryRecord[];
   hmrcEmploymentObservations: HmrcEmploymentObservation[];
   hmrcEmploymentLabels: HmrcEmploymentLabel[];
@@ -1027,6 +1032,18 @@ export function buildRepository(
     snapshots,
     capitalFlows,
     incomeHistory: incomePeriods(data),
+    incomeContext: {
+      receipts: data.incomeHistory.map((row) => {
+        const owner = incomeOwner(data, row);
+        return owner.kind === "personal"
+          ? { ...row, memberId: owner.memberId }
+          : row;
+      }),
+      ownership: businessData.ownership.accounts,
+      names: new Map(
+        data.household.members.map((member) => [member.id, member.displayName]),
+      ),
+    },
     salaryHistory: [...data.salaryHistory].sort((a, b) =>
       compareAcceptedAt(a.acceptedAt, b.acceptedAt),
     ),

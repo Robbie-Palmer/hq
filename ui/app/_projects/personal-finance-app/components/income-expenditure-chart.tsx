@@ -1,6 +1,7 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
+import { settle, sumAmounts } from "finance-money";
 import { useState } from "react";
 import {
   Bar,
@@ -63,10 +64,31 @@ export function buildIncomeExpenditureSeries(
     currentExpenditure: period.currentExpenditure,
     difference: period.income - period.expenditure,
   }));
-  const included = new Set(periods.map((p) => p.endDate));
-  const unmatched = incomeHistory
-    .filter((row) => row.currency === currency && !included.has(row.date))
-    .map((row) => ({ date: row.date, income: row.amount }));
+  // History combines receipts by date. Two earners paid on the same day
+  // can land in different periods, so keep any unreconciled portion.
+  const included = new Map<string, number>();
+  for (const period of periods) {
+    const payments = period.payments ?? [
+      { date: period.endDate, amount: period.income },
+    ];
+    for (const payment of payments) {
+      included.set(
+        payment.date,
+        sumAmounts(included.get(payment.date) ?? 0, payment.amount),
+      );
+    }
+  }
+  const unmatched = incomeHistory.flatMap(
+    ({ date, currency: unit, amount }) => {
+      if (unit !== currency) return [];
+      const used = included.get(date);
+      const income =
+        used == null
+          ? amount
+          : settle(sumAmounts(settle(amount), -settle(used)));
+      return used != null && income <= 0 ? [] : [{ date, income }];
+    },
+  );
   return [...reconciled, ...unmatched].toSorted((a, b) =>
     a.date.localeCompare(b.date),
   );
@@ -119,6 +141,10 @@ export function IncomeExpenditureChart({
             {view === "comparison"
               ? "Long-term FI spending excludes debt principal. Current spending includes it."
               : "Income retained as personal saving or debt principal. External capital is excluded."}
+            {periods.some((period) => period.cumulativePrincipal) &&
+              " Mortgage reductions covering several months appear separately in period reconciliation."}
+            {periods.some((period) => period.payments) &&
+              " Monthly estimates use each earner’s balance dates. Income awaiting reconciliation appears without a spending estimate."}
             {!hasExpenditure &&
               " Expenditure will appear when matching balance-sheet periods are available."}
           </p>
@@ -227,43 +253,57 @@ export function IncomeExpenditureChart({
           </span>
         ))}
       </div>
-      <div className="sr-only">
-        <table>
-          <caption>Income and spending by period</caption>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Income</th>
-              <th>Long-term FI spending</th>
-              <th>Current spending</th>
-              <th>Income retained</th>
+      <IncomeExpenditureTable data={data} currency={currency} />
+    </div>
+  );
+}
+
+function IncomeExpenditureTable({
+  data,
+  currency,
+}: Readonly<{
+  data: IncomeExpenditurePoint[];
+  currency: Currency;
+}>) {
+  return (
+    <div className="sr-only">
+      <table>
+        <caption>Income and spending by period</caption>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Income</th>
+            <th>Long-term FI spending</th>
+            <th>Current spending</th>
+            <th>Income retained</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((point) => (
+            <tr
+              key={`${point.date}-${point.expenditure == null ? "pending" : "reconciled"}`}
+            >
+              <td>{point.date}</td>
+              <td>{formatAccountCurrency(point.income, currency)}</td>
+              <td>
+                {point.expenditure == null
+                  ? "Awaiting reconciliation"
+                  : formatAccountCurrency(point.expenditure, currency)}
+              </td>
+              <td>
+                {point.currentExpenditure == null
+                  ? "Awaiting reconciliation"
+                  : formatAccountCurrency(point.currentExpenditure, currency)}
+              </td>
+              <td>
+                {point.difference == null
+                  ? "Awaiting reconciliation"
+                  : formatAccountCurrency(point.difference, currency)}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {data.map((point) => (
-              <tr key={point.date}>
-                <td>{point.date}</td>
-                <td>{formatAccountCurrency(point.income, currency)}</td>
-                <td>
-                  {point.expenditure == null
-                    ? "Awaiting reconciliation"
-                    : formatAccountCurrency(point.expenditure, currency)}
-                </td>
-                <td>
-                  {point.currentExpenditure == null
-                    ? "Awaiting reconciliation"
-                    : formatAccountCurrency(point.currentExpenditure, currency)}
-                </td>
-                <td>
-                  {point.difference == null
-                    ? "Awaiting reconciliation"
-                    : formatAccountCurrency(point.difference, currency)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

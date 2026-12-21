@@ -115,6 +115,51 @@ describe("spending review", () => {
     );
     expect(screen.getByText("£100.25")).toBeVisible();
   });
+  it("explains the pay dates, cash estimates and multi-month principal in a combined period", () => {
+    const period: PortfolioReconciliationPeriod = {
+      ...february,
+      retainedIncomeSource: "mixed",
+      cumulativePrincipal: 345.67,
+      payments: [
+        {
+          memberId: "a",
+          person: "Alex",
+          date: "2026-02-16",
+          amount: 75.15,
+          from: "2026-01-20",
+          through: "2026-02-20",
+        },
+        {
+          memberId: "b",
+          person: "Sam",
+          date: "2026-02-27",
+          amount: 25.1,
+          from: "2026-01-31",
+          through: "2026-02-28",
+        },
+      ],
+    };
+    render(
+      <>
+        <PeriodReconciliation currency="GBP" periods={[period]} />
+        <IncomeExpenditureChart periods={[period]} incomeHistory={[]} />
+      </>,
+    );
+    fireEvent.click(screen.getByText("Income and spending reconciliation"));
+    const pay = screen.getByRole("region", {
+      name: "Pay used for this estimate",
+    });
+    expect(pay).toHaveTextContent("Alex · 2026-02-16");
+    expect(pay).toHaveTextContent("Balances from 2026-01-20 to 2026-02-20");
+    expect(pay).toHaveTextContent("£75.15");
+    expect(pay).toHaveTextContent("Sam · 2026-02-27");
+    expect(pay).toHaveTextContent("£25.10");
+    expect(screen.getByText(/Savings include recorded flows/)).toBeVisible();
+    expect(screen.getByText("£345.67")).toBeVisible();
+    expect(screen.getByText(/Monthly estimates use/)).toHaveTextContent(
+      "Mortgage reductions",
+    );
+  });
   it("opens a linked period, follows it by date after imports and handles a removed selection", () => {
     navigation.search = "?period=2026-01-31";
     const view = render(
@@ -192,3 +237,42 @@ describe("spending review", () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 });
+
+it("shows pending income before and after a monthly estimate without repeating its payments", () => {
+  const history = [
+    { date: "2025-12-01", amount: 65, currency: "GBP" as const },
+    { date: "2026-02-16", amount: 75, currency: "GBP" as const },
+    { date: "2026-02-27", amount: 25.25, currency: "GBP" as const },
+    { date: "2026-03-01", amount: 110, currency: "GBP" as const },
+  ];
+  const monthly = {
+    ...february,
+    payments: [
+      { memberId: "a", person: "Alex", date: "2026-02-16", amount: 75 },
+      { memberId: "b", person: "Sam", date: "2026-02-27", amount: 25.25 },
+    ],
+  };
+  render(
+    <IncomeExpenditureChart incomeHistory={history} periods={[monthly]} />,
+  );
+  expect(screen.getAllByRole("row")).toHaveLength(4);
+  expect(screen.getByText("£65.00").closest("tr")).toHaveTextContent(
+    "Awaiting reconciliation",
+  );
+  expect(screen.getByText("£110.00")).toBeInTheDocument();
+  expect(screen.queryByText("2026-02-16")).not.toBeInTheDocument();
+  expect(screen.queryByText("2026-02-27")).not.toBeInTheDocument();
+});
+
+it.each([true, false])(
+  "retains the pending part of a same-day total (monthly %s)",
+  (monthly) => {
+    const date = february.endDate;
+    const payments = [{ memberId: "a", person: "Alex", date, amount: 100.25 }];
+    const series = buildIncomeExpenditureSeries(
+      [{ date, amount: 150.35, currency: "GBP" }],
+      [monthly ? { ...february, payments } : february],
+    );
+    expect(series.map((p) => p.income)).toEqual([100.25, 50.1]);
+  },
+);

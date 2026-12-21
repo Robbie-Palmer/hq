@@ -1,5 +1,7 @@
+import { settle, sumAmounts } from "finance-money";
 import { z } from "zod";
 import { AccountIdSchema } from "./account";
+import type { BalanceSnapshot } from "./balanceSnapshot";
 
 /**
  * A movement of money on a single date. Either side may be external:
@@ -44,4 +46,63 @@ export function transferAmountTo(transfer: Transfer): number {
 
 export function transferFeeAmount(transfer: Transfer): number {
   return transfer.feeAmount ?? 0;
+}
+
+export function transferLegs(transfer: Transfer) {
+  const { date, fromAccountId, toAccountId } = transfer;
+  const legs: {
+    accountId: string;
+    date: string;
+    amount: number;
+    fee?: number;
+  }[] = [];
+  if (fromAccountId != null) {
+    legs.push({
+      accountId: fromAccountId,
+      date,
+      amount: -transferAmountFrom(transfer),
+      fee: transferFeeAmount(transfer),
+    });
+  }
+  if (toAccountId != null) {
+    legs.push({
+      accountId: toAccountId,
+      date,
+      amount: transferAmountTo(transfer),
+    });
+  }
+  return legs;
+}
+
+// Snapshots have no origin flag. A balance fully explained by the day's
+// transfers and fees is not independent evidence of another deposit.
+export function isTransferBalance(
+  previous: number,
+  movement: number,
+  balance: number,
+) {
+  return settle(sumAmounts(previous, movement)) === settle(balance);
+}
+
+export function observedSnapshots(
+  snapshots: BalanceSnapshot[],
+  transfers: Transfer[],
+) {
+  const movements = new Map<string, number>();
+  for (const transfer of transfers) {
+    for (const leg of transferLegs(transfer)) {
+      const key = JSON.stringify([leg.accountId, leg.date]);
+      movements.set(
+        key,
+        sumAmounts(movements.get(key) ?? 0, leg.amount, -(leg.fee ?? 0)),
+      );
+    }
+  }
+  const balances = new Map<string, number>();
+  return snapshots.filter(({ accountId, date, balance }) => {
+    const previous = balances.get(accountId) ?? 0;
+    balances.set(accountId, balance);
+    const movement = movements.get(JSON.stringify([accountId, date]));
+    return movement == null || !isTransferBalance(previous, movement, balance);
+  });
 }

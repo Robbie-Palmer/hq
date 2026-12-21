@@ -228,6 +228,66 @@ describe("reconcilePortfolio", () => {
     );
   });
 
+  it.each([
+    { ledger: true, transferred: 5000, unmatched: 0 },
+    { ledger: false, transferred: 5000, unmatched: 0 },
+    { ledger: undefined, transferred: 5000, unmatched: 0 },
+    { ledger: true, transferred: 4000, unmatched: 5000 },
+  ])(
+    "reconciles a home deposit once with ledger=$ledger and transfer=$transferred",
+    ({ ledger, transferred, unmatched }) => {
+      const data = portfolioData();
+      const date = "2024-02-29";
+      data.accounts.push(
+        {
+          id: "bank",
+          name: "Bank",
+          provider: "Bank",
+          assetType: "cash",
+          currency: "GBP",
+          createdAt: "2024-01-01",
+          expectedAnnualReturn: 0,
+        },
+        {
+          id: "home",
+          name: "Home",
+          provider: "Home",
+          assetType: "property",
+          currency: "GBP",
+          createdAt: date,
+          expectedAnnualReturn: 0,
+        },
+      );
+      data.snapshots.push(
+        { accountId: "bank", date: "2024-01-31", balance: 10000 },
+        { accountId: "bank", date, balance: 5500 },
+        { accountId: "home", date, balance: 5000 },
+      );
+      data.transfers = [
+        {
+          id: "deposit",
+          date,
+          amount: transferred,
+          fromAccountId: "bank",
+          toAccountId: "home",
+        },
+      ];
+      data.capitalFlows =
+        ledger === undefined ? [] : [{ accountId: "home", date, amount: 5000 }];
+      if (ledger)
+        data.capitalFlows.push({ accountId: "bank", date, amount: -4500 });
+      const row = reconcilePortfolio(buildRepository(data))[0];
+      expect(row).toMatchObject({
+        personalCapitalFlow: 500,
+        currentExpenditure: 9500,
+        propertyFunding: unmatched,
+      });
+      expect(row?.propertyTransfers?.map((t) => t.amount)).toEqual(
+        unmatched ? [] : [5000],
+      );
+    },
+  );
+
   it("separates debt principal and external capital from personal saving", () => {
     const data = portfolioData();
     data.capitalFlows.push(
@@ -531,4 +591,155 @@ describe("reconcilePortfolio", () => {
         removedMortgageCost,
     );
   });
+});
+
+it.each(["2024-02-20", "2024-03-03", null])(
+  "keeps a cumulative mortgage reduction out of pay periods when posted on %s",
+  (date) => {
+    const data = mortgageHistory();
+    data.capitalFlows = date
+      ? [{ accountId: "home", date, amount: 4000, kind: "debtPrincipal" }]
+      : [];
+    const periods = reconcilePortfolio(buildRepository(data));
+    expect(periods.map((p) => p.personalCapitalFlow)).toEqual([8000, 5000]);
+    expect(periods[0]).toMatchObject({
+      cumulativePrincipal: 4000,
+      valuationGain: 0,
+      netCapitalFlow: 12000,
+    });
+    expect(periods[1]?.debtPrincipalFlow).toBe(0);
+    expect(representativeAnnualSavings(periods)).toBeCloseTo(
+      ((8000 / 29 + 5000 / 31) * 365.2425) / 2,
+    );
+  },
+);
+
+function mortgageHistory() {
+  const data = portfolioData();
+  const base = data.accounts[0];
+  if (!base) throw new Error("Missing portfolio");
+  const property = { ...base, createdAt: "2023-01-01" };
+  data.accounts.push(
+    { ...property, id: "home", assetType: "property" },
+    { ...property, id: "loan", assetType: "mortgage", linkedAccountId: "home" },
+  );
+  data.snapshots.push(
+    { accountId: "home", date: "2023-01-01", balance: 150000 },
+    { accountId: "loan", date: "2023-01-01", balance: -90000 },
+    { accountId: "loan", date: "2024-02-29", balance: -86000 },
+  );
+  return data;
+}
+
+it("keeps individual repayments when a statement spans multiple dated entries", () => {
+  const data = mortgageHistory();
+  data.capitalFlows = [
+    {
+      accountId: "loan",
+      date: "2024-01-20",
+      amount: 2000,
+      kind: "debtPrincipal",
+    },
+    {
+      accountId: "loan",
+      date: "2024-02-20",
+      amount: 2000,
+      kind: "debtPrincipal",
+    },
+  ];
+  const [period] = reconcilePortfolio(buildRepository(data));
+  expect(period?.debtPrincipalFlow).toBe(2000);
+  expect(period?.cumulativePrincipal).toBeUndefined();
+});
+
+it("does not use a mismatched entry or increasing loan balance as cumulative principal", () => {
+  const data = mortgageHistory();
+  data.capitalFlows = [
+    {
+      accountId: "loan",
+      date: "2024-02-20",
+      amount: 250,
+      kind: "debtPrincipal",
+    },
+  ];
+  data.snapshots.push({
+    accountId: "loan",
+    date: "2024-06-30",
+    balance: -88000,
+  });
+  data.incomeHistory.push({
+    date: "2024-06-30",
+    amount: 5000,
+    currency: "GBP",
+  });
+  const periods = reconcilePortfolio(buildRepository(data));
+  expect(periods.map((p) => p.debtPrincipalFlow)).toEqual([250, 0, 0]);
+  expect(periods.every((p) => p.cumulativePrincipal == null)).toBe(true);
+});
+
+it("waits for a statement-date conversion even when both period ends have rates", () => {
+  const data = mortgageHistory();
+  for (const account of data.accounts)
+    if (account.id !== "portfolio") account.currency = "USD";
+  data.incomeHistory = [
+    { date: "2024-01-31", amount: 9000, currency: "GBP" },
+    { date: "2024-03-31", amount: 8000, currency: "GBP" },
+  ];
+  const rate = (validAt: string) => ({
+    id: validAt,
+    validAt,
+    acceptedAt: `${validAt}T00:00:00Z`,
+    fromCurrency: "USD" as const,
+    toCurrency: "GBP" as const,
+    rate: 0.8,
+    source: { kind: "manual" as const, id: "test" },
+  });
+  data.exchangeRateObservations = [rate("2024-01-31"), rate("2024-03-31")];
+  const periods = () => reconcilePortfolio(buildRepository(data));
+  expect(periods()).toEqual([]);
+  data.exchangeRateObservations.push(rate("2024-02-29"));
+  expect(periods()[0]?.cumulativePrincipal).toBe(3200);
+});
+
+it("keeps an exact investment balance period when a later payday has no balance", () => {
+  const data = portfolioData();
+  data.capitalFlows = [];
+  data.incomeHistory = [
+    { date: "2024-02-29", amount: 10000, currency: "GBP" },
+    { date: "2024-03-30", amount: 8000, currency: "GBP" },
+  ];
+  expect(reconcilePortfolio(buildRepository(data))).toMatchObject([
+    { endDate: "2024-02-29", expenditure: 2000, personalCapitalFlow: 8000 },
+  ]);
+});
+
+it("mixes exact and monthly periods without counting any pay or balance change twice", () => {
+  const data = portfolioData();
+  data.capitalFlows = [];
+  const account = data.accounts[0];
+  if (!account) throw new Error("Missing portfolio");
+  account.assetType = "cash";
+  data.snapshots.push(
+    { accountId: "portfolio", date: "2024-02-20", balance: 105000 },
+    { accountId: "portfolio", date: "2024-04-30", balance: 114000 },
+  );
+  data.incomeHistory = [
+    { date: "2024-02-20", amount: 7000, currency: "GBP" },
+    { date: "2024-02-27", amount: 4000, currency: "GBP" },
+    { date: "2024-03-31", amount: 8000, currency: "GBP" },
+    { date: "2024-04-30", amount: 6000, currency: "GBP" },
+  ];
+  expect(
+    reconcilePortfolio(buildRepository(data)).map((p) => [
+      p.startDate,
+      p.endDate,
+      p.income,
+      p.personalCapitalFlow,
+    ]),
+  ).toEqual([
+    ["2024-01-31", "2024-02-20", 7000, 5000],
+    ["2024-02-20", "2024-02-29", 4000, 3000],
+    ["2024-02-29", "2024-03-31", 8000, 5000],
+    ["2024-03-31", "2024-04-30", 6000, 1000],
+  ]);
 });
