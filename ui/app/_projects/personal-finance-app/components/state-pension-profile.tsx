@@ -87,7 +87,7 @@ function ForecastFields({ draft, change }: FieldProps) {
   return (
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       <label className="grid min-w-0 gap-1 text-xs" htmlFor={id}>
-        State Pension
+        <span>State Pension</span>
         <select
           id={id}
           className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm"
