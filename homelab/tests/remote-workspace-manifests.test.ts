@@ -395,8 +395,14 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
   assert.ok(bootstrap.includes("--only-names"));
   assert.ok(!bootstrap.includes("prd_vector_development"));
   assert.ok(health.includes("rollout status deployment/romm"));
-  assert.ok(
-    health.includes("https://vector-development.tailaa0e46.ts.net:8080/"),
+  const healthLines = health.split("\n").map((line) => line.trim());
+  const rommEndpointLine = healthLines.indexOf(
+    "https://vector-development.tailaa0e46.ts.net:8080/ >/dev/null",
+  );
+  assert.ok(rommEndpointLine > 0);
+  assert.equal(
+    healthLines[rommEndpointLine - 1],
+    "curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \\",
   );
   assert.ok(runbook.includes("Mac mini's 10 TB media drive"));
   assert.ok(runbook.includes("independent `gaming/prd`"));
