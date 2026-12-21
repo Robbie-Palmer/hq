@@ -34,6 +34,11 @@ function StatePensionProfiles() {
         can also save qualifying years from your National Insurance (NI) record.
         Saving these details does not change your income or projections.
       </p>
+      <p className="text-muted-foreground">
+        Saving your first forecast upgrades the whole workspace. Older versions
+        of Asset Tracker cannot open it. Keep any backups you made with an older
+        version.
+      </p>
       {household.members.map((person) => (
         <StatePensionProfile
           key={JSON.stringify([localDatasetId, person.id])}

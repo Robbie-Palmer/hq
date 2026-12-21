@@ -125,6 +125,54 @@ describe("createLocalAssetTrackerApi", () => {
     expect(await createApi().load()).toEqual({ data: demo, persisted: false });
   });
 
+  it("requires the shared lock for forecast restores, imports and later writes but allows recovery reads", async () => {
+    vi.stubGlobal("navigator", {});
+    const api = createApi();
+    const before = await api.clear();
+    const forecast = {
+      startDate: "2055-10-01",
+      asOfDate: "2025-01-01",
+      annualNet: 7400,
+      source: "Statement",
+    };
+    const data = {
+      ...before,
+      household: {
+        ...before.household,
+        members: before.household.members.map((member) => ({
+          ...member,
+          statePension: forecast,
+        })),
+      },
+    };
+    const backup = createAssetTrackerBackup(data);
+    const locked = {
+      code: "SNAPSHOT_LOCK_UNAVAILABLE",
+      message: expect.stringContaining("Web Locks"),
+    };
+    await expect(api.restoreBackup(backup)).rejects.toMatchObject(locked);
+    await expect(api.importData(data)).rejects.toMatchObject(locked);
+    expect(window.localStorage.getItem("assettracker:data:v4")).toBeNull();
+    expect((await api.load()).data).toEqual(before);
+
+    const request = mockLocks();
+    const restored = await api.restoreBackup(backup);
+    expect(request).toHaveBeenCalledWith(
+      ASSET_TRACKER_STORAGE_KEY,
+      expect.any(Function),
+    );
+    expect(
+      JSON.parse(window.localStorage.getItem("assettracker:data:v3") ?? "{}"),
+    ).toEqual({ format: "assettracker-moved-to-v4" });
+    vi.stubGlobal("navigator", {});
+    await expect(api.setWithdrawalRate({ rate: 0.038 })).rejects.toMatchObject(
+      locked,
+    );
+    await expect(api.clear()).rejects.toMatchObject(locked);
+    await expect(api.reset()).rejects.toMatchObject(locked);
+    expect((await createApi().load()).data).toEqual(restored);
+  });
+
   it("retains the existing browser storage contract", () => {
     expect(ASSET_TRACKER_STORAGE_KEY).toBe("assettracker:data:v1");
   });

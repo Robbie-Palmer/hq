@@ -294,7 +294,8 @@ export type AssetTrackerLoadResult = {
 
 export const ASSET_TRACKER_STORAGE_KEY = workspaceKey(1);
 
-const latestStorageVersion = 4;
+const forecastStorageVersion = 4;
+const latestStorageVersion = forecastStorageVersion;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -309,7 +310,8 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
-  if (data.household.members.some((member) => member.statePension)) return 4;
+  if (data.household.members.some((member) => member.statePension))
+    return forecastStorageVersion;
   if (data.positions?.length) return 3;
   if (data.incomeHistory.some((row) => row.memberId)) return 2;
   return 1;
@@ -443,8 +445,16 @@ function parseWorkspace(value: unknown): AssetTrackerData {
 // Older tabs can restore, clear or reset without reading their workspace.
 // Retire old copies only once the newest version is durable.
 function writeWorkspace(storage: Storage, value: unknown, version: number) {
+  // commit uses the shared lock when available. Block its unlocked fallback
+  // for upgrades and subsequent writes, even if this edit has no forecast.
+  if (version >= forecastStorageVersion && !globalThis.navigator?.locks) {
+    throw new AssetTrackerCommandError(
+      "SNAPSHOT_LOCK_UNAVAILABLE",
+      "Saving or restoring this workspace requires a browser with Web Locks. No data was changed.",
+    );
+  }
   storage.setItem(workspaceKey(version), JSON.stringify(value));
-  for (let older = 1; older < version; older++) {
+  for (let older = version - 1; older >= 1; older--) {
     const key = workspaceKey(older);
     try {
       storage.setItem(
@@ -504,6 +514,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
       writeWorkspace(storage, storageCompatibleData(parsed), version);
     } catch (cause) {
+      if (cause instanceof AssetTrackerCommandError) throw cause;
       throw new AssetTrackerStorageError(
         "Browser storage could not be written",
         {

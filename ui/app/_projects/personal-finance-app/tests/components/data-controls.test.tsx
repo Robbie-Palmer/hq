@@ -66,7 +66,7 @@ describe("DataControls", () => {
         storedRecords: 20,
         latestAccountBalances: [],
       },
-      data: {},
+      data: { household: { members: [] } },
     },
     sourceVersion: 1,
     migrated: false,
@@ -218,6 +218,28 @@ describe("DataControls", () => {
     );
     expect(restoreBackup).toHaveBeenCalledWith(preview.backup);
     expect(screen.getByText("Restored household.json")).toBeVisible();
+  });
+
+  it("warns about workspace compatibility before restoring a forecast", async () => {
+    previewBackup.mockResolvedValueOnce({
+      ...preview,
+      backup: {
+        ...preview.backup,
+        data: {
+          household: { members: [{ statePension: { annualNet: 8400 } }] },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    render(<DataControls mode="data" />);
+    await user.upload(
+      screen.getByLabelText("Choose Asset Tracker backup file"),
+      new File(["backup"], "forecast.json", { type: "application/json" }),
+    );
+    expect(
+      await screen.findByText(/This backup includes a State Pension forecast/),
+    ).toBeVisible();
+    expect(restoreBackup).not.toHaveBeenCalled();
   });
 
   it("shows invalid backup errors without offering replacement", async () => {
