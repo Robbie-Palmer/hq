@@ -24,6 +24,7 @@ type SeriesChartProps = Readonly<{
     step?: boolean;
   }>;
   label: string;
+  selected?: number;
   timeLabel(value: number): string;
   formatValue(value: number): string;
   formatTooltipValue(value: number): string;
@@ -37,6 +38,7 @@ export function PlanningSeriesChart({
   data,
   series,
   label,
+  selected,
   timeLabel,
   formatValue,
   formatTooltipValue,
@@ -78,12 +80,7 @@ export function PlanningSeriesChart({
               />
             }
           />
-          <ReferenceLine
-            y={0}
-            stroke="var(--muted-foreground)"
-            strokeDasharray="5 4"
-            ifOverflow="extendDomain"
-          />
+          {referenceLines(selected)}
           {plotLines(series, data)}
         </LineChart>
       </ResponsiveContainer>
@@ -107,4 +104,24 @@ function plotLines(
       isAnimationActive={false}
     />
   ));
+}
+
+function referenceLines(selected?: number) {
+  return (
+    <>
+      <ReferenceLine
+        y={0}
+        stroke="var(--muted-foreground)"
+        strokeDasharray="5 4"
+        ifOverflow="extendDomain"
+      />
+      {selected != null && (
+        <ReferenceLine
+          x={selected}
+          stroke="var(--muted-foreground)"
+          strokeDasharray="3 3"
+        />
+      )}
+    </>
+  );
 }

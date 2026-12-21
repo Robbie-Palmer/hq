@@ -85,7 +85,9 @@ vi.mock("recharts", () => ({
     </div>
   ),
   Bar: ({ children, dataKey }: { children?: ReactNode; dataKey: string }) => (
-    <div data-series={dataKey}>{children}</div>
+    <div data-series={dataKey} data-mark="bar">
+      {children}
+    </div>
   ),
   Area: ({ dataKey }: { dataKey: string }) => (
     <div data-range-series={dataKey} />
@@ -607,7 +609,7 @@ describe("SpendingBaselineManager", () => {
     );
     expect(
       screen.getByRole("link", { name: "View updated results" }),
-    ).toHaveAttribute("href", "#fi-results");
+    ).toHaveAttribute("href", "/assettracker/planning#fi-results");
   });
 
   it("accepts annual entry without multiplying the amounts", async () => {
@@ -967,7 +969,7 @@ describe("PortfolioGoal", () => {
   it("plots current and long-term spending and switches to retained income", async () => {
     mockAssetTracker({
       incomeHistory: [
-        { date: "2026-01-31", amount: 4_000, currency: "GBP" },
+        { date: "2026-01-31", amount: 4_000.75, currency: "GBP" },
         { date: "2026-02-28", amount: 4_200, currency: "GBP" },
       ],
       financialIndependence: {
@@ -977,16 +979,16 @@ describe("PortfolioGoal", () => {
             startDate: "2025-12-31",
             endDate: "2026-01-31",
             openingNetWorth: 100_000,
-            closingNetWorth: 101_500,
-            income: 4_000,
-            netCapitalFlow: 1_500,
-            personalCapitalFlow: 1_500,
+            closingNetWorth: 101_500.25,
+            income: 4_000.75,
+            netCapitalFlow: 1_500.25,
+            personalCapitalFlow: 1_500.25,
             debtPrincipalFlow: 500,
             externalCapitalFlow: 0,
             retainedIncomeSource: "balance-change",
             valuationGain: 0,
-            expenditure: 2_500,
-            currentExpenditure: 3_000,
+            expenditure: 2_500.5,
+            currentExpenditure: 3_000.5,
             days: 31,
             annualizedExpenditure: 29_455.04,
             annualizedCurrentExpenditure: 35_346.05,
@@ -1004,15 +1006,15 @@ describe("PortfolioGoal", () => {
     expect(
       screen.getByRole("img", { name: "Income and spending by period" }),
     ).toBeVisible();
-    expect(screen.getByTestId("line-chart")).toHaveAttribute(
+    expect(screen.getByTestId("composed-chart")).toHaveAttribute(
       "data-chart-data",
       JSON.stringify([
         {
           date: "2026-01-31",
-          income: 4_000,
-          expenditure: 2_500,
-          currentExpenditure: 3_000,
-          difference: 1_500,
+          income: 4_000.75,
+          expenditure: 2_500.5,
+          currentExpenditure: 3_000.5,
+          difference: 1_500.25,
         },
         { date: "2026-02-28", income: 4_200 },
       ]),
@@ -1024,11 +1026,25 @@ describe("PortfolioGoal", () => {
     expect(
       document.querySelector('[data-series="currentExpenditure"]'),
     ).toHaveAttribute("data-dots", "visible");
+    const table = screen.getByRole("table", {
+      name: "Income and spending by period",
+    });
     expect(
-      screen.getByRole("table", { name: "Income and spending by period" }),
-    ).toHaveTextContent(
-      "2026-01-31£4,000£2,500£3,000£1,5002026-02-28£4,200Awaiting reconciliationAwaiting reconciliationAwaiting reconciliation",
-    );
+      within(table)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      "2026-01-31",
+      "£4,000.75",
+      "£2,500.50",
+      "£3,000.50",
+      "£1,500.25",
+      "2026-02-28",
+      "£4,200.00",
+      "Awaiting reconciliation",
+      "Awaiting reconciliation",
+      "Awaiting reconciliation",
+    ]);
     expect(screen.getByText("Estimated from balances")).toBeVisible();
     expect(
       screen.getByText("£35,346/yr current spending, including debt principal"),
@@ -1043,7 +1059,7 @@ describe("PortfolioGoal", () => {
     expect(document.querySelector('[data-series="expenditure"]')).toBeNull();
     expect(
       document.querySelector('[data-series="difference"]'),
-    ).toHaveAttribute("data-dots", "visible");
+    ).toHaveAttribute("data-mark", "bar");
   });
 
   it("separates mortgage cash flow, principal, and post-payoff spending", () => {

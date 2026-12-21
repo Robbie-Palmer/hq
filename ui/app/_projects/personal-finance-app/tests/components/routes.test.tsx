@@ -210,7 +210,11 @@ describe("Asset Tracker project routes", () => {
       ],
       planningCases: [],
       setPlanningChecklistItemStatus: vi.fn(),
-      financialIndependence: { periods: [] },
+      spendingBaselines: [],
+      financialIndependence: {
+        periods: [],
+        spendingBasis: { kind: "reconciled" },
+      },
       household: {
         members: [
           { id: "alex", displayName: "Alex" },
@@ -345,6 +349,10 @@ describe("Asset Tracker project routes", () => {
     expect(
       screen.getByText("Income and spending", { selector: "p" }),
     ).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Spending baseline" }),
+    ).toBeVisible();
+    expect(screen.getByText(/Add period income history/)).toBeVisible();
     fireEvent.keyDown(screen.getByRole("tab", { name: "Schedule" }), {
       key: "Enter",
     });

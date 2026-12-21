@@ -221,6 +221,43 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("reviews a linked spending period and switches to retained income on mobile", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 390, height: 844 });
+      await page.goto(
+        `${BASE_URL}/assettracker/cash-flow?period=2023-06-01#spending`,
+        { waitUntil: "networkidle0" },
+      );
+      const slider = '#period-review[open] input[type="range"]';
+      await page.waitForSelector(slider, { timeout: 5000 });
+      expect(
+        await page.$eval(slider, (el) => el.getAttribute("aria-valuetext")),
+      ).toBe("1 Jun 2023");
+      await page.focus(slider);
+      await page.keyboard.press("End");
+      await page.waitForSelector(`${slider}[aria-valuetext="1 Dec 2024"]`, {
+        timeout: 5000,
+      });
+      await page.waitForSelector("#period-review .recharts-line-curve", {
+        timeout: 5000,
+      });
+      await page.locator("button::-p-text(Retained)").setTimeout(5000).click();
+      await page.waitForSelector(
+        '[aria-label="Income retained by period"] .recharts-bar-rectangle',
+        { timeout: 5000 },
+      );
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("opens the cash schedule by link and keeps its reserve setting on mobile", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
