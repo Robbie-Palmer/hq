@@ -21,9 +21,10 @@ project quota. Rebuildable caches live under
 `/srv/vector-development/t3-code-cache` with a 250 GiB project quota.
 Attic stores the shared Nix binary cache under `/srv/vector-development/attic`
 with its own 100 GiB project quota. The declared project quotas leave about
-100 GiB unallocated for the local Nix store, filesystem overhead, and other
-host data. Attic data is rebuildable and excluded from the workstation backup
-set.
+100 GiB unallocated before optional services. RomM may use 20 GiB of that
+headroom for its metadata and database, leaving about 80 GiB for the local Nix
+store, filesystem overhead, and other host data. Attic data is rebuildable and
+excluded from the workstation backup set.
 
 ## Shared Nix cache
 
@@ -525,6 +526,52 @@ The 10 TB media drive remains attached to the Mac mini. Keep Vector's playable
 set locally so couch gaming does not depend on the Mac or network. An external
 NVMe SSD is suitable for a larger local Steam or ROM library after adding a
 stable ext4 mount by filesystem UUID; keep Proton prefixes off exFAT.
+
+## RomM game catalog
+
+[ADR 033](../../ui/content/projects/homelab/adrs/033-tailnet-romm-game-catalog.mdx)
+keeps browsing separate from launching. RomM and MariaDB run in Vector's K3s
+plane, while Steam remains the couch launcher. The catalog mounts
+`/home/gaming/ROMs` read-only and cannot rename, delete, or download into the
+playable library.
+
+RomM's database, artwork, configuration, and cache use
+`/srv/vector-development/romm`, which has an independent 20 GiB project quota.
+The Kubernetes claim describes 250 GiB for Vector's local playable subset; it
+does not claim the Mac mini's 10 TB media drive as local storage. Failure of the
+RomM layout or quota unit does not block K3s, Steam, emulators, or Attic.
+
+The service has the fixed cluster-only address `10.43.80.80:8080`. Tailscale
+Serve publishes it only to the tailnet at:
+
+```text
+https://vector-development.tailaa0e46.ts.net:8080
+```
+
+There is no NodePort, public ingress, or LAN listener. RomM's own account login
+remains enabled as a second boundary. The first visit presents RomM's setup
+wizard and creates the local administrator.
+
+RomM uses only generated credentials from the independent `gaming/prd`
+Doppler scope. The operator copies the three explicitly allowlisted values into
+the `gaming` namespace; it does not expose the broader Vector host or agent
+runtime secret scopes. Bootstrap and deploy it with:
+
+```bash
+mise run //homelab:vector-gaming-secrets-bootstrap
+mise run //homelab:doppler-operator-install-vector
+mise run //homelab:vector-rebuild
+mise run //homelab:k3s-deploy-vector
+mise run //homelab:vector-health
+```
+
+The generated database and application secrets are recoverable from Doppler.
+The local administrator and catalog metadata live in the retained RomM volume;
+if that volume is deliberately discarded, run the setup wizard again and
+rescan the read-only library. Emulator saves and Steam shortcuts are unaffected.
+Optional ScreenScraper, SteamGridDB, and RetroAchievements API credentials may
+be added later by storing them in `gaming/prd` and extending the explicit
+`DopplerSecret` allowlist.
 
 ## Severe vulnerability controller
 

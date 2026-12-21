@@ -307,6 +307,10 @@ run = "bash scripts/install-vector-attic-secret.sh"
 description = "Create Vector's tailnet-only shared Nix cache and root writer token"
 run = "bash scripts/initialize-vector-attic-cache.sh"
 
+[tasks.vector-gaming-secrets-bootstrap]
+description = "Create RomM's generated secrets in the independent gaming scope"
+run = "bash scripts/bootstrap-vector-gaming-secrets.sh"
+
 [tasks.vector-rpcn-configure]
 description = "Install RPCN credentials from the scoped secret provider without exposing the raw password to Vector"
 run = "bash scripts/configure-vector-rpcn.sh"
@@ -379,9 +383,11 @@ bash -n \
   hosts/vector-development/scripts/configure-steam-rom-library.bash \
   hosts/vector-development/scripts/create-attic-data-layout.bash \
   hosts/vector-development/scripts/create-data-layout.bash \
+  hosts/vector-development/scripts/create-romm-data-layout.bash \
   hosts/vector-development/scripts/exit-current-steam-game.bash \
   hosts/vector-development/scripts/apply-attic-project-quota.bash \
   hosts/vector-development/scripts/apply-project-quotas.bash \
+  hosts/vector-development/scripts/apply-romm-project-quota.bash \
   hosts/vector-development/scripts/configure-tailscale-serve.bash \
   hosts/vector-development/scripts/apply-fan-curve.bash \
   hosts/vector-development/scripts/apply-quiet-profile.bash \
@@ -400,6 +406,7 @@ bash -n \
   scripts/configure-vector-rpcn.sh \
   scripts/install-vector-attic-secret.sh \
   scripts/initialize-vector-attic-cache.sh \
+  scripts/bootstrap-vector-gaming-secrets.sh \
   scripts/rebuild-vector-development.sh \
   scripts/vector-development-health.sh \
   scripts/vector-gpu-benchmark.sh \
@@ -455,6 +462,7 @@ EXPECTED_KUBE_CONTEXT="${VECTOR_DEVELOPMENT_KUBE_CONTEXT:-vector-development}" \
 EXPECTED_KUBE_LOCATION=home \
 DOPPLER_TOKEN_LABEL_PREFIX=vector-development-k3s \
   bash scripts/install-doppler-operator.sh \
+    "gaming:doppler-token:gaming:prd" \
     "t3-code:doppler-token:homelab:prd_vector_development" \
     "t3-code:doppler-agent-token:personal-site:dev_agent" \
     "t3-code:doppler-posthog-read-token:personal-site:dev_agent_observability" \

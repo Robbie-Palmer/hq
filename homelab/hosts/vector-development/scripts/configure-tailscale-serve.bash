@@ -11,3 +11,4 @@ for offset in 0 1 2 3 4; do
   tailscale serve --bg --https="${port}" "http://127.0.0.1:${node_port}"
 done
 tailscale serve --bg --https=8443 http://127.0.0.1:8080
+tailscale serve --bg --https=8080 http://10.43.80.80:8080

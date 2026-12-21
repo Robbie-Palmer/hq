@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: romm-state-vector-development
+spec:
+  accessModes:
+    - ReadWriteOnce
+  capacity:
+    storage: 20Gi
+  local:
+    path: /srv/vector-development/romm
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - vector-development
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: romm-state-local
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: romm-state
+  namespace: gaming
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: romm-state-local
+  volumeName: romm-state-vector-development
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: romm-library-vector-development
+spec:
+  accessModes:
+    - ReadOnlyMany
+  capacity:
+    storage: 250Gi
+  local:
+    path: /home/gaming/ROMs
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - vector-development
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: romm-library-local
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: romm-library
+  namespace: gaming
+spec:
+  accessModes:
+    - ReadOnlyMany
+  resources:
+    requests:
+      storage: 250Gi
+  storageClassName: romm-library-local
+  volumeName: romm-library-vector-development
