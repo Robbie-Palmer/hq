@@ -1,43 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Re-applies the stable tailnet listeners without disturbing listeners owned
-# by T3 Code or observability. Other serve invocations can overwrite these,
-# so launchd periodically verifies and restores them.
+# Re-applies Tailscale Serve for SilverBullet (port 3001). The serve config
+# can be overwritten by other Tailscale serve/funnel invocations (e.g.
+# t3-code preview agents), so this script periodically verifies and
+# re-applies the desired state.
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-SB_PORT="${SB_PORT:-3001}"
-SB_HTTPS_PORT="${SB_HTTPS_PORT:-8444}"
-VIRGIN_TV_PORT="${VIRGIN_TV_PORT:-30775}"
-VIRGIN_TV_HTTPS_PORT="${VIRGIN_TV_HTTPS_PORT:-8445}"
+DESIRED_PORT="${SB_PORT:-3001}"
+TAILSCALE_COMMAND="${TAILSCALE_COMMAND:-tailscale}"
+DESIRED_PROXY="http://127.0.0.1:${DESIRED_PORT}"
 
-if ! command -v tailscale >/dev/null 2>&1; then
+if ! command -v "${TAILSCALE_COMMAND}" >/dev/null 2>&1; then
   echo "$(date '+%F %T') tailscale command not found; skipping" >&2
   exit 0
 fi
 
-if ! tailscale status >/dev/null 2>&1; then
+if ! command -v jq >/dev/null 2>&1; then
+  echo "$(date '+%F %T') jq command not found; skipping" >&2
+  exit 0
+fi
+
+if ! "${TAILSCALE_COMMAND}" status >/dev/null 2>&1; then
   echo "$(date '+%F %T') tailscale not connected; skipping" >&2
   exit 0
 fi
 
-status_json="$(tailscale serve status --json 2>/dev/null || echo '{}')"
+status_json="$("${TAILSCALE_COMMAND}" serve status --json 2>/dev/null || echo '{}')"
 
-ensure_listener() {
-  local name=$1
-  local https_port=$2
-  local backend_port=$3
+if jq --exit-status --arg desired_proxy "${DESIRED_PROXY}" '
+  (.TCP["443"].HTTPS == true)
+    and any(
+      (.Web // {}) | to_entries[]?;
+      (.key | endswith(":443"))
+        and (.value.Handlers["/"].Proxy == $desired_proxy)
+    )
+' <<<"${status_json}" >/dev/null 2>&1; then
+  exit 0
+fi
 
-  if echo "${status_json}" \
-    | grep -q "\"[^\"]*:${https_port}\"" \
-    && echo "${status_json}" | grep -q "127.0.0.1:${backend_port}"; then
-    return
-  fi
-
-  echo "$(date '+%F %T') re-applying Tailscale Serve for ${name} on HTTPS ${https_port}"
-  tailscale serve --yes --bg --https="${https_port}" "${backend_port}"
-}
-
-ensure_listener SilverBullet "${SB_HTTPS_PORT}" "${SB_PORT}"
-ensure_listener virgin-tv-remote "${VIRGIN_TV_HTTPS_PORT}" "${VIRGIN_TV_PORT}"
+echo "$(date '+%F %T') re-applying Tailscale Serve for SilverBullet on port ${DESIRED_PORT}"
+"${TAILSCALE_COMMAND}" serve --bg "${DESIRED_PORT}"

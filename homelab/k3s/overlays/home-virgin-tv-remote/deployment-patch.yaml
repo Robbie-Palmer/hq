@@ -1,9 +1,0 @@
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: virgin-tv-remote
-spec:
-  template:
-    spec:
-      nodeSelector:
-        homelab.dev/location: home
