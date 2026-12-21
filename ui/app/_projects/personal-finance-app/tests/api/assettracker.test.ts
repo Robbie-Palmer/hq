@@ -17,6 +17,14 @@ import {
 } from "../../domain/household";
 
 describe("createLocalAssetTrackerApi", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("preserves positions across upgrades, backup restore and writes by old tabs", async () => {
     mockLocks();
     const api = createApi();
@@ -73,14 +81,6 @@ describe("createLocalAssetTrackerApi", () => {
     const demo = await api.reset();
     window.localStorage.setItem("assettracker:data:v2", JSON.stringify(saved));
     expect(await createApi().load()).toEqual({ data: demo, persisted: false });
-  });
-
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
   });
 
   it("retains the existing browser storage contract", () => {

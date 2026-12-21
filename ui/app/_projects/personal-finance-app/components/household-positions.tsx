@@ -89,7 +89,7 @@ function PartyDetails({ draft: p, update }: Readonly<PartyProps>) {
   if (p.kind === "equity")
     return (
       <label>
-        Property
+        <span>Property</span>
         <select
           className={selection}
           value={p.propertyKey ?? ""}
@@ -309,7 +309,7 @@ function BalancePaste({
 function EntryList({ draft, update }: Readonly<PartyProps>) {
   const equity = draft.kind === "equity";
   const entries = draft.entries;
-  const [version, remount] = useState(0);
+  const [version, setVersion] = useState(0);
   return (
     <>
       {entries.map((row, i) => (
@@ -319,7 +319,7 @@ function EntryList({ draft, update }: Readonly<PartyProps>) {
           equity={equity}
           edit={(next) => update({ entries: entries.with(i, next) })}
           remove={() => {
-            remount(version + 1);
+            setVersion(version + 1);
             update({ entries: entries.filter((_, j) => j !== i) });
           }}
         />
@@ -361,13 +361,13 @@ function usePositionEditor(initial: Position, cancel: () => void) {
     localDatasetId,
     previous: initial.entries.length ? initial : undefined,
   }));
-  const [draft, set] = useState(initial);
+  const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState("");
+  const [error, setError] = useState("");
   const equity = draft.kind === "equity";
   const update = (patch: Partial<Position>) => {
-    set({ ...draft, ...patch });
-    fail("");
+    setDraft({ ...draft, ...patch });
+    setError("");
   };
   const entries = draft.entries;
   const sorted = entries.toSorted((a, b) => a.date.localeCompare(b.date));
@@ -381,7 +381,7 @@ function usePositionEditor(initial: Position, cancel: () => void) {
       });
       cancel();
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Could not save. Try again.");
+      setError(e instanceof Error ? e.message : "Could not save. Try again.");
       setBusy(false);
     }
   }
@@ -501,15 +501,15 @@ function PositionCard({
 function usePositionList() {
   const { household, localDatasetId, positions, savePosition } =
     useAssetTracker();
-  const [editing, edit] = useState<Position | null>(null);
-  const [error, fail] = useState("");
+  const [editing, setEditing] = useState<Position | null>(null);
+  const [error, setError] = useState("");
   const members = household.members;
 
   function start(kind: Position["kind"]) {
-    fail("");
+    setError("");
     const primary = members[0]?.id;
     const other = members[1]?.id;
-    edit({
+    setEditing({
       positionId: crypto.randomUUID(),
       kind,
       name: "",
@@ -525,7 +525,7 @@ function usePositionList() {
       )
     )
       return;
-    fail("");
+    setError("");
     try {
       await savePosition({
         localDatasetId,
@@ -533,13 +533,13 @@ function usePositionList() {
         change: { action: "remove", positionId: p.positionId },
       });
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Could not remove this entry.");
+      setError(e instanceof Error ? e.message : "Could not remove this entry.");
     }
   }
   return {
     household,
     editing,
-    edit,
+    edit: setEditing,
     start,
     remove,
     error,
