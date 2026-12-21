@@ -15,7 +15,7 @@ RUN python -m pip install \
     --require-hashes \
     --requirement requirements.txt
 
-COPY app.py schedule.py schedule.json token_store.py index.html app.js style.css ./
+COPY app.py schedule.py schedule.json settings.py token_store.py index.html app.js style.css ./
 
 EXPOSE 8080
 

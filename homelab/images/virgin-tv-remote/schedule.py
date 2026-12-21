@@ -1,44 +1,103 @@
-# ruff: noqa: TRY004
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Final, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+MAX_HISTORY_RECORDS: Final = 100
+DEFAULT_TIMEZONE: Final = "Europe/London"
+DEFAULT_GUIDE_REFRESH_MINUTES: Final = 180
+DEFAULT_GRACE_MINUTES: Final = 10
 
 
-@dataclass(frozen=True)
-class ScheduleEntry:
-    id: str
-    programme: str
-    channel_number: str
-    days: tuple[int, ...]
-    enabled: bool
-
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "programme": self.programme,
-            "channel_number": self.channel_number,
-            "days": [DAY_NAMES[day] for day in self.days],
-            "enabled": self.enabled,
-        }
+class DayName(StrEnum):
+    MONDAY = "mon"
+    TUESDAY = "tue"
+    WEDNESDAY = "wed"
+    THURSDAY = "thu"
+    FRIDAY = "fri"
+    SATURDAY = "sat"
+    SUNDAY = "sun"
 
 
-@dataclass(frozen=True)
-class ScheduleConfig:
-    timezone_name: str
-    timezone: ZoneInfo
-    guide_refresh_minutes: int
-    grace_minutes: int
-    entries: tuple[ScheduleEntry, ...]
+DAY_INDEX: Final = {day: index for index, day in enumerate(DayName)}
+
+
+class ScheduleEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    id: Annotated[str, Field(min_length=1)]
+    programme: Annotated[str, Field(min_length=1)]
+    channel_number: Annotated[str, Field(pattern=r"^\d{1,4}$")]
+    days: tuple[DayName, ...] = tuple(DayName)
+    enabled: StrictBool = True
+
+    @field_validator("days")
+    @classmethod
+    def validate_days(cls, value: tuple[DayName, ...]) -> tuple[DayName, ...]:
+        if not value:
+            raise ValueError("needs at least one day")
+        return tuple(sorted(set(value), key=DAY_INDEX.__getitem__))
+
+    @property
+    def weekdays(self) -> tuple[int, ...]:
+        return tuple(DAY_INDEX[day] for day in self.days)
+
+
+class ScheduleConfig(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        populate_by_name=True,
+    )
+
+    timezone_name: str = Field(default=DEFAULT_TIMEZONE, alias="timezone")
+    guide_refresh_minutes: Annotated[int, Field(ge=15, le=720)] = (
+        DEFAULT_GUIDE_REFRESH_MINUTES
+    )
+    grace_minutes: Annotated[int, Field(ge=1, le=60)] = DEFAULT_GRACE_MINUTES
+    entries: tuple[ScheduleEntry, ...] = ()
+
+    @field_validator("timezone_name")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        if not value:
+            raise ValueError("timezone must be a non-empty string")
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as error:
+            raise ValueError(f"unknown schedule timezone: {value}") from error
+        return value
+
+    @model_validator(mode="after")
+    def unique_entry_ids(self) -> Self:
+        entry_ids = [entry.id for entry in self.entries]
+        if len(set(entry_ids)) != len(entry_ids):
+            duplicate_id = next(
+                entry_id for entry_id in entry_ids if entry_ids.count(entry_id) > 1
+            )
+            raise ValueError(f"duplicate schedule id: {duplicate_id}")
+        return self
+
+    @property
+    def timezone(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone_name)
 
 
 @dataclass(frozen=True)
@@ -49,104 +108,41 @@ class ResolvedOccurrence:
     event_id: str
 
 
+class ScheduleStatus(StrEnum):
+    ACCEPTED = "accepted"
+    ACCEPTED_UNCONFIRMED = "accepted_unconfirmed"
+    ALREADY_ON_CHANNEL = "already_on_channel"
+    CHECKING = "checking"
+    CONFIRMED = "confirmed"
+    FAILED = "failed"
+    INTERRUPTED_UNKNOWN = "interrupted_unknown"
+    SKIPPED_BOX_NOT_RUNNING = "skipped_box_not_running"
+
+
+class ScheduleRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str | None = None
+    programme: str | None = None
+    channel_number: str | None = None
+    scheduled_for: datetime | None = None
+    attempted_at: datetime
+    status: ScheduleStatus
+    error: str | None = None
+
+
+class ScheduleHistoryDocument(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    records: dict[str, ScheduleRecord]
+
+
 def normalized_title(value: str) -> str:
     return " ".join(value.casefold().split())
 
 
-def _bounded_integer(
-    raw: dict[str, Any],
-    key: str,
-    default: int,
-    minimum: int,
-    maximum: int,
-) -> int:
-    value = raw.get(key, default)
-    if not isinstance(value, int) or not minimum <= value <= maximum:
-        raise ValueError(f"schedule {key} must be between {minimum} and {maximum}")
-    return value
-
-
-def _schedule_days(raw_entry: dict[str, Any], entry_id: str) -> tuple[int, ...]:
-    raw_days = raw_entry.get("days", list(DAY_NAMES))
-    if not isinstance(raw_days, list) or not raw_days:
-        raise ValueError(f"schedule {entry_id} needs at least one day")
-
-    days: set[int] = set()
-    for raw_day in raw_days:
-        if not isinstance(raw_day, str) or raw_day.lower() not in DAY_NAMES:
-            raise ValueError(f"schedule {entry_id} has an invalid day")
-        days.add(DAY_NAMES.index(raw_day.lower()))
-    return tuple(sorted(days))
-
-
-def _schedule_entry(raw_entry: Any) -> ScheduleEntry:
-    if not isinstance(raw_entry, dict):
-        raise ValueError("each schedule entry must be a JSON object")
-
-    raw_entry_id = raw_entry.get("id")
-    if not isinstance(raw_entry_id, str) or not raw_entry_id.strip():
-        raise ValueError("each schedule entry needs an id")
-    entry_id = raw_entry_id.strip()
-
-    programme = raw_entry.get("programme")
-    if not isinstance(programme, str) or not programme.strip():
-        raise ValueError(f"schedule {entry_id} needs a programme title")
-
-    channel_number = str(raw_entry.get("channel_number", "")).strip()
-    if not channel_number.isdigit() or not 1 <= len(channel_number) <= 4:
-        raise ValueError(f"schedule {entry_id} has an invalid channel number")
-
-    enabled = raw_entry.get("enabled", True)
-    if not isinstance(enabled, bool):
-        raise ValueError(f"schedule {entry_id} enabled must be true or false")
-
-    return ScheduleEntry(
-        id=entry_id,
-        programme=programme.strip(),
-        channel_number=channel_number,
-        days=_schedule_days(raw_entry, entry_id),
-        enabled=enabled,
-    )
-
-
-def _schedule_entries(raw: dict[str, Any]) -> tuple[ScheduleEntry, ...]:
-    raw_entries = raw.get("entries", [])
-    if not isinstance(raw_entries, list):
-        raise ValueError("schedule entries must be a list")
-
-    entries = tuple(_schedule_entry(raw_entry) for raw_entry in raw_entries)
-    entry_ids = [entry.id for entry in entries]
-    if len(set(entry_ids)) != len(entry_ids):
-        duplicate_id = next(
-            entry_id for entry_id in entry_ids if entry_ids.count(entry_id) > 1
-        )
-        raise ValueError(f"duplicate schedule id: {duplicate_id}")
-    return entries
-
-
 def load_schedule(path: str | Path) -> ScheduleConfig:
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        raise ValueError("schedule must be a JSON object")
-
-    timezone_name = raw.get("timezone", "Europe/London")
-    if not isinstance(timezone_name, str) or not timezone_name:
-        raise ValueError("schedule timezone must be a non-empty string")
-    try:
-        timezone = ZoneInfo(timezone_name)
-    except ZoneInfoNotFoundError as error:
-        raise ValueError(f"unknown schedule timezone: {timezone_name}") from error
-
-    guide_refresh_minutes = _bounded_integer(raw, "guide_refresh_minutes", 180, 15, 720)
-    grace_minutes = _bounded_integer(raw, "grace_minutes", 10, 1, 60)
-
-    return ScheduleConfig(
-        timezone_name=timezone_name,
-        timezone=timezone,
-        guide_refresh_minutes=guide_refresh_minutes,
-        grace_minutes=grace_minutes,
-        entries=_schedule_entries(raw),
-    )
+    return ScheduleConfig.model_validate_json(Path(path).read_text(encoding="utf-8"))
 
 
 def resolve_guide_occurrences(
@@ -200,7 +196,7 @@ def _event_occurrence(
         return None
 
     scheduled_for = datetime.fromtimestamp(event.start_time, UTC)
-    if scheduled_for.astimezone(config.timezone).weekday() not in entry.days:
+    if scheduled_for.astimezone(config.timezone).weekday() not in entry.weekdays:
         return None
 
     event_id = event.event_id or str(int(event.start_time))
@@ -249,60 +245,63 @@ class ScheduleHistory:
         if self._mark_interrupted_records():
             self._save(self._records)
 
-    def _load(self) -> dict[str, dict[str, Any]]:
+    def _load(self) -> dict[str, ScheduleRecord]:
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            document = ScheduleHistoryDocument.model_validate_json(
+                self.path.read_text(encoding="utf-8")
+            )
         except FileNotFoundError:
             return {}
-        except json.JSONDecodeError as error:
-            raise ValueError("schedule history is not valid JSON") from error
-        if not isinstance(raw, dict):
-            raise ValueError("schedule history must be a JSON object")
-        records = raw.get("records")
-        if not isinstance(records, dict):
-            raise ValueError("schedule history records must be a JSON object")
-        return {
-            key: value
-            for key, value in records.items()
-            if isinstance(key, str) and isinstance(value, dict)
-        }
+        except ValidationError as error:
+            if any(detail["type"] == "json_invalid" for detail in error.errors()):
+                raise ValueError("schedule history is not valid JSON") from error
+            raise ValueError(f"invalid schedule history: {error}") from error
+        return document.records
 
     def keys(self) -> set[str]:
         return set(self._records)
 
-    def record(self, key: str, value: dict[str, Any]) -> None:
+    def __contains__(self, key: str) -> bool:
+        return key in self._records
+
+    def record(self, key: str, value: ScheduleRecord) -> None:
         candidate = {**self._records, key: value}
         ordered = sorted(
             candidate.items(),
-            key=lambda item: str(item[1].get("attempted_at", "")),
+            key=lambda item: item[1].attempted_at,
             reverse=True,
-        )[:100]
+        )[:MAX_HISTORY_RECORDS]
         candidate = dict(ordered)
         self._save(candidate)
         self._records = candidate
 
-    def recent(self, limit: int = 10) -> list[dict[str, Any]]:
+    def recent(self, limit: int = 10) -> list[ScheduleRecord]:
         return list(self._records.values())[:limit]
 
     def _mark_interrupted_records(self) -> bool:
         changed = False
+        interrupted = {ScheduleStatus.CHECKING, ScheduleStatus.ACCEPTED}
         for key, record in self._records.items():
-            if record.get("status") not in {"checking", "accepted"}:
+            if record.status not in interrupted:
                 continue
-            self._records[key] = {**record, "status": "interrupted_unknown"}
+            self._records[key] = record.model_copy(
+                update={"status": ScheduleStatus.INTERRUPTED_UNKNOWN}
+            )
             changed = True
         return changed
 
-    def _save(self, records: dict[str, dict[str, Any]]) -> None:
+    def _save(self, records: dict[str, ScheduleRecord]) -> None:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor, temporary_path = tempfile.mkstemp(
+        descriptor, temporary_name = tempfile.mkstemp(
             dir=self.path.parent,
             prefix=f".{self.path.name}.",
         )
+        temporary_path = Path(temporary_name)
+        document = ScheduleHistoryDocument(records=records)
         try:
             os.fchmod(descriptor, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump({"records": records}, handle, separators=(",", ":"))
+                handle.write(document.model_dump_json(exclude_none=True))
                 handle.write("\n")
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -313,8 +312,5 @@ class ScheduleHistory:
             finally:
                 os.close(parent_descriptor)
         except Exception:
-            try:
-                os.unlink(temporary_path)
-            except FileNotFoundError:
-                pass
+            temporary_path.unlink(missing_ok=True)
             raise

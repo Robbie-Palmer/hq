@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import os
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from typing import Any
+from enum import StrEnum
+from typing import Any, Final
 from urllib.parse import quote, urlsplit
 
 import aiohttp
@@ -19,42 +18,217 @@ from lghorizon import (
     LGHorizonEpg,
     LGHorizonEpgEntry,
 )
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 from schedule import (
+    DayName,
     ResolvedOccurrence,
     ScheduleHistory,
+    ScheduleRecord,
+    ScheduleStatus,
     due_occurrences,
     load_schedule,
     next_occurrence,
     resolve_guide_occurrences,
 )
+from settings import APP_DIR, Settings
 from token_store import TokenStore
 
 LOG = logging.getLogger("virgin_tv_remote")
-APP_DIR = Path(__file__).parent
-CONTROL_HEADER = "X-Virgin-TV-Control"
-AUTH_REJECTED_ERROR = "Virgin Media rejected the refresh token"
+CONTROL_HEADER: Final = "X-Virgin-TV-Control"
+AUTH_REJECTED_ERROR: Final = "Virgin Media rejected the refresh token"
+MAX_REQUEST_BYTES: Final = 8 * 1024
+SERVER_PORT: Final = 8080
+CONNECTION_RETRY_INITIAL_SECONDS: Final = 5
+CONNECTION_RETRY_MAX_SECONDS: Final = 300
+SCHEDULER_POLL_SECONDS: Final = 15
+GUIDE_FAILURE_RETRY_MINUTES: Final = 5
+CHANNEL_CONFIRM_TIMEOUT_SECONDS: Final = 20
+CHANNEL_CONFIRM_POLL_SECONDS: Final = 1
 
-KEY_ACTIONS = {
-    "play_pause": "MediaPlayPause",
-    "stop": "MediaStop",
-    "rewind": "MediaRewind",
-    "fast_forward": "MediaFastForward",
-    "channel_up": "ChannelUp",
-    "channel_down": "ChannelDown",
-    "guide": "Guide",
-    "info": "Info",
-    "tv": "TV",
-    "back": "Escape",
-    "up": "ArrowUp",
-    "down": "ArrowDown",
-    "left": "ArrowLeft",
-    "right": "ArrowRight",
-    "enter": "Enter",
+
+class RemoteAction(StrEnum):
+    BACK = "back"
+    CHANNEL_DOWN = "channel_down"
+    CHANNEL_UP = "channel_up"
+    DOWN = "down"
+    ENTER = "enter"
+    FAST_FORWARD = "fast_forward"
+    GUIDE = "guide"
+    INFO = "info"
+    LEFT = "left"
+    PLAY_PAUSE = "play_pause"
+    REWIND = "rewind"
+    RIGHT = "right"
+    SET_CHANNEL = "set_channel"
+    STOP = "stop"
+    TURN_OFF = "turn_off"
+    TURN_ON = "turn_on"
+    TV = "tv"
+    UP = "up"
+
+
+class CredentialSource(StrEnum):
+    SEED = "seed"
+    VOLUME = "volume"
+
+
+KEY_ACTIONS: Final = {
+    RemoteAction.PLAY_PAUSE: "MediaPlayPause",
+    RemoteAction.STOP: "MediaStop",
+    RemoteAction.REWIND: "MediaRewind",
+    RemoteAction.FAST_FORWARD: "MediaFastForward",
+    RemoteAction.CHANNEL_UP: "ChannelUp",
+    RemoteAction.CHANNEL_DOWN: "ChannelDown",
+    RemoteAction.GUIDE: "Guide",
+    RemoteAction.INFO: "Info",
+    RemoteAction.TV: "TV",
+    RemoteAction.BACK: "Escape",
+    RemoteAction.UP: "ArrowUp",
+    RemoteAction.DOWN: "ArrowDown",
+    RemoteAction.LEFT: "ArrowLeft",
+    RemoteAction.RIGHT: "ArrowRight",
+    RemoteAction.ENTER: "Enter",
 }
 
 
-def utc_now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+class CommandPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: RemoteAction
+    channel_number: str | None = Field(default=None, pattern=r"^\d{1,4}$")
+
+    @model_validator(mode="after")
+    def require_channel_number(self) -> CommandPayload:
+        if self.action is RemoteAction.SET_CHANNEL and self.channel_number is None:
+            raise ValueError("channel_number is required for set_channel")
+        if (
+            self.action is not RemoteAction.SET_CHANNEL
+            and self.channel_number is not None
+        ):
+            raise ValueError("channel_number is only valid for set_channel")
+        return self
+
+
+class ArtworkRequest(BaseModel):
+    id: str
+    intents: tuple[str, ...]
+
+
+class ArtworkIntent(BaseModel):
+    url: str | None = None
+
+
+class ArtworkResult(BaseModel):
+    intents: list[ArtworkIntent] = Field(default_factory=list)
+
+
+ARTWORK_REQUEST_ADAPTER: Final = TypeAdapter(list[ArtworkRequest])
+ARTWORK_RESULT_ADAPTER: Final = TypeAdapter(list[ArtworkResult])
+
+
+class DeviceView(BaseModel):
+    id: str
+    name: str
+    manufacturer: str | None
+    model: str | None
+    platform_type: str | None
+    available: bool
+    state: str
+    source_type: str
+    channel_number: str | None
+    channel_name: str | None
+    tv_go_url: str | None
+    programme: str | None
+    episode: str | None
+    app: str | None
+    artwork_url: str | None
+    artwork_kind: str | None
+    position: JsonValue = None
+    duration: JsonValue = None
+    start_time: JsonValue = None
+    end_time: JsonValue = None
+    last_position_update: JsonValue = None
+    speed: JsonValue = None
+    paused: bool | None
+    updated_at: datetime | None
+
+
+class ChannelView(BaseModel):
+    number: str
+    name: str
+    radio: bool
+
+
+class LastCommand(BaseModel):
+    action: str
+    accepted_at: datetime
+
+
+class ScheduleEntryView(BaseModel):
+    id: str
+    programme: str
+    channel_number: str
+    days: tuple[DayName, ...]
+    enabled: bool
+    next_run: datetime | None
+
+
+class ScheduleView(BaseModel):
+    timezone: str
+    guide_refresh_minutes: int
+    guide_updated_at: datetime | None
+    guide_error: str | None
+    grace_minutes: int
+    entries: list[ScheduleEntryView]
+    recent: list[ScheduleRecord]
+
+
+class ControllerView(BaseModel):
+    connected: bool
+    auth_failed: bool
+    error: str | None
+    devices: list[DeviceView]
+    channels: list[ChannelView]
+    last_commands: dict[str, LastCommand]
+    credential_source: CredentialSource | None
+    schedule: ScheduleView
+
+
+class ErrorResponse(BaseModel):
+    error: str
+
+
+class HealthResponse(BaseModel):
+    status: str = "ok"
+
+
+class ReadyResponse(BaseModel):
+    ready: bool
+
+
+class CommandAcceptedResponse(BaseModel):
+    accepted: bool = True
+    accepted_at: datetime
+
+
+def json_response(model: BaseModel, *, status: int = 200) -> web.Response:
+    return web.Response(
+        text=model.model_dump_json(by_alias=True, exclude_none=True),
+        status=status,
+        content_type="application/json",
+    )
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC).replace(microsecond=0)
 
 
 def channel_sort_key(channel: Any) -> tuple[int, str]:
@@ -135,32 +309,35 @@ async def get_intent_artwork_url(auth: Any, intent_id: str) -> str | None:
     service_config = await auth.get_service_config()
     service_url = service_config.get_service_url("imageService")
     request_body = [
-        {
-            "id": intent_id,
-            "intents": ["detailedBackground", "posterTile"],
-        }
+        ArtworkRequest(
+            id=intent_id,
+            intents=("detailedBackground", "posterTile"),
+        )
     ]
-    encoded_body = quote(json.dumps(request_body, separators=(",", ":")), safe="~")
-    result = await auth.request(service_url, f"/intent?jsonBody={encoded_body}")
-    if not isinstance(result, list) or not result or not isinstance(result[0], dict):
+    encoded_body = quote(
+        ARTWORK_REQUEST_ADAPTER.dump_json(request_body).decode(),
+        safe="~",
+    )
+    raw_result = await auth.request(service_url, f"/intent?jsonBody={encoded_body}")
+    try:
+        result = ARTWORK_RESULT_ADAPTER.validate_python(raw_result)
+    except ValidationError:
         return None
-    intents = result[0].get("intents", [])
-    if not isinstance(intents, list):
+    if not result:
         return None
-    for intent in intents:
-        if isinstance(intent, dict):
-            artwork_url = safe_artwork_url(intent.get("url"))
-            if artwork_url:
-                return artwork_url
+    for intent in result[0].intents:
+        artwork_url = safe_artwork_url(intent.url)
+        if artwork_url:
+            return artwork_url
     return None
 
 
 def serialize_device(
     device: Any,
     channels: dict[str, Any],
-    updated_at: str | None,
+    updated_at: datetime | None,
     programme_artwork_url: str | None = None,
-) -> dict[str, Any]:
+) -> DeviceView:
     state = device.device_state
     channel = channels.get(state.channel_id)
     channel_preview_url = safe_artwork_url(state.image)
@@ -171,81 +348,75 @@ def serialize_device(
         artwork_kind = "programme"
     elif channel_preview_url:
         artwork_kind = "channel"
-    return {
-        "id": device.device_id,
-        "name": device.device_friendly_name,
-        "manufacturer": device.manufacturer,
-        "model": device.model,
-        "platform_type": device.platform_type,
-        "available": device.is_available,
-        "state": state.state.value,
-        "source_type": state.source_type.value,
-        "channel_number": str(channel.channel_number) if channel else None,
-        "channel_name": state.channel_name,
-        "tv_go_url": tv_go_channel_url(channel.id) if channel else None,
-        "programme": state.show_title,
-        "episode": state.episode_title,
-        "app": state.app_name,
-        "artwork_url": artwork_url,
-        "artwork_kind": artwork_kind,
-        "position": state.position,
-        "duration": state.duration,
-        "start_time": state.start_time,
-        "end_time": state.end_time,
-        "last_position_update": state.last_position_update,
-        "speed": state.speed,
-        "paused": state.paused,
-        "updated_at": updated_at,
-    }
+    return DeviceView(
+        id=device.device_id,
+        name=device.device_friendly_name,
+        manufacturer=device.manufacturer,
+        model=device.model,
+        platform_type=device.platform_type,
+        available=device.is_available,
+        state=state.state.value,
+        source_type=state.source_type.value,
+        channel_number=str(channel.channel_number) if channel else None,
+        channel_name=state.channel_name,
+        tv_go_url=tv_go_channel_url(channel.id) if channel else None,
+        programme=state.show_title,
+        episode=state.episode_title,
+        app=state.app_name,
+        artwork_url=artwork_url,
+        artwork_kind=artwork_kind,
+        position=state.position,
+        duration=state.duration,
+        start_time=state.start_time,
+        end_time=state.end_time,
+        last_position_update=state.last_position_update,
+        speed=state.speed,
+        paused=state.paused,
+        updated_at=updated_at,
+    )
 
 
-async def execute_command(device: Any, action: str, payload: dict[str, Any]) -> None:
+async def execute_command(device: Any, payload: CommandPayload) -> None:
     """Execute one deliberately limited remote-control command."""
-    if action == "turn_on":
+    if payload.action is RemoteAction.TURN_ON:
         await device.turn_on()
         return
-    if action == "turn_off":
+    if payload.action is RemoteAction.TURN_OFF:
         await device.turn_off()
         return
-    if action == "set_channel":
-        number = str(payload.get("channel_number", "")).strip()
-        if not number.isdigit() or not 1 <= len(number) <= 4:
-            raise ValueError("channel_number must contain one to four digits")
-        await device.set_channel_by_number(number)
+    if payload.action is RemoteAction.SET_CHANNEL:
+        if payload.channel_number is None:
+            raise ValueError("channel_number is required for set_channel")
+        await device.set_channel_by_number(payload.channel_number)
         return
-    key = KEY_ACTIONS.get(action)
+    key = KEY_ACTIONS.get(payload.action)
     if key is None:
         raise ValueError("unsupported command")
     await device.send_key_to_box(key)
 
 
 class Controller:
-    def __init__(self) -> None:
-        self.seed_token = os.environ.get("VIRGIN_TV_REFRESH_TOKEN", "").strip()
-        self.token_store = TokenStore(
-            os.environ.get("VIRGIN_TV_TOKEN_FILE", "/data/refresh-token")
-        )
-        self.schedule = load_schedule(
-            os.environ.get("VIRGIN_TV_SCHEDULE_FILE", str(APP_DIR / "schedule.json"))
-        )
-        self.schedule_history = ScheduleHistory(
-            os.environ.get("VIRGIN_TV_SCHEDULE_STATE_FILE", "/data/schedule-state.json")
-        )
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings or Settings()
+        self.seed_token = self.settings.refresh_token.get_secret_value()
+        self.token_store = TokenStore(self.settings.token_file)
+        self.schedule = load_schedule(self.settings.schedule_file)
+        self.schedule_history = ScheduleHistory(self.settings.schedule_state_file)
         self.session: aiohttp.ClientSession | None = None
         self.api: LGHorizonApi | None = None
         self.devices: dict[str, Any] = {}
         self.channels: dict[str, Any] = {}
-        self.updated_at: dict[str, str] = {}
+        self.updated_at: dict[str, datetime] = {}
         self.programme_artwork: dict[str, tuple[str, str | None]] = {}
         self.guide_occurrences: list[ResolvedOccurrence] = []
         self.guide_updated_at: datetime | None = None
         self.guide_last_attempt_at: datetime | None = None
         self.guide_error: str | None = None
-        self.last_commands: dict[str, dict[str, str]] = {}
+        self.last_commands: dict[str, LastCommand] = {}
         self.connected = False
         self.auth_failed = False
         self.last_error: str | None = None
-        self.credential_source: str | None = None
+        self.credential_source: CredentialSource | None = None
         self._auth_failure_event = asyncio.Event()
         self._manager_task: asyncio.Task[None] | None = None
         self._scheduler_task: asyncio.Task[None] | None = None
@@ -271,8 +442,8 @@ class Controller:
         self._scheduler_task = None
         await self._disconnect()
 
-    def state(self) -> dict[str, Any]:
-        devices = []
+    def state(self) -> ControllerView:
+        devices: list[DeviceView] = []
         for device_id, device in self.devices.items():
             cached_artwork = self.programme_artwork.get(device_id)
             programme_artwork_url = (
@@ -289,65 +460,69 @@ class Controller:
                 )
             )
         channels = [
-            {
-                "number": str(channel.channel_number),
-                "name": channel.title,
-                "radio": channel.is_radio,
-            }
+            ChannelView(
+                number=str(channel.channel_number),
+                name=channel.title,
+                radio=channel.is_radio,
+            )
             for channel in sorted(self.channels.values(), key=channel_sort_key)
             if not channel.is_radio
         ]
-        return {
-            "connected": self.connected,
-            "auth_failed": self.auth_failed,
-            "error": self.last_error,
-            "devices": devices,
-            "channels": channels,
-            "last_commands": self.last_commands,
-            "credential_source": self.credential_source,
-            "schedule": self._schedule_state(),
-        }
+        return ControllerView(
+            connected=self.connected,
+            auth_failed=self.auth_failed,
+            error=self.last_error,
+            devices=devices,
+            channels=channels,
+            last_commands=self.last_commands,
+            credential_source=self.credential_source,
+            schedule=self._schedule_state(),
+        )
 
-    def _schedule_state(self) -> dict[str, Any]:
+    def _schedule_state(self) -> ScheduleView:
         now = datetime.now(UTC)
-        entries = []
+        entries: list[ScheduleEntryView] = []
         for entry in self.schedule.entries:
             next_run = next_occurrence(self.guide_occurrences, entry.id, now)
-            serialized = entry.as_dict()
-            serialized["next_run"] = (
-                next_run.scheduled_for.isoformat() if next_run else None
+            entries.append(
+                ScheduleEntryView(
+                    id=entry.id,
+                    programme=entry.programme,
+                    channel_number=entry.channel_number,
+                    days=entry.days,
+                    enabled=entry.enabled,
+                    next_run=next_run.scheduled_for if next_run else None,
+                )
             )
-            entries.append(serialized)
-        return {
-            "timezone": self.schedule.timezone_name,
-            "guide_refresh_minutes": self.schedule.guide_refresh_minutes,
-            "guide_updated_at": (
-                self.guide_updated_at.isoformat() if self.guide_updated_at else None
-            ),
-            "guide_error": self.guide_error,
-            "grace_minutes": self.schedule.grace_minutes,
-            "entries": entries,
-            "recent": self.schedule_history.recent(),
-        }
+        return ScheduleView(
+            timezone=self.schedule.timezone_name,
+            guide_refresh_minutes=self.schedule.guide_refresh_minutes,
+            guide_updated_at=self.guide_updated_at,
+            guide_error=self.guide_error,
+            grace_minutes=self.schedule.grace_minutes,
+            entries=entries,
+            recent=self.schedule_history.recent(),
+        )
 
-    async def command(
-        self, device_id: str, action: str, payload: dict[str, Any]
-    ) -> None:
+    async def command(self, device_id: str, payload: CommandPayload) -> None:
         if not self.connected:
             raise RuntimeError("Virgin TV is not connected")
         device = self.devices.get(device_id)
         if device is None:
             raise LookupError("device not found")
         async with self._command_lock:
-            await execute_command(device, action, payload)
-            self.last_commands[device_id] = {"action": action, "accepted_at": utc_now()}
+            await execute_command(device, payload)
+            self.last_commands[device_id] = LastCommand(
+                action=payload.action,
+                accepted_at=utc_now(),
+            )
 
-    def _token_candidates(self) -> list[tuple[str, str]]:
-        candidates: list[tuple[str, str]] = []
+    def _token_candidates(self) -> list[tuple[CredentialSource, str]]:
+        candidates: list[tuple[CredentialSource, str]] = []
         seen: set[str] = set()
         for source, token in (
-            ("volume", self.token_store.load()),
-            ("seed", self.seed_token),
+            (CredentialSource.VOLUME, self.token_store.load()),
+            (CredentialSource.SEED, self.seed_token),
         ):
             if token and token not in seen:
                 candidates.append((source, token))
@@ -397,7 +572,11 @@ class Controller:
         if device.device_state.id == intent_id:
             self.programme_artwork[device_id] = (intent_id, artwork_url)
 
-    async def _connect(self, refresh_token: str, credential_source: str) -> None:
+    async def _connect(
+        self,
+        refresh_token: str,
+        credential_source: CredentialSource,
+    ) -> None:
         session = aiohttp.ClientSession()
         auth = LGHorizonAuth(
             session,
@@ -462,7 +641,7 @@ class Controller:
         self.credential_source = None
 
     async def _connection_manager(self) -> None:
-        delay = 5
+        delay = CONNECTION_RETRY_INITIAL_SECONDS
         while True:
             self._auth_failure_event.clear()
             connected = False
@@ -470,7 +649,7 @@ class Controller:
                 try:
                     await self._connect(token, credential_source)
                     connected = True
-                    delay = 5
+                    delay = CONNECTION_RETRY_INITIAL_SECONDS
                     break
                 except LGHorizonApiUnauthorizedError:
                     self.auth_failed = True
@@ -487,7 +666,7 @@ class Controller:
                 await self._disconnect()
             else:
                 await asyncio.sleep(delay)
-                delay = min(delay * 2, 300)
+                delay = min(delay * 2, CONNECTION_RETRY_MAX_SECONDS)
 
     async def _schedule_manager(self) -> None:
         while True:
@@ -499,14 +678,18 @@ class Controller:
                 raise
             except Exception:
                 LOG.exception("Programme scheduler failed")
-            await asyncio.sleep(15)
+            await asyncio.sleep(SCHEDULER_POLL_SECONDS)
 
     def _guide_refresh_due(self) -> bool:
         if not self.schedule.entries or not self.connected or self.api is None:
             return False
         if self.guide_last_attempt_at is None:
             return True
-        retry_minutes = 5 if self.guide_error else self.schedule.guide_refresh_minutes
+        retry_minutes = (
+            GUIDE_FAILURE_RETRY_MINUTES
+            if self.guide_error
+            else self.schedule.guide_refresh_minutes
+        )
         return datetime.now(UTC) - self.guide_last_attempt_at >= timedelta(
             minutes=retry_minutes
         )
@@ -561,21 +744,23 @@ class Controller:
         occurrence: ResolvedOccurrence,
     ) -> None:
         attempted_at = utc_now()
-        record = {
-            "id": occurrence.entry.id,
-            "programme": occurrence.entry.programme,
-            "channel_number": occurrence.entry.channel_number,
-            "scheduled_for": occurrence.scheduled_for.isoformat(),
-            "attempted_at": attempted_at,
-            "status": "checking",
-        }
+        record = ScheduleRecord(
+            id=occurrence.entry.id,
+            programme=occurrence.entry.programme,
+            channel_number=occurrence.entry.channel_number,
+            scheduled_for=occurrence.scheduled_for,
+            attempted_at=attempted_at,
+            status=ScheduleStatus.CHECKING,
+        )
         self.schedule_history.record(occurrence.key, record)
 
         try:
             async with self._command_lock:
                 state = device.device_state.state.value
                 if not device.is_available or state != "ONLINE_RUNNING":
-                    record["status"] = "skipped_box_not_running"
+                    record = record.model_copy(
+                        update={"status": ScheduleStatus.SKIPPED_BOX_NOT_RUNNING}
+                    )
                     self.schedule_history.record(occurrence.key, record)
                     LOG.info(
                         "Skipped scheduled programme %s because the box was not running",
@@ -587,48 +772,67 @@ class Controller:
                     self.channels,
                     occurrence.entry.channel_number,
                 ):
-                    record["status"] = "already_on_channel"
+                    record = record.model_copy(
+                        update={"status": ScheduleStatus.ALREADY_ON_CHANNEL}
+                    )
                     self.schedule_history.record(occurrence.key, record)
                     return
                 await execute_command(
                     device,
-                    "set_channel",
-                    {"channel_number": occurrence.entry.channel_number},
+                    CommandPayload(
+                        action=RemoteAction.SET_CHANNEL,
+                        channel_number=occurrence.entry.channel_number,
+                    ),
                 )
-                self.last_commands[device_id] = {
-                    "action": "scheduled_set_channel",
-                    "accepted_at": attempted_at,
-                }
-            record["status"] = "accepted"
+                self.last_commands[device_id] = LastCommand(
+                    action="scheduled_set_channel",
+                    accepted_at=attempted_at,
+                )
+            record = record.model_copy(update={"status": ScheduleStatus.ACCEPTED})
             self.schedule_history.record(occurrence.key, record)
             confirmed = await self._wait_for_channel(
                 device,
                 occurrence.entry.channel_number,
             )
-            record["status"] = "confirmed" if confirmed else "accepted_unconfirmed"
+            record = record.model_copy(
+                update={
+                    "status": (
+                        ScheduleStatus.CONFIRMED
+                        if confirmed
+                        else ScheduleStatus.ACCEPTED_UNCONFIRMED
+                    )
+                }
+            )
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001
-            record["status"] = "failed"
-            record["error"] = type(error).__name__
+            record = record.model_copy(
+                update={
+                    "status": ScheduleStatus.FAILED,
+                    "error": type(error).__name__,
+                }
+            )
         self.schedule_history.record(occurrence.key, record)
         LOG.info(
             "Scheduled programme %s finished with status %s",
             occurrence.entry.id,
-            record["status"],
+            record.status,
         )
 
     async def _wait_for_channel(self, device: Any, channel_number: str) -> bool:
-        deadline = asyncio.get_running_loop().time() + 20
+        deadline = asyncio.get_running_loop().time() + CHANNEL_CONFIRM_TIMEOUT_SECONDS
         while asyncio.get_running_loop().time() < deadline:
             if is_live_channel(device, self.channels, channel_number):
                 return True
-            await asyncio.sleep(1)
+            await asyncio.sleep(CHANNEL_CONFIRM_POLL_SECONDS)
         return False
 
 
 @web.middleware
-async def security_headers(request: web.Request, handler: Any) -> web.StreamResponse:
+async def security_headers(
+    request: web.Request,
+    handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
+) -> web.StreamResponse:
     response = await handler(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
@@ -645,15 +849,27 @@ async def index(_: web.Request) -> web.FileResponse:  # NOSONAR aiohttp awaits h
     return web.FileResponse(APP_DIR / "index.html")
 
 
+async def app_javascript(
+    _: web.Request,
+) -> web.FileResponse:  # NOSONAR aiohttp awaits handlers.
+    return web.FileResponse(APP_DIR / "app.js")
+
+
+async def stylesheet(
+    _: web.Request,
+) -> web.FileResponse:  # NOSONAR aiohttp awaits handlers.
+    return web.FileResponse(APP_DIR / "style.css")
+
+
 async def state(  # NOSONAR aiohttp awaits handlers.
     request: web.Request,
 ) -> web.Response:
     controller: Controller = request.app["controller"]
-    return web.json_response(controller.state())
+    return json_response(controller.state())
 
 
 async def health(_: web.Request) -> web.Response:  # NOSONAR aiohttp awaits handlers.
-    return web.json_response({"status": "ok"})
+    return json_response(HealthResponse())
 
 
 async def ready(  # NOSONAR aiohttp awaits handlers.
@@ -661,37 +877,32 @@ async def ready(  # NOSONAR aiohttp awaits handlers.
 ) -> web.Response:
     controller: Controller = request.app["controller"]
     status = 200 if controller.connected and controller.devices else 503
-    return web.json_response({"ready": status == 200}, status=status)
+    return json_response(ReadyResponse(ready=status == 200), status=status)
 
 
 async def command(request: web.Request) -> web.Response:
     if request.headers.get(CONTROL_HEADER) != "1":
-        return web.json_response({"error": "missing control header"}, status=403)
+        return json_response(ErrorResponse(error="missing control header"), status=403)
     try:
-        payload = await request.json()
-    except (ValueError, TypeError):
-        return web.json_response({"error": "invalid JSON body"}, status=400)
-    if not isinstance(payload, dict):
-        return web.json_response({"error": "JSON body must be an object"}, status=400)
-
-    action = payload.get("action")
-    if not isinstance(action, str):
-        return web.json_response({"error": "action is required"}, status=400)
+        payload = CommandPayload.model_validate_json(await request.read())
+    except ValidationError:
+        return json_response(ErrorResponse(error="invalid command body"), status=400)
     controller: Controller = request.app["controller"]
     try:
-        await controller.command(request.match_info["device_id"], action, payload)
+        await controller.command(request.match_info["device_id"], payload)
     except ValueError as error:
-        return web.json_response({"error": str(error)}, status=400)
+        return json_response(ErrorResponse(error=str(error)), status=400)
     except LookupError as error:
-        return web.json_response({"error": str(error)}, status=404)
+        return json_response(ErrorResponse(error=str(error)), status=404)
     except RuntimeError as error:
-        return web.json_response({"error": str(error)}, status=503)
+        return json_response(ErrorResponse(error=str(error)), status=503)
     except Exception as error:  # noqa: BLE001
-        LOG.warning("Command %s failed: %s", action, type(error).__name__)
-        return web.json_response(
-            {"error": "Virgin Media did not accept the command"}, status=502
+        LOG.warning("Command %s failed: %s", payload.action, type(error).__name__)
+        return json_response(
+            ErrorResponse(error="Virgin Media did not accept the command"),
+            status=502,
         )
-    return web.json_response({"accepted": True, "accepted_at": utc_now()})
+    return json_response(CommandAcceptedResponse(accepted_at=utc_now()))
 
 
 async def on_startup(app: web.Application) -> None:
@@ -704,16 +915,13 @@ async def on_cleanup(app: web.Application) -> None:
 
 def create_app(controller: Controller | None = None) -> web.Application:
     application = web.Application(
-        client_max_size=8 * 1024, middlewares=[security_headers]
+        client_max_size=MAX_REQUEST_BYTES,
+        middlewares=[security_headers],
     )
     application["controller"] = controller or Controller()
     application.router.add_get("/", index)
-    application.router.add_get(
-        "/app.js", lambda _: web.FileResponse(APP_DIR / "app.js")
-    )
-    application.router.add_get(
-        "/style.css", lambda _: web.FileResponse(APP_DIR / "style.css")
-    )
+    application.router.add_get("/app.js", app_javascript)
+    application.router.add_get("/style.css", stylesheet)
     application.router.add_get("/api/state", state)
     application.router.add_post("/api/devices/{device_id}/commands", command)
     application.router.add_get("/healthz", health)
@@ -724,8 +932,14 @@ def create_app(controller: Controller | None = None) -> web.Application:
 
 
 if __name__ == "__main__":
+    settings = Settings()
     logging.basicConfig(
-        level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+        level=settings.log_level,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    web.run_app(create_app(), host="0.0.0.0", port=8080, access_log=LOG)
+    web.run_app(
+        create_app(Controller(settings)),
+        host="0.0.0.0",
+        port=SERVER_PORT,
+        access_log=LOG,
+    )

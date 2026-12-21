@@ -91,6 +91,23 @@ case "${action}" in
   lint)
     uvx --no-build --from ruff==0.17.3 ruff check images/virgin-tv-remote
     uvx --no-build --from ruff==0.17.3 ruff format --check images/virgin-tv-remote
+    MYPYPATH=images/virgin-tv-remote uv run --no-build --no-project \
+      --with mypy==2.4.1 \
+      --with lghorizon==0.12.8 \
+      --with pydantic==2.13.5 \
+      --with pydantic-settings==2.15.0 \
+      --with pytest==9.2.0 \
+      mypy --strict --ignore-missing-imports \
+      images/virgin-tv-remote/app.py \
+      images/virgin-tv-remote/schedule.py \
+      images/virgin-tv-remote/settings.py \
+      images/virgin-tv-remote/token_store.py \
+      images/virgin-tv-remote/tests/test_app.py \
+      scripts/validate_virgin_tv_schedule.py
+    uvx --no-build --from ruff==0.17.3 ruff check \
+      scripts/validate_virgin_tv_schedule.py
+    uvx --no-build --from ruff==0.17.3 ruff format --check \
+      scripts/validate_virgin_tv_schedule.py
     node --check images/virgin-tv-remote/app.js
     node --test images/virgin-tv-remote/tests/test_app_js.mjs
     for script in \
@@ -109,8 +126,7 @@ case "${action}" in
     ;;
   validate-schedule)
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=images/virgin-tv-remote \
-      python3 -c \
-      'from schedule import load_schedule; config = load_schedule("k3s/base/virgin-tv-remote/schedule.json"); print(f"Virgin TV schedule is valid: {len(config.entries)} entries in {config.timezone_name}")'
+      uv run --no-build --script scripts/validate_virgin_tv_schedule.py
     ;;
   dry-run)
     export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
@@ -146,7 +162,16 @@ case "${action}" in
     kubectl --context "${context}" --namespace virgin-tv-remote \
       get deployment,pods,service,persistentvolumeclaim
     curl --fail --silent --show-error http://127.0.0.1:30775/api/state \
-      | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"connected": d["connected"], "devices": [{"name": x["name"], "model": x["model"], "state": x["state"], "channel": x["channel_name"]} for x in d["devices"]], "schedule": d["schedule"]}, indent=2))'
+      | jq '{
+          connected,
+          devices: [.devices[] | {
+            name,
+            model,
+            state,
+            channel: .channel_name
+          }],
+          schedule
+        }'
     ;;
   restart)
     export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
@@ -156,7 +181,13 @@ case "${action}" in
       rollout status deployment/virgin-tv-remote --timeout=180s
     curl --retry 10 --retry-delay 2 --retry-connrefused \
       --fail --silent --show-error http://127.0.0.1:30775/api/state \
-      | python3 -c 'import json,sys; source=json.load(sys.stdin).get("credential_source"); source == "volume" or sys.exit(f"expected volume credential, found {source}")'
+      | jq --exit-status '
+          if .credential_source == "volume" then
+            empty
+          else
+            error("expected volume credential, found \(.credential_source)")
+          end
+        '
     echo "Virgin TV controller reconnected with its volume-backed credential"
     ;;
   *)
