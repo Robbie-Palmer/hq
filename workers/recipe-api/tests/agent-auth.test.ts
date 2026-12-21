@@ -99,22 +99,26 @@ function secondaryStorageDb(
   return { db, state, read };
 }
 
-function storageReadFailure(code?: string, message = "query failed") {
+function failingStorageRead(error: Error) {
   const { db, state, read } = secondaryStorageDb([
     { value: "current-session", expiresAt: new Date(Date.now() + 60_000) },
   ]);
-  const failure = new DrizzleQueryError(
-    "select value from auth_secondary_storage",
-    ["sensitive-session-key"],
-    Object.assign(new Error(message), code ? { code } : {}),
-  );
-  read.mockRejectedValueOnce(failure);
+  read.mockRejectedValueOnce(error);
   const { secondaryStorage } = createAuth(db, {
     BETTER_AUTH_URL: "https://recipes.example.test",
     BETTER_AUTH_SECRET: "test-secret-at-least-32-characters-long",
   }).options;
   if (!secondaryStorage) throw new Error("Secondary storage was not configured");
-  return { secondaryStorage, read, failure, state };
+  return { secondaryStorage, read, state };
+}
+
+function failingDrizzleRead(code?: string, message = "query failed") {
+  const failure = new DrizzleQueryError(
+    "select value from auth_secondary_storage",
+    ["sensitive-session-key"],
+    Object.assign(new Error(message), code ? { code } : {}),
+  );
+  return { ...failingStorageRead(failure), failure };
 }
 
 function jtiReservationDb() {
@@ -375,7 +379,7 @@ describe("recipe Agent Auth capabilities", () => {
     ["08006", "connection failure"],
     ["58000", "Internal error."],
   ])("recovers a failed secondary storage read (%s)", async (code, message) => {
-    const { secondaryStorage, read, state } = storageReadFailure(code, message);
+    const { secondaryStorage, read, state } = failingDrizzleRead(code, message);
     await expect(secondaryStorage.get("sensitive-session-key")).resolves.toBe(
       "current-session",
     );
@@ -385,7 +389,7 @@ describe("recipe Agent Auth capabilities", () => {
   });
 
   it("still checks expiration when a storage read recovers", async () => {
-    const { secondaryStorage, read, state } = storageReadFailure("EPIPE");
+    const { secondaryStorage, read, state } = failingDrizzleRead("EPIPE");
     state.rows = [{ value: "expired-session", expiresAt: new Date(0) }];
     await expect(secondaryStorage.get("sensitive-session-key")).resolves.toBeNull();
     expect(read).toHaveBeenCalledTimes(2);
@@ -393,12 +397,20 @@ describe("recipe Agent Auth capabilities", () => {
   });
 
   it("rejects a second connection failure without leaking the key", async () => {
-    const { secondaryStorage, read, failure } = storageReadFailure("ECONNRESET");
+    const { secondaryStorage, read, failure } = failingDrizzleRead("ECONNRESET");
     read.mockRejectedValueOnce(failure);
     await expect(secondaryStorage.get("sensitive-session-key")).rejects.toThrow(
       /^Auth storage read failed \(ECONNRESET\)$/,
     );
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("propagates non-query failures unchanged without retrying", async () => {
+    const failure = new TypeError("Unexpected storage result");
+    const { secondaryStorage, read } = failingStorageRead(failure);
+
+    await expect(secondaryStorage.get("session-key")).rejects.toBe(failure);
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -407,7 +419,7 @@ describe("recipe Agent Auth capabilities", () => {
     ["58000", "58000"],
     ["unrecognized-private-data", "unknown"],
   ])("does not retry other storage errors (%s)", async (code, safeCode) => {
-    const { secondaryStorage, read } = storageReadFailure(code);
+    const { secondaryStorage, read } = failingDrizzleRead(code);
     await expect(
       secondaryStorage.get("sensitive-session-key"),
     ).rejects.toMatchObject({ message: `Auth storage read failed (${safeCode})` });
