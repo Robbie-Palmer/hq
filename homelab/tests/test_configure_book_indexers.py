@@ -25,6 +25,7 @@ def resource(
     name: str,
     implementation: str = "",
     definition_name: str | None = None,
+    enable: bool = True,
     tags: list[int] | None = None,
 ) -> ProwlarrResource:
     return ProwlarrResource(
@@ -32,6 +33,7 @@ def resource(
         name=name,
         implementation=implementation,
         definitionName=definition_name,
+        enable=enable,
         tags=tags or [],
         fields=[
             ApiField(name="host"),
@@ -173,6 +175,7 @@ def test_reconcile_updates_existing_resources_without_duplicate_tags() -> None:
             resource_id=5,
             name="old proxy",
             implementation="FlareSolverr",
+            enable=False,
             tags=[4],
         )
     ]
@@ -190,6 +193,7 @@ def test_reconcile_updates_existing_resources_without_duplicate_tags() -> None:
 
     assert len(gateway.tag_items) == 1
     assert len(gateway.proxy_items) == 1
+    assert gateway.proxy_items[0].enable is True
     assert gateway.proxy_items[0].tags == [4]
     shelfbridge = next(item for item in gateway.indexer_items if item.id == 12)
     assert shelfbridge.tags == [8]

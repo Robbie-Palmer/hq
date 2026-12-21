@@ -353,6 +353,7 @@ class BookIndexerReconciler:
         )
         proxy = proxy.model_copy(deep=True)
         proxy.name = "FlareSolverr"
+        proxy.enable = True
         proxy.tags = sorted({*proxy.tags, tag_id})
         proxy = proxy.with_field("host", FLARESOLVERR_URL)
         proxy = proxy.with_field(
