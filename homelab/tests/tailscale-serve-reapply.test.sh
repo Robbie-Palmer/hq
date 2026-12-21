@@ -27,6 +27,9 @@ fi
 
 if [[ "$1" == "serve" ]]; then
   printf '%s\n' "$*" >>"${TAILSCALE_SERVE_TRACE}"
+  if [[ -n "${TAILSCALE_FAIL_ARGUMENTS:-}" && "$*" == "${TAILSCALE_FAIL_ARGUMENTS}" ]]; then
+    exit 1
+  fi
   exit 0
 fi
 
@@ -41,6 +44,18 @@ run_reapply() {
   TAILSCALE_STATUS_JSON="${status_json}" \
   TAILSCALE_SERVE_TRACE="${trace_file}" \
     "${script}" >/dev/null
+}
+
+run_reapply_expect_failure() {
+  local status_json="$1"
+  if TAILSCALE_COMMAND="${mock_tailscale}" \
+    TAILSCALE_STATUS_JSON="${status_json}" \
+    TAILSCALE_SERVE_TRACE="${trace_file}" \
+    TAILSCALE_FAIL_ARGUMENTS="serve --yes --bg --https=443 3001" \
+      "${script}" >/dev/null; then
+    echo "Expected re-apply to report a failed listener" >&2
+    return 1
+  fi
 }
 
 healthy_status='{
@@ -106,3 +121,7 @@ VIRGIN_TV_HTTPS_PORT=9445 \
   }
 }'
 [[ ! -s "${trace_file}" ]]
+
+: >"${trace_file}"
+run_reapply_expect_failure '{}'
+[[ "$(<"${trace_file}")" == $'serve --yes --bg --https=443 3001\nserve --yes --bg --https=8445 30775' ]]

@@ -609,7 +609,7 @@ run = "bash scripts/home-virgin-tv.sh validate-schedule"
 [tasks.k3s-render-home-virgin-tv]
 description = "Render the home Virgin TV automation overlay"
 depends = ["//homelab:virgin-tv-schedule-check"]
-run = "kubectl kustomize k3s/overlays/home-virgin-tv-remote"
+run = "bash scripts/home-virgin-tv.sh render"
 
 [tasks.k3s-dry-run-home-virgin-tv]
 description = "Server-side dry run of the home Virgin TV automation overlay"

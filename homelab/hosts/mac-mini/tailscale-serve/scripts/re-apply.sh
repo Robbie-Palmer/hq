@@ -53,5 +53,11 @@ ensure_listener() {
   "${TAILSCALE_COMMAND}" serve --yes --bg --https="${https_port}" "${backend_port}"
 }
 
-ensure_listener SilverBullet "${SB_HTTPS_PORT}" "${SB_PORT}"
-ensure_listener virgin-tv-remote "${VIRGIN_TV_HTTPS_PORT}" "${VIRGIN_TV_PORT}"
+result=0
+if ! ensure_listener SilverBullet "${SB_HTTPS_PORT}" "${SB_PORT}"; then
+  result=1
+fi
+if ! ensure_listener virgin-tv-remote "${VIRGIN_TV_HTTPS_PORT}" "${VIRGIN_TV_PORT}"; then
+  result=1
+fi
+exit "${result}"

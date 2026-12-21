@@ -36,6 +36,11 @@ class TokenStore:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary_path, self.path)
+            parent_descriptor = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(parent_descriptor)
+            finally:
+                os.close(parent_descriptor)
         except Exception:
             try:
                 os.unlink(temporary_path)

@@ -13,8 +13,11 @@ import aiohttp
 from aiohttp import web
 from lghorizon import (
     LGHorizonApi,
+    LGHorizonApiConnectionError,
     LGHorizonApiUnauthorizedError,
     LGHorizonAuth,
+    LGHorizonEpg,
+    LGHorizonEpgEntry,
 )
 from schedule import (
     ResolvedOccurrence,
@@ -61,6 +64,49 @@ def channel_sort_key(channel: Any) -> tuple[int, str]:
 def current_channel_number(device: Any, channels: dict[str, Any]) -> str | None:
     channel = channels.get(device.device_state.channel_id)
     return str(channel.channel_number) if channel else None
+
+
+def is_live_channel(
+    device: Any,
+    channels: dict[str, Any],
+    channel_number: str,
+) -> bool:
+    source_type = getattr(
+        getattr(device.device_state, "source_type", None),
+        "value",
+        "",
+    )
+    return (
+        str(source_type).lower() == "linear"
+        and current_channel_number(device, channels) == channel_number
+    )
+
+
+async def get_complete_epg(api: Any, epg_date: Any) -> LGHorizonEpg:
+    language = api._customer.get_profile_lang(api._profile_id)
+    base_country_code = api.auth.country_code[:2]
+    epg_base = api._service_config.get_service_url("epgPackager-lite")
+    date_string = epg_date.strftime("%Y%m%d")
+    channel_events: dict[str, list[Any]] = {}
+
+    for segment in ("00", "06", "12", "18"):
+        path = f"/{base_country_code}/{language}/events/segments/{date_string}{segment}0000"
+        try:
+            result = await api.auth.request(epg_base, path)
+        except LGHorizonApiConnectionError as error:
+            raise RuntimeError(
+                f"EPG segment {date_string}{segment} is unavailable"
+            ) from error
+        for entry in result.get("entries", []):
+            channel_id = entry.get("channelId", "")
+            channel_events.setdefault(channel_id, []).extend(entry.get("events", []))
+
+    return LGHorizonEpg(
+        [
+            LGHorizonEpgEntry({"channelId": channel_id, "events": events})
+            for channel_id, events in channel_events.items()
+        ]
+    )
 
 
 def tv_go_channel_url(channel_id: str) -> str:
@@ -199,6 +245,7 @@ class Controller:
         self.connected = False
         self.auth_failed = False
         self.last_error: str | None = None
+        self.credential_source: str | None = None
         self._auth_failure_event = asyncio.Event()
         self._manager_task: asyncio.Task[None] | None = None
         self._scheduler_task: asyncio.Task[None] | None = None
@@ -257,6 +304,7 @@ class Controller:
             "devices": devices,
             "channels": channels,
             "last_commands": self.last_commands,
+            "credential_source": self.credential_source,
             "schedule": self._schedule_state(),
         }
 
@@ -294,11 +342,16 @@ class Controller:
             await execute_command(device, action, payload)
             self.last_commands[device_id] = {"action": action, "accepted_at": utc_now()}
 
-    def _token_candidates(self) -> list[str]:
-        candidates: list[str] = []
-        for token in (self.token_store.load(), self.seed_token):
-            if token and token not in candidates:
-                candidates.append(token)
+    def _token_candidates(self) -> list[tuple[str, str]]:
+        candidates: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for source, token in (
+            ("volume", self.token_store.load()),
+            ("seed", self.seed_token),
+        ):
+            if token and token not in seen:
+                candidates.append((source, token))
+                seen.add(token)
         return candidates
 
     def _token_refreshed(self, token: str) -> None:
@@ -344,7 +397,7 @@ class Controller:
         if device.device_state.id == intent_id:
             self.programme_artwork[device_id] = (intent_id, artwork_url)
 
-    async def _connect(self, refresh_token: str) -> None:
+    async def _connect(self, refresh_token: str, credential_source: str) -> None:
         session = aiohttp.ClientSession()
         auth = LGHorizonAuth(
             session,
@@ -360,15 +413,28 @@ class Controller:
             channels = await api.get_profile_channels()
             for device in devices.values():
                 await device.set_callback(self._device_changed)
+        except asyncio.CancelledError:
+            try:
+                await api.disconnect()
+            except Exception as error:  # noqa: BLE001
+                LOG.warning(
+                    "Cancelled connection cleanup failed: %s", type(error).__name__
+                )
+            finally:
+                await session.close()
+            raise
         except Exception:
-            await api.disconnect()
-            await session.close()
+            try:
+                await api.disconnect()
+            finally:
+                await session.close()
             raise
 
         self.session = session
         self.api = api
         self.devices = devices
         self.channels = channels
+        self.credential_source = credential_source
         self.updated_at = {device_id: utc_now() for device_id in devices}
         await asyncio.gather(
             *(self._refresh_programme_artwork(device_id) for device_id in devices)
@@ -393,15 +459,16 @@ class Controller:
         self.guide_updated_at = None
         self.guide_last_attempt_at = None
         self.guide_error = None
+        self.credential_source = None
 
     async def _connection_manager(self) -> None:
         delay = 5
         while True:
             self._auth_failure_event.clear()
             connected = False
-            for token in self._token_candidates():
+            for credential_source, token in self._token_candidates():
                 try:
-                    await self._connect(token)
+                    await self._connect(token, credential_source)
                     connected = True
                     delay = 5
                     break
@@ -452,8 +519,8 @@ class Controller:
         local_date = now.astimezone(self.schedule.timezone).date()
         try:
             guides = await asyncio.gather(
-                self.api.get_epg(local_date),
-                self.api.get_epg(local_date + timedelta(days=1)),
+                get_complete_epg(self.api, local_date),
+                get_complete_epg(self.api, local_date + timedelta(days=1)),
             )
             self.guide_occurrences = resolve_guide_occurrences(
                 self.schedule,
@@ -515,9 +582,10 @@ class Controller:
                         occurrence.entry.id,
                     )
                     return
-                if (
-                    current_channel_number(device, self.channels)
-                    == occurrence.entry.channel_number
+                if is_live_channel(
+                    device,
+                    self.channels,
+                    occurrence.entry.channel_number,
                 ):
                     record["status"] = "already_on_channel"
                     self.schedule_history.record(occurrence.key, record)
@@ -553,7 +621,7 @@ class Controller:
     async def _wait_for_channel(self, device: Any, channel_number: str) -> bool:
         deadline = asyncio.get_running_loop().time() + 20
         while asyncio.get_running_loop().time() < deadline:
-            if current_channel_number(device, self.channels) == channel_number:
+            if is_live_channel(device, self.channels, channel_number):
                 return True
             await asyncio.sleep(1)
         return False

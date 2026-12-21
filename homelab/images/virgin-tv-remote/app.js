@@ -52,6 +52,7 @@ function showMessage(text, isError = false) {
 }
 
 function finiteNumber(value) {
+  if (value === null || value === undefined) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -117,9 +118,9 @@ function renderArtwork(device) {
     elements.artworkFrame.hidden = true;
     return;
   }
+  elements.artworkFrame.hidden = false;
   const currentUrl = elements.artwork.getAttribute("src");
   if (currentUrl !== url) {
-    elements.artworkFrame.hidden = false;
     elements.artwork.src = url;
     elements.artwork.alt = isProgrammeArtwork
       ? `Artwork for ${device.programme || "the current programme"}`
@@ -180,6 +181,7 @@ function scheduleStatusLabel(status) {
     failed: "failed",
     accepted: "sent",
     checking: "checking",
+    interrupted_unknown: "interrupted, outcome unknown",
   }[status] || readableState(status);
 }
 

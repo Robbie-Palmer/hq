@@ -18,6 +18,7 @@ from app import (
     serialize_device,
     tv_go_channel_url,
 )
+from lghorizon import LGHorizonApiConnectionError
 from schedule import (
     ResolvedOccurrence,
     ScheduleHistory,
@@ -74,6 +75,14 @@ class TokenStoreTest(unittest.TestCase):
                 store.save("token")
 
             self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_parent_directory_is_synchronised(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = TokenStore(Path(directory) / "refresh-token")
+            with patch("token_store.os.fsync", wraps=os.fsync) as fsync:
+                store.save("token")
+
+            self.assertEqual(fsync.call_count, 2)
 
 
 class CommandTest(unittest.TestCase):
@@ -230,6 +239,78 @@ class IntentArtworkTest(unittest.TestCase):
         self.assertEqual(auth.requested[0], "https://images.example.test")
         self.assertIn("/intent?jsonBody=", auth.requested[1])
         self.assertIn("event-123", auth.requested[1])
+
+
+class ConnectionLifecycleTest(unittest.TestCase):
+    def test_cancelled_initialisation_closes_local_resources(self) -> None:
+        class Session:
+            def __init__(self) -> None:
+                self.closed = False
+
+            async def close(self) -> None:
+                self.closed = True
+
+        class Api:
+            def __init__(self) -> None:
+                self.disconnected = False
+
+            async def initialize(self) -> None:
+                raise asyncio.CancelledError
+
+            async def disconnect(self) -> None:
+                self.disconnected = True
+
+        session = Session()
+        api = Api()
+        with tempfile.TemporaryDirectory() as directory:
+            schedule_path = Path(directory) / "schedule.json"
+            schedule_path.write_text('{"entries": []}', encoding="utf-8")
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "VIRGIN_TV_SCHEDULE_FILE": str(schedule_path),
+                        "VIRGIN_TV_SCHEDULE_STATE_FILE": str(
+                            Path(directory) / "schedule-state.json"
+                        ),
+                    },
+                ),
+                patch("app.aiohttp.ClientSession", return_value=session),
+                patch("app.LGHorizonAuth", return_value=object()),
+                patch("app.LGHorizonApi", return_value=api),
+            ):
+                controller = Controller()
+                with self.assertRaises(asyncio.CancelledError):
+                    asyncio.run(controller._connect("token", "seed"))
+
+        self.assertTrue(api.disconnected)
+        self.assertTrue(session.closed)
+
+    def test_volume_token_is_preferred_and_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            schedule_path = Path(directory) / "schedule.json"
+            schedule_path.write_text('{"entries": []}', encoding="utf-8")
+            token_path = Path(directory) / "refresh-token"
+            with patch.dict(
+                os.environ,
+                {
+                    "VIRGIN_TV_REFRESH_TOKEN": "seed-token",
+                    "VIRGIN_TV_TOKEN_FILE": str(token_path),
+                    "VIRGIN_TV_SCHEDULE_FILE": str(schedule_path),
+                    "VIRGIN_TV_SCHEDULE_STATE_FILE": str(
+                        Path(directory) / "schedule-state.json"
+                    ),
+                },
+            ):
+                controller = Controller()
+            controller.token_store.save("rotated-token")
+            controller.credential_source = "volume"
+
+            self.assertEqual(
+                controller._token_candidates(),
+                [("volume", "rotated-token"), ("seed", "seed-token")],
+            )
+            self.assertEqual(controller.state()["credential_source"], "volume")
 
 
 class ProgrammeScheduleTest(unittest.TestCase):
@@ -544,6 +625,32 @@ class ProgrammeScheduleTest(unittest.TestCase):
             self.assertEqual(reloaded.recent()[0]["status"], "confirmed")
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
+    def test_interrupted_history_is_reported_as_unknown_after_restart(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "schedule-state.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "records": {
+                            "morning-live:event-1": {
+                                "attempted_at": "2026-12-21T09:30:00+00:00",
+                                "status": "checking",
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            history = ScheduleHistory(path)
+
+            self.assertEqual(history.recent()[0]["status"], "interrupted_unknown")
+            persisted = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                persisted["records"]["morning-live:event-1"]["status"],
+                "interrupted_unknown",
+            )
+
     def test_corrupt_history_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "schedule-state.json"
@@ -581,26 +688,58 @@ class ProgrammeScheduleTest(unittest.TestCase):
                 )
 
             self.assertEqual(list(Path(directory).iterdir()), [])
+            self.assertEqual(history.keys(), set())
+
+    def test_history_parent_directory_is_synchronised(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            history = ScheduleHistory(Path(directory) / "schedule-state.json")
+            with patch("schedule.os.fsync", wraps=os.fsync) as fsync:
+                history.record(
+                    "morning-live:event-1",
+                    {
+                        "attempted_at": "2026-12-21T09:30:00+00:00",
+                        "status": "confirmed",
+                    },
+                )
+
+            self.assertEqual(fsync.call_count, 2)
 
     def test_controller_refreshes_today_and_tomorrow_from_guide(self) -> None:
-        class Guide:
-            def get_channel_events(self, channel_id: str):
-                return [
-                    SimpleNamespace(
-                        event_id="event-1",
-                        title="Morning Live",
-                        start_time=(datetime.now(UTC) + timedelta(hours=1)).timestamp(),
-                        is_placeholder=False,
-                    )
-                ]
+        class Auth:
+            country_code = "gb"
+
+            def __init__(self) -> None:
+                self.paths = []
+
+            async def request(self, _host, path):
+                self.paths.append(path)
+                return {
+                    "entries": [
+                        {
+                            "channelId": "bbc-one",
+                            "events": [
+                                {
+                                    "id": "event-1",
+                                    "title": "Morning Live",
+                                    "startTime": (
+                                        datetime.now(UTC) + timedelta(hours=1)
+                                    ).timestamp(),
+                                }
+                            ],
+                        }
+                    ]
+                }
 
         class Api:
             def __init__(self) -> None:
-                self.dates = []
-
-            async def get_epg(self, epg_date):
-                self.dates.append(epg_date)
-                return Guide()
+                self.auth = Auth()
+                self._profile_id = "profile-1"
+                self._customer = SimpleNamespace(
+                    get_profile_lang=lambda _profile_id: "en"
+                )
+                self._service_config = SimpleNamespace(
+                    get_service_url=lambda _service: "https://epg.example.test"
+                )
 
         with tempfile.TemporaryDirectory() as directory:
             schedule_path = self.write_schedule(
@@ -630,9 +769,12 @@ class ProgrammeScheduleTest(unittest.TestCase):
 
             asyncio.run(controller._refresh_guide())
 
-            self.assertEqual(len(controller.api.dates), 2)
+            self.assertEqual(len(controller.api.auth.paths), 8)
+            first_date = controller.api.auth.paths[0].split("/")[-1][:8]
+            second_date = controller.api.auth.paths[4].split("/")[-1][:8]
             self.assertEqual(
-                controller.api.dates[1] - controller.api.dates[0],
+                datetime.strptime(second_date, "%Y%m%d").date()
+                - datetime.strptime(first_date, "%Y%m%d").date(),
                 timedelta(days=1),
             )
             self.assertEqual(len(controller.guide_occurrences), 1)
@@ -640,8 +782,15 @@ class ProgrammeScheduleTest(unittest.TestCase):
 
     def test_controller_keeps_cached_guide_when_refresh_fails(self) -> None:
         class Api:
-            async def get_epg(self, _epg_date):
-                raise RuntimeError("guide unavailable")
+            auth = SimpleNamespace(country_code="gb")
+            _profile_id = "profile-1"
+            _customer = SimpleNamespace(get_profile_lang=lambda _profile_id: "en")
+            _service_config = SimpleNamespace(
+                get_service_url=lambda _service: "https://epg.example.test"
+            )
+
+            async def failed_request(self, _host, _path):
+                raise LGHorizonApiConnectionError("guide unavailable")
 
         with tempfile.TemporaryDirectory() as directory:
             config = self.load_one_entry(directory)
@@ -658,6 +807,7 @@ class ProgrammeScheduleTest(unittest.TestCase):
             cached = self.make_occurrence(config, datetime.now(UTC))
             controller.guide_occurrences = [cached]
             controller.api = Api()
+            controller.api.auth.request = controller.api.failed_request
 
             with self.assertLogs("virgin_tv_remote", level="WARNING"):
                 asyncio.run(controller._refresh_guide())
@@ -671,6 +821,7 @@ class ProgrammeScheduleTest(unittest.TestCase):
                 super().__init__()
                 self.device_state = SimpleNamespace(
                     channel_id="old-channel",
+                    source_type=SimpleNamespace(value="linear"),
                     state=SimpleNamespace(value="ONLINE_RUNNING"),
                 )
                 self.is_available = True
@@ -707,6 +858,49 @@ class ProgrammeScheduleTest(unittest.TestCase):
             device = Device()
             occurrence = self.make_occurrence(
                 controller.schedule,
+                datetime(2026, 12, 21, 9, 30, tzinfo=UTC),
+            )
+
+            asyncio.run(controller._run_scheduled_change("box-1", device, occurrence))
+
+            self.assertEqual(device.calls, [("set_channel", "101")])
+            self.assertEqual(
+                controller.schedule_history.recent()[0]["status"], "confirmed"
+            )
+
+    def test_scheduled_change_leaves_replay_for_live_channel(self) -> None:
+        class Device(FakeDevice):
+            def __init__(self) -> None:
+                super().__init__()
+                self.device_state = SimpleNamespace(
+                    channel_id="target-channel",
+                    source_type=SimpleNamespace(value="replay"),
+                    state=SimpleNamespace(value="ONLINE_RUNNING"),
+                )
+                self.is_available = True
+
+            async def set_channel_by_number(self, number: str) -> None:
+                await super().set_channel_by_number(number)
+                self.device_state.source_type.value = "linear"
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = self.load_one_entry(directory)
+            with patch.dict(
+                os.environ,
+                {
+                    "VIRGIN_TV_SCHEDULE_FILE": str(Path(directory) / "schedule.json"),
+                    "VIRGIN_TV_SCHEDULE_STATE_FILE": str(
+                        Path(directory) / "schedule-state.json"
+                    ),
+                },
+            ):
+                controller = Controller()
+            controller.channels = {
+                "target-channel": SimpleNamespace(channel_number="101")
+            }
+            device = Device()
+            occurrence = self.make_occurrence(
+                config,
                 datetime(2026, 12, 21, 9, 30, tzinfo=UTC),
             )
 

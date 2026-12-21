@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: remote
-          image: localhost/virgin-tv-remote:0.1.0
+          image: localhost/virgin-tv-remote:local
           imagePullPolicy: Never
           env:
             - name: VIRGIN_TV_REFRESH_TOKEN

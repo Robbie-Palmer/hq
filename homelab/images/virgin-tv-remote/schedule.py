@@ -230,6 +230,8 @@ class ScheduleHistory:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self._records = self._load()
+        if self._mark_interrupted_records():
+            self._save(self._records)
 
     def _load(self) -> dict[str, dict[str, Any]]:
         try:
@@ -253,19 +255,29 @@ class ScheduleHistory:
         return set(self._records)
 
     def record(self, key: str, value: dict[str, Any]) -> None:
-        self._records[key] = value
+        candidate = {**self._records, key: value}
         ordered = sorted(
-            self._records.items(),
+            candidate.items(),
             key=lambda item: str(item[1].get("attempted_at", "")),
             reverse=True,
         )[:100]
-        self._records = dict(ordered)
-        self._save()
+        candidate = dict(ordered)
+        self._save(candidate)
+        self._records = candidate
 
     def recent(self, limit: int = 10) -> list[dict[str, Any]]:
         return list(self._records.values())[:limit]
 
-    def _save(self) -> None:
+    def _mark_interrupted_records(self) -> bool:
+        changed = False
+        for key, record in self._records.items():
+            if record.get("status") not in {"checking", "accepted"}:
+                continue
+            self._records[key] = {**record, "status": "interrupted_unknown"}
+            changed = True
+        return changed
+
+    def _save(self, records: dict[str, dict[str, Any]]) -> None:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         descriptor, temporary_path = tempfile.mkstemp(
             dir=self.path.parent,
@@ -274,11 +286,16 @@ class ScheduleHistory:
         try:
             os.fchmod(descriptor, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump({"records": self._records}, handle, separators=(",", ":"))
+                json.dump({"records": records}, handle, separators=(",", ":"))
                 handle.write("\n")
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary_path, self.path)
+            parent_descriptor = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(parent_descriptor)
+            finally:
+                os.close(parent_descriptor)
         except Exception:
             try:
                 os.unlink(temporary_path)

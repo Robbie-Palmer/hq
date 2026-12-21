@@ -5,7 +5,6 @@ resources:
   - ../../base/virgin-tv-remote
 patches:
   - path: deployment-patch.yaml
-  - path: service-patch.yaml
 labels:
   - pairs:
       homelab.dev/environment: home

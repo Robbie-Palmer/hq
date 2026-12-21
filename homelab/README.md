@@ -965,16 +965,25 @@ Schedules live in
 `programme` must match the guide title, ignoring case and repeated whitespace.
 `channel_number` prevents a programme with the same name on another channel
 from matching. Omit `days` to accept every day. Each matching broadcast is an
-occurrence, including repeats. If Virgin's guide cannot be refreshed, the
-controller keeps its last successful guide and sends no change for unresolved
-programmes. A ten-minute grace period lets a recently restarted controller
-catch a change it would otherwise miss. The controller stores guide event IDs
-on its persistent volume, so a restart does not send the same change twice.
+occurrence, including repeats. A guide refresh is accepted only after all four
+six-hour segments for both days succeed. If any segment fails, the controller
+keeps its last complete guide and retries after five minutes. A ten-minute
+grace period lets a recently restarted controller catch a change it would
+otherwise miss.
+
+The controller stores guide event IDs on its persistent volume before sending
+a command, giving scheduled changes at-most-once behavior across restarts. A
+crash after that checkpoint cannot safely distinguish an unsent command from
+one Virgin accepted, so the occurrence is not replayed blindly. On restart its
+status becomes `interrupted_unknown`; use the camera or official app to verify
+the television in that exceptional case.
 
 The web page is available only through the Mac mini's Tailscale Serve listener
-on HTTPS port 8445. The `X-Virgin-TV-Control` request header prevents ordinary
-cross-site form submissions, but it is not authentication. Keep the listener
-restricted through Tailscale ACLs.
+on HTTPS port 8445. A launchd agent maintains a `kubectl port-forward` bound to
+`127.0.0.1:30775`; the Kubernetes Service is not a NodePort and is not exposed
+to the LAN. The `X-Virgin-TV-Control` request header prevents ordinary
+cross-site form submissions, but it is not authentication. Tailscale ACLs are
+the authorization boundary.
 
 The initial `VIRGIN_TV_REFRESH_TOKEN` lives in a dedicated Kubernetes Secret,
 encrypted at rest by K3s. The client writes every rotated token to its private
@@ -998,10 +1007,13 @@ mise //homelab:virgin-tv-status
 
 After editing the schedule, run `mise //homelab:k3s-deploy-home-virgin-tv`.
 Kustomize changes the generated ConfigMap name, which rolls the pod onto the
-new schedule.
+new schedule. Controller images use a source-content tag rather than a mutable
+version tag, so rebuilding the image changes the Deployment revision and an
+older locally retained image remains addressable for rollback.
 
 Use `mise //homelab:virgin-tv-restart` to restart the controller and prove it
-can reconnect with the rotated token stored on its persistent volume.
+can reconnect specifically with the rotated token stored on its persistent
+volume. The command fails if the replacement pod falls back to the seed Secret.
 
 Open `https://robbies-mac-mini.<tailnet-name>.ts.net:8445/` from a device on
 the tailnet. No router port or Tailscale Funnel is used. If Virgin invalidates

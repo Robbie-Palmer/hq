@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=localhost/virgin-tv-remote:0.1.0
 profile=${HOME_COLIMA_PROFILE:-homelab-k3s}
 docker_context=${HOME_DOCKER_CONTEXT:-colima-homelab-k3s}
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+image=$(bash "${script_dir}/home-virgin-tv.sh" image-ref)
 
 for command in colima docker; do
   if ! command -v "${command}" >/dev/null 2>&1; then
