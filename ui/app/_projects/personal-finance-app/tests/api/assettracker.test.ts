@@ -83,6 +83,48 @@ describe("createLocalAssetTrackerApi", () => {
     expect(await createApi().load()).toEqual({ data: demo, persisted: false });
   });
 
+  it("keeps a restored forecast after older tabs write or reset their copies", async () => {
+    mockLocks();
+    const api = createApi();
+    const previous = await api.clear();
+    const forecast = {
+      startDate: "2050-06-01",
+      asOfDate: "2024-03-01",
+      annualNet: 9100,
+      source: "Statement",
+    };
+    const edit = {
+      memberId: "primary",
+      forecast,
+      previous: null,
+      localDatasetId: previous.localDatasetId,
+    };
+    const saved = await api.setStatePension(edit);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.summary.storedRecords).toBe(
+      createAssetTrackerBackup(previous).summary.storedRecords + 1,
+    );
+    window.localStorage.clear();
+    const restored = await api.restoreBackup(
+      JSON.parse(JSON.stringify(backup)),
+    );
+    expect(restored.household.members[0]?.statePension).toEqual(forecast);
+    window.localStorage.setItem(
+      "assettracker:data:v3",
+      JSON.stringify(previous),
+    );
+    expect((await createApi().load()).data).toEqual(restored);
+    await expect(
+      api.setStatePension({ ...edit, previous: forecast, forecast: null }),
+    ).rejects.toThrow("Profile changed");
+    const cleared = await api.clear();
+    window.localStorage.setItem("assettracker:data:v3", JSON.stringify(saved));
+    expect((await createApi().load()).data).toEqual(cleared);
+    const demo = await api.reset();
+    window.localStorage.setItem("assettracker:data:v3", JSON.stringify(saved));
+    expect(await createApi().load()).toEqual({ data: demo, persisted: false });
+  });
+
   it("retains the existing browser storage contract", () => {
     expect(ASSET_TRACKER_STORAGE_KEY).toBe("assettracker:data:v1");
   });
@@ -147,6 +189,9 @@ describe("createLocalAssetTrackerApi", () => {
         reviewedAccountKey,
         taxWrapper: "isa",
       }),
+    ).rejects.toMatchObject({ code: "SNAPSHOT_LOCK_UNAVAILABLE" });
+    await expect(
+      api.setStatePension({ memberId: "alex", forecast: null, previous: null }),
     ).rejects.toMatchObject({ code: "SNAPSHOT_LOCK_UNAVAILABLE" });
     await expect(
       api.setBirthMonth({
@@ -1029,6 +1074,72 @@ describe("createLocalAssetTrackerApi", () => {
     });
   });
 
+  it("preserves other profile changes and rejects conflicting forecasts across tabs", async () => {
+    mockLocks();
+    const first = createApi();
+    const second = createApi();
+    const forecast = {
+      startDate: "2056-05-01",
+      asOfDate: "2024-01-01",
+      annualNet: 9200.32,
+      source: "Personal statement",
+      qualifyingYears: 15,
+      accruedNet: 4400,
+    };
+    const edit = { memberId: "alex", forecast, previous: null };
+    await first.setStatePension(edit);
+    await second.setBirthMonth({
+      memberId: "alex",
+      birthMonth: "1989-05",
+      expectedBirthMonth: null,
+    });
+    await expect(
+      second.setStatePension({
+        ...edit,
+        forecast: { ...forecast, annualNet: 9999 },
+      }),
+    ).rejects.toThrow("Profile changed");
+    const { data } = await createApi().load();
+    expect(data.household.members[0]).toMatchObject({
+      id: "alex",
+      birthMonth: "1989-05",
+      statePension: forecast,
+    });
+    expect(data.household.members[1]?.statePension).toBeUndefined();
+    const clear = { ...edit, forecast: null, previous: forecast };
+    const cleared = await second.setStatePension(clear);
+    expect(cleared.household.members[0]?.statePension).toBeUndefined();
+    expect(cleared.household.members[0]?.birthMonth).toBe("1989-05");
+    await expect(first.setStatePension(clear)).rejects.toThrow(
+      "Profile changed",
+    );
+    await first.reset();
+    await expect(first.setStatePension(edit)).rejects.toThrow(
+      "Profile changed",
+    );
+  });
+
+  it("rejects future statements and invalid amounts before changing the workspace", async () => {
+    mockLocks();
+    const api = createApi();
+    const before = await api.load();
+    const forecast = {
+      startDate: "2055-01-01",
+      asOfDate: "2999-01-01",
+      annualNet: 8000,
+      source: "Estimate",
+    };
+    const edit = { memberId: "alex", forecast, previous: null };
+    await expect(api.setStatePension(edit)).rejects.toThrow("today or earlier");
+    await expect(
+      api.setStatePension({
+        ...edit,
+        forecast: { ...forecast, asOfDate: "2024-01-01", annualNet: 0 },
+      }),
+    ).rejects.toThrow();
+    expect(await api.load()).toEqual(before);
+  });
+
   it("serializes competing birth edits under the shared storage lock", async () => {
     const request = mockLocks();
     const edit = {
@@ -1393,7 +1504,7 @@ describe("createLocalAssetTrackerApi", () => {
       imported.incomeHistory,
     );
     const backup = createAssetTrackerBackup(imported);
-    expect(backup.schemaVersion).toBe(5);
+    expect(backup.schemaVersion).toBe(6);
     window.localStorage.clear();
     await createApi().restoreBackup(JSON.parse(JSON.stringify(backup)));
     window.localStorage.removeItem(ASSET_TRACKER_STORAGE_KEY);

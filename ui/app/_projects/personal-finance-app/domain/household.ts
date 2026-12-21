@@ -1,5 +1,6 @@
 import { minorUnits } from "finance-money";
 import { memberAmount } from "finance-portfolio/ledger";
+import { SavedStatePensionSchema } from "personal-finance-contracts/state-pension";
 import { normalizeSlug } from "ts-base/strings";
 import { z } from "zod";
 import type { AssetTrackerData } from "./assetTrackerData";
@@ -21,6 +22,7 @@ export const DEFAULT_HOUSEHOLD_MEMBER_ID = "primary";
 
 export const HouseholdMemberSchema = z.object({
   birthMonth: BirthMonthSchema.optional(),
+  statePension: SavedStatePensionSchema.optional(),
   id: z.string().trim().min(1),
   displayName: z.string().trim().min(1, "Enter a display name"),
 });
@@ -415,6 +417,43 @@ export function applyRenameHouseholdMember(
       displayName: parsed.displayName,
     }),
   );
+}
+
+type Forecast = HouseholdMember["statePension"];
+const forecastKeys = SavedStatePensionSchema.keyof().options;
+
+export function sameStatePension(a: Forecast, b: Forecast) {
+  return forecastKeys.every((key) => a?.[key] === b?.[key]);
+}
+
+const SetStatePensionSchema = z.object({
+  memberId: HouseholdMemberSchema.shape.id,
+  forecast: SavedStatePensionSchema.nullable(),
+  previous: SavedStatePensionSchema.nullable(),
+  localDatasetId: z.uuid().optional(),
+});
+export type SetStatePensionInput = z.infer<typeof SetStatePensionSchema>;
+
+export function applySetStatePension(
+  data: AssetTrackerData,
+  input: SetStatePensionInput,
+  today: string,
+) {
+  const { memberId, forecast, previous, localDatasetId } =
+    SetStatePensionSchema.parse(input);
+  if (forecast && forecast.asOfDate > today)
+    throw new Error("Use a forecast dated today or earlier.");
+  return updateMember(data, memberId, (member) => {
+    if (
+      localDatasetId !== data.localDatasetId ||
+      !sameStatePension(member.statePension, previous ?? undefined)
+    ) {
+      throw new Error(
+        "Profile changed. Reload before editing the State Pension forecast.",
+      );
+    }
+    return { ...member, statePension: forecast ?? undefined };
+  });
 }
 
 const SetBirthMonthSchema = z.object({

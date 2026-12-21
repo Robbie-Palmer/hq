@@ -124,6 +124,7 @@ import {
   type SetMortgageTermsInput,
   type SetPlanningChecklistItemStatusInput,
   type SetPropertyValueSelectionInput,
+  type SetStatePensionInput,
   type SpendingBaseline,
   SUPPORTED_CURRENCIES,
   scopeAssetTrackerData,
@@ -343,6 +344,7 @@ export interface AssetTrackerContextValue {
   ): Promise<void>;
   addHouseholdMember(displayName: string): Promise<void>;
   renameHouseholdMember(memberId: string, displayName: string): Promise<void>;
+  setStatePension(input: SetStatePensionInput): Promise<void>;
   setBirthMonth(input: SetBirthMonthInput): Promise<void>;
   setActiveHouseholdScope(scope: HouseholdScope): Promise<void>;
   setAccountOwnership(accountId: string, ownership: Ownership): Promise<void>;
@@ -748,6 +750,33 @@ const AssetTrackerContext = createContext<AssetTrackerActions | null>(null);
 
 type AssetTrackerProviderProps = Readonly<{ children: ReactNode }>;
 
+function profileActions(
+  mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
+): Pick<
+  AssetTrackerActions,
+  | "addHouseholdMember"
+  | "renameHouseholdMember"
+  | "setStatePension"
+  | "setBirthMonth"
+> {
+  return {
+    addHouseholdMember: (displayName) =>
+      mutate("household member added", (api) =>
+        api.addHouseholdMember({ displayName }),
+      ),
+    renameHouseholdMember: (memberId, displayName) =>
+      mutate("household member renamed", (api) =>
+        api.renameHouseholdMember({ memberId, displayName }),
+      ),
+    setStatePension: (input) =>
+      mutate("State Pension forecast changed", (api) =>
+        api.setStatePension(input),
+      ),
+    setBirthMonth: (input) =>
+      mutate("birth month changed", (api) => api.setBirthMonth(input)),
+  };
+}
+
 function importActions(
   mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
 ): Pick<
@@ -984,16 +1013,7 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         mutate("net-worth target changed", (api) =>
           api.setNetWorthTarget({ target, inTodaysMoney }),
         ),
-      addHouseholdMember: (displayName) =>
-        mutate("household member added", (api) =>
-          api.addHouseholdMember({ displayName }),
-        ),
-      renameHouseholdMember: (memberId, displayName) =>
-        mutate("household member renamed", (api) =>
-          api.renameHouseholdMember({ memberId, displayName }),
-        ),
-      setBirthMonth: (input) =>
-        mutate("birth month changed", (api) => api.setBirthMonth(input)),
+      ...profileActions(mutate),
       setActiveHouseholdScope: (scope) =>
         mutate("household scope changed", (api) =>
           api.setActiveHouseholdScope(scope),

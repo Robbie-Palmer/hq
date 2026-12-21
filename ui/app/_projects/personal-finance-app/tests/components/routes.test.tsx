@@ -440,6 +440,68 @@ describe("Asset Tracker project routes", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("binds a forecast to the selected member and refreshes the draft after a save", async () => {
+    const tracker = mockUseAssetTracker();
+    const setStatePension = vi.fn().mockResolvedValue(undefined);
+    const localDatasetId = crypto.randomUUID();
+    const existing = { ...tracker, localDatasetId, setStatePension };
+    mockUseAssetTracker.mockReturnValue(existing);
+    const view = render(<SettingsRoute />);
+    fireEvent.click(screen.getByText("Sam · Add State Pension forecast"));
+    const form = within(
+      screen.getByRole("form", { name: "Sam State Pension forecast" }),
+    );
+    const forecast = {
+      annualNet: 9500.15,
+      source: "Personal forecast",
+      asOfDate: "2025-01-21",
+      startDate: "2050-01-01",
+    };
+    fireEvent.change(form.getByLabelText("Forecast source"), {
+      target: { value: forecast.source },
+    });
+    fireEvent.change(form.getByLabelText("Forecast date"), {
+      target: { value: forecast.asOfDate },
+    });
+    fireEvent.change(form.getByLabelText("First pension payment"), {
+      target: { value: forecast.startDate },
+    });
+    fireEvent.change(form.getByLabelText("State Pension net per year (£)"), {
+      target: { value: "9500.15" },
+    });
+    fireEvent.click(form.getByRole("button", { name: "Save forecast" }));
+    await waitFor(() =>
+      expect(setStatePension).toHaveBeenCalledWith({
+        memberId: "sam",
+        localDatasetId,
+        forecast,
+        previous: null,
+      }),
+    );
+    mockUseAssetTracker.mockReturnValue({
+      ...existing,
+      household: {
+        ...tracker.household,
+        members: tracker.household.members.map((person) =>
+          person.id === "sam" ? { ...person, statePension: forecast } : person,
+        ),
+      },
+    });
+    view.rerender(<SettingsRoute />);
+    expect(screen.getByText(/Sam · £9,500.15 per year/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove forecast" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+    await waitFor(() =>
+      expect(setStatePension).toHaveBeenLastCalledWith({
+        memberId: "sam",
+        localDatasetId,
+        forecast: null,
+        previous: forecast,
+      }),
+    );
+  });
+
   it("keeps incomplete or future profile edits local and saves only the selected member", async () => {
     const setBirthMonth = vi
       .fn()
