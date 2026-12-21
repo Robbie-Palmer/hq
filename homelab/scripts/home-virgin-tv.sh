@@ -10,7 +10,7 @@ image_tag() {
     printf '%s\n' "${VIRGIN_TV_IMAGE_TAG}"
     return
   fi
-  find images/virgin-tv-remote -type f -print \
+  find services/virgin-tv-remote -type f -print \
     | LC_ALL=C sort \
     | while IFS= read -r source; do shasum -a 256 "${source}"; done \
     | shasum -a 256 \
@@ -60,16 +60,16 @@ case "${action}" in
       --only-binary :all: \
       --python-platform aarch64-manylinux_2_28 \
       --python-version 3.13 \
-      --output-file images/virgin-tv-remote/requirements.txt \
-      images/virgin-tv-remote/requirements.in
+      --output-file services/virgin-tv-remote/requirements.txt \
+      services/virgin-tv-remote/requirements.in
     uv pip compile \
       --generate-hashes \
       --no-emit-index-url \
       --only-binary :all: \
       --python-platform aarch64-manylinux_2_28 \
       --python-version 3.13 \
-      --output-file images/virgin-tv-remote/requirements-test.txt \
-      images/virgin-tv-remote/requirements-test.in
+      --output-file services/virgin-tv-remote/requirements-test.txt \
+      services/virgin-tv-remote/requirements-test.in
     ;;
   build)
     docker --context "${docker_context}" build \
@@ -77,7 +77,7 @@ case "${action}" in
       --pull=false \
       --target runtime \
       --tag "${image}" \
-      images/virgin-tv-remote
+      services/virgin-tv-remote
     ;;
   test)
     docker --context "${docker_context}" build \
@@ -85,38 +85,38 @@ case "${action}" in
       --pull=false \
       --target test \
       --tag "${test_image}" \
-      images/virgin-tv-remote
+      services/virgin-tv-remote
     docker --context "${docker_context}" run --rm "${test_image}"
     ;;
   lint)
-    uvx --no-build --from ruff==0.17.3 ruff check images/virgin-tv-remote
-    uvx --no-build --from ruff==0.17.3 ruff format --check images/virgin-tv-remote
-    MYPYPATH=images/virgin-tv-remote uv run --no-build --no-project \
+    uvx --no-build --from ruff==0.17.3 ruff check services/virgin-tv-remote
+    uvx --no-build --from ruff==0.17.3 ruff format --check services/virgin-tv-remote
+    MYPYPATH=services/virgin-tv-remote uv run --no-build --no-project \
       --with mypy==2.4.1 \
       --with lghorizon==0.12.8 \
       --with pydantic==2.13.5 \
       --with pydantic-settings==2.15.0 \
       --with pytest==9.2.0 \
       mypy --strict --ignore-missing-imports \
-      images/virgin-tv-remote/app.py \
-      images/virgin-tv-remote/schedule.py \
-      images/virgin-tv-remote/settings.py \
-      images/virgin-tv-remote/token_store.py \
-      images/virgin-tv-remote/tests/test_app.py \
+      services/virgin-tv-remote/app.py \
+      services/virgin-tv-remote/schedule.py \
+      services/virgin-tv-remote/settings.py \
+      services/virgin-tv-remote/token_store.py \
+      services/virgin-tv-remote/tests/test_app.py \
       scripts/validate_virgin_tv_schedule.py
     uvx --no-build --from ruff==0.17.3 ruff check \
       scripts/validate_virgin_tv_schedule.py
     uvx --no-build --from ruff==0.17.3 ruff format --check \
       scripts/validate_virgin_tv_schedule.py
-    node --check images/virgin-tv-remote/app.js
-    node --test images/virgin-tv-remote/tests/test_app_js.mjs
+    node --check services/virgin-tv-remote/app.js
+    node --test services/virgin-tv-remote/tests/test_app_js.mjs
     for script in \
       scripts/home-virgin-tv.sh \
       scripts/install-home-virgin-tv-secret.sh \
       scripts/load-home-virgin-tv-image.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/port-forward.sh \
-      images/virgin-tv-remote/run-tests.sh \
+      services/virgin-tv-remote/run-tests.sh \
       tests/home-virgin-tv-script.test.sh; do
       bash -n "${script}"
     done
@@ -127,7 +127,7 @@ case "${action}" in
     bash tests/home-virgin-tv-tunnel.test.sh
     ;;
   validate-schedule)
-    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=images/virgin-tv-remote \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=services/virgin-tv-remote \
       uv run --no-build --script scripts/validate_virgin_tv_schedule.py
     ;;
   dry-run)
