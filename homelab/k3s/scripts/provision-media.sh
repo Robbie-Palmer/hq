@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Provisions the K3s media stack: wires Prowlarr, Sonarr, Radarr, and
-# qBittorrent together through their APIs and completes the Jellyfin
-# first-run wizard. Safe to re-run. The compose equivalent lives under
-# hosts/mac-mini/media-automation/scripts.
+# Provisions the K3s media stack: wires Prowlarr, Sonarr, Radarr,
+# qBittorrent, ShelfBridge, and FlareSolverr together through their APIs and
+# completes the Jellyfin first-run wizard. Safe to re-run. The compose
+# equivalent lives under hosts/mac-mini/media-automation/scripts.
 #
 # qBittorrent owns its internet route through the Gluetun sidecar. Provisioning
 # must therefore work without a host-wide VPN, which ADR 024 replaces for this
@@ -89,7 +89,8 @@ wait_for_deployments() {
   echo "Waiting for media deployments to become available..."
   $KUBECTL wait --for=condition=available --timeout=300s \
     deployment/prowlarr deployment/sonarr deployment/radarr \
-    deployment/qbittorrent deployment/jellyfin
+    deployment/qbittorrent deployment/shelfbridge deployment/flaresolverr \
+    deployment/jellyfin
 }
 
 api_key() {
@@ -140,6 +141,7 @@ RADARR_API_KEY="$(wait_for_key radarr "Radarr")"
 export PROWLARR_API_KEY SONARR_API_KEY RADARR_API_KEY
 
 python3 "$REPO_DIR/hosts/mac-mini/media-automation/scripts/provision.py"
+uv run "$REPO_DIR/k3s/scripts/configure_book_indexers.py" configure
 
 # Complete the Jellyfin wizard and create the media libraries (same flow as
 # the compose provision.sh, driven against the K3s service port).
