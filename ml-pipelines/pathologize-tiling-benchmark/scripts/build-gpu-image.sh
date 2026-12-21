@@ -12,7 +12,7 @@ fi
 
 docker build \
   --platform linux/amd64 \
-  --file "${repository_root}/homelab/images/pathologize-gpu-benchmark/Dockerfile" \
+  --file "${repository_root}/ml-pipelines/pathologize-tiling-benchmark/container/Dockerfile" \
   --pull=false \
   --tag "${image}" \
   "${repository_root}"

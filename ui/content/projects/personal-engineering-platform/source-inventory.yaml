@@ -720,7 +720,7 @@ components:
 
   - id: "component:pathologize/gpu-benchmark-image"
     project: "project:pathologize"
-    paths: [ "homelab/images/pathologize-gpu-benchmark" ]
+    paths: [ "ml-pipelines/pathologize-tiling-benchmark/container" ]
     toolchains: [ "shell" ]
     profile: null
     receipt: null
