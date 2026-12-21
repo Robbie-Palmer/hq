@@ -75,6 +75,50 @@ describe("Visualization browser rendering", () => {
     );
   });
 
+  it("reconciles net worth and adjusts the inflation window on a phone", async () => {
+    const page = await browser.newPage();
+    try {
+      await page.setViewport({ width: 390, height: 844 });
+      await page.goto(`${BASE_URL}/assettracker`, {
+        waitUntil: "domcontentloaded",
+      });
+      const section = '[aria-label="Net worth changes"]';
+      await page.waitForSelector(`${section} .recharts-line-curve`, {
+        timeout: 10000,
+      });
+      const amounts = await page.$$eval(`${section} dd`, (rows) =>
+        rows.map((row) =>
+          Math.round(Number(row.textContent?.replace(/[^0-9.-]/g, "")) * 100),
+        ),
+      );
+      expect(amounts.length).toBeGreaterThan(8);
+      expect(
+        amounts.slice(0, -1).reduce((total, amount) => total + amount, 0),
+      ).toBe(amounts.at(-1));
+      const heading = `${section} h3`;
+      expect(await page.$eval(heading, (el) => el.textContent)).toContain(
+        "Dec 2024 prices",
+      );
+      await page.focus('[role="slider"][aria-label="Net worth changes end"]');
+      await page.keyboard.press("ArrowLeft");
+      await page.waitForFunction(
+        (selector) =>
+          document
+            .querySelector(selector)
+            ?.textContent?.includes("Jun 2024 prices"),
+        { timeout: 5000 },
+        heading,
+      );
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("explores demo net worth by account on the exported dashboard", async () => {
     const page = await browser.newPage();
     try {

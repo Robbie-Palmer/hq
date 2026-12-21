@@ -7,6 +7,7 @@ import {
   IncomeExpenditureChart,
 } from "../../components/income-expenditure-chart";
 import { PeriodReconciliation } from "../../components/period-reconciliation";
+import { PlanningSeriesChart } from "../../components/planning-series-chart";
 import { SpendingReview } from "../../components/spending-review";
 import type { PortfolioReconciliationPeriod } from "../../domain";
 
@@ -55,7 +56,8 @@ vi.mock("recharts", () => {
     ReferenceLine: ({ x }: { x?: number }) =>
       x == null ? null : <span data-testid="marker">{x}</span>,
     Bar: () => <span>Retained bars</span>,
-    Line: () => null,
+    Line: ({ dot }: { dot: boolean }) =>
+      dot ? <span>Visible points</span> : null,
   };
 });
 
@@ -97,6 +99,19 @@ const slider = () =>
 describe("spending review", () => {
   beforeEach(() => {
     navigation.search = "";
+  });
+  it("draws isolated observations on both sides of a missing period", () => {
+    render(
+      <PlanningSeriesChart
+        label="Monthly amounts"
+        series={[{ id: "income", label: "Income", color: "var(--chart-1)" }]}
+        data={[{ time: 1, income: 1 }, { time: 2 }, { time: 3, income: 0 }]}
+        timeLabel={String}
+        formatValue={String}
+        formatTooltipValue={String}
+      />,
+    );
+    expect(screen.getByText("Visible points")).toBeVisible();
   });
   it("shows the latest period, with amounts down to the penny and a dated chart marker", () => {
     render(<SpendingReview currency="GBP" periods={periods} hasIncome />);

@@ -23,6 +23,8 @@ import {
   getInvestmentPerformance,
   summarizePerformance,
 } from "../../domain/historicalPerformance";
+import { reconcilePortfolio } from "../../domain/portfolioReconciliation";
+import { wealthBridge } from "../../domain/wealthAttribution";
 
 function homeData(): AssetTrackerData {
   return {
@@ -314,6 +316,60 @@ describe("cash-inclusive investment performance", () => {
       snapshots: [{ accountId: "fund", date: "2023-12-31", balance: 1000 }],
     };
   }
+
+  it.each(["2024-01-26", "2024-02-26"])(
+    "keeps payday gains through %s when later balances are recorded",
+    (end) => {
+      const data = investmentData();
+      const start = "2024-01-12";
+      const after = `${end.slice(0, 7)}-28`;
+      data.snapshots = [
+        { accountId: "fund", date: start, balance: 1000 },
+        { accountId: "fund", date: "2024-01-16", balance: 1100 },
+        { accountId: "fund", date: end, balance: 1175 },
+        { accountId: "fund", date: after, balance: 2000 },
+      ];
+      data.incomeHistory = [start, end].map((date) => ({
+        date,
+        amount: 300,
+        currency: "GBP",
+      }));
+      data.capitalFlows = [
+        { accountId: "fund", date: "2024-01-16", amount: 100 },
+        { accountId: "fund", date: end, amount: 50 },
+        { accountId: "fund", date: after, amount: 825 },
+      ];
+      const repository = buildRepository(data);
+      const periods = reconcilePortfolio(repository);
+      expect(periods).toMatchObject([
+        {
+          startDate: start,
+          endDate: end,
+          personalCapitalFlow: 150,
+          valuationGain: 25,
+        },
+      ]);
+      const groups = getInvestmentPerformance(repository, "observed");
+      const bridge = wealthBridge(
+        periods,
+        getNetWorthTimeSeries(repository),
+        groups,
+        "GBP",
+      );
+      expect(
+        bridge?.rows.find((row) => row.label === "Investment gains")?.amount,
+      ).toBe(25);
+      expect(
+        bridge?.rows.find((row) => row.label === "Unattributed")?.amount,
+      ).toBe(0);
+      const monthly = getInvestmentPerformance(repository).find(
+        (group) => group.group === "stocks",
+      );
+      expect(monthly?.balances.map((row) => row.date)).toEqual(
+        end.startsWith("2024-01") ? [] : ["2024-01-16", after],
+      );
+    },
+  );
 
   it("counts a recorded deposit once when the monthly statement includes it", () => {
     const deposit = applyRecordTransfer(investmentData(), {
