@@ -5,12 +5,15 @@ import {
   type Position,
   type PositionEntry,
   PositionSchema,
-  runningBalances,
 } from "personal-finance-contracts/positions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { equityAlreadyOwned, positionSign } from "../domain/positions";
+import {
+  equityAlreadyOwned,
+  outstandingPence,
+  positionSign,
+} from "../domain/positions";
 import { todayIsoDate } from "../lib";
 import { useAssetTracker } from "./asset-tracker-provider";
 
@@ -29,9 +32,6 @@ const money = new Intl.NumberFormat("en-GB", {
   style: "currency",
   currency: "GBP",
 });
-
-const outstanding = (p: Position) =>
-  runningBalances(p.entries).at(-1)?.outstanding ?? 0;
 
 interface PartyProps {
   draft: Position;
@@ -372,13 +372,12 @@ function usePositionEditor(initial: Position, cancel: () => void) {
   const entries = draft.entries;
   const sorted = entries.toSorted((a, b) => a.date.localeCompare(b.date));
   const parsed = PositionSchema.safeParse({ ...draft, entries: sorted });
-  async function save() {
-    if (!parsed.success) return;
+  async function save(position: Position) {
     setBusy(true);
     try {
       await savePosition({
         ...review,
-        change: { action: "save", position: parsed.data },
+        change: { action: "save", position },
       });
       cancel();
     } catch (e) {
@@ -387,21 +386,19 @@ function usePositionEditor(initial: Position, cancel: () => void) {
     }
   }
   const label = equity ? "Save allocation" : "Save loan";
-  let feedback = "Add a payment or balance.";
+  let feedback: string | undefined = "Add a payment or balance.";
   if (parsed.success)
-    feedback = `${money.format(outstanding(parsed.data) / 100)} outstanding`;
+    feedback = `${money.format(outstandingPence(parsed.data.entries) / 100)} outstanding`;
   else if (entries.some((row) => !Number.isFinite(row.amountPence)))
     feedback = "Enter each amount in pounds with up to two decimal places.";
-  else if (entries.length)
-    feedback = parsed.error.issues[0]?.message ?? feedback;
+  else if (entries.length) feedback = parsed.error.issues[0]?.message;
   return {
     busy,
     draft,
     update,
     equity,
     error,
-    save,
-    valid: parsed.success,
+    save: parsed.success ? () => save(parsed.data) : undefined,
     feedback,
     label,
   };
@@ -414,7 +411,7 @@ function PositionEditor({
   initial: Position;
   cancel: () => void;
 }>) {
-  const { busy, draft, update, equity, error, save, valid, feedback, label } =
+  const { busy, draft, update, equity, error, save, feedback, label } =
     usePositionEditor(initial, cancel);
   return (
     <fieldset
@@ -430,7 +427,7 @@ function PositionEditor({
       <EntryList draft={draft} update={update} />
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={save} disabled={!valid}>
+        <Button onClick={save} disabled={!save}>
           {busy ? "Saving…" : label}
         </Button>
         <Button variant="ghost" onClick={cancel}>
@@ -465,7 +462,7 @@ function PositionCard({
   const person = (id?: string) =>
     members.find((m) => m.id === id)?.displayName ?? p.outsideParty;
   const last = p.entries.at(-1);
-  const amount = outstanding(p);
+  const amount = outstandingPence(p.entries);
   const included = equityAlreadyOwned(
     p,
     householdAccounts.find((a) => a.id === p.propertyKey)?.ownership,
@@ -502,15 +499,11 @@ function PositionCard({
 }
 
 function usePositionList() {
-  const {
-    household,
-    localDatasetId,
-    positions = [],
-    savePosition,
-  } = useAssetTracker();
+  const { household, localDatasetId, positions, savePosition } =
+    useAssetTracker();
   const [editing, edit] = useState<Position | null>(null);
   const [error, fail] = useState("");
-  const members = household?.members ?? [];
+  const members = household.members;
 
   function start(kind: Position["kind"]) {
     fail("");
@@ -552,23 +545,12 @@ function usePositionList() {
     error,
     positions,
     members,
-    savePosition,
   };
 }
 
 export function HouseholdPositions() {
-  const {
-    household,
-    editing,
-    edit,
-    start,
-    remove,
-    error,
-    positions,
-    members,
-    savePosition,
-  } = usePositionList();
-  if (!household || !savePosition) return null;
+  const { household, editing, edit, start, remove, error, positions, members } =
+    usePositionList();
   const full = household.activeScope.kind === "household";
   if (!full && !positions.length) return null;
   return (

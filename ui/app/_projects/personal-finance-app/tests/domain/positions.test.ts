@@ -13,7 +13,7 @@ import {
 } from "../../domain";
 
 import { applyPositionEdit } from "../../domain/positionEdits";
-import { withPositions } from "../../domain/positions";
+import { outstandingPence, withPositions } from "../../domain/positions";
 
 const home = {
   id: "home",
@@ -115,6 +115,20 @@ it.each([
 ])("rejects invalid parties, amounts or duplicate references (%#)", (p) =>
   expect(PositionSchema.safeParse(p).success).toBe(false),
 );
+it("leaves net worth unchanged for a draft with no payments", () => {
+  const data = AssetTrackerDataSchema.parse({ accounts: [], snapshots: [] });
+  const repo = buildRepository(data);
+  const draft = {
+    ...loan,
+    debtor: undefined,
+    outsideParty: "Friend",
+    entries: [],
+  };
+  expect(outstandingPence(draft.entries)).toBe(0);
+  expect(withPositions(repo, { ...data, positions: [draft] })).toBe(repo);
+  expect(PositionSchema.safeParse(draft).success).toBe(false);
+});
+
 it("resets to a confirmed amount without inventing repayments", () => {
   expect(
     runningBalances([

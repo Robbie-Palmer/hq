@@ -242,3 +242,49 @@ it("does not allocate equity a second time once the recipient owns the property"
   ).toBeVisible();
   expect(screen.getByText("Worth 1100 across 2 accounts")).toBeVisible();
 });
+
+it("unlinks an incoming transfer and allows its amount to be edited independently", async () => {
+  const received = {
+    id: "received",
+    date: transfer.date,
+    toAccountId: bank.id,
+    amount: 75,
+  };
+  await open({ ...base, transfers: [received] });
+  click("Add loan");
+  fill("Name", "Advance");
+  fill("Lender", "");
+  fill("Other person", "Pat");
+  click("+ advance");
+  fill("Payment reference", "t:received");
+  expect(screen.getByLabelText("Amount in pounds")).toHaveValue(75);
+  fill("Payment reference", "");
+  expect(screen.getByLabelText("Entry date")).toBeEnabled();
+  fill("Amount in pounds", "60");
+  click("Save loan");
+  await screen.findByText("Worth 1040 across 2 accounts");
+  const { data } = await api.load();
+  expect(data.positions?.[0]?.entries).toEqual([
+    { kind: "advance", date: received.date, amountPence: 6000 },
+  ]);
+  expect(data.transfers).toEqual([received]);
+});
+
+it("keeps the draft and saved loan intact when a lock rejects without an Error", async () => {
+  await open({ ...base, positions: [loan] });
+  vi.stubGlobal("navigator", {
+    locks: { request: () => Promise.reject("unavailable") },
+  });
+  click("Payments & history");
+  fill("Name", "Changed");
+  click("Save loan");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
+  expect(screen.getByLabelText("Name")).toHaveValue("Changed");
+  click("Cancel");
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  click("Remove");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Could not remove",
+  );
+  expect((await api.load()).data.positions).toEqual([loan]);
+});

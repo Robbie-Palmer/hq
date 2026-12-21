@@ -101,6 +101,8 @@ const mockUseAssetTracker = vi.mocked(useAssetTracker);
 function trackerWithAccounts(accountDetails: AccountDetailView[]) {
   return {
     accountDetails,
+    positions: [],
+    savePosition: vi.fn(),
     baseCurrency: "GBP",
     contributionData: [],
     assetAllocationHistory: [],
@@ -152,6 +154,34 @@ describe("AccountsRoute", () => {
 
     expect(screen.getByRole("columnheader", { name: "Owner" })).toBeVisible();
     expect(screen.getByText("Alex 60%, Sam 40%")).toBeVisible();
+  });
+
+  it("labels grouped balances as a subtotal when net worth includes a separate loan", () => {
+    const tracker = trackerWithAccounts([
+      account,
+      { ...account, id: "joint", name: "Joint savings", latestBalance: 500 },
+    ]);
+    const personal = tracker.householdAccounts[0];
+    if (!personal) throw new Error("Missing personal account");
+    personal.ownership = { kind: "personal", memberId: "alex" };
+    tracker.positions = [
+      {
+        positionId: crypto.randomUUID(),
+        kind: "loan",
+        name: "Travel",
+        creditor: "alex",
+        outsideParty: "Pat",
+        entries: [{ date: "2026-09-01", kind: "balance", amountPence: 15000 }],
+      },
+    ];
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<AccountsRoute />);
+    expect(screen.getByText("Travel")).toBeVisible();
+    expect(screen.queryByText("Household net worth")).toBeNull();
+    expect(
+      screen.getByText("Open accounts subtotal", { selector: "span" })
+        .parentElement,
+    ).toHaveTextContent("£2,500.00");
   });
 
   it("groups household accounts and includes only open balances in subtotals and net worth", async () => {

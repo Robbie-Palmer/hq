@@ -7,6 +7,10 @@ import type { AssetTrackerData } from "./assetTrackerData";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import { type Household, type Ownership, ownershipShare } from "./household";
 
+export function outstandingPence(entries: Position["entries"]) {
+  return runningBalances(entries).at(-1)?.outstanding ?? 0;
+}
+
 export function positionSign(p: Position, scope: Household["activeScope"]) {
   const included = (id?: string) =>
     Number(
