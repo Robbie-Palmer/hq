@@ -299,6 +299,14 @@ run = "bash scripts/fetch-vector-development-kubeconfig.sh"
 description = "Build and switch vector-development over the tailnet"
 run = "bash scripts/rebuild-vector-development.sh"
 
+[tasks.vector-attic-secret-install]
+description = "Create Vector's Attic token-signing secret if it is absent"
+run = "bash scripts/install-vector-attic-secret.sh"
+
+[tasks.vector-attic-initialize]
+description = "Create Vector's tailnet-only shared Nix cache and root writer token"
+run = "bash scripts/initialize-vector-attic-cache.sh"
+
 [tasks.vector-rpcn-configure]
 description = "Install RPCN credentials from the scoped secret provider without exposing the raw password to Vector"
 run = "bash scripts/configure-vector-rpcn.sh"
@@ -369,8 +377,10 @@ bash -n \
   hosts/vector-development/scripts/configure-rpcn.bash \
   hosts/vector-development/scripts/configure-rpcs3.bash \
   hosts/vector-development/scripts/configure-steam-rom-library.bash \
+  hosts/vector-development/scripts/create-attic-data-layout.bash \
   hosts/vector-development/scripts/create-data-layout.bash \
   hosts/vector-development/scripts/exit-current-steam-game.bash \
+  hosts/vector-development/scripts/apply-attic-project-quota.bash \
   hosts/vector-development/scripts/apply-project-quotas.bash \
   hosts/vector-development/scripts/configure-tailscale-serve.bash \
   hosts/vector-development/scripts/apply-fan-curve.bash \
@@ -388,6 +398,8 @@ bash -n \
   scripts/enrol-vector-development-tailscale.sh \
   scripts/fetch-vector-development-kubeconfig.sh \
   scripts/configure-vector-rpcn.sh \
+  scripts/install-vector-attic-secret.sh \
+  scripts/initialize-vector-attic-cache.sh \
   scripts/rebuild-vector-development.sh \
   scripts/vector-development-health.sh \
   scripts/vector-gpu-benchmark.sh \
@@ -574,8 +586,12 @@ run = "kubectl kustomize k3s/overlays/home"
 description = "Render the home media overlay"
 run = "kubectl kustomize k3s/overlays/home-media"
 
+[tasks.shelfbridge-image-build]
+description = "Build the pinned English-only ShelfBridge image in the home K3s runtime"
+run = "bash scripts/build-shelfbridge-image.sh"
+
 [tasks.k3s-test-home-media]
-description = "Test the programmable VPN media manifests and fail-closed host scripts"
+description = "Test the media manifests and fail-closed host scripts"
 depends = ["//:install", "k3s-lint-home-media-scripts"]
 run = '''
 pnpm exec tsc --project tsconfig.json
@@ -602,8 +618,13 @@ PYTHONPATH=k3s/overlays/home-media uv run --python 3.12 \
 '''
 
 [tasks.k3s-lint-home-media-scripts]
-description = "Statically analyze the home media VPN scripts"
-run = "shellcheck k3s/overlays/home-media/scripts/*.sh"
+description = "Statically analyze the home media scripts"
+run = '''
+shellcheck \
+  k3s/overlays/home-media/scripts/*.sh \
+  scripts/build-shelfbridge-image.sh \
+  scripts/prepare-ebook-acquisition-secrets.sh
+'''
 
 [tasks.k3s-render-remote]
 description = "Render the remote-development t3-code overlay"
@@ -655,6 +676,11 @@ description = "Server-side dry run of the home media overlay after an exact cont
 run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/ebook-acquisition-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  dry-run
+bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media/flaresolverr-policies \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   home \
@@ -668,6 +694,7 @@ bash scripts/apply-kustomize-overlay.sh \
 
 [tasks.k3s-deploy-home-media]
 description = "Apply the home media overlay and reconcile its deployments"
+depends = ["shelfbridge-image-build"]
 run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 gate="$HOME/.local/bin/homelab-media-k3s-gate"
@@ -675,6 +702,12 @@ if [[ ! -x "$gate" ]]; then
   echo "Missing $gate; run mise //homelab:ansible-configure-mac first" >&2
   exit 1
 fi
+bash scripts/prepare-ebook-acquisition-secrets.sh
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/ebook-acquisition-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  apply
 bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media/flaresolverr-policies \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \

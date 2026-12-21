@@ -72,6 +72,10 @@
           vectorLifecycle = self.nixosConfigurations.vector-development.config.homelab.hostLifecycle;
           vectorNvidiaContainerToolkit =
             self.nixosConfigurations.vector-development.config.hardware.nvidia-container-toolkit;
+          vectorCaches =
+            self.nixosConfigurations.vector-development.config.homelab.hostLifecycle.binaryCaches;
+          remoteCaches =
+            self.nixosConfigurations.remote-development.config.homelab.hostLifecycle.binaryCaches;
           vectorPowerProfile =
             self.nixosConfigurations.vector-development.config.systemd.services.vector-development-power-profile;
         in
@@ -106,6 +110,11 @@
             assert vectorLifecycle.requiredMounts == [ "/" ];
             assert builtins.length remoteLifecycle.k3s.nodeLabels == 3;
             assert builtins.length vectorLifecycle.k3s.nodeLabels == 4;
+            assert vectorCaches == remoteCaches;
+            assert builtins.length vectorCaches == 1;
+            assert self.nixosConfigurations.vector-development.config.nix.settings.connect-timeout == 3;
+            assert self.nixosConfigurations.vector-development.config.nix.settings.download-attempts == 1;
+            assert self.nixosConfigurations.vector-development.config.nix.settings.fallback;
             assert vectorNvidiaContainerToolkit.device-name-strategy == "uuid";
             assert vectorPowerProfile.wantedBy == [ "graphical.target" ];
             assert builtins.elem "power-profiles-daemon.service" vectorPowerProfile.after;
@@ -185,6 +194,7 @@
 
       nixosConfigurations.vector-development = nixpkgs2605.lib.nixosSystem {
         system = "x86_64-linux";
+        specialArgs.stablePkgs = nixpkgs.legacyPackages.x86_64-linux;
         modules = [
           disko.nixosModules.disko
           self.nixosModules.host-lifecycle

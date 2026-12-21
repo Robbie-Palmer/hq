@@ -113,6 +113,8 @@
       mode: "0750"
     - path: "{{ colima_k3s_media_data_path }}/qbittorrent"
       mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/bindery"
+      mode: "0750"
     - path: "{{ colima_k3s_media_data_path }}/data/recyclarr"
       mode: "0750"
     - path: "{{ ansible_facts.env.HOME }}/.local/bin"
@@ -167,7 +169,11 @@
   loop:
     - "{{ colima_k3s_media_disk_location }}/Downloads"
     - "{{ colima_k3s_media_disk_location }}/Downloads/.recycle"
+    - "{{ colima_k3s_media_disk_location }}/Downloads/books"
+    - "{{ colima_k3s_media_disk_location }}/Downloads/audiobooks"
     - "{{ colima_k3s_media_disk_location }}/Media"
+    - "{{ colima_k3s_media_disk_location }}/Media/Books"
+    - "{{ colima_k3s_media_disk_location }}/Media/Audiobooks"
     - "{{ colima_k3s_media_disk_location }}/Media/Movies"
     - "{{ colima_k3s_media_disk_location }}/Media/TV"
 

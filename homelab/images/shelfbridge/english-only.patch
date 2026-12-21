@@ -1,0 +1,64 @@
+diff --git a/internal/search/engine.go b/internal/search/engine.go
+index a9c7443..f6d1120 100644
+--- a/internal/search/engine.go
++++ b/internal/search/engine.go
+@@ -4,5 +4,6 @@ import (
+ 	"context"
+ 	"log/slog"
++	"strings"
+ 	"sync"
+ 	"time"
+ 
+@@ -64,6 +65,7 @@ func (e *Engine) Search(ctx context.Context, q sources.Query) []IndexedRelease {
+ 	for i := range merged {
+ 		merged[i] = NormalizeReleaseCategory(merged[i])
+ 	}
++	merged = filterEnglishOnly(merged)
+ 	merged = FilterByMediaCategory(merged, q.Category)
+ 	if q.Title != "" || q.Author != "" {
+ 		merged = FilterRelevant(merged, q.Title, q.Author)
+@@ -96,3 +98,16 @@ func (e *Engine) Search(ctx context.Context, q sources.Query) []IndexedRelease {
+ 	}
+ 	return out
+ }
++
++// filterEnglishOnly fails closed: a source must explicitly identify a release
++// as English before it can be returned to Prowlarr or stored for download.
++func filterEnglishOnly(items []model.Release) []model.Release {
++	filtered := make([]model.Release, 0, len(items))
++	for _, item := range items {
++		switch strings.ToLower(strings.TrimSpace(item.Language)) {
++		case "en", "eng", "english":
++			filtered = append(filtered, item)
++		}
++	}
++	return filtered
++}
+diff --git a/internal/search/search_test.go b/internal/search/search_test.go
+index d5bbaed..51ba002 100644
+--- a/internal/search/search_test.go
++++ b/internal/search/search_test.go
+@@ -28,3 +28,23 @@ func TestSortPrefersEpub(t *testing.T) {
+ 		t.Fatalf("first = %q", items[0].Format)
+ 	}
+ }
++
++func TestFilterEnglishOnlyFailsClosed(t *testing.T) {
++	items := []model.Release{
++		{Title: "short code", Language: "en"},
++		{Title: "three letter code", Language: "ENG"},
++		{Title: "name", Language: "English"},
++		{Title: "foreign", Language: "German"},
++		{Title: "unknown"},
++	}
++
++	got := filterEnglishOnly(items)
++	if len(got) != 3 {
++		t.Fatalf("len = %d, want 3", len(got))
++	}
++	for _, item := range got {
++		if item.Title == "foreign" || item.Title == "unknown" {
++			t.Fatalf("non-English or unknown release passed: %+v", item)
++		}
++	}
++}

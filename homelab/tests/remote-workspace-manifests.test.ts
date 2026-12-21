@@ -72,7 +72,6 @@ test("the Vector root filesystem and initrd support project quotas", () => {
     ),
     "utf8",
   );
-
   assert.ok(diskConfig.includes('"project,quota"'));
   assert.ok(diskConfig.includes('"quotatype=prjquota"'));
   assert.ok(diskConfig.includes('"prjquota"'));
@@ -80,6 +79,151 @@ test("the Vector root filesystem and initrd support project quotas", () => {
   assert.ok(
     quotaScript.includes(
       'quota_status="$(quotaon --project --print-state / 2>&1 || true)"',
+    ),
+  );
+});
+
+test("Vector exposes a bounded tailnet-only Attic cache with local-build fallback", () => {
+  const vectorHost = readFileSync(
+    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const remoteHost = readFileSync(
+    new URL("../hosts/remote-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const lifecycle = readFileSync(
+    new URL("../modules/host-lifecycle.nix", import.meta.url),
+    "utf8",
+  );
+  const quotaScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/apply-project-quotas.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const atticQuotaScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/apply-attic-project-quota.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const serveScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-tailscale-serve.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const secretInstaller = readFileSync(
+    new URL("../scripts/install-vector-attic-secret.sh", import.meta.url),
+    "utf8",
+  );
+  const cacheInitializer = readFileSync(
+    new URL("../scripts/initialize-vector-attic-cache.sh", import.meta.url),
+    "utf8",
+  );
+  const vectorRunbook = readFileSync(
+    new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
+  const vectorHealth = readFileSync(
+    new URL("../scripts/vector-development-health.sh", import.meta.url),
+    "utf8",
+  );
+
+  const cacheUrl =
+    "https://vector-development.tailaa0e46.ts.net:8443/homelab";
+  const publicKey =
+    "homelab:3R+xNnNwYwQydO6lruvsqTcbF59LBu1pJAmiXZKuSBs=";
+  assert.ok(
+    vectorHost.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal Nix interpolation in the source.
+      'url = "https://${atticTailnetHost}:${toString atticTailnetPort}/homelab"',
+    ),
+  );
+  assert.ok(
+    remoteHost
+      .split("\n")
+      .some((line) => line.trim() === `url = "${cacheUrl}";`),
+  );
+  assert.ok(vectorHost.includes(publicKey));
+  assert.ok(remoteHost.includes(publicKey));
+  assert.ok(vectorHost.includes("package = stablePkgs.attic-server"));
+  assert.ok(vectorHost.includes('listen = "127.0.0.1:8080"'));
+  assert.ok(vectorHost.includes('atticBlockHardLimit = "100G"'));
+  assert.ok(vectorHost.includes('projectQuotaLayoutVersion = "2"'));
+  assert.ok(
+    atticQuotaScript.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'find "${VECTOR_ATTIC_DATA_PATH}" -xdev -type d -exec chattr +P {} +',
+    ),
+  );
+  assert.ok(atticQuotaScript.includes("!attic_found"));
+  assert.ok(!quotaScript.includes("VECTOR_ATTIC"));
+  const k3sService = vectorHost.match(
+    /systemd\.services\.k3s = \{([\s\S]*?)\n  \};/,
+  )?.[1];
+  assert.ok(k3sService);
+  assert.ok(!k3sService.includes("attic"));
+  assert.ok(
+    serveScript.includes(
+      "tailscale serve --bg --https=8443 http://127.0.0.1:8080",
+    ),
+  );
+  assert.ok(
+    serveScript.indexOf("--https=8443") > serveScript.lastIndexOf("done"),
+  );
+  assert.ok(lifecycle.includes("connect-timeout = 3"));
+  assert.ok(lifecycle.includes("download-attempts = 1"));
+  assert.ok(lifecycle.includes("fallback = true"));
+
+  assert.ok(secretInstaller.includes("test ! -L"));
+  assert.ok(secretInstaller.includes("root:root"));
+  assert.ok(secretInstaller.includes("chmod 0600"));
+  assert.ok(
+    secretInstaller.includes(
+      'ln -- \\"\\${secret_tmp}\\" /etc/secrets/atticd.env',
+    ),
+  );
+  assert.ok(
+    !secretInstaller.includes(
+      'mv -fT -- \\"\\${secret_tmp}\\" /etc/secrets/atticd.env',
+    ),
+  );
+  assert.ok(secretInstaller.includes("Refusing to replace an existing invalid Attic secret"));
+  assert.doesNotMatch(secretInstaller, /doppler|ATTIC_TOKEN=/);
+  assert.ok(cacheInitializer.includes("--validity 10m"));
+  assert.ok(cacheInitializer.includes("--validity 1y"));
+  assert.ok(cacheInitializer.includes("--retention-period \"3 months\""));
+  assert.ok(
+    cacheInitializer.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'token-file = "${root_config}/attic/vector.token"',
+    ),
+  );
+  assert.ok(!cacheInitializer.includes("attic login"));
+  assert.ok(
+    cacheInitializer.includes("fi\n\nwriter_token=$("),
+    "the initializer must rotate the writer token even when public cache metadata is readable",
+  );
+  assert.ok(!vectorRunbook.includes("attic login"));
+  assert.ok(vectorRunbook.includes('token-file = "$attic_config_dir/vector.token"'));
+  assert.ok(cacheInitializer.includes("Attic cache public key mismatch"));
+  assert.ok(cacheInitializer.includes(publicKey));
+  assert.ok(
+    vectorHealth
+      .split("\n")
+      .some(
+        (line) => line.trim() === `${cacheUrl}/nix-cache-info \\`,
+      ),
+  );
+  assert.ok(
+    cacheInitializer.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'chmod 0600 "${writer_token_tmp}" "${writer_config_tmp}"',
     ),
   );
 });

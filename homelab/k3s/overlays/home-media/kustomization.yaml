@@ -4,11 +4,13 @@ namespace: media
 resources:
   - ../../base/media
   - persistent-volumes.yaml
+  - bindery-persistent-volume.yaml
   - proton-vpn-secret.yaml
   - programmable-vpn-settings.yaml
   - media-vpn-proxy-service.yaml
   - prowlarr-egress-network-policy.yaml
   - flaresolverr-policies
+  - ebook-acquisition-policies
 configMapGenerator:
   - name: qbittorrent-vpn-scripts
     files:
