@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,10 +16,12 @@ import {
   buildVulnerabilityWorkerPrompt,
   loadPolicy,
   reconcileSevereVulnerabilities,
+  readControllerAccessToken,
   t3WorkerLauncher,
   type T3ControllerClient,
   vulnerabilityWorkerIdentity,
   vulnerabilityWorkerThreadId,
+  withRotatingControllerAccessToken,
   workerRequired,
 } from "./reconcile-severe-vulnerabilities.js";
 import type { startTurnWithProviderRecovery } from "./launch-work-graph-agent.js";
@@ -40,6 +44,49 @@ const policy = VulnerabilityControllerPolicySchema.parse(
 const authorizer: ControllerAuthorizer = {
   authorize: () => ({ decision: "allow", determiningPolicies: ["test-policy"] }),
 };
+
+describe("rotating T3 controller access", () => {
+  it("reads a trimmed token and retries once when rotation replaced it", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
+    const tokenFile = join(directory, "token");
+    writeFileSync(tokenFile, "initial-token\n");
+    const operation = vi.fn(async (token: string) => {
+      if (token === "initial-token") {
+        writeFileSync(tokenFile, "replacement-token\n");
+        throw new Error("token expired");
+      }
+      return token;
+    });
+
+    try {
+      expect(readControllerAccessToken(tokenFile)).toBe("initial-token");
+      await expect(
+        withRotatingControllerAccessToken(tokenFile, operation),
+      ).resolves.toBe("replacement-token");
+      expect(operation).toHaveBeenCalledTimes(2);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("does not retry an unrelated failure while the token is unchanged", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
+    const tokenFile = join(directory, "token");
+    writeFileSync(tokenFile, "stable-token\n");
+    const operation = vi.fn(async () => {
+      throw new Error("upstream failed");
+    });
+
+    try {
+      await expect(
+        withRotatingControllerAccessToken(tokenFile, operation),
+      ).rejects.toThrow("upstream failed");
+      expect(operation).toHaveBeenCalledOnce();
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+});
 
 function githubWithoutRenovate(
   alertNumbers: readonly number[],

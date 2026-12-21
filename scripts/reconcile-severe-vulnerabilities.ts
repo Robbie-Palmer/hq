@@ -434,6 +434,24 @@ function requiredEnvironment(name: string): string {
   return z.string().min(1).parse(process.env[name]);
 }
 
+export function readControllerAccessToken(file: string): string {
+  return z.string().trim().min(1).parse(readFileSync(file, "utf8"));
+}
+
+export async function withRotatingControllerAccessToken<T>(
+  file: string,
+  operation: (accessToken: string) => Promise<T>,
+): Promise<T> {
+  const initialToken = readControllerAccessToken(file);
+  try {
+    return await operation(initialToken);
+  } catch (error) {
+    const replacementToken = readControllerAccessToken(file);
+    if (replacementToken === initialToken) throw error;
+    return operation(replacementToken);
+  }
+}
+
 export function loadPolicy(directory: string): {
   authorizer: ControllerAuthorizer;
   policy: VulnerabilityControllerPolicy;
@@ -566,29 +584,38 @@ async function main(): Promise<void> {
   const workGraph = new WorkGraphClient(
     resolveClientConfig({ accessAllowedOrigins: [] }, process.env),
   );
-  const launcher = t3WorkerLauncher({
-    accessToken: requiredEnvironment("T3_ACCESS_TOKEN"),
-    baseBranch: process.env.AGENT_COORDINATOR_BASE_BRANCH ?? "main",
-    origin: requiredEnvironment("T3_ORIGIN"),
-    projectRoot: requiredEnvironment("AGENT_COORDINATOR_PROJECT_ROOT"),
-  });
-  try {
-    while (true) {
-      const result = await reconcileSevereVulnerabilities({
-        authorizer,
-        github,
-        launchWorker: (decision) => launcher.launch(decision),
-        now: () => new Date(),
-        policy,
-        workGraph,
-      });
-      process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), ...result })}\n`);
-      await new Promise((resolve) =>
-        setTimeout(resolve, policy.reconciliation.intervalSeconds * 1_000),
-      );
-    }
-  } finally {
-    await launcher.client.close();
+  const tokenFile = requiredEnvironment("T3_CONTROLLER_TOKEN_FILE");
+  const baseBranch = process.env.AGENT_COORDINATOR_BASE_BRANCH ?? "main";
+  const origin = requiredEnvironment("T3_ORIGIN");
+  const projectRoot = requiredEnvironment("AGENT_COORDINATOR_PROJECT_ROOT");
+  while (true) {
+    const result = await withRotatingControllerAccessToken(
+      tokenFile,
+      async (accessToken) => {
+        const launcher = t3WorkerLauncher({
+          accessToken,
+          baseBranch,
+          origin,
+          projectRoot,
+        });
+        try {
+          return await reconcileSevereVulnerabilities({
+            authorizer,
+            github,
+            launchWorker: (decision) => launcher.launch(decision),
+            now: () => new Date(),
+            policy,
+            workGraph,
+          });
+        } finally {
+          await launcher.client.close();
+        }
+      },
+    );
+    process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), ...result })}\n`);
+    await new Promise((resolve) =>
+      setTimeout(resolve, policy.reconciliation.intervalSeconds * 1_000),
+    );
   }
 }
 

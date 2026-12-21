@@ -179,19 +179,84 @@ spec:
             - name: cache
               mountPath: /data/cache/shared-task-cache
               subPath: shared-task-cache
+        - name: severe-vulnerability-token-issuer
+          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-21
+          command:
+            - /opt/agent-coordinator/issue-controller-token
+            - run
+          env:
+            - name: HOME
+              value: /data/home
+            - name: T3CODE_HOME
+              value: /data/home/.t3
+            - name: T3_CONTROLLER_TOKEN_DIRECTORY
+              value: /var/run/t3-controller/runtime
+          startupProbe:
+            exec:
+              command:
+                - /opt/agent-coordinator/issue-controller-token
+                - health
+            failureThreshold: 30
+            periodSeconds: 2
+            timeoutSeconds: 2
+          readinessProbe:
+            exec:
+              command:
+                - /opt/agent-coordinator/issue-controller-token
+                - health
+            periodSeconds: 30
+            timeoutSeconds: 2
+          livenessProbe:
+            exec:
+              command:
+                - /opt/agent-coordinator/issue-controller-token
+                - health
+            failureThreshold: 3
+            periodSeconds: 60
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
+            - name: data
+              mountPath: /data/home/.t3
+              subPath: home/.t3
+            - name: severe-vulnerability-controller-token
+              mountPath: /var/run/t3-controller
+            - name: tmp
+              mountPath: /tmp
         - name: severe-vulnerability-controller
           image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-21
           command:
             - /opt/agent-coordinator/run-vulnerability-controller
           env:
             - name: HOME
-              value: /data/home
-            - name: T3CODE_HOME
-              value: /data/home/.t3
+              value: /tmp/controller-home
+            - name: T3_CONTROLLER_TOKEN_FILE
+              value: /var/run/t3-controller/runtime/token
             - name: AGENT_COORDINATOR_POLICY_DIRECTORY
               value: /etc/agent-coordinator
+            - name: AGENT_COORDINATOR_CHECKOUT_ROOT
+              value: /workspace/hq
             - name: AGENT_COORDINATOR_PROJECT_ROOT
               value: /data/workspaces/hq
+            - name: MISE_TRUSTED_CONFIG_PATHS
+              value: /workspace/hq
             - name: T3_ORIGIN
               value: http://127.0.0.1:3773
             - name: GH_TOKEN
@@ -229,7 +294,11 @@ spec:
               mountPath: /opt/agent-coordinator
               readOnly: true
             - name: data
-              mountPath: /data
+              mountPath: /workspace/hq
+              subPath: workspaces/hq
+            - name: severe-vulnerability-controller-token
+              mountPath: /var/run/t3-controller
+              readOnly: true
             - name: tmp
               mountPath: /tmp
         - name: docker
@@ -325,6 +394,10 @@ spec:
         - name: docker-data
           emptyDir:
             sizeLimit: 24Gi
+        - name: severe-vulnerability-controller-token
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
         - name: tmp
           emptyDir:
             sizeLimit: 16Gi
