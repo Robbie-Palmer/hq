@@ -393,6 +393,16 @@ it("allocates a shared penny once and leaves no zero-value transfer for the othe
   expect(scopeAssetTrackerData(data).capitalFlows[0]?.amount).toEqual(0);
 });
 
+const usdToGbp = (validAt: string) => ({
+  id: validAt,
+  validAt,
+  acceptedAt: `${validAt}T00:00:00Z`,
+  fromCurrency: "USD" as const,
+  toCurrency: "GBP" as const,
+  rate: 0.8,
+  source: { kind: "manual" as const, id: "test" },
+});
+
 it("ignores an unchanged credit account and requires a rate for each observed change", () => {
   const data = household();
   data.accounts.push({
@@ -407,21 +417,15 @@ it("ignores an unchanged credit account and requires a rate for each observed ch
   data.snapshots.push({ accountId: "card", date: "2024-01-31", balance: -100 });
   const periods = () => reconcilePortfolio(buildRepository(data));
   expect(periods()).toEqual([]);
-  const rate = (validAt: string) => ({
-    id: validAt,
-    validAt,
-    acceptedAt: `${validAt}T00:00:00Z`,
-    fromCurrency: "USD" as const,
-    toCurrency: "GBP" as const,
-    rate: 0.8,
-    source: { kind: "manual" as const, id: "test" },
-  });
   data.settings.valuationMaxAgeDays = 7;
-  data.exchangeRateObservations = [rate("2024-01-31"), rate("2024-02-29")];
+  data.exchangeRateObservations = [
+    usdToGbp("2024-01-31"),
+    usdToGbp("2024-02-29"),
+  ];
   expect(periods()[0]?.personalCapitalFlow).toBe(950);
   data.snapshots.push({ accountId: "card", date: "2024-02-15", balance: -150 });
   expect(periods()).toEqual([]);
-  data.exchangeRateObservations.push(rate("2024-02-15"));
+  data.exchangeRateObservations.push(usdToGbp("2024-02-15"));
   expect(periods()[0]?.personalCapitalFlow).toBe(910);
 });
 
@@ -734,4 +738,37 @@ it("does not adjust an observed balance for a later transfer that it cannot incl
   expect(
     reconcilePortfolio(buildRepository(data))[0]?.personalCapitalFlow,
   ).toBe(875);
+});
+
+it("waits for the transfer-date rate when a monthly ledger includes only one side of a transfer", () => {
+  const data = household();
+  const joint = data.accounts.find((account) => account.id === "joint");
+  if (!joint) throw new Error("Missing joint account");
+  joint.currency = "USD";
+  data.settings.valuationMaxAgeDays = 7;
+  data.exchangeRateObservations = [
+    usdToGbp("2024-01-31"),
+    usdToGbp("2024-02-29"),
+  ];
+  // The joint ledger reports a net $100 increase, including a $75 transfer
+  // to Sam after his February close. The credit belongs to his next period.
+  data.capitalFlows.push({
+    date: "2024-02-29",
+    accountId: "joint",
+    amount: 100,
+  });
+  const date = "2024-02-25";
+  const moved = applyRecordTransfer(data, {
+    date,
+    fromAccountId: "joint",
+    toAccountId: "b",
+    amount: 75,
+    receivedAmount: 60,
+  });
+  const periods = () => reconcilePortfolio(buildRepository(moved));
+  expect(periods()).toEqual([]);
+  moved.exchangeRateObservations?.push(usdToGbp(date));
+  expect(periods()).toMatchObject([
+    { income: 3500, personalCapitalFlow: 990, expenditure: 2510 },
+  ]);
 });
