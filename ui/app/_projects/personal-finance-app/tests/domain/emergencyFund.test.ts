@@ -7,6 +7,7 @@ import {
   applySaveEmergencyFundPlan,
   buildRepository,
   defaultEmergencyFundAccountPolicy,
+  defaultEmergencyFundPlanInput,
   deriveEmergencyFundFacts,
   type EmergencyFundPlanInput,
 } from "@/app/_projects/personal-finance-app/domain";
@@ -110,6 +111,54 @@ function plan(
 }
 
 describe("emergency-fund planning", () => {
+  it("round-trips a single default target and projects a fractional target", () => {
+    const original = data();
+    const repository = buildRepository(original);
+    const start = "2026-10-01";
+    const initial = defaultEmergencyFundPlanInput(repository, 12000, start);
+    const saved = applySaveEmergencyFundPlan(
+      original,
+      initial,
+      "2026-10-01T12:00:00Z",
+    );
+    expect(
+      AssetTrackerDataSchema.parse(saved).emergencyFundPlans?.[0]
+        ?.coverageMonths,
+    ).toEqual([6]);
+    const result = analyseEmergencyFund(
+      repository,
+      { ...initial, coverageMonths: [1.5] },
+      start,
+    );
+    expect(result.policyTargets).toEqual([
+      { months: 1.5, target: 1500, fundingGap: 0, availableAboveTarget: 10500 },
+    ]);
+    expect(result.policyResults).toHaveLength(1);
+    expect(result.policyResults[0]).toMatchObject({
+      startingReserve: 1500,
+      firstShortfallMonth: 1,
+      endingReserve: 0,
+    });
+  });
+
+  it("does not report a zero-penny shortfall when dividing annual costs across months", () => {
+    const source = data();
+    const result = analyseEmergencyFund(
+      buildRepository(source),
+      plan(source, {
+        annualIrregularEssentialCosts: 2,
+        monthlySideIncome: 0,
+        coverageMonths: [3],
+      }),
+      "2026-10-01",
+    );
+    expect(result.policyResults[0]).toMatchObject({
+      firstShortfallMonth: null,
+      shortfallMonths: 0,
+      totalShortfall: 0,
+    });
+  });
+
   it("derives observed spending, debt, income, and inflation from tracker data", () => {
     const base = data();
     const source = AssetTrackerDataSchema.parse({

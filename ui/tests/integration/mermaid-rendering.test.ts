@@ -384,6 +384,59 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("inspects and saves reserve targets on a narrow screen", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 390, height: 844 });
+      await page.goto(`${BASE_URL}/assettracker/planning`, {
+        waitUntil: "networkidle0",
+      });
+      const planner = 'section[aria-label="Emergency reserve plan"]';
+      const slider = `${planner} input[type="range"]`;
+      const legend = `${planner} [aria-label="Reserve chart legend"]`;
+      await page.waitForSelector(`${planner} .recharts-line-curve`, {
+        timeout: 5000,
+      });
+      expect(
+        await page.$$eval(`${legend} li`, (items) =>
+          items.map((item) => item.textContent),
+        ),
+      ).toEqual([
+        "Current reserve",
+        "6-month target",
+        "12-month target",
+        "18-month target",
+      ]);
+      await page.focus(slider);
+      await page.keyboard.press("End");
+      await page.waitForSelector(`${slider}[aria-valuetext="Month 36"]`, {
+        timeout: 5000,
+      });
+      const field = `${planner} input[type="text"]`;
+      await page.locator(field).setTimeout(5000).fill("4.5");
+      await page
+        .locator(`${planner} button::-p-text(Save as new version)`)
+        .setTimeout(5000)
+        .click();
+      await page.waitForSelector(
+        `${planner} input[type="number"][value="4.5"]`,
+        { timeout: 5000 },
+      );
+      await page.reload({ waitUntil: "networkidle0" });
+      expect(
+        await page.$$eval(`${legend} li`, (items) =>
+          items.map((item) => item.textContent),
+        ),
+      ).toEqual(["Current reserve", "4.5-month target"]);
+      expect(
+        await page.$eval(planner, (el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("opens the cash schedule by link and keeps its reserve setting on mobile", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

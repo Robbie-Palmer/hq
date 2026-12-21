@@ -5,6 +5,7 @@ import {
   MissingDataWarning,
   PlannerHeader,
   ReservePreferences,
+  ReserveTarget,
   SaveControls,
   StressAssumptions,
 } from "./emergency-fund-planner-controls";
@@ -26,44 +27,67 @@ export function EmergencyFundPlanner() {
     );
   }
   return (
-    <section className="space-y-5 rounded-lg border p-4 sm:p-6">
+    <section
+      aria-label="Emergency reserve plan"
+      className="space-y-5 rounded-lg border p-4 sm:p-6"
+    >
       <PlannerHeader activePlan={planner.activePlan} />
-      <EmergencyFundFacts
-        baseCurrency={planner.baseCurrency}
-        facts={planner.emergencyFundFacts}
-      />
-      <ReservePreferences
-        draft={planner.draft}
-        coverageText={planner.coverageText}
-        missingDataText={planner.missingDataText}
-        onDraftChange={planner.updateDraft}
-        onCoverageChange={planner.updateCoverage}
-        onMissingDataChange={planner.updateMissingData}
+      <ReserveTarget
+        value={planner.coverageText}
+        multiple={(planner.activePlan?.coverageMonths.length ?? 0) > 1}
+        valid={planner.hasValidTarget}
+        onChange={planner.updateCoverage}
       />
       <MissingDataWarning items={planner.draft.missingData} />
-      <EmergencyFundSources
-        accounts={planner.accountDetails}
-        analysis={planner.analysis}
-        baseCurrency={planner.baseCurrency}
-        policies={planner.draft.accountPolicies}
-        onPolicyChange={planner.updatePolicy}
-      />
-      <StressAssumptions
-        scenarios={planner.draft.stressScenarios}
-        onChange={planner.updateScenario}
-      />
       {planner.analysis && (
         <EmergencyFundResults
           analysis={planner.analysis}
           baseCurrency={planner.baseCurrency}
         />
       )}
+      <ReserveAssumptions planner={planner} />
       <SaveControls
         saving={planner.saving}
+        hasValidTarget={planner.hasValidTarget}
         hasActivePlan={planner.activePlan != null}
         error={planner.error}
         onSave={planner.save}
       />
     </section>
+  );
+}
+
+function ReserveAssumptions({
+  planner,
+}: Readonly<{ planner: ReturnType<typeof useEmergencyFundPlanner> }>) {
+  return (
+    <details className="rounded-md border p-4">
+      <summary className="cursor-pointer font-medium">
+        Reserve assumptions and accounts
+      </summary>
+      <div className="mt-4 space-y-5">
+        <EmergencyFundFacts
+          baseCurrency={planner.baseCurrency}
+          facts={planner.emergencyFundFacts}
+        />
+        <ReservePreferences
+          draft={planner.draft}
+          missingDataText={planner.missingDataText}
+          onDraftChange={planner.updateDraft}
+          onMissingDataChange={planner.updateMissingData}
+        />
+        <EmergencyFundSources
+          accounts={planner.accountDetails}
+          analysis={planner.analysis}
+          baseCurrency={planner.baseCurrency}
+          policies={planner.draft.accountPolicies}
+          onPolicyChange={planner.updatePolicy}
+        />
+        <StressAssumptions
+          scenarios={planner.draft.stressScenarios}
+          onChange={planner.updateScenario}
+        />
+      </div>
+    </details>
   );
 }

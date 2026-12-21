@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { EmergencyFundPlanner } from "@/app/_projects/personal-finance-app/components/emergency-fund-planner";
-import type { EmergencyFundAnalysis } from "@/app/_projects/personal-finance-app/domain";
+import type {
+  EmergencyFundAnalysis,
+  EmergencyFundPlanInput,
+} from "@/app/_projects/personal-finance-app/domain";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -164,7 +167,18 @@ const analysis: EmergencyFundAnalysis = {
 function trackerContext(update: Record<string, unknown> = {}) {
   return {
     accountDetails: [cashAccount],
-    analyseEmergencyFundDraft: () => analysis,
+    analyseEmergencyFundDraft: ({
+      coverageMonths,
+    }: EmergencyFundPlanInput) => ({
+      ...analysis,
+      policyTargets: analysis.policyTargets.filter(({ months }) =>
+        coverageMonths.includes(months),
+      ),
+      policyResults: analysis.policyResults.filter(
+        ({ policyMonths }) =>
+          policyMonths != null && coverageMonths.includes(policyMonths),
+      ),
+    }),
     baseCurrency: "GBP",
     emergencyFundFacts,
     emergencyFundPlans: [],
@@ -183,24 +197,34 @@ beforeEach(() => {
 });
 
 describe("EmergencyFundPlanner", () => {
-  it("shows money both below and above the household's selected policies", () => {
+  it("compares current reserves with the chosen target", () => {
     render(<EmergencyFundPlanner />);
 
-    expect(screen.getByText(/£6,000 above target/)).toBeInTheDocument();
-    expect(screen.getByText(/£6,000 short/)).toBeInTheDocument();
+    expect(screen.getByText(/£6,000\.00 above target/)).toBeInTheDocument();
+    expect(screen.queryByText(/£6,000\.00 short/)).not.toBeInTheDocument();
+    const target = screen.getByRole("spinbutton", {
+      name: "Reserve target in months",
+    });
+    fireEvent.change(target, { target: { value: "18" } });
+    expect(screen.getByText(/£6,000\.00 short/)).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /spent now, invested for the future, or kept as extra margin/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/£45,000 of selected decision costs/),
-    ).toBeVisible();
+      screen.queryByText(/£6,000\.00 above target/),
+    ).not.toBeInTheDocument();
+    fireEvent.change(target, { target: { value: "12" } });
     expect(screen.getByText("On target")).toBeVisible();
-    expect(screen.getByText("No stress result")).toBeVisible();
+    fireEvent.change(target, { target: { value: "18" } });
     expect(
-      screen.getAllByText(/No uncovered shortfall over 12 months/),
-    ).toHaveLength(2);
+      screen.getByRole("img", {
+        name: "Current and target reserve under stress",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("list", { name: "Reserve chart legend" }),
+    ).toHaveTextContent("Current reserve");
+    const time = screen.getByRole("slider", { name: "Inspect reserve at" });
+    fireEvent.change(time, { target: { value: "3" } });
+    expect(time).toHaveAttribute("aria-valuetext", "Month 3");
+    fireEvent.click(screen.getByText("Reserve assumptions and accounts"));
     expect(screen.queryByText(/income reliability/i)).not.toBeInTheDocument();
     expect(screen.getByText("£4,200/month")).toBeVisible();
     expect(screen.getByText("Active take-home income flows")).toBeVisible();
@@ -208,10 +232,11 @@ describe("EmergencyFundPlanner", () => {
 
   it("edits each assumption and persists a reviewed plan", async () => {
     render(<EmergencyFundPlanner />);
+    fireEvent.click(screen.getByText("Reserve assumptions and accounts"));
     const changes: Array<[string, string]> = [
       ["Irregular essentials per year", "2400"],
       ["Funds needed within", "5"],
-      ["Policies to compare, in months", "6, 18"],
+      ["Reserve target in months", "8"],
       ["Missing or uncertain facts", "Childcare, contract renewal"],
       ["Access delay for Current account", "2"],
       ["Potential loss percentage for Current account", "5"],
@@ -242,7 +267,7 @@ describe("EmergencyFundPlanner", () => {
         employmentMonthlyIncome: 4_200,
         monthlySideIncome: 500,
         accessNeedDays: 5,
-        coverageMonths: [6, 18],
+        coverageMonths: [8],
         missingData: ["Childcare", "contract renewal"],
         accountPolicies: [
           expect.objectContaining({
@@ -282,7 +307,7 @@ describe("EmergencyFundPlanner", () => {
     expect(await screen.findByText("Something went wrong")).toBeVisible();
   });
 
-  it("preserves unsaved edits and adds policies when tracker data changes", () => {
+  it("preserves unsaved edits and adds policies when tracker data changes", async () => {
     const { rerender } = render(<EmergencyFundPlanner />);
     fireEvent.change(screen.getByLabelText("Irregular essentials per year"), {
       target: { value: "2400" },
@@ -302,6 +327,15 @@ describe("EmergencyFundPlanner", () => {
     expect(
       screen.getByLabelText("Use New savings account as an emergency reserve"),
     ).toBeChecked();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save reserve plan" }),
+    );
+    expect(saveEmergencyFundPlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        monthlySideIncome: 750,
+        annualIrregularEssentialCosts: 2400,
+      }),
+    );
   });
 
   it("warns when a selected decision cost cannot be converted", () => {
@@ -323,12 +357,14 @@ describe("EmergencyFundPlanner", () => {
     render(<EmergencyFundPlanner />);
 
     expect(
-      screen.getByText(/affected stress results are marked incomplete/),
+      screen.getByText(
+        /Stress results omit 1 decision cost with missing exchange rates/,
+      ),
     ).toBeVisible();
-    expect(screen.getByText(/omitted from this stress path/)).toBeVisible();
   });
 
-  it("shows saved lineage and switches the save action to versioning", () => {
+  it("previews and versions all saved targets without discarding any", async () => {
+    const { rerender } = render(<EmergencyFundPlanner />);
     mockUseAssetTracker.mockReturnValue({
       accountDetails: [cashAccount],
       analyseEmergencyFundDraft: () => analysis,
@@ -371,12 +407,119 @@ describe("EmergencyFundPlanner", () => {
       saveEmergencyFundPlan,
     } as never);
 
-    render(<EmergencyFundPlanner />);
-
+    rerender(<EmergencyFundPlanner />);
     expect(screen.getByText("Version 2")).toBeVisible();
+    const targets = screen.getByLabelText(/Reserve targets in months/);
+    expect(targets).toHaveValue("6, 18");
+    const save = screen.getByRole("button", { name: "Save as new version" });
+    await userEvent.click(save);
+    expect(saveEmergencyFundPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ coverageMonths: [6, 18] }),
+    );
+    fireEvent.change(targets, { target: { value: "6, ,18" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(targets, { target: { value: "4.5,18" } });
+    await userEvent.click(save);
+    expect(saveEmergencyFundPlan).toHaveBeenLastCalledWith(
+      expect.objectContaining({ coverageMonths: [4.5, 18] }),
+    );
+  });
+
+  it("prevents an invalid target from showing or saving stale results", async () => {
+    render(<EmergencyFundPlanner />);
+    const target = screen.getByLabelText("Reserve target in months");
+    const save = screen.getByRole("button", { name: "Save reserve plan" });
+    for (const value of ["", "0", "-1", "121"]) {
+      fireEvent.change(target, { target: { value } });
+      expect(screen.getByRole("alert")).toHaveTextContent("above zero");
+      expect(save).toBeDisabled();
+      expect(screen.queryByRole("slider")).toBeNull();
+    }
+    fireEvent.change(target, { target: { value: "120" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(save);
+    expect(saveEmergencyFundPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ coverageMonths: [120] }),
+    );
+  });
+
+  it("keeps uncovered amounts, decision costs and the month within the selected scenario", async () => {
+    const job = analysis.currentResults[0];
+    if (!job) throw new Error("Expected a job-loss scenario");
+    const other = {
+      ...job,
+      scenarioId: "repair",
+      scenarioName: "Repair",
+      path: job.path
+        .slice(0, 2)
+        .map((point) => ({ ...point, decisionCosts: -10 })),
+      unconvertedDecisionCostIds: ["a", "b"],
+      decisionCostsComplete: false,
+    };
+    mockUseAssetTracker.mockReturnValue(
+      trackerContext({
+        analyseEmergencyFundDraft: () => ({
+          ...analysis,
+          currentResults: [
+            {
+              ...job,
+              path: job.path.map((point) => ({ ...point, decisionCosts: 1 })),
+            },
+            other,
+          ],
+        }),
+      }),
+    );
+    render(<EmergencyFundPlanner />);
+    const time = screen.getByRole("slider", { name: "Inspect reserve at" });
+    expect(screen.getByText(/£12\.00 in net costs/)).toBeVisible();
+    expect(screen.getByText(/First shortfall in month 7/)).toBeVisible();
+    fireEvent.change(time, { target: { value: "7" } });
+    expect(screen.getByText(/£1,000\.00 uncovered this month/)).toBeVisible();
+    await userEvent.selectOptions(
+      screen.getByLabelText("Stress scenario"),
+      "repair",
+    );
+    expect(screen.getByText(/£20\.00 in net receipts/)).toBeVisible();
+    expect(screen.getByText(/omit 2 decision costs/)).toBeVisible();
+    expect(screen.queryByText(/First shortfall/)).toBeNull();
+    const next = screen.getByRole("slider", { name: "Inspect reserve at" });
+    expect(next).toHaveAttribute("aria-valuetext", "Start");
+    expect(next).toHaveAttribute("max", "2");
+  });
+
+  it("does not present zero target balances as available surplus without a spending basis", () => {
+    mockUseAssetTracker.mockReturnValue(
+      trackerContext({
+        analyseEmergencyFundDraft: () => ({
+          ...analysis,
+          accessibleCoverageMonths: null,
+          monthlyEssentialNeed: 0,
+        }),
+      }),
+    );
+    render(<EmergencyFundPlanner />);
     expect(
-      screen.getByRole("button", { name: "Save as new version" }),
+      screen.getByText(/Coverage needs a spending estimate/),
     ).toBeVisible();
+    expect(
+      screen.getByRole("list", { name: "Reserve chart legend" }),
+    ).not.toHaveTextContent("month target");
+  });
+
+  it("hides the chart for an empty set of stress paths", () => {
+    mockUseAssetTracker.mockReturnValue(
+      trackerContext({
+        analyseEmergencyFundDraft: () => ({
+          ...analysis,
+          currentResults: [],
+          policyResults: [],
+        }),
+      }),
+    );
+    render(<EmergencyFundPlanner />);
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.getByText(/accessible today/)).toBeVisible();
   });
 
   it("keeps the shared reserve plan out of a member scope", () => {
