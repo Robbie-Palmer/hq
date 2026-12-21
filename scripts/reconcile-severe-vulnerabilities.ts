@@ -480,13 +480,17 @@ export function t3WorkerLauncher(input: {
       const url = new URL(`/${descriptor.environmentId}/${id}`, input.origin).toString();
       let existing = await client.threads.get(id);
       if (
-        existing?.latestTurn?.state === "running" ||
-        existing?.latestTurn?.state === "completed"
+        existing?.status === "preparing" ||
+        existing?.status === "queued" ||
+        existing?.status === "running" ||
+        existing?.status === "starting" ||
+        existing?.status === "waiting" ||
+        existing?.status === "completed"
       ) {
         return { threadId: id, url };
       }
       if (
-        existing?.latestTurn === null &&
+        existing?.status === "idle" &&
         existing.worktreePath === null
       ) {
         await client.threads.delete(id);
@@ -510,7 +514,26 @@ export function t3WorkerLauncher(input: {
         serviceTier: "priority",
       });
       const prompt = buildVulnerabilityWorkerPrompt(decision);
-      const createdAt = new Date().toISOString();
+      if (existing === undefined) {
+        const firstAttempt = attempts[0];
+        if (firstAttempt === undefined) {
+          throw new Error("No provider attempt is available");
+        }
+        await client.threads.launch({
+          threadId: id,
+          projectId: project.id,
+          title: `Severe vulnerability: ${decision.alert.package.name}`,
+          modelSelection: firstAttempt.modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          workspace: {
+            type: "worktree",
+            baseRef: input.baseBranch,
+            branch: `agent-coordinator/${id}`,
+            startFromOrigin: true,
+          },
+        });
+      }
       await startTurn({
         attempts,
         threadId: id,
@@ -526,30 +549,6 @@ export function t3WorkerLauncher(input: {
           ),
           runtimeMode: "full-access",
           interactionMode: "default",
-          ...(existing === undefined && attemptIndex === 0
-            ? {
-                bootstrap: {
-                  createThread: {
-                    projectId: project.id,
-                    title: `Severe vulnerability: ${decision.alert.package.name}`,
-                    modelSelection: attempt.modelSelection,
-                    runtimeMode: "full-access" as const,
-                    interactionMode: "default" as const,
-                    branch: null,
-                    worktreePath: null,
-                    createdAt,
-                  },
-                  prepareWorktree: {
-                    projectCwd: project.workspaceRoot,
-                    baseBranch: input.baseBranch,
-                    branch: `agent-coordinator/${id}`,
-                    startFromOrigin: true,
-                    requireWorktree: true,
-                  },
-                  runSetupScript: true,
-                },
-              }
-            : {}),
         }),
       });
       return { threadId: id, url };
