@@ -97,6 +97,10 @@ spec:
               value: ":8888"
             - name: FIREWALL_INPUT_PORTS
               value: "8080,8888"
+            # qBittorrent fetches ShelfBridge webseeds over the pod and service
+            # networks. Public destinations remain tunnel-only.
+            - name: FIREWALL_OUTBOUND_SUBNETS
+              value: "10.42.0.0/16,10.43.0.0/16"
             - name: DNS_UPSTREAM_RESOLVERS
               valueFrom:
                 configMapKeyRef:
