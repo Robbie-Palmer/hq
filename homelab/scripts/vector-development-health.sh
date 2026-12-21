@@ -8,7 +8,7 @@ source "${script_dir}/vector-development-ssh.sh"
 vector_development_prepare_ssh "${target}"
 
 if ! command -v curl >/dev/null 2>&1; then
-  echo "curl is required to verify Vector's advertised Attic endpoint" >&2
+  echo "curl is required to verify Vector's advertised service endpoints" >&2
   exit 1
 fi
 
@@ -246,3 +246,5 @@ REMOTE
 curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \
   https://vector-development.tailaa0e46.ts.net:8443/homelab/nix-cache-info \
   | grep -Fx 'StoreDir: /nix/store' >/dev/null
+curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \
+  https://vector-development.tailaa0e46.ts.net:8080/ >/dev/null

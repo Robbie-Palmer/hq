@@ -266,6 +266,12 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
   resource(resources, "StatefulSet", "romm-db", "gaming");
   const service = resource(resources, "Service", "romm", "gaming");
   const secret = resource(resources, "DopplerSecret", "romm", "gaming");
+  const webPolicy = resource(
+    resources,
+    "NetworkPolicy",
+    "romm-web",
+    "gaming",
+  );
   const stateVolume = resource(
     resources,
     "PersistentVolume",
@@ -296,6 +302,12 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
   assert.deepEqual(valueAt(libraryClaim, ["spec", "accessModes"]), [
     "ReadOnlyMany",
   ]);
+  assert.deepEqual(valueAt(webPolicy, ["spec", "podSelector", "matchLabels"]), {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/name": "romm",
+  });
+  assert.deepEqual(valueAt(webPolicy, ["spec", "policyTypes"]), ["Ingress"]);
+  assert.deepEqual(valueAt(webPolicy, ["spec", "ingress"]), []);
 
   const mounts = valueAt(romm, [
     "spec",
@@ -383,6 +395,9 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
   assert.ok(bootstrap.includes("--only-names"));
   assert.ok(!bootstrap.includes("prd_vector_development"));
   assert.ok(health.includes("rollout status deployment/romm"));
+  assert.ok(
+    health.includes("https://vector-development.tailaa0e46.ts.net:8080/"),
+  );
   assert.ok(runbook.includes("Mac mini's 10 TB media drive"));
   assert.ok(runbook.includes("independent `gaming/prd`"));
 });
