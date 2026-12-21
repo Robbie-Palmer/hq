@@ -340,12 +340,17 @@ export function projectCashCalendar(
       ),
     };
   });
-  const days = history.filter((d) => d.date >= asOf);
-  const cashLow = days.reduce((a, b) => (a.cash <= b.cash ? a : b));
-  const low = days.reduce((a, b) => (a.headroom <= b.headroom ? a : b));
+  const days = history.filter((d) => d.date >= asOf && d.date <= end);
+  const [first, ...remaining] = days;
+  if (!first) return null;
+  type Day = (typeof days)[number];
+  const lowestBy = (value: (day: Day) => number) =>
+    remaining.reduce((a, b) => (value(a) <= value(b) ? a : b), first);
+  const cashLow = lowestBy((day) => day.cash);
+  const low = lowestBy((day) => day.headroom);
   const accounts = Array.from(ids, (id) => {
-    const amount = (day: typeof low) => accountBalance(day.balances, id);
-    const lowest = days.reduce((a, b) => (amount(a) <= amount(b) ? a : b));
+    const amount = (day: Day) => accountBalance(day.balances, id);
+    const lowest = lowestBy(amount);
     return {
       id,
       date: lowest.date,

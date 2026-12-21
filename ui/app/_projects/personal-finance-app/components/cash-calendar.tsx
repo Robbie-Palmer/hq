@@ -25,7 +25,7 @@ function useCashCalendar() {
     financialIndependence: fi,
   } = useAssetTracker(select);
   const [months, setMonths] = useState(6);
-  const [reserveMonths, setReserve] = useState<number>();
+  const [reserveMonths, setReserveMonths] = useState<number>();
   const [optional, setOptional] = useState(false);
   const today = todayIsoDate();
   const schedule = useMemo(
@@ -59,7 +59,7 @@ function useCashCalendar() {
     months,
     setMonths,
     coverage,
-    setReserve,
+    setReserveMonths,
     optional,
     setOptional,
     hasOptional,
@@ -88,7 +88,7 @@ function CalendarControls({ calendar }: Readonly<{ calendar: Calendar }>) {
     months,
     setMonths,
     coverage,
-    setReserve,
+    setReserveMonths,
     optional,
     setOptional,
     hasOptional,
@@ -116,7 +116,7 @@ function CalendarControls({ calendar }: Readonly<{ calendar: Calendar }>) {
             min={0}
             max={Math.max(12, coverage)}
             value={coverage}
-            onChange={(e) => setReserve(Number(e.target.value))}
+            onChange={(e) => setReserveMonths(Number(e.target.value))}
           />
         </label>
         {hasOptional && (
@@ -127,7 +127,7 @@ function CalendarControls({ calendar }: Readonly<{ calendar: Calendar }>) {
               checked={optional}
               onChange={(e) => setOptional(e.target.checked)}
             />
-            Include optional costs
+            <span>Include optional costs</span>
           </label>
         )}
       </div>

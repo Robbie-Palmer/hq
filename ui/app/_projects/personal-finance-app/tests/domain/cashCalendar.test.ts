@@ -69,6 +69,18 @@ describe("available cash", () => {
     expect(result.accounts.map((a) => a.balance)).toEqual([260, 100]);
     expect(result.available).toBe(220);
   });
+  it("uses only days inside the requested window for every low point", () => {
+    const schedule = { timeline, ids, events: [], end: middle };
+    const result = projectCashCalendar(schedule, 200, middle);
+    expect(result?.days).toHaveLength(1);
+    expect(result?.cashLow).toMatchObject({ date: middle, cash: 600 });
+    expect(result?.low).toMatchObject({ date: middle, headroom: 400 });
+    expect(result?.accounts.map((account) => account.balance)).toEqual([
+      500, 100,
+    ]);
+    expect(projectCashCalendar(schedule, 200, end)).toBeNull();
+  });
+
   it("subtracts late payments on the actual day and keeps overdue commitments at opening", () => {
     const late = FutureCashFlowSchema.parse({
       ...record,
