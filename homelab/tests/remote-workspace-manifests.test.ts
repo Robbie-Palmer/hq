@@ -371,6 +371,11 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
     ),
   );
   assert.ok(
+    serveScript.includes(
+      "Tailscale Serve terminates HTTPS before this same-host, ClusterIP-only hop.",
+    ),
+  );
+  assert.ok(
     serveScript.indexOf("--https=8080") > serveScript.indexOf("--https=8443"),
   );
   assert.match(bootstrap, /^project=gaming$/m);
