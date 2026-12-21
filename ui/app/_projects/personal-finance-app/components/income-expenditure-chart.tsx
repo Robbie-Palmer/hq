@@ -20,7 +20,6 @@ import {
 } from "@/app/_projects/personal-finance-app/domain";
 import {
   formatAccountCurrency,
-  formatCurrency,
   formatCurrencyAxisTick,
 } from "@/app/_projects/personal-finance-app/lib";
 import { Button } from "@/components/ui/button";
@@ -244,21 +243,21 @@ export function IncomeExpenditureChart({
             {data.map((point) => (
               <tr key={point.date}>
                 <td>{point.date}</td>
-                <td>{formatCurrency(point.income, currency)}</td>
+                <td>{formatAccountCurrency(point.income, currency)}</td>
                 <td>
                   {point.expenditure == null
                     ? "Awaiting reconciliation"
-                    : formatCurrency(point.expenditure, currency)}
+                    : formatAccountCurrency(point.expenditure, currency)}
                 </td>
                 <td>
                   {point.currentExpenditure == null
                     ? "Awaiting reconciliation"
-                    : formatCurrency(point.currentExpenditure, currency)}
+                    : formatAccountCurrency(point.currentExpenditure, currency)}
                 </td>
                 <td>
                   {point.difference == null
                     ? "Awaiting reconciliation"
-                    : formatCurrency(point.difference, currency)}
+                    : formatAccountCurrency(point.difference, currency)}
                 </td>
               </tr>
             ))}
