@@ -1183,7 +1183,142 @@ describe("createLocalAssetTrackerApi", () => {
     ]);
   });
 
+  it("refuses income writes without Web Locks before changing saved data", async () => {
+    vi.stubGlobal("navigator", {});
+    const api = createApi();
+    const saved = await api.setWithdrawalRate({ rate: 0.035 });
+    const error = {
+      code: "SNAPSHOT_LOCK_UNAVAILABLE",
+      message: expect.stringContaining("income history"),
+    };
+    await expect(
+      api.importIncomeHistory({
+        income: [{ date: "2025-01-31", amount: 2500 }],
+        ownership: { kind: "personal", memberId: "sam" },
+      }),
+    ).rejects.toMatchObject(error);
+    await expect(api.clearIncomeHistory()).rejects.toMatchObject(error);
+    expect((await createApi().load()).data).toEqual(saved);
+  });
+
+  it("serializes simultaneous imports by different members on the workspace lock", async () => {
+    const request = mockLocks();
+    const date = "2025-01-31";
+    const receipts = [
+      { memberId: "alex", amount: 3500 },
+      { memberId: "sam", amount: 2500 },
+    ];
+    await Promise.all(
+      receipts.map(({ memberId, amount }) =>
+        createApi().importIncomeHistory({
+          income: [{ date, amount }],
+          ownership: { kind: "personal", memberId },
+        }),
+      ),
+    );
+    expect(request.mock.calls.map(([key]) => key)).toEqual([
+      ASSET_TRACKER_STORAGE_KEY,
+      ASSET_TRACKER_STORAGE_KEY,
+    ]);
+    expect((await createApi().load()).data.incomeHistory).toEqual([
+      ...getDemoAssetTrackerData().incomeHistory,
+      ...receipts.map((receipt) => ({ ...receipt, date, currency: "GBP" })),
+    ]);
+  });
+
+  it("isolates member receipts from an older tab restoring, clearing or resetting its copy", async () => {
+    mockLocks();
+    const api = createApi();
+    const blank = await api.clear();
+    const restored = await api.importData(getDemoAssetTrackerData());
+    const saved = await api.importIncomeHistory({
+      income: [{ date: "2025-01-31", amount: 2500 }],
+      ownership: { kind: "personal", memberId: "sam" },
+    });
+    for (const legacy of [restored, blank]) {
+      window.localStorage.setItem(
+        ASSET_TRACKER_STORAGE_KEY,
+        JSON.stringify(legacy),
+      );
+      expect((await createApi().load()).data).toEqual(saved);
+    }
+    window.localStorage.setItem(
+      "assettracker:demo-generation",
+      crypto.randomUUID(),
+    );
+    window.localStorage.removeItem(ASSET_TRACKER_STORAGE_KEY);
+    const edited = await api.setWithdrawalRate({ rate: 0.035 });
+    expect(edited.incomeHistory).toEqual(saved.incomeHistory);
+    expect((await createApi().load()).data).toEqual(edited);
+
+    const cleared = await api.clear();
+    window.localStorage.setItem(
+      ASSET_TRACKER_STORAGE_KEY,
+      JSON.stringify(restored),
+    );
+    expect((await createApi().load()).data).toEqual(cleared);
+    const demo = await api.reset();
+    window.localStorage.setItem(
+      ASSET_TRACKER_STORAGE_KEY,
+      JSON.stringify(blank),
+    );
+    expect(await createApi().load()).toEqual({ data: demo, persisted: false });
+    expect(demo.localDatasetId).not.toBe(cleared.localDatasetId);
+  });
+
+  it("keeps the prior working copy if migration runs out of storage", async () => {
+    mockLocks();
+    const api = createApi();
+    const saved = await api.setWithdrawalRate({ rate: 0.035 });
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementationOnce(() => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      });
+    try {
+      await expect(
+        api.importIncomeHistory({
+          income: [{ date: "2025-01-31", amount: 3500 }],
+        }),
+      ).rejects.toThrow("Browser storage could not be written");
+    } finally {
+      setItem.mockRestore();
+    }
+    expect((await createApi().load()).data).toEqual(saved);
+  });
+
+  it("keeps the upgraded copy when there is no room for a legacy marker", async () => {
+    mockLocks();
+    const original = Storage.prototype.setItem;
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key, value) {
+        if (key === ASSET_TRACKER_STORAGE_KEY)
+          throw new DOMException("Storage full", "QuotaExceededError");
+        original.call(this, key, value);
+      });
+    try {
+      const saved = await createApi().importIncomeHistory({
+        income: [{ date: "2025-01-31", amount: 3500 }],
+      });
+      expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBeNull();
+      expect((await createApi().load()).data).toEqual(saved);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("never falls back to stale income when the upgraded copy is corrupt", async () => {
+    const api = createApi();
+    await api.setWithdrawalRate({ rate: 0.035 });
+    window.localStorage.setItem("assettracker:data:v2", "");
+    await expect(api.load()).rejects.toThrow();
+    await expect(api.setWithdrawalRate({ rate: 0.04 })).rejects.toThrow();
+    expect(window.localStorage.getItem("assettracker:data:v2")).toBe("");
+  });
+
   it("keeps same-day receipts separate through a reload, backup restore and primary history changes", async () => {
+    mockLocks();
     const api = createApi();
     const date = "2025-01-31";
     const sam = { kind: "personal", memberId: "sam" } as const;
@@ -1203,6 +1338,10 @@ describe("createLocalAssetTrackerApi", () => {
     expect(backup.schemaVersion).toBe(4);
     window.localStorage.clear();
     await createApi().restoreBackup(JSON.parse(JSON.stringify(backup)));
+    window.localStorage.removeItem(ASSET_TRACKER_STORAGE_KEY);
+    expect((await createApi().load()).data.incomeHistory).toEqual(
+      imported.incomeHistory,
+    );
     const replaced = await createApi().importIncomeHistory({
       income: [{ date, amount: 3750 }],
     });
@@ -1217,6 +1356,7 @@ describe("createLocalAssetTrackerApi", () => {
   });
 
   it("leaves a saved shared total intact when an individual import overlaps it", async () => {
+    mockLocks();
     const api = createApi();
     const seed = getDemoAssetTrackerData();
     await api.restoreBackup(createAssetTrackerBackup(seed));
@@ -1231,6 +1371,7 @@ describe("createLocalAssetTrackerApi", () => {
   });
 
   it("persists portfolio income history and the withdrawal rate", async () => {
+    mockLocks();
     const api = createApi();
     await api.importIncomeHistory({
       income: [{ date: "2025-01-31", amount: 4_500 }],
@@ -1427,6 +1568,7 @@ describe("createLocalAssetTrackerApi", () => {
   });
 
   it("persists transfers and history deletions", async () => {
+    mockLocks();
     const api = createApi();
     const seed = getDemoAssetTrackerData();
     const accountId = seed.accounts.find((account) => !account.closedAt)?.id;

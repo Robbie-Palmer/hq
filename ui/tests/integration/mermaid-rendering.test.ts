@@ -550,7 +550,9 @@ describe("Visualization browser rendering", () => {
       const income = () =>
         page.evaluate(() => {
           const stored = JSON.parse(
-            localStorage.getItem("assettracker:data:v1") ?? "{}",
+            localStorage.getItem("assettracker:data:v2") ??
+              localStorage.getItem("assettracker:data:v1") ??
+              "{}",
           );
           return stored.data?.incomeHistory ?? stored.incomeHistory ?? [];
         });

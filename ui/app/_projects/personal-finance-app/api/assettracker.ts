@@ -1,4 +1,5 @@
 import { promiseFromSync } from "ts-base/promises";
+import { z } from "zod";
 import {
   type AcceptHmrcImportInput,
   type AddCashFlowDecisionInput,
@@ -288,6 +289,8 @@ export type AssetTrackerLoadResult = {
 
 export const ASSET_TRACKER_STORAGE_KEY = "assettracker:data:v1";
 
+const MEMBER_INCOME_STORAGE_KEY = "assettracker:data:v2";
+const DEMO_FORMAT = "assettracker-local-demo-v1";
 const DEMO_GENERATION_KEY = "assettracker:demo-generation";
 const MEMBER_INCOME_FORMAT = "assettracker-local-member-income-v1";
 const PROFILE_STORAGE_FORMAT = "assettracker-local-profile-v1";
@@ -367,8 +370,19 @@ function storageCompatibleData(data: AssetTrackerData): unknown {
     : stored;
 }
 
-function parseStored(raw: string): AssetTrackerData {
+function parseStored(raw: string): AssetTrackerLoadResult {
   const value: unknown = JSON.parse(raw);
+  if (isObject(value) && value.format === DEMO_FORMAT) {
+    const localDatasetId = z.uuid().parse(value.localDatasetId);
+    return {
+      data: { ...getDemoAssetTrackerData(), localDatasetId },
+      persisted: false,
+    };
+  }
+  return { data: parseWorkspace(value), persisted: true };
+}
+
+function parseWorkspace(value: unknown): AssetTrackerData {
   const dataToRead =
     isObject(value) &&
     (value.format === PROFILE_STORAGE_FORMAT ||
@@ -401,8 +415,24 @@ function parseStored(raw: string): AssetTrackerData {
   return data;
 }
 
-// Every change rewrites the same local storage entry. Serialize the entire
-// read/modify/write operation, including manual edits and backup restores.
+// Old tabs can restore, clear or reset v1 without reading it. Once upgraded,
+// v2 must remain authoritative even when no member receipts remain.
+function writeUpgradedWorkspace(storage: Storage, value: unknown) {
+  storage.setItem(MEMBER_INCOME_STORAGE_KEY, JSON.stringify(value));
+  // Retire the old copy only after the new one is durable. Leave a marker
+  // so legacy readers fail closed instead of editing a fresh demo.
+  try {
+    storage.setItem(
+      ASSET_TRACKER_STORAGE_KEY,
+      '{"format":"assettracker-moved-to-v2"}',
+    );
+  } catch {
+    storage.removeItem(ASSET_TRACKER_STORAGE_KEY);
+  }
+}
+
+// Share the original lock name across both storage versions. Serialize the
+// entire read/modify/write operation, including edits and backup restores.
 function commit(operation: () => AssetTrackerData, requireLock = false) {
   const locks = globalThis.navigator?.locks;
   if (locks) return locks.request(ASSET_TRACKER_STORAGE_KEY, operation);
@@ -410,7 +440,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving reviewed balances, tax wrappers, birth months or consultancy comparisons requires a browser with Web Locks.",
+        "Saving reviewed balances, income history, tax wrappers, birth months or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -421,7 +451,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   function readLocalData(): AssetTrackerLoadResult {
     let raw: string | null;
     try {
-      raw = storage.getItem(ASSET_TRACKER_STORAGE_KEY);
+      raw =
+        storage.getItem(MEMBER_INCOME_STORAGE_KEY) ??
+        storage.getItem(ASSET_TRACKER_STORAGE_KEY);
       if (raw === null) {
         const localDatasetId = storage.getItem(DEMO_GENERATION_KEY);
         const demo = getDemoAssetTrackerData();
@@ -435,17 +467,22 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
         cause,
       });
     }
-    return { data: parseStored(raw), persisted: true };
+    return parseStored(raw);
   }
 
   function write(data: AssetTrackerData): AssetTrackerData {
     const parsed = AssetTrackerDataSchema.parse(data);
     buildRepository(parsed);
     try {
-      storage.setItem(
-        ASSET_TRACKER_STORAGE_KEY,
-        JSON.stringify(storageCompatibleData(parsed)),
-      );
+      const value = storageCompatibleData(parsed);
+      if (
+        storage.getItem(MEMBER_INCOME_STORAGE_KEY) !== null ||
+        (isObject(value) && value.format === MEMBER_INCOME_FORMAT)
+      ) {
+        writeUpgradedWorkspace(storage, value);
+      } else {
+        storage.setItem(ASSET_TRACKER_STORAGE_KEY, JSON.stringify(value));
+      }
     } catch (cause) {
       throw new AssetTrackerStorageError(
         "Browser storage could not be written",
@@ -505,7 +542,10 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       return commit(() => write(applyImportAccountHistory(current(), input)));
     },
     importIncomeHistory(input) {
-      return commit(() => write(applyImportIncomeHistory(current(), input)));
+      return commit(
+        () => write(applyImportIncomeHistory(current(), input)),
+        true,
+      );
     },
     importSalaryHistory(input) {
       return commit(() => {
@@ -560,7 +600,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       return commit(() => write(applySaveTaxSetup(current(), input)));
     },
     clearIncomeHistory() {
-      return commit(() => write(applyClearIncomeHistory(current())));
+      return commit(() => write(applyClearIncomeHistory(current())), true);
     },
     addRecurringFlow(input) {
       return commit(() =>
@@ -840,11 +880,17 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     },
     reset() {
       return commit(() => {
-        // Rotate the demo identity before removing the working copy. It only
-        // takes effect once removal succeeds and carries no household data.
         const localDatasetId = globalThis.crypto.randomUUID();
-        storage.setItem(DEMO_GENERATION_KEY, localDatasetId);
-        storage.removeItem(ASSET_TRACKER_STORAGE_KEY);
+        if (storage.getItem(MEMBER_INCOME_STORAGE_KEY) !== null) {
+          writeUpgradedWorkspace(storage, {
+            format: DEMO_FORMAT,
+            localDatasetId,
+          });
+        } else {
+          // The new demo identity only takes effect once removal succeeds.
+          storage.setItem(DEMO_GENERATION_KEY, localDatasetId);
+          storage.removeItem(ASSET_TRACKER_STORAGE_KEY);
+        }
         return { ...getDemoAssetTrackerData(), localDatasetId };
       });
     },
