@@ -574,8 +574,12 @@ run = "kubectl kustomize k3s/overlays/home"
 description = "Render the home media overlay"
 run = "kubectl kustomize k3s/overlays/home-media"
 
+[tasks.shelfbridge-image-build]
+description = "Build the pinned English-only ShelfBridge image in the home K3s runtime"
+run = "bash scripts/build-shelfbridge-image.sh"
+
 [tasks.k3s-test-home-media]
-description = "Test the programmable VPN media manifests and fail-closed host scripts"
+description = "Test the media manifests and fail-closed host scripts"
 depends = ["//:install", "k3s-lint-home-media-scripts"]
 run = '''
 pnpm exec tsc --project tsconfig.json
@@ -602,8 +606,13 @@ PYTHONPATH=k3s/overlays/home-media uv run --python 3.12 \
 '''
 
 [tasks.k3s-lint-home-media-scripts]
-description = "Statically analyze the home media VPN scripts"
-run = "shellcheck k3s/overlays/home-media/scripts/*.sh"
+description = "Statically analyze the home media scripts"
+run = '''
+shellcheck \
+  k3s/overlays/home-media/scripts/*.sh \
+  scripts/build-shelfbridge-image.sh \
+  scripts/prepare-ebook-acquisition-secrets.sh
+'''
 
 [tasks.k3s-render-remote]
 description = "Render the remote-development t3-code overlay"
@@ -655,6 +664,11 @@ description = "Server-side dry run of the home media overlay after an exact cont
 run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/ebook-acquisition-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  dry-run
+bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media/flaresolverr-policies \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   home \
@@ -668,6 +682,7 @@ bash scripts/apply-kustomize-overlay.sh \
 
 [tasks.k3s-deploy-home-media]
 description = "Apply the home media overlay and reconcile its deployments"
+depends = ["shelfbridge-image-build"]
 run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 gate="$HOME/.local/bin/homelab-media-k3s-gate"
@@ -675,6 +690,12 @@ if [[ ! -x "$gate" ]]; then
   echo "Missing $gate; run mise //homelab:ansible-configure-mac first" >&2
   exit 1
 fi
+bash scripts/prepare-ebook-acquisition-secrets.sh
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/ebook-acquisition-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  apply
 bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media/flaresolverr-policies \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
