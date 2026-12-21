@@ -41,19 +41,25 @@ const authorizer: ControllerAuthorizer = {
   authorize: () => ({ decision: "allow", determiningPolicies: ["test-policy"] }),
 };
 
-function githubWithoutRenovate(alertNumbers: readonly number[]): GithubClient {
+function githubWithoutRenovate(
+  alertNumbers: readonly number[],
+  listedSeverity = "critical",
+): GithubClient {
   return {
-    paginateByPageNumber: vi.fn(async (path: string) => {
-      if (path.endsWith("/dependabot/alerts")) {
-        return {
-          complete: true,
-          items: alertNumbers.map((number) => ({
-            number,
-            state: "open",
-            security_advisory: { severity: "critical" },
-          })),
-        };
+    paginateByCursor: vi.fn(async (path: string) => {
+      if (!path.endsWith("/dependabot/alerts")) {
+        throw new Error(`Unexpected cursor pagination path ${path}`);
       }
+      return {
+        complete: true,
+        items: alertNumbers.map((number) => ({
+          number,
+          state: "open",
+          security_advisory: { severity: listedSeverity },
+        })),
+      };
+    }),
+    paginateByPageNumber: vi.fn(async (path: string) => {
       if (path.endsWith("/pulls")) return { complete: true, items: [] };
       throw new Error(`Unexpected pagination path ${path}`);
     }),
@@ -343,6 +349,23 @@ describe("severe vulnerability reconciliation", () => {
           JSON.parse(String((note as { content: string }).content)).transition,
       ),
     ).toEqual(["admitted", "worker-linked"]);
+  });
+
+  it("accepts GitHub's medium severity spelling and filters it by policy", async () => {
+    const graph = workGraph();
+    const launchWorker = vi.fn();
+
+    const result = await reconcileSevereVulnerabilities({
+      authorizer,
+      github: githubWithoutRenovate([7], "medium"),
+      launchWorker,
+      now: () => new Date(NOW),
+      policy,
+      workGraph: graph.client,
+    });
+
+    expect(result).toEqual({ admitted: [], launched: [], observed: 0 });
+    expect(launchWorker).not.toHaveBeenCalled();
   });
 
   it("reuses an incident that already has a linked worker", async () => {
