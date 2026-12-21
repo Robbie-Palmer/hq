@@ -29,7 +29,7 @@ set.
 
 [ADR 030](../../ui/content/projects/homelab/adrs/030-disposable-attic-shared-nix-cache.mdx)
 introduced Attic as a disposable optimization rather than an artifact store.
-[ADR 035](../../ui/content/projects/homelab/adrs/035-bound-vector-attic-failure-domain.mdx)
+[ADR 036](../../ui/content/projects/homelab/adrs/036-bound-vector-attic-failure-domain.mdx)
 bounds its storage and isolates its failures from K3s and existing tailnet
 routes.
 [ADR 031](../../ui/content/projects/homelab/adrs/031-demand-driven-nix-cache-distribution.mdx)
