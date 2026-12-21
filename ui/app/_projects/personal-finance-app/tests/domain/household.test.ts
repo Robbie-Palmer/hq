@@ -643,6 +643,30 @@ describe("browser household ownership", () => {
     ).toThrow(/Select one person/);
   });
 
+  it("rounds same-day household income once regardless of receipt order", () => {
+    const date = "2025-01-31";
+    const data = AssetTrackerDataSchema.parse({
+      ...oldSinglePersonData(),
+      household: {
+        members: ["alex", "sam", "jo"].map((id) => ({ id, displayName: id })),
+        activeScope: { kind: "household" },
+      },
+      incomeHistory: [
+        { date, memberId: "alex", amount: 100.004 },
+        { date, memberId: "sam", amount: 200.004 },
+        { date, memberId: "jo", amount: 300 },
+      ],
+    });
+    const expected = [{ date, amount: 600.01, currency: "GBP" }];
+    expect(buildRepository(data).incomeHistory).toEqual(expected);
+    expect(
+      buildRepository({
+        ...data,
+        incomeHistory: data.incomeHistory.toReversed(),
+      }).incomeHistory,
+    ).toEqual(expected);
+  });
+
   it("rejects unknown owners, overlapping totals and mixed currencies on the same date", () => {
     const data = applyAddHouseholdMember(
       AssetTrackerDataSchema.parse(oldSinglePersonData()),
