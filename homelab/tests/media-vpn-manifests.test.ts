@@ -540,18 +540,24 @@ test("ebook secret values enter kubectl through stdin", () => {
   assert.doesNotMatch(script, /--from-literal/);
 });
 
-test("media provisioning reconciles book indexers after the core applications", () => {
+test("media provisioning reconciles book indexers after the core applications and Jellyfin", () => {
   const script = readFileSync(
     new URL("../k3s/scripts/provision-media.sh", import.meta.url),
     "utf8",
   );
   const coreProvisioning = script.indexOf("scripts/provision.py");
+  const jellyfinProvisioning = script.indexOf('add_library "Movies"');
   const bookProvisioning = script.indexOf("configure_book_indexers.py");
 
   assert.ok(coreProvisioning >= 0, "the core media provisioner must run");
+  assert.ok(jellyfinProvisioning >= 0, "the Jellyfin bootstrap must run");
   assert.ok(
     bookProvisioning > coreProvisioning,
     "book indexers must be reconciled after Prowlarr's core configuration",
+  );
+  assert.ok(
+    bookProvisioning > jellyfinProvisioning,
+    "book indexers must not block Jellyfin's first-run bootstrap",
   );
   assert.match(script, /deployment\/shelfbridge deployment\/flaresolverr/);
 });

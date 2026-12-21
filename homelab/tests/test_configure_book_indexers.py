@@ -173,7 +173,7 @@ def test_reconcile_updates_existing_resources_without_duplicate_tags() -> None:
     gateway.proxy_items = [
         resource(
             resource_id=5,
-            name="old proxy",
+            name="FlareSolverr",
             implementation="FlareSolverr",
             enable=False,
             tags=[4],
@@ -198,6 +198,24 @@ def test_reconcile_updates_existing_resources_without_duplicate_tags() -> None:
     shelfbridge = next(item for item in gateway.indexer_items if item.id == 12)
     assert shelfbridge.tags == [8]
     assert field_value(shelfbridge, "apiKey") == "b" * 64
+
+
+def test_reconcile_preserves_unowned_flaresolverr_proxy() -> None:
+    gateway = FakeGateway()
+    unowned = resource(
+        resource_id=6,
+        name="Operator FlareSolverr",
+        implementation="FlareSolverr",
+        tags=[9],
+    )
+    gateway.proxy_items = [unowned]
+
+    BookIndexerReconciler(gateway, SecretStr("c" * 64)).reconcile()
+
+    assert gateway.proxy_items[0] == unowned
+    assert len(gateway.proxy_items) == 2
+    assert gateway.proxy_items[1].name == "FlareSolverr"
+    assert gateway.proxy_items[1].tags == [4]
 
 
 def test_settings_and_secret_file_use_pydantic_sources(

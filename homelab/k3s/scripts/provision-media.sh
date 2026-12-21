@@ -141,7 +141,6 @@ RADARR_API_KEY="$(wait_for_key radarr "Radarr")"
 export PROWLARR_API_KEY SONARR_API_KEY RADARR_API_KEY
 
 python3 "$REPO_DIR/hosts/mac-mini/media-automation/scripts/provision.py"
-uv run "$REPO_DIR/k3s/scripts/configure_book_indexers.py" configure
 
 # Complete the Jellyfin wizard and create the media libraries (same flow as
 # the compose provision.sh, driven against the K3s service port).
@@ -206,6 +205,10 @@ else
     echo "Jellyfin admin authentication failed; log in manually to create libraries" >&2
   fi
 fi
+
+# Book acquisition is optional and must not block the core applications or
+# Jellyfin's first-run bootstrap.
+uv run "$REPO_DIR/k3s/scripts/configure_book_indexers.py" configure
 
 echo ""
 echo "Media stack provisioned. Jellyfin: http://localhost:${JELLYFIN_PORT}"

@@ -29,6 +29,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 HTTP_TIMEOUT_SECONDS: Final = 30
 FLARESOLVERR_TAG: Final = "flaresolverr"
+FLARESOLVERR_PROXY_NAME: Final = "FlareSolverr"
 FLARESOLVERR_URL: Final = "http://flaresolverr:8191"  # NOSONAR
 FLARESOLVERR_REQUEST_TIMEOUT_SECONDS: Final = 180
 SHELFBRIDGE_INDEXER_NAME: Final = "ShelfBridge LibGen (English)"
@@ -343,6 +344,7 @@ class BookIndexerReconciler:
                 proxy
                 for proxy in self.client.proxies()
                 if proxy.implementation == ResourceImplementation.FLARESOLVERR
+                and proxy.name == FLARESOLVERR_PROXY_NAME
             ),
             None,
         )
@@ -352,7 +354,7 @@ class BookIndexerReconciler:
             if schema.implementation == ResourceImplementation.FLARESOLVERR
         )
         proxy = proxy.model_copy(deep=True)
-        proxy.name = "FlareSolverr"
+        proxy.name = FLARESOLVERR_PROXY_NAME
         proxy.enable = True
         proxy.tags = sorted({*proxy.tags, tag_id})
         proxy = proxy.with_field("host", FLARESOLVERR_URL)
