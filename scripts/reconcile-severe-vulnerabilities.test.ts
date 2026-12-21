@@ -637,7 +637,7 @@ describe("severe vulnerability reconciliation", () => {
       threads: {
         get: vi.fn(async () => ({
           id: "existing",
-          latestTurn: { state: "completed" },
+          status: "completed",
         })),
       },
     } as unknown as T3ControllerClient;
@@ -669,7 +669,7 @@ describe("severe vulnerability reconciliation", () => {
       },
       threads: {
         get: vi.fn(async () => ({
-          latestTurn: { state: "error" },
+          status: "failed",
           worktreePath: "/worktrees/incident",
         })),
       },
@@ -686,7 +686,7 @@ describe("severe vulnerability reconciliation", () => {
       ): Promise<Awaited<ReturnType<typeof startTurnWithProviderRecovery>>> => {
         const attempt = input.attempts[0];
         if (attempt === undefined) throw new Error("missing provider attempt");
-        expect(input.buildTurnInput(attempt, 0).bootstrap).toBeUndefined();
+        expect(input.buildTurnInput(attempt, 0)).not.toHaveProperty("bootstrap");
         return {} as Awaited<ReturnType<typeof startTurnWithProviderRecovery>>;
       },
     );
@@ -707,7 +707,10 @@ describe("severe vulnerability reconciliation", () => {
   it("fails before launch when the T3 project is missing", async () => {
     const client = {
       server: { environment: vi.fn(async () => ({ environmentId: "vector" })) },
-      threads: { get: vi.fn(async () => undefined) },
+      threads: {
+        get: vi.fn(async () => undefined),
+        launch: vi.fn(async () => ({})),
+      },
       projects: { findByWorkspaceRoot: vi.fn(async () => undefined) },
     } as unknown as T3ControllerClient;
     const launcher = t3WorkerLauncher({
@@ -731,7 +734,10 @@ describe("severe vulnerability reconciliation", () => {
           providers: [readyProvider()],
         })),
       },
-      threads: { get: vi.fn(async () => undefined) },
+      threads: {
+        get: vi.fn(async () => undefined),
+        launch: vi.fn(async () => ({})),
+      },
       projects: {
         findByWorkspaceRoot: vi.fn(async () => ({
           id: "project-hq",
@@ -748,13 +754,8 @@ describe("severe vulnerability reconciliation", () => {
         const first = input.buildTurnInput(attempt, 0);
         const retry = input.buildTurnInput(attempt, 1);
         expect(first.text).toContain("Resolve Work Graph incident");
-        expect(first.bootstrap?.prepareWorktree).toMatchObject({
-          projectCwd: "/work/hq",
-          baseBranch: "main",
-          startFromOrigin: true,
-          requireWorktree: true,
-        });
-        expect(retry.bootstrap).toBeUndefined();
+        expect(first).not.toHaveProperty("bootstrap");
+        expect(retry).not.toHaveProperty("bootstrap");
         expect(retry.text).toContain("previous approved provider failed");
         return {} as Awaited<ReturnType<typeof startTurnWithProviderRecovery>>;
       },
@@ -775,6 +776,16 @@ describe("severe vulnerability reconciliation", () => {
         "github:repository:123:dependabot-alert:7",
       ),
     });
+    expect(client.threads.launch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspace: {
+          type: "worktree",
+          baseRef: "main",
+          branch: expect.stringContaining("agent-coordinator/"),
+          startFromOrigin: true,
+        },
+      }),
+    );
     expect(startTurn).toHaveBeenCalledOnce();
   });
 });
