@@ -192,6 +192,7 @@ describe("Asset Tracker project routes", () => {
       assetAllocationHistory: [],
       baseCurrency: "GBP",
       setBaseCurrency: vi.fn(),
+      cashSchedule: () => null,
       flowSankeyData: { nodes: [], links: [] },
       incomeHistory: [],
       salaryHistory: [],
@@ -335,15 +336,22 @@ describe("Asset Tracker project routes", () => {
 
   it("composes the cash-flow route", () => {
     render(<CashFlowRoute />);
+    expect(screen.getByText("Flow map", { selector: "p" })).toBeVisible();
+    expect(screen.queryByText("Upcoming flows")).toBeNull();
+    fireEvent.keyDown(
+      screen.getByRole("tab", { name: "Income and spending" }),
+      { key: "Enter" },
+    );
+    expect(
+      screen.getByText("Income and spending", { selector: "p" }),
+    ).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Schedule" }), {
+      key: "Enter",
+    });
+    expect(screen.getByText("Upcoming flows")).toBeVisible();
+    expect(screen.getByText("Recurring flow management")).toBeVisible();
 
-    for (const label of [
-      "Income history import",
-      "Record transfer",
-      "Upcoming flows",
-      "Recurring flow management",
-      "Flow map",
-      "Income and spending",
-    ]) {
+    for (const label of ["Income history import", "Record transfer"]) {
       expect(screen.getByText(label)).toBeVisible();
     }
   });

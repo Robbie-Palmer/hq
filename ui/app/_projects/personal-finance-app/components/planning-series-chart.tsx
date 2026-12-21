@@ -17,7 +17,12 @@ import {
 
 type SeriesChartProps = Readonly<{
   data: Array<{ time: number } & Record<string, number | undefined>>;
-  series: ReadonlyArray<{ id: string; label: string; color: string }>;
+  series: ReadonlyArray<{
+    id: string;
+    label: string;
+    color: string;
+    step?: boolean;
+  }>;
   label: string;
   timeLabel(value: number): string;
   formatValue(value: number): string;
@@ -90,7 +95,7 @@ function plotLines(
   series: SeriesChartProps["series"],
   data: SeriesChartProps["data"],
 ) {
-  return series.map(({ id, label: name, color }) => (
+  return series.map(({ id, label: name, color, step }) => (
     <Line
       key={id}
       name={name}
@@ -98,7 +103,7 @@ function plotLines(
       stroke={color}
       strokeWidth={2}
       dot={data.filter((point) => point[id] != null).length === 1}
-      type="linear"
+      type={step ? "stepAfter" : "linear"}
       isAnimationActive={false}
     />
   ));

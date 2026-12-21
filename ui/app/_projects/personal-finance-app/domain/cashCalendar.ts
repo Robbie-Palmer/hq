@@ -1,0 +1,367 @@
+import {
+  addMonths,
+  differenceInCalendarMonths,
+  format,
+  parseISO,
+} from "date-fns";
+import { accountLiquidity, isLiability } from "./account";
+import type { AssetTrackerRepository } from "./assetTrackerRepository";
+import type { EmergencyFundAnalysis } from "./emergencyFund";
+import {
+  type DecisionStageGroup,
+  type FutureCashFlow,
+  forecastCashFlowAccountId,
+  futureCashFlowForecastItems,
+  futureCashFlowStageAccountId,
+} from "./futureCashFlow";
+import type { Money } from "./money";
+import type { PortfolioFinancialIndependence } from "./portfolioReconciliation";
+import { convertMoneyAtDate } from "./portfolioValuation";
+import {
+  buildRunwayScenarioProjection,
+  type RunwayScenarioPoint,
+} from "./runwayForecast";
+
+type CashEvent = {
+  date: string;
+  name: string;
+  amount: number;
+  accountId?: string;
+  kind: "Actual" | "Committed" | "Estimate" | "Optional" | "Monthly forecast";
+  inBaseline?: boolean;
+};
+type Checkpoint = Pick<RunwayScenarioPoint, "date" | "accountBalances">;
+type EventWindow = {
+  start: string;
+  end: string;
+  ids: ReadonlySet<string>;
+  convert: (value: Money) => number | null;
+};
+
+function actualEvents(record: FutureCashFlow, start: string, paid: string[]) {
+  return record.stages.flatMap((stage) => {
+    const name = stage.name ?? record.name;
+    const accountId = futureCashFlowStageAccountId(stage);
+    return stage.actuals.flatMap((actual): CashEvent[] => {
+      if (actual.date <= start) {
+        paid.push(
+          [
+            actual.date,
+            name,
+            `${record.currency} ${actual.amount}`,
+            actual.direction,
+          ].join(" · "),
+        );
+        return [];
+      }
+      const outgoing =
+        actual.direction === "payment" || actual.direction === "return";
+      return [
+        {
+          name,
+          date: actual.date,
+          accountId,
+          kind: "Actual",
+          amount: outgoing ? -actual.amount : actual.amount,
+        },
+      ];
+    });
+  });
+}
+
+function groupCosts(
+  group: DecisionStageGroup,
+  pending: string[],
+  currency: string,
+) {
+  const events: CashEvent[] = [];
+  for (const item of group.unresolvedCosts ?? []) {
+    const name = `${group.name} · ${item.name}`;
+    if (!item.date || !item.amount) {
+      pending.push(
+        [
+          name,
+          item.date ?? "No date",
+          item.amount ? `${currency} ${item.amount}` : "Price needed",
+        ].join(" · "),
+      );
+    } else {
+      events.push({
+        date: item.date,
+        name,
+        amount: -item.amount,
+        kind: group.status === "considering" ? "Optional" : "Estimate",
+      });
+    }
+  }
+  return events;
+}
+
+function plannedEvents(
+  record: FutureCashFlow,
+  start: string,
+  pending: string[],
+) {
+  if (record.status === "cancelled" || record.status === "declined") return [];
+  const groups = new Map(
+    record.kind === "decision" ? record.groups?.map((g) => [g.id, g]) : [],
+  );
+  const events = [...groups.values()].flatMap((group) =>
+    groupCosts(group, pending, record.currency),
+  );
+  const kinds = new Map(
+    record.stages.map((stage) => {
+      const group =
+        "groupId" in stage && stage.groupId
+          ? groups.get(stage.groupId)
+          : undefined;
+      return [stage.id, group?.status ?? record.status];
+    }),
+  );
+  const items = futureCashFlowForecastItems([record], {
+    decisionIds: [record.id],
+    timing: "expected",
+    amount: "expected",
+  });
+  for (const item of items) {
+    const status = kinds.get(item.stageId);
+    events.push({
+      accountId: forecastCashFlowAccountId(item),
+      name: item.name,
+      date: item.date,
+      amount: item.direction === "payment" ? -item.amount : item.amount,
+      kind: paymentKind(status),
+      inBaseline: item.kind === "commitment" && item.date > start,
+    });
+  }
+  return events;
+}
+
+function paymentKind(status: string | undefined) {
+  if (status === "considering") return "Optional";
+  return status === "selected" ? "Estimate" : "Committed";
+}
+
+export function cashCalendarEvents(
+  records: readonly FutureCashFlow[],
+  { start, end, ids, convert }: EventWindow,
+) {
+  const events: CashEvent[] = [];
+  const pending: string[] = [];
+  const paid: string[] = [];
+  for (const record of records) {
+    const items = [
+      ...actualEvents(record, start, paid),
+      ...plannedEvents(record, start, pending),
+    ];
+    for (const item of items) {
+      if (item.date > end) continue;
+      const amount = convert({
+        amount: item.amount,
+        currency: record.currency,
+      });
+      if (amount == null || (item.accountId && !ids.has(item.accountId))) {
+        pending.push(
+          `${item.name} · ${record.currency} ${Math.abs(item.amount)} · Check funding account or exchange rate`,
+        );
+      } else {
+        events.push({ ...item, amount });
+      }
+    }
+  }
+  return { events, pending, paid };
+}
+
+export function buildCashSchedule(
+  repository: AssetTrackerRepository,
+  spending: Pick<
+    PortfolioFinancialIndependence,
+    "representativeAnnualExpenditure" | "representativeAnnualCurrentExpenditure"
+  >,
+  start: string,
+  today: string,
+  months: number,
+) {
+  const accounts = Array.from(repository.accounts.values()).filter(
+    (a) =>
+      a.closedAt == null &&
+      !isLiability(a.assetType) &&
+      accountLiquidity(a) === "cash",
+  );
+  if (!accounts.length) return null;
+  const ids = new Set(accounts.map((a) => a.id));
+  const endDate = addMonths(parseISO(start > today ? start : today), months);
+  const end = format(endDate, "yyyy-MM-dd");
+  const timeline = buildRunwayScenarioProjection({
+    repository,
+    annualExpenditure: spending.representativeAnnualExpenditure,
+    annualCurrentExpenditure: spending.representativeAnnualCurrentExpenditure,
+    startDate: start,
+    months: differenceInCalendarMonths(endDate, parseISO(start)),
+    decisionSelection: {
+      decisionIds: [],
+      timing: "expected",
+      amount: "expected",
+    },
+  }).filter((p) => p.date <= end);
+  const items = cashCalendarEvents(repository.futureCashFlows, {
+    start,
+    end,
+    ids,
+    convert: (value) => convertMoneyAtDate(repository, value, start),
+  });
+  return { accounts, ids, start, end, timeline, ...items };
+}
+
+// Keep full precision between dates. A balance displayed as zero should
+// never trigger a funding gap because of conversion or subtraction noise.
+function statementAmount(amount: number) {
+  return Math.abs(amount) < 0.005 ? 0 : amount;
+}
+
+function balanceAt(point: Checkpoint, id: string) {
+  return point.accountBalances[id] ?? 0;
+}
+
+function accountBalance(balances: ReadonlyMap<string, number>, id: string) {
+  return balances.get(id) ?? 0;
+}
+
+// The runway already applies commitments at the next monthly checkpoint.
+// Move only the remaining portion to its due day, keeping recurring cash flows
+// and transfers on the checkpoint.
+function calendarDays(
+  timeline: readonly Checkpoint[],
+  ids: ReadonlySet<string>,
+  events: readonly CashEvent[],
+  opening: Checkpoint,
+  today: string,
+  end: string,
+) {
+  const byDay = new Map<string, CashEvent[]>([
+    [today, []],
+    [end, []],
+  ]);
+  function add(item: CashEvent) {
+    const date = item.date < opening.date ? opening.date : item.date;
+    const day = byDay.get(date) ?? [];
+    day.push(item);
+    byDay.set(date, day);
+  }
+  for (const event of events) add(event);
+  let previous = opening;
+  for (const point of timeline.slice(1)) {
+    const committed = new Map<string, number>();
+    for (const event of events) {
+      const id = event.accountId;
+      if (
+        event.inBaseline &&
+        id &&
+        event.date > previous.date &&
+        event.date <= point.date
+      )
+        committed.set(id, (committed.get(id) ?? 0) + event.amount);
+    }
+    for (const accountId of ids) {
+      const before = balanceAt(previous, accountId);
+      const after = balanceAt(point, accountId);
+      add({
+        date: point.date,
+        accountId,
+        name: "Income, transfers, spending and growth",
+        kind: "Monthly forecast",
+        amount: after - before - (committed.get(accountId) ?? 0),
+      });
+    }
+    previous = point;
+  }
+  return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+function reserveValuation(sources?: EmergencyFundAnalysis["sources"]) {
+  const sourceByAccount = new Map(sources?.map((s) => [s.accountId, s]));
+  return (id: string, amount: number) => {
+    if (!sources || amount <= 0) return amount;
+    const source = sourceByAccount.get(id);
+    if (!source?.included) return 0;
+    return Math.max(
+      0,
+      amount * (1 - source.policy.capitalRiskRate) -
+        source.policy.withdrawalFee,
+    );
+  };
+}
+
+export function projectCashCalendar(
+  schedule: {
+    timeline: readonly Checkpoint[];
+    ids: ReadonlySet<string>;
+    events: readonly CashEvent[];
+    end: string;
+  },
+  reserve: number,
+  today: string,
+  sources?: EmergencyFundAnalysis["sources"],
+) {
+  const { timeline, ids, events, end } = schedule;
+  const opening = timeline[0];
+  if (!opening) return null;
+  const balances = new Map(
+    Array.from(ids, (id) => [id, balanceAt(opening, id)] as const).filter(
+      ([, amount]) => amount !== 0,
+    ),
+  );
+  const asOf = today > opening.date ? today : opening.date;
+  const byDay = calendarDays(timeline, ids, events, opening, asOf, end);
+  const reserveValue = reserveValuation(sources);
+  let unassigned = 0;
+  const history = byDay.map(([date, items]) => {
+    for (const item of items) {
+      if (item.accountId)
+        balances.set(
+          item.accountId,
+          accountBalance(balances, item.accountId) + item.amount,
+        );
+      else unassigned += item.amount;
+    }
+    let cash = unassigned;
+    let eligible = unassigned;
+    for (const [id, amount] of balances) {
+      cash += amount;
+      eligible += reserveValue(id, amount);
+    }
+    return {
+      date,
+      items,
+      cash: statementAmount(cash),
+      headroom: statementAmount(eligible - reserve),
+      balances: new Map(
+        Array.from(balances, ([id, amount]) => [id, statementAmount(amount)]),
+      ),
+    };
+  });
+  const days = history.filter((d) => d.date >= asOf);
+  const cashLow = days.reduce((a, b) => (a.cash <= b.cash ? a : b));
+  const low = days.reduce((a, b) => (a.headroom <= b.headroom ? a : b));
+  const accounts = Array.from(ids, (id) => {
+    const amount = (day: typeof low) => accountBalance(day.balances, id);
+    const lowest = days.reduce((a, b) => (amount(a) <= amount(b) ? a : b));
+    return {
+      id,
+      date: lowest.date,
+      balance: amount(lowest),
+      available: Math.max(0, Math.min(amount(lowest), low.headroom)),
+    };
+  });
+  const firstBreach = days.find(
+    (day) =>
+      day.headroom < 0 || [...day.balances.values()].some((value) => value < 0),
+  );
+  const available = firstBreach
+    ? 0
+    : Math.min(
+        low.headroom,
+        accounts.reduce((sum, a) => sum + a.available, 0),
+      );
+  return { days, low, cashLow, accounts, firstBreach, available };
+}

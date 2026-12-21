@@ -153,6 +153,7 @@ import {
   balanceImportSource,
   type ReviewedBalances,
 } from "../domain/balanceImport";
+import { buildCashSchedule } from "../domain/cashCalendar";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
 
 export interface AssetTrackerContextValue {
@@ -178,6 +179,10 @@ export interface AssetTrackerContextValue {
   emergencyFundPlans: EmergencyFundPlan[];
   emergencyFundFacts: EmergencyFundDerivedFacts;
   emergencyFundAnalysis: EmergencyFundAnalysis | null;
+  cashSchedule(
+    today: string,
+    months: number,
+  ): ReturnType<typeof buildCashSchedule>;
   compareDecisionScenario(
     input: Pick<
       DecisionScenarioComparisonInput,
@@ -616,6 +621,14 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     emergencyFundPlans: emergencyFund.plans,
     emergencyFundFacts: emergencyFund.facts,
     emergencyFundAnalysis,
+    cashSchedule: (today: string, months: number) =>
+      buildCashSchedule(
+        repository,
+        financialIndependence,
+        valuationDate,
+        today,
+        months,
+      ),
     compareDecisionScenario: compareDecisions,
     buildAdoptedDecisionForecast: (input: {
       decisionIds: readonly string[];
