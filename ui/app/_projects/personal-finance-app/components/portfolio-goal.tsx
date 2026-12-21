@@ -28,6 +28,7 @@ import { IncomeHistoryImportDrawer } from "./income-history-import-drawer";
 import { PortfolioFiProjectionChart } from "./portfolio-fi-projection-chart";
 import { RunwayForecast } from "./runway-forecast";
 import { SpendingBaselineManager } from "./spending-baseline-manager";
+import { EmptyReconciliation } from "./spending-review";
 
 function signedCurrency(value: number, currency: Currency): string {
   if (value === 0) return formatCurrency(0, currency);
@@ -90,13 +91,6 @@ function getProjectedFiDescription({
   }
   if (target == null) return "Needs reconciled income and expenditure";
   return "At current real return and savings";
-}
-
-function getEmptyReconciliationDescription(hasIncome: boolean): string {
-  if (!hasIncome) {
-    return "Add period income history to derive expenditure and an FI target. Account balances and signed deposits or withdrawals provide the rest of the reconciliation.";
-  }
-  return "Income is saved, but there are not yet two usable balance-sheet dates around an income period. Add complete account balances at matching period ends.";
 }
 
 function PortfolioGoalHeader() {
@@ -212,9 +206,6 @@ export function PortfolioGoal({
     target,
     yearsToFi,
   });
-  const emptyReconciliationDescription = getEmptyReconciliationDescription(
-    incomeHistory.length > 0,
-  );
 
   useEffect(() => {
     setWithdrawalRateDraft(String(withdrawalRate * 100));
@@ -520,9 +511,7 @@ export function PortfolioGoal({
           </div>
         </div>
       ) : (
-        <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-          {emptyReconciliationDescription}
-        </p>
+        <EmptyReconciliation hasIncome={incomeHistory.length > 0} />
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </PortfolioGoalFrame>

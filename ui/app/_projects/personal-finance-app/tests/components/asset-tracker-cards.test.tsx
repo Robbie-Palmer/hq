@@ -85,7 +85,9 @@ vi.mock("recharts", () => ({
     </div>
   ),
   Bar: ({ children, dataKey }: { children?: ReactNode; dataKey: string }) => (
-    <div data-series={dataKey}>{children}</div>
+    <div data-series={dataKey} data-mark="bar">
+      {children}
+    </div>
   ),
   Area: ({ dataKey }: { dataKey: string }) => (
     <div data-range-series={dataKey} />
@@ -607,7 +609,7 @@ describe("SpendingBaselineManager", () => {
     );
     expect(
       screen.getByRole("link", { name: "View updated results" }),
-    ).toHaveAttribute("href", "#fi-results");
+    ).toHaveAttribute("href", "/assettracker/planning#fi-results");
   });
 
   it("accepts annual entry without multiplying the amounts", async () => {
@@ -1004,7 +1006,7 @@ describe("PortfolioGoal", () => {
     expect(
       screen.getByRole("img", { name: "Income and spending by period" }),
     ).toBeVisible();
-    expect(screen.getByTestId("line-chart")).toHaveAttribute(
+    expect(screen.getByTestId("composed-chart")).toHaveAttribute(
       "data-chart-data",
       JSON.stringify([
         {
@@ -1043,7 +1045,7 @@ describe("PortfolioGoal", () => {
     expect(document.querySelector('[data-series="expenditure"]')).toBeNull();
     expect(
       document.querySelector('[data-series="difference"]'),
-    ).toHaveAttribute("data-dots", "visible");
+    ).toHaveAttribute("data-mark", "bar");
   });
 
   it("separates mortgage cash flow, principal, and post-payoff spending", () => {

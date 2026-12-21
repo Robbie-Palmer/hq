@@ -8,6 +8,7 @@ import { IncomeExpenditureChart } from "./income-expenditure-chart";
 import { IncomeHistoryImportDrawer } from "./income-history-import-drawer";
 import { RecordTransferDrawer } from "./record-transfer-drawer";
 import { RecurringFlowsManager } from "./recurring-flows-manager";
+import { SpendingReview } from "./spending-review";
 import { UpcomingFlows } from "./upcoming-flows";
 import { WorkspaceViews } from "./workspace-views";
 
@@ -37,11 +38,18 @@ export function CashFlowRoute() {
             id: "spending",
             label: "Income and spending",
             content: (
-              <IncomeExpenditureChart
-                incomeHistory={incomeHistory}
-                periods={financialIndependence.periods}
-                currency={baseCurrency}
-              />
+              <>
+                <IncomeExpenditureChart
+                  incomeHistory={incomeHistory}
+                  periods={financialIndependence.periods}
+                  currency={baseCurrency}
+                />
+                <SpendingReview
+                  periods={financialIndependence.periods}
+                  currency={baseCurrency}
+                  hasIncome={incomeHistory.length > 0}
+                />
+              </>
             ),
           },
           {

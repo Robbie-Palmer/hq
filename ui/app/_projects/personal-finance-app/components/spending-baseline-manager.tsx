@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2Icon, ChevronDownIcon } from "lucide-react";
+import Link from "next/link";
 import { type SubmitEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   annualOrdinarySpending,
@@ -498,7 +499,9 @@ function StatusNotice({ model }: Readonly<{ model: SpendingBaselineModel }>) {
         <p className="text-sm">{model.notice}</p>
       </div>
       <Button className="w-full sm:ml-auto sm:w-auto" variant="outline" asChild>
-        <a href="#fi-results">View updated results</a>
+        <Link href="/assettracker/planning#fi-results">
+          View updated results
+        </Link>
       </Button>
     </div>
   );
@@ -569,7 +572,7 @@ function BaselineSummaryActions({
         </Button>
       )}
       <Button className="w-full sm:w-auto" variant="ghost" asChild>
-        <a href="#fi-results">View FI results</a>
+        <Link href="/assettracker/planning#fi-results">View FI results</Link>
       </Button>
     </div>
   );
