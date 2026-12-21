@@ -1,3 +1,5 @@
+import { minorUnits } from "finance-money";
+import { memberAmount } from "finance-portfolio/ledger";
 import { normalizeSlug } from "ts-base/strings";
 import { z } from "zod";
 import type { AssetTrackerData } from "./assetTrackerData";
@@ -11,6 +13,7 @@ import {
 } from "./futureCashFlow";
 import { retainKnownAssetTrackerChecklistLinks } from "./planningChecklist";
 import { BirthMonthSchema, validBirthMonth } from "./profileAge";
+import { depositTransfers, withDepositFlows } from "./propertyFunding";
 import type { SalaryHistoryRecord } from "./salaryHistory";
 import type { SpendingBaseline } from "./spendingBaseline";
 
@@ -618,6 +621,51 @@ function scaleDecisionGroup(group: DecisionStageGroup, share: number) {
   };
 }
 
+// A shared home can be funded unequally. Its valuation still follows title.
+function memberFunding(
+  data: AssetTrackerData,
+  memberId: string,
+  kept: ReadonlySet<string>,
+) {
+  const accounts = new Map(
+    data.accounts.map((account) => [account.id, account]),
+  );
+  const depositPayers = new Map<string, Ownership>();
+  const paidByMember = (payment: {
+    fromAccountId: string;
+    id: string;
+    amount: number;
+  }) => {
+    const payer = data.ownership.accounts[payment.fromAccountId];
+    if (!payer) return 0;
+    depositPayers.set(payment.id, payer);
+    return minorUnits(memberAmount(payer, memberId)(payment.amount));
+  };
+  const capitalFlows = withDepositFlows(
+    data.capitalFlows,
+    data.transfers,
+    accounts,
+  ).flatMap((row) => {
+    if (!kept.has(row.accountId)) return [];
+    const payments = depositTransfers(row, data.transfers, accounts);
+    if (!payments.length) {
+      const owner = data.ownership.capitalFlows[capitalFlowOwnershipKey(row)];
+      const fraction = owner ? ownershipShare(owner, memberId) : 0;
+      return fraction > 0
+        ? [{ ...row, amount: scale(row.amount, fraction) }]
+        : [];
+    }
+    const pennies = payments.reduce(
+      (sum, payment) => sum + paidByMember(payment),
+      0,
+    );
+    // A zero share records that someone else funded this member’s equity.
+    // Dropping it would make reconciliation infer saving from the new asset.
+    return [{ ...row, amount: pennies / 100 }];
+  });
+  return { capitalFlows, depositPayers };
+}
+
 export function scopeAssetTrackerData(
   data: AssetTrackerData,
 ): AssetTrackerData {
@@ -647,31 +695,35 @@ export function scopeAssetTrackerData(
       ? [{ ...row, balance: scale(row.balance, fraction) }]
       : [];
   });
-  const capitalFlows = data.capitalFlows.flatMap((row) => {
-    if (!keptAccountIds.has(row.accountId)) return [];
-    const fraction = share(
-      data.ownership.capitalFlows[capitalFlowOwnershipKey(row)],
-    );
-    return fraction > 0
-      ? [{ ...row, amount: scale(row.amount, fraction) }]
-      : [];
-  });
+  const { capitalFlows, depositPayers } = memberFunding(
+    data,
+    scope.memberId,
+    keptAccountIds,
+  );
   const incomeHistory = data.incomeHistory.flatMap((row) => {
     const fraction = share(incomeOwner(data, row));
     return fraction > 0
       ? [{ ...row, amount: scale(row.amount, fraction) }]
       : [];
   });
+  const keepsBothAccounts = (row: {
+    fromAccountId?: string;
+    toAccountId?: string;
+  }) =>
+    (row.fromAccountId == null || keptAccountIds.has(row.fromAccountId)) &&
+    (row.toAccountId == null || keptAccountIds.has(row.toAccountId));
   const transfers = data.transfers.flatMap((row) => {
-    const referencesKeptAccounts =
-      (row.fromAccountId == null || keptAccountIds.has(row.fromAccountId)) &&
-      (row.toAccountId == null || keptAccountIds.has(row.toAccountId));
-    const fraction = share(data.ownership.transfers[row.id]);
-    if (!referencesKeptAccounts || fraction <= 0) return [];
+    const payer = depositPayers.get(row.id);
+    const fraction = share(payer ?? data.ownership.transfers[row.id]);
+    if (!keepsBothAccounts(row) || fraction <= 0) return [];
+    const amount = payer
+      ? memberAmount(payer, scope.memberId)(row.amount)
+      : scale(row.amount, fraction);
+    if (amount === 0) return [];
     return [
       {
         ...row,
-        amount: scale(row.amount, fraction),
+        amount,
         ...(row.fromAmount == null
           ? {}
           : { fromAmount: scale(row.fromAmount, fraction) }),
@@ -685,11 +737,8 @@ export function scopeAssetTrackerData(
     ];
   });
   const recurringFlows = data.recurringFlows.flatMap((row) => {
-    const referencesKeptAccounts =
-      (row.fromAccountId == null || keptAccountIds.has(row.fromAccountId)) &&
-      (row.toAccountId == null || keptAccountIds.has(row.toAccountId));
     const fraction = share(data.ownership.recurringFlows[row.id]);
-    if (!referencesKeptAccounts || fraction <= 0) return [];
+    if (!keepsBothAccounts(row) || fraction <= 0) return [];
     return [
       {
         ...row,

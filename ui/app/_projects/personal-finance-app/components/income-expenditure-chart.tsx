@@ -63,6 +63,8 @@ export function buildIncomeExpenditureSeries(
     currentExpenditure: period.currentExpenditure,
     difference: period.income - period.expenditure,
   }));
+  // One monthly point can already include receipts from several dates.
+  if (periods.some((period) => period.payments)) return reconciled;
   const included = new Set(periods.map((p) => p.endDate));
   const unmatched = incomeHistory
     .filter((row) => row.currency === currency && !included.has(row.date))
@@ -119,6 +121,10 @@ export function IncomeExpenditureChart({
             {view === "comparison"
               ? "Long-term FI spending excludes debt principal. Current spending includes it."
               : "Income retained as personal saving or debt principal. External capital is excluded."}
+            {periods.some((period) => period.cumulativePrincipal) &&
+              " Mortgage reductions covering several months appear separately in period reconciliation."}
+            {periods.some((period) => period.payments) &&
+              " Monthly estimates use each earner’s last recorded balance in consecutive months. Only complete periods are shown."}
             {!hasExpenditure &&
               " Expenditure will appear when matching balance-sheet periods are available."}
           </p>

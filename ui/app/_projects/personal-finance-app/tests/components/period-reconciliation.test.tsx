@@ -115,6 +115,51 @@ describe("spending review", () => {
     );
     expect(screen.getByText("£100.25")).toBeVisible();
   });
+  it("explains the pay dates, cash estimates and multi-month principal in a combined period", () => {
+    const period: PortfolioReconciliationPeriod = {
+      ...february,
+      retainedIncomeSource: "mixed",
+      cumulativePrincipal: 345.67,
+      payments: [
+        {
+          memberId: "a",
+          person: "Alex",
+          date: "2026-02-16",
+          amount: 75.15,
+          from: "2026-01-20",
+          through: "2026-02-20",
+        },
+        {
+          memberId: "b",
+          person: "Sam",
+          date: "2026-02-27",
+          amount: 25.1,
+          from: "2026-01-31",
+          through: "2026-02-28",
+        },
+      ],
+    };
+    render(
+      <>
+        <PeriodReconciliation currency="GBP" periods={[period]} />
+        <IncomeExpenditureChart periods={[period]} incomeHistory={[]} />
+      </>,
+    );
+    fireEvent.click(screen.getByText("Income and spending reconciliation"));
+    const pay = screen.getByRole("region", {
+      name: "Pay used for this estimate",
+    });
+    expect(pay).toHaveTextContent("Alex · 2026-02-16");
+    expect(pay).toHaveTextContent("Balances from 2026-01-20 to 2026-02-20");
+    expect(pay).toHaveTextContent("£75.15");
+    expect(pay).toHaveTextContent("Sam · 2026-02-27");
+    expect(pay).toHaveTextContent("£25.10");
+    expect(screen.getByText(/Savings include recorded flows/)).toBeVisible();
+    expect(screen.getByText("£345.67")).toBeVisible();
+    expect(screen.getByText(/Monthly estimates use/)).toHaveTextContent(
+      "Mortgage reductions",
+    );
+  });
   it("opens a linked period, follows it by date after imports and handles a removed selection", () => {
     navigation.search = "?period=2026-01-31";
     const view = render(

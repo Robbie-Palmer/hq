@@ -221,6 +221,88 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("shows both earners’ balance dates and a single spending period on mobile", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 390, height: 844 });
+      await page.evaluateOnNewDocument(() => {
+        const members = [
+          { id: "alex", displayName: "Alex" },
+          { id: "sam", displayName: "Sam" },
+        ];
+        const accounts = members.map(({ id, displayName }) => ({
+          id,
+          name: displayName,
+          assetType: "cash",
+          currency: "GBP",
+          expectedAnnualReturn: 0,
+          createdAt: "2023-01-01",
+          provider: "Bank",
+        }));
+        localStorage.setItem(
+          "assettracker:data:v2",
+          JSON.stringify({
+            format: "assettracker-local-member-income-v1",
+            data: {
+              household: { members, activeScope: { kind: "household" } },
+              accounts,
+              ownership: {
+                accounts: Object.fromEntries(
+                  members.map(({ id }) => [
+                    id,
+                    { kind: "personal", memberId: id },
+                  ]),
+                ),
+              },
+              snapshots: [
+                { accountId: "alex", date: "2024-01-31", balance: 1000 },
+                { accountId: "sam", date: "2024-01-20", balance: 600 },
+                { accountId: "alex", date: "2024-02-29", balance: 1600 },
+                { accountId: "sam", date: "2024-02-20", balance: 850 },
+              ],
+              incomeHistory: [
+                { memberId: "alex", date: "2024-02-28", amount: 2500 },
+                { memberId: "sam", date: "2024-02-16", amount: 1000 },
+              ],
+            },
+          }),
+        );
+      });
+      await page.goto(
+        `${BASE_URL}/assettracker/cash-flow?period=2024-02-29#spending`,
+        { waitUntil: "networkidle0" },
+      );
+      const payments =
+        '#period-review[open] [aria-label="Pay used for this estimate"]';
+      await page.waitForSelector(payments, { visible: true, timeout: 5000 });
+      const text = await page.$eval(payments, (el) => el.textContent);
+      expect(text).toContain("Sam · 2024-02-16");
+      expect(text).toContain("Balances from 2024-01-20 to 2024-02-20");
+      expect(text).toContain("Alex · 2024-02-28");
+      const rows = await page.$$eval("table", (tables) => {
+        const table = tables.find(
+          (table) =>
+            table.caption?.textContent === "Income and spending by period",
+        );
+        return Array.from(
+          table?.tBodies[0]?.rows ?? [],
+          (row) => row.textContent,
+        );
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toContain("£3,500.00");
+      expect(rows[0]).toContain("£2,650.00");
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("reviews a linked spending period and switches to retained income on mobile", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

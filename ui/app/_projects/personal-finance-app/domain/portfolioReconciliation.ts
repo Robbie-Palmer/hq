@@ -1,5 +1,8 @@
 import { addMonths, format, parseISO } from "date-fns";
+import { Decimal, minorUnits, settle, sumAmounts } from "finance-money";
+import { reconcilePayPeriod } from "finance-portfolio/ledger";
 import {
+  type Account,
   accountLiquidity,
   effectiveExpectedReturn,
   isLiability,
@@ -8,20 +11,24 @@ import { realRate } from "./assetTrackerAnalytics";
 import { DEFAULT_WITHDRAWAL_RATE } from "./assetTrackerData";
 import { getNetWorthTimeSeries } from "./assetTrackerQueries";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
-import type { NetWorthDataPoint } from "./assetTrackerViews";
 import { type CapitalFlow, capitalFlowKind } from "./capitalFlow";
-import type { IncomeRecord } from "./incomeRecord";
 import {
   advanceMortgageTerms,
   buildMortgageSchedule,
   type MortgageCashFlowSummary,
   summarizeMortgageCashFlow,
 } from "./mortgage";
+import { type PayWindow, payWindows } from "./payCycles";
 import {
   convertAccountAmountAtDate,
   convertMoneyAtDate,
   latestValuedBalances,
 } from "./portfolioValuation";
+import {
+  type HomeTransfer,
+  homeFunding,
+  withDepositFlows,
+} from "./propertyFunding";
 import {
   monthlyAmount,
   monthlyReceivedAmount,
@@ -40,28 +47,22 @@ import {
 const DAYS_PER_YEAR = 365.2425;
 export const FI_PROJECTION_MAX_YEARS = 100;
 
-export type PortfolioReconciliationPeriod = {
+export type PortfolioReconciliationPeriod = ReturnType<
+  typeof reconcilePayPeriod
+> & {
   startDate: string;
   endDate: string;
-  openingNetWorth: number;
-  closingNetWorth: number;
-  income: number;
-  /** Deposits less withdrawals across every account during the period. */
-  netCapitalFlow: number;
-  /** Capital retained from the income being reconciled, including debt principal. */
-  personalCapitalFlow: number;
-  /** The part of personal capital that paid down debt principal. */
-  debtPrincipalFlow: number;
-  /** Employer contributions, gifts, and other capital outside entered income. */
-  externalCapitalFlow: number;
-  /** Whether retained income came from recorded flows or a balance-change fallback. */
-  retainedIncomeSource: "recorded-flows" | "balance-change";
-  /** Closing net worth − opening net worth − net capital flow. */
-  valuationGain: number;
-  /** Income not retained on the complete balance sheet. */
-  expenditure: number;
-  /** Expenditure plus debt principal paid during the period. */
-  currentExpenditure: number;
+  payments?: {
+    from?: string;
+    through?: string;
+    memberId: string;
+    person: string;
+    date: string;
+    amount: number;
+  }[];
+  propertyFunding?: number;
+  propertyTransfers?: HomeTransfer[];
+  partialPayPeriod?: boolean;
   days: number;
   annualizedExpenditure: number;
   annualizedCurrentExpenditure: number;
@@ -377,30 +378,6 @@ function calendarDaysBetween(start: string, end: string): number {
   );
 }
 
-function latestPointBefore(
-  series: readonly NetWorthDataPoint[],
-  date: string,
-): NetWorthDataPoint | null {
-  let latest: NetWorthDataPoint | null = null;
-  for (const point of series) {
-    if (point.date >= date) break;
-    latest = point;
-  }
-  return latest;
-}
-
-function pointAsOf(
-  series: readonly NetWorthDataPoint[],
-  date: string,
-): NetWorthDataPoint | null {
-  let latest: NetWorthDataPoint | null = null;
-  for (const point of series) {
-    if (point.date > date) break;
-    latest = point;
-  }
-  return latest;
-}
-
 function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const sorted = values.toSorted((a, b) => a - b);
@@ -411,96 +388,253 @@ function median(values: readonly number[]): number | null {
   return lower == null || upper == null ? null : (lower + upper) / 2;
 }
 
-function reconcileRetainedIncome(
-  periodFlows: readonly CapitalFlow[],
-  balanceChange: number,
-): Pick<
-  PortfolioReconciliationPeriod,
-  | "netCapitalFlow"
-  | "retainedIncomeSource"
-  | "valuationGain"
-  | "personalCapitalFlow"
-  | "debtPrincipalFlow"
-  | "externalCapitalFlow"
-> {
-  if (periodFlows.length === 0) {
-    return {
-      netCapitalFlow: balanceChange,
-      personalCapitalFlow: balanceChange,
-      debtPrincipalFlow: 0,
-      externalCapitalFlow: 0,
-      retainedIncomeSource: "balance-change",
-      valuationGain: 0,
-    };
-  }
-  let netCapitalFlow = 0;
-  let personalCapitalFlow = 0;
-  let debtPrincipalFlow = 0;
-  let externalCapitalFlow = 0;
-  for (const flow of periodFlows) {
-    netCapitalFlow += flow.amount;
-    const kind = capitalFlowKind(flow);
-    if (kind === "external") {
-      externalCapitalFlow += flow.amount;
-    } else {
-      personalCapitalFlow += flow.amount;
-      if (kind === "debtPrincipal") debtPrincipalFlow += flow.amount;
-    }
-  }
+function observedSaving(
+  repository: AssetTrackerRepository,
+  account: Account,
+  window: PayWindow,
+): CapitalFlow | null | undefined {
+  const latest = repository.snapshots.findLast(
+    (r) => r.accountId === account.id && r.date <= window.closing.date,
+  );
+  if (!latest || latest.date <= window.opening.date) return undefined;
+  const opening = repository.snapshots.findLast(
+    (r) => r.accountId === account.id && r.date <= window.opening.date,
+  );
+  if (!opening && account.createdAt <= window.opening.date) return null;
+  const amount = convertAccountAmountAtDate(
+    repository,
+    account.id,
+    sumAmounts(latest.balance, -(opening?.balance ?? 0)),
+    latest.date,
+  );
+  if (amount == null) return null;
   return {
-    netCapitalFlow,
-    personalCapitalFlow,
-    debtPrincipalFlow,
-    externalCapitalFlow,
-    retainedIncomeSource: "recorded-flows",
-    valuationGain: balanceChange - netCapitalFlow,
+    accountId: account.id,
+    date: latest.date,
+    amount,
+    kind: "personalSaving",
   };
 }
 
-/**
- * Reconciles each imported income period against the complete balance sheet:
- *
- * opening net worth + income − long-term expenditure + external capital
- * + valuation gain = closing net worth
- *
- * Signed capital flows across all accounts cancel internal transfers. Personal
- * saving and debt principal are retained income. External capital, such as an
- * employer pension contribution, increases the portfolio without reducing
- * spending derived from the user's entered income. Current expenditure adds
- * debt principal back to long-term expenditure because it is a cash commitment
- * that ends when the debt is repaid.
- *
- * When no flows are recorded for a period, the total balance-sheet change is
- * used as retained income and valuation gain is assumed to be zero. The first
- * income row uses the latest earlier balance-sheet observation as its opening
- * boundary; subsequent rows use the previous income date.
- */
+/** When one person records capital flows, another person's cash changes
+ * still count. Use only cash and unsecured debt changes for accounts without
+ * flows, so growth in a pension or property isn't labelled as retained pay. */
+function monthlyRetention(
+  repository: AssetTrackerRepository,
+  window: PayWindow,
+  flows: CapitalFlow[],
+  withdrawals: CapitalFlow[],
+) {
+  const tracked = new Set(flows.map((f) => f.accountId));
+  const estimated: CapitalFlow[] = [];
+  for (const account of repository.accounts.values()) {
+    if (
+      tracked.has(account.id) ||
+      (account.assetType !== "cash" && account.assetType !== "debt")
+    )
+      continue;
+    const saving = observedSaving(repository, account, window);
+    if (saving === null) return null;
+    if (saving) estimated.push(saving);
+  }
+  // When the source has neither a ledger entry nor a closing balance, the
+  // transfer itself still establishes the withdrawal, never additional saving.
+  const covered = new Set([
+    ...tracked,
+    ...estimated.map((row) => row.accountId),
+  ]);
+  const missing = withdrawals.filter((row) => !covered.has(row.accountId));
+  if (!flows.length && !estimated.length) return null;
+  let source: PortfolioReconciliationPeriod["retainedIncomeSource"] =
+    "recorded-flows";
+  if (estimated.length) source = flows.length ? "mixed" : "balance-change";
+  return { flows: [...flows, ...estimated, ...missing], source } as const;
+}
+
+function hasTransferOnlyLedger(
+  repository: AssetTrackerRepository,
+  flows: CapitalFlow[],
+) {
+  const personal = flows.filter(
+    (row) => capitalFlowKind(row) === "personalSaving",
+  );
+  if (personal.length === 1) {
+    const flow = personal[0];
+    return (
+      flow?.amount === 0 &&
+      repository.accounts.get(flow.accountId)?.assetType === "property"
+    );
+  }
+  return (
+    personal.length > 1 &&
+    personal.every(
+      (row) => repository.accounts.get(row.accountId)?.assetType === "cash",
+    ) &&
+    personal.reduce((sum, row) => sum + minorUnits(row.amount), 0) === 0
+  );
+}
+
+function payWindowRetention(
+  repository: AssetTrackerRepository,
+  window: PayWindow,
+  periodFlows: CapitalFlow[],
+  funding: ReturnType<typeof homeFunding>,
+) {
+  // The source side may be part of a net contribution or an observed cash
+  // movement. Include it once, even in a single person's pay window.
+  return window.monthly ||
+    funding.payments.length ||
+    hasTransferOnlyLedger(repository, periodFlows)
+    ? monthlyRetention(repository, window, periodFlows, funding.withdrawals)
+    : { flows: periodFlows, source: "recorded-flows" as const };
+}
+
+// One monthly payment cycle allows a month-end ledger entry to follow a mid-month statement.
+const MONTHLY_CYCLE_DAYS = 31;
+
+function statementTotal(
+  entries: CapitalFlow[],
+  date: string,
+  amountPennies: number,
+) {
+  const [entry] = entries;
+  if (
+    entries.length === 1 &&
+    entry &&
+    Math.abs(calendarDaysBetween(entry.date, date)) <= MONTHLY_CYCLE_DAYS &&
+    minorUnits(entry.amount) === amountPennies
+  )
+    return entry;
+}
+
+function linkedMortgages(repository: AssetTrackerRepository) {
+  return [...repository.accounts.values()].filter(
+    (loan) =>
+      loan.assetType === "mortgage" &&
+      loan.linkedAccountId &&
+      repository.accounts.get(loan.linkedAccountId)?.currency === loan.currency,
+  );
+}
+
+// A sparse mortgage statement and its matching equity entry can fall on
+// opposite sides of payday. Keep the change on the statement date for net
+// worth, without assigning several months of principal to either paycheque.
+function separateCumulativePrincipal(repository: AssetTrackerRepository) {
+  const principal = repository.capitalFlows.filter(
+    (f) => capitalFlowKind(f) === "debtPrincipal",
+  );
+  const matched = new Set<CapitalFlow>();
+  const adjustments = linkedMortgages(repository).flatMap((loan) => {
+    const reductions: CapitalFlow[] = [];
+    const snapshots = repository.snapshots.filter(
+      (s) => s.accountId === loan.id,
+    );
+    for (const [index, current] of snapshots.entries()) {
+      const previous = snapshots[index - 1];
+      if (
+        !previous ||
+        calendarDaysBetween(previous.date, current.date) <=
+          2 * MONTHLY_CYCLE_DAYS
+      )
+        continue;
+      const amount = minorUnits(
+        new Decimal(current.balance).minus(previous.balance),
+      );
+      if (amount <= 0) continue;
+      const entries = principal.filter(
+        (f) =>
+          !matched.has(f) &&
+          (f.accountId === loan.linkedAccountId || f.accountId === loan.id) &&
+          f.date > previous.date &&
+          calendarDaysBetween(current.date, f.date) <= MONTHLY_CYCLE_DAYS,
+      );
+      if (!entries.length) {
+        // With no dated principal payments the only evidence is the balance
+        // reduction itself. It still spans the whole statement interval.
+        reductions.push({
+          accountId: loan.id,
+          date: current.date,
+          amount: amount / 100,
+          kind: "debtPrincipal",
+        });
+        continue;
+      }
+      const entry = statementTotal(entries, current.date, amount);
+      if (entry) {
+        matched.add(entry);
+        reductions.push({ ...entry, date: current.date });
+      }
+    }
+    return reductions;
+  });
+  return {
+    adjustments,
+    flows: repository.capitalFlows.filter((f) => !matched.has(f)),
+  };
+}
+
+function principalInWindow(
+  repository: AssetTrackerRepository,
+  adjustments: CapitalFlow[],
+  startDate: string,
+  endDate: string,
+) {
+  let cumulativePrincipal = 0;
+  for (const row of adjustments) {
+    if (row.date <= startDate || row.date > endDate) continue;
+    const value = convertAccountAmountAtDate(
+      repository,
+      row.accountId,
+      row.amount,
+      row.date,
+    );
+    if (value == null) return null;
+    cumulativePrincipal += value;
+  }
+  return cumulativePrincipal;
+}
+
+function convertReceipts(
+  repository: AssetTrackerRepository,
+  receipts: PayWindow["receipts"],
+) {
+  const payments = [];
+  for (const row of receipts) {
+    const amount = convertMoneyAtDate(repository, row, row.date);
+    if (amount == null) return null;
+    const memberId = row.memberId ?? "";
+    const person = repository.incomeContext?.names.get(memberId) ?? "Household";
+    payments.push({
+      memberId,
+      person,
+      date: row.date,
+      amount,
+      from: row.from,
+      through: row.through,
+    });
+  }
+  return payments;
+}
+
 function reconcileIncomePeriod(
   repository: AssetTrackerRepository,
-  netWorth: readonly NetWorthDataPoint[],
-  income: readonly IncomeRecord[],
-  index: number,
+  window: PayWindow,
+  adjustments: CapitalFlow[],
 ): PortfolioReconciliationPeriod | null {
-  const record = income[index];
-  if (record == null) return null;
-  const previousIncome = income[index - 1];
-  const opening = previousIncome
-    ? pointAsOf(netWorth, previousIncome.date)
-    : latestPointBefore(netWorth, record.date);
-  const closing = pointAsOf(netWorth, record.date);
-  if (opening?.total == null || closing?.total == null) return null;
-
-  const startDate = previousIncome?.date ?? opening.date;
-  if (opening.date !== startDate || closing.date !== record.date) return null;
-  const days = calendarDaysBetween(startDate, record.date);
-  if (!Number.isFinite(days) || days <= 0 || closing.date <= opening.date) {
-    return null;
-  }
-  const incomeAmount = convertMoneyAtDate(repository, record, record.date);
-  if (incomeAmount == null) return null;
+  const { opening, closing, receipts } = window;
+  if (opening.total == null || closing.total == null) return null;
+  const startDate = opening.date;
+  const endDate = closing.date;
+  const days = calendarDaysBetween(startDate, endDate);
+  if (!Number.isFinite(days) || days <= 0) return null;
+  const payments = convertReceipts(repository, receipts);
+  if (!payments) return null;
+  const incomeAmount = settle(
+    sumAmounts(...payments.map((payment) => payment.amount)),
+  );
 
   const nativePeriodFlows = repository.capitalFlows.filter(
-    (flow) => flow.date > startDate && flow.date <= record.date,
+    (flow) => flow.date > startDate && flow.date <= endDate,
   );
   const periodFlows = nativePeriodFlows.flatMap((flow) => {
     const amount = convertAccountAmountAtDate(
@@ -512,20 +646,45 @@ function reconcileIncomePeriod(
     return amount == null ? [] : [{ ...flow, amount }];
   });
   if (periodFlows.length !== nativePeriodFlows.length) return null;
-  const balanceChange = closing.total - opening.total;
-  const retainedIncome = reconcileRetainedIncome(periodFlows, balanceChange);
-  const expenditure = incomeAmount - retainedIncome.personalCapitalFlow;
-  const currentExpenditure = expenditure + retainedIncome.debtPrincipalFlow;
-
+  const cumulativePrincipal = principalInWindow(
+    repository,
+    adjustments,
+    startDate,
+    endDate,
+  );
+  if (cumulativePrincipal == null) return null;
+  const funding = homeFunding(repository, nativePeriodFlows, periodFlows);
+  const retainedIncome = payWindowRetention(
+    repository,
+    window,
+    periodFlows,
+    funding,
+  );
+  if (!retainedIncome) return null;
+  const period = reconcilePayPeriod(
+    {
+      openingNetWorth: opening.total,
+      closingNetWorth: closing.total,
+      income: incomeAmount,
+      ...(cumulativePrincipal ? { cumulativePrincipal } : {}),
+    },
+    retainedIncome.flows.map((flow) => ({
+      kind: capitalFlowKind(flow),
+      amount: flow.amount,
+    })),
+    retainedIncome.source,
+  );
+  const { expenditure, currentExpenditure } = period;
   return {
     startDate,
-    endDate: record.date,
-    openingNetWorth: opening.total,
-    closingNetWorth: closing.total,
-    income: incomeAmount,
-    ...retainedIncome,
-    expenditure,
-    currentExpenditure,
+    endDate,
+    ...(window.monthly ? { payments } : {}),
+    ...(window.openingIsPayday === false && days < 7
+      ? { partialPayPeriod: true }
+      : {}),
+    ...period,
+    propertyFunding: funding.unmatched,
+    propertyTransfers: funding.payments,
     days,
     annualizedExpenditure: (expenditure * DAYS_PER_YEAR) / days,
     annualizedCurrentExpenditure: (currentExpenditure * DAYS_PER_YEAR) / days,
@@ -541,11 +700,17 @@ export function reconcilePortfolio(
   const netWorth = getNetWorthTimeSeries(repository).filter((point) =>
     snapshotDates.has(point.date),
   );
-  const income = repository.incomeHistory.toSorted((a, b) =>
-    a.date.localeCompare(b.date),
-  );
-  return income.flatMap((_, index) => {
-    const period = reconcileIncomePeriod(repository, netWorth, income, index);
+  const { adjustments, flows } = separateCumulativePrincipal(repository);
+  const withTransfers = {
+    ...repository,
+    capitalFlows: withDepositFlows(
+      flows,
+      repository.transfers,
+      repository.accounts,
+    ),
+  };
+  return payWindows(repository, netWorth).flatMap((window) => {
+    const period = reconcileIncomePeriod(withTransfers, window, adjustments);
     return period == null ? [] : [period];
   });
 }
