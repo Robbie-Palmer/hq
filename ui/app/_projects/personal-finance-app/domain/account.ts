@@ -128,6 +128,8 @@ export const AccountContentSchema = z
 export type AccountContent = z.infer<typeof AccountContentSchema>;
 
 export type Account = AccountContent & {
+  /** Only present on projected equity deducted from the recorded owner's home. */
+  allocatedFromPropertyId?: AccountId;
   /** Derived from current ownership when indexing, never stored in backups. */
   lifetimeIsaAccessDate?: string;
 };

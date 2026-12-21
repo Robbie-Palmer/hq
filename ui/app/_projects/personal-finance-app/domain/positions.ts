@@ -50,6 +50,7 @@ function positionSeries(
         createdAt: first.date,
         currency: "GBP",
         assetType: equity ? "property" : loanType(sign),
+        allocatedFromPropertyId: equity && sign < 0 ? p.propertyKey : undefined,
         liquidity: "illiquid",
         expectedAnnualReturn: 0,
       },

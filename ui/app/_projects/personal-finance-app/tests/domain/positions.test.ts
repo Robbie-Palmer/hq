@@ -7,8 +7,10 @@ import { expect, it } from "vitest";
 import {
   AssetTrackerDataSchema,
   buildRepository,
+  getAssetAllocationTimeSeries,
   getNetWorthTimeSeries,
   getPortfolioPositionSummary,
+  getTotalByAssetType,
   scopeAssetTrackerData,
 } from "../../domain";
 
@@ -317,4 +319,131 @@ it("checks the allocating owner and stops projecting equity after title changes"
       /Switch to the household/,
     );
   }
+});
+
+const allocation = {
+  ...loan,
+  kind: "equity" as const,
+  propertyKey: home.id,
+  creditor: "second",
+  debtor: "primary",
+  entries: [
+    { date: payment.date, kind: "balance" as const, amountPence: 50_000 },
+  ],
+};
+
+const ownerView = {
+  household: {
+    members: [
+      { id: "primary", displayName: "Alex" },
+      { id: "second", displayName: "Sam" },
+    ],
+    activeScope: { kind: "member", memberId: "primary" },
+  },
+  ownership: {
+    accounts: {
+      home: { kind: "personal", memberId: "primary" },
+      cash: { kind: "personal", memberId: "primary" },
+    },
+  },
+  positions: [allocation],
+};
+
+it.each(["GBP", "USD"])(
+  "nets the owner's allocation from its effective date with %s cash",
+  (currency) => {
+    const data = AssetTrackerDataSchema.parse({
+      ...ownerView,
+      accounts: [home, { ...cash, currency }],
+      snapshots: [
+        { accountId: home.id, date: advance.date, balance: 1000 },
+        {
+          accountId: cash.id,
+          date: advance.date,
+          balance: currency === "USD" ? 125 : 100,
+        },
+      ],
+      exchangeRateObservations:
+        currency === "USD"
+          ? [advance.date, payment.date].map((date) => ({
+              id: `usd-gbp-${date}`,
+              fromCurrency: "USD",
+              toCurrency: "GBP",
+              rate: 0.8,
+              validAt: date,
+              acceptedAt: `${date}T12:00:00Z`,
+              source: { kind: "manual", id: "test" },
+            }))
+          : [],
+    });
+    const repo = withPositions(
+      buildRepository(scopeAssetTrackerData(data)),
+      data,
+    );
+    expect(getTotalByAssetType(repo)).toContainEqual({
+      assetType: "property",
+      total: 500,
+    });
+    expect(getNetWorthTimeSeries(repo).at(-1)?.total).toBe(600);
+    expect(getAssetAllocationTimeSeries(repo)).toEqual([
+      {
+        date: advance.date,
+        property: 1000 / 1100,
+        cash: 100 / 1100,
+        totalAssets: 1100,
+      },
+      {
+        date: payment.date,
+        property: 500 / 600,
+        cash: 100 / 600,
+        totalAssets: 600,
+      },
+    ]);
+  },
+);
+
+it("nets mortgages and allocated equity per home before excluding negative equity", () => {
+  const closedAt = "2024-03-01";
+  const data = AssetTrackerDataSchema.parse({
+    ...ownerView,
+    accounts: [
+      home,
+      cash,
+      { ...home, id: "flat", name: "Flat" },
+      {
+        ...home,
+        id: "mortgage",
+        name: "Mortgage",
+        assetType: "mortgage",
+        linkedAccountId: home.id,
+        closedAt,
+      },
+    ],
+    ownership: {
+      accounts: Object.fromEntries(
+        ["home", "flat", "cash", "mortgage"].map((id) => [
+          id,
+          { kind: "personal", memberId: "primary" },
+        ]),
+      ),
+    },
+    snapshots: [
+      { accountId: home.id, date: payment.date, balance: 1000 },
+      { accountId: "flat", date: payment.date, balance: 400 },
+      { accountId: "mortgage", date: payment.date, balance: -600 },
+      { accountId: cash.id, date: payment.date, balance: 100 },
+      { accountId: cash.id, date: closedAt, balance: 100 },
+    ],
+  });
+  const repo = withPositions(
+    buildRepository(scopeAssetTrackerData(data)),
+    data,
+  );
+  expect(getAssetAllocationTimeSeries(repo)).toEqual([
+    { date: payment.date, property: 0.8, cash: 0.2, totalAssets: 500 },
+    { date: closedAt, property: 0.9, cash: 0.1, totalAssets: 1000 },
+  ]);
+  expect(getNetWorthTimeSeries(repo).map((point) => point.total)).toEqual([
+    400, 1000,
+  ]);
 });
