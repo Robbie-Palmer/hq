@@ -106,6 +106,7 @@ import {
   SPENDING_BASELINE_SERIES_ID,
   SpendingBaselineSchema,
 } from "./spendingBaseline";
+import { RevisedForecastAssumptionSetSchema } from "./storedForecastInputs";
 import {
   defaultTaxProfile,
   EMPTY_TAX_POSITION,
@@ -583,6 +584,8 @@ export const AddForecastAssumptionInputSchema =
   ForecastAssumptionBaseSchema.omit({
     id: true,
   }).extend({
+    // Existing local accounts can predate the API identifier limit.
+    accountId: AccountIdSchema.optional(),
     setId: z.string().trim().min(1),
   });
 export type AddForecastAssumptionInput = z.input<
@@ -700,8 +703,13 @@ function uniqueId(taken: Set<string>, base: string): string {
   return `${base}-${suffix}`;
 }
 
+// Leave room for collision and version suffixes after slug expansion.
+function idStem(name: string) {
+  return normalizeSlug(name).slice(0, 480);
+}
+
 function uniqueAccountId(data: AssetTrackerData, name: string): AccountId {
-  const base = normalizeSlug(name);
+  const base = idStem(name);
   if (!base) {
     throw new AssetTrackerCommandError(
       "INVALID_ACCOUNT_NAME",
@@ -2120,10 +2128,17 @@ function requireActiveForecastAssumptionSet(
   return set;
 }
 
-// Leave space for version and uniqueness suffixes even when slug expansion
-// (e.g. "#" to "sharp") makes the identifier longer than the display name.
-function forecastIdStem(name: string, fallback: string) {
-  return normalizeSlug(name).slice(0, 480) || fallback;
+function forecastSetId(
+  data: AssetTrackerData,
+  seriesId: string,
+  version: number,
+) {
+  // Only shorten the new record ID. The original series and predecessor IDs
+  // must still match older backups, even when two series share a long prefix.
+  return uniqueId(
+    new Set(data.forecastAssumptionSets.map(({ id }) => id)),
+    `${seriesId.slice(0, 3980)}-v${version}`,
+  );
 }
 
 export function applyCreateForecastAssumptionSet(
@@ -2134,10 +2149,10 @@ export function applyCreateForecastAssumptionSet(
   const parsed = CreateForecastAssumptionSetInputSchema.parse(input);
   const seriesId = uniqueId(
     new Set(data.forecastAssumptionSets.map(({ seriesId: id }) => id)),
-    forecastIdStem(parsed.name, "forecast-assumptions"),
+    idStem(parsed.name) || "forecast-assumptions",
   );
   const set = ForecastAssumptionSetSchema.parse({
-    id: `${seriesId}-v1`,
+    id: forecastSetId(data, seriesId, 1),
     seriesId,
     name: parsed.name,
     version: 1,
@@ -2176,10 +2191,10 @@ export function applyAddForecastAssumption(
     ),
   );
   const assumption = {
-    id: uniqueId(takenIds, forecastIdStem(parsed.name, "assumption")),
+    id: uniqueId(takenIds, idStem(parsed.name) || "assumption"),
     ...parsed,
   };
-  const updated = ForecastAssumptionSetSchema.parse({
+  const updated = RevisedForecastAssumptionSetSchema.parse({
     ...set,
     assumptions: [...set.assumptions, assumption],
   });
@@ -2212,14 +2227,14 @@ export function applyVersionForecastAssumptionSet(
   const assumptions = set.assumptions.map((assumption) => {
     const id = uniqueId(
       takenAssumptionIds,
-      `${forecastIdStem(assumption.name, "assumption")}-v${nextVersion}`,
+      `${idStem(assumption.name) || "assumption"}-v${nextVersion}`,
     );
     takenAssumptionIds.add(id);
     return { ...assumption, id };
   });
-  const versioned = ForecastAssumptionSetSchema.parse({
+  const versioned = RevisedForecastAssumptionSetSchema.parse({
     ...set,
-    id: `${set.seriesId}-v${nextVersion}`,
+    id: forecastSetId(data, set.seriesId, nextVersion),
     version: nextVersion,
     status: "active",
     createdAt: acceptedAt,

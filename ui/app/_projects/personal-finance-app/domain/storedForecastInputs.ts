@@ -1,6 +1,7 @@
 import {
   ForecastAssumptionSchema,
   ForecastAssumptionSetSchema,
+  MAX_FORECAST_ASSUMPTIONS,
   SpendingBaselineSchema,
 } from "personal-finance-contracts/forecast-inputs";
 import { z } from "zod";
@@ -43,6 +44,15 @@ export const StoredForecastAssumptionSetSchema =
     ...storedVersion,
     name: text,
     assumptions: z.array(storedAssumption).default([]),
+  });
+
+// Local revisions inherit the series name, IDs and existing rows verbatim.
+// Commands validate newly entered fields and resolve account references before
+// this check. The shared API schema remains strict at the network boundary.
+export const RevisedForecastAssumptionSetSchema =
+  StoredForecastAssumptionSetSchema.safeExtend({
+    version: ForecastAssumptionSetSchema.shape.version,
+    assumptions: z.array(storedAssumption).max(MAX_FORECAST_ASSUMPTIONS),
   });
 
 export const StoredSpendingBaselineSchema = SpendingBaselineSchema.safeExtend({

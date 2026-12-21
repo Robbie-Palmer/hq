@@ -4,6 +4,7 @@ import {
   AssetTrackerDataSchema,
   applyAddForecastAssumption,
   applyAddRecurringFlow,
+  applyCreateAccount,
   applyCreateForecastAssumptionSet,
   applyDeleteRecurringFlow,
   applySaveSpendingBaseline,
@@ -42,11 +43,11 @@ const payment = {
   frequency: "monthly",
 } as const;
 
-function household() {
+function household(accountId = "cash") {
   return AssetTrackerDataSchema.parse({
     accounts: [
       {
-        id: "cash",
+        id: accountId,
         name: "Cash",
         assetType: "cash",
         provider: "Bank",
@@ -65,9 +66,9 @@ function firstRow<T>(rows: readonly T[] | undefined) {
   return row;
 }
 
-function plan() {
+function plan(accountId = "cash") {
   return applyCreateForecastAssumptionSet(
-    household(),
+    household(accountId),
     { name: "Plan" },
     accepted,
   );
@@ -87,6 +88,14 @@ describe("forecast inputs", () => {
     });
     expect(firstRow(saved.forecastAssumptionSets).assumptions).toMatchObject([
       { id: "assumption", name: "水" },
+    ]);
+    const copy = applyVersionForecastAssumptionSet(
+      saved,
+      { id: "forecast-assumptions-v1" },
+      accepted,
+    );
+    expect(copy.forecastAssumptionSets[1]?.assumptions).toMatchObject([
+      { id: "assumption-v2", name: "水" },
     ]);
   });
 
@@ -125,6 +134,131 @@ describe("forecast inputs", () => {
     ).toEqual(sets);
   });
 
+  it("continues a long legacy series without losing its version history", () => {
+    const backup = createAssetTrackerBackup(plan());
+    const seriesId = "a".repeat(4001);
+    const id = seriesId + "-v1";
+    const name = "Legacy " + seriesId;
+    Object.assign(firstRow(backup.data.forecastAssumptionSets), {
+      seriesId,
+      id,
+      name,
+    });
+    const restored = parseAssetTrackerBackup(backup).data;
+    const added = applyAddForecastAssumption(restored, {
+      ...assumption,
+      setId: id,
+    });
+    const next = applyVersionForecastAssumptionSet(added, { id }, accepted);
+    const successor = firstRow(next.forecastAssumptionSets.slice(1));
+    expect(successor.id.length).toBeLessThanOrEqual(4000);
+    const updated = applyAddForecastAssumption(next, {
+      ...assumption,
+      setId: successor.id,
+    });
+    const saved = parseAssetTrackerBackup(
+      createAssetTrackerBackup(updated),
+    ).data;
+    expect(saved.forecastAssumptionSets).toMatchObject([
+      {
+        id,
+        seriesId,
+        name,
+        status: "superseded",
+        assumptions: [{ name: "Bills" }],
+      },
+      {
+        seriesId,
+        name,
+        version: 2,
+        status: "active",
+        supersedesId: id,
+        assumptions: [{ name: "Bills" }, { name: "Bills" }],
+      },
+    ]);
+    expect(() =>
+      applyCreateForecastAssumptionSet(restored, { name }, accepted),
+    ).toThrow(/4000/);
+  });
+
+  it("keeps successors distinct when old series differ only after a long prefix", () => {
+    const data = plan();
+    const original = firstRow(data.forecastAssumptionSets);
+    const prefix = "p".repeat(4000);
+    data.forecastAssumptionSets = ["one", "two"].map((id) => ({
+      ...original,
+      id,
+      seriesId: prefix + id,
+    }));
+    const one = applyVersionForecastAssumptionSet(
+      data,
+      { id: "one" },
+      accepted,
+    );
+    const both = applyVersionForecastAssumptionSet(
+      one,
+      { id: "two" },
+      accepted,
+    );
+    const sets = parseAssetTrackerBackup(createAssetTrackerBackup(both)).data
+      .forecastAssumptionSets;
+    expect(new Set(sets.map((set) => set.id)).size).toBe(4);
+    expect(sets.slice(2)).toMatchObject([
+      { seriesId: prefix + "one", supersedesId: "one" },
+      { seriesId: prefix + "two", supersedesId: "two" },
+    ]);
+  });
+
+  it("keeps an existing long destination ID through versioning and backup", () => {
+    const accountId = "a".repeat(501);
+    const data = plan(accountId);
+    const income = { ...assumption, kind: "income", accountId } as const;
+    const added = applyAddForecastAssumption(data, income);
+    const next = applyVersionForecastAssumptionSet(
+      added,
+      { id: income.setId },
+      accepted,
+    );
+    const saved = parseAssetTrackerBackup(createAssetTrackerBackup(next)).data;
+    expect(
+      saved.forecastAssumptionSets.map(
+        (set) => firstRow(set.assumptions).accountId,
+      ),
+    ).toEqual([accountId, accountId]);
+    expect(() =>
+      applyAddForecastAssumption(data, {
+        ...income,
+        accountId: accountId + "x",
+      }),
+    ).toThrow(/Account not found/);
+    expect(() =>
+      applyAddForecastAssumption(data, { ...income, currency: "USD" }),
+    ).toThrow(/currency/);
+  });
+
+  it("issues distinct forecast-compatible account IDs for long names", () => {
+    const input = {
+      name: "Savings " + "#".repeat(501),
+      provider: "Bank",
+      assetType: "cash",
+      currency: "GBP",
+      expectedAnnualReturn: 0,
+    } as const;
+    const first = applyCreateAccount(plan(), input, today);
+    const second = applyCreateAccount(first.data, input, today);
+    expect(second.account.id).not.toBe(first.account.id);
+    expect(second.account.name).toBe(input.name);
+    const saved = applyAddForecastAssumption(second.data, {
+      ...assumption,
+      kind: "income",
+      accountId: second.account.id,
+    });
+    expect(
+      ForecastAssumptionSetSchema.parse(firstRow(saved.forecastAssumptionSets))
+        .assumptions,
+    ).toMatchObject([{ accountId: second.account.id }]);
+  });
+
   it("rejects a 2,001st assumption before changing the active set", () => {
     const data = plan();
     const set = firstRow(data.forecastAssumptionSets);
@@ -161,6 +295,14 @@ describe("forecast inputs", () => {
     stored.sourceNotes = sourceNotes;
     const restored = parseAssetTrackerBackup(backup).data;
     expect(restored.spendingBaselines?.[0]?.sourceNotes).toBe(sourceNotes);
+    const revised = applyVersionForecastAssumptionSet(
+      applyAddForecastAssumption(restored, assumption),
+      { id: assumption.setId },
+      accepted,
+    );
+    expect(revised.forecastAssumptionSets[1]?.assumptions[0]?.sourceNotes).toBe(
+      sourceNotes,
+    );
     expect(
       firstRow(firstRow(restored.forecastAssumptionSets).assumptions)
         .sourceNotes,
