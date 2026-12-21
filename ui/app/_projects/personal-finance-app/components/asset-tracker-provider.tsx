@@ -153,6 +153,7 @@ import {
   balanceImportSource,
   type ReviewedBalances,
 } from "../domain/balanceImport";
+import { employmentPayReferences } from "../domain/employmentPayReferences";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
@@ -196,6 +197,7 @@ export interface AssetTrackerContextValue {
   hmrcEmploymentObservations: HmrcEmploymentObservation[];
   hmrcEmploymentLabels: HmrcEmploymentLabel[];
   currentSalaryHistory: SalaryHistoryRecord[];
+  employmentPayReferences: ReturnType<typeof employmentPayReferences>;
   jobMoveScenarios: JobMoveScenario[];
   compareJobMoveScenario(
     scenario: string | JobMoveScenario,
@@ -638,6 +640,11 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     hmrcEmploymentObservations: repository.hmrcEmploymentObservations,
     hmrcEmploymentLabels: repository.hmrcEmploymentLabels,
     currentSalaryHistory: currentSalaryHistory(repository.salaryHistory),
+    employmentPayReferences: employmentPayReferences(
+      data,
+      repository,
+      todayIsoDate(),
+    ),
     jobMoveScenarios: repository.jobMoveScenarios,
     compareJobMoveScenario: jobMoveComparison(
       repository,

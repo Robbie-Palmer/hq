@@ -6,6 +6,7 @@ import CashFlowPage from "@/app/assettracker/cash-flow/page";
 import DecisionsPage from "@/app/assettracker/decisions/page";
 import HistoryPage from "@/app/assettracker/history/page";
 import ImportsPage from "@/app/assettracker/imports/page";
+import IncomePage from "@/app/assettracker/income/page";
 import MortgagePage from "@/app/assettracker/mortgage/page";
 import PlanningPage from "@/app/assettracker/planning/page";
 import SettingsPage from "@/app/assettracker/settings/page";
@@ -23,6 +24,10 @@ vi.mock(
     HistoryRoute: () => <h1>History</h1>,
   }),
 );
+
+vi.mock("@/app/_projects/personal-finance-app/components/income-route", () => ({
+  IncomeRoute: () => <h1>Income</h1>,
+}));
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/cash-flow-route",
@@ -77,6 +82,7 @@ import { AssetTrackerApp } from "@/app/_projects/personal-finance-app/components
 
 const routes: Array<{ title: string; page: () => ReactNode }> = [
   { title: "History", page: HistoryPage },
+  { title: "Income", page: IncomePage },
   { title: "Cash flow", page: CashFlowPage },
   { title: "Financial independence", page: PlanningPage },
   { title: "Mortgage planning", page: MortgagePage },

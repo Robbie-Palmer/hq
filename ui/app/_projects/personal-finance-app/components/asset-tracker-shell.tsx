@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BanknoteIcon,
   ChartNoAxesCombinedIcon,
   ChevronDownIcon,
   CircleDollarSignIcon,
@@ -51,6 +52,11 @@ const destinationGroups: readonly DestinationGroup[] = [
         href: "/assettracker/accounts",
         label: "Accounts",
         icon: LandmarkIcon,
+      },
+      {
+        href: "/assettracker/income",
+        label: "Income",
+        icon: BanknoteIcon,
       },
       {
         href: "/assettracker/history",

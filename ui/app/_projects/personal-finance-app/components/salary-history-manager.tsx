@@ -384,7 +384,7 @@ export function SalaryHistoryManager() {
   const prior = salaryHistory.filter((record) => !currentIds.has(record.id));
 
   return (
-    <Card className="min-w-0">
+    <Card id="salary" className="min-w-0">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">

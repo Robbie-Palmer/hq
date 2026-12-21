@@ -10,6 +10,7 @@ import {
   type WorkplacePensionContributionBasis,
   type WorkplacePensionEmployeeContribution,
   type WorkplacePensionEmployerPolicy,
+  workplacePensionRequestSchema,
 } from "finance-tax-rules/workplace-pension";
 import type {
   PensionContribution,
@@ -436,6 +437,108 @@ function unavailable(reasons: CalculationReason[]): HistoricalSalaryResult {
   return { available: false, reasons };
 }
 
+function pensionInput(
+  record: SalaryHistoryRecord,
+  multiplier: number,
+  effectiveDate: string,
+  grossPay: number,
+  employee: WorkplacePensionEmployeeContribution,
+  employer: WorkplacePensionEmployerPolicy,
+  oneOffGrossPay: number,
+) {
+  const annualGrossPay = grossPay * multiplier + oneOffGrossPay;
+  return {
+    effectiveDate,
+    payPeriod: pensionPayPeriod[record.payFrequency] ?? "annual",
+    annualGrossPayPence: Math.round(annualGrossPay * 100),
+    annualQualifyingEarningsPayPence: Math.round(annualGrossPay * 100),
+    qualifyingEarningsVariablePaymentsPence:
+      oneOffGrossPay === 0 ? [] : [Math.round(oneOffGrossPay * 100)],
+    annualPensionablePayPence: annualMoney(record.pensionablePay, multiplier),
+    employee,
+    employer,
+  };
+}
+
+function activeContribution(
+  term: PensionContribution | undefined,
+  date: string,
+) {
+  if (term?.effectiveStart != null && term.effectiveStart > date)
+    return undefined;
+  if (term?.effectiveEnd != null && term.effectiveEnd < date) return undefined;
+  return term;
+}
+
+// The forecast can use one side of a pension even when the other is missing.
+export function salaryForecastAmounts(
+  record: SalaryHistoryRecord,
+  date: string,
+) {
+  const multiplier = annualMultiplier(record);
+  if (multiplier == null || record.currency !== "GBP") return null;
+  const employeeTerm = activeContribution(record.employeePension, date);
+  const employerTerm = activeContribution(record.employerPension, date);
+  const { contribution } = employeeContribution(employeeTerm, multiplier);
+  const { policy } = employerPolicy(
+    { ...record, employerPension: employerTerm },
+    multiplier,
+  );
+  const takeHome = annualMoney(record.takeHomePay, multiplier);
+  const pension = forecastPension(
+    record,
+    date,
+    multiplier,
+    contribution,
+    policy,
+  );
+  return {
+    annualTakeHome: takeHome == null ? null : takeHome / 100,
+    pensionMethod: employeeTerm?.arrangement ?? null,
+    ...pension,
+  };
+}
+
+function forecastPension(
+  record: SalaryHistoryRecord,
+  date: string,
+  multiplier: number,
+  employee: WorkplacePensionEmployeeContribution,
+  employer: WorkplacePensionEmployerPolicy,
+) {
+  const period = pensionPayPeriod[record.payFrequency];
+  if (
+    record.grossPay != null &&
+    (period != null || !needsQualifyingEarningsPeriod(employee, employer))
+  ) {
+    const input = workplacePensionRequestSchema.safeParse(
+      pensionInput(
+        record,
+        multiplier,
+        date,
+        record.grossPay,
+        employee.kind === "unknown" ? { kind: "none" } : employee,
+        employer.kind === "unknown" ? { kind: "none" } : employer,
+        0,
+      ),
+    );
+    const result = input.success ? calculateWorkplacePension(input.data) : null;
+    if (result?.available) {
+      return {
+        annualEmployeePension: result.employeeGrossContributionPence / 100,
+        annualEmployerPension: result.employerContributionPence / 100,
+      };
+    }
+  }
+  // A net-only record can still supply fixed contributions, but not gross-based rates.
+  return {
+    annualEmployeePension:
+      employee.kind === "explicit-amount" ? employee.grossAmountPence / 100 : 0,
+    annualEmployerPension:
+      employer.kind === "explicit-amount" ? employer.amountPence / 100 : 0,
+  };
+}
+
 function buildPension(
   record: SalaryHistoryRecord,
   multiplier: number,
@@ -483,19 +586,17 @@ function buildPension(
       ],
     };
   }
-  const period = selectedPeriod ?? "annual";
-  const annualGrossPay = record.grossPay * multiplier + oneOffGrossPay;
-  const calculation = calculateWorkplacePension({
-    effectiveDate,
-    payPeriod: period,
-    annualGrossPayPence: Math.round(annualGrossPay * 100),
-    annualQualifyingEarningsPayPence: Math.round(annualGrossPay * 100),
-    qualifyingEarningsVariablePaymentsPence:
-      oneOffGrossPay === 0 ? [] : [Math.round(oneOffGrossPay * 100)],
-    annualPensionablePayPence: annualMoney(record.pensionablePay, multiplier),
-    employee: employee.contribution,
-    employer: employer.policy,
-  });
+  const calculation = calculateWorkplacePension(
+    pensionInput(
+      record,
+      multiplier,
+      effectiveDate,
+      record.grossPay,
+      employee.contribution,
+      employer.policy,
+      oneOffGrossPay,
+    ),
+  );
   if (!calculation.available) {
     return { pension: null, reasons: calculation.reasons };
   }
@@ -574,19 +675,17 @@ function buildNoEmployeePension(
       ],
     };
   }
-  const period = selectedPeriod ?? "annual";
-  const annualGrossPay = record.grossPay * multiplier + oneOffGrossPay;
-  const calculation = calculateWorkplacePension({
-    effectiveDate,
-    payPeriod: period,
-    annualGrossPayPence: Math.round(annualGrossPay * 100),
-    annualQualifyingEarningsPayPence: Math.round(annualGrossPay * 100),
-    qualifyingEarningsVariablePaymentsPence:
-      oneOffGrossPay === 0 ? [] : [Math.round(oneOffGrossPay * 100)],
-    annualPensionablePayPence: annualMoney(record.pensionablePay, multiplier),
-    employee: { kind: "none" },
-    employer: employer.policy,
-  });
+  const calculation = calculateWorkplacePension(
+    pensionInput(
+      record,
+      multiplier,
+      effectiveDate,
+      record.grossPay,
+      { kind: "none" },
+      employer.policy,
+      oneOffGrossPay,
+    ),
+  );
   if (!calculation.available) {
     return {
       pension: null,
@@ -962,7 +1061,7 @@ function calculateNoPensionSegment(
   };
 }
 
-function isOneOffPay(record: SalaryHistoryRecord): boolean {
+export function isOneOffPay(record: SalaryHistoryRecord): boolean {
   return (
     record.amountKind === "periodPay" && record.payFrequency === "irregular"
   );

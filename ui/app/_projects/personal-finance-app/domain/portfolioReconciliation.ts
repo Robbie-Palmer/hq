@@ -23,6 +23,7 @@ import {
   latestValuedBalances,
 } from "./portfolioValuation";
 import {
+  monthlyAmount,
   monthlyReceivedAmount,
   type RecurringFlow,
   recurringFlowReceivedMoney,
@@ -624,20 +625,25 @@ function annualCompensationAmount(
   return baseAmount * (monthlyReceivedAmount(flow) / flowMoney.amount) * 12;
 }
 
-function currentCompensation(
+export function getCurrentCompensationAmounts(
   repository: AssetTrackerRepository,
-  annualExpenditure: number | null,
   asOfDate: string,
-): PortfolioCurrentCompensation | null {
-  if (annualExpenditure == null) return null;
-
+  shareOf: (flow: RecurringFlow) => number = () => 1,
+): Omit<PortfolioCurrentCompensation, "annualTakeHomeSavings"> | null {
   let annualTakeHomeIncome = 0;
   let annualEmployeePensionContribution = 0;
   let annualEmployerPensionContribution = 0;
   for (const flow of repository.recurringFlows) {
     if (!isActiveCompensationFlow(repository, flow, asOfDate)) continue;
-    const annualAmount = annualCompensationAmount(repository, flow, asOfDate);
-    if (annualAmount == null) return null;
+    const share = shareOf(flow);
+    if (share <= 0) continue;
+    const fullAnnualAmount = annualCompensationAmount(
+      repository,
+      flow,
+      asOfDate,
+    );
+    if (fullAnnualAmount == null) return null;
+    const annualAmount = fullAnnualAmount * share;
     switch (flow.compensationKind) {
       case "takeHomeIncome":
       case "sideIncome":
@@ -651,13 +657,64 @@ function currentCompensation(
         break;
     }
   }
-  if (annualTakeHomeIncome <= 0) return null;
 
   return {
     annualTakeHomeIncome,
-    annualTakeHomeSavings: annualTakeHomeIncome - annualExpenditure,
     annualEmployeePensionContribution,
     annualEmployerPensionContribution,
+  };
+}
+
+export function getCurrentRecurringPayBasis(
+  repository: AssetTrackerRepository,
+  asOfDate: string,
+  shareOf: (flow: RecurringFlow) => number,
+) {
+  const pay = repository.recurringFlows
+    .filter(
+      (flow) =>
+        flow.compensationKind === "takeHomeIncome" &&
+        isActiveCompensationFlow(repository, flow, asOfDate),
+    )
+    .map((flow) => ({ flow, share: shareOf(flow) }))
+    .filter(({ share }) => share > 0);
+  const gross = pay.map(({ flow, share }) =>
+    flow.grossAmount == null
+      ? null
+      : convertMoneyAtDate(
+          repository,
+          {
+            amount:
+              monthlyAmount({ ...flow, amount: flow.grossAmount }) * 12 * share,
+            currency: flow.currency,
+          },
+          asOfDate,
+        ),
+  );
+  return {
+    annualRecordedGrossPay:
+      gross.length > 0 && gross.every((value) => value != null)
+        ? gross.reduce((total, value) => total + value, 0)
+        : null,
+    latestRecordedPayStart: pay.reduce<string | null>(
+      (latest, { flow }) =>
+        latest == null || flow.startDate > latest ? flow.startDate : latest,
+      null,
+    ),
+  };
+}
+
+function currentCompensation(
+  repository: AssetTrackerRepository,
+  annualExpenditure: number | null,
+  asOfDate: string,
+): PortfolioCurrentCompensation | null {
+  if (annualExpenditure == null) return null;
+  const amounts = getCurrentCompensationAmounts(repository, asOfDate);
+  if (amounts == null || amounts.annualTakeHomeIncome <= 0) return null;
+  return {
+    ...amounts,
+    annualTakeHomeSavings: amounts.annualTakeHomeIncome - annualExpenditure,
   };
 }
 

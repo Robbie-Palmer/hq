@@ -121,6 +121,7 @@ describe("salary history", () => {
 
   it("closes the prior salary rate when a pay rise is added", () => {
     const previous = salaryRecord({
+      householdMemberId: "alex",
       effectiveStart: "2024-01-01",
       effectiveEnd: undefined,
     });
@@ -142,6 +143,7 @@ describe("salary history", () => {
     expect(currentSalaryHistory(changed)).toMatchObject([
       {
         id: "salary-pay-rise-closed-prior",
+        householdMemberId: "alex",
         effectiveStart: "2024-01-01",
         effectiveEnd: "2025-06-30",
         grossPay: 48_000,
@@ -149,6 +151,7 @@ describe("salary history", () => {
       },
       {
         id: "salary-pay-rise",
+        householdMemberId: "alex",
         effectiveStart: "2025-07-01",
         effectiveEnd: undefined,
         grossPay: 55_000,
@@ -248,6 +251,21 @@ describe("salary history", () => {
       first.id,
       second.id,
     ]);
+  });
+
+  it("rejects conflicting or stale references when carrying a member into a pay rise", () => {
+    const facts = salaryRecord({ householdMemberId: "alex" });
+    const save = (correctsId?: string) =>
+      applySaveSalaryRecord(
+        [facts],
+        { facts, correctsId, replacesRateId: "missing" },
+        "raise",
+        facts.acceptedAt,
+      );
+    expect(() => save(facts.id)).toThrow(
+      /cannot be a correction and a pay change/,
+    );
+    expect(() => save()).toThrow(/previous salary rate is no longer current/);
   });
 
   it("rejects a second correction to a superseded fact", () => {

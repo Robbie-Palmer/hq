@@ -21,6 +21,7 @@ import {
   getHouseholdTaxEstimate,
 } from "@/app/_projects/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib/demoData";
+import { IncomeRoute } from "../../components/income-route";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -194,6 +195,18 @@ describe("Asset Tracker project routes", () => {
       flowSankeyData: { nodes: [], links: [] },
       incomeHistory: [],
       salaryHistory: [],
+      employmentPayReferences: [
+        {
+          id: "alex",
+          displayName: "Alex",
+          annualTakeHome: 52000,
+          annualEmployeePension: 0,
+          annualEmployerPension: 8000,
+          jurisdiction: "england-and-northern-ireland",
+          savedDaysOff: 30,
+          savedWorkingDaysPerWeek: 5,
+        },
+      ],
       planningCases: [],
       setPlanningChecklistItemStatus: vi.fn(),
       financialIndependence: { periods: [] },
@@ -210,6 +223,79 @@ describe("Asset Tracker project routes", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
+  it("keeps contracting out of the default Income history view", async () => {
+    const { rerender } = render(<IncomeRoute />);
+    expect(
+      screen.queryByRole("heading", { name: "Outside-IR35 day rate" }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Income forecast" }), {
+      key: "Enter",
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Outside-IR35 day rate" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Day rate to equivalent salary" }),
+    ).toBeVisible();
+    expect(screen.getByText(/expected sick days/)).toBeVisible();
+    expect(screen.getByLabelText("Current days off per year")).toHaveValue(30);
+    expect(screen.getByText(/230 billable days/)).toBeVisible();
+    expect(
+      screen.getByText(/£52,000 annual take-home · £8,000 annual pension/),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Current days off per year"), {
+      target: { value: "40" },
+    });
+    rerender(<IncomeRoute />);
+    expect(screen.getByText(/220 billable days/)).toBeVisible();
+    expect(screen.getByText("Compare rates in a table")).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Income history" }), {
+      key: "Enter",
+    });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Income forecast" }), {
+      key: "Enter",
+    });
+    expect(screen.getByLabelText("Current days off per year")).toHaveValue(40);
+  });
+
+  it("distinguishes a newer gross salary estimate from recurring take-home", async () => {
+    const existing = mockUseAssetTracker();
+    const [first] = existing.employmentPayReferences;
+    if (first == null) throw new Error("Expected a saved pay reference");
+    mockUseAssetTracker.mockReturnValue({
+      ...existing,
+      employmentPayReferences: [
+        {
+          ...first,
+          annualTakeHome: 66_000,
+          annualEmployerPension: 6_000,
+          annualEmployeePension: 24_000,
+          annualGrossSalary: 127_000,
+          annualRecordedGrossPay: 120_000,
+          salaryNewerThanTakeHome: true,
+        },
+      ],
+    });
+    render(<IncomeRoute />);
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Income forecast" }), {
+      key: "Enter",
+    });
+    const basis = await screen.findByLabelText("Take-home pay to match");
+    expect(basis).toHaveValue("latest");
+    expect(
+      screen.getByText(/Latest salary record £127,000 gross/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/£24,000 employee pension · £6,000 employer pension/),
+    ).toBeVisible();
+    expect(screen.getByText(/recorded gross salary of £127,000/)).toBeVisible();
+    fireEvent.change(basis, { target: { value: "recorded" } });
+    expect(
+      screen.getByText(
+        /£66,000 annual take-home · £30,000 annual pension · recorded take-home/,
+      ),
+    ).toBeVisible();
+  });
   it("composes the history route", () => {
     render(<HistoryRoute />);
 
