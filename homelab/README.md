@@ -927,6 +927,107 @@ Gluetun change, then run `mise run //homelab:ansible-configure-mac` followed by
 `mise run //homelab:k3s-deploy-home-media`. The old manifest keeps
 qBittorrent at zero replicas until the restored host gate confirms the tunnel.
 
+## Virgin TV 360 automation
+
+The `virgin-tv-remote` workload runs in the home Colima K3s cluster and talks
+to Virgin Media's GB cloud API. It does not need to share a LAN with the TV.
+The official TV Go app remains the normal remote. This service provides a small
+HTTP API for automation, plus a diagnostic web remote. It reports the box
+state, current channel, programme, playback position, and the result of recent
+scheduled changes. The living-room camera is still the only proof of what the
+physical television is displaying.
+
+The service finds named programmes in Virgin's TV guide and changes channel at
+the guide's start time. It refreshes today and tomorrow every three hours, so a
+broadcaster can move a programme without requiring a configuration change. It
+only acts when the box already reports `ONLINE_RUNNING`; it never wakes the box
+or television. It sends one channel change per guide event and waits up to 20
+seconds for box telemetry to confirm the result. Virgin's command API only
+acknowledges receipt, so an `accepted_unconfirmed` result is not proof that the
+screen changed.
+
+Schedules live in
+`k3s/base/virgin-tv-remote/schedule.json`. Weekday filters use the configured
+`Europe/London` timezone, including daylight-saving changes. For example:
+
+```json
+{
+  "timezone": "Europe/London",
+  "guide_refresh_minutes": 180,
+  "grace_minutes": 10,
+  "entries": [
+    {
+      "id": "example-weekday-programme",
+      "programme": "Programme name",
+      "channel_number": "101",
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "enabled": true
+    }
+  ]
+}
+```
+
+`programme` must match the guide title, ignoring case and repeated whitespace.
+`channel_number` prevents a programme with the same name on another channel
+from matching. Omit `days` to accept every day. Each matching broadcast is an
+occurrence, including repeats. A guide refresh is accepted only after all four
+six-hour segments for both days succeed. If any segment fails, the controller
+keeps its last complete guide and retries after five minutes. A ten-minute
+grace period lets a recently restarted controller catch a change it would
+otherwise miss.
+
+The controller stores guide event IDs on its persistent volume before sending
+a command, giving scheduled changes at-most-once behavior across restarts. A
+crash after that checkpoint cannot safely distinguish an unsent command from
+one Virgin accepted, so the occurrence is not replayed blindly. On restart its
+status becomes `interrupted_unknown`; use the camera or official app to verify
+the television in that exceptional case.
+
+The web page is available only through the Mac mini's Tailscale Serve listener
+on HTTPS port 8445. A launchd agent maintains a `kubectl port-forward` bound to
+`127.0.0.1:30775`; the Kubernetes Service is not a NodePort and is not exposed
+to the LAN. The `X-Virgin-TV-Control` request header prevents ordinary
+cross-site form submissions, but it is not authentication. Tailscale ACLs are
+the authorization boundary.
+
+The initial `VIRGIN_TV_REFRESH_TOKEN` lives in a dedicated Kubernetes Secret,
+encrypted at rest by K3s. The client writes every rotated token to its private
+persistent volume before continuing, so pod restarts use the newest token
+rather than the initial Secret value. Never put either token in Git, shell
+arguments, logs, or chat.
+
+Build and commission it with:
+
+```bash
+mise //homelab:virgin-tv-image-build
+mise //homelab:virgin-tv-image-test
+mise //homelab:virgin-tv-lint
+mise //homelab:virgin-tv-image-load-home
+mise //homelab:virgin-tv-schedule-check
+mise //homelab:virgin-tv-secret-install
+mise //homelab:k3s-dry-run-home-virgin-tv
+mise //homelab:k3s-deploy-home-virgin-tv
+mise //homelab:virgin-tv-status
+```
+
+After editing the schedule, run `mise //homelab:k3s-deploy-home-virgin-tv`.
+Kustomize changes the generated ConfigMap name, which rolls the pod onto the
+new schedule. Controller images use a source-content tag rather than a mutable
+version tag, so rebuilding the image changes the Deployment revision and an
+older locally retained image remains addressable for rollback.
+
+Use `mise //homelab:virgin-tv-restart` to restart the controller and verify it
+reconnects with either valid credential source. During commissioning, follow it
+with `mise //homelab:virgin-tv-volume-credential-check` to prove the controller
+is specifically using the rotated token stored on its persistent volume.
+
+Open `https://robbies-mac-mini.<tailnet-name>.ts.net:8445/` from a device on
+the tailnet. No router port or Tailscale Funnel is used. If Virgin invalidates
+the session completely, run `mise //homelab:virgin-tv-secret-install` with a
+new refresh token, then run `mise //homelab:virgin-tv-restart`. Falling back to
+that replacement seed is valid recovery; the separate volume-credential check
+should fail until the client rotates and persists a new token.
+
 ## SilverBullet on the Mac mini
 
 SilverBullet (ADR 014) runs on the hub as the human-facing notes application.

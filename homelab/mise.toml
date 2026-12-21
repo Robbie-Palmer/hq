@@ -586,6 +586,65 @@ run = "bash scripts/load-remote-development-image.sh"
 description = "Wait for idle T3 work, deploy the remote image, and verify the rollout"
 run = "bash scripts/deploy-remote-development-t3-image.sh"
 
+# ---------------------------------------------------------------------------
+# Virgin TV 360 automation
+# ---------------------------------------------------------------------------
+
+[tasks.virgin-tv-lock]
+description = "Resolve hashed Virgin TV Python dependency locks"
+run = "bash scripts/home-virgin-tv.sh lock"
+
+[tasks.virgin-tv-image-build]
+description = "Build the Virgin TV remote image in the home Colima profile"
+run = "bash scripts/home-virgin-tv.sh build"
+
+[tasks.virgin-tv-image-test]
+description = "Run the Virgin TV unit tests and enforce coverage in a test image"
+run = "bash scripts/home-virgin-tv.sh test"
+
+[tasks.virgin-tv-lint]
+description = "Lint the Virgin TV Python, JavaScript, and shell sources"
+run = "bash scripts/home-virgin-tv.sh lint"
+
+[tasks.virgin-tv-image-load-home]
+description = "Load the Virgin TV controller image into home K3s"
+run = "bash scripts/load-home-virgin-tv-image.sh"
+
+[tasks.virgin-tv-schedule-check]
+description = "Validate the tracked Virgin TV programme schedule"
+run = "bash scripts/home-virgin-tv.sh validate-schedule"
+
+[tasks.k3s-render-home-virgin-tv]
+description = "Render the home Virgin TV automation overlay"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = "bash scripts/home-virgin-tv.sh render"
+
+[tasks.k3s-dry-run-home-virgin-tv]
+description = "Server-side dry run of the home Virgin TV automation overlay"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = "bash scripts/home-virgin-tv.sh dry-run"
+
+[tasks.virgin-tv-secret-install]
+description = "Install or replace the encrypted K3s Virgin TV runtime secret"
+run = "bash scripts/install-home-virgin-tv-secret.sh"
+
+[tasks.k3s-deploy-home-virgin-tv]
+description = "Deploy and verify the home Virgin TV automation controller"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = "bash scripts/home-virgin-tv.sh deploy"
+
+[tasks.virgin-tv-status]
+description = "Show the Virgin TV workload and its safe connection status"
+run = "bash scripts/home-virgin-tv.sh status"
+
+[tasks.virgin-tv-restart]
+description = "Restart the Virgin TV controller and verify it reconnects"
+run = "bash scripts/home-virgin-tv.sh restart"
+
+[tasks.virgin-tv-volume-credential-check]
+description = "Verify the Virgin TV controller is using its volume-backed credential"
+run = "bash scripts/home-virgin-tv.sh verify-volume-credential"
+
 [tasks.k3s-render-home]
 description = "Render the home t3-code overlay"
 run = "kubectl kustomize k3s/overlays/home"
