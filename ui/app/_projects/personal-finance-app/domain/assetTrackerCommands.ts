@@ -1,4 +1,5 @@
 import { AccountWrapperSchema } from "personal-finance-contracts/account-wrapper";
+import { validateRecurringFlowDefinition } from "personal-finance-contracts/recurring-flow-rules";
 import {
   CreatePlanningChecklistItemInputSchema,
   createPlanningChecklistItem,
@@ -50,7 +51,6 @@ import {
 } from "./emergencyFund";
 import {
   ForecastAssumptionBaseSchema,
-  ForecastAssumptionSchema,
   ForecastAssumptionSetSchema,
 } from "./forecastAssumption";
 import {
@@ -99,12 +99,12 @@ import {
   flowOccurrenceDates,
   monthlyAmount,
   RecurringFlowDefinitionShape,
-  validateRecurringFlowDefinition,
 } from "./recurringFlow";
 import {
   type SaveSpendingBaselineInput,
   SaveSpendingBaselineInputSchema,
   SPENDING_BASELINE_SERIES_ID,
+  SpendingBaselineSchema,
 } from "./spendingBaseline";
 import {
   defaultTaxProfile,
@@ -570,7 +570,7 @@ export type DeleteFutureCashFlowInput = z.infer<
 >;
 
 export const CreateForecastAssumptionSetInputSchema = z.object({
-  name: z.string().trim().min(1, "Give the assumption set a name"),
+  name: ForecastAssumptionSetSchema.shape.name,
 });
 export type CreateForecastAssumptionSetInput = z.infer<
   typeof CreateForecastAssumptionSetInputSchema
@@ -1349,7 +1349,17 @@ export function applyAddRecurringFlow(
     source?.currency ??
     destination?.currency ??
     data.settings.baseCurrency;
-  const parsed = AddRecurringFlowInputSchema.parse({ ...input, currency });
+  if (input.conversion != null && destination == null) {
+    throw new AssetTrackerCommandError(
+      "INVALID_RECURRING_FLOW_CONVERSION",
+      "A currency conversion needs a destination account",
+    );
+  }
+  const parsed = AddRecurringFlowInputSchema.parse({
+    ...input,
+    currency,
+    startDate,
+  });
   const destinationCurrency = destination?.currency;
   const needsConversion =
     destinationCurrency != null && parsed.currency !== destinationCurrency;
@@ -1357,12 +1367,6 @@ export function applyAddRecurringFlow(
     throw new AssetTrackerCommandError(
       "INVALID_RECURRING_FLOW_CONVERSION",
       "Enter the expected amount received for a cross-currency flow",
-    );
-  }
-  if (parsed.conversion != null && destination == null) {
-    throw new AssetTrackerCommandError(
-      "INVALID_RECURRING_FLOW_CONVERSION",
-      "A currency conversion needs a destination account",
     );
   }
   if (
@@ -2116,6 +2120,12 @@ function requireActiveForecastAssumptionSet(
   return set;
 }
 
+// Leave space for version and uniqueness suffixes even when slug expansion
+// (e.g. "#" to "sharp") makes the identifier longer than the display name.
+function forecastIdStem(name: string, fallback: string) {
+  return normalizeSlug(name).slice(0, 480) || fallback;
+}
+
 export function applyCreateForecastAssumptionSet(
   data: AssetTrackerData,
   input: CreateForecastAssumptionSetInput,
@@ -2124,7 +2134,7 @@ export function applyCreateForecastAssumptionSet(
   const parsed = CreateForecastAssumptionSetInputSchema.parse(input);
   const seriesId = uniqueId(
     new Set(data.forecastAssumptionSets.map(({ seriesId: id }) => id)),
-    normalizeSlug(parsed.name) || "forecast-assumptions",
+    forecastIdStem(parsed.name, "forecast-assumptions"),
   );
   const set = ForecastAssumptionSetSchema.parse({
     id: `${seriesId}-v1`,
@@ -2165,16 +2175,18 @@ export function applyAddForecastAssumption(
       assumptions.map(({ id }) => id),
     ),
   );
-  const assumption = ForecastAssumptionSchema.parse({
-    id: uniqueId(takenIds, normalizeSlug(parsed.name) || "assumption"),
+  const assumption = {
+    id: uniqueId(takenIds, forecastIdStem(parsed.name, "assumption")),
     ...parsed,
+  };
+  const updated = ForecastAssumptionSetSchema.parse({
+    ...set,
+    assumptions: [...set.assumptions, assumption],
   });
   return {
     ...data,
     forecastAssumptionSets: data.forecastAssumptionSets.map((candidate) =>
-      candidate.id === set.id
-        ? { ...candidate, assumptions: [...candidate.assumptions, assumption] }
-        : candidate,
+      candidate.id === set.id ? updated : candidate,
     ),
   };
 }
@@ -2200,7 +2212,7 @@ export function applyVersionForecastAssumptionSet(
   const assumptions = set.assumptions.map((assumption) => {
     const id = uniqueId(
       takenAssumptionIds,
-      `${normalizeSlug(assumption.name) || "assumption"}-v${nextVersion}`,
+      `${forecastIdStem(assumption.name, "assumption")}-v${nextVersion}`,
     );
     takenAssumptionIds.add(id);
     return { ...assumption, id };
@@ -2324,15 +2336,15 @@ export function applySaveSpendingBaseline(
   );
   const active = versions.find(({ status }) => status === "active");
   const version = Math.max(0, ...versions.map((record) => record.version)) + 1;
-  const next = {
+  const next = SpendingBaselineSchema.parse({
     ...parsed,
     id: `${SPENDING_BASELINE_SERIES_ID}-v${version}`,
     seriesId: SPENDING_BASELINE_SERIES_ID,
     version,
-    status: "active" as const,
+    status: "active",
     createdAt,
     ...(active == null ? {} : { supersedesId: active.id }),
-  };
+  });
   return {
     ...data,
     spendingBaselines: [

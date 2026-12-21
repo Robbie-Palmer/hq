@@ -1,4 +1,6 @@
 import { addDays, addMonths, format, parseISO } from "date-fns";
+import { minimumPayment } from "finance-portfolio/ledger";
+import { validateRecurringFlowDefinition } from "personal-finance-contracts/recurring-flow-rules";
 import { z } from "zod";
 import { AccountIdSchema } from "./account";
 import {
@@ -80,120 +82,22 @@ export const RecurringFlowDefinitionShape = {
   endDate: z.iso.date().optional(),
 };
 
-const RecurringFlowDefinitionSchema = z.object(RecurringFlowDefinitionShape);
-type RecurringFlowDefinition = z.infer<typeof RecurringFlowDefinitionSchema>;
+const flowRecord = z.object({
+  id: z.string().min(1),
+  ...RecurringFlowDefinitionShape,
+  startDate: z.iso.date(),
+});
 
-function validateFlowEndpoints(
-  flow: RecurringFlowDefinition,
-  context: z.RefinementCtx,
-) {
-  if (flow.fromAccountId == null && flow.toAccountId == null) {
-    context.addIssue({
-      code: "custom",
-      message: "A flow needs a source or a destination account",
-    });
-  }
-  if (flow.fromAccountId === flow.toAccountId) {
-    context.addIssue({
-      code: "custom",
-      message: "Source and destination must differ",
-    });
-  }
-}
+export const RecurringFlowSchema = flowRecord.superRefine(
+  validateRecurringFlowDefinition,
+);
 
-function validateFlowAmount(
-  flow: RecurringFlowDefinition,
-  context: z.RefinementCtx,
-) {
-  if ((flow.amount != null) === (flow.formula != null)) {
-    context.addIssue({
-      code: "custom",
-      message: "Provide either an amount or a formula, not both",
-    });
-  }
-  if (flow.formula != null && flow.frequency !== "monthly") {
-    context.addIssue({
-      code: "custom",
-      message: "Formula payments must use a monthly frequency",
-    });
-  }
-}
-
-function validateFlowConversion(
-  flow: RecurringFlowDefinition,
-  context: z.RefinementCtx,
-) {
-  if (flow.formula != null && flow.conversion != null) {
-    context.addIssue({
-      code: "custom",
-      message: "Formula payments cannot use a currency conversion",
-    });
-  }
-  if (flow.conversion?.received.currency === flow.currency) {
-    context.addIssue({
-      code: "custom",
-      message: "Converted money must use a different currency",
-    });
-  }
-  if (
-    flow.conversion?.fee != null &&
-    flow.conversion.fee.currency !== flow.currency
-  ) {
-    context.addIssue({
-      code: "custom",
-      message: "Conversion fees must use the sent currency",
-    });
-  }
-}
-
-function validateFlowCompensation(
-  flow: RecurringFlowDefinition,
-  context: z.RefinementCtx,
-) {
-  const invalidCompensation =
-    flow.compensationKind != null &&
-    (flow.fromAccountId != null ||
-      flow.toAccountId == null ||
-      flow.amount == null ||
-      flow.formula != null);
-  if (invalidCompensation) {
-    context.addIssue({
-      code: "custom",
-      message:
-        "Compensation must be a fixed amount entering an account from outside the portfolio",
-    });
-  }
-  const invalidGrossAmount =
-    flow.grossAmount != null &&
-    (flow.compensationKind !== "takeHomeIncome" ||
-      flow.amount == null ||
-      flow.grossAmount < flow.amount);
-  if (invalidGrossAmount) {
-    context.addIssue({
-      code: "custom",
-      message:
-        "Gross amount is only valid for take-home income and cannot be less than take-home pay",
-    });
-  }
-}
-
-export function validateRecurringFlowDefinition(
-  flow: RecurringFlowDefinition,
-  context: z.RefinementCtx,
-) {
-  validateFlowEndpoints(flow, context);
-  validateFlowAmount(flow, context);
-  validateFlowConversion(flow, context);
-  validateFlowCompensation(flow, context);
-}
-
-export const RecurringFlowSchema = z
-  .object({
-    id: z.string().min(1),
-    ...RecurringFlowDefinitionShape,
-    startDate: z.iso.date(),
-  })
-  .superRefine(validateRecurringFlowDefinition);
+// The old browser form allowed an end before the start. Preserve these
+// inactive records on load so the user can still open the tracker and delete them.
+export const StoredRecurringFlowSchema = flowRecord.superRefine(
+  ({ startDate: _startDate, ...flow }, context) =>
+    validateRecurringFlowDefinition(flow, context),
+);
 
 export type RecurringFlow = z.infer<typeof RecurringFlowSchema>;
 
@@ -246,14 +150,8 @@ export function monthlyAmount(
   flow: RecurringFlow,
   liabilityBalance?: number,
 ): number {
-  if (flow.formula != null) {
-    const owed = liabilityBalance != null ? Math.max(-liabilityBalance, 0) : 0;
-    if (owed === 0) return 0;
-    return Math.min(
-      Math.max(owed * flow.formula.percentOfBalance, flow.formula.floor),
-      owed,
-    );
-  }
+  if (flow.formula)
+    return minimumPayment(-(liabilityBalance ?? 0), flow.formula);
   return (flow.amount ?? 0) / MONTHS_PER_PERIOD[flow.frequency];
 }
 

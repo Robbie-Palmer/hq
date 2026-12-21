@@ -5,6 +5,7 @@ export const MoneySchema = z.object({
   amount: z.number(),
   currency: CurrencySchema,
 });
+/** Serializable form for UI state and API payloads. */
 export type Money = z.infer<typeof MoneySchema>;
 
 export const PositiveMoneySchema = MoneySchema.extend({

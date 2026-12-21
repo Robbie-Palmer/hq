@@ -1,14 +1,9 @@
-import Decimal from "decimal.js";
+import { Decimal } from "finance-money";
 import jsep from "jsep";
 
 const MAX_EXPRESSION_LENGTH = 100;
 const MAX_EXPRESSION_DEPTH = 20;
 const DECIMAL_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-
-const BalanceDecimal = Decimal.clone({
-  precision: 40,
-  rounding: Decimal.ROUND_HALF_UP,
-});
 
 export class BalanceExpressionError extends Error {
   constructor(message: string) {
@@ -27,7 +22,7 @@ function evaluateLiteral(literal: jsep.Literal): Decimal {
   if (typeof literal.value !== "number" || !DECIMAL_LITERAL.test(literal.raw)) {
     return invalidExpression();
   }
-  return new BalanceDecimal(literal.raw);
+  return new Decimal(literal.raw);
 }
 
 function evaluateUnary(unary: jsep.UnaryExpression, depth: number): Decimal {
