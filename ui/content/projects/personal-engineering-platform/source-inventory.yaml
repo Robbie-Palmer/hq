@@ -718,14 +718,6 @@ components:
     receipt: null
     adoption: { state: "planned", batch: "02-project-code" }
 
-  - id: "component:pathologize/gpu-benchmark-image"
-    project: "project:pathologize"
-    paths: [ "ml-pipelines/pathologize-tiling-benchmark/container" ]
-    toolchains: [ "shell" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
-
   - id: "component:pathologize/grandqc-mpp20-data-product"
     project: "project:pathologize"
     paths: [ "data-products/grandqc/mpp20" ]
