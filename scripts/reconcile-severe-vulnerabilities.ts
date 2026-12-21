@@ -41,7 +41,7 @@ const GithubAlertListItemSchema = z.looseObject({
   number: z.number().int().positive(),
   state: z.literal("open"),
   security_advisory: z.looseObject({
-    severity: z.enum(["low", "moderate", "high", "critical"]),
+    severity: z.enum(["low", "moderate", "medium", "high", "critical"]),
   }),
 });
 
@@ -110,7 +110,7 @@ function controllerReference(policy: VulnerabilityControllerPolicy) {
 
 function admissionSeverity(severity: string): "low" | "medium" | "high" | "critical" {
   if (severity === "moderate") return "medium";
-  return z.enum(["low", "high", "critical"]).parse(severity);
+  return z.enum(["low", "medium", "high", "critical"]).parse(severity);
 }
 
 export function workerRequired(decision: VulnerabilityCorrelationDecision): boolean {
@@ -150,7 +150,7 @@ async function listOpenAlertNumbers(
   repository: string,
   severities: readonly string[],
 ): Promise<number[]> {
-  const page = await github.paginateByPageNumber<unknown>(
+  const page = await github.paginateByCursor<unknown>(
     `/repos/${repository.split("/").map(encodeURIComponent).join("/")}/dependabot/alerts`,
     { perPage: 100, maxPages: 10, query: { state: "open" } },
   );

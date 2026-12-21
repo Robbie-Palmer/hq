@@ -724,6 +724,7 @@ depends = [
     "//packages/finance-housing-indices:test:coverage",
     "//packages/finance-inflation-indices:test:coverage",
     "//packages/finance-tax-rules:test:coverage",
+    "//packages/github-client:test:coverage",
     "//packages/inbox-signal-data:test:coverage",
     "//packages/iso-codes:test:coverage",
     "//packages/mdx-rendering:test:coverage",
