@@ -24,6 +24,7 @@ configMapGenerator:
       - work-graph.cedar=agent-coordinator/work-graph.cedar
   - name: agent-coordinator-vulnerability-runtime
     files:
+      - issue-controller-token=agent-coordinator/issue-controller-token.sh
       - run-vulnerability-controller=agent-coordinator/run-vulnerability-controller.sh
   - name: vector-doppler-wrapper
     files:
