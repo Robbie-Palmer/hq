@@ -38,7 +38,7 @@ from schedule import (
     next_occurrence,
     resolve_guide_occurrences,
 )
-from settings import Settings
+from settings import LogLevel, Settings
 from token_store import TokenStore
 
 
@@ -84,6 +84,14 @@ def schedule_record(status: ScheduleStatus) -> ScheduleRecord:
         attempted_at=datetime(2026, 12, 21, 9, 30, tzinfo=UTC),
         status=status,
     )
+
+
+class TestSettings:
+    def test_production_log_levels_exclude_debug(self) -> None:
+        assert Settings.model_validate({"log_level": "INFO"}).log_level is LogLevel.INFO
+
+        with pytest.raises(ValueError, match="Input should be 'INFO'"):
+            Settings.model_validate({"log_level": "DEBUG"})
 
 
 class TestTokenStore:

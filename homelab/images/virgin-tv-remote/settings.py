@@ -11,7 +11,6 @@ APP_DIR: Final = Path(__file__).parent
 
 
 class LogLevel(StrEnum):
-    DEBUG = "DEBUG"
     INFO = "INFO"
     WARNING = "WARNING"
     ERROR = "ERROR"
