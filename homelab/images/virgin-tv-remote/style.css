@@ -73,12 +73,18 @@ h1 { font-size: clamp(2rem, 8vw, 3.5rem); letter-spacing: -0.05em; }
 }
 .playback-progress { margin-top: 1.1rem; }
 .progress-track {
+  display: block;
+  width: 100%;
   height: 0.4rem;
+  appearance: none;
   overflow: hidden;
+  border: 0;
   border-radius: 999px;
   background: #685b6d;
 }
-.progress-track span { display: block; width: 0; height: 100%; background: #e8007f; }
+.progress-track::-webkit-progress-bar { background: #685b6d; }
+.progress-track::-webkit-progress-value { background: #e8007f; }
+.progress-track::-moz-progress-bar { background: #e8007f; }
 .programme-time {
   display: flex;
   justify-content: space-between;

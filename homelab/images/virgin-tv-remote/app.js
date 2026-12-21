@@ -11,7 +11,6 @@ const elements = {
   episode: document.querySelector("#episode"),
   playbackProgress: document.querySelector("#playback-progress"),
   progressTrack: document.querySelector("#progress-track"),
-  progressFill: document.querySelector("#progress-fill"),
   programmeTime: document.querySelector("#programme-time"),
   positionTime: document.querySelector("#position-time"),
   boxState: document.querySelector("#box-state"),
@@ -145,8 +144,7 @@ function renderPlayback(device) {
 
   const percentage = Math.min(100, Math.max(0, position / duration * 100));
   elements.playbackProgress.hidden = false;
-  elements.progressFill.style.width = `${percentage}%`;
-  elements.progressTrack.setAttribute("aria-valuenow", String(Math.round(percentage)));
+  elements.progressTrack.value = percentage;
 
   const start = formatClock(device.start_time);
   const end = formatClock(device.end_time);
@@ -240,8 +238,9 @@ function renderDeviceSelect(devices) {
 
 function renderWatchLink(device) {
   if (device.tv_go_url) {
+    const channelLabel = device.channel_name || `channel ${device.channel_number}`;
     elements.watchLink.href = device.tv_go_url;
-    elements.watchLink.textContent = `Watch ${device.channel_name || `channel ${device.channel_number}`} alongside`;
+    elements.watchLink.textContent = `Watch ${channelLabel} alongside`;
     elements.watchNote.textContent = "TV Go opens a separate live stream in a new tab.";
     return;
   }
@@ -311,6 +310,7 @@ async function refresh() {
     if (!response.ok) throw new Error("Status request failed");
     render(await response.json());
   } catch (_error) {
+    // A transient status failure is reflected in the connection badge and retried.
     elements.connection.textContent = "Unavailable";
     elements.connection.className = "badge error";
     setEnabled(false);
@@ -332,19 +332,19 @@ async function send(action, extra = {}) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Command failed");
     showMessage(`Command accepted at ${new Date(result.accepted_at).toLocaleTimeString()}`);
-    window.setTimeout(refresh, 750);
+    window.setTimeout(() => void refresh(), 750);
   } catch (error) {
     showMessage(error.message, true);
   }
 }
 
 document.querySelectorAll("[data-action]").forEach((button) => {
-  button.addEventListener("click", () => send(button.dataset.action));
+  button.addEventListener("click", () => void send(button.dataset.action));
 });
 
 elements.channelForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  send("set_channel", { channel_number: elements.channelInput.value });
+  void send("set_channel", { channel_number: elements.channelInput.value });
 });
 
 elements.deviceSelect.addEventListener("change", () => {
@@ -363,8 +363,8 @@ elements.artwork.addEventListener("error", () => {
 });
 
 setEnabled(false);
-refresh();
-window.setInterval(refresh, 2500);
+void refresh();
+window.setInterval(() => void refresh(), 2500);
 window.setInterval(() => {
   const device = latestData?.devices.find((candidate) => candidate.id === deviceId);
   if (device) renderPlayback(device);

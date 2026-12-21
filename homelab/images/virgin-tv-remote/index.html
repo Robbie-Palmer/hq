@@ -68,17 +68,13 @@
           <p id="programme">Current programme will appear here</p>
           <p id="episode" class="episode" hidden></p>
           <div id="playback-progress" class="playback-progress" hidden>
-            <div
+            <progress
               id="progress-track"
               class="progress-track"
-              role="progressbar"
               aria-label="Programme progress"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="0"
-            >
-              <span id="progress-fill"></span>
-            </div>
+              max="100"
+              value="0"
+            ></progress>
             <div class="programme-time">
               <span id="programme-time"></span>
               <span id="position-time"></span>

@@ -9,14 +9,14 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 "${script_dir}/require-kube-context.sh" "${context}" "${location}"
 
-if [ -t 0 ]; then
+if [[ -t 0 ]]; then
   read -r -s -p "Virgin TV refresh token: " refresh_token
   printf '\n'
 else
   IFS= read -r refresh_token || true
 fi
 
-if [ -z "${refresh_token:-}" ]; then
+if [[ -z "${refresh_token:-}" ]]; then
   echo "A non-empty refresh token is required" >&2
   exit 1
 fi

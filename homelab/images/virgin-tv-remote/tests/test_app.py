@@ -280,8 +280,9 @@ class ConnectionLifecycleTest(unittest.TestCase):
                 patch("app.LGHorizonApi", return_value=api),
             ):
                 controller = Controller()
+                connection = controller._connect("token", "seed")
                 with self.assertRaises(asyncio.CancelledError):
-                    asyncio.run(controller._connect("token", "seed"))
+                    asyncio.run(connection)
 
         self.assertTrue(api.disconnected)
         self.assertTrue(session.closed)

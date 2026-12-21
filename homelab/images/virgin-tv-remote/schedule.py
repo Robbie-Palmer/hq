@@ -53,6 +53,77 @@ def normalized_title(value: str) -> str:
     return " ".join(value.casefold().split())
 
 
+def _bounded_integer(
+    raw: dict[str, Any],
+    key: str,
+    default: int,
+    minimum: int,
+    maximum: int,
+) -> int:
+    value = raw.get(key, default)
+    if not isinstance(value, int) or not minimum <= value <= maximum:
+        raise ValueError(f"schedule {key} must be between {minimum} and {maximum}")
+    return value
+
+
+def _schedule_days(raw_entry: dict[str, Any], entry_id: str) -> tuple[int, ...]:
+    raw_days = raw_entry.get("days", list(DAY_NAMES))
+    if not isinstance(raw_days, list) or not raw_days:
+        raise ValueError(f"schedule {entry_id} needs at least one day")
+
+    days: set[int] = set()
+    for raw_day in raw_days:
+        if not isinstance(raw_day, str) or raw_day.lower() not in DAY_NAMES:
+            raise ValueError(f"schedule {entry_id} has an invalid day")
+        days.add(DAY_NAMES.index(raw_day.lower()))
+    return tuple(sorted(days))
+
+
+def _schedule_entry(raw_entry: Any) -> ScheduleEntry:
+    if not isinstance(raw_entry, dict):
+        raise ValueError("each schedule entry must be a JSON object")
+
+    raw_entry_id = raw_entry.get("id")
+    if not isinstance(raw_entry_id, str) or not raw_entry_id.strip():
+        raise ValueError("each schedule entry needs an id")
+    entry_id = raw_entry_id.strip()
+
+    programme = raw_entry.get("programme")
+    if not isinstance(programme, str) or not programme.strip():
+        raise ValueError(f"schedule {entry_id} needs a programme title")
+
+    channel_number = str(raw_entry.get("channel_number", "")).strip()
+    if not channel_number.isdigit() or not 1 <= len(channel_number) <= 4:
+        raise ValueError(f"schedule {entry_id} has an invalid channel number")
+
+    enabled = raw_entry.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ValueError(f"schedule {entry_id} enabled must be true or false")
+
+    return ScheduleEntry(
+        id=entry_id,
+        programme=programme.strip(),
+        channel_number=channel_number,
+        days=_schedule_days(raw_entry, entry_id),
+        enabled=enabled,
+    )
+
+
+def _schedule_entries(raw: dict[str, Any]) -> tuple[ScheduleEntry, ...]:
+    raw_entries = raw.get("entries", [])
+    if not isinstance(raw_entries, list):
+        raise ValueError("schedule entries must be a list")
+
+    entries = tuple(_schedule_entry(raw_entry) for raw_entry in raw_entries)
+    entry_ids = [entry.id for entry in entries]
+    if len(set(entry_ids)) != len(entry_ids):
+        duplicate_id = next(
+            entry_id for entry_id in entry_ids if entry_ids.count(entry_id) > 1
+        )
+        raise ValueError(f"duplicate schedule id: {duplicate_id}")
+    return entries
+
+
 def load_schedule(path: str | Path) -> ScheduleConfig:
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
@@ -66,70 +137,15 @@ def load_schedule(path: str | Path) -> ScheduleConfig:
     except ZoneInfoNotFoundError as error:
         raise ValueError(f"unknown schedule timezone: {timezone_name}") from error
 
-    guide_refresh_minutes = raw.get("guide_refresh_minutes", 180)
-    if (
-        not isinstance(guide_refresh_minutes, int)
-        or not 15 <= guide_refresh_minutes <= 720
-    ):
-        raise ValueError("schedule guide_refresh_minutes must be between 15 and 720")
-
-    grace_minutes = raw.get("grace_minutes", 10)
-    if not isinstance(grace_minutes, int) or not 1 <= grace_minutes <= 60:
-        raise ValueError("schedule grace_minutes must be between 1 and 60")
-
-    raw_entries = raw.get("entries", [])
-    if not isinstance(raw_entries, list):
-        raise ValueError("schedule entries must be a list")
-
-    entries: list[ScheduleEntry] = []
-    seen_ids: set[str] = set()
-    for raw_entry in raw_entries:
-        if not isinstance(raw_entry, dict):
-            raise ValueError("each schedule entry must be a JSON object")
-        entry_id = raw_entry.get("id")
-        programme = raw_entry.get("programme")
-        channel_number = str(raw_entry.get("channel_number", "")).strip()
-        enabled = raw_entry.get("enabled", True)
-        if not isinstance(entry_id, str) or not entry_id.strip():
-            raise ValueError("each schedule entry needs an id")
-        entry_id = entry_id.strip()
-        if entry_id in seen_ids:
-            raise ValueError(f"duplicate schedule id: {entry_id}")
-        if not isinstance(programme, str) or not programme.strip():
-            raise ValueError(f"schedule {entry_id} needs a programme title")
-        if not channel_number.isdigit() or not 1 <= len(channel_number) <= 4:
-            raise ValueError(f"schedule {entry_id} has an invalid channel number")
-        if not isinstance(enabled, bool):
-            raise ValueError(f"schedule {entry_id} enabled must be true or false")
-
-        raw_days = raw_entry.get("days", list(DAY_NAMES))
-        if not isinstance(raw_days, list) or not raw_days:
-            raise ValueError(f"schedule {entry_id} needs at least one day")
-        days: list[int] = []
-        for raw_day in raw_days:
-            if not isinstance(raw_day, str) or raw_day.lower() not in DAY_NAMES:
-                raise ValueError(f"schedule {entry_id} has an invalid day")
-            day = DAY_NAMES.index(raw_day.lower())
-            if day not in days:
-                days.append(day)
-
-        seen_ids.add(entry_id)
-        entries.append(
-            ScheduleEntry(
-                id=entry_id,
-                programme=programme.strip(),
-                channel_number=channel_number,
-                days=tuple(sorted(days)),
-                enabled=enabled,
-            )
-        )
+    guide_refresh_minutes = _bounded_integer(raw, "guide_refresh_minutes", 180, 15, 720)
+    grace_minutes = _bounded_integer(raw, "grace_minutes", 10, 1, 60)
 
     return ScheduleConfig(
         timezone_name=timezone_name,
         timezone=timezone,
         guide_refresh_minutes=guide_refresh_minutes,
         grace_minutes=grace_minutes,
-        entries=tuple(entries),
+        entries=_schedule_entries(raw),
     )
 
 

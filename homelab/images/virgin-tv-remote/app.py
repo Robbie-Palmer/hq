@@ -32,6 +32,7 @@ from token_store import TokenStore
 LOG = logging.getLogger("virgin_tv_remote")
 APP_DIR = Path(__file__).parent
 CONTROL_HEADER = "X-Virgin-TV-Control"
+AUTH_REJECTED_ERROR = "Virgin Media rejected the refresh token"
 
 KEY_ACTIONS = {
     "play_pause": "MediaPlayPause",
@@ -165,6 +166,11 @@ def serialize_device(
     channel_preview_url = safe_artwork_url(state.image)
     safe_programme_artwork_url = safe_artwork_url(programme_artwork_url)
     artwork_url = safe_programme_artwork_url or channel_preview_url
+    artwork_kind = None
+    if safe_programme_artwork_url:
+        artwork_kind = "programme"
+    elif channel_preview_url:
+        artwork_kind = "channel"
     return {
         "id": device.device_id,
         "name": device.device_friendly_name,
@@ -181,13 +187,7 @@ def serialize_device(
         "episode": state.episode_title,
         "app": state.app_name,
         "artwork_url": artwork_url,
-        "artwork_kind": (
-            "programme"
-            if safe_programme_artwork_url
-            else "channel"
-            if channel_preview_url
-            else None
-        ),
+        "artwork_kind": artwork_kind,
         "position": state.position,
         "duration": state.duration,
         "start_time": state.start_time,
@@ -251,7 +251,7 @@ class Controller:
         self._scheduler_task: asyncio.Task[None] | None = None
         self._command_lock = asyncio.Lock()
 
-    async def start(self) -> None:
+    def start(self) -> None:
         if not self.seed_token and not self.token_store.load():
             raise RuntimeError("VIRGIN_TV_REFRESH_TOKEN is required")
         self._manager_task = asyncio.create_task(
@@ -360,9 +360,9 @@ class Controller:
 
     def _authentication_failed(self) -> None:
         self.auth_failed = True
-        self.last_error = "Virgin Media rejected the refresh token"
+        self.last_error = AUTH_REJECTED_ERROR
         self._auth_failure_event.set()
-        LOG.error("Virgin Media rejected the refresh token")
+        LOG.error(AUTH_REJECTED_ERROR)
 
     async def _device_changed(self, device_id: str) -> None:
         self.updated_at[device_id] = utc_now()
@@ -474,7 +474,7 @@ class Controller:
                     break
                 except LGHorizonApiUnauthorizedError:
                     self.auth_failed = True
-                    self.last_error = "Virgin Media rejected the refresh token"
+                    self.last_error = AUTH_REJECTED_ERROR
                     LOG.error("Virgin Media rejected a refresh-token candidate")
                 except asyncio.CancelledError:
                     raise
@@ -497,8 +497,8 @@ class Controller:
                 await self._run_due_schedules()
             except asyncio.CancelledError:
                 raise
-            except Exception as error:  # noqa: BLE001
-                LOG.error("Programme scheduler failed: %s", type(error).__name__)
+            except Exception:
+                LOG.exception("Programme scheduler failed")
             await asyncio.sleep(15)
 
     def _guide_refresh_due(self) -> bool:
@@ -641,20 +641,24 @@ async def security_headers(request: web.Request, handler: Any) -> web.StreamResp
     return response
 
 
-async def index(_: web.Request) -> web.FileResponse:
+async def index(_: web.Request) -> web.FileResponse:  # NOSONAR aiohttp awaits handlers.
     return web.FileResponse(APP_DIR / "index.html")
 
 
-async def state(request: web.Request) -> web.Response:
+async def state(  # NOSONAR aiohttp awaits handlers.
+    request: web.Request,
+) -> web.Response:
     controller: Controller = request.app["controller"]
     return web.json_response(controller.state())
 
 
-async def health(_: web.Request) -> web.Response:
+async def health(_: web.Request) -> web.Response:  # NOSONAR aiohttp awaits handlers.
     return web.json_response({"status": "ok"})
 
 
-async def ready(request: web.Request) -> web.Response:
+async def ready(  # NOSONAR aiohttp awaits handlers.
+    request: web.Request,
+) -> web.Response:
     controller: Controller = request.app["controller"]
     status = 200 if controller.connected and controller.devices else 503
     return web.json_response({"ready": status == 200}, status=status)
@@ -691,7 +695,7 @@ async def command(request: web.Request) -> web.Response:
 
 
 async def on_startup(app: web.Application) -> None:
-    await app["controller"].start()
+    app["controller"].start()
 
 
 async def on_cleanup(app: web.Application) -> None:
