@@ -221,6 +221,36 @@ describe("Visualization browser rendering", () => {
     }
   }, 30000);
 
+  it("opens the cash schedule by link and keeps its reserve setting on mobile", async () => {
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 390, height: 844 });
+      await page.goto(`${BASE_URL}/assettracker/cash-flow#schedule`, {
+        waitUntil: "networkidle0",
+      });
+      const calendar = 'section[aria-label="Cash calendar"]';
+      await page.waitForSelector(`${calendar} .recharts-line-curve`, {
+        timeout: 5000,
+      });
+      const reserve = `${calendar} input[id$="-reserve"]`;
+      await page.focus(reserve);
+      await page.keyboard.press("Home");
+      await page.locator("button::-p-text(Flow map)").setTimeout(5000).click();
+      await page.locator("button::-p-text(Schedule)").setTimeout(5000).click();
+      expect(await page.$eval(calendar, (el) => el.textContent)).toContain(
+        "Reserve · 0 months",
+      );
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    } finally {
+      await context.close();
+    }
+  }, 30000);
+
   it("keeps the Income forecast across tab changes and plots salary equivalents on mobile", async () => {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();

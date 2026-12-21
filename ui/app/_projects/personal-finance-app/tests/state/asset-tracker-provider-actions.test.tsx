@@ -321,6 +321,14 @@ describe("AssetTrackerProvider action facade", () => {
     expect(adapterState.operations).toEqual([]);
   });
 
+  it("projects cash using the demo spending history without changing it", () => {
+    renderProvider();
+    const schedule = getTracker().cashSchedule("2026-01-01", 6);
+    expect(schedule?.timeline.length).toBeGreaterThan(1);
+    expect(schedule?.accounts.map((a) => a.id)).not.toContain("home");
+    expect(adapterState.operations).toEqual([]);
+  });
+
   it("selects an explicit stable field set", () => {
     renderProvider();
     const selectSettings = selectAssetTrackerFields(

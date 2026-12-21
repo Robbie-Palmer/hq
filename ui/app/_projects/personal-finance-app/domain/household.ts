@@ -5,6 +5,7 @@ import { capitalFlowKind } from "./capitalFlow";
 import type { ForecastAssumptionSet } from "./forecastAssumption";
 import {
   type CashFlowAmountBreakdown,
+  type DecisionStageGroup,
   type FutureCashFlow,
   futureCashFlowStageAccountId,
 } from "./futureCashFlow";
@@ -584,6 +585,17 @@ function scaleCashFlowAmountBreakdown(
   };
 }
 
+function scaleDecisionGroup(group: DecisionStageGroup, share: number) {
+  return {
+    ...group,
+    unresolvedCosts: group.unresolvedCosts?.map((cost) =>
+      cost.amount == null
+        ? cost
+        : { ...cost, amount: scale(cost.amount, share) },
+    ),
+  };
+}
+
 export function scopeAssetTrackerData(
   data: AssetTrackerData,
 ): AssetTrackerData {
@@ -726,6 +738,9 @@ export function scopeAssetTrackerData(
       return [
         {
           ...record,
+          groups: record.groups?.map((group) =>
+            scaleDecisionGroup(group, fraction),
+          ),
           stages: record.stages
             .filter((stage) =>
               keptAccountIds.has(futureCashFlowStageAccountId(stage)),
