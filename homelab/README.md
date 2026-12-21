@@ -805,9 +805,14 @@ reconciles the matching Kubernetes Secrets. Bindery keeps its database under
 `~/.local/share/homelab/k3s/media/bindery`, reads completed files from
 `/downloads`, and imports into `/media/Books` or `/media/Audiobooks`. Run
 `mise run //homelab:ansible-configure-mac` before the first deployment so the
-host-backed directories exist. This foundation does not yet change Prowlarr or
-qBittorrent configuration; those connections follow as separate reviewed
-changes.
+host-backed directories exist.
+
+Provisioning registers ShelfBridge's English-only Torznab feed in Prowlarr and
+configures Prowlarr's FlareSolverr proxy. The `flaresolverr` tag is added to
+1337x and TorrentDownload without removing operator-managed tags;
+TorrentDownload remains disabled while its challenge response is invalid.
+qBittorrent may reach ShelfBridge over only the K3s pod and service networks,
+while Gluetun keeps public torrent and webseed traffic tunnel-only.
 
 ### Media automation day-to-day
 

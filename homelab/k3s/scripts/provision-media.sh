@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Provisions the K3s media stack: wires Prowlarr, Sonarr, Radarr, and
-# qBittorrent together through their APIs and completes the Jellyfin
-# first-run wizard. Safe to re-run. The compose equivalent lives under
-# hosts/mac-mini/media-automation/scripts.
+# Provisions the K3s media stack: wires Prowlarr, Sonarr, Radarr,
+# qBittorrent, ShelfBridge, and FlareSolverr together through their APIs and
+# completes the Jellyfin first-run wizard. Safe to re-run. The compose
+# equivalent lives under hosts/mac-mini/media-automation/scripts.
 #
 # qBittorrent owns its internet route through the Gluetun sidecar. Provisioning
 # must therefore work without a host-wide VPN, which ADR 024 replaces for this
@@ -89,7 +89,8 @@ wait_for_deployments() {
   echo "Waiting for media deployments to become available..."
   $KUBECTL wait --for=condition=available --timeout=300s \
     deployment/prowlarr deployment/sonarr deployment/radarr \
-    deployment/qbittorrent deployment/jellyfin
+    deployment/qbittorrent deployment/shelfbridge deployment/flaresolverr \
+    deployment/jellyfin
 }
 
 api_key() {
@@ -204,6 +205,10 @@ else
     echo "Jellyfin admin authentication failed; log in manually to create libraries" >&2
   fi
 fi
+
+# Book acquisition is optional and must not block the core applications or
+# Jellyfin's first-run bootstrap.
+uv run "$REPO_DIR/k3s/scripts/configure_book_indexers.py" configure
 
 echo ""
 echo "Media stack provisioned. Jellyfin: http://localhost:${JELLYFIN_PORT}"

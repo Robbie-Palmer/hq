@@ -156,11 +156,14 @@ import {
 } from "../domain/balanceImport";
 import { buildCashSchedule } from "../domain/cashCalendar";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
+import type { PerformanceFrequency } from "../domain/historicalPerformance";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
   accountDetails: AccountDetailView[];
-  investmentPerformance: () => ReturnType<typeof getInvestmentPerformance>;
+  investmentPerformance: (
+    frequency?: PerformanceFrequency,
+  ) => ReturnType<typeof getInvestmentPerformance>;
   getBalanceImportSource(): ReturnType<typeof balanceImportSource>;
   mergeAccountBalances(input: ReviewedBalances): Promise<void>;
   balanceReviewKey(id: string): string | undefined;
@@ -598,7 +601,8 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   return {
     accounts,
     accountDetails,
-    investmentPerformance: () => getInvestmentPerformance(repository),
+    investmentPerformance: (frequency?: PerformanceFrequency) =>
+      getInvestmentPerformance(repository, frequency),
     getBalanceImportSource: () => balanceImportSource(data),
     balanceReviewKey: (id: string) => balanceReviewKey(data, id),
     netWorthData,

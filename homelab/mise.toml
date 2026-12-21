@@ -652,23 +652,29 @@ run = '''
 pnpm exec tsc --project tsconfig.json
 pnpm exec tsx --test tests/media-vpn-manifests.test.ts
 uvx --from ruff==0.17.3 ruff check \
+  k3s/scripts/configure_book_indexers.py \
   k3s/overlays/home-media/media_status.py \
   k3s/overlays/home-media/media_health.py \
+  tests/test_configure_book_indexers.py \
   tests/test_media_status.py tests/test_media_health.py
 uv run --with mypy==2.4.1 --with pytest==9.2.0 \
   --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
+  --with fire==0.7.1 \
   mypy --strict \
+  k3s/scripts/configure_book_indexers.py \
   k3s/overlays/home-media/media_status.py \
   k3s/overlays/home-media/media_health.py \
+  tests/test_configure_book_indexers.py \
   tests/test_media_status.py tests/test_media_health.py
 export MEDIA_STATUS_COVERAGE_FILE="${TMPDIR:-/tmp}/homelab-media-status.coverage"
 export COVERAGE_FILE="$MEDIA_STATUS_COVERAGE_FILE"
 trap 'rm -f "$MEDIA_STATUS_COVERAGE_FILE"' EXIT
-PYTHONPATH=k3s/overlays/home-media uv run --python 3.12 \
+PYTHONPATH=k3s/scripts:k3s/overlays/home-media uv run --python 3.12 \
   --with pytest==9.2.0 --with pytest-cov==7.0.0 \
-  --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
+  --with fire==0.7.1 --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
   pytest tests/test_media_status.py tests/test_media_health.py \
-  --cov=media_status --cov=media_health \
+  tests/test_configure_book_indexers.py \
+  --cov=configure_book_indexers --cov=media_status --cov=media_health \
   --cov-report=term-missing --cov-fail-under=90
 '''
 
