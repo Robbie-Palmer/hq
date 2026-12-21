@@ -7,6 +7,11 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "${script_dir}/vector-development-ssh.sh"
 vector_development_prepare_ssh "${target}"
 
+if ! command -v curl >/dev/null 2>&1; then
+  echo "curl is required to verify Vector's advertised Attic endpoint" >&2
+  exit 1
+fi
+
 ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" 'bash -se' <<'REMOTE'
 set -euo pipefail
 trap 'status=$?
@@ -25,6 +30,10 @@ test "$(cryptsetup luksUUID /dev/disk/by-partlabel/disk-root-root)" = 526bbc1a-b
 test "$(cryptsetup luksDump --dump-json-metadata /dev/disk/by-partlabel/disk-root-root | jq '.keyslots | length')" -ge 2
 test -s /etc/secrets/initrd/vector-development_ssh_host_ed25519_key
 test "$(stat -c %a /etc/secrets/initrd/vector-development_ssh_host_ed25519_key)" = 600
+test -f /etc/secrets/atticd.env
+test ! -L /etc/secrets/atticd.env
+test "$(stat -c %U:%G /etc/secrets/atticd.env)" = root:root
+test "$(stat -c %a /etc/secrets/atticd.env)" = 600
 test -L /lib64/ld-linux-x86-64.so.2
 readlink -f /lib64/ld-linux-x86-64.so.2 | grep -F /nix/store/ >/dev/null
 ethtool enp58s0 | grep -Eq '^[[:space:]]*Supports Wake-on:.*g'
@@ -35,6 +44,7 @@ systemctl is-active --quiet NetworkManager.service
 systemctl is-active --quiet tailscaled.service
 systemctl is-active --quiet k3s.service
 systemctl is-active --quiet apparmor.service
+systemctl is-active --quiet atticd.service
 systemctl is-active --quiet vector-development-power-profile.service
 systemctl is-active --quiet vector-development-quiet-profile.service
 systemctl is-active --quiet vector-development-fan-curve.service
@@ -91,6 +101,21 @@ test "$(powerprofilesctl get)" = power-saver
 test "$(cat /sys/devices/platform/msi-ec/fan_mode)" = advanced
 test "$(cat /sys/devices/platform/msi-ec/shift_mode)" = eco
 vector-development-fan-curve check >/dev/null
+curl --fail --silent --show-error \
+  http://127.0.0.1:8080/homelab/nix-cache-info \
+  | grep -Fx 'StoreDir: /nix/store' >/dev/null
+test -f /root/.config/attic/config.toml
+test ! -L /root/.config/attic/config.toml
+test "$(stat -c %U:%G /root/.config/attic/config.toml)" = root:root
+test "$(stat -c %a /root/.config/attic/config.toml)" = 600
+if grep -F 'token-file = ' /root/.config/attic/config.toml >/dev/null; then
+  test -f /root/.config/attic/vector.token
+  test ! -L /root/.config/attic/vector.token
+  test "$(stat -c %U:%G /root/.config/attic/vector.token)" = root:root
+  test "$(stat -c %a /root/.config/attic/vector.token)" = 600
+fi
+XDG_CONFIG_HOME=/root/.config attic cache info vector:homelab 2>&1 \
+  | grep -F 'Public Key: homelab:3R+xNnNwYwQydO6lruvsqTcbF59LBu1pJAmiXZKuSBs=' >/dev/null
 test -s /var/lib/vector-development-thermal-monitor/status.json
 test -s /var/lib/vector-development-thermal-monitor/history.jsonl
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader \
@@ -202,5 +227,9 @@ fi
 smoke_run_id="health-$(date +%s)"
 KUBECONFIG=/etc/rancher/k3s/k3s.yaml \
   vector-gpu-benchmark smoke "${smoke_run_id}"
-echo "desktop, couch gaming and saves, encrypted remote boot, sandboxed browser, PostHog read access, exclusive GPU Jobs, NVIDIA telemetry, Tailscale, and the independent K3s server are healthy"
+echo "desktop, couch gaming and saves, shared Nix cache, encrypted remote boot, sandboxed browser, PostHog read access, exclusive GPU Jobs, NVIDIA telemetry, Tailscale, and the independent K3s server are healthy"
 REMOTE
+
+curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \
+  https://vector-development.tailaa0e46.ts.net:8443/homelab/nix-cache-info \
+  | grep -Fx 'StoreDir: /nix/store' >/dev/null

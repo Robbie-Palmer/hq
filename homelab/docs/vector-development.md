@@ -19,6 +19,81 @@ root filesystem on the remaining space.
 T3 Code state lives under `/srv/vector-development/t3-code` with a 500 GiB
 project quota. Rebuildable caches live under
 `/srv/vector-development/t3-code-cache` with a 250 GiB project quota.
+Attic stores the shared Nix binary cache under `/srv/vector-development/attic`
+with its own 100 GiB project quota. The declared project quotas leave about
+100 GiB unallocated for the local Nix store, filesystem overhead, and other
+host data. Attic data is rebuildable and excluded from the workstation backup
+set.
+
+## Shared Nix cache
+
+[ADR 030](../../ui/content/projects/homelab/adrs/030-disposable-attic-shared-nix-cache.mdx)
+introduced Attic as a disposable optimization rather than an artifact store.
+[ADR 035](../../ui/content/projects/homelab/adrs/035-bound-vector-attic-failure-domain.mdx)
+bounds its storage and isolates its failures from K3s and existing tailnet
+routes.
+[ADR 031](../../ui/content/projects/homelab/adrs/031-demand-driven-nix-cache-distribution.mdx)
+keeps distribution demand-driven instead of mirroring whole Nix stores.
+
+Vector runs the stable Nixpkgs Attic server with SQLite and local chunk
+storage. The server listens on loopback; Tailscale Serve publishes it only to
+the tailnet at `https://vector-development.tailaa0e46.ts.net:8443/`. The
+`homelab` cache allows unauthenticated reads from tailnet clients, while pushes
+require a cache-scoped token. Attic expires paths after three months without
+access, and the filesystem quota caps the service at 100 GiB. Attic's data
+layout and quota units are prerequisites for Attic alone, so a cache-specific
+provisioning failure does not block K3s.
+
+Install the server's JWT signing secret before the first rebuild, then create
+the cache after the service starts:
+
+```bash
+mise run //homelab:vector-attic-secret-install
+VECTOR_DEVELOPMENT_SKIP_HEALTH=1 mise run //homelab:vector-rebuild
+mise run //homelab:vector-attic-initialize
+mise run //homelab:vector-health
+```
+
+The secret installer preserves a valid existing secret. The initializer uses
+a ten-minute administration token to make the cache public and rotates a
+one-year, cache-scoped writer token in root's Attic configuration on every
+run.
+
+The cache's public signing key is committed in the Vector and
+`remote-development` lifecycle settings. Clients make one connection attempt,
+stop waiting after three seconds, and fall back to local builds when Vector is
+asleep. The health task checks the advertised tailnet URL from the invoking
+client as well as the loopback service on Vector. A new client can
+consume the cache through `homelab.hostLifecycle.binaryCaches`. To give a
+machine push access, generate a dedicated token on Vector, then store it in a
+mode-0600 token file on that client without putting it in shell history or a
+process argument:
+
+```bash
+sudo atticd-atticadm make-token \
+  --sub "$MACHINE_NAME" \
+  --validity 1y \
+  --pull homelab \
+  --push homelab
+read -r -s ATTIC_TOKEN
+attic_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/attic"
+install -d -m 0700 "$attic_config_dir"
+umask 077
+printf '%s\n' "$ATTIC_TOKEN" >"$attic_config_dir/vector.token"
+unset ATTIC_TOKEN
+cat >"$attic_config_dir/config.toml" <<EOF
+[servers.vector]
+endpoint = "https://vector-development.tailaa0e46.ts.net:8443/"
+token-file = "$attic_config_dir/vector.token"
+EOF
+chmod 0600 "$attic_config_dir/config.toml"
+attic push vector:homelab ./result
+```
+
+Treat writer tokens as secrets. The endpoint and public signing key are safe
+to commit; JWTs and the server's token-signing secret are not. If the Attic
+database is discarded, recreate the cache and update the committed public key
+before clients trust its replacement.
 
 ## Preflight
 

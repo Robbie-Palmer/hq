@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  stablePkgs,
   ...
 }:
 
@@ -9,15 +10,24 @@ let
   dataMount = "/srv/vector-development";
   operatorDataPath = "${dataMount}/t3-code";
   cacheDataPath = "${dataMount}/t3-code-cache";
+  atticDataPath = "${dataMount}/attic";
+  atticEnvironmentFile = "/etc/secrets/atticd.env";
+  atticTailnetHost = "vector-development.tailaa0e46.ts.net";
+  atticTailnetPort = 8443;
   operatorProjectId = "3000";
   cacheProjectId = "3001";
+  atticProjectId = "3002";
   operatorBlockHardLimit = "500G";
   operatorBlockHardLimitKiB = "524288000";
   operatorInodeHardLimit = "8000000";
   cacheBlockHardLimit = "250G";
   cacheBlockHardLimitKiB = "262144000";
   cacheInodeHardLimit = "5000000";
-  projectQuotaLayoutVersion = "1";
+  atticBlockHardLimit = "100G";
+  atticBlockHardLimitKiB = "104857600";
+  atticInodeHardLimit = "4000000";
+  projectQuotaLayoutVersion = "2";
+  atticProjectQuotaLayoutVersion = "1";
   operatorKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM10tppAS+3nlXzecNqk+YUuzwN2KtT5//gwoUqhDt36 robbiepalmer@live.co.uk"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk"
@@ -79,6 +89,23 @@ let
       util-linux
     ];
     text = builtins.readFile ./scripts/apply-project-quotas.bash;
+  };
+  atticDataLayoutScript = pkgs.writeShellApplication {
+    name = "vector-development-attic-data-layout";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/create-attic-data-layout.bash;
+  };
+  atticProjectQuotaScript = pkgs.writeShellApplication {
+    name = "vector-development-attic-project-quota";
+    runtimeInputs = with pkgs; [
+      coreutils
+      e2fsprogs
+      findutils
+      gawk
+      quota
+      util-linux
+    ];
+    text = builtins.readFile ./scripts/apply-attic-project-quota.bash;
   };
   tailscaleServeScript = pkgs.writeShellApplication {
     name = "vector-development-tailscale-serve";
@@ -178,7 +205,16 @@ in
       };
     };
     requiredMounts = [ "/" ];
-    secretBootstrapPaths = [ initrdHostKey ];
+    binaryCaches = [
+      {
+        url = "https://${atticTailnetHost}:${toString atticTailnetPort}/homelab";
+        publicKey = "homelab:3R+xNnNwYwQydO6lruvsqTcbF59LBu1pJAmiXZKuSBs=";
+      }
+    ];
+    secretBootstrapPaths = [
+      initrdHostKey
+      atticEnvironmentFile
+    ];
   };
 
   networking = {
@@ -281,6 +317,38 @@ in
   };
 
   services = {
+    atticd = {
+      enable = true;
+      package = stablePkgs.attic-server;
+      environmentFile = atticEnvironmentFile;
+      settings = {
+        listen = "127.0.0.1:8080";
+        allowed-hosts = [
+          "127.0.0.1:8080"
+          "${atticTailnetHost}:${toString atticTailnetPort}"
+        ];
+        api-endpoint = "https://${atticTailnetHost}:${toString atticTailnetPort}/";
+        database.url = "sqlite://${atticDataPath}/server.db?mode=rwc";
+        storage = {
+          type = "local";
+          path = "${atticDataPath}/storage";
+        };
+        chunking = {
+          nar-size-threshold = 64 * 1024;
+          min-size = 16 * 1024;
+          avg-size = 64 * 1024;
+          max-size = 256 * 1024;
+        };
+        compression = {
+          type = "zstd";
+          level = 8;
+        };
+        garbage-collection = {
+          interval = "12 hours";
+          default-retention-period = "3 months";
+        };
+      };
+    };
     displayManager.gdm = {
       enable = true;
       autoSuspend = false;
@@ -372,7 +440,15 @@ in
   };
 
   users = {
+    groups.atticd.gid = 2001;
     groups.t3code.gid = 2000;
+    users.atticd = {
+      isSystemUser = true;
+      uid = 2001;
+      group = "atticd";
+      home = atticDataPath;
+      createHome = false;
+    };
     users.t3code = {
       isSystemUser = true;
       uid = 2000;
@@ -404,14 +480,17 @@ in
       projects.text = ''
         ${operatorProjectId}:${operatorDataPath}
         ${cacheProjectId}:${cacheDataPath}
+        ${atticProjectId}:${atticDataPath}
       '';
       projid.text = ''
         t3-code-operator:${operatorProjectId}
         t3-code-cache:${cacheProjectId}
+        attic-cache:${atticProjectId}
       '';
     };
     systemPackages = with pkgs; [
       brave
+      stablePkgs.attic-client
       curl
       e2fsprogs
       ethtool
@@ -527,6 +606,57 @@ in
       VECTOR_CACHE_BLOCK_HARD_LIMIT_KIB = cacheBlockHardLimitKiB;
       VECTOR_CACHE_INODE_HARD_LIMIT = cacheInodeHardLimit;
     };
+  };
+
+  systemd.services.vector-development-attic-data-layout = {
+    description = "Create Vector Attic data directories";
+    after = [ "vector-development-data-layout.service" ];
+    requires = [ "vector-development-data-layout.service" ];
+    serviceConfig = {
+      ExecStart = "${atticDataLayoutScript}/bin/vector-development-attic-data-layout";
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    environment.VECTOR_ATTIC_DATA_PATH = atticDataPath;
+  };
+
+  systemd.services.vector-development-attic-project-quota = {
+    description = "Apply the Vector Attic project quota";
+    after = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-project-quotas.service"
+    ];
+    requires = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-project-quotas.service"
+    ];
+    serviceConfig = {
+      ExecStart = "${atticProjectQuotaScript}/bin/vector-development-attic-project-quota";
+      Type = "oneshot";
+      RemainAfterExit = true;
+      StateDirectory = "vector-development";
+      StateDirectoryMode = "0700";
+    };
+    environment = {
+      VECTOR_ATTIC_PROJECT_QUOTA_LAYOUT_VERSION = atticProjectQuotaLayoutVersion;
+      VECTOR_ATTIC_DATA_PATH = atticDataPath;
+      VECTOR_ATTIC_PROJECT_ID = atticProjectId;
+      VECTOR_ATTIC_BLOCK_HARD_LIMIT = atticBlockHardLimit;
+      VECTOR_ATTIC_BLOCK_HARD_LIMIT_KIB = atticBlockHardLimitKiB;
+      VECTOR_ATTIC_INODE_HARD_LIMIT = atticInodeHardLimit;
+    };
+  };
+
+  systemd.services.atticd = {
+    after = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-attic-project-quota.service"
+    ];
+    requires = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-attic-project-quota.service"
+    ];
+    serviceConfig.ReadWritePaths = [ atticDataPath ];
   };
 
   systemd.services.vector-development-power-profile = {
