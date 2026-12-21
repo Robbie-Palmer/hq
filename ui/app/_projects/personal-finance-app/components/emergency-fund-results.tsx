@@ -151,7 +151,7 @@ function ReserveStressChart({
   return (
     <div className="space-y-3">
       <label className="grid max-w-sm gap-1 text-sm">
-        Stress scenario
+        <span>Stress scenario</span>
         <select
           className="h-9 w-full rounded-md border border-input bg-background px-2"
           value={current.scenarioId}
