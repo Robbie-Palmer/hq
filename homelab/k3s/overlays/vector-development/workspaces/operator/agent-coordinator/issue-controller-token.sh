@@ -2,7 +2,7 @@
 set -euo pipefail
 
 controller_t3_home=${T3CODE_HOME:-/data/home/.t3}
-controller_token_directory=${T3_CONTROLLER_TOKEN_DIRECTORY:-/var/run/t3-controller}
+controller_token_directory=${T3_CONTROLLER_TOKEN_DIRECTORY:-/var/run/t3-controller/runtime}
 controller_token_file=${controller_token_directory}/token
 controller_expiry_file=${controller_token_directory}/expires-at
 token_ttl_seconds=86400

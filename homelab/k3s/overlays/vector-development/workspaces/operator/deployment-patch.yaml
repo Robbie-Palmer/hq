@@ -190,7 +190,7 @@ spec:
             - name: T3CODE_HOME
               value: /data/home/.t3
             - name: T3_CONTROLLER_TOKEN_DIRECTORY
-              value: /var/run/t3-controller
+              value: /var/run/t3-controller/runtime
           startupProbe:
             exec:
               command:
@@ -248,10 +248,14 @@ spec:
             - name: HOME
               value: /tmp/controller-home
             - name: T3_CONTROLLER_TOKEN_FILE
-              value: /var/run/t3-controller/token
+              value: /var/run/t3-controller/runtime/token
             - name: AGENT_COORDINATOR_POLICY_DIRECTORY
               value: /etc/agent-coordinator
+            - name: AGENT_COORDINATOR_CHECKOUT_ROOT
+              value: /workspace/hq
             - name: AGENT_COORDINATOR_PROJECT_ROOT
+              value: /data/workspaces/hq
+            - name: MISE_TRUSTED_CONFIG_PATHS
               value: /workspace/hq
             - name: T3_ORIGIN
               value: http://127.0.0.1:3773

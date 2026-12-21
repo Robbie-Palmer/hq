@@ -2812,8 +2812,14 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.equal(typeof controllerTokenIssuer, "string");
   assert.match(controllerTokenIssuer as string, /--ttl 24h/);
   assert.match(controllerTokenIssuer as string, /rotation_interval_seconds=79200/);
+  assert.match(
+    controllerTokenIssuer as string,
+    /T3_CONTROLLER_TOKEN_DIRECTORY:-\/var\/run\/t3-controller\/runtime/,
+  );
   assert.match(controllerTokenIssuer as string, /mv -f -- "\$\{token_temporary\}"/);
   assert.match(controllerLauncher as string, /T3_CONTROLLER_TOKEN_FILE/);
+  assert.match(controllerLauncher as string, /AGENT_COORDINATOR_CHECKOUT_ROOT/);
+  assert.match(controllerLauncher as string, /controller_project_root/);
   assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
   const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
   const tokenIssuerScript = fileURLToPath(
@@ -2881,6 +2887,16 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.ok(t3Container);
   assert.ok(controllerContainer);
   assert.ok(tokenIssuerContainer);
+  assert.equal(
+    valueAt(deployment, [
+      "spec",
+      "template",
+      "spec",
+      "securityContext",
+      "fsGroup",
+    ]),
+    2000,
+  );
   assert.deepEqual(tokenIssuerContainer.command, [
     "/opt/agent-coordinator/issue-controller-token",
     "run",
@@ -2896,7 +2912,19 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   );
   assert.equal(
     controllerContainer.env.find(
+      ({ name }: { name: string }) => name === "AGENT_COORDINATOR_CHECKOUT_ROOT",
+    )?.value,
+    "/workspace/hq",
+  );
+  assert.equal(
+    controllerContainer.env.find(
       ({ name }: { name: string }) => name === "AGENT_COORDINATOR_PROJECT_ROOT",
+    )?.value,
+    "/data/workspaces/hq",
+  );
+  assert.equal(
+    controllerContainer.env.find(
+      ({ name }: { name: string }) => name === "MISE_TRUSTED_CONFIG_PATHS",
     )?.value,
     "/workspace/hq",
   );
@@ -2904,7 +2932,13 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     controllerContainer.env.find(
       ({ name }: { name: string }) => name === "T3_CONTROLLER_TOKEN_FILE",
     )?.value,
-    "/var/run/t3-controller/token",
+    "/var/run/t3-controller/runtime/token",
+  );
+  assert.equal(
+    tokenIssuerContainer.env.find(
+      ({ name }: { name: string }) => name === "T3_CONTROLLER_TOKEN_DIRECTORY",
+    )?.value,
+    "/var/run/t3-controller/runtime",
   );
   assert.equal(
     controllerContainer.env.some(
@@ -2932,6 +2966,12 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   );
   const mounts = valueAt(t3Container, ["volumeMounts"]);
   assert.ok(Array.isArray(mounts));
+  assert.deepEqual(
+    mounts.find(
+      ({ name, mountPath }) => name === "data" && mountPath === "/data",
+    ),
+    { mountPath: "/data", name: "data" },
+  );
   assert.deepEqual(
     mounts.find(({ name }) => name === "agent-coordinator-vulnerability-controller"),
     {
