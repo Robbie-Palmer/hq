@@ -633,6 +633,10 @@ run = "bash scripts/home-virgin-tv.sh status"
 description = "Restart the Virgin TV controller and verify it reconnects"
 run = "bash scripts/home-virgin-tv.sh restart"
 
+[tasks.virgin-tv-volume-credential-check]
+description = "Verify the Virgin TV controller is using its volume-backed credential"
+run = "bash scripts/home-virgin-tv.sh verify-volume-credential"
+
 [tasks.k3s-render-home]
 description = "Render the home t3-code overlay"
 run = "kubectl kustomize k3s/overlays/home"

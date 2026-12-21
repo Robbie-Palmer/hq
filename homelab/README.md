@@ -1016,14 +1016,17 @@ new schedule. Controller images use a source-content tag rather than a mutable
 version tag, so rebuilding the image changes the Deployment revision and an
 older locally retained image remains addressable for rollback.
 
-Use `mise //homelab:virgin-tv-restart` to restart the controller and prove it
-can reconnect specifically with the rotated token stored on its persistent
-volume. The command fails if the replacement pod falls back to the seed Secret.
+Use `mise //homelab:virgin-tv-restart` to restart the controller and verify it
+reconnects with either valid credential source. During commissioning, follow it
+with `mise //homelab:virgin-tv-volume-credential-check` to prove the controller
+is specifically using the rotated token stored on its persistent volume.
 
 Open `https://robbies-mac-mini.<tailnet-name>.ts.net:8445/` from a device on
 the tailnet. No router port or Tailscale Funnel is used. If Virgin invalidates
 the session completely, run `mise //homelab:virgin-tv-secret-install` with a
-new refresh token, then run `mise //homelab:virgin-tv-restart`.
+new refresh token, then run `mise //homelab:virgin-tv-restart`. Falling back to
+that replacement seed is valid recovery; the separate volume-credential check
+should fail until the client rotates and persists a new token.
 
 ## SilverBullet on the Mac mini
 

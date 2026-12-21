@@ -36,7 +36,7 @@ apply_overlay() {
     '  - ../home-virgin-tv-remote' \
     'images:' \
     '  - name: localhost/virgin-tv-remote' \
-    "    newTag: ${tag}" \
+    "    newTag: '${tag}'" \
     >"${render_dir}/kustomization.yaml"
   if ! bash scripts/apply-kustomize-overlay.sh \
     "${render_dir}" \
@@ -116,12 +116,14 @@ case "${action}" in
       scripts/load-home-virgin-tv-image.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/port-forward.sh \
-      images/virgin-tv-remote/run-tests.sh; do
+      images/virgin-tv-remote/run-tests.sh \
+      tests/home-virgin-tv-script.test.sh; do
       bash -n "${script}"
     done
     plutil -lint \
       hosts/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
     bash tests/home-virgin-tv-secret.test.sh
+    bash tests/home-virgin-tv-script.test.sh
     bash tests/home-virgin-tv-tunnel.test.sh
     ;;
   validate-schedule)
@@ -142,7 +144,7 @@ case "${action}" in
       '  - ../home-virgin-tv-remote' \
       'images:' \
       '  - name: localhost/virgin-tv-remote' \
-      "    newTag: ${tag}" \
+      "    newTag: '${tag}'" \
       >"${render_dir}/kustomization.yaml"
     kubectl kustomize "${render_dir}"
     ;;
@@ -179,19 +181,31 @@ case "${action}" in
       rollout restart deployment/virgin-tv-remote
     kubectl --context "${context}" --namespace virgin-tv-remote \
       rollout status deployment/virgin-tv-remote --timeout=180s
+    credential_source=$(curl --retry 10 --retry-delay 2 --retry-connrefused \
+      --fail --silent --show-error http://127.0.0.1:30775/api/state \
+      | jq --exit-status --raw-output '
+          if .credential_source == "volume" or .credential_source == "seed" then
+            .credential_source
+          else
+            error("unexpected credential source: \(.credential_source)")
+          end
+        ')
+    echo "Virgin TV controller reconnected with its ${credential_source} credential"
+    ;;
+  verify-volume-credential)
     curl --retry 10 --retry-delay 2 --retry-connrefused \
       --fail --silent --show-error http://127.0.0.1:30775/api/state \
       | jq --exit-status '
           if .credential_source == "volume" then
-            empty
+            true
           else
             error("expected volume credential, found \(.credential_source)")
           end
-        '
-    echo "Virgin TV controller reconnected with its volume-backed credential"
+        ' >/dev/null
+    echo "Virgin TV controller is using its volume-backed credential"
     ;;
   *)
-    echo "Usage: $0 {image-ref|lock|build|test|lint|validate-schedule|render|dry-run|deploy|status|restart}" >&2
+    echo "Usage: $0 {image-ref|lock|build|test|lint|validate-schedule|render|dry-run|deploy|status|restart|verify-volume-credential}" >&2
     exit 2
     ;;
 esac

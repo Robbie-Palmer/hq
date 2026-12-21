@@ -135,6 +135,7 @@ class ScheduleHistoryDocument(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     records: dict[str, ScheduleRecord]
+    completed_keys: tuple[str, ...] = ()
 
 
 def normalized_title(value: str) -> str:
@@ -179,7 +180,7 @@ def _entry_occurrences(
     occurrences: list[ResolvedOccurrence] = []
     for guide in guides:
         for event in guide.get_channel_events(channel_id):
-            occurrence = _event_occurrence(config, entry, event)
+            occurrence = _event_occurrence(config, entry, event, channel_id)
             if occurrence is not None:
                 occurrences.append(occurrence)
     return occurrences
@@ -189,6 +190,7 @@ def _event_occurrence(
     config: ScheduleConfig,
     entry: ScheduleEntry,
     event: Any,
+    channel_id: str,
 ) -> ResolvedOccurrence | None:
     if event.is_placeholder or event.start_time is None:
         return None
@@ -201,7 +203,7 @@ def _event_occurrence(
 
     event_id = event.event_id or str(int(event.start_time))
     return ResolvedOccurrence(
-        key=f"{entry.id}:{event_id}",
+        key=f"{channel_id}:{event_id}",
         entry=entry,
         scheduled_for=scheduled_for,
         event_id=event_id,
@@ -241,28 +243,30 @@ def next_occurrence(
 class ScheduleHistory:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
-        self._records = self._load()
+        self._records, self._completed_keys = self._load()
         if self._mark_interrupted_records():
-            self._save(self._records)
+            self._save(self._records, self._completed_keys)
 
-    def _load(self) -> dict[str, ScheduleRecord]:
+    def _load(self) -> tuple[dict[str, ScheduleRecord], set[str]]:
         try:
             document = ScheduleHistoryDocument.model_validate_json(
                 self.path.read_text(encoding="utf-8")
             )
         except FileNotFoundError:
-            return {}
+            return {}, set()
         except ValidationError as error:
             if any(detail["type"] == "json_invalid" for detail in error.errors()):
                 raise ValueError("schedule history is not valid JSON") from error
             raise ValueError(f"invalid schedule history: {error}") from error
-        return document.records
+        completed_keys = set(document.completed_keys)
+        completed_keys.update(document.records)
+        return document.records, completed_keys
 
     def keys(self) -> set[str]:
-        return set(self._records)
+        return set(self._completed_keys)
 
     def __contains__(self, key: str) -> bool:
-        return key in self._records
+        return key in self._completed_keys
 
     def record(self, key: str, value: ScheduleRecord) -> None:
         candidate = {**self._records, key: value}
@@ -272,8 +276,10 @@ class ScheduleHistory:
             reverse=True,
         )[:MAX_HISTORY_RECORDS]
         candidate = dict(ordered)
-        self._save(candidate)
+        completed_keys = self._completed_keys | {key}
+        self._save(candidate, completed_keys)
         self._records = candidate
+        self._completed_keys = completed_keys
 
     def recent(self, limit: int = 10) -> list[ScheduleRecord]:
         return list(self._records.values())[:limit]
@@ -290,14 +296,21 @@ class ScheduleHistory:
             changed = True
         return changed
 
-    def _save(self, records: dict[str, ScheduleRecord]) -> None:
+    def _save(
+        self,
+        records: dict[str, ScheduleRecord],
+        completed_keys: set[str],
+    ) -> None:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(
             dir=self.path.parent,
             prefix=f".{self.path.name}.",
         )
         temporary_path = Path(temporary_name)
-        document = ScheduleHistoryDocument(records=records)
+        document = ScheduleHistoryDocument(
+            records=records,
+            completed_keys=tuple(sorted(completed_keys)),
+        )
         try:
             os.fchmod(descriptor, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:

@@ -33,6 +33,7 @@ let deviceId = null;
 let channelSignature = "";
 let latestData = null;
 let failedArtwork = null;
+let artworkDeviceId = null;
 const artworkRefreshMilliseconds = 30_000;
 
 function readableState(value) {
@@ -104,9 +105,11 @@ function playbackLabel(device) {
 function renderArtwork(device) {
   const sourceUrl = device.artwork_url;
   if (!sourceUrl) {
+    artworkDeviceId = null;
     elements.artworkFrame.hidden = true;
     return;
   }
+  artworkDeviceId = device.id;
   const isProgrammeArtwork = device.artwork_kind === "programme";
   const separator = sourceUrl.includes("?") ? "&" : "?";
   const refresh = Math.floor(Date.now() / artworkRefreshMilliseconds);
@@ -353,6 +356,10 @@ elements.deviceSelect.addEventListener("change", () => {
 });
 
 elements.artwork.addEventListener("load", () => {
+  if (artworkDeviceId !== deviceId) {
+    elements.artworkFrame.hidden = true;
+    return;
+  }
   failedArtwork = null;
   elements.artworkFrame.hidden = false;
 });

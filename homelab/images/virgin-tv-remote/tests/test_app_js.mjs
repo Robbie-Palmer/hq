@@ -7,8 +7,9 @@ function element() {
   return {
     hidden: false,
     style: {},
+    listeners: new Map(),
     classList: { toggle() {} },
-    addEventListener() {},
+    addEventListener(name, handler) { this.listeners.set(name, handler); },
     append() {},
     getAttribute(name) { return name === "src" ? this.src || null : null; },
     replaceChildren() {},
@@ -35,7 +36,11 @@ function loadApp() {
   vm.createContext(sandbox);
   const source = readFileSync(new URL("../app.js", import.meta.url), "utf8");
   vm.runInContext(
-    `${source}\nthis.testApi = { finiteNumber, renderArtwork };`,
+    `${source}\nthis.testApi = {
+      finiteNumber,
+      renderArtwork,
+      selectDevice: (value) => { deviceId = value; },
+    };`,
     sandbox,
   );
   return { elements, ...sandbox.testApi };
@@ -68,4 +73,24 @@ test("renderArtwork restores an unchanged image after a device switch", () => {
   renderArtwork(device);
   assert.equal(frame.hidden, false);
   assert.equal(artwork.src, device.artwork_url);
+});
+
+test("a stale artwork load cannot reveal a previous device image", () => {
+  const { elements, renderArtwork, selectDevice } = loadApp();
+  const frame = elements.get("#artwork-frame");
+  const artwork = elements.get("#artwork");
+
+  selectDevice("box-a");
+  renderArtwork({
+    id: "box-a",
+    artwork_url: "https://images.example.test/box-a.jpg",
+    artwork_kind: "programme",
+    programme: "Morning Live",
+  });
+
+  selectDevice("box-b");
+  renderArtwork({ id: "box-b", artwork_url: null });
+  artwork.listeners.get("load")();
+
+  assert.equal(frame.hidden, true);
 });

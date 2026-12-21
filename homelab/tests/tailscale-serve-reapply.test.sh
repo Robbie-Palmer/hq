@@ -40,6 +40,14 @@ chmod +x "${mock_tailscale}"
 
 run_reapply() {
   local status_json="$1"
+  local sb_port="${2:-3001}"
+  local sb_https_port="${3:-443}"
+  local virgin_tv_port="${4:-30775}"
+  local virgin_tv_https_port="${5:-8445}"
+  SB_PORT="${sb_port}" \
+  SB_HTTPS_PORT="${sb_https_port}" \
+  VIRGIN_TV_PORT="${virgin_tv_port}" \
+  VIRGIN_TV_HTTPS_PORT="${virgin_tv_https_port}" \
   TAILSCALE_COMMAND="${mock_tailscale}" \
   TAILSCALE_STATUS_JSON="${status_json}" \
   TAILSCALE_SERVE_TRACE="${trace_file}" \
@@ -48,7 +56,11 @@ run_reapply() {
 
 run_reapply_expect_failure() {
   local status_json="$1"
-  if TAILSCALE_COMMAND="${mock_tailscale}" \
+  if SB_PORT=3001 \
+    SB_HTTPS_PORT=443 \
+    VIRGIN_TV_PORT=30775 \
+    VIRGIN_TV_HTTPS_PORT=8445 \
+    TAILSCALE_COMMAND="${mock_tailscale}" \
     TAILSCALE_STATUS_JSON="${status_json}" \
     TAILSCALE_SERVE_TRACE="${trace_file}" \
     TAILSCALE_FAIL_ARGUMENTS="serve --yes --bg --https=443 3001" \
@@ -105,11 +117,7 @@ run_reapply "${wrong_listener_status}"
 [[ "$(<"${trace_file}")" == "serve --yes --bg --https=443 3001" ]]
 
 : >"${trace_file}"
-SB_PORT=3002 \
-SB_HTTPS_PORT=9444 \
-VIRGIN_TV_PORT=30776 \
-VIRGIN_TV_HTTPS_PORT=9445 \
-  run_reapply '{
+run_reapply '{
   "TCP": {"9444": {"HTTPS": true}, "9445": {"HTTPS": true}},
   "Web": {
     "mac-mini.example.ts.net:9444": {
@@ -119,7 +127,7 @@ VIRGIN_TV_HTTPS_PORT=9445 \
       "Handlers": {"/": {"Proxy": "http://127.0.0.1:30776"}}
     }
   }
-}'
+}' 3002 9444 30776 9445
 [[ ! -s "${trace_file}" ]]
 
 : >"${trace_file}"

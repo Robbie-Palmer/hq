@@ -619,8 +619,48 @@ class TestProgrammeSchedule:
 
             assert len(result) == 1
             assert result[0].event_id == str(int(start.timestamp()))
-            assert result[0].key == f"morning-live:{int(start.timestamp())}"
+            assert result[0].key == f"bbc-one:{int(start.timestamp())}"
             assert next_occurrence(result, "other-programme", start) is None
+
+    def test_overlapping_entries_share_one_broadcast_occurrence(self) -> None:
+        class Guide:
+            def get_channel_events(self, _channel_id: str) -> list[SimpleNamespace]:
+                return [
+                    SimpleNamespace(
+                        event_id="event-1",
+                        title="Morning Live",
+                        start_time=datetime(
+                            2026, 12, 21, 9, 30, tzinfo=UTC
+                        ).timestamp(),
+                        is_placeholder=False,
+                    )
+                ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = load_schedule(
+                self.write_schedule(
+                    directory,
+                    [
+                        {
+                            "id": "morning-live-primary",
+                            "programme": "Morning Live",
+                            "channel_number": "101",
+                        },
+                        {
+                            "id": "morning-live-overlap",
+                            "programme": "Morning Live",
+                            "channel_number": "101",
+                        },
+                    ],
+                )
+            )
+            channels = {"bbc-one": SimpleNamespace(id="bbc-one", channel_number="101")}
+
+            result = resolve_guide_occurrences(config, [Guide()], channels)
+
+            assert len(result) == 1
+            assert result[0].key == "bbc-one:event-1"
+            assert result[0].entry.id == "morning-live-primary"
 
     def test_guide_event_key_survives_start_time_change(self) -> None:
         class Guide:
@@ -651,7 +691,7 @@ class TestProgrammeSchedule:
                 channels,
             )[0]
 
-            assert first.key == "morning-live:stable-event-id"
+            assert first.key == "bbc-one:stable-event-id"
             assert moved.key == first.key
 
     def test_history_survives_restart_and_is_private(self) -> None:
@@ -696,6 +736,32 @@ class TestProgrammeSchedule:
                 persisted.records["morning-live:event-1"].status
                 is ScheduleStatus.INTERRUPTED_UNKNOWN
             )
+
+    def test_display_history_limit_does_not_forget_completed_keys(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        path = tmp_path / "schedule-state.json"
+        history = ScheduleHistory(path)
+        attempted_at = datetime(2026, 12, 21, 9, 30, tzinfo=UTC)
+        for index in range(101):
+            history.record(
+                f"bbc-one:event-{index}",
+                ScheduleRecord(
+                    attempted_at=attempted_at + timedelta(seconds=index),
+                    status=ScheduleStatus.CONFIRMED,
+                ),
+            )
+
+        reloaded = ScheduleHistory(path)
+
+        assert len(reloaded.recent(limit=200)) == 100
+        assert len(reloaded.keys()) == 101
+        assert "bbc-one:event-0" in reloaded
+        persisted = ScheduleHistoryDocument.model_validate_json(
+            path.read_text(encoding="utf-8")
+        )
+        assert len(persisted.completed_keys) == 101
 
     def test_corrupt_history_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
