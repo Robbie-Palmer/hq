@@ -75,12 +75,7 @@ function ReserveChart({ paths, currency }: ReserveChartProps) {
   const [month, setMonth] = useState(0);
   const duration = paths[0].path.length;
   const index = Math.min(month, duration);
-  const series = paths.map(({ policyMonths }, i) => ({
-    id: String(i),
-    label: reserveLabel(policyMonths),
-    color: planningSeriesColor(i),
-  }));
-  const data = reservePoints(paths);
+  const series = reserveSeries(paths);
   return (
     <>
       <ul
@@ -99,9 +94,13 @@ function ReserveChart({ paths, currency }: ReserveChartProps) {
         ))}
       </ul>
       <PlanningSeriesChart
-        data={data}
+        data={reservePoints(paths)}
         series={series}
-        label="Current and target reserve under stress"
+        label={
+          paths.length > 1
+            ? "Current and target reserve under stress"
+            : "Current reserve under stress"
+        }
         timeLabel={monthLabel}
         formatValue={(value) => formatCurrencyAxisTick(value, currency)}
         formatTooltipValue={(value) => formatAccountCurrency(value, currency)}
@@ -130,23 +129,22 @@ function ReserveChart({ paths, currency }: ReserveChartProps) {
 }
 
 function ReserveStressChart({
-  analysis,
+  currentResults,
+  policyResults,
   currency,
-}: Readonly<{ analysis: EmergencyFundAnalysis; currency: Currency }>) {
-  const [scenarioId, setScenarioId] = useState(
-    analysis.currentResults[0]?.scenarioId,
-  );
+}: Readonly<{
+  currentResults: EmergencyFundStressResult[];
+  policyResults: EmergencyFundStressResult[];
+  currency: Currency;
+}>) {
+  const [scenarioId, setScenarioId] = useState(currentResults[0]?.scenarioId);
   const current =
-    analysis.currentResults.find((item) => item.scenarioId === scenarioId) ??
-    analysis.currentResults[0];
+    currentResults.find((item) => item.scenarioId === scenarioId) ??
+    currentResults[0];
   if (!current) return null;
   const paths: ReserveChartProps["paths"] = [
     current,
-    ...analysis.policyResults.filter(
-      (item) =>
-        analysis.accessibleCoverageMonths != null &&
-        item.scenarioId === current.scenarioId,
-    ),
+    ...policyResults.filter((item) => item.scenarioId === current.scenarioId),
   ];
   return (
     <div className="space-y-3">
@@ -157,7 +155,7 @@ function ReserveStressChart({
           value={current.scenarioId}
           onChange={(event) => setScenarioId(event.currentTarget.value)}
         >
-          {analysis.currentResults.map(({ scenarioId: id, scenarioName }) => (
+          {currentResults.map(({ scenarioId: id, scenarioName }) => (
             <option key={id} value={id}>
               {scenarioName}
             </option>
@@ -189,18 +187,25 @@ function targetPosition(
 export function EmergencyFundResults({
   analysis,
   baseCurrency,
-}: Readonly<{ analysis: EmergencyFundAnalysis; baseCurrency: Currency }>) {
+  hasSpendingEstimate,
+}: Readonly<{
+  analysis: EmergencyFundAnalysis;
+  baseCurrency: Currency;
+  hasSpendingEstimate: boolean;
+}>) {
   const money = (value: number) => formatAccountCurrency(value, baseCurrency);
+  const coverageMonths = hasSpendingEstimate
+    ? analysis.accessibleCoverageMonths
+    : null;
   return (
     <div className="space-y-4">
       <p className="text-sm">
-        <strong>{money(analysis.accessibleFunds)}</strong> accessible today for{" "}
-        {money(analysis.monthlyEssentialNeed)}/month of essentials.
-        {analysis.accessibleCoverageMonths == null
-          ? " Coverage needs a spending estimate."
-          : ` Covers ${analysis.accessibleCoverageMonths.toFixed(1)} months.`}
+        <strong>{money(analysis.accessibleFunds)}</strong> accessible today.
+        {coverageMonths == null
+          ? " Coverage needs a spending estimate. The chart includes only known costs."
+          : ` Covers ${coverageMonths.toFixed(1)} months at ${money(analysis.monthlyEssentialNeed)}/month of essentials.`}
       </p>
-      {analysis.accessibleCoverageMonths != null && (
+      {coverageMonths != null && (
         <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           {analysis.policyTargets.map((policy) => (
             <li key={policy.months}>
@@ -212,9 +217,21 @@ export function EmergencyFundResults({
           ))}
         </ul>
       )}
-      <ReserveStressChart analysis={analysis} currency={baseCurrency} />
+      <ReserveStressChart
+        currentResults={analysis.currentResults}
+        policyResults={coverageMonths == null ? [] : analysis.policyResults}
+        currency={baseCurrency}
+      />
     </div>
   );
+}
+
+function reserveSeries(paths: ReserveChartProps["paths"]) {
+  return paths.map(({ policyMonths }, i) => ({
+    id: String(i),
+    label: reserveLabel(policyMonths),
+    color: planningSeriesColor(i),
+  }));
 }
 
 function reservePoints(paths: ReserveChartProps["paths"]) {

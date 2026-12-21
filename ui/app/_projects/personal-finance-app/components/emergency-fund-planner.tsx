@@ -42,6 +42,9 @@ export function EmergencyFundPlanner() {
       {planner.analysis && (
         <EmergencyFundResults
           analysis={planner.analysis}
+          hasSpendingEstimate={
+            planner.emergencyFundFacts.essentialMonthlyExpenditure != null
+          }
           baseCurrency={planner.baseCurrency}
         />
       )}

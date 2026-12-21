@@ -3,9 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { EmergencyFundPlanner } from "@/app/_projects/personal-finance-app/components/emergency-fund-planner";
-import type {
-  EmergencyFundAnalysis,
-  EmergencyFundPlanInput,
+import {
+  AssetTrackerDataSchema,
+  analyseEmergencyFund,
+  applyEmergencyFundDerivedFacts,
+  buildRepository,
+  type EmergencyFundAnalysis,
+  type EmergencyFundPlanInput,
 } from "@/app/_projects/personal-finance-app/domain";
 import * as planningChart from "../../components/planning-series-chart";
 
@@ -514,6 +518,58 @@ describe("EmergencyFundPlanner", () => {
     expect(next).toHaveAttribute("aria-valuetext", "Start");
     expect(next).toHaveAttribute("max", "2");
   });
+
+  it.each([
+    { monthlyDebtPayments: 500, annualCosts: 0 },
+    { monthlyDebtPayments: 0, annualCosts: 6_000 },
+  ])(
+    "withholds comparisons until spending is known with $monthlyDebtPayments debt and $annualCosts annual costs",
+    ({ monthlyDebtPayments, annualCosts }) => {
+      const date = "2026-10-01";
+      const repository = buildRepository(
+        AssetTrackerDataSchema.parse({
+          accounts: [{ ...cashAccount, createdAt: date }],
+          snapshots: [{ accountId: cashAccount.id, date, balance: 12_000 }],
+        }),
+      );
+      function setSpendingEstimate(essentialMonthlyExpenditure: number | null) {
+        const facts = {
+          ...emergencyFundFacts,
+          essentialMonthlyExpenditure,
+          monthlyDebtPayments,
+        };
+        mockUseAssetTracker.mockReturnValue(
+          trackerContext({
+            emergencyFundFacts: facts,
+            analyseEmergencyFundDraft: (draft: EmergencyFundPlanInput) =>
+              analyseEmergencyFund(
+                repository,
+                applyEmergencyFundDerivedFacts(draft, facts),
+                date,
+              ),
+          }),
+        );
+      }
+      setSpendingEstimate(null);
+      const { rerender } = render(<EmergencyFundPlanner />);
+      fireEvent.change(screen.getByLabelText("Irregular essentials per year"), {
+        target: { value: String(annualCosts) },
+      });
+      expect(
+        screen.getByText(/Coverage needs a spending estimate/),
+      ).toBeVisible();
+      expect(
+        screen.queryByText(/above target|Covers 24|6-month target/),
+      ).toBeNull();
+      const legend = screen.getByRole("list", { name: "Reserve chart legend" });
+      expect(legend).toHaveTextContent(/^Current reserve$/);
+
+      setSpendingEstimate(0);
+      rerender(<EmergencyFundPlanner />);
+      expect(screen.getByText(/£9,000\.00 above target/)).toBeVisible();
+      expect(legend).toHaveTextContent("6-month target");
+    },
+  );
 
   it("does not present zero target balances as available surplus without a spending basis", () => {
     mockUseAssetTracker.mockReturnValue(
