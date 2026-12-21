@@ -1183,6 +1183,53 @@ describe("createLocalAssetTrackerApi", () => {
     ]);
   });
 
+  it("keeps same-day receipts separate through a reload, backup restore and primary history changes", async () => {
+    const api = createApi();
+    const date = "2025-01-31";
+    const sam = { kind: "personal", memberId: "sam" } as const;
+    await api.importIncomeHistory({ income: [{ date, amount: 3500 }] });
+    const imported = await api.importIncomeHistory({
+      income: [{ date, amount: 2500 }],
+      ownership: sam,
+    });
+    const raw = JSON.parse(
+      window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY) ?? "{}",
+    );
+    expect(AssetTrackerDataSchema.safeParse(raw).success).toBe(false);
+    expect((await createApi().load()).data.incomeHistory).toEqual(
+      imported.incomeHistory,
+    );
+    const backup = createAssetTrackerBackup(imported);
+    expect(backup.schemaVersion).toBe(4);
+    window.localStorage.clear();
+    await createApi().restoreBackup(JSON.parse(JSON.stringify(backup)));
+    const replaced = await createApi().importIncomeHistory({
+      income: [{ date, amount: 3750 }],
+    });
+    expect(replaced.incomeHistory).toEqual([
+      { date, memberId: "sam", amount: 2500, currency: "GBP" },
+      { date, memberId: "alex", amount: 3750, currency: "GBP" },
+    ]);
+    await createApi().clearIncomeHistory();
+    expect((await createApi().load()).data.incomeHistory).toEqual([
+      { date, memberId: "sam", amount: 2500, currency: "GBP" },
+    ]);
+  });
+
+  it("leaves a saved shared total intact when an individual import overlaps it", async () => {
+    const api = createApi();
+    const seed = getDemoAssetTrackerData();
+    await api.restoreBackup(createAssetTrackerBackup(seed));
+    const before = window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY);
+    await expect(
+      api.importIncomeHistory({
+        income: [{ date: "2024-06-01", amount: 90 }],
+        ownership: { kind: "personal", memberId: "sam" },
+      }),
+    ).rejects.toThrow(/shared income total/);
+    expect(window.localStorage.getItem(ASSET_TRACKER_STORAGE_KEY)).toBe(before);
+  });
+
   it("persists portfolio income history and the withdrawal rate", async () => {
     const api = createApi();
     await api.importIncomeHistory({
@@ -1192,7 +1239,7 @@ describe("createLocalAssetTrackerApi", () => {
 
     const { data } = await createApi().load();
     expect(data.incomeHistory).toEqual([
-      { date: "2025-01-31", amount: 4_500, currency: "GBP" },
+      { date: "2025-01-31", amount: 4_500, currency: "GBP", memberId: "alex" },
     ]);
     expect(data.settings.withdrawalRate).toBe(0.035);
   });

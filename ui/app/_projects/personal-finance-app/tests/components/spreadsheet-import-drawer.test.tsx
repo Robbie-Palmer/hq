@@ -933,6 +933,26 @@ describe("SpreadsheetImportDrawer", () => {
     expect(importIncomeHistory).not.toHaveBeenCalled();
   });
 
+  it("requires a personal income owner and prevents negative pay imports", async () => {
+    const user = userEvent.setup();
+    render(<SpreadsheetImportDrawer />);
+    await user.click(
+      screen.getByRole("button", { name: "Import spreadsheet" }),
+    );
+    await user.selectOptions(screen.getByLabelText("Owned by"), "shared");
+    await user.selectOptions(screen.getByLabelText("Import as"), "income");
+    await user.upload(
+      screen.getByLabelText("CSV, TSV or Excel file"),
+      spreadsheetFile("income.csv", "date,income\n2025-01-31,-15"),
+    );
+    const submit = await screen.findByRole("button", { name: "Import 1 row" });
+    expect(screen.getByText("Select one person for income.")).toBeVisible();
+    expect(submit).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Owned by"), "member:sam");
+    expect(screen.getByText("Income cannot be negative.")).toBeVisible();
+    expect(submit).toBeDisabled();
+  });
+
   it("previews and commits an import for a second household member", async () => {
     const user = userEvent.setup();
     render(<SpreadsheetImportDrawer />);
@@ -948,6 +968,9 @@ describe("SpreadsheetImportDrawer", () => {
     );
 
     expect(screen.getByText(/will use Sam/i)).toBeVisible();
+    expect(
+      screen.getByText(/only matching dates for this person/i),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Import 1 row" }));
 
     await waitFor(() =>

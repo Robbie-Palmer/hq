@@ -263,9 +263,16 @@ function spreadsheetImportButtonLabel(rowCount: number) {
   return rowCount > 0 ? `Import ${rowCount} rows` : "Import reviewed rows";
 }
 
+function incomeImportIssue(owner: Ownership, result: PastedHistoryResult) {
+  if (owner.kind === "shared") return "Select one person for income.";
+  if (result.rows.some((row) => row.value < 0))
+    return "Income cannot be negative.";
+  return null;
+}
+
 function incomeReplacementCopy(kind: SpreadsheetImportKind, rowCount: number) {
   return kind === "income" && rowCount > 0
-    ? " Confirming replaces the current household income history."
+    ? " Only matching dates for this person are updated. Other dates and people are kept."
     : "";
 }
 
@@ -449,6 +456,7 @@ function ImportOwner({
   setOwnerSelection,
   household,
   multiple,
+  income,
   selectedOwnership,
   submitting,
 }: Readonly<{
@@ -456,6 +464,7 @@ function ImportOwner({
   setOwnerSelection: (owner: string) => void;
   household: ReturnType<typeof useAssetTracker>["household"];
   multiple: boolean;
+  income: boolean;
   selectedOwnership: Ownership;
   submitting: boolean;
 }>) {
@@ -477,18 +486,26 @@ function ImportOwner({
           </option>
         ))}
         {household.members.length > 1 && (
-          <option value="shared">
+          <option value="shared" disabled={income}>
             {multiple ? "Shared accounts" : "Shared equally"}
           </option>
         )}
       </select>
-      <p className="text-xs text-muted-foreground">
-        The review and imported rows will use{" "}
-        {multiple && ownerSelection === "shared"
-          ? "the saved ownership split"
-          : ownershipLabel(selectedOwnership, household.members)}
-        .
-      </p>
+      {income && (
+        <p className="text-xs text-muted-foreground">
+          Use net pay for matching period ends. Exclude pay already in a
+          household total.
+        </p>
+      )}
+      {!(income && ownerSelection === "shared") && (
+        <p className="text-xs text-muted-foreground">
+          The review and imported rows will use{" "}
+          {multiple && ownerSelection === "shared"
+            ? "the saved ownership split"
+            : ownershipLabel(selectedOwnership, household.members)}
+          .
+        </p>
+      )}
     </div>
   );
 }
@@ -553,7 +570,10 @@ export function SpreadsheetImportDrawer() {
     contributionFormat,
     snapshot.context.review,
   );
+  const incomeIssue =
+    kind === "income" ? incomeImportIssue(selectedOwnership, result) : null;
   const canImport =
+    !incomeIssue &&
     (!confirmation || confirmed) &&
     result.rows.length > 0 &&
     result.issues.length === 0 &&
@@ -633,6 +653,7 @@ export function SpreadsheetImportDrawer() {
                 setOwnerSelection,
                 household,
                 multiple,
+                income: kind === "income",
                 selectedOwnership,
                 submitting,
               }}
@@ -658,7 +679,7 @@ export function SpreadsheetImportDrawer() {
                 <option value="capitalFlows">
                   Account contributed capital
                 </option>
-                <option value="income">Household income</option>
+                <option value="income">Income by person</option>
               </select>
             </div>
 
@@ -788,7 +809,7 @@ export function SpreadsheetImportDrawer() {
           <ImportFooter
             {...{
               multiple,
-              error,
+              error: incomeIssue ?? error,
               kind,
               result,
               confirmation,

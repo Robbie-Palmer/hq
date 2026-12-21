@@ -234,7 +234,7 @@ type MigratableData = {
     date: string;
     kind?: "personalSaving" | "debtPrincipal" | "external";
   }>;
-  incomeHistory: Array<{ date: string }>;
+  incomeHistory: Array<{ date: string; memberId?: string }>;
   transfers: Array<{
     id: string;
     fromAccountId?: string;
@@ -263,6 +263,26 @@ function fallbackOwner(data: MigratableData): Ownership {
   );
 }
 
+/** Older imports recorded one owner or a shared household total per date. */
+export function incomeOwner(
+  data: AssetTrackerData,
+  row: AssetTrackerData["incomeHistory"][number],
+): Ownership {
+  return row.memberId
+    ? personalOwnership(row.memberId)
+    : (data.ownership.incomeHistory[row.date] ?? fallbackOwner(data));
+}
+
+export function isOriginalIncome(
+  data: AssetTrackerData,
+  row: AssetTrackerData["incomeHistory"][number],
+) {
+  const owner = incomeOwner(data, row);
+  return (
+    owner.kind === "shared" || owner.memberId === data.household.members[0]?.id
+  );
+}
+
 export function migrateHouseholdOwnership<T extends MigratableData>(
   data: T,
 ): T {
@@ -282,7 +302,9 @@ export function migrateHouseholdOwnership<T extends MigratableData>(
     capitalFlows[capitalFlowOwnershipKey(row)] ??= ownerFor(row.accountId);
   }
   const incomeHistory = { ...data.ownership.incomeHistory };
-  for (const row of data.incomeHistory) incomeHistory[row.date] ??= fallback;
+  for (const row of data.incomeHistory.filter((entry) => !entry.memberId)) {
+    incomeHistory[row.date] ??= fallback;
+  }
   const transfers = { ...data.ownership.transfers };
   for (const row of data.transfers) {
     transfers[row.id] ??= ownerFor(row.toAccountId ?? row.fromAccountId);
@@ -635,7 +657,7 @@ export function scopeAssetTrackerData(
       : [];
   });
   const incomeHistory = data.incomeHistory.flatMap((row) => {
-    const fraction = share(data.ownership.incomeHistory[row.date]);
+    const fraction = share(incomeOwner(data, row));
     return fraction > 0
       ? [{ ...row, amount: scale(row.amount, fraction) }]
       : [];

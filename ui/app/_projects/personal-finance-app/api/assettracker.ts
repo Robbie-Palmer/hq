@@ -289,6 +289,7 @@ export type AssetTrackerLoadResult = {
 export const ASSET_TRACKER_STORAGE_KEY = "assettracker:data:v1";
 
 const DEMO_GENERATION_KEY = "assettracker:demo-generation";
+const MEMBER_INCOME_FORMAT = "assettracker-local-member-income-v1";
 const PROFILE_STORAGE_FORMAT = "assettracker-local-profile-v1";
 
 export class AssetTrackerStorageError extends Error {
@@ -356,6 +357,9 @@ function storageCompatibleData(data: AssetTrackerData): unknown {
       employerPension: storeNoContribution(record.employerPension),
     })),
   };
+  // Earlier readers collapse same-day receipts and discard their member IDs.
+  if (data.incomeHistory.some((row) => row.memberId))
+    return { format: MEMBER_INCOME_FORMAT, data: stored };
   // Older readers strip birth months on any write. Require a profile-aware
   // reader only while the working copy contains this field.
   return data.household.members.some((member) => member.birthMonth)
@@ -366,12 +370,19 @@ function storageCompatibleData(data: AssetTrackerData): unknown {
 function parseStored(raw: string): AssetTrackerData {
   const value: unknown = JSON.parse(raw);
   const dataToRead =
-    isObject(value) && value.format === PROFILE_STORAGE_FORMAT
+    isObject(value) &&
+    (value.format === PROFILE_STORAGE_FORMAT ||
+      value.format === MEMBER_INCOME_FORMAT)
       ? value.data
       : value;
   const parsed = AssetTrackerDataSchema.parse(
     restoreStorageCompatibility(dataToRead),
   );
+  // Repair duplicate dates only for the original one-row-per-date format.
+  if (parsed.incomeHistory.some((row) => row.memberId)) {
+    buildRepository(parsed);
+    return parsed;
+  }
   const incomeByDate = new Map(
     parsed.incomeHistory.map((record) => [record.date, record]),
   );

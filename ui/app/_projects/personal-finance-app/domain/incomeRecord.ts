@@ -10,6 +10,7 @@ import { MoneySchema } from "./money";
  */
 export const IncomeRecordSchema = MoneySchema.extend({
   date: z.iso.date(),
+  memberId: z.string().trim().min(1).optional(),
   amount: z.number().nonnegative("Income cannot be negative"),
   currency: CurrencySchema.default(DEFAULT_BASE_CURRENCY),
 });

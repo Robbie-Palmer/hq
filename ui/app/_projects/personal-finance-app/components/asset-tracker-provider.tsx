@@ -84,6 +84,7 @@ import {
   type ImportIncomeHistoryInput,
   type ImportSalaryHistoryInput,
   type IncomeRecord,
+  isOriginalIncome,
   type JobMoveScenario,
   type JobMoveScenarioComparison,
   type Money,
@@ -198,6 +199,7 @@ export interface AssetTrackerContextValue {
     forecast: AdoptedDecisionForecastRecord,
   ): AdoptedForecastReconciliation;
   incomeHistory: IncomeRecord[];
+  hasOriginalIncome: boolean;
   salaryHistory: SalaryHistoryRecord[];
   hmrcEmploymentObservations: HmrcEmploymentObservation[];
   hmrcEmploymentLabels: HmrcEmploymentLabel[];
@@ -649,6 +651,9 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     reconcileAdoptedForecast: (forecast: AdoptedDecisionForecastRecord) =>
       reconcileAdoptedDecisionForecast(forecast, repository),
     incomeHistory: repository.incomeHistory,
+    hasOriginalIncome: data.incomeHistory.some((row) =>
+      isOriginalIncome(data, row),
+    ),
     salaryHistory: repository.salaryHistory,
     hmrcEmploymentObservations: repository.hmrcEmploymentObservations,
     hmrcEmploymentLabels: repository.hmrcEmploymentLabels,
