@@ -7,6 +7,7 @@ import type {
   EmergencyFundAnalysis,
   EmergencyFundPlanInput,
 } from "@/app/_projects/personal-finance-app/domain";
+import * as planningChart from "../../components/planning-series-chart";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -197,6 +198,32 @@ beforeEach(() => {
 });
 
 describe("EmergencyFundPlanner", () => {
+  it("uses compact axis labels and exact tooltip balances in the household currency", () => {
+    mockUseAssetTracker.mockReturnValue(
+      trackerContext({ baseCurrency: "EUR" }),
+    );
+    const chart = vi.spyOn(planningChart, "PlanningSeriesChart");
+    try {
+      render(<EmergencyFundPlanner />);
+      const props = chart.mock.calls.at(-1)?.[0];
+      if (!props) throw new Error("Expected the reserve chart");
+      expect(props.formatValue(12_000)).toMatch(/^€12k$/i);
+      expect(props.formatTooltipValue(12_000.05)).toBe("€12,000.05");
+      expect(props.data[0]).toMatchObject({ time: 0, "0": 12_000, "1": 6_000 });
+      expect(props.data.at(-1)).toMatchObject({ time: 12, "0": 0, "1": 0 });
+    } finally {
+      chart.mockRestore();
+    }
+  });
+
+  it("cycles the chart palette and falls back to the first colour for an unknown series", () => {
+    const { planningSeriesColor, PLANNING_SERIES_COLORS } = planningChart;
+    const first = planningSeriesColor(0);
+    expect(planningSeriesColor(1)).not.toBe(first);
+    expect(planningSeriesColor(PLANNING_SERIES_COLORS.length)).toBe(first);
+    expect(planningSeriesColor(-1)).toBe(first);
+  });
+
   it("compares current reserves with the chosen target", () => {
     render(<EmergencyFundPlanner />);
 
