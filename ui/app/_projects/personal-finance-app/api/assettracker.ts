@@ -133,6 +133,7 @@ import {
   applyBalanceImport,
   type ReviewedBalances,
 } from "../domain/balanceImport";
+import { applyPositionEdit, type PositionEdit } from "../domain/positionEdits";
 
 /**
  * The Asset Tracker API boundary. Every method is async and mirrors the
@@ -248,6 +249,7 @@ export interface AssetTrackerApi {
   addDecisionInterpretation(
     input: AddDecisionInterpretationInput,
   ): Promise<AssetTrackerData>;
+  savePosition(input: PositionEdit): Promise<AssetTrackerData>;
   saveEmergencyFundPlan(
     input: SaveEmergencyFundPlanInput,
   ): Promise<AssetTrackerData>;
@@ -290,6 +292,7 @@ export type AssetTrackerLoadResult = {
 export const ASSET_TRACKER_STORAGE_KEY = "assettracker:data:v1";
 
 const MEMBER_INCOME_STORAGE_KEY = "assettracker:data:v2";
+const POSITION_STORAGE_KEY = "assettracker:data:v3";
 const DEMO_FORMAT = "assettracker-local-demo-v1";
 const DEMO_GENERATION_KEY = "assettracker:demo-generation";
 const MEMBER_INCOME_FORMAT = "assettracker-local-member-income-v1";
@@ -415,23 +418,35 @@ function parseWorkspace(value: unknown): AssetTrackerData {
   return data;
 }
 
-// Old tabs can restore, clear or reset v1 without reading it. Once upgraded,
-// v2 must remain authoritative even when no member receipts remain.
-function writeUpgradedWorkspace(storage: Storage, value: unknown) {
-  storage.setItem(MEMBER_INCOME_STORAGE_KEY, JSON.stringify(value));
-  // Retire the old copy only after the new one is durable. Leave a marker
-  // so legacy readers fail closed instead of editing a fresh demo.
-  try {
-    storage.setItem(
-      ASSET_TRACKER_STORAGE_KEY,
-      '{"format":"assettracker-moved-to-v2"}',
-    );
-  } catch {
-    storage.removeItem(ASSET_TRACKER_STORAGE_KEY);
+// Older tabs can restore, clear or reset without reading their workspace.
+// Retire old copies only once the newest version is durable.
+function writeUpgradedWorkspace(
+  storage: Storage,
+  value: unknown,
+  positions = false,
+) {
+  const useV3 = positions || storage.getItem(POSITION_STORAGE_KEY) !== null;
+  const target = useV3 ? POSITION_STORAGE_KEY : MEMBER_INCOME_STORAGE_KEY;
+  storage.setItem(target, JSON.stringify(value));
+  const retired = [ASSET_TRACKER_STORAGE_KEY];
+  if (useV3) retired.push(MEMBER_INCOME_STORAGE_KEY);
+  for (const key of retired) {
+    try {
+      storage.setItem(
+        key,
+        JSON.stringify({
+          format: useV3
+            ? "assettracker-moved-to-v3"
+            : "assettracker-moved-to-v2",
+        }),
+      );
+    } catch {
+      storage.removeItem(key);
+    }
   }
 }
 
-// Share the original lock name across both storage versions. Serialize the
+// Share the original lock name across all storage versions. Serialize the
 // entire read/modify/write operation, including edits and backup restores.
 function commit(operation: () => AssetTrackerData, requireLock = false) {
   const locks = globalThis.navigator?.locks;
@@ -440,7 +455,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving reviewed balances, income history, tax wrappers, birth months or consultancy comparisons requires a browser with Web Locks.",
+        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -452,6 +467,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     let raw: string | null;
     try {
       raw =
+        storage.getItem(POSITION_STORAGE_KEY) ??
         storage.getItem(MEMBER_INCOME_STORAGE_KEY) ??
         storage.getItem(ASSET_TRACKER_STORAGE_KEY);
       if (raw === null) {
@@ -476,10 +492,16 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     try {
       const value = storageCompatibleData(parsed);
       if (
+        parsed.positions?.length ||
+        storage.getItem(POSITION_STORAGE_KEY) !== null ||
         storage.getItem(MEMBER_INCOME_STORAGE_KEY) !== null ||
         (isObject(value) && value.format === MEMBER_INCOME_FORMAT)
       ) {
-        writeUpgradedWorkspace(storage, value);
+        writeUpgradedWorkspace(
+          storage,
+          value,
+          Boolean(parsed.positions?.length),
+        );
       } else {
         storage.setItem(ASSET_TRACKER_STORAGE_KEY, JSON.stringify(value));
       }
@@ -797,6 +819,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
         ),
       );
     },
+    savePosition(input) {
+      return commit(() => write(applyPositionEdit(current(), input)), true);
+    },
     saveEmergencyFundPlan(input) {
       return commit(() =>
         write(
@@ -881,7 +906,10 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     reset() {
       return commit(() => {
         const localDatasetId = globalThis.crypto.randomUUID();
-        if (storage.getItem(MEMBER_INCOME_STORAGE_KEY) !== null) {
+        if (
+          storage.getItem(POSITION_STORAGE_KEY) !== null ||
+          storage.getItem(MEMBER_INCOME_STORAGE_KEY) !== null
+        ) {
           writeUpgradedWorkspace(storage, {
             format: DEMO_FORMAT,
             localDatasetId,

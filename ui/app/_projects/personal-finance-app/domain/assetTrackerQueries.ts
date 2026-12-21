@@ -418,20 +418,33 @@ function isExcludedFromAllocation(
   );
 }
 
+function allocationLinkage(accounts: Account[]) {
+  const { absorbedIds, mortgagesByProperty: deductionsByProperty } =
+    buildLinkage(accounts);
+  for (const { id, allocatedFromPropertyId } of accounts) {
+    if (!allocatedFromPropertyId) continue;
+    const deductions = deductionsByProperty.get(allocatedFromPropertyId) ?? [];
+    deductions.push(id);
+    deductionsByProperty.set(allocatedFromPropertyId, deductions);
+    absorbedIds.add(id);
+  }
+  return { absorbedIds, deductionsByProperty };
+}
+
 function getNetAssetBalance(
   account: Account,
   date: string,
   latestByAccount: ReadonlyMap<AccountId, number>,
-  mortgagesByProperty: ReadonlyMap<AccountId, readonly AccountId[]>,
+  deductionsByProperty: ReadonlyMap<AccountId, readonly AccountId[]>,
   accountsById: ReadonlyMap<AccountId, Account>,
 ): number | null {
   let balance = latestByAccount.get(account.id);
   if (balance == null) return null;
 
-  for (const mortgageId of mortgagesByProperty.get(account.id) ?? []) {
-    const mortgage = accountsById.get(mortgageId);
-    if (mortgage?.closedAt != null && mortgage.closedAt <= date) continue;
-    balance += latestByAccount.get(mortgageId) ?? 0;
+  for (const deductionId of deductionsByProperty.get(account.id) ?? []) {
+    const deduction = accountsById.get(deductionId);
+    if (deduction?.closedAt != null && deduction.closedAt <= date) continue;
+    balance += latestByAccount.get(deductionId) ?? 0;
   }
   return balance;
 }
@@ -442,7 +455,7 @@ function buildAllocationPoint(
   accountsById: ReadonlyMap<AccountId, Account>,
   latestByAccount: ReadonlyMap<AccountId, number>,
   absorbedIds: ReadonlySet<AccountId>,
-  mortgagesByProperty: ReadonlyMap<AccountId, readonly AccountId[]>,
+  deductionsByProperty: ReadonlyMap<AccountId, readonly AccountId[]>,
 ): AssetAllocationDataPoint | null {
   const totals = new Map<AssetType, number>();
   for (const account of accounts) {
@@ -451,7 +464,7 @@ function buildAllocationPoint(
       account,
       date,
       latestByAccount,
-      mortgagesByProperty,
+      deductionsByProperty,
       accountsById,
     );
     if (balance == null || balance <= 0) continue;
@@ -478,7 +491,7 @@ function buildValuedAllocationPoint(
   repository: AssetTrackerRepository,
   accounts: readonly Account[],
   absorbedIds: ReadonlySet<AccountId>,
-  mortgagesByProperty: ReadonlyMap<AccountId, readonly AccountId[]>,
+  deductionsByProperty: ReadonlyMap<AccountId, readonly AccountId[]>,
   date: string,
 ): AssetAllocationDataPoint | null {
   const valuation = valuePortfolioAtDate(repository, date);
@@ -488,11 +501,10 @@ function buildValuedAllocationPoint(
     if (isExcludedFromAllocation(account, date, absorbedIds)) continue;
     const ids = [
       account.id,
-      ...(mortgagesByProperty.get(account.id) ?? []),
-    ].filter((id) => {
-      const closedAt = repository.accounts.get(id)?.closedAt;
-      return closedAt == null || closedAt > date;
-    });
+      ...(deductionsByProperty.get(account.id) ?? []).filter((id) =>
+        valuation.byAccount.has(id),
+      ),
+    ];
     const values = ids.map((id) => valuation.byAccount.get(id)?.value ?? null);
     if (values.some((value) => value == null)) continue;
     const value = values.reduce<number>(
@@ -515,29 +527,26 @@ function buildValuedAllocationPoint(
 }
 
 /**
- * Percentage allocation through time, using the same linkage model as the
- * current composition chart. A linked mortgage therefore reduces property to
- * home equity. Standalone liabilities and other negative buckets are excluded
- * because this is allocation *within assets*, not another net-worth series.
+ * Deduct mortgages and outgoing equity shares from each home before
+ * excluding negative balances and standalone liabilities from allocation.
  */
 export function getAssetAllocationTimeSeries(
   repository: AssetTrackerRepository,
 ): AssetAllocationDataPoint[] {
+  const accounts = Array.from(repository.accounts.values());
+  const { absorbedIds, deductionsByProperty } = allocationLinkage(accounts);
   if (needsExplicitValuation(repository)) {
-    const accounts = Array.from(repository.accounts.values());
-    const { absorbedIds, mortgagesByProperty } = buildLinkage(accounts);
     return valuationDates(repository).flatMap((date) => {
       const point = buildValuedAllocationPoint(
         repository,
         accounts,
         absorbedIds,
-        mortgagesByProperty,
+        deductionsByProperty,
         date,
       );
       return point == null ? [] : [point];
     });
   }
-  const accounts = Array.from(repository.accounts.values());
   const accountsById = new Map(
     accounts.map((account) => [account.id, account]),
   );
@@ -548,7 +557,6 @@ export function getAssetAllocationTimeSeries(
     a.date.localeCompare(b.date),
   );
   const latestByAccount = new Map<AccountId, number>();
-  const { absorbedIds, mortgagesByProperty } = buildLinkage(accounts);
   let snapshotIndex = 0;
   const points: AssetAllocationDataPoint[] = [];
 
@@ -565,7 +573,7 @@ export function getAssetAllocationTimeSeries(
       accountsById,
       latestByAccount,
       absorbedIds,
-      mortgagesByProperty,
+      deductionsByProperty,
     );
     if (point) points.push(point);
   }

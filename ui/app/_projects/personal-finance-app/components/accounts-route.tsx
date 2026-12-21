@@ -13,6 +13,7 @@ import { AddAccountDrawer } from "./add-account-drawer";
 import { AssetAllocationHistoryChart } from "./asset-allocation-history-chart";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { HouseholdPositions } from "./household-positions";
 import { InvestmentPerformance } from "./investment-performance";
 import { LogBalanceDrawer } from "./log-balance-drawer";
 import { PortfolioContributionChart } from "./portfolio-contribution-chart";
@@ -23,6 +24,7 @@ const select = selectAssetTrackerFields(
   "accountDetails",
   "household",
   "householdAccounts",
+  "positions",
 );
 
 type AccountsView = ReturnType<typeof select>;
@@ -130,6 +132,7 @@ function AccountTables({
       <AccountsTable
         accounts={accountDetails}
         ownerLabels={ownerLabels}
+        grouped={Boolean(view.positions?.length)}
         initialShowClosed={selectedClosedId !== undefined}
       />
     );
@@ -155,7 +158,11 @@ function AccountTables({
         );
       })}
       <p className="flex flex-wrap justify-between gap-2 font-semibold">
-        <span>Household net worth</span>
+        <span>
+          {view.positions?.length
+            ? "Open accounts subtotal"
+            : "Household net worth"}
+        </span>
         <span className="font-mono">
           {formatTotalBalances(accountDetails.filter((row) => row.isOpen))}
         </span>
@@ -181,6 +188,7 @@ export function AccountsRoute() {
   return (
     <div className="space-y-8">
       <AccountsHeader />
+      <HouseholdPositions />
       {requestedUnknownAccount && (
         <UnknownAccount onDismiss={closeAccountDetail} />
       )}

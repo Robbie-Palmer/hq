@@ -73,6 +73,7 @@ function renderProvider(children: ReactNode = <CaptureTracker />) {
 }
 
 const commandMappings = [
+  ["savePosition", "savePosition", "loan or equity updated"],
   ["createAccount", "createAccount", "account created"],
   ["mergeAccountBalances", "mergeAccountBalances", "account balances imported"],
   ["recordBalance", "recordBalance", "balance recorded"],
