@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { buildIncomeExpenditureSeries } from "../../components/income-expenditure-chart";
 import {
   AssetTrackerDataSchema,
+  applyRecordTransfer,
   buildRepository,
   equalSharedOwnership,
   personalOwnership,
@@ -552,4 +553,185 @@ it("keeps earlier personal closes and uses joint balances after the last persona
     "2024-04-30",
   ]);
   expect(periods.map((p) => p.personalCapitalFlow)).toEqual([950, 250, 150]);
+});
+
+it("keeps exact paydays before a second earner starts and requires both thereafter", () => {
+  const data = household();
+  data.incomeHistory = [
+    { date: "2024-02-29", currency: "GBP", amount: 2500 },
+    { date: "2024-03-15", currency: "GBP", amount: 1000, memberId: "sam" },
+    { date: "2024-03-29", currency: "GBP", amount: 2600 },
+    { date: "2024-04-30", currency: "GBP", amount: 2700 },
+  ];
+  data.snapshots.push(
+    { accountId: "a", date: "2024-03-31", balance: 1800 },
+    { accountId: "a", date: "2024-04-30", balance: 1900 },
+  );
+  const periods = () => reconcilePortfolio(buildRepository(data));
+  expect(periods().map((p) => p.income)).toEqual([2500]);
+  data.snapshots.push(
+    { accountId: "b", date: "2024-03-20", balance: 900 },
+    { accountId: "b", date: "2024-04-20", balance: 920 },
+  );
+  expect(periods().map((p) => p.income)).toEqual([2500, 3600]);
+  data.incomeHistory.push({
+    date: "2024-04-15",
+    currency: "GBP",
+    amount: 0,
+    memberId: "sam",
+  });
+  expect(periods().map((p) => p.income)).toEqual([2500, 3600, 2700]);
+  expect(periods()[0]?.payments).toBeUndefined();
+});
+
+it("keeps a late second earner's first receipt for the next close", () => {
+  const data = household();
+  data.incomeHistory = [
+    { date: "2024-02-24", memberId: "sam", amount: 1000, currency: "GBP" },
+    { date: "2024-02-29", amount: 2500, currency: "GBP" },
+    { date: "2024-03-31", amount: 2600, currency: "GBP" },
+  ];
+  data.snapshots.push(
+    { accountId: "b", date: "2024-03-20", balance: 950 },
+    { accountId: "a", date: "2024-03-31", balance: 1700 },
+  );
+  const periods = reconcilePortfolio(buildRepository(data));
+  expect(periods.map((p) => p.income)).toEqual([2500, 3600]);
+  expect(periods[1]?.payments?.[0]?.date).toBe("2024-02-24");
+});
+
+it("does not infer pay from a balance calculated by transfers and fees", () => {
+  const data = household();
+  data.incomeHistory = [
+    { date: "2024-02-21", memberId: "sam", amount: 1000, currency: "GBP" },
+  ];
+  const transfer = {
+    date: "2024-02-22",
+    fromAccountId: "b",
+    toAccountId: "joint",
+    amount: 25,
+    feeAmount: 1,
+  };
+  const moved = applyRecordTransfer(
+    applyRecordTransfer(data, transfer),
+    transfer,
+  );
+  expect(reconcilePortfolio(buildRepository(moved))).toEqual([]);
+  moved.snapshots.push({ accountId: "b", date: "2024-02-23", balance: 1798 });
+  expect(reconcilePortfolio(buildRepository(moved))[0]?.payments).toMatchObject(
+    [{ date: "2024-02-21", through: "2024-02-23" }],
+  );
+});
+
+it("does not use a transfer-only date to close a household total", () => {
+  const data = household();
+  const date = "2024-03-31";
+  data.incomeHistory = [{ date, amount: 3000, currency: "GBP" }];
+  data.ownership.incomeHistory[date] = equalSharedOwnership(
+    data.household.members,
+  );
+  const moved = applyRecordTransfer(data, {
+    date,
+    fromAccountId: "a",
+    toAccountId: "joint",
+    amount: 100,
+  });
+  expect(reconcilePortfolio(buildRepository(moved))).toEqual([]);
+});
+
+it.each([true, false])(
+  "keeps both sides of a joint deposit together across personal closes (ledger %s)",
+  (ledger) => {
+    const data = household();
+    const date = "2024-02-25";
+    data.accounts.push({
+      id: "home",
+      name: "Home",
+      provider: "Home",
+      assetType: "property",
+      createdAt: date,
+      expectedAnnualReturn: 0,
+      currency: "GBP",
+    });
+    data.ownership.accounts.home = personalOwnership("sam");
+    data.snapshots = data.snapshots.filter(
+      (row) => row.accountId !== "joint" || row.date < date,
+    );
+    data.snapshots.push(
+      { accountId: "a", date: "2024-03-31", balance: 1700 },
+      { accountId: "b", date: "2024-03-20", balance: 900 },
+    );
+    data.incomeHistory.push(
+      { date: "2024-03-20", memberId: "sam", amount: 1000, currency: "GBP" },
+      { date: "2024-03-31", amount: 2500, currency: "GBP" },
+    );
+    const moved = applyRecordTransfer(data, {
+      date,
+      fromAccountId: "joint",
+      toAccountId: "home",
+      amount: 75,
+    });
+    if (ledger)
+      moved.capitalFlows.push(
+        { accountId: "joint", date, amount: -75 },
+        { accountId: "home", date, amount: 75 },
+      );
+    const periods = reconcilePortfolio(buildRepository(moved));
+    expect(periods.map((p) => p.personalCapitalFlow)).toEqual([850, 150]);
+    expect(periods.map((p) => p.propertyTransfers?.length)).toEqual([1, 0]);
+    expect(periods.map((p) => p.valuationGain)).toEqual([0, 0]);
+  },
+);
+
+it.each([true, false])(
+  "cancels a cash transfer across staggered closes while keeping the transfer fee (ledger %s)",
+  (ledger) => {
+    const data = household();
+    data.snapshots = data.snapshots.filter(
+      (row) => row.accountId !== "joint" || row.date < "2024-02-25",
+    );
+    data.snapshots.push(
+      { accountId: "a", date: "2024-03-31", balance: 1700 },
+      { accountId: "b", date: "2024-03-20", balance: 975 },
+    );
+    data.incomeHistory.push(
+      { date: "2024-03-20", memberId: "sam", amount: 1000, currency: "GBP" },
+      { date: "2024-03-31", amount: 2500, currency: "GBP" },
+    );
+    const moved = applyRecordTransfer(data, {
+      date: "2024-02-25",
+      fromAccountId: "joint",
+      toAccountId: "b",
+      amount: 75,
+      feeAmount: 1,
+    });
+    if (ledger)
+      moved.capitalFlows.push(
+        { date: "2024-02-25", accountId: "joint", amount: -76 },
+        { date: "2024-02-25", accountId: "b", amount: 75 },
+        { date: "2024-03-20", accountId: "b", amount: 50 },
+      );
+    const periods = reconcilePortfolio(buildRepository(moved));
+    expect(periods.map((p) => p.personalCapitalFlow)).toEqual([849, 150]);
+  },
+);
+
+it("does not adjust an observed balance for a later transfer that it cannot include", () => {
+  const data = household();
+  data.snapshots = data.snapshots.filter(
+    (row) => row.accountId !== "joint" || row.date < "2024-02-25",
+  );
+  data.snapshots.push({ accountId: "joint", date: "2024-02-14", balance: 125 });
+  data.transfers = [
+    {
+      id: "later",
+      date: "2024-02-25",
+      fromAccountId: "joint",
+      toAccountId: "b",
+      amount: 100,
+    },
+  ];
+  expect(
+    reconcilePortfolio(buildRepository(data))[0]?.personalCapitalFlow,
+  ).toBe(875);
 });

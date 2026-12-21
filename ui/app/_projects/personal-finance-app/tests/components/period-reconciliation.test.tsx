@@ -237,3 +237,42 @@ describe("spending review", () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 });
+
+it("shows pending income before and after a monthly estimate without repeating its payments", () => {
+  const history = [
+    { date: "2025-12-01", amount: 65, currency: "GBP" as const },
+    { date: "2026-02-16", amount: 75, currency: "GBP" as const },
+    { date: "2026-02-27", amount: 25.25, currency: "GBP" as const },
+    { date: "2026-03-01", amount: 110, currency: "GBP" as const },
+  ];
+  const monthly = {
+    ...february,
+    payments: [
+      { memberId: "a", person: "Alex", date: "2026-02-16", amount: 75 },
+      { memberId: "b", person: "Sam", date: "2026-02-27", amount: 25.25 },
+    ],
+  };
+  render(
+    <IncomeExpenditureChart incomeHistory={history} periods={[monthly]} />,
+  );
+  expect(screen.getAllByRole("row")).toHaveLength(4);
+  expect(screen.getByText("£65.00").closest("tr")).toHaveTextContent(
+    "Awaiting reconciliation",
+  );
+  expect(screen.getByText("£110.00")).toBeInTheDocument();
+  expect(screen.queryByText("2026-02-16")).not.toBeInTheDocument();
+  expect(screen.queryByText("2026-02-27")).not.toBeInTheDocument();
+});
+
+it.each([true, false])(
+  "retains the pending part of a same-day total (monthly %s)",
+  (monthly) => {
+    const date = february.endDate;
+    const payments = [{ memberId: "a", person: "Alex", date, amount: 100.25 }];
+    const series = buildIncomeExpenditureSeries(
+      [{ date, amount: 150.35, currency: "GBP" }],
+      [monthly ? { ...february, payments } : february],
+    );
+    expect(series.map((p) => p.income)).toEqual([100.25, 50.1]);
+  },
+);

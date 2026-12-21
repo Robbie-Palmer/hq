@@ -78,45 +78,58 @@ export type HomeTransfer = {
   amount: number;
 };
 
-export function homeFunding(
+export type FundedFlow = CapitalFlow & {
+  deposit?: { id: string; fromAccountId: string };
+};
+
+// Match the whole deposit before choosing pay periods. Each funded share
+// follows the same balance interval as the account that paid it.
+export function fundedFlows(
   repository: AssetTrackerRepository,
   flows: CapitalFlow[],
-  converted: readonly CapitalFlow[],
+): FundedFlow[] {
+  const { accounts, transfers } = repository;
+  return withDepositFlows(flows, transfers, accounts).flatMap<FundedFlow>(
+    (flow) => {
+      const sources = depositTransfers(flow, transfers, accounts);
+      if (!sources.length) return [flow];
+      return sources.map(({ amount, id, fromAccountId }) => ({
+        ...flow,
+        amount,
+        deposit: { id, fromAccountId },
+      }));
+    },
+  );
+}
+
+export function homeFunding(
+  repository: AssetTrackerRepository,
+  flows: readonly FundedFlow[],
 ) {
   let unmatched = 0;
   const payments: HomeTransfer[] = [];
   const withdrawals: CapitalFlow[] = [];
-  for (const [index, flow] of flows.entries()) {
+  for (const flow of flows) {
     const home = repository.accounts.get(flow.accountId);
     if (
       home?.assetType !== "property" ||
       capitalFlowKind(flow) !== "personalSaving"
     )
       continue;
-    const sources = depositTransfers(
-      flow,
-      repository.transfers,
-      repository.accounts,
-    );
-    const value = converted[index]?.amount;
-    if (value == null) continue;
-    if (!sources.length) {
-      unmatched += value;
+    const { deposit, amount, date } = flow;
+    if (!deposit) {
+      unmatched = sumAmounts(unmatched, amount);
       continue;
     }
-    // Same date and currency, so every leg uses the deposit's FX rate.
-    for (const transfer of sources) {
-      const accountId = transfer.fromAccountId;
-      const amount = value * (transfer.amount / flow.amount);
-      withdrawals.push({ accountId, date: transfer.date, amount: -amount });
-      payments.push({
-        id: transfer.id,
-        date: transfer.date,
-        from: repository.accounts.get(accountId)?.name ?? accountId,
-        to: home.name,
-        amount,
-      });
-    }
+    const accountId = deposit.fromAccountId;
+    withdrawals.push({ accountId, date, amount: -amount });
+    payments.push({
+      id: deposit.id,
+      date,
+      from: repository.accounts.get(accountId)?.name ?? accountId,
+      to: home.name,
+      amount,
+    });
   }
   return { unmatched, payments, withdrawals };
 }

@@ -153,6 +153,7 @@ function receiptsByClose(
   observations: Map<string | undefined, Set<string> | undefined>,
 ) {
   const byMonth = new Map<number, PayWindow["receipts"]>();
+  const starts = new Map<string | undefined, number>();
   const household = new Map(
     Array.from(closes, ([month, point]) => [month, point.date]),
   );
@@ -168,8 +169,8 @@ function receiptsByClose(
     const cash = dates.get(payer(row)) ?? household;
     const month = monthIndex(row.date);
     const close = cash.get(month);
-    if (!close) continue;
-    const end = row.date > close ? month + 1 : month;
+    const end = close && row.date > close ? month + 1 : month;
+    if (!starts.has(row.memberId)) starts.set(row.memberId, end);
     const from = cash.get(end - 1);
     const through = cash.get(end);
     if (!from || !through) continue;
@@ -177,7 +178,7 @@ function receiptsByClose(
     rows.push({ ...row, from, through });
     byMonth.set(end, rows);
   }
-  return byMonth;
+  return { byMonth, starts };
 }
 
 function windowsForSeries(
@@ -190,25 +191,31 @@ function windowsForSeries(
     [...members].map((id) => [id, id ? cashDates(repository, id) : undefined]),
   );
   const closes = monthEnds(points);
-  if (members.size === 1) {
-    // A joint or investment update on payday alone does not establish
-    // that this person's cash balance already includes the receipt.
-    const cash = observations.get(receipts[0]?.memberId);
-    const eligible = cash
-      ? points.filter((point) => cash.has(point.date))
-      : points;
-    return singlePayerWindows(eligible, receipts, closes);
-  }
-
-  const byMonth = receiptsByClose(receipts, closes, observations);
-  const windows: PayWindow[] = [];
+  const { byMonth, starts } = receiptsByClose(receipts, closes, observations);
+  // An earner joins in the first interval that can include their pay.
+  // Earlier single-earner paydays keep their exact balance matches.
+  const joined = [...starts].sort((a, b) => a[1] - b[1]);
+  const first = joined[0]?.[0];
+  const jointStart = joined[1]?.[1] ?? Infinity;
+  const cash = observations.get(first);
+  const eligible = points.filter(
+    (point) =>
+      monthIndex(point.date) < jointStart && (!cash || cash.has(point.date)),
+  );
+  const windows = singlePayerWindows(
+    eligible,
+    receipts.filter((row) => row.memberId === first),
+    closes,
+  );
   for (const [month, closing] of closes) {
+    if (month < jointStart) continue;
     const opening = closes.get(month - 1);
     const payments = byMonth.get(month);
+    const active = joined.filter(([, start]) => start <= month);
     if (
       !opening ||
       !payments ||
-      new Set(payments.map(payer)).size !== members.size
+      new Set(payments.map(payer)).size !== active.length
     )
       continue;
     windows.push({ opening, closing, receipts: payments, monthly: true });

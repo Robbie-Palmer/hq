@@ -25,9 +25,10 @@ import {
   latestValuedBalances,
 } from "./portfolioValuation";
 import {
+  type FundedFlow,
+  fundedFlows,
   type HomeTransfer,
   homeFunding,
-  withDepositFlows,
 } from "./propertyFunding";
 import {
   monthlyAmount,
@@ -43,6 +44,7 @@ import {
   activeSpendingBaseline,
   type SpendingBaseline,
 } from "./spendingBaseline";
+import { observedSnapshots, transferLegs } from "./transfer";
 
 const DAYS_PER_YEAR = 365.2425;
 export const FI_PROJECTION_MAX_YEARS = 100;
@@ -406,6 +408,58 @@ function accountInterval(
   };
 }
 
+function withinAccountPeriod(
+  repository: AssetTrackerRepository,
+  window: PayWindow,
+  accountId: string,
+  date: string,
+) {
+  const { from, through } = accountInterval(repository, window, accountId);
+  return date > from && date <= through;
+}
+
+function tracksBalance(account: Account | undefined) {
+  return account?.assetType === "cash" || account?.assetType === "debt";
+}
+
+// A transfer can be reflected in joint cash this month and personal cash
+// next month. Remove the principal from each isolated leg, leaving any fee.
+function splitTransferOffsets(
+  repository: AssetTrackerRepository,
+  window: PayWindow,
+  covered: Set<string>,
+  estimated: CapitalFlow[],
+) {
+  const offsets: CapitalFlow[] = [];
+  for (const transfer of repository.transfers) {
+    const legs = transferLegs(transfer);
+    if (
+      legs.length !== 2 ||
+      !legs.every((leg) =>
+        tracksBalance(repository.accounts.get(leg.accountId)),
+      )
+    )
+      continue;
+    const included = legs.filter((leg) =>
+      withinAccountPeriod(repository, window, leg.accountId, leg.date),
+    );
+    const [leg] = included;
+    if (included.length !== 1 || !leg || !covered.has(leg.accountId)) continue;
+    const estimate = estimated.find((row) => row.accountId === leg.accountId);
+    const date = estimate?.date ?? leg.date;
+    if (date < leg.date) continue;
+    const amount = convertAccountAmountAtDate(
+      repository,
+      leg.accountId,
+      -leg.amount,
+      date,
+    );
+    if (amount == null) return null;
+    offsets.push({ accountId: leg.accountId, date, amount });
+  }
+  return offsets;
+}
+
 function observedSaving(
   repository: AssetTrackerRepository,
   account: Account,
@@ -447,11 +501,7 @@ function monthlyRetention(
   const tracked = new Set(flows.map((f) => f.accountId));
   const estimated: CapitalFlow[] = [];
   for (const account of repository.accounts.values()) {
-    if (
-      tracked.has(account.id) ||
-      (account.assetType !== "cash" && account.assetType !== "debt")
-    )
-      continue;
+    if (tracked.has(account.id) || !tracksBalance(account)) continue;
     const saving = observedSaving(repository, account, window);
     if (saving === null) return null;
     if (saving) estimated.push(saving);
@@ -464,10 +514,15 @@ function monthlyRetention(
   ]);
   const missing = withdrawals.filter((row) => !covered.has(row.accountId));
   if (!flows.length && !estimated.length) return null;
+  const offsets = splitTransferOffsets(repository, window, covered, estimated);
+  if (!offsets) return null;
   let source: PortfolioReconciliationPeriod["retainedIncomeSource"] =
     "recorded-flows";
   if (estimated.length) source = flows.length ? "mixed" : "balance-change";
-  return { flows: [...flows, ...estimated, ...missing], source } as const;
+  return {
+    flows: [...flows, ...estimated, ...missing, ...offsets],
+    source,
+  } as const;
 }
 
 function hasTransferOnlyLedger(
@@ -639,6 +694,7 @@ function reconcileIncomePeriod(
   repository: AssetTrackerRepository,
   window: PayWindow,
   adjustments: CapitalFlow[],
+  flows: FundedFlow[],
 ): PortfolioReconciliationPeriod | null {
   const { opening, closing, receipts } = window;
   if (opening.total == null || closing.total == null) return null;
@@ -652,14 +708,14 @@ function reconcileIncomePeriod(
     sumAmounts(...payments.map((payment) => payment.amount)),
   );
 
-  const nativePeriodFlows = repository.capitalFlows.filter((flow) => {
-    const { from, through } = accountInterval(
+  const nativePeriodFlows = flows.filter((flow) =>
+    withinAccountPeriod(
       repository,
       window,
-      flow.accountId,
-    );
-    return flow.date > from && flow.date <= through;
-  });
+      flow.deposit?.fromAccountId ?? flow.accountId,
+      flow.date,
+    ),
+  );
   const periodFlows = nativePeriodFlows.flatMap((flow) => {
     const amount = convertAccountAmountAtDate(
       repository,
@@ -677,7 +733,7 @@ function reconcileIncomePeriod(
     endDate,
   );
   if (cumulativePrincipal == null) return null;
-  const funding = homeFunding(repository, nativePeriodFlows, periodFlows);
+  const funding = homeFunding(repository, periodFlows);
   const retainedIncome = payWindowRetention(
     repository,
     window,
@@ -718,25 +774,29 @@ function reconcileIncomePeriod(
 export function reconcilePortfolio(
   repository: AssetTrackerRepository,
 ): PortfolioReconciliationPeriod[] {
-  const snapshotDates = new Set(
-    repository.snapshots.map((snapshot) => snapshot.date),
+  // Derived snapshots still affect net worth and retention, but cannot
+  // establish that a salary has been observed in the closing balance.
+  const snapshots = observedSnapshots(
+    repository.snapshots,
+    repository.transfers,
   );
+  const snapshotDates = new Set(snapshots.map((row) => row.date));
   const netWorth = getNetWorthTimeSeries(repository).filter((point) =>
     snapshotDates.has(point.date),
   );
   const { adjustments, flows } = separateCumulativePrincipal(repository);
-  const withTransfers = {
-    ...repository,
-    capitalFlows: withDepositFlows(
-      flows,
-      repository.transfers,
-      repository.accounts,
-    ),
-  };
-  return payWindows(repository, netWorth).flatMap((window) => {
-    const period = reconcileIncomePeriod(withTransfers, window, adjustments);
-    return period == null ? [] : [period];
-  });
+  const funded = fundedFlows(repository, flows);
+  return payWindows({ ...repository, snapshots }, netWorth).flatMap(
+    (window) => {
+      const period = reconcileIncomePeriod(
+        repository,
+        window,
+        adjustments,
+        funded,
+      );
+      return period == null ? [] : [period];
+    },
+  );
 }
 
 const RECENT_PERIOD_COUNT = 12;

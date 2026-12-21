@@ -3,7 +3,7 @@ import {
   InflationDataError,
 } from "finance-inflation-indices";
 import { latestOnsInflationRelease } from "finance-inflation-indices/dataset";
-import { settle, sumAmounts } from "finance-money";
+import { sumAmounts } from "finance-money";
 import {
   annualizeHistoricalReturn,
   computeLinkedModifiedDietz,
@@ -18,11 +18,7 @@ import {
   convertAccountAmountAtDate,
   valueAccountAtDate,
 } from "./portfolioValuation";
-import {
-  transferAmountFrom,
-  transferAmountTo,
-  transferFeeAmount,
-} from "./transfer";
+import { isTransferBalance, transferLegs } from "./transfer";
 import { effectiveObservations, observationAgeDays } from "./valuation";
 
 const CHECKPOINT_MAX_AGE_DAYS = 31;
@@ -138,30 +134,6 @@ function accountObservations(
 
 type AccountFlow = ExternalFlow & { accountId: string; fee?: number };
 
-function scopedTransferLegs(
-  transfer: AssetTrackerRepository["transfers"][number],
-  ids: ReadonlySet<string>,
-): AccountFlow[] {
-  const { date, fromAccountId, toAccountId } = transfer;
-  const legs: AccountFlow[] = [];
-  if (fromAccountId != null && ids.has(fromAccountId)) {
-    legs.push({
-      accountId: fromAccountId,
-      date,
-      amount: -transferAmountFrom(transfer),
-      fee: transferFeeAmount(transfer),
-    });
-  }
-  if (toAccountId != null && ids.has(toAccountId)) {
-    legs.push({
-      accountId: toAccountId,
-      date,
-      amount: transferAmountTo(transfer),
-    });
-  }
-  return legs;
-}
-
 type ContributionDay = {
   balance?: number;
   contribution?: number;
@@ -216,13 +188,10 @@ function remainingContributions(
     { balance, contribution, transfer, fees },
   ] of contributionDays(repository, accountId, transfers)) {
     transferred = sumAmounts(transferred, transfer ?? 0);
-    // Snapshots have no origin flag. applyRecordTransfer writes the previous
-    // balance plus the day's signed transfers less fees. That derived balance
-    // (and any market prices) must not close an imported contribution period.
     const derived =
-      transfer != null &&
       balance != null &&
-      settle(sumAmounts(previousBalance, transfer, -fees)) === settle(balance);
+      transfer != null &&
+      isTransferBalance(previousBalance, sumAmounts(transfer, -fees), balance);
     if (contribution != null) {
       const amount = sumAmounts(contribution, -transferred);
       if (amount !== 0) result.push({ accountId, date, amount });
@@ -241,7 +210,7 @@ function portfolioBoundaryFlows(
   const boundary: AccountFlow[] = [];
   const transfers: AccountFlow[] = [];
   for (const transfer of repository.transfers) {
-    const legs = scopedTransferLegs(transfer, ids);
+    const legs = transferLegs(transfer).filter((leg) => ids.has(leg.accountId));
     transfers.push(...legs);
     if (legs.length === 1) boundary.push(...legs);
   }
