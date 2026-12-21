@@ -80,6 +80,8 @@ export const ForecastAssumptionSchema = ForecastAssumptionBaseSchema.superRefine
 });
 export type ForecastAssumption = z.infer<typeof ForecastAssumptionSchema>;
 
+export const MAX_FORECAST_ASSUMPTIONS = 2_000;
+
 export const ForecastAssumptionSetSchema = z.object({
   id: TextSchema,
   seriesId: TextSchema,
@@ -88,7 +90,7 @@ export const ForecastAssumptionSetSchema = z.object({
   status: z.enum(["active", "superseded"]).default("active"),
   createdAt: TimestampSchema,
   supersedesId: TextSchema.optional(),
-  assumptions: z.array(ForecastAssumptionSchema).max(2000).default([]),
+  assumptions: z.array(ForecastAssumptionSchema).max(MAX_FORECAST_ASSUMPTIONS).default([]),
 });
 export type ForecastAssumptionSet = z.infer<typeof ForecastAssumptionSetSchema>;
 

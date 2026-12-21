@@ -14,7 +14,6 @@ import { CapitalFlowSchema } from "./capitalFlow";
 import { CurrencySchema, DEFAULT_BASE_CURRENCY } from "./currency";
 import { FinancialDecisionRecordSchema } from "./decisionRecord";
 import { EmergencyFundPlanSchema } from "./emergencyFund";
-import { ForecastAssumptionSetSchema } from "./forecastAssumption";
 import {
   FutureCashFlowSchema,
   legacyPlannedExpenditureToCommitment,
@@ -38,10 +37,13 @@ import { MortgageScenarioSchema } from "./mortgageCalculator";
 import { PlannedExpenditureSchema } from "./plannedExpenditure";
 import { PropertyComparableSearchDefinitionSchema } from "./propertyComparables";
 import { PropertyIndexHistoryDefinitionSchema } from "./propertyIndexHistory";
-import { RecurringFlowSchema } from "./recurringFlow";
+import { StoredRecurringFlowSchema } from "./recurringFlow";
 import { SalaryHistoryRecordSchema } from "./salaryHistory";
 import { HouseholdSoleTraderScenarioSchema } from "./soleTraderScenario";
-import { SpendingBaselineSchema } from "./spendingBaseline";
+import {
+  StoredForecastAssumptionSetSchema,
+  StoredSpendingBaselineSchema,
+} from "./storedForecastInputs";
 import { TaxPositionDataSchema } from "./taxPosition";
 import { TransferSchema } from "./transfer";
 import {
@@ -111,12 +113,14 @@ export const AssetTrackerDataSchema = z
     hmrcEmploymentLabels: z.array(HmrcEmploymentLabelSchema).optional(),
     jobMoveScenarios: z.array(JobMoveScenarioSchema).optional(),
     transfers: z.array(TransferSchema).default([]),
-    recurringFlows: z.array(RecurringFlowSchema).default([]),
+    recurringFlows: z.array(StoredRecurringFlowSchema).default([]),
     plannedExpenditures: z.array(PlannedExpenditureSchema).default([]),
     planningCases: z.array(PlanningCaseSchema).default([]),
     futureCashFlows: z.array(FutureCashFlowSchema).default([]),
-    forecastAssumptionSets: z.array(ForecastAssumptionSetSchema).default([]),
-    spendingBaselines: z.array(SpendingBaselineSchema).optional(),
+    forecastAssumptionSets: z
+      .array(StoredForecastAssumptionSetSchema)
+      .default([]),
+    spendingBaselines: z.array(StoredSpendingBaselineSchema).optional(),
     emergencyFundPlans: z.array(EmergencyFundPlanSchema).optional(),
     mortgageScenarios: z.array(MortgageScenarioSchema).optional(),
     decisionRecords: z.array(FinancialDecisionRecordSchema).optional(),

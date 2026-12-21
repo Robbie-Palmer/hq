@@ -1,9 +1,7 @@
-import Decimal from "decimal.js";
+import { Decimal } from "finance-money";
 
 const MAX_DECIMAL_PLACES = 18;
 const ExchangeRateDecimal = Decimal.clone({
-  precision: 40,
-  rounding: Decimal.ROUND_HALF_UP,
   toExpNeg: -100,
   toExpPos: 100,
 });
