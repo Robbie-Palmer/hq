@@ -33,18 +33,22 @@ const lines = [
 const day = (date: string) => format(parseISO(date), "d MMM yyyy");
 type Bridge = NonNullable<ReturnType<typeof wealthBridge>>;
 type TrendPoint = ReturnType<typeof purchasingPower>["points"][number];
-type TrendProps = {
-  selected: PortfolioReconciliationPeriod[];
+type TrendProps = Readonly<{
+  selected: readonly PortfolioReconciliationPeriod[];
   currency: Currency;
-};
+}>;
+type TrendPointProps = Readonly<{
+  points: readonly TrendPoint[];
+  currency: Currency;
+}>;
 
 function Waterfall({
   result,
   currency,
-}: {
+}: Readonly<{
   result: Bridge;
   currency: Currency;
-}) {
+}>) {
   const ends = result.rows.map((row) => row.to);
   const minimum = Math.min(0, ...ends);
   const width = Math.max(1, Math.max(...ends, 0) - minimum);
@@ -117,13 +121,7 @@ function PropertyTransfers({ selected, currency }: TrendProps) {
   );
 }
 
-function TrendGaps({
-  points,
-  currency,
-}: {
-  points: TrendPoint[];
-  currency: Currency;
-}) {
+function TrendGaps({ points, currency }: TrendPointProps) {
   const gaps = points.filter((p) => p.gap);
   if (!gaps.length) return null;
   return (
@@ -147,13 +145,7 @@ function TrendGaps({
   );
 }
 
-function TrendTable({
-  points,
-  currency,
-}: {
-  points: TrendPoint[];
-  currency: Currency;
-}) {
+function TrendTable({ points, currency }: TrendPointProps) {
   return (
     <details className="text-sm">
       <summary className="cursor-pointer">
@@ -202,7 +194,7 @@ function TrendChart({
   points,
   currency,
   selected,
-}: TrendProps & { points: TrendPoint[] }) {
+}: TrendProps & TrendPointProps) {
   const data = points.flatMap(
     ({ date, income, spending, saved, change }, i) => {
       const row = {
