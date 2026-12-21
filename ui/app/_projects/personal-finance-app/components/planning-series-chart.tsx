@@ -130,3 +130,17 @@ function referenceLines(selected?: number) {
     </>
   );
 }
+export const PLANNING_SERIES_COLORS = [
+  "#168577",
+  "#486bb3",
+  "#ae5926",
+  "#9957aa",
+  "#66732c",
+] as const;
+
+export function planningSeriesColor(index: number) {
+  return (
+    PLANNING_SERIES_COLORS[index % PLANNING_SERIES_COLORS.length] ??
+    PLANNING_SERIES_COLORS[0]
+  );
+}

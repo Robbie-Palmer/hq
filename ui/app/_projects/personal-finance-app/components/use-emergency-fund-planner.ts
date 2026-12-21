@@ -1,61 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  defaultEmergencyFundAccountPolicy,
+  applyEmergencyFundDerivedFacts,
   type EmergencyFundAccountPolicy,
-  type EmergencyFundDerivedFacts,
   type EmergencyFundPlanInput,
   EmergencyFundPlanInputSchema,
   type EmergencyFundStressScenario,
   formatAssetTrackerError,
   includeAllEmergencyFundAccounts,
+  initialEmergencyFundPlan,
 } from "@/app/_projects/personal-finance-app/domain";
 import { useAssetTracker } from "./asset-tracker-provider";
-
-function initialPlan(
-  facts: EmergencyFundDerivedFacts,
-  accounts: ReturnType<typeof useAssetTracker>["accountDetails"],
-): EmergencyFundPlanInput {
-  const monthly = facts.essentialMonthlyExpenditure ?? 0;
-  return {
-    name: "Household emergency reserves",
-    essentialMonthlyExpenditure: Math.round(monthly),
-    annualIrregularEssentialCosts: 0,
-    monthlyDebtPayments: facts.monthlyDebtPayments,
-    employmentMonthlyIncome: facts.employmentMonthlyIncome ?? 0,
-    monthlySideIncome: facts.monthlySideIncome,
-    accessNeedDays: 7,
-    missingData: [
-      ...(facts.essentialMonthlyExpenditure == null
-        ? ["Reconciled household spending"]
-        : []),
-      ...(facts.employmentMonthlyIncome == null
-        ? ["Active take-home income flow"]
-        : []),
-      "Essential and non-essential spending classification",
-      "Irregular essential costs",
-    ],
-    coverageMonths: [3, 6, 9],
-    accountPolicies: accounts.map(defaultEmergencyFundAccountPolicy),
-    stressScenarios: [
-      {
-        id: "income-and-cost-shock",
-        name: "Income loss and unexpected cost",
-        durationMonths: 12,
-        employmentIncomeLossRate: 1,
-        sideIncomeDelayMonths: 2,
-        unexpectedCost: Math.round(monthly),
-        annualInflationRate: facts.annualInflationRate,
-      },
-    ],
-  };
-}
-
-function commaSeparatedNumbers(value: string): number[] {
-  return value
-    .split(",")
-    .map((item) => Number(item.trim()))
-    .filter((item) => Number.isFinite(item) && item > 0);
-}
 
 function commaSeparatedText(value: string): string[] {
   return value
@@ -87,7 +41,11 @@ export function useEmergencyFundPlanner() {
   const plans = context.emergencyFundPlans ?? [];
   const activePlan = plans.find(({ status }) => status === "active");
   const fallback = useMemo(
-    () => initialPlan(context.emergencyFundFacts, context.accountDetails),
+    () =>
+      initialEmergencyFundPlan(
+        context.emergencyFundFacts,
+        context.accountDetails,
+      ),
     [context.accountDetails, context.emergencyFundFacts],
   );
   const currentPlan = useMemo(
@@ -110,11 +68,16 @@ export function useEmergencyFundPlanner() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const analyseDraft = context.analyseEmergencyFundDraft;
+  const hasValidTarget =
+    EmergencyFundPlanInputSchema.shape.coverageMonths.safeParse(
+      draft.coverageMonths,
+    ).success;
 
   useEffect(() => {
     if (loadedPlanKey.current === planKey) return;
     loadedPlanKey.current = planKey;
     setDraft(currentPlan);
+    setError(null);
     setCoverageText(currentPlan.coverageMonths.join(", "));
     setMissingDataText(currentPlan.missingData.join(", "));
   }, [currentPlan, planKey]);
@@ -126,12 +89,13 @@ export function useEmergencyFundPlanner() {
   }, [context.accountDetails]);
 
   const analysis = useMemo(() => {
+    if (!hasValidTarget) return null;
     try {
       return analyseDraft?.(draft) ?? null;
     } catch {
       return null;
     }
-  }, [analyseDraft, draft]);
+  }, [analyseDraft, draft, hasValidTarget]);
 
   function updateDraft(update: Partial<EmergencyFundPlanInput>) {
     setDraft((current) => ({ ...current, ...update }));
@@ -139,7 +103,7 @@ export function useEmergencyFundPlanner() {
 
   function updateCoverage(value: string) {
     setCoverageText(value);
-    updateDraft({ coverageMonths: commaSeparatedNumbers(value) });
+    updateDraft({ coverageMonths: value.split(",").map(Number) });
   }
 
   function updateMissingData(value: string) {
@@ -178,7 +142,9 @@ export function useEmergencyFundPlanner() {
         throw new TypeError("Emergency-fund persistence is unavailable");
       }
       await context.saveEmergencyFundPlan(
-        EmergencyFundPlanInputSchema.parse(draft),
+        EmergencyFundPlanInputSchema.parse(
+          applyEmergencyFundDerivedFacts(draft, context.emergencyFundFacts),
+        ),
       );
       setError(null);
     } catch (cause) {
@@ -193,6 +159,7 @@ export function useEmergencyFundPlanner() {
     activePlan,
     analysis,
     coverageText,
+    hasValidTarget,
     draft,
     error,
     missingDataText,

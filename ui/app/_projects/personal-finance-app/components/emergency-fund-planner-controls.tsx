@@ -70,9 +70,8 @@ export function PlannerHeader({
       <div>
         <h3 className="font-semibold">Emergency reserve plan</h3>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Compare household-selected reserve policies against income loss,
-          delayed side income, unexpected costs, inflation, and selected
-          decisions. There is no preset correct number of months.
+          Compare your accessible funds with a reserve target. See how long each
+          would last through income loss, delayed payments and unexpected costs.
         </p>
       </div>
       <div className="text-xs text-muted-foreground sm:text-right">
@@ -116,21 +115,17 @@ function TextField({
 
 export function ReservePreferences({
   draft,
-  coverageText,
   missingDataText,
   onDraftChange,
-  onCoverageChange,
   onMissingDataChange,
 }: Readonly<{
   draft: EmergencyFundPlanInput;
-  coverageText: string;
   missingDataText: string;
   onDraftChange(update: Partial<EmergencyFundPlanInput>): void;
-  onCoverageChange(value: string): void;
   onMissingDataChange(value: string): void;
 }>) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-3">
       <NumberField
         label="Irregular essentials per year"
         value={draft.annualIrregularEssentialCosts}
@@ -143,12 +138,6 @@ export function ReservePreferences({
         value={draft.accessNeedDays}
         suffix="days"
         onChange={(value) => onDraftChange({ accessNeedDays: value })}
-      />
-      <TextField
-        id="emergency-fund-coverage-months"
-        label="Policies to compare, in months"
-        value={coverageText}
-        onChange={onCoverageChange}
       />
       <TextField
         id="emergency-fund-missing-data"
@@ -205,7 +194,8 @@ function StressScenarioFields({
   onChange(update: Partial<EmergencyFundStressScenario>): void;
 }>) {
   return (
-    <div className="grid gap-3 rounded-md bg-muted/40 p-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 rounded-md bg-muted/40 p-3 sm:grid-cols-3">
+      <h5 className="text-sm font-medium sm:col-span-full">{scenario.name}</h5>
       <NumberField
         label="Duration"
         value={scenario.durationMonths}
@@ -240,11 +230,13 @@ function StressScenarioFields({
 
 export function SaveControls({
   saving,
+  hasValidTarget,
   hasActivePlan,
   error,
   onSave,
 }: Readonly<{
   saving: boolean;
+  hasValidTarget: boolean;
   hasActivePlan: boolean;
   error: string | null;
   onSave(): void;
@@ -252,10 +244,51 @@ export function SaveControls({
   const label = saveButtonLabel(saving, hasActivePlan);
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" onClick={onSave} disabled={saving}>
+      <Button
+        type="button"
+        onClick={onSave}
+        disabled={saving || !hasValidTarget}
+      >
         {label}
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+export function ReserveTarget({
+  value,
+  multiple,
+  valid,
+  onChange,
+}: Readonly<{
+  value: string;
+  multiple: boolean;
+  valid: boolean;
+  onChange(value: string): void;
+}>) {
+  const id = useId();
+  return (
+    <div className="grid max-w-sm gap-1 text-sm">
+      <label htmlFor={id}>
+        {multiple
+          ? "Reserve targets in months, separated by commas"
+          : "Reserve target in months"}
+      </label>
+      <Input
+        id={id}
+        type={multiple ? "text" : "number"}
+        {...(multiple ? {} : { min: 0, max: 120, step: "any" })}
+        value={value}
+        aria-invalid={!valid}
+        aria-describedby={valid ? undefined : `${id}-error`}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      />
+      {!valid && (
+        <p id={`${id}-error`} role="alert" className="text-destructive">
+          Enter a value above zero and up to 120 months for each target.
+        </p>
+      )}
     </div>
   );
 }

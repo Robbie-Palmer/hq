@@ -1,11 +1,13 @@
 import { addMonths, format, parseISO } from "date-fns";
-import { z } from "zod";
+import { settle, sumAmounts } from "finance-money";
+import { closingBalance, fundWithdrawal } from "finance-portfolio/ledger";
 import {
-  type Account,
-  AccountIdSchema,
-  accountLiquidity,
-  isLiability,
-} from "./account";
+  type EmergencyFundAccountPolicy,
+  type EmergencyFundPlanInput,
+  EmergencyFundPlanInputSchema,
+  type EmergencyFundStressScenario,
+} from "personal-finance-contracts/emergency-fund";
+import { type Account, accountLiquidity, isLiability } from "./account";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import {
   forecastCashFlowAccountId,
@@ -24,84 +26,7 @@ import {
   recurringFlowReceivedMoney,
 } from "./recurringFlow";
 
-const OptionalTextSchema = z.string().trim().min(1).optional();
-
-export const EmergencyFundAccountPolicySchema = z
-  .object({
-    accountId: AccountIdSchema,
-    included: z.boolean(),
-    kind: z.enum(["cash", "cash-equivalent"]),
-    accessDelayDays: z.number().int().nonnegative(),
-    capitalRiskRate: z.number().min(0).max(1),
-    withdrawalFee: z.number().nonnegative(),
-    protectionLimit: z.number().nonnegative().optional(),
-    protectionGroup: OptionalTextSchema,
-    protectionSourceUrl: z.url().optional(),
-    notes: OptionalTextSchema,
-  })
-  .superRefine((policy, context) => {
-    if (policy.protectionLimit != null && policy.protectionSourceUrl == null) {
-      context.addIssue({
-        code: "custom",
-        message: "A protection limit needs a source URL",
-        path: ["protectionSourceUrl"],
-      });
-    }
-  });
-export type EmergencyFundAccountPolicy = z.infer<
-  typeof EmergencyFundAccountPolicySchema
->;
-
-export const EmergencyFundStressScenarioSchema = z.object({
-  id: z.string().trim().min(1),
-  name: z.string().trim().min(1),
-  durationMonths: z.number().int().positive().max(120),
-  employmentIncomeLossRate: z.number().min(0).max(1),
-  sideIncomeDelayMonths: z.number().int().nonnegative().max(120),
-  unexpectedCost: z.number().nonnegative(),
-  annualInflationRate: z.number().gt(-1),
-});
-export type EmergencyFundStressScenario = z.infer<
-  typeof EmergencyFundStressScenarioSchema
->;
-
-export const EmergencyFundPlanInputSchema = z.object({
-  name: z.string().trim().min(1, "Give the reserve plan a name"),
-  essentialMonthlyExpenditure: z.number().nonnegative(),
-  annualIrregularEssentialCosts: z.number().nonnegative(),
-  monthlyDebtPayments: z.number().nonnegative(),
-  employmentMonthlyIncome: z.number().nonnegative(),
-  monthlySideIncome: z.number().nonnegative(),
-  accessNeedDays: z.number().int().nonnegative(),
-  missingData: z
-    .array(z.string().trim().min(1))
-    .default([])
-    .transform((values) => Array.from(new Set(values))),
-  coverageMonths: z
-    .array(z.number().positive().max(120))
-    .min(2, "Compare at least two reserve policies")
-    .transform((values) =>
-      Array.from(new Set(values)).toSorted((a, b) => a - b),
-    ),
-  accountPolicies: z
-    .array(EmergencyFundAccountPolicySchema)
-    .superRefine((policies, context) => {
-      const seen = new Set<string>();
-      for (const policy of policies) {
-        if (seen.has(policy.accountId)) {
-          context.addIssue({
-            code: "custom",
-            message: `Account ${policy.accountId} is included more than once`,
-          });
-        }
-        seen.add(policy.accountId);
-      }
-    }),
-  stressScenarios: z.array(EmergencyFundStressScenarioSchema).min(1),
-});
-export type EmergencyFundPlanInput = z.infer<
-  typeof EmergencyFundPlanInputSchema
->;
+export * from "personal-finance-contracts/emergency-fund";
 
 export type EmergencyFundDerivedFacts = {
   essentialMonthlyExpenditure: number | null;
@@ -110,16 +35,6 @@ export type EmergencyFundDerivedFacts = {
   monthlySideIncome: number;
   annualInflationRate: number;
 };
-
-export const EmergencyFundPlanSchema = EmergencyFundPlanInputSchema.extend({
-  id: z.string().trim().min(1),
-  seriesId: z.string().trim().min(1),
-  version: z.number().int().positive(),
-  status: z.enum(["active", "superseded"]),
-  createdAt: z.iso.datetime({ offset: true }),
-  supersedesId: z.string().trim().min(1).optional(),
-});
-export type EmergencyFundPlan = z.infer<typeof EmergencyFundPlanSchema>;
 
 export type EmergencyFundSource = {
   accountId: string;
@@ -238,6 +153,13 @@ export function defaultEmergencyFundPlanInput(
     annualCurrentExpenditure,
     asOfDate,
   );
+  return initialEmergencyFundPlan(facts, repository.accounts.values());
+}
+
+export function initialEmergencyFundPlan(
+  facts: EmergencyFundDerivedFacts,
+  accounts: Iterable<ReserveAccount>,
+): EmergencyFundPlanInput {
   const monthlyExpenditure = facts.essentialMonthlyExpenditure ?? 0;
   return {
     name: "Household emergency reserves",
@@ -248,7 +170,7 @@ export function defaultEmergencyFundPlanInput(
     monthlySideIncome: facts.monthlySideIncome,
     accessNeedDays: 7,
     missingData: [
-      ...(annualCurrentExpenditure == null
+      ...(facts.essentialMonthlyExpenditure == null
         ? ["Reconciled household spending"]
         : []),
       ...(facts.employmentMonthlyIncome == null
@@ -257,10 +179,8 @@ export function defaultEmergencyFundPlanInput(
       "Essential and non-essential spending classification",
       "Irregular essential costs",
     ],
-    coverageMonths: [3, 6, 9],
-    accountPolicies: Array.from(repository.accounts.values()).map(
-      defaultEmergencyFundAccountPolicy,
-    ),
+    coverageMonths: [6],
+    accountPolicies: Array.from(accounts, defaultEmergencyFundAccountPolicy),
     stressScenarios: [
       {
         id: "income-and-cost-shock",
@@ -510,12 +430,14 @@ function simulateStress(input: {
       monthlyNeed + decisionCosts + unexpectedCost - availableIncome,
       0,
     );
-    const uncoveredShortfall = Math.max(draw - reserve, 0);
-    reserve = Math.max(reserve - draw, 0);
+    const { withdrawals, shortfall } = fundWithdrawal(reserve, draw);
+    // Keep the remaining balance precise, but only report payable shortfalls.
+    const uncoveredShortfall = settle(shortfall);
+    reserve = closingBalance(reserve, { withdrawals });
     if (uncoveredShortfall > 0) {
       firstShortfallMonth ??= month;
       shortfallMonths += 1;
-      totalShortfall += uncoveredShortfall;
+      totalShortfall = sumAmounts(totalShortfall, uncoveredShortfall);
       maximumMonthlyShortfall = Math.max(
         maximumMonthlyShortfall,
         uncoveredShortfall,
