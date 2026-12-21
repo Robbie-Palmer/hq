@@ -157,6 +157,8 @@ import {
 import { buildCashSchedule } from "../domain/cashCalendar";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
+import type { PositionEdit } from "../domain/positionEdits";
+import { visiblePositions, withPositions } from "../domain/positions";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
@@ -241,6 +243,7 @@ export interface AssetTrackerContextValue {
   propertyComparableViews: PropertyComparableView[];
   propertyValueHistories: PropertyValueHistoryView[];
   household: Household;
+  positions: ReturnType<typeof visiblePositions>;
   localDatasetId: string | undefined;
   householdAccounts: Array<{
     id: string;
@@ -325,6 +328,7 @@ export interface AssetTrackerContextValue {
   addDecisionInterpretation(
     input: AddDecisionInterpretationInput,
   ): Promise<void>;
+  savePosition(input: PositionEdit): Promise<void>;
   saveEmergencyFundPlan(input: SaveEmergencyFundPlanInput): Promise<void>;
   saveSpendingBaseline(input: SaveSpendingBaselineInput): Promise<void>;
   saveConsultancyComparison(
@@ -563,17 +567,18 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   const taxEstimate = getHouseholdTaxEstimate(data);
   const { summaries: accounts, details: accountDetails } =
     buildAccountReadModels(repository);
+  const netWorthRepository = withPositions(repository, data);
   const netWorthDataByCurrency = Object.fromEntries(
     SUPPORTED_CURRENCIES.map((currency) => [
       currency,
       getNetWorthTimeSeries({
-        ...repository,
+        ...netWorthRepository,
         settings: { ...repository.settings, baseCurrency: currency },
       }),
     ]),
   ) as Record<Currency, NetWorthDataPoint[]>;
   const netWorthData = netWorthDataByCurrency[repository.settings.baseCurrency];
-  const latestValuation = getLatestPortfolioValuation(repository);
+  const latestValuation = getLatestPortfolioValuation(netWorthRepository);
   const valuationDate = latestValuation?.date ?? todayIsoDate();
   const financialIndependence = getPortfolioFinancialIndependence(
     repository,
@@ -608,8 +613,8 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     netWorthData,
     netWorthDataByCurrency,
     contributionData: getPortfolioContributionTimeSeries(repository),
-    assetAllocation: getTotalByAssetType(repository),
-    assetAllocationHistory: getAssetAllocationTimeSeries(repository),
+    assetAllocation: getTotalByAssetType(netWorthRepository),
+    assetAllocationHistory: getAssetAllocationTimeSeries(netWorthRepository),
     transfers: repository.transfers,
     recurringFlows: repository.recurringFlows,
     recurringFlowOwnership: Object.fromEntries(
@@ -702,7 +707,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
       ]),
     ),
     portfolioReturn: getPortfolioAnnualReturn(repository),
-    positionSummary: getPortfolioPositionSummary(repository),
+    positionSummary: getPortfolioPositionSummary(netWorthRepository),
     inflation: repository.settings.expectedAnnualInflation,
     netWorthTarget: repository.settings.targetNetWorth ?? null,
     netWorthTargetIsReal: repository.settings.targetNetWorthIsReal ?? false,
@@ -712,6 +717,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     valuationIssues: latestValuation?.issues ?? [],
     ...propertyEvidence,
     household: data.household,
+    positions: visiblePositions(data),
     localDatasetId: data.localDatasetId,
     householdAccounts: data.accounts.map(({ id, name, provider }) => ({
       id,
@@ -948,6 +954,8 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         mutate("decision interpretation added", (api) =>
           api.addDecisionInterpretation(input),
         ),
+      savePosition: (input) =>
+        mutate("loan or equity updated", (api) => api.savePosition(input)),
       saveEmergencyFundPlan: (input) =>
         mutate("emergency fund plan saved", (api) =>
           api.saveEmergencyFundPlan(input),

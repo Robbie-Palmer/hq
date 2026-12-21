@@ -1,3 +1,4 @@
+import { PositionSchema } from "personal-finance-contracts/positions";
 import { z } from "zod";
 import { AccountContentSchema } from "./account";
 import { BalanceSnapshotSchema } from "./balanceSnapshot";
@@ -35,6 +36,7 @@ import { JobMoveScenarioSchema } from "./jobMoveScenario";
 import { PositiveMoneySchema } from "./money";
 import { MortgageScenarioSchema } from "./mortgageCalculator";
 import { PlannedExpenditureSchema } from "./plannedExpenditure";
+import { positionLinkError } from "./positionEdits";
 import { PropertyComparableSearchDefinitionSchema } from "./propertyComparables";
 import { PropertyIndexHistoryDefinitionSchema } from "./propertyIndexHistory";
 import { StoredRecurringFlowSchema } from "./recurringFlow";
@@ -98,12 +100,13 @@ export const AssetTrackerSettingsSchema = z.object({
 });
 export type AssetTrackerSettings = z.infer<typeof AssetTrackerSettingsSchema>;
 
-export const AssetTrackerDataSchema = z
+const WorkspaceSchema = z
   .object({
     /** Local storage generation, replaced on restore and excluded from backups. */
     localDatasetId: z.uuid().optional(),
     accounts: z.array(AccountContentSchema),
     snapshots: z.array(BalanceSnapshotSchema),
+    positions: z.array(PositionSchema).optional(),
     capitalFlows: z.array(CapitalFlowSchema).default([]),
     incomeHistory: z.array(IncomeRecordSchema).default([]),
     salaryHistory: z.array(SalaryHistoryRecordSchema).default([]),
@@ -193,4 +196,11 @@ export const AssetTrackerDataSchema = z
     return migrateLegacyBusinessWealth(householdData);
   });
 
-export type AssetTrackerData = z.infer<typeof AssetTrackerDataSchema>;
+export type AssetTrackerData = z.infer<typeof WorkspaceSchema>;
+
+export const AssetTrackerDataSchema = WorkspaceSchema.superRefine(
+  (data, ctx) => {
+    const message = positionLinkError(data);
+    if (message) ctx.addIssue({ code: "custom", path: ["positions"], message });
+  },
+);

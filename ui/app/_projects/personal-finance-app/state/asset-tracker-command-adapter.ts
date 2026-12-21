@@ -37,7 +37,7 @@ export function formatAssetTrackerTransitionFailure(
     `Asset Tracker transition "${operation}" failed: ${reason}`,
     "Replay with replayAssetTrackerActions(actionSequence):",
     JSON.stringify(actions, (key, value: unknown) =>
-      key === "birthMonth" ? undefined : value,
+      key === "birthMonth" || key === "positions" ? undefined : value,
     ),
   ].join("\n");
 }

@@ -17,6 +17,64 @@ import {
 } from "../../domain/household";
 
 describe("createLocalAssetTrackerApi", () => {
+  it("preserves positions across upgrades, backup restore and writes by old tabs", async () => {
+    mockLocks();
+    const api = createApi();
+    const blank = await api.clear();
+    const position = {
+      positionId: crypto.randomUUID(),
+      kind: "loan" as const,
+      name: "Trip",
+      creditor: "primary",
+      outsideParty: "Friend",
+      entries: [
+        { date: "2026-01-01", kind: "balance" as const, amountPence: 4500 },
+      ],
+    };
+    const change = { action: "save" as const, position };
+    const localDatasetId = blank.localDatasetId;
+    const saved = await api.savePosition({ change, localDatasetId });
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.summary.storedRecords).toBe(
+      createAssetTrackerBackup(blank).summary.storedRecords + 1,
+    );
+    window.localStorage.setItem("assettracker:data:v2", JSON.stringify(blank));
+    expect((await createApi().load()).data).toEqual(saved);
+    const previous = saved.positions?.[0];
+    const remove = {
+      action: "remove" as const,
+      positionId: position.positionId,
+    };
+    const edited = await api.savePosition({
+      change: { ...change, position: { ...position, name: "Travel" } },
+      previous,
+      localDatasetId,
+    });
+    await expect(
+      api.savePosition({ change: remove, localDatasetId, previous }),
+    ).rejects.toThrow(/changed/);
+    await expect(api.savePosition({ change, localDatasetId })).rejects.toThrow(
+      /changed/,
+    );
+    const deleted = await api.savePosition({
+      change: remove,
+      localDatasetId,
+      previous: edited.positions?.[0],
+    });
+    expect(deleted.positions).toEqual([]);
+    await expect(
+      api.savePosition({ change: remove, localDatasetId }),
+    ).rejects.toThrow(/changed/);
+    const restored = await api.restoreBackup(backup);
+    expect(restored.positions).toEqual(saved.positions);
+    await expect(
+      api.savePosition({ change, localDatasetId, previous }),
+    ).rejects.toThrow(/changed/);
+    const demo = await api.reset();
+    window.localStorage.setItem("assettracker:data:v2", JSON.stringify(saved));
+    expect(await createApi().load()).toEqual({ data: demo, persisted: false });
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -1335,7 +1393,7 @@ describe("createLocalAssetTrackerApi", () => {
       imported.incomeHistory,
     );
     const backup = createAssetTrackerBackup(imported);
-    expect(backup.schemaVersion).toBe(4);
+    expect(backup.schemaVersion).toBe(5);
     window.localStorage.clear();
     await createApi().restoreBackup(JSON.parse(JSON.stringify(backup)));
     window.localStorage.removeItem(ASSET_TRACKER_STORAGE_KEY);

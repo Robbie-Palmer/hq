@@ -90,7 +90,7 @@ export function AssetTrackerDashboard() {
     "holding price",
     "holding prices",
   );
-  if (accountDetails.length === 0) return <EmptyPortfolio />;
+  if (accountDetails.length === 0 && !valuationDate) return <EmptyPortfolio />;
 
   return (
     <div className="space-y-8">

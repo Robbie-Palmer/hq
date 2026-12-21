@@ -10,7 +10,9 @@ demo data, and unit tests stay inside this directory.
 
 The browser reads existing workspaces from `assettracker:data:v1`. Saving or
 restoring income with member IDs moves the workspace to `assettracker:data:v2`.
-Once present, v2 takes precedence even after a clear or reset. Changes from
-older tabs that still write v1 are ignored. Reload those tabs before editing.
-Income imports and clears require Web Locks and share the original v1 lock
-with other workspace changes.
+Saving or restoring loans and shared equity upgrades storage to
+`assettracker:data:v3`. The newest version takes precedence even after a clear
+or reset. Reload older tabs before editing, as their writes are ignored.
+Loan and equity edits, income imports and clears require Web Locks and share
+the original v1 lock with other workspace changes. Version 5 backups include
+loans and allocations. Earlier backups can still be restored.
