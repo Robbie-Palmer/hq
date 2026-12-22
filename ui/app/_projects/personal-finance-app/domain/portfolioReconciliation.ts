@@ -32,7 +32,7 @@ import {
 } from "./propertyFunding";
 import {
   monthlyAmount,
-  monthlyReceivedAmount,
+  monthlyScale,
   type RecurringFlow,
   recurringFlowReceivedMoney,
 } from "./recurringFlow";
@@ -876,7 +876,7 @@ function annualCompensationAmount(
   if (flowMoney == null) return 0;
   const baseAmount = convertMoneyAtDate(repository, flowMoney, asOfDate);
   if (baseAmount == null) return null;
-  return baseAmount * (monthlyReceivedAmount(flow) / flowMoney.amount) * 12;
+  return baseAmount * monthlyScale(flow) * 12;
 }
 
 export function getCurrentCompensationAmounts(

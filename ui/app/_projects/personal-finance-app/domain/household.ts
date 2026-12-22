@@ -12,6 +12,7 @@ import {
   type FutureCashFlow,
   futureCashFlowStageAccountId,
 } from "./futureCashFlow";
+import type { Money } from "./money";
 import { retainKnownAssetTrackerChecklistLinks } from "./planningChecklist";
 import { BirthMonthSchema, validBirthMonth } from "./profileAge";
 import { depositTransfers, withDepositFlows } from "./propertyFunding";
@@ -631,6 +632,10 @@ function scale(value: number, share: number): number {
   return Math.round(value * share * 100) / 100;
 }
 
+function scaleMoney(money: Money, fraction: number): Money {
+  return { ...money, amount: scale(money.amount, fraction) };
+}
+
 function scaleCashFlowAmountBreakdown(
   breakdown: CashFlowAmountBreakdown | undefined,
   share: number,
@@ -778,6 +783,7 @@ export function scopeAssetTrackerData(
   const recurringFlows = data.recurringFlows.flatMap((row) => {
     const fraction = share(data.ownership.recurringFlows[row.id]);
     if (!keepsBothAccounts(row) || fraction <= 0) return [];
+    const { conversion } = row;
     return [
       {
         ...row,
@@ -785,6 +791,15 @@ export function scopeAssetTrackerData(
         ...(row.grossAmount == null
           ? {}
           : { grossAmount: scale(row.grossAmount, fraction) }),
+        ...(conversion && {
+          conversion: {
+            ...conversion,
+            received: scaleMoney(conversion.received, fraction),
+            ...(conversion.fee && {
+              fee: scaleMoney(conversion.fee, fraction),
+            }),
+          },
+        }),
       },
     ];
   });

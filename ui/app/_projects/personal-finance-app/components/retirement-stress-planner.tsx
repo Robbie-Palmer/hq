@@ -21,7 +21,9 @@ import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
+  pensionAccessDate,
   type RetirementPlannerAccount,
+  retirementAccounts,
   useStoredRetirementStressDraft,
 } from "./retirement-stress-planner-model";
 import { RetirementStressResults } from "./retirement-stress-results";
@@ -29,8 +31,24 @@ import { RetirementStressResults } from "./retirement-stress-results";
 const selectRetirementStressPlanner = selectAssetTrackerFields(
   "spendingBaselines",
   "accountDetails",
+  "recurringFlows",
+  "household",
+  "householdAccounts",
   "baseCurrency",
 );
+
+function retirementInputs(
+  tracker: ReturnType<typeof selectRetirementStressPlanner>,
+) {
+  return {
+    accounts: retirementAccounts(tracker),
+    recurringFlows: tracker.recurringFlows?.filter(
+      (flow) =>
+        (flow.conversion?.received.currency ?? flow.currency) ===
+        tracker.baseCurrency,
+    ),
+  };
+}
 
 function defaultAnnualSpending(input: {
   spendingBaselines: ReturnType<typeof useAssetTracker>["spendingBaselines"];
@@ -66,10 +84,66 @@ function LifetimeIsaAccess({
     });
 }
 
+function pensionAccessMessage(
+  account: RetirementPlannerAccount,
+  override: string,
+) {
+  const date = pensionAccessDate(account, override);
+  if (account.accessPolicy) {
+    if (!date) return "Locked by the account rules.";
+    return `Account access date ${date} before any withdrawal delay.`;
+  }
+  if (override) return `Using the plan override of ${override}.`;
+  const estimate = account.estimatedAccess;
+  if (estimate)
+    return `${estimate.owner} · estimated access from ${estimate.date} (age ${estimate.age}).`;
+  return account.currency === "GBP"
+    ? "Locked. Add a sole owner and birth month or enter an override."
+    : "Locked. Enter an access date for this currency.";
+}
+
+function PrivatePensionAccess({
+  accounts,
+  override,
+}: Readonly<{ accounts: RetirementPlannerAccount[]; override: string }>) {
+  const pensions = accounts.filter((a) => a.taxWrapper === "pension");
+  if (!pensions.length) return null;
+  return (
+    <div className="space-y-2">
+      {pensions.map((account) => (
+        <p key={account.id}>
+          <strong className="block">Private pension · {account.name}</strong>
+          {pensionAccessMessage(account, override)}
+        </p>
+      ))}
+      {pensions.length > 1 && (
+        <p>
+          We split planned employee and employer contributions separately using
+          recurring payments received in the plan currency and active at the
+          projection start.
+        </p>
+      )}
+      {!override && pensions.some((a) => a.estimatedAccess) && (
+        <p>
+          For GBP pensions we assume UK rules and use the start of the birthday
+          month. The minimum age rises from 55 to 57 on 6 April 2028. We use 57
+          for anyone born in April 1971 or later to model uninterrupted access.
+          Check your scheme for protected ages and benefits already in payment.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function HouseholdAccountSummary({
   accounts,
   currency,
-}: Readonly<{ accounts: RetirementPlannerAccount[]; currency: Currency }>) {
+  override,
+}: Readonly<{
+  accounts: RetirementPlannerAccount[];
+  currency: Currency;
+  override: string;
+}>) {
   const balance = accounts.reduce(
     (sum, account) => sum + (account.latestBalance ?? 0),
     0,
@@ -81,6 +155,7 @@ function HouseholdAccountSummary({
         current net balance of {formatCurrency(balance, currency)}. Unvalued
         records do not fund withdrawals.
       </p>
+      <PrivatePensionAccess accounts={accounts} override={override} />
       <LifetimeIsaAccess accounts={accounts} />
     </div>
   );
@@ -116,12 +191,11 @@ export function RetirementStressPlanner() {
       startDate: currentMonth,
     }),
   );
-  const accounts = (tracker.accountDetails ?? []).filter(
-    (account) => account.isOpen && account.currency === tracker.baseCurrency,
-  );
+  const inputs = useMemo(() => retirementInputs(tracker), [tracker]);
+  const { accounts } = inputs;
   const { comparison, error } = useMemo(
-    () => calculateRetirementStressComparison({ draft, accounts }),
-    [accounts, draft],
+    () => calculateRetirementStressComparison({ draft, ...inputs }),
+    [draft, inputs],
   );
 
   return (
@@ -138,6 +212,7 @@ export function RetirementStressPlanner() {
       <CardContent className="space-y-6">
         <HouseholdAccountSummary
           accounts={accounts}
+          override={draft.pensionAccessOverride}
           currency={tracker.baseCurrency}
         />
         {accounts.length === 0 && (

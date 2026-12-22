@@ -50,3 +50,20 @@ export function lifetimeIsaAccessDate(
   if (!birth) return;
   return `${Number(birth.slice(0, 4)) + 60}-${birth.slice(5)}-01`;
 }
+
+// Model sustained access. Someone aged 55 or 56 when the normal minimum
+// rises on 6 April 2028 may need to wait to draw untouched benefits.
+// We do not know the day of birth, so use 57 for the boundary month.
+// https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm028000
+export function ukPensionAccess(household?: Household, ownership?: Ownership) {
+  if (ownership?.kind !== "personal") return;
+  const owner = household?.members.find((m) => m.id === ownership.memberId);
+  const birth = owner?.birthMonth;
+  if (!birth) return;
+  const age = birth < "1971-04" ? 55 : 57;
+  return {
+    date: `${Number(birth.slice(0, 4)) + age}-${birth.slice(5)}-01`,
+    age,
+    owner: owner.displayName,
+  };
+}
