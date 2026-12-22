@@ -7,6 +7,7 @@ import {
 } from "date-fns";
 import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import { isLiability } from "./account";
+import type { PensionContributionPlan } from "./pensionContributions";
 import {
   projectRetirementCapital,
   type RetirementCapitalAccount,
@@ -44,11 +45,7 @@ export type RetirementProjectionFacts = {
   delayedIncomeAnnual: number;
   delayedIncomeStartDate: string;
   retirementIncomeStreams?: RetirementIncomeStream[];
-  contributionPlan?: {
-    accountId: string;
-    annualEmployeeGross: number;
-    annualEmployer: number;
-  };
+  contributionPlans?: PensionContributionPlan[];
   housingReleases?: RetirementHousingRelease[];
   accounts: RetirementCapitalAccount[];
   withdrawalOrder: string[];
@@ -131,14 +128,13 @@ function validateFacts(facts: RetirementProjectionFacts): void {
     ["Annual spending", facts.annualSpending],
     ["Annual net employment income", facts.annualNetEmploymentIncome],
     ["Delayed annual income", facts.delayedIncomeAnnual],
-    [
-      "Annual employee pension contribution",
-      facts.contributionPlan?.annualEmployeeGross ?? 0,
-    ],
-    [
-      "Annual employer pension contribution",
-      facts.contributionPlan?.annualEmployer ?? 0,
-    ],
+    ...(facts.contributionPlans ?? []).flatMap(
+      (plan) =>
+        [
+          ["Annual employee pension contribution", plan.annualEmployeeGross],
+          ["Annual employer pension contribution", plan.annualEmployer],
+        ] as const,
+    ),
   ] as const) {
     if (!Number.isFinite(value) || value < 0) {
       throw new Error(`${name} must be a non-negative number`);
@@ -228,12 +224,12 @@ function contributionSupportIssues(
   facts: RetirementProjectionFacts,
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
 ): string[] {
-  const contributionPlan = facts.contributionPlan;
   if (
-    contributionPlan != null &&
-    contributionPlan.annualEmployeeGross + contributionPlan.annualEmployer >
-      0 &&
-    accountsById.get(contributionPlan.accountId)?.taxWrapper !== "pension"
+    facts.contributionPlans?.some(
+      (plan) =>
+        plan.annualEmployeeGross + plan.annualEmployer > 0 &&
+        accountsById.get(plan.accountId)?.taxWrapper !== "pension",
+    )
   ) {
     return ["Pension contributions need a tracked pension account"];
   }
@@ -455,32 +451,32 @@ function retirementContributions(input: {
   path: RetirementProjectionPath;
   endDate: string;
 }): RetirementCapitalContribution[] {
-  const plan = input.facts.contributionPlan;
-  if (plan == null) return [];
   const periods = retirementContributionPeriods(input);
-  return periods.flatMap((period) =>
-    [
-      {
-        id: `employee-pension-${input.path.id}-${period.id}`,
-        label: "Gross employee pension contribution",
-        accountId: plan.accountId,
-        kind: "employee-gross" as const,
-        annualAmount: plan.annualEmployeeGross * period.multiplier,
-        startDate: period.startDate,
-        endDate: period.endDate,
-      },
-      {
-        id: `employer-pension-${input.path.id}-${period.id}`,
-        label: "Employer pension contribution",
-        accountId: plan.accountId,
-        kind: "employer" as const,
-        annualAmount: plan.annualEmployer * period.multiplier,
-        startDate: period.startDate,
-        endDate: period.endDate,
-      },
-    ].filter(
-      ({ annualAmount, startDate, endDate }) =>
-        annualAmount > 0 && startDate <= endDate,
+  return (input.facts.contributionPlans ?? []).flatMap((plan) =>
+    periods.flatMap((period) =>
+      [
+        {
+          id: `employee-pension-${input.path.id}-${period.id}-${plan.accountId}`,
+          label: "Gross employee pension contribution",
+          accountId: plan.accountId,
+          kind: "employee-gross" as const,
+          annualAmount: plan.annualEmployeeGross * period.multiplier,
+          startDate: period.startDate,
+          endDate: period.endDate,
+        },
+        {
+          id: `employer-pension-${input.path.id}-${period.id}-${plan.accountId}`,
+          label: "Employer pension contribution",
+          accountId: plan.accountId,
+          kind: "employer" as const,
+          annualAmount: plan.annualEmployer * period.multiplier,
+          startDate: period.startDate,
+          endDate: period.endDate,
+        },
+      ].filter(
+        ({ annualAmount, startDate, endDate }) =>
+          annualAmount > 0 && startDate <= endDate,
+      ),
     ),
   );
 }

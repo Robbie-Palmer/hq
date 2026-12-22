@@ -2,6 +2,7 @@
 
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { RetirementAssumptionSet } from "@/app/_projects/personal-finance-app/domain";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { RetirementStressDraft } from "./retirement-stress-planner-model";
 
@@ -10,7 +11,7 @@ type DraftDateKey =
   | "startDate"
   | "plannedRetirementDate"
   | "delayedIncomeStartDate"
-  | "pensionAccessDate"
+  | "pensionAccessOverride"
   | "housingReleaseDate";
 type DraftNumberKey =
   | "annualSpending"
@@ -43,8 +44,8 @@ const DATE_FIELDS: Array<{ id: string; key: DraftDateKey; label: string }> = [
   },
   {
     id: "pension-access-date",
-    key: "pensionAccessDate",
-    label: "Pension access date",
+    key: "pensionAccessOverride",
+    label: "Pension access date override (optional)",
   },
   {
     id: "housing-release-date",
@@ -255,10 +256,36 @@ function DraftFields({
 function StartingFacts(
   props: Readonly<{ draft: RetirementStressDraft; setDraft: DraftSetter }>,
 ) {
+  const previous = props.draft.pensionAccessDate;
   return (
     <fieldset className="space-y-3 rounded-lg border p-4">
       <legend className="px-1 font-semibold">Shared household facts</legend>
       <DraftFields {...props} />
+      <p className="text-sm text-muted-foreground">
+        The override applies to all private pensions without account rules.
+        Clear the date to use owner estimates.
+      </p>
+      {previous && !props.draft.pensionAccessOverride && (
+        <div className="space-y-2 text-sm">
+          <p>
+            The previous planner could fill in a date automatically. Your old
+            date is inactive.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              props.setDraft((draft) => ({
+                ...draft,
+                pensionAccessOverride: previous,
+              }))
+            }
+          >
+            Use previous date {previous}
+          </Button>
+        </div>
+      )}
     </fieldset>
   );
 }

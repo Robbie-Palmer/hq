@@ -92,6 +92,25 @@ function facts(): RetirementProjectionFacts {
 }
 
 describe("compareRetirementProjectionRanges", () => {
+  it("validates every pension allocation before projecting", () => {
+    const input = facts();
+    const valid = {
+      accountId: "pension",
+      annualEmployeeGross: 1000,
+      annualEmployer: 0,
+    };
+    const run = () =>
+      compareRetirementProjectionRanges({
+        facts: input,
+        assumptionSets: assumptions,
+        pathOptions: { lowerIncomeRate: 0.5 },
+      });
+    input.contributionPlans = [valid, { ...valid, accountId: "isa" }];
+    expect(run).toThrow(/tracked pension/);
+    input.contributionPlans = [valid, { ...valid, annualEmployer: -1 }];
+    expect(run).toThrow(/Annual employer pension contribution/);
+  });
+
   it("compares every named range at the fixed planning horizons", () => {
     const result = compareRetirementProjectionRanges({
       facts: facts(),
@@ -194,11 +213,13 @@ describe("compareRetirementProjectionRanges", () => {
         accessibleFromDate: "2040-01-01",
       };
     }
-    input.contributionPlan = {
-      accountId: "pension",
-      annualEmployeeGross: 6_000,
-      annualEmployer: 3_000,
-    };
+    input.contributionPlans = [
+      {
+        accountId: "pension",
+        annualEmployeeGross: 6_000,
+        annualEmployer: 3_000,
+      },
+    ];
 
     const result = compareRetirementProjectionRanges({
       facts: input,
