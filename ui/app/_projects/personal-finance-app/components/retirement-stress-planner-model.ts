@@ -59,6 +59,7 @@ export type RetirementStressDraft = {
   annualEmployerPensionContribution: number;
   lowerIncomeRate: number;
   housingStrategy: "retain-home" | "release-equity";
+  housingPropertyId?: string;
   housingReleaseDate: string;
   housingReleaseTax: number;
   housingReleaseFees: number;
@@ -79,6 +80,7 @@ export type RetirementPlannerAccount = Pick<
   | "accessPolicy"
   | "expectedAnnualReturn"
   | "expectedReturnChanges"
+  | "linkedAccountId"
   | "isOpen"
   | "latestBalance"
 > & {
@@ -151,6 +153,7 @@ const RetirementStressDraftSchema: z.ZodType<RetirementStressDraft> = z.object({
   annualEmployerPensionContribution: z.number(),
   lowerIncomeRate: z.number(),
   housingStrategy: z.enum(["retain-home", "release-equity"]),
+  housingPropertyId: z.string().optional(),
   housingReleaseDate: z.iso.date(),
   housingReleaseTax: z.number(),
   housingReleaseFees: z.number(),
@@ -276,10 +279,100 @@ export function useStoredRetirementStressDraft(
   ];
 }
 
+type HousingAccount = Pick<
+  RetirementPlannerAccount,
+  "id" | "name" | "assetType" | "linkedAccountId" | "isOpen" | "latestBalance"
+>;
+
+// Member views drop links to properties outside the member's scope. Keep the
+// original link for matching, but never import balances from another member.
+export function retirementHousingAccounts(tracker: {
+  accountDetails: readonly HousingAccount[];
+  householdAccounts: readonly { id: string; linkedAccountId?: string }[];
+}) {
+  const links = new Map(
+    tracker.householdAccounts?.map((a) => [a.id, a.linkedAccountId]),
+  );
+  return tracker.accountDetails
+    .filter((a) => a.assetType === "property" || a.assetType === "mortgage")
+    .map((a) => ({
+      ...a,
+      linkedAccountId: a.linkedAccountId ?? links.get(a.id),
+    }));
+}
+
+function mortgageSettlements(
+  propertyId: string,
+  accounts: readonly RetirementCapitalAccount[],
+  source: readonly HousingAccount[],
+) {
+  const singleHome =
+    source.filter((a) => a.isOpen && a.assetType === "property").length === 1;
+  const balances = new Map(accounts.map((a) => [a.id, a.balance]));
+  return source.flatMap((loan) => {
+    if (
+      !loan.isOpen ||
+      loan.assetType !== "mortgage" ||
+      (loan.latestBalance != null && loan.latestBalance >= 0)
+    )
+      return [];
+    if (loan.linkedAccountId && loan.linkedAccountId !== propertyId) return [];
+    if (!loan.linkedAccountId && !singleHome) {
+      throw new Error(
+        "Link each mortgage to a property before releasing home equity.",
+      );
+    }
+    const balance = balances.get(loan.id);
+    if (balance == null) {
+      throw new Error(
+        `Releasing home equity needs a balance in the plan currency for ${loan.name}.`,
+      );
+    }
+    return [{ accountId: loan.id, amount: -balance }];
+  });
+}
+
+function housingPlan(
+  draft: RetirementStressDraft,
+  accounts: readonly RetirementCapitalAccount[],
+  source: readonly HousingAccount[],
+): RetirementHousingRelease[] | undefined {
+  if (draft.housingStrategy !== "release-equity") return undefined;
+  const properties = accounts.filter(
+    (a) => a.assetType === "property" && a.balance > 0,
+  );
+  const destination = housingReleaseDestination(
+    accounts,
+    draft.startDate,
+    draft.housingReleaseDate,
+  );
+  if (!properties.length || !destination) {
+    throw new Error(
+      "Releasing home equity needs a valued property and a withdrawal account available on the release date outside a pension or Lifetime ISA",
+    );
+  }
+  const property = properties.find((a) => a.id === draft.housingPropertyId);
+  if (!property) throw new Error("Choose a property to release home equity.");
+  return [
+    {
+      id: "planned-home-equity-release",
+      date: draft.housingReleaseDate,
+      sourcePropertyAccountId: property.id,
+      destinationAccountId: destination.id,
+      grossProceeds: property.balance,
+      retainedHousingValue: draft.housingRetainedValue,
+      tax: draft.housingReleaseTax,
+      fees: draft.housingReleaseFees,
+      liabilitySettlements: mortgageSettlements(property.id, accounts, source),
+    },
+  ];
+}
+
 export function buildRetirementProjectionFacts(
   draft: RetirementStressDraft,
   availableAccounts: readonly RetirementPlannerAccount[],
   recurringFlows: readonly RecurringFlow[] = [],
+  housingAccounts: readonly HousingAccount[] = availableAccounts,
 ): RetirementProjectionFacts {
   const accounts = availableAccounts
     .filter(
@@ -304,7 +397,6 @@ export function buildRetirementProjectionFacts(
       }),
     );
   const withdrawalOrder = defaultWithdrawalOrder(accounts);
-  const property = accounts.find(({ assetType }) => assetType === "property");
   const contributionPlans = allocatePensions(
     {
       annualEmployeeGross: draft.annualEmployeePensionContribution,
@@ -314,36 +406,6 @@ export function buildRetirementProjectionFacts(
     recurringFlows,
     draft.startDate,
   );
-  let housingReleases: RetirementHousingRelease[] | undefined;
-  if (draft.housingStrategy === "release-equity") {
-    const releaseDestination = housingReleaseDestination(
-      accounts,
-      draft.startDate,
-      draft.housingReleaseDate,
-    );
-    if (property == null || releaseDestination == null) {
-      throw new Error(
-        "Releasing home equity needs a valued property and a withdrawal account available on the release date outside a pension or Lifetime ISA",
-      );
-    }
-    housingReleases = [
-      {
-        id: "planned-home-equity-release",
-        date: draft.housingReleaseDate,
-        sourcePropertyAccountId: property.id,
-        destinationAccountId: releaseDestination.id,
-        grossProceeds: property.balance,
-        retainedHousingValue: draft.housingRetainedValue,
-        tax: draft.housingReleaseTax,
-        fees: draft.housingReleaseFees,
-        liabilitySettlements: accounts
-          .filter(
-            ({ assetType, balance }) => assetType === "mortgage" && balance < 0,
-          )
-          .map(({ id, balance }) => ({ accountId: id, amount: -balance })),
-      },
-    ];
-  }
   return {
     openingSnapshot: true,
     startDate: draft.startDate,
@@ -353,7 +415,7 @@ export function buildRetirementProjectionFacts(
     delayedIncomeAnnual: draft.delayedIncomeAnnual,
     delayedIncomeStartDate: draft.delayedIncomeStartDate,
     contributionPlans,
-    housingReleases,
+    housingReleases: housingPlan(draft, accounts, housingAccounts),
     accounts,
     withdrawalOrder,
   };
@@ -363,6 +425,7 @@ export function calculateRetirementStressComparison(input: {
   draft: RetirementStressDraft;
   accounts: readonly RetirementPlannerAccount[];
   recurringFlows?: readonly RecurringFlow[];
+  housingAccounts?: readonly HousingAccount[];
 }): {
   comparison: RetirementProjectionRangeComparison | null;
   error: string | null;
@@ -374,6 +437,7 @@ export function calculateRetirementStressComparison(input: {
           input.draft,
           input.accounts,
           input.recurringFlows,
+          input.housingAccounts,
         ),
         assumptionSets: input.draft.assumptionSets,
         pathOptions: {

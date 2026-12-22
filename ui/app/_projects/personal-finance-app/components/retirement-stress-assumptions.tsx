@@ -4,7 +4,10 @@ import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { RetirementAssumptionSet } from "@/app/_projects/personal-finance-app/domain";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { RetirementStressDraft } from "./retirement-stress-planner-model";
+import type {
+  RetirementPlannerAccount,
+  RetirementStressDraft,
+} from "./retirement-stress-planner-model";
 
 type DraftSetter = Dispatch<SetStateAction<RetirementStressDraft>>;
 type DraftDateKey =
@@ -210,32 +213,75 @@ function updateFact(
   return { ...draft, [key]: value };
 }
 
-function DraftFields({
-  draft,
-  setDraft,
-}: Readonly<{ draft: RetirementStressDraft; setDraft: DraftSetter }>) {
-  const update = (key: DraftDateKey | DraftNumberKey, value: number | string) =>
-    setDraft((current) => updateFact(current, key, value));
+type StartingFactsProps = Readonly<{
+  draft: RetirementStressDraft;
+  setDraft: DraftSetter;
+  accounts: readonly RetirementPlannerAccount[];
+}>;
+
+function HousingFields({ draft, setDraft, accounts }: StartingFactsProps) {
+  const homes = accounts.filter(
+    (a) =>
+      a.assetType === "property" &&
+      a.latestBalance != null &&
+      Number.isFinite(a.latestBalance) &&
+      a.latestBalance > 0,
+  );
+  const selected = homes.find((home) => home.id === draft.housingPropertyId);
+  const chooseStrategy = (value: string) =>
+    setDraft((current) => ({
+      ...current,
+      housingStrategy:
+        value === "release-equity" ? "release-equity" : "retain-home",
+      housingPropertyId:
+        current.housingPropertyId ??
+        (homes.length === 1 ? homes[0]?.id : undefined),
+    }));
+  const chooseHome = (id: string) =>
+    setDraft((current) => ({ ...current, housingPropertyId: id }));
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <>
       <Field id="housing-strategy" label="Housing strategy">
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
           id="housing-strategy"
           value={draft.housingStrategy}
-          onChange={(event) =>
-            setDraft((current) => ({
-              ...current,
-              housingStrategy: event.target.value as
-                | "retain-home"
-                | "release-equity",
-            }))
-          }
+          onChange={(event) => chooseStrategy(event.target.value)}
         >
           <option value="retain-home">Retain home</option>
           <option value="release-equity">Release home equity</option>
         </select>
       </Field>
+      {draft.housingStrategy === "release-equity" && homes.length > 0 && (
+        <Field id="housing-property" label="Property to release">
+          <select
+            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
+            id="housing-property"
+            value={selected?.id ?? ""}
+            onChange={(event) => chooseHome(event.target.value)}
+          >
+            <option value="" disabled>
+              Choose a property
+            </option>
+            {homes.map((home) => (
+              <option key={home.id} value={home.id}>
+                {home.name} · {home.provider}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </>
+  );
+}
+
+function DraftFields(props: StartingFactsProps) {
+  const { draft, setDraft } = props;
+  const update = (key: DraftDateKey | DraftNumberKey, value: number | string) =>
+    setDraft((current) => updateFact(current, key, value));
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <HousingFields {...props} />
       {DATE_FIELDS.map((field) => (
         <Field key={field.key} id={field.id} label={field.label}>
           <Input
@@ -268,9 +314,7 @@ function DraftFields({
   );
 }
 
-function StartingFacts(
-  props: Readonly<{ draft: RetirementStressDraft; setDraft: DraftSetter }>,
-) {
+function StartingFacts(props: StartingFactsProps) {
   const previous = props.draft.pensionAccessDate;
   return (
     <fieldset className="space-y-3 rounded-lg border p-4">
@@ -358,10 +402,8 @@ function AssumptionSetEditor({
   );
 }
 
-export function RetirementStressAssumptions({
-  draft,
-  setDraft,
-}: Readonly<{ draft: RetirementStressDraft; setDraft: DraftSetter }>) {
+export function RetirementStressAssumptions(props: StartingFactsProps) {
+  const { draft, setDraft } = props;
   const updateAssumption = (
     id: string,
     changes: Partial<RetirementAssumptionSet>,
@@ -374,7 +416,7 @@ export function RetirementStressAssumptions({
     }));
   return (
     <div className="space-y-4">
-      <StartingFacts draft={draft} setDraft={setDraft} />
+      <StartingFacts {...props} />
       <section className="space-y-3">
         <div>
           <h3 className="font-semibold">Named stress assumptions</h3>
@@ -384,8 +426,9 @@ export function RetirementStressAssumptions({
             Every input is explicit, and early shocks apply before the steady
             return. Pension contributions are gross deposits and do not infer
             tax relief beyond the entered amount. Releasing home equity repays
-            tracked mortgages before adding the remainder to the first
-            withdrawal account.
+            mortgages on the selected property before adding the remainder to
+            the first eligible withdrawal account. With one open property, the
+            planner assumes unlinked mortgages belong to it.
           </p>
         </div>
         {draft.assumptionSets.map((assumption) => (

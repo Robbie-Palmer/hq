@@ -252,6 +252,7 @@ export interface AssetTrackerContextValue {
     id: string;
     name: string;
     provider: string;
+    linkedAccountId?: string;
     ownership: Ownership;
   }>;
   /** True once the user has made changes that are persisted in this browser */
@@ -724,12 +725,13 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     household: data.household,
     positions: visiblePositions(data),
     localDatasetId: data.localDatasetId,
-    householdAccounts: data.accounts.map(({ id, name, provider }) => ({
-      id,
-      name,
-      provider,
+    householdAccounts: data.accounts.map((account) => ({
+      id: account.id,
+      name: account.name,
+      provider: account.provider,
+      linkedAccountId: account.linkedAccountId,
       ownership:
-        data.ownership.accounts[id] ??
+        data.ownership.accounts[account.id] ??
         personalOwnership(data.household.members[0]?.id ?? "primary"),
     })),
   };

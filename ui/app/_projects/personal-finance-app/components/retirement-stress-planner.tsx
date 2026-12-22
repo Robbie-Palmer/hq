@@ -39,6 +39,7 @@ import {
   type RetirementStressDraft,
   retirementAccounts,
   retirementDraftKey,
+  retirementHousingAccounts,
   useStoredRetirementStressDraft,
 } from "./retirement-stress-planner-model";
 import { RetirementStressResults } from "./retirement-stress-results";
@@ -295,6 +296,10 @@ function useRetirementPlan({
         : plannerInputs(tracker, draft.startDate),
     [tracker, inputs, defaults.startDate, draft.startDate],
   );
+  const housingAccounts = useMemo(
+    () => retirementHousingAccounts(tracker),
+    [tracker],
+  );
   const valued = accounts.some((account) => account.latestBalance != null);
   const { comparison, error } = useMemo(
     () =>
@@ -303,9 +308,10 @@ function useRetirementPlan({
             draft,
             accounts,
             recurringFlows,
+            housingAccounts,
           })
         : { comparison: null, error: null },
-    [draft, accounts, recurringFlows, valued],
+    [draft, accounts, recurringFlows, housingAccounts, valued],
   );
 
   return {
@@ -325,7 +331,8 @@ function RetirementPlan(
 ) {
   const { tracker } = props;
   const plan = useRetirementPlan(props);
-  const { draft, setDraft } = plan;
+  const { draft, setDraft, accounts } = plan;
+  const assumptions = { draft, setDraft, accounts };
   return (
     <Card className="min-w-0">
       <CardHeader>
@@ -342,7 +349,7 @@ function RetirementPlan(
       </CardHeader>
       <CardContent className="space-y-6">
         <HouseholdAccountSummary
-          accounts={plan.accounts}
+          accounts={accounts}
           override={draft.pensionAccessOverride}
           currency={tracker.baseCurrency}
         />
@@ -362,7 +369,7 @@ function RetirementPlan(
         {draft.annualSpending <= 0 && (
           <p>Enter annual household spending above zero to see a forecast.</p>
         )}
-        <RetirementStressAssumptions draft={draft} setDraft={setDraft} />
+        <RetirementStressAssumptions {...assumptions} />
         <PlannerResults
           comparison={plan.comparison}
           currency={tracker.baseCurrency}

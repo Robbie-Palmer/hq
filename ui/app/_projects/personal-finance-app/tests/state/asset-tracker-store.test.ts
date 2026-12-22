@@ -44,6 +44,20 @@ describe("Asset Tracker reducers and selectors", () => {
     expect(selectAssetTrackerViews(store.getState()).baseCurrency).toBe("EUR");
   });
 
+  it("keeps mortgage links when a household account needs default ownership", () => {
+    const data = getDemoAssetTrackerData();
+    const views = selectAssetTrackerViews.resultFunc({
+      ...data,
+      ownership: { ...data.ownership, accounts: {} },
+    });
+    expect(
+      views.householdAccounts.find((account) => account.id === "home-mortgage"),
+    ).toMatchObject({
+      linkedAccountId: "home",
+      ownership: { kind: "personal", memberId: data.household.members[0]?.id },
+    });
+  });
+
   it("loads the current demo generation without flagging local changes", () => {
     const store = createAssetTrackerStore();
     const data = {
