@@ -1,7 +1,11 @@
-import { settle } from "finance-money";
+import { settle, sumAmounts } from "finance-money";
 import type { AccountDetailView } from "./assetTrackerViews";
 import type { Currency } from "./currency";
-import type { PortfolioFinancialIndependence } from "./portfolioReconciliation";
+import type {
+  PortfolioFinancialIndependence,
+  SpendingForecastBasis,
+} from "./portfolioReconciliation";
+import type { TrackedMortgage } from "./projectionMortgage";
 
 import {
   type CompensationKind,
@@ -115,3 +119,25 @@ export function retirementDefaults(
 }
 
 export type RetirementDefaults = ReturnType<typeof retirementDefaults>;
+
+// A saved baseline puts principal in the debt budget and interest and fees in
+// ordinary spending. Never deduct a missing principal budget from living costs.
+export function includedMortgageSpending(
+  mortgages: readonly TrackedMortgage[],
+  basis?: SpendingForecastBasis,
+) {
+  const total = sumAmounts(...mortgages.map((m) => m.annualRequiredCashFlow));
+  if (!basis?.baselineId) return settle(total);
+  const principal = sumAmounts(...mortgages.map((m) => m.annualPrincipal));
+  const ordinary = sumAmounts(
+    basis.annualEssentialSpending ?? 0,
+    basis.annualDiscretionarySpending ?? 0,
+  );
+  // A rate credit can reduce the cash payment below the principal repaid.
+  const costs = Math.max(0, sumAmounts(total, -principal));
+  const budgeted = sumAmounts(
+    Math.min(principal, basis.annualDebtCashFlow ?? 0),
+    Math.min(ordinary, costs),
+  );
+  return settle(Math.min(total, budgeted));
+}

@@ -12,18 +12,17 @@ import { DEFAULT_WITHDRAWAL_RATE } from "./assetTrackerData";
 import { getNetWorthTimeSeries } from "./assetTrackerQueries";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import { type CapitalFlow, capitalFlowKind } from "./capitalFlow";
-import {
-  advanceMortgageTerms,
-  buildMortgageSchedule,
-  type MortgageCashFlowSummary,
-  summarizeMortgageCashFlow,
-} from "./mortgage";
+import type { MortgageCashFlowSummary } from "./mortgage";
 import { type PayWindow, payWindows } from "./payCycles";
 import {
   convertAccountAmountAtDate,
   convertMoneyAtDate,
   latestValuedBalances,
 } from "./portfolioValuation";
+import {
+  portfolioMortgagePlan,
+  type TrackedMortgage,
+} from "./projectionMortgage";
 import {
   type FundedFlow,
   fundedFlows,
@@ -80,6 +79,8 @@ export type PortfolioFinancialIndependence = {
   spendingBasis: SpendingForecastBasis;
   /** Scheduled mortgage cash needed in the next 12 payments. */
   mortgageCashFlow: MortgageCashFlowSummary | null;
+  /** Dated payments for open mortgages in the plan currency. */
+  mortgages: TrackedMortgage[];
   /** Current household cash requirement while scheduled mortgages remain. */
   annualCashFlowWhileMortgage: number | null;
   /** Ongoing expenditure after scheduled mortgage interest and fees end. */
@@ -152,75 +153,6 @@ export type PortfolioFiProjectionPoint = {
   /** Projected portfolio value expressed in today's money. */
   projected: number;
 };
-
-function portfolioMortgageCashFlow(
-  repository: AssetTrackerRepository,
-  asOfDate: string,
-): MortgageCashFlowSummary | null {
-  const summaries = Array.from(repository.accounts.values()).flatMap(
-    (account) => {
-      if (
-        account.assetType !== "mortgage" ||
-        account.closedAt != null ||
-        account.mortgageTerms == null
-      ) {
-        return [];
-      }
-      const latest = repository.snapshots
-        .filter(
-          (snapshot) =>
-            snapshot.accountId === account.id && snapshot.date <= asOfDate,
-        )
-        .toSorted((a, b) => a.date.localeCompare(b.date))
-        .at(-1);
-      if (latest == null || latest.balance >= 0) return [];
-      const schedule = buildMortgageSchedule({
-        openingBalance: latest.balance,
-        initialAnnualRate: account.expectedAnnualReturn,
-        rateChanges: account.expectedReturnChanges,
-        terms: advanceMortgageTerms(account.mortgageTerms, latest.date),
-      });
-      const summary = summarizeMortgageCashFlow(schedule, asOfDate);
-      if (summary == null) return [];
-      const convert = (amount: number) =>
-        convertAccountAmountAtDate(repository, account.id, amount, asOfDate);
-      const annualRequiredCashFlow = convert(summary.annualRequiredCashFlow);
-      const annualEconomicCost = convert(summary.annualEconomicCost);
-      const annualPrincipal = convert(summary.annualPrincipal);
-      return annualRequiredCashFlow == null ||
-        annualEconomicCost == null ||
-        annualPrincipal == null
-        ? []
-        : [
-            {
-              annualRequiredCashFlow,
-              annualEconomicCost,
-              annualPrincipal,
-              payoffDate: summary.payoffDate,
-            },
-          ];
-    },
-  );
-  if (summaries.length === 0) return null;
-  return {
-    annualRequiredCashFlow: summaries.reduce(
-      (sum, summary) => sum + summary.annualRequiredCashFlow,
-      0,
-    ),
-    annualEconomicCost: summaries.reduce(
-      (sum, summary) => sum + summary.annualEconomicCost,
-      0,
-    ),
-    annualPrincipal: summaries.reduce(
-      (sum, summary) => sum + summary.annualPrincipal,
-      0,
-    ),
-    payoffDate: summaries
-      .map((summary) => summary.payoffDate)
-      .toSorted((a, b) => a.localeCompare(b))
-      .at(-1) as string,
-  };
-}
 
 function mortgageAdjustedExpenditure(
   annualExpenditure: number | null,
@@ -1057,7 +989,10 @@ export function getPortfolioFinancialIndependence(
     reconciledAnnualCurrentExpenditure,
   );
   const { annualExpenditure, annualCurrentExpenditure } = selectedSpending;
-  const mortgageCashFlow = portfolioMortgageCashFlow(repository, asOfDate);
+  const { mortgages, mortgageCashFlow } = portfolioMortgagePlan(
+    repository,
+    asOfDate,
+  );
   const { annualCashFlowWhileMortgage, annualExpenditureAfterMortgage } =
     selectedMortgageAdjustedExpenditure(selectedSpending, mortgageCashFlow);
   const historicalAnnualSavings = representativeAnnualSavings(periods);
@@ -1164,6 +1099,7 @@ export function getPortfolioFinancialIndependence(
     representativeAnnualCurrentExpenditure: annualCurrentExpenditure,
     spendingBasis: selectedSpending.basis,
     mortgageCashFlow,
+    mortgages,
     annualCashFlowWhileMortgage,
     annualExpenditureAfterMortgage,
     representativeAnnualSavings: annualSavings,

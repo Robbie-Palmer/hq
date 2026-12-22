@@ -960,3 +960,69 @@ describe("RetirementStressPlanner", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+function mockTrackedLoan() {
+  const mortgage = {
+    accountId: "loan",
+    annualRequiredCashFlow: 560,
+    annualPrincipal: 500,
+    payments: [
+      {
+        date: "2026-02-01",
+        openingBalance: 500,
+        principal: 500,
+        interest: 50,
+        fees: 10,
+      },
+    ],
+  };
+  window.localStorage.clear();
+  mockUseAssetTracker.mockReturnValue({
+    ...tracked,
+    accountDetails: [
+      account({ id: "isa", name: "ISA" }),
+      account({
+        id: "loan",
+        name: "Loan",
+        assetType: "mortgage",
+        latestBalance: -500,
+      }),
+    ],
+    baseCurrency: "GBP",
+    financialIndependence: {
+      annualCashFlowWhileMortgage: 1760,
+      mortgages: [mortgage],
+    },
+  } as unknown as ReturnType<typeof useAssetTracker>);
+}
+
+it("keeps an older saved draft but requires a start covered by the mortgage schedule", () => {
+  mockTrackedLoan();
+  const saved = initialDraft(retirementDefaults("2025-10-01", 1760, []));
+  window.localStorage.setItem(draftKey, JSON.stringify(saved));
+  render(<RetirementStressPlanner />);
+  const start = screen.getByLabelText("Projection start");
+  expect(start).toHaveValue(saved.startDate);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /projection start.*2026-01-01/i,
+  );
+  expect(screen.queryByText("Stress range outcomes")).toBeNull();
+  fireEvent.change(start, { target: { value: tracked.valuationDate } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Stress range outcomes")).toBeVisible();
+});
+
+it("explains the mortgage portion and blocks a spending figure below it", () => {
+  mockTrackedLoan();
+  render(<RetirementStressPlanner />);
+  expect(screen.getByText(/£560.*scheduled mortgages/)).toHaveTextContent(
+    /after a missed payment.*arrears interest/i,
+  );
+  const spending = screen.getByLabelText("Annual household spending");
+  expect(spending).toHaveValue(1760);
+  fireEvent.change(spending, { target: { value: "559" } });
+  expect(screen.getByRole("alert")).toHaveTextContent(/spending.*mortgage/i);
+  fireEvent.change(spending, { target: { value: "1760" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText("Stress range outcomes")).toBeVisible();
+});

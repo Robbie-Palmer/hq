@@ -820,6 +820,29 @@ describe("scheduled mortgages", () => {
     ]);
   });
 
+  it("settles the full principal when negative interest reduces the cash due", () => {
+    const result = projectRetirementCapital(
+      scenario([cash, { ...loan, balance: -1200 }], {
+        annualSpending: 0,
+        withdrawalOrder: [cash.id],
+        mortgagePayments: [
+          {
+            ...instalment,
+            date: "2035-02-01",
+            principal: 1200,
+            interest: -1.2,
+            fees: 0,
+          },
+        ],
+      }),
+    );
+    expect(result.points[1]).toMatchObject({
+      liabilities: 0,
+      spendingRequired: 1198.8,
+      accessibleCapital: 3801.2,
+    });
+  });
+
   it("requires valid instalments for an identifiable mortgage", () => {
     const build = (
       payment: Partial<typeof instalment & { date: string }>,
@@ -835,6 +858,8 @@ describe("scheduled mortgages", () => {
       build({ accountId: undefined }, [{ ...loan, id: "other" }]),
     ).toThrow(/matching mortgage/);
     expect(() => build({ date: "2035-02-29" })).toThrow(/valid date/);
+    expect(() => build({ interest: -501 })).toThrow(/invalid amounts/);
+    expect(() => build({ interest: Number.NaN })).toThrow(/invalid amounts/);
     expect(() => build({ fees: -1 })).toThrow(/invalid amounts/);
     expect(() => build({ principal: Number.NaN })).toThrow(/invalid amounts/);
     expect(build({ accountId: undefined }).points[1]?.liabilities).toBe(500);

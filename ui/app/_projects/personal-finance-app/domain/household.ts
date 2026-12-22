@@ -13,6 +13,7 @@ import {
   futureCashFlowStageAccountId,
 } from "./futureCashFlow";
 import type { Money } from "./money";
+import type { MortgageTerms } from "./mortgage";
 import { retainKnownAssetTrackerChecklistLinks } from "./planningChecklist";
 import { BirthMonthSchema, validBirthMonth } from "./profileAge";
 import { depositTransfers, withDepositFlows } from "./propertyFunding";
@@ -665,6 +666,24 @@ function scaleDecisionGroup(group: DecisionStageGroup, share: number) {
   };
 }
 
+function memberMortgageTerms(terms: MortgageTerms, fraction: number) {
+  const portion = (entry: { date: string; amount: number }) => ({
+    ...entry,
+    amount: scale(entry.amount, fraction),
+  });
+  const allowance = terms.overpaymentAllowance;
+  return {
+    ...terms,
+    fees: terms.fees.map(portion),
+    overpayments: terms.overpayments.map(portion),
+    recordedPayments: terms.recordedPayments?.map(portion),
+    overpaymentAllowance: allowance && {
+      ...allowance,
+      amount: scale(allowance.amount, fraction),
+    },
+  };
+}
+
 // A shared home can be funded unequally. Its valuation still follows title.
 function memberFunding(
   data: AssetTrackerData,
@@ -724,6 +743,17 @@ export function scopeAssetTrackerData(
   );
   const accounts = data.accounts
     .filter(({ id }) => keptAccountIds.has(id))
+    .map((account) =>
+      account.mortgageTerms
+        ? {
+            ...account,
+            mortgageTerms: memberMortgageTerms(
+              account.mortgageTerms,
+              share(data.ownership.accounts[account.id]),
+            ),
+          }
+        : account,
+    )
     .map((account) =>
       account.linkedAccountId != null &&
       !keptAccountIds.has(account.linkedAccountId)

@@ -5,6 +5,7 @@ import { useAssetTracker } from "@/app/_projects/personal-finance-app/components
 import { MortgageCalculator } from "@/app/_projects/personal-finance-app/components/mortgage-calculator";
 import { buildMortgageCalculatorModel } from "@/app/_projects/personal-finance-app/components/mortgage-calculator-model";
 import type { AccountDetailView } from "@/app/_projects/personal-finance-app/domain";
+import { MortgageSchedule } from "../../components/mortgage-schedule";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -282,4 +283,46 @@ describe("MortgageCalculator", () => {
       screen.getByRole("table", { name: "Mortgage deposit comparison" }),
     ).toBeVisible();
   });
+});
+
+it("shows mid-month charges alongside all twelve instalments in the account schedule", () => {
+  const mortgage = account({
+    assetType: "mortgage",
+    latestBalance: -1300,
+    latestSnapshotDate: "2099-01-01",
+    mortgageTerms: {
+      firstPaymentDate: "2099-02-01",
+      remainingTermMonths: 13,
+      termChanges: [],
+      fees: [{ date: "2099-02-15", amount: 10 }],
+      overpayments: [],
+    },
+  });
+  render(<MortgageSchedule account={mortgage} />);
+  expect(screen.getByText("2099-02-15")).toBeVisible();
+  expect(screen.getByText("2100-01-01")).toBeVisible();
+  expect(screen.getByText("£1,210.00")).toBeVisible();
+  expect(screen.getAllByRole("row")).toHaveLength(14);
+});
+
+it("hides the schedule when the mortgage has no terms or no future charges", () => {
+  const view = render(<MortgageSchedule account={account({})} />);
+  expect(view.container).toBeEmptyDOMElement();
+  view.rerender(
+    <MortgageSchedule
+      account={account({
+        assetType: "mortgage",
+        latestBalance: -100,
+        latestSnapshotDate: "2000-01-01",
+        mortgageTerms: {
+          firstPaymentDate: "2000-02-01",
+          remainingTermMonths: 1,
+          fees: [],
+          overpayments: [],
+          termChanges: [],
+        },
+      })}
+    />,
+  );
+  expect(view.container).toBeEmptyDOMElement();
 });

@@ -799,3 +799,25 @@ it("uses the underlying investments across wrappers and preserves cash during a 
     monthlyRealReturns: [-0.5], preserveCashReturns: true });
   expect(first?.balances).toMatchObject({ isa: 350, work: 150, reserve: 200, bank: 500, house: 2000 });
 });
+
+it.each([-1.2, -1200])("applies a mortgage interest credit of %s to cash only", mortgageInterest => {
+  const rows = projectHousehold({
+    ...base,
+    annualSpending: 0,
+    accounts: [account("bank", 2000), account("loan", -1200, "debt")],
+    flows: [{ date: feb, label: "Mortgage", debtId: "loan", principal: 1200,
+      amount: -(1200 + mortgageInterest), mortgageInterest }],
+  });
+  expect(rows[1]?.balances).toEqual({ bank: 800 - mortgageInterest, loan: 0 });
+  expect(rows[1]?.interest).toBe(mortgageInterest);
+});
+
+it("keeps a fee between instalments separate from the outstanding loan", () => {
+  const rows = projectHousehold({
+    ...base, annualSpending: 0,
+    accounts: [account("bank", 200), account("loan", -1200, "debt")],
+    flows: [{ date: feb, label: "Fee", debtId: "loan", amount: -15, fees: 15 }],
+  });
+  expect(rows[1]?.balances).toEqual({ bank: 185, loan: -1200 });
+  expect(rows[1]?.fees).toBe(15);
+});

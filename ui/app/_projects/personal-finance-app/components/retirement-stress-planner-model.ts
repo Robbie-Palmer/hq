@@ -1,6 +1,7 @@
 "use client";
 
 import { addYears, format, parseISO } from "date-fns";
+import { sumAmounts } from "finance-money";
 import {
   type Dispatch,
   type SetStateAction,
@@ -31,12 +32,17 @@ import {
   type Ownership,
 } from "../domain/household";
 import { allocatePensions } from "../domain/pensionContributions";
+import type { SpendingForecastBasis } from "../domain/portfolioReconciliation";
 import { ukPensionAccess } from "../domain/profileAge";
+import type { TrackedMortgage } from "../domain/projectionMortgage";
 import {
   pensionContributionAccounts,
   type RecurringFlow,
 } from "../domain/recurringFlow";
-import type { RetirementDefaults } from "../domain/retirementDefaults";
+import {
+  includedMortgageSpending,
+  type RetirementDefaults,
+} from "../domain/retirementDefaults";
 
 // Older builds share these slots across all views. Only read them for migration.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
@@ -321,14 +327,15 @@ function mortgageSettlements(
 ) {
   const balances = new Map(accounts.map((a) => [a.id, a.balance]));
   return source.mortgages.flatMap((loan) => {
-    if (loan.latestBalance != null && loan.latestBalance >= 0) return [];
+    const balance = balances.get(loan.id);
+    const outstanding = balance ?? loan.latestBalance;
+    if (outstanding != null && outstanding >= 0) return [];
     if (loan.linkedAccountId && loan.linkedAccountId !== propertyId) return [];
     if (!loan.linkedAccountId && source.openPropertyCount !== 1) {
       throw new Error(
         "Link each mortgage to a property before releasing home equity.",
       );
     }
-    const balance = balances.get(loan.id);
     if (balance == null) {
       throw new Error(
         `Releasing home equity needs a balance in the plan currency for ${loan.name}.`,
@@ -429,24 +436,100 @@ export function buildRetirementProjectionFacts(
   };
 }
 
+// When a scenario starts later, skip earlier instalments and start with
+// the scheduled loan balance immediately before the first remaining payment.
+export function retirementMortgagePlan(
+  accounts: readonly RetirementPlannerAccount[],
+  mortgages: readonly TrackedMortgage[],
+  { startDate, valuationDate }: { startDate: string; valuationDate: string },
+  basis?: SpendingForecastBasis,
+) {
+  const loans = new Set(
+    accounts
+      .filter(
+        (a) =>
+          a.assetType === "mortgage" &&
+          a.isOpen &&
+          a.latestBalance != null &&
+          a.latestBalance < 0,
+      )
+      .map((a) => a.id),
+  );
+  const included = mortgages.filter((m) => loans.has(m.accountId));
+  if (!included.length) return { accounts, mortgage: undefined };
+  const opening = new Map<string, number>();
+  const mortgagePayments = included.flatMap(({ accountId, payments }) => {
+    const remaining = payments.filter((p) => p.date >= startDate);
+    opening.set(accountId, remaining[0] ? -remaining[0].openingBalance : 0);
+    return remaining.map(({ date, principal, interest, fees }) => ({
+      accountId,
+      date,
+      principal,
+      interest,
+      fees,
+    }));
+  });
+  return {
+    mortgage: {
+      valuationDate,
+      includedSpending: includedMortgageSpending(included, basis),
+      payments: mortgagePayments,
+    },
+    accounts: accounts.map((a) => {
+      const balance = opening.get(a.id);
+      // The full schedule already accounts for loan interest, even when
+      // the first bill falls more than one statement after the start.
+      return balance == null
+        ? a
+        : {
+            ...a,
+            latestBalance: balance,
+            expectedAnnualReturn: 0,
+            expectedReturnChanges: [],
+          };
+    }),
+  };
+}
+
 export function calculateRetirementStressComparison(input: {
   draft: RetirementStressDraft;
   accounts: readonly RetirementPlannerAccount[];
   recurringFlows?: readonly RecurringFlow[];
   housingAccounts?: HousingAccounts;
+  mortgage?: NonNullable<ReturnType<typeof retirementMortgagePlan>["mortgage"]>;
 }): {
   comparison: RetirementProjectionRangeComparison | null;
   error: string | null;
 } {
   try {
+    if (
+      input.mortgage &&
+      input.draft.startDate < input.mortgage.valuationDate
+    ) {
+      throw new Error(
+        `Set Projection start to ${input.mortgage.valuationDate} or later. Tracked mortgage payments are only available from that valuation date.`,
+      );
+    }
+    const facts = buildRetirementProjectionFacts(
+      input.draft,
+      input.accounts,
+      input.recurringFlows,
+      input.housingAccounts,
+    );
+    const included = input.mortgage?.includedSpending ?? 0;
+    if (
+      !Number.isFinite(included) ||
+      included < 0 ||
+      included > facts.annualSpending
+    )
+      throw new Error(
+        "Annual household spending must include the tracked mortgage amount shown above.",
+      );
+    facts.annualSpending = sumAmounts(facts.annualSpending, -included);
+    facts.mortgagePayments = input.mortgage?.payments;
     return {
       comparison: compareRetirementProjectionRanges({
-        facts: buildRetirementProjectionFacts(
-          input.draft,
-          input.accounts,
-          input.recurringFlows,
-          input.housingAccounts,
-        ),
+        facts,
         assumptionSets: input.draft.assumptionSets,
         pathOptions: {
           lowerIncomeRate: input.draft.lowerIncomeRate,

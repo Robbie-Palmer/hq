@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { RecurringFlow } from "../../domain/recurringFlow";
 import {
+  includedMortgageSpending,
   retirementDefaults,
   retirementPayments,
   retirementReceipts,
@@ -106,4 +107,58 @@ it("reports only active pension payments when destinations are missing", () => {
     recurringFlows: [],
     excluded: [missing.name],
   });
+});
+
+it("limits the mortgage offset to the principal and costs included in a saved budget", () => {
+  const mortgages = [
+    {
+      accountId: "first",
+      annualRequiredCashFlow: 260,
+      annualPrincipal: 200,
+      payments: [],
+    },
+    {
+      accountId: "second",
+      annualRequiredCashFlow: 300,
+      annualPrincipal: 300,
+      payments: [],
+    },
+  ];
+  const basis = {
+    kind: "manual" as const,
+    baselineId: "saved",
+    currency: "GBP",
+    version: 1,
+    effectiveDate: date,
+    annualEssentialSpending: 1000,
+    annualDiscretionarySpending: 400,
+    annualDebtCashFlow: 100,
+  };
+  const credit = [
+    {
+      accountId: "credit",
+      annualPrincipal: 1200,
+      annualRequiredCashFlow: 1198.8,
+      payments: [],
+    },
+  ];
+  expect(
+    includedMortgageSpending(credit, { ...basis, annualDebtCashFlow: 0 }),
+  ).toBe(0);
+  expect(
+    includedMortgageSpending(credit, { ...basis, annualDebtCashFlow: 1200 }),
+  ).toBe(1198.8);
+  expect(includedMortgageSpending(mortgages)).toBe(560);
+  expect(includedMortgageSpending(mortgages, basis)).toBe(160);
+  expect(
+    includedMortgageSpending(mortgages, { ...basis, annualDebtCashFlow: 800 }),
+  ).toBe(560);
+  expect(
+    includedMortgageSpending(mortgages, {
+      ...basis,
+      annualDebtCashFlow: null,
+      annualEssentialSpending: null,
+      annualDiscretionarySpending: null,
+    }),
+  ).toBe(0);
 });

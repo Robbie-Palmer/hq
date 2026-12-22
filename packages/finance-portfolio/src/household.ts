@@ -72,6 +72,8 @@ export type PlanFlow = {
   accountId?: string;
   label: string;
   principal?: number;
+  /** A negative rate reduces cash due without reducing the principal repaid. */
+  mortgageInterest?: number;
   /** Keep the scheduled payment, adjusting interest on the reduced balance. */
   overpayment?: { monthlyRate: number; extra: number };
   debtId?: string;
@@ -574,6 +576,17 @@ function buyReplacement(
   }
 }
 
+function instalmentAmounts(math: Arithmetic, flow: PlanFlow, debt: number) {
+  // A sub-micro currency residual from summing instalments must not
+  // trigger another full month of interest and fees.
+  const scheduled = flow.principal ?? 0;
+  const principal = scheduled > 0 && debt - scheduled < 1e-7 ? debt : scheduled;
+  const interest = flow.mortgageInterest == null
+    ? Math.max(0, math.sum(-flow.amount, -scheduled, -(flow.fees ?? 0)))
+    : Math.max(-principal, flow.mortgageInterest);
+  return { principal, interest };
+}
+
 function applyFlow(
   math: Arithmetic,
   row: HouseholdMonth,
@@ -586,7 +599,7 @@ function applyFlow(
   if(flow.replacement)return buyReplacement(math,row,flow,order,tax);
   if (flow.housingRelease) return releaseHousing(math, row, flow.housingRelease, order, tax);
   if (flow.fromAccountId) return transfer(math, row, flow, flow.fromAccountId, order.find(a => a.id === flow.fromAccountId));
-  if (flow.amount >= 0) return receive(math, row, flow, surplus);
+  if (flow.amount >= 0 && flow.mortgageInterest == null) return receive(math, row, flow, surplus);
   const draws = preferredDraws(order, flow.accountId);
   if (!flow.debtId) {
     post(row, "payment", flow);
@@ -595,14 +608,7 @@ function applyFlow(
   }
   const debt = -(row.balances[flow.debtId] ?? 0);
   if (debt <= 0) return;
-  // A sub-micro currency residual from summing instalments must not
-  // trigger another full month of interest and fees.
-  const scheduled = flow.principal ?? 0;
-  const principal = scheduled > 0 && debt - scheduled < 1e-7 ? debt : scheduled;
-  const interest = Math.max(
-    0,
-    math.sum(-flow.amount, -scheduled, -(flow.fees ?? 0)),
-  );
+  const { principal, interest } = instalmentAmounts(math, flow, debt);
   row.fees = math.sum(row.fees, flow.fees ?? 0);
   const due = math.sum(principal, interest, flow.fees ?? 0);
   row.instalments = math.sum(row.instalments ?? 0, due);
