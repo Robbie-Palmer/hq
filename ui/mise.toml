@@ -266,6 +266,11 @@ kill $SERVER_PID 2>/dev/null || true
 exit ${EXIT_CODE:-0}
 """
 
+[tasks."finance:test"]
+description = "Test the shared Asset Tracker app and standalone finance layout"
+depends = ["//ui:install"]
+run = "pnpm exec vitest run --project 'unit-*' --maxWorkers=4 app/_projects/personal-finance-app/tests tests/finance-site.test.tsx"
+
 [tasks."finance:build"]
 description = "Export the standalone personal finance app"
 depends = ["//ui:install", "//ui:markets:check"]

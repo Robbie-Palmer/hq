@@ -26,12 +26,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: production-site-ui
-  cancel-in-progress: true
-
 jobs:
   deploy:
+    concurrency:
+      group: production-site-ui
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -97,10 +96,35 @@ jobs:
       - name: Smoke-test production site
         run: mise run //ui:smoke:production
 
-      - name: Publish the standalone personal finance app
-        if: github.ref == 'refs/heads/main'
-        run: mise run //ui:finance:deploy
+  deploy-finance:
+    name: Deploy The Long Sum
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: production-thelongsum
+      cancel-in-progress: true
+    environment:
+      name: production-site-ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Test the finance app and standalone layout
+        run: mise run //ui:finance:test
+
+      - name: Build and verify the finance routes
+        run: mise run //ui:finance:build
+
+      # Upload the verified build without rebuilding it with deployment credentials.
+      - name: Publish to thelongsum Pages
+        run: mise run --skip-deps //ui:finance:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Check the finance domain and route isolation
-        if: github.ref == 'refs/heads/main'
         run: mise run //ui:finance:smoke -- --verify-build

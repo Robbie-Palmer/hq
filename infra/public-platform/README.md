@@ -137,11 +137,16 @@ Wrangler uploads `ui/.finance-build/out` to `thelongsum` from that separate
 working directory. The personal site's Pages Functions, including the
 `/api/finance` proxy, are outside this deployment.
 
-Run `mise //ui:finance:build` to check the export. UI CD deploys from
-`main` through `mise //ui:finance:deploy` and runs `mise //ui:finance:smoke`
-against the public hostnames. To roll back, select an earlier production
-deployment in the `thelongsum` Pages project. The personal site has its own
-deployment history.
+The finance job in UI CI runs `mise //ui:finance:test` and
+`mise //ui:finance:build` independently of the full site. On `main`, the
+finance job in UI CD repeats those checks, uploads that build with
+`mise run --skip-deps //ui:finance:deploy` and runs
+`mise run //ui:finance:smoke -- --verify-build`. Only the upload step
+receives Cloudflare credentials. Both sites use the `production-site-ui`
+environment and have separate deployment queues.
+
+To roll back, select an earlier production deployment in the `thelongsum`
+Pages project. The personal site has its own deployment history.
 
 The [account foundation inventory](../account-foundation/cloudflare-token-migration.yaml)
 declares the zone grants for the existing Terraform token. The bootstrap task
