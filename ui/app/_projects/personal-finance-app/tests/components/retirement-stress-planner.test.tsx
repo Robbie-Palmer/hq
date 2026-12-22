@@ -124,6 +124,9 @@ describe("RetirementStressPlanner", () => {
       24000,
     );
     expect(screen.getByText(/Keep one-off costs/)).toBeVisible();
+    expect(
+      screen.getByText(/Central · First shortfall on the 1 Feb 2026 statement/),
+    ).toBeVisible();
     expect(screen.getAllByText("2026-02-01").length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Planned retirement date"), {
       target: { value: "2026-01-15" },

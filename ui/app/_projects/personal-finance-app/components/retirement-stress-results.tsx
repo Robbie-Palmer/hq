@@ -3,6 +3,7 @@ import type {
   RetirementProjectionRangeComparison,
 } from "@/app/_projects/personal-finance-app/domain";
 import { formatCurrency } from "@/app/_projects/personal-finance-app/lib";
+import { LifetimeTimeline } from "./lifetime-timeline";
 import { RetirementStressTimeline } from "./retirement-stress-timeline";
 
 type AssumptionComparison =
@@ -327,6 +328,11 @@ export function RetirementStressResults({
 }>) {
   return (
     <div className="space-y-6">
+      <LifetimeTimeline
+        key={comparison.centralForecast.forecast.points[0]?.date}
+        comparison={comparison}
+        currency={currency}
+      />
       <RetirementStressTimeline comparison={comparison} currency={currency} />
       <RangeTable comparison={comparison} currency={currency} />
       <EffectsTable comparison={comparison} currency={currency} />

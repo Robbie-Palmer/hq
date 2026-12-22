@@ -96,6 +96,21 @@ function facts(): RetirementProjectionFacts {
 }
 
 describe("compareRetirementProjectionRanges", () => {
+  it("uses the first named set when there is no central set and rejects an empty set", () => {
+    const input = { facts: facts(), pathOptions: { lowerIncomeRate: 0.5 } };
+    const result = compareRetirementProjectionRanges({
+      ...input,
+      assumptionSets: [assumptions[2], assumptions[0]],
+    });
+    expect(result.centralForecast.assumption).toEqual(assumptions[2]);
+    expect(result.centralForecast.forecast.points.at(-1)?.date).toEqual(
+      result.pathComparisons[0]?.timeline.at(-1)?.date,
+    );
+    expect(() =>
+      compareRetirementProjectionRanges({ ...input, assumptionSets: [] }),
+    ).toThrow(/At least one retirement assumption/);
+  });
+
   it.each([
     ["2026-03-01", 2, false],
     ["2026-03-30", 2, false],
