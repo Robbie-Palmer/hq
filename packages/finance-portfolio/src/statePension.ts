@@ -23,7 +23,10 @@ export type StatePensionForecast = {
   rateTable?: { gross: number; net: number }[];
 };
 
-function paidMonth(plan: HouseholdPlan, fiscalYear: number, offset: number) {
+type PensionPlan = Pick<HouseholdPlan, "startDate" | "retirementDate" | "work" | "statePension">;
+type OpeningBasis = "month-end" | "exact-date";
+
+function paidMonth(plan: PensionPlan, fiscalYear: number, offset: number) {
   const year = fiscalYear + Math.floor((offset + 3) / 12);
   const month = ((offset + 3) % 12) + 1;
   const key = [year, String(month).padStart(2, "0")].join("-");
@@ -49,17 +52,19 @@ const payrollMonths = Array.from({ length: 12 }, (_, i) => i);
 
 // Assume every complete April–March year of paid work or credits qualifies. A later
 // stop can only add years, preserving the retirement solver's ordering.
-function additionalYears(plan: HouseholdPlan, pensionDate: string) {
+function additionalYears(plan: PensionPlan, pensionDate: string, openingBasis: OpeningBasis) {
   let years = 0;
-  const recordMonth = plan.statePension?.asOfDate?.slice(0, 7) ?? "";
-  const opening = plan.startDate.slice(0, 7);
-  const from = opening > recordMonth ? opening : recordMonth;
+  const recordDate = plan.statePension?.asOfDate ?? "";
+  const from = plan.startDate > recordDate ? plan.startDate : recordDate;
+  // Monthly projections begin after the opening month. A dated trial can
+  // include the new tax year right up to its first day.
+  const cutoff = openingBasis === "exact-date" ? "04-06" : "03-31";
   for (
     let y = Number(from.slice(0, 4));
     y < Number(pensionDate.slice(0, 4));
     y++
   ) {
-    if (`${y}-04` <= from) continue;
+    if (from > `${y}-${cutoff}`) continue;
     if (
       `${y + 1}-04-06` > pensionDate ||
       (!plan.statePension?.creditPeriods?.length && `${y + 1}-04` > plan.retirementDate.slice(0, 7))
@@ -75,7 +80,7 @@ function additionalYears(plan: HouseholdPlan, pensionDate: string) {
  * Accrue 1/35 per qualifying year at a constant effective tax rate. Use the
  * individual's earned-to-date estimate for pre-2016 rights and protected pay.
  */
-export function statePensionEstimate(plan: HouseholdPlan):
+export function statePensionEstimate(plan: PensionPlan, openingBasis: OpeningBasis = "month-end"):
   | {
       startDate: string;
       annualNet: number;
@@ -97,7 +102,7 @@ export function statePensionEstimate(plan: HouseholdPlan):
     throw new Error("Enter 0 to 60 whole qualifying years.");
   return pensionAtYears(
     { ...state, qualifyingYears },
-    additionalYears(plan, startDate),
+    additionalYears(plan, startDate, openingBasis),
   );
 }
 

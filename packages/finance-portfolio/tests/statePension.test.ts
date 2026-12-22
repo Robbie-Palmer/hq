@@ -43,6 +43,24 @@ const base: HouseholdPlan = {
 };
 
 describe("State Pension scenarios", () => {
+  it("uses the later of the exact opening and record dates only for dated trials", () => {
+    const opening = "2026-04-06";
+    const statePension = { ...record, asOfDate: opening, startDate: "2046-05-01" };
+    const plan = {
+      ...base,
+      startDate: opening,
+      retirementDate: statePension.startDate,
+      statePension,
+      work: [{ ...work, startDate: opening }],
+    };
+    expect(statePensionEstimate(plan)?.earned).toBe(19);
+    expect(statePensionEstimate(plan, "exact-date")?.earned).toBe(20);
+    expect(statePensionEstimate({
+      ...plan,
+      statePension: { ...statePension, asOfDate: "2026-04-07" },
+    }, "exact-date")?.earned).toBe(19);
+  });
+
   it.each([
     { qualifyingYears: 8, total: 9, annualNet: 0 },
     { qualifyingYears: 9, total: 10, annualNet: 1200 },
