@@ -201,6 +201,7 @@ it("keeps pensions last even when they hold cash and routes home equity outside 
   const release = {
     ...draft,
     housingStrategy: "release-equity" as const,
+    housingPropertyId: "home",
     housingReleaseDate: "2026-06-01",
     pensionAccessOverride: "2030-01-01",
   };
@@ -236,4 +237,107 @@ it("rejects a plan tax rate and a saved fee that together consume the whole with
       [account],
     ),
   ).toThrow(/Fund: Withdrawal tax and fee rates/);
+});
+
+it("settles only the loans secured on the released property", () => {
+  const release = {
+    ...draft,
+    housingStrategy: "release-equity" as const,
+    housingPropertyId: "home",
+    housingReleaseDate: "2026-06-01",
+    housingRetainedValue: 0,
+  };
+  const home = investment("home", { assetType: "property" });
+  const second = investment("other", { assetType: "property" });
+  const cash = investment("cash", { assetType: "cash" });
+  const loan = investment("loan", {
+    assetType: "mortgage",
+    latestBalance: -1000,
+    linkedAccountId: "home",
+  });
+  const otherLoan = {
+    ...loan,
+    id: "other-loan",
+    latestBalance: -3500,
+    linkedAccountId: "other",
+  };
+  const facts = buildRetirementProjectionFacts(release, [
+    second,
+    home,
+    cash,
+    loan,
+    otherLoan,
+  ]);
+  expect(facts.housingReleases?.[0]?.liabilitySettlements).toEqual([
+    { accountId: "loan", amount: 1000 },
+  ]);
+  const forecast = projectRetirementCapital({
+    ...facts,
+    id: "release",
+    label: "Release",
+    annualSpending: 0,
+    endDate: "2026-06-01",
+  });
+  expect(forecast.points.at(-1)).toMatchObject({
+    liabilities: 3500,
+    retainedHomeEquity: 5000,
+    accessibleCapital: 9000,
+    housingReleases: [{ netReleasedCapital: 4000 }],
+  });
+});
+
+it("only assumes an unlinked mortgage belongs to a single home", () => {
+  const release = {
+    ...draft,
+    housingStrategy: "release-equity" as const,
+    housingPropertyId: "home",
+    housingReleaseDate: "2026-06-01",
+  };
+  const home = investment("home", { assetType: "property" });
+  const cash = investment("cash", { assetType: "cash" });
+  const loan = investment("loan", {
+    assetType: "mortgage",
+    latestBalance: -1000,
+  });
+  const accounts = [cash, home, loan];
+  expect(
+    buildRetirementProjectionFacts(release, accounts).housingReleases?.[0]
+      ?.liabilitySettlements,
+  ).toEqual([{ accountId: "loan", amount: 1000 }]);
+  expect(() =>
+    buildRetirementProjectionFacts(release, [
+      ...accounts,
+      { ...home, id: "other" },
+    ]),
+  ).toThrow(/link each mortgage/i);
+});
+
+it("requires a balance for the selected home's mortgage and ignores paid or closed loans", () => {
+  const release = {
+    ...draft,
+    housingStrategy: "release-equity" as const,
+    housingPropertyId: "home",
+  };
+  const home = investment("home", { assetType: "property" });
+  const cash = investment("cash", { assetType: "cash" });
+  const loan = investment("loan", {
+    assetType: "mortgage",
+    latestBalance: null,
+    linkedAccountId: "home",
+  });
+  const build = (mortgage: RetirementPlannerAccount) =>
+    buildRetirementProjectionFacts(release, [cash, home, mortgage]);
+  expect(() => build(loan)).toThrow(/balance.*loan/i);
+  expect(
+    build({ ...loan, isOpen: false }).housingReleases?.[0]
+      ?.liabilitySettlements,
+  ).toEqual([]);
+  expect(
+    build({ ...loan, latestBalance: 0 }).housingReleases?.[0]
+      ?.liabilitySettlements,
+  ).toEqual([]);
+  expect(
+    build({ ...loan, linkedAccountId: "other" }).housingReleases?.[0]
+      ?.liabilitySettlements,
+  ).toEqual([]);
 });

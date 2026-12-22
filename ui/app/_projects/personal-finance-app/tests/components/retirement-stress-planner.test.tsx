@@ -52,7 +52,7 @@ const tracked = {
 const legacyKey = "assettracker:retirement-stress-planner:v2";
 const sharedKey = "assettracker:retirement-stress-planner:v3";
 const draftKey =
-  'assettracker:retirement-stress-planner:v4:["household",null,"GBP"]';
+  'assettracker:retirement-stress-planner:v5:["household",null,"GBP"]';
 
 describe("RetirementStressPlanner", () => {
   beforeEach(() => {
@@ -730,6 +730,217 @@ describe("RetirementStressPlanner", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Longevity horizons must be whole years of at least 30",
     );
+  });
+
+  it("migrates a member's scoped draft without sharing property choices with older tabs", () => {
+    const oldKey =
+      'assettracker:retirement-stress-planner:v4:["household","sam","GBP"]';
+    const oldDraft = JSON.stringify({
+      ...initialDraft(retirementDefaults("2026-01-01", 17500, [])),
+      housingStrategy: "release-equity",
+    });
+    window.localStorage.setItem(oldKey, oldDraft);
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      household: {
+        ...tracked.household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+      baseCurrency: "GBP",
+      accountDetails: [
+        account({ id: "one", name: "Home", assetType: "property" }),
+        account({ id: "two", name: "Flat", assetType: "property" }),
+        account({ id: "cash", name: "Cash", assetType: "cash" }),
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    const view = render(<RetirementStressPlanner />);
+    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+      17500,
+    );
+    fireEvent.change(screen.getByLabelText("Property to release"), {
+      target: { value: "two" },
+    });
+    view.unmount();
+    expect(window.localStorage.getItem(oldKey)).toBe(oldDraft);
+    window.localStorage.setItem(
+      oldKey,
+      JSON.stringify(initialDraft(retirementDefaults("2026-01-01", 99999, []))),
+    );
+    render(<RetirementStressPlanner />);
+    expect(screen.getByLabelText("Property to release")).toHaveValue("two");
+    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+      17500,
+    );
+  });
+
+  it("refuses to assign an unlinked loan when another household property is hidden from the member", () => {
+    const memberView = (householdOpenPropertyCount: number) =>
+      mockUseAssetTracker.mockReturnValue({
+        ...tracked,
+        household: {
+          ...tracked.household,
+          activeScope: { kind: "member", memberId: "sam" },
+        },
+        householdOpenPropertyCount,
+        baseCurrency: "GBP",
+        accountDetails: [
+          account({ id: "home", name: "Home", assetType: "property" }),
+          account({
+            id: "loan",
+            name: "Loan",
+            assetType: "mortgage",
+            latestBalance: -5000,
+          }),
+          account({ id: "cash", name: "Cash", assetType: "cash" }),
+        ],
+      } as unknown as ReturnType<typeof useAssetTracker>);
+    memberView(2);
+    const view = render(<RetirementStressPlanner />);
+    fireEvent.change(screen.getByLabelText("Housing strategy"), {
+      target: { value: "release-equity" },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(/link each mortgage/i);
+    expect(screen.queryByRole("table")).toBeNull();
+    memberView(1);
+    view.rerender(<RetirementStressPlanner />);
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+  });
+
+  it("keeps earlier draft inputs but asks which home to release before resuming", () => {
+    window.localStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        ...initialDraft(retirementDefaults("2026-01-01", 25000, [])),
+        housingStrategy: "release-equity",
+      }),
+    );
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [
+        account({ id: "home", name: "Home", assetType: "property" }),
+        account({ id: "cash", name: "Cash", assetType: "cash" }),
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+      25000,
+    );
+    expect(screen.getByLabelText("Property to release")).toHaveValue("");
+    expect(screen.getByRole("alert")).toHaveTextContent(/choose a property/i);
+    fireEvent.change(screen.getByLabelText("Property to release"), {
+      target: { value: "home" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    const strategy = screen.getByLabelText("Housing strategy");
+    fireEvent.change(strategy, { target: { value: "retain-home" } });
+    expect(screen.queryByLabelText("Property to release")).toBeNull();
+    fireEvent.change(strategy, { target: { value: "release-equity" } });
+    expect(screen.getByLabelText("Property to release")).toHaveValue("home");
+  });
+
+  it("saves a specific home across reordering and requires a new choice if it closes", () => {
+    const home = account({
+      id: "one",
+      name: "First home",
+      assetType: "property",
+    });
+    const second = account({ id: "two", name: "Flat", assetType: "property" });
+    const show = (...homes: AccountDetailView[]) =>
+      mockUseAssetTracker.mockReturnValue({
+        ...tracked,
+        baseCurrency: "GBP",
+        accountDetails: [
+          ...homes,
+          account({ id: "cash", name: "Cash", assetType: "cash" }),
+          account({
+            id: "unknown",
+            name: "Unvalued",
+            assetType: "property",
+            latestBalance: null,
+          }),
+          account({
+            id: "foreign",
+            name: "Foreign",
+            assetType: "property",
+            currency: "EUR",
+          }),
+        ],
+      } as unknown as ReturnType<typeof useAssetTracker>);
+    show(home, second);
+    const view = render(<RetirementStressPlanner />);
+    const choice = () => screen.getByLabelText("Property to release");
+    expect(screen.queryByLabelText("Property to release")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Housing strategy"), {
+      target: { value: "release-equity" },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(/choose a property/i);
+    expect(choice()).toHaveValue("");
+    expect(
+      screen.queryByRole("option", { name: /Unvalued|Foreign/ }),
+    ).toBeNull();
+    fireEvent.change(choice(), { target: { value: "two" } });
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+    view.unmount();
+    show(second, home);
+    const restored = render(<RetirementStressPlanner />);
+    expect(choice()).toHaveValue("two");
+    show(home, { ...second, isOpen: false });
+    restored.rerender(<RetirementStressPlanner />);
+    expect(choice()).toHaveValue("");
+    expect(screen.getByRole("alert")).toHaveTextContent(/choose a property/i);
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.change(choice(), { target: { value: "one" } });
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+  });
+
+  it("selects a sole home and refuses to omit a linked mortgage outside the plan currency", () => {
+    const home = account({ id: "one", name: "Home", assetType: "property" });
+    const loan = account({
+      id: "loan",
+      name: "Other loan",
+      assetType: "mortgage",
+      currency: "EUR",
+      latestBalance: -5000,
+    });
+    const data = {
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [
+        home,
+        loan,
+        account({ id: "cash", name: "Cash", assetType: "cash" }),
+      ],
+      householdAccounts: [{ id: "loan", linkedAccountId: "other" }],
+    };
+    mockUseAssetTracker.mockReturnValue(
+      data as unknown as ReturnType<typeof useAssetTracker>,
+    );
+    const view = render(<RetirementStressPlanner />);
+    fireEvent.change(screen.getByLabelText("Housing strategy"), {
+      target: { value: "release-equity" },
+    });
+    expect(screen.getByLabelText("Property to release")).toHaveValue("one");
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+    mockUseAssetTracker.mockReturnValue({
+      ...data,
+      accountDetails: [
+        home,
+        { ...loan, linkedAccountId: "one" },
+        data.accountDetails[2],
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    view.rerender(<RetirementStressPlanner />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/balance.*Other loan/i);
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("blocks an unsupported home-equity release before showing results", () => {
