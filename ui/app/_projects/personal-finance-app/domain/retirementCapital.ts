@@ -699,6 +699,7 @@ function mortgageFlow(
 
 function plannedEvents(scenario: RetirementCapitalScenario) {
   const events: PlanFlow[] = [];
+  const accounts = new Set(scenario.accounts.map((account) => account.id));
   for (const { date, amount, accountId, label } of scenario.plannedFlows ??
     []) {
     if (!paymentDate.safeParse(date).success || !Number.isFinite(amount))
@@ -706,7 +707,17 @@ function plannedEvents(scenario: RetirementCapitalScenario) {
         `Planned movement "${label}" needs a valid date and amount.`,
       );
     if (date <= scenario.startDate || date > scenario.endDate) continue;
-    events.push({ date, amount, accountId, label });
+    if (amount > 0 && !accounts.has(accountId))
+      throw new Error(
+        `Add an opening balance for the account receiving "${label}" or choose another account.`,
+      );
+    // A receipt has a destination. Bills use the scenario's withdrawal order.
+    events.push({
+      date,
+      amount,
+      label,
+      accountId: amount > 0 ? accountId : undefined,
+    });
   }
   return events;
 }
@@ -744,18 +755,10 @@ function statementEvents(
 ) {
   const firstInstalments = new Map<string, string>();
   // Stable ordering keeps sales and receipts ahead of same-day bills.
-  const accounts = new Set(scenario.accounts.map((account) => account.id));
   const byDate = new Map<string, PlanFlow[]>();
   for (const event of events.sort((a, b) => a.date.localeCompare(b.date))) {
     const statementDate = statementDateFor(event.date, scenario);
     if (!statementDate) continue;
-    if (
-      event.amount > 0 &&
-      (!event.accountId || !accounts.has(event.accountId))
-    )
-      throw new Error(
-        `Add an opening balance for the account receiving "${event.label}" or choose another account.`,
-      );
     if (event.debtId && !firstInstalments.has(event.debtId))
       firstInstalments.set(event.debtId, event.date);
     const flows = byDate.get(statementDate) ?? [];
@@ -857,8 +860,12 @@ function forecastPoints(
       openingSnapshot: row.openingSnapshot,
       spendingRequired: roundMoney(spending),
       retirementIncome,
+      // Unused statement income cannot offset an earlier withdrawal or shortfall.
       portfolioSpendingRequired: roundMoney(
-        Math.max(0, spending - retirementIncome.netAmount),
+        Math.max(
+          0,
+          sumAmounts(spending, -retirementIncome.netAmount, row.unallocated),
+        ),
       ),
       withdrawals,
       grossWithdrawal: sumWithdrawals(withdrawals, "grossWithdrawal"),

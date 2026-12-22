@@ -95,6 +95,10 @@ function SpendingAssumptions({
         payments and receipts in {currency} from active commitments and selected
         decisions after the start date. It excludes items linked to job trials.
       </p>
+      <p>
+        Receipts go to their named accounts. Bills follow the withdrawal order.
+        Monthly pay and pensions become available on the statement date.
+      </p>
       {mortgage == null ? (
         <p>
           Current debt payments continue throughout the forecast. Adjust

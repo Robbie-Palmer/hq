@@ -514,6 +514,30 @@ it("rejects invalid balances in projections and historical reconciliation", () =
   }
 });
 
+it("credits statement income once before same-day bills and after earlier bills", () => {
+  const [, month] = projectHousehold({
+    ...base,
+    periods: [
+      {
+        date: feb,
+        netIncome: 200,
+        flows: [
+          { date: "2026-01-20", label: "Repair", amount: -250 },
+          { date: feb, label: "Insurance", amount: -50 },
+          { date: feb, label: "Fees", amount: -25 },
+        ],
+      },
+    ],
+  });
+  expect(month).toMatchObject({
+    spending: 100,
+    withdrawals: { bank: 200 },
+    shortfall: 50,
+    accessible: 25,
+    ledger: { netIncome: 200 },
+  });
+});
+
 it("lets a forecast apply income to spending without automatically investing the excess", () => {
   const [, budgeted, saved] = projectHousehold({
     ...base,

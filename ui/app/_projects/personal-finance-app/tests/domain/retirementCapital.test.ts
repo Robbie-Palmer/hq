@@ -67,6 +67,7 @@ describe("projectRetirementCapital", () => {
     const build = (date: string, amount: number) =>
       projectRetirementCapital(
         scenario([account({ id: "cash", name: "Cash", balance: 0 })], {
+          endDate: "2035-03-15",
           plannedFlows: [
             { date, amount, label: "Grant", accountId: "missing" },
           ],
@@ -77,6 +78,78 @@ describe("projectRetirementCapital", () => {
       /valid date and amount/,
     );
     expect(() => build("2035-02-01", 1)).toThrow(/opening balance.*Grant/);
+    expect(() => build("2035-03-15", 1)).toThrow(/opening balance.*Grant/);
+    expect(() => build("2035-03-16", 1)).not.toThrow();
+  });
+
+  it("uses the withdrawal order for a bill even when it names another account", () => {
+    const result = projectRetirementCapital(
+      scenario(
+        [
+          account({ id: "isa", name: "ISA", balance: 100 }),
+          account({ id: "bank", name: "Bank", balance: 200 }),
+        ],
+        {
+          openingSnapshot: true,
+          annualSpending: 0,
+          withdrawalOrder: ["bank", "isa"],
+          plannedFlows: [
+            {
+              date: "2035-01-15",
+              amount: -225,
+              label: "Repair",
+              accountId: "isa",
+            },
+          ],
+        },
+      ),
+    );
+    expect(result.points[1]?.withdrawals).toMatchObject([
+      { accountId: "bank", grossWithdrawal: 200 },
+      { accountId: "isa", grossWithdrawal: 25 },
+    ]);
+  });
+
+  it("does not use a delayed pension to cover an earlier bill in the same month", () => {
+    const result = projectRetirementCapital(
+      scenario([account({ id: "bank", name: "Bank", balance: 30 })], {
+        openingSnapshot: true,
+        annualSpending: 1200,
+        plannedFlows: [
+          {
+            date: "2035-01-10",
+            amount: -80,
+            label: "Repair",
+            accountId: "bank",
+          },
+        ],
+        incomeStreams: [
+          {
+            id: "db",
+            name: "Pension",
+            kind: "defined-benefit-pension",
+            ownerId: "primary",
+            amount: 200,
+            amountBasis: "net",
+            frequency: "monthly",
+            currency: "GBP",
+            startDate: "2035-01-20",
+            inflation: { kind: "level" },
+            provenance: { kind: "manual-estimate" },
+            taxTreatment: { kind: "already-net" },
+            interactingBenefits: [],
+          },
+        ],
+      }),
+    );
+    expect(result.points[1]).toMatchObject({
+      spendingRequired: 180,
+      portfolioSpendingRequired: 80,
+      netSpendingCash: 30,
+      spendingShortfall: 50,
+      retirementIncome: { netAmount: 200 },
+    });
+    expect(result.accessibleCapitalExhaustionDate).toBe("2035-02-01");
   });
 
   it("keeps the valuation untouched and starts monthly activity one month later", () => {
