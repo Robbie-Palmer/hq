@@ -239,6 +239,7 @@ function PayComparison({
   const reduced = draft.annualNetEmploymentIncome * draft.lowerIncomeRate;
   const money = (value: number) => formatCurrency(value, currency);
   const gap = Math.round(reduced) - Math.round(draft.annualSpending);
+  const direction = gap > 0 ? "above" : "below";
   return (
     <>
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-3">
@@ -249,7 +250,7 @@ function PayComparison({
       <p>
         {gap === 0
           ? "Reduced pay matches spending."
-          : `Reduced pay is ${money(Math.abs(gap))}/yr ${gap > 0 ? "above" : "below"} spending.`}{" "}
+          : `Reduced pay is ${money(Math.abs(gap))}/yr ${direction} spending.`}{" "}
         Full and reduced pay adjust for inflation on each anniversary of the
         projection start.
       </p>
