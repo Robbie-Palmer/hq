@@ -4,12 +4,20 @@ import {
   format,
   parseISO,
 } from "date-fns";
+import { settle as roundMoney, sumAmounts } from "finance-money";
+import {
+  type HouseholdMonth,
+  type HousingRelease,
+  type PlanAccount,
+  type PlanFlow,
+  projectHousehold,
+} from "finance-portfolio";
 import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
+import { z } from "zod";
 import {
   type Account,
   type AccountAccessPolicy,
   accountLiquidity,
-  effectiveExpectedReturn,
   firstWithdrawalDate,
   forecastAccessPolicy,
   isLiability,
@@ -41,16 +49,14 @@ export type RetirementCapitalAccount = Pick<
   balance: number;
 };
 
-export type RetirementHousingRelease = {
-  id: string;
+export type RetirementHousingRelease = HousingRelease;
+
+export type ProjectedMortgagePayment = {
+  accountId?: string;
   date: string;
-  sourcePropertyAccountId: string;
-  destinationAccountId: string;
-  grossProceeds: number;
-  retainedHousingValue: number;
-  tax: number;
+  principal: number;
+  interest: number;
   fees: number;
-  liabilitySettlements: Array<{ accountId: string; amount: number }>;
 };
 
 export type RetirementCapitalContribution = {
@@ -77,6 +83,8 @@ export type RetirementCapitalScenario = {
   /** Only listed accounts may fund spending, in this exact order. */
   withdrawalOrder: string[];
   housingReleases?: RetirementHousingRelease[];
+  /** Dated instalments are additional to annual spending and include loan interest. */
+  mortgagePayments?: readonly ProjectedMortgagePayment[];
   contributions?: RetirementCapitalContribution[];
   incomeStreams?: RetirementIncomeStream[];
   incomeOverrides?: RetirementIncomeOverride[];
@@ -159,8 +167,6 @@ export type RetirementCapitalForecast = {
   endingNetWorth: number;
 };
 
-type AccountState = RetirementCapitalAccount & { balance: number };
-
 type ResolvedAccess = {
   accessible: boolean;
   restriction: RetirementCapitalRestriction | null;
@@ -172,9 +178,6 @@ type ResolvedAccountAccessPolicy = AccountAccessPolicy & {
   taxTreatment: WithdrawalTaxTreatment;
   canFundOrdinarySpending: boolean;
 };
-
-const roundMoney = (amount: number): number =>
-  Math.round((amount + Number.EPSILON) * 100) / 100;
 
 function taxWrapper(account: RetirementCapitalAccount): TaxWrapper {
   return taxTreatmentWrapper(account.taxWrapper) ?? "taxable";
@@ -323,52 +326,45 @@ function validateHousingRelease(
       `Housing release "${release.id}" needs an asset destination account`,
     );
   }
-  const settlementTotal = release.liabilitySettlements.reduce(
-    (sum, settlement) => sum + settlement.amount,
-    0,
-  );
   const hasInvalidSettlement = release.liabilitySettlements.some(
     (settlement) =>
+      !Number.isFinite(settlement.amount) ||
       settlement.amount < 0 ||
       !isLiability(accountsById.get(settlement.accountId)?.assetType ?? "cash"),
   );
-  const netReleasedCapital =
-    release.grossProceeds -
-    release.retainedHousingValue -
-    release.tax -
-    release.fees -
-    settlementTotal;
   const amounts = [
     release.grossProceeds,
     release.retainedHousingValue,
     release.tax,
     release.fees,
-    netReleasedCapital,
   ];
   if (
     release.date < scenario.startDate ||
-    releaseForecastDate(release.date, scenario) == null
+    statementDateFor(release.date, scenario) == null
   ) {
     throw new Error(
       `Housing release "${release.id}" needs a payment date within the forecast`,
     );
   }
-  if (amounts.some((amount) => amount < 0) || hasInvalidSettlement) {
+  if (
+    amounts.some((amount) => !Number.isFinite(amount) || amount < 0) ||
+    hasInvalidSettlement
+  ) {
     throw new Error(`Housing release "${release.id}" has invalid amounts`);
   }
 }
 
-function releaseForecastDate(
-  releaseDate: string,
+function statementDateFor(
+  eventDate: string,
   scenario: RetirementCapitalScenario,
 ): string | null {
   const start = parseISO(scenario.startDate);
   let month = Math.max(
-    differenceInCalendarMonths(parseISO(releaseDate), start),
+    differenceInCalendarMonths(parseISO(eventDate), start),
     scenario.openingSnapshot ? 1 : 0,
   );
   let forecastDate = format(addMonths(start, month), "yyyy-MM-dd");
-  if (forecastDate < releaseDate) {
+  if (forecastDate < eventDate) {
     month += 1;
     forecastDate = format(addMonths(start, month), "yyyy-MM-dd");
   }
@@ -409,7 +405,7 @@ function validateContributions(
   }
 }
 
-function validateScenario(scenario: RetirementCapitalScenario): void {
+function validateScenario(scenario: RetirementCapitalScenario) {
   if (scenario.endDate < scenario.startDate) {
     throw new Error(
       "Retirement forecast end date must not precede its start date",
@@ -447,6 +443,7 @@ function validateScenario(scenario: RetirementCapitalScenario): void {
   }
   validateContributions(scenario, accountsById);
   validateRetirementIncome(scenario);
+  return { accountsById, selectedAccountIds: selected };
 }
 
 function validateRetirementIncome(scenario: RetirementCapitalScenario): void {
@@ -475,87 +472,38 @@ function validateRetirementIncome(scenario: RetirementCapitalScenario): void {
   }
 }
 
-function applyMonthlyReturns(
-  states: Map<string, AccountState>,
-  date: string,
-): void {
-  for (const state of states.values()) {
-    const monthlyReturn =
-      (1 + effectiveExpectedReturn(state, date)) ** (1 / 12) - 1;
-    state.balance = roundMoney(state.balance * (1 + monthlyReturn));
-  }
+function assetKind(account: RetirementCapitalAccount): PlanAccount["kind"] {
+  if (isLiability(account.assetType)) return "debt";
+  if (account.assetType === "property") return "property";
+  if (account.taxWrapper === "pension") return "pension";
+  if (account.assetType === "cash") return "cash";
+  return taxWrapper(account);
 }
 
-function applyHousingReleases(
-  releases: readonly RetirementHousingRelease[],
-  states: Map<string, AccountState>,
-): AppliedHousingRelease[] {
-  return releases.map((release) => {
-    const property = states.get(release.sourcePropertyAccountId);
-    const destination = states.get(release.destinationAccountId);
-    if (property == null || destination == null) {
-      throw new Error(
-        `Housing release "${release.id}" references a missing account`,
-      );
-    }
-    if (property.balance <= 0) {
-      throw new Error(
-        `Housing release "${release.id}" cannot be applied after the property has been fully released`,
-      );
-    }
-    let settlementTotal = 0;
-    const appliedSettlements: RetirementHousingRelease["liabilitySettlements"] =
-      [];
-    for (const settlement of release.liabilitySettlements) {
-      const liability = states.get(settlement.accountId);
-      if (liability == null) {
-        throw new Error(
-          `Housing release "${release.id}" references a missing liability`,
-        );
-      }
-      const appliedAmount = Math.min(
-        settlement.amount,
-        Math.max(-liability.balance, 0),
-      );
-      liability.balance = roundMoney(liability.balance + appliedAmount);
-      settlementTotal += appliedAmount;
-      appliedSettlements.push({
-        accountId: settlement.accountId,
-        amount: appliedAmount,
-      });
-    }
-    const netReleasedCapital = roundMoney(
-      release.grossProceeds -
-        release.retainedHousingValue -
-        release.tax -
-        release.fees -
-        settlementTotal,
-    );
-    property.balance = release.retainedHousingValue;
-    destination.balance = roundMoney(destination.balance + netReleasedCapital);
-    return {
-      ...release,
-      liabilitySettlements: appliedSettlements,
-      netReleasedCapital,
-    };
-  });
-}
-
-function applyContributions(
-  contributions: readonly RetirementCapitalContribution[],
-  states: Map<string, AccountState>,
-): AppliedRetirementContribution[] {
-  return contributions.map((contribution) => {
-    const account = states.get(contribution.accountId);
-    if (account == null) {
-      throw new Error(
-        `Retirement contribution "${contribution.id}" references a missing account`,
-      );
-    }
-    const amount = roundMoney(contribution.annualAmount / 12);
-    account.balance = roundMoney(account.balance + amount);
-    return { ...contribution, amount };
-  });
+function planAccount(
+  account: RetirementCapitalAccount,
+  startDate: string,
+  selected: ReadonlySet<string>,
+  scheduledLoans: ReadonlySet<string>,
+): PlanAccount {
+  const first = firstWithdrawalDate(accountAccessPolicy(account), startDate);
+  const access = resolveAccess(account, selected, startDate, first);
+  return {
+    id: account.id,
+    name: account.name,
+    kind: assetKind(account),
+    balance: account.balance,
+    annualRealReturn: account.expectedAnnualReturn,
+    returnChanges: account.expectedReturnChanges
+      ?.map(({ date, rate }) => ({ date, annualRealReturn: rate }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+    accessibleFrom: access.accessible ? first : null,
+    taxRate: access.taxRate,
+    feeRate: access.feeRate,
+    isMortgage: account.assetType === "mortgage",
+    // Scheduled loans already include interest in the cash due.
+    accrueInterest: !scheduledLoans.has(account.id),
+  };
 }
 
 type CapitalCategory =
@@ -619,8 +567,8 @@ function classifyCapital(input: {
 }
 
 function capitalPosition(
-  accounts: readonly RetirementCapitalAccount[],
-  states: ReadonlyMap<string, AccountState>,
+  accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
+  balances: Readonly<Record<string, number>>,
   selectedAccountIds: ReadonlySet<string>,
   scenarioStartDate: string,
   date: string,
@@ -642,13 +590,10 @@ function capitalPosition(
     otherRestrictedCapital: 0,
     liabilities: 0,
   };
-  const totalNetWorth = accounts.reduce(
-    (total, account) => total + (states.get(account.id)?.balance ?? 0),
-    0,
-  );
+  const totalNetWorth = sumAmounts(...Object.values(balances));
   const restrictions: RetirementCapitalRestriction[] = [];
-  for (const account of accounts) {
-    const balance = states.get(account.id)?.balance ?? 0;
+  for (const [id, balance] of Object.entries(balances)) {
+    const account = accountsById.get(id) as RetirementCapitalAccount;
     const classification = classifyCapital({
       account,
       balance,
@@ -682,53 +627,29 @@ function capitalPosition(
   };
 }
 
-function withdrawSpending(input: {
-  accountsById: ReadonlyMap<string, RetirementCapitalAccount>;
-  states: Map<string, AccountState>;
-  withdrawalOrder: readonly string[];
-  selectedAccountIds: ReadonlySet<string>;
-  scenarioStartDate: string;
-  date: string;
-  spendingRequired: number;
-}): { withdrawals: RetirementWithdrawal[]; spendingShortfall: number } {
-  let remainingSpending = input.spendingRequired;
+function withdrawalsForMonth(
+  row: HouseholdMonth,
+  accounts: ReadonlyMap<string, RetirementCapitalAccount>,
+  order: readonly string[],
+): RetirementWithdrawal[] {
   const withdrawals: RetirementWithdrawal[] = [];
-  for (const accountId of input.withdrawalOrder) {
-    if (remainingSpending <= 0) break;
-    const account = input.accountsById.get(accountId);
-    const state = input.states.get(accountId);
-    if (account == null || state == null || state.balance <= 0) continue;
-    const access = resolveAccess(
-      account,
-      input.selectedAccountIds,
-      input.scenarioStartDate,
-      input.date,
-    );
-    const netRate = 1 - access.taxRate - access.feeRate;
-    if (!access.accessible || netRate <= 0) continue;
-    const grossWithdrawal = Math.min(
-      state.balance,
-      remainingSpending / netRate,
-    );
-    const tax = grossWithdrawal * access.taxRate;
-    const fee = grossWithdrawal * access.feeRate;
-    const netSpendingCash = grossWithdrawal - tax - fee;
-    state.balance = roundMoney(state.balance - grossWithdrawal);
-    remainingSpending = Math.max(remainingSpending - netSpendingCash, 0);
+  for (const accountId of order) {
+    const charges = row.ledger.withdrawalCosts[accountId];
+    const gross = row.withdrawals[accountId];
+    if (!charges || !gross) continue;
+    const account = accounts.get(accountId) as RetirementCapitalAccount;
+    const { tax, fee } = charges;
     withdrawals.push({
       accountId,
       accountName: account.name,
       taxWrapper: taxWrapper(account),
-      grossWithdrawal: roundMoney(grossWithdrawal),
+      grossWithdrawal: roundMoney(gross),
       tax: roundMoney(tax),
       fee: roundMoney(fee),
-      netSpendingCash: roundMoney(netSpendingCash),
+      netSpendingCash: roundMoney(sumAmounts(gross, -tax, -fee)),
     });
   }
-  return {
-    withdrawals,
-    spendingShortfall: roundMoney(remainingSpending),
-  };
+  return withdrawals;
 }
 
 function sumWithdrawals(
@@ -740,175 +661,186 @@ function sumWithdrawals(
   );
 }
 
-function projectRetirementMonth(input: {
-  scenario: RetirementCapitalScenario;
-  accountsById: ReadonlyMap<string, RetirementCapitalAccount>;
-  states: Map<string, AccountState>;
-  selectedAccountIds: ReadonlySet<string>;
-  releases: readonly RetirementHousingRelease[];
-  contributions: readonly RetirementCapitalContribution[];
-  date: string;
-  monthlySpending: number;
-  applyReturns: boolean;
-}): RetirementCapitalForecastPoint {
-  if (input.applyReturns) applyMonthlyReturns(input.states, input.date);
-  const housingReleases = applyHousingReleases(input.releases, input.states);
-  const contributions = applyContributions(input.contributions, input.states);
-  const retirementIncome = projectRetirementIncome({
-    date: input.date,
-    streams: input.scenario.incomeStreams ?? [],
-    overrides: input.scenario.incomeOverrides,
-  });
-  const portfolioSpendingRequired = Math.max(
-    input.monthlySpending - retirementIncome.netAmount,
-    0,
-  );
-  const { withdrawals, spendingShortfall } = withdrawSpending({
-    accountsById: input.accountsById,
-    states: input.states,
-    withdrawalOrder: input.scenario.withdrawalOrder,
-    selectedAccountIds: input.selectedAccountIds,
-    scenarioStartDate: input.scenario.startDate,
-    date: input.date,
-    spendingRequired: portfolioSpendingRequired,
-  });
-  const position = capitalPosition(
-    input.scenario.accounts,
-    input.states,
-    input.selectedAccountIds,
-    input.scenario.startDate,
-    input.date,
-  );
-  return {
-    date: input.date,
-    spendingRequired: roundMoney(input.monthlySpending),
-    retirementIncome,
-    portfolioSpendingRequired: roundMoney(portfolioSpendingRequired),
-    withdrawals,
-    grossWithdrawal: sumWithdrawals(withdrawals, "grossWithdrawal"),
-    tax: sumWithdrawals(withdrawals, "tax"),
-    fees: sumWithdrawals(withdrawals, "fee"),
-    netSpendingCash: sumWithdrawals(withdrawals, "netSpendingCash"),
-    spendingShortfall,
-    ...position,
-    housingReleases,
-    contributions,
-  };
-}
+const paymentDate = z.iso.date();
 
-function housingReleaseSchedule(
-  scenario: RetirementCapitalScenario,
-): Map<string, RetirementHousingRelease[]> {
-  const releasesByDate = new Map<string, RetirementHousingRelease[]>();
-  for (const release of scenario.housingReleases ?? []) {
-    const forecastDate = releaseForecastDate(release.date, scenario) as string;
-    const releases = releasesByDate.get(forecastDate) ?? [];
-    releases.push(release);
-    releasesByDate.set(forecastDate, releases);
-  }
-  return releasesByDate;
-}
-
-function openingPoint(
-  date: string,
-  position: ReturnType<typeof capitalPosition>,
-): RetirementCapitalForecastPoint {
+function mortgageFlow(
+  payment: ProjectedMortgagePayment,
+  loans: ReadonlySet<string>,
+): PlanFlow {
+  const { accountId, principal, interest, fees, date } = payment;
+  const debtId = accountId ?? (loans.size === 1 ? [...loans][0] : undefined);
+  if (!debtId || !loans.has(debtId))
+    throw new Error("A scheduled payment needs a matching mortgage account.");
+  if (![principal, interest, fees].every((v) => Number.isFinite(v) && v >= 0))
+    throw new Error("A scheduled mortgage payment has invalid amounts.");
   return {
-    ...position,
     date,
-    openingSnapshot: true,
-    spendingRequired: 0,
-    retirementIncome: projectRetirementIncome({ date, streams: [] }),
-    portfolioSpendingRequired: 0,
-    withdrawals: [],
-    grossWithdrawal: 0,
-    tax: 0,
-    fees: 0,
-    netSpendingCash: 0,
-    spendingShortfall: 0,
-    housingReleases: [],
-    contributions: [],
+    label: "Mortgage",
+    debtId,
+    amount: -sumAmounts(principal, interest, fees),
+    principal,
+    fees,
   };
 }
 
-function forecastPoints(input: {
-  opening: ReturnType<typeof capitalPosition>;
-  scenario: RetirementCapitalScenario;
-  accountsById: ReadonlyMap<string, RetirementCapitalAccount>;
-  states: Map<string, AccountState>;
-  selectedAccountIds: ReadonlySet<string>;
-}): {
-  points: RetirementCapitalForecastPoint[];
-  accessibleCapitalExhaustionDate: string | null;
-} {
-  const releasesByDate = housingReleaseSchedule(input.scenario);
-  const contributions = input.scenario.contributions ?? [];
-  const { startDate, endDate, openingSnapshot } = input.scenario;
-  const start = parseISO(startDate);
-  const points = openingSnapshot
-    ? [openingPoint(startDate, input.opening)]
-    : [];
-  const firstMonth = points.length;
-  const finalMonth = differenceInCalendarMonths(parseISO(endDate), start);
-  let accessibleCapitalExhaustionDate: string | null = null;
-  for (let monthIndex = firstMonth; monthIndex <= finalMonth; monthIndex++) {
-    const date = format(addMonths(start, monthIndex), "yyyy-MM-dd");
-    if (date > endDate) break;
-    const point = projectRetirementMonth({
-      ...input,
-      releases: releasesByDate.get(date) ?? [],
-      // Annual contribution rates apply at the same monthly points as pay.
-      // Advancing a separate calendar from February can drift past a cutoff.
-      contributions: contributions.filter(
-        ({ startDate, endDate }) =>
-          startDate <= date && (endDate == null || date <= endDate),
-      ),
-      date,
-      monthlySpending:
-        (input.scenario.annualSpending / 12) *
-        (1 + (input.scenario.annualSpendingGrowthRate ?? 0)) **
-          ((monthIndex - firstMonth) / 12),
-      applyReturns: monthIndex > 0,
-    });
-    if (
-      point.spendingShortfall > 0 &&
-      accessibleCapitalExhaustionDate == null
-    ) {
-      accessibleCapitalExhaustionDate = date;
-    }
-    points.push(point);
+function housingSchedule(scenario: RetirementCapitalScenario) {
+  const loans = new Set(
+    scenario.accounts
+      .filter((a) => a.assetType === "mortgage")
+      .map((a) => a.id),
+  );
+  const scheduledLoans = new Set<string>();
+  const events: PlanFlow[] = (scenario.housingReleases ?? []).map(
+    (release) => ({
+      date: release.date,
+      label: release.id,
+      amount: 0,
+      housingRelease: release,
+    }),
+  );
+  for (const payment of scenario.mortgagePayments ?? []) {
+    if (!paymentDate.safeParse(payment.date).success)
+      throw new Error("A scheduled mortgage payment needs a valid date.");
+    if (payment.date < scenario.startDate || payment.date > scenario.endDate)
+      continue;
+    events.push(mortgageFlow(payment, loans));
   }
-  return { points, accessibleCapitalExhaustionDate };
+  // Sort by actual date before grouping at the next statement. On a tie,
+  // settle the sale first so the paid-off loan cannot be charged again.
+  const byDate = new Map<string, PlanFlow[]>();
+  for (const event of events.sort((a, b) => a.date.localeCompare(b.date))) {
+    const date = statementDateFor(event.date, scenario);
+    if (!date) continue;
+    if (event.debtId) scheduledLoans.add(event.debtId);
+    const flows = byDate.get(date) ?? [];
+    flows.push({ ...event, date });
+    byDate.set(date, flows);
+  }
+  return { scheduledLoans, byDate };
+}
+
+function stressPeriods(
+  scenario: RetirementCapitalScenario,
+  housing: Map<string, PlanFlow[]>,
+) {
+  const periods = [];
+  const start = parseISO(scenario.startDate);
+  const finalMonth = differenceInCalendarMonths(
+    parseISO(scenario.endDate),
+    start,
+  );
+  for (let i = scenario.openingSnapshot ? 1 : 0; i <= finalMonth; i++) {
+    const date = format(addMonths(start, i), "yyyy-MM-dd");
+    if (date > scenario.endDate) break;
+    const retirementIncome = projectRetirementIncome({
+      date,
+      streams: scenario.incomeStreams ?? [],
+      overrides: scenario.incomeOverrides,
+    });
+    // Check the anchored statement date so a short February cannot shift the cutoff.
+    const contributions = (scenario.contributions ?? [])
+      .filter(
+        (c) => c.startDate <= date && (c.endDate == null || date <= c.endDate),
+      )
+      .map((c) => ({ ...c, amount: roundMoney(c.annualAmount / 12) }));
+    const flows: PlanFlow[] = contributions.map(
+      ({ accountId, label, amount }) => ({ date, accountId, label, amount }),
+    );
+    flows.push(...(housing.get(date) ?? []));
+    periods.push({
+      date,
+      flows,
+      netIncome: retirementIncome.netAmount,
+      surplusIncome: "unallocated" as const,
+      retirementIncome,
+      contributions,
+    });
+  }
+  return periods;
+}
+
+function forecastPoints(
+  scenario: RetirementCapitalScenario,
+  accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
+  selected: ReadonlySet<string>,
+): RetirementCapitalForecastPoint[] {
+  const { scheduledLoans, byDate } = housingSchedule(scenario);
+  const periods = stressPeriods(scenario, byDate);
+  const rows = projectHousehold({
+    startDate: scenario.startDate,
+    endDate: scenario.endDate,
+    retirementDate: scenario.startDate,
+    accounts: scenario.accounts.map((a) =>
+      planAccount(a, scenario.startDate, selected, scheduledLoans),
+    ),
+    withdrawalOrder: scenario.withdrawalOrder,
+    work: [],
+    flows: [],
+    periods,
+    annualSpending: scenario.annualSpending,
+    annualSpendingGrowth: scenario.annualSpendingGrowthRate,
+    annualInflation: 0,
+    withdrawalRate: 0,
+  });
+  return rows.map((row, index) => {
+    const period = periods[index - (scenario.openingSnapshot ? 1 : 0)];
+    const retirementIncome =
+      period?.retirementIncome ??
+      projectRetirementIncome({ date: row.date, streams: [] });
+    const spending = sumAmounts(row.spending, row.instalments ?? 0);
+    const withdrawals = withdrawalsForMonth(
+      row,
+      accountsById,
+      scenario.withdrawalOrder,
+    );
+    // The actual payoff can be smaller than the original settlement limit.
+    const deficit = row.releases?.find((r) => r.netReleasedCapital < 0);
+    if (deficit)
+      throw new Error(`Housing release "${deficit.id}" has invalid amounts`);
+    return {
+      date: row.date,
+      openingSnapshot: row.openingSnapshot,
+      spendingRequired: roundMoney(spending),
+      retirementIncome,
+      portfolioSpendingRequired: roundMoney(
+        Math.max(0, spending - retirementIncome.netAmount),
+      ),
+      withdrawals,
+      grossWithdrawal: sumWithdrawals(withdrawals, "grossWithdrawal"),
+      tax: sumWithdrawals(withdrawals, "tax"),
+      fees: sumWithdrawals(withdrawals, "fee"),
+      netSpendingCash: sumWithdrawals(withdrawals, "netSpendingCash"),
+      spendingShortfall: roundMoney(row.shortfall),
+      ...capitalPosition(
+        accountsById,
+        row.balances,
+        selected,
+        scenario.startDate,
+        row.date,
+      ),
+      housingReleases: row.releases ?? [],
+      contributions: period?.contributions ?? [],
+    };
+  });
 }
 
 export function projectRetirementCapital(
   scenario: RetirementCapitalScenario,
 ): RetirementCapitalForecast {
-  validateScenario(scenario);
-  const accountsById = new Map(
-    scenario.accounts.map((account) => [account.id, account]),
+  const { accountsById, selectedAccountIds } = validateScenario(scenario);
+  const balances = Object.fromEntries(
+    scenario.accounts.map((a) => [a.id, a.balance]),
   );
-  const states = new Map(
-    scenario.accounts.map((account) => [
-      account.id,
-      { ...account, balance: account.balance },
-    ]),
-  );
-  const selectedAccountIds = new Set(scenario.withdrawalOrder);
   const opening = capitalPosition(
-    scenario.accounts,
-    states,
+    accountsById,
+    balances,
     selectedAccountIds,
     scenario.startDate,
     scenario.startDate,
   );
-  const { points, accessibleCapitalExhaustionDate } = forecastPoints({
-    opening,
-    scenario,
-    accountsById,
-    states,
-    selectedAccountIds,
-  });
+  const points = forecastPoints(scenario, accountsById, selectedAccountIds);
+  const accessibleCapitalExhaustionDate =
+    points.find((point) => point.spendingShortfall > 0)?.date ?? null;
 
   return {
     scenarioId: scenario.id,

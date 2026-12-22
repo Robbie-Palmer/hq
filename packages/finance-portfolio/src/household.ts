@@ -89,6 +89,8 @@ export type StatementPeriod = {
   flows: PlanFlow[];
   spending?: number;
   netIncome?: number;
+  /** Leave unused income outside the projection when savings are explicitly budgeted. */
+  surplusIncome?: "save" | "unallocated";
   /** Fixed payment instructions. Preserve account deficits so the user can see where to move money. */
   bookings?: PlanFlow[];
 };
@@ -897,9 +899,9 @@ function settlePeriod(
   row.spending = period?.spending ?? spendingAt(math, plan, i);
   spend(math, row, draws, row.spending, tax);
   if (row.incomeRemaining) {
-    const destination = order.find(
-      (a) => a.kind !== "pension" && canDraw(a, date),
-    );
+    const destination = period?.surplusIncome === "unallocated"
+      ? undefined
+      : order.find((a) => a.kind !== "pension" && canDraw(a, date));
     credit(math, row, destination?.id, row.incomeRemaining);
     row.incomeRemaining = 0;
   }

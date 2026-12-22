@@ -501,6 +501,18 @@ it("rejects invalid balances in projections and historical reconciliation", () =
   }
 });
 
+it("lets a forecast apply income to spending without automatically investing the excess", () => {
+  const [, budgeted, saved] = projectHousehold({
+    ...base,
+    periods: [
+      { date: feb, flows: [], netIncome: 125, surplusIncome: "unallocated" },
+      { date: mar, flows: [], netIncome: 125 },
+    ],
+  });
+  expect(budgeted).toMatchObject({ spending: 100, unallocated: 25, accessible: 200, withdrawals: {} });
+  expect(saved).toMatchObject({ spending: 100, unallocated: 0, accessible: 225, withdrawals: {} });
+});
+
 it("keeps spare pay unallocated when only a loan and locked pension remain", () => {
   const [, month] = projectHousehold({
     ...base,

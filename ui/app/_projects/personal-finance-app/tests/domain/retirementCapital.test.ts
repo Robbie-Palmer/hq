@@ -691,3 +691,251 @@ describe("projectRetirementCapital", () => {
     ]);
   });
 });
+
+describe("scheduled mortgages", () => {
+  const loan = account({
+    id: "loan",
+    assetType: "mortgage",
+    name: "Home loan",
+    balance: -1000,
+    expectedAnnualReturn: 0.1,
+  });
+  const instalment = {
+    accountId: loan.id,
+    principal: 500,
+    interest: 50,
+    fees: 10,
+  };
+  const cash = account({
+    id: "cash",
+    name: "Cash",
+    assetType: "cash",
+    balance: 5000,
+  });
+  it("uses the remaining loan when the original balance exceeds sale proceeds", () => {
+    const home = account({
+      id: "home",
+      name: "Home",
+      assetType: "property",
+      balance: 800,
+    });
+    const sale = {
+      id: "sale",
+      date: "2035-02-15",
+      sourcePropertyAccountId: home.id,
+      destinationAccountId: cash.id,
+      grossProceeds: 800,
+      retainedHousingValue: 0,
+      tax: 0,
+      fees: 0,
+      liabilitySettlements: [{ accountId: loan.id, amount: 1000 }],
+    };
+    const plan = scenario([cash, loan, home], {
+      annualSpending: 0,
+      withdrawalOrder: [cash.id],
+      housingReleases: [sale],
+      mortgagePayments: [{ ...instalment, date: "2035-02-01" }],
+    });
+    expect(projectRetirementCapital(plan).points[2]).toMatchObject({
+      accessibleCapital: 4740,
+      liabilities: 0,
+      housingReleases: [{ netReleasedCapital: 300 }],
+    });
+    expect(() =>
+      projectRetirementCapital({ ...plan, mortgagePayments: [] }),
+    ).toThrow(/invalid amounts/);
+    expect(() =>
+      projectRetirementCapital({
+        ...plan,
+        housingReleases: [{ ...sale, fees: -1 }],
+      }),
+    ).toThrow(/invalid amounts/);
+  });
+
+  it("applies unscheduled interest changes in date order alongside a scheduled mortgage", () => {
+    const other = {
+      ...loan,
+      id: "other",
+      expectedReturnChanges: [
+        { date: "2035-03-01", rate: 0 },
+        { date: "2035-02-01", rate: 1.01 ** 12 - 1 },
+      ],
+    };
+    const result = projectRetirementCapital(
+      scenario([cash, loan, other], {
+        annualSpending: 0,
+        withdrawalOrder: [cash.id],
+        mortgagePayments: [{ ...instalment, date: "2035-02-01" }],
+      }),
+    );
+    expect(result.points.map((point) => point.liabilities)).toEqual([
+      2000, 1510, 1510,
+    ]);
+  });
+
+  it("requires valid instalments for an identifiable mortgage", () => {
+    const build = (
+      payment: Partial<typeof instalment & { date: string }>,
+      extra: RetirementCapitalAccount[] = [],
+    ) =>
+      projectRetirementCapital(
+        scenario([cash, loan, ...extra], {
+          mortgagePayments: [{ ...instalment, date: "2035-02-01", ...payment }],
+        }),
+      );
+    expect(() => build({ accountId: cash.id })).toThrow(/matching mortgage/);
+    expect(() =>
+      build({ accountId: undefined }, [{ ...loan, id: "other" }]),
+    ).toThrow(/matching mortgage/);
+    expect(() => build({ date: "2035-02-29" })).toThrow(/valid date/);
+    expect(() => build({ fees: -1 })).toThrow(/invalid amounts/);
+    expect(() => build({ principal: Number.NaN })).toThrow(/invalid amounts/);
+    expect(build({ accountId: undefined }).points[1]?.liabilities).toBe(500);
+  });
+
+  it("ignores out-of-range dates without switching off unscheduled interest", () => {
+    const result = projectRetirementCapital(
+      scenario([cash, loan], {
+        startDate: "2035-01-20",
+        endDate: "2035-03-15",
+        annualSpending: 0,
+        mortgagePayments: ["2035-01-19", "2035-03-01", "2035-03-16"].map(
+          (date) => ({ ...instalment, date }),
+        ),
+      }),
+    );
+    expect(result.points).toHaveLength(2);
+    expect(result.points[1]).toMatchObject({
+      accessibleCapital: 5000,
+      spendingRequired: 0,
+      liabilities: 1007.97,
+    });
+  });
+
+  it.each([
+    { available: 5000, remaining: 500, gap: 0, net: 3940 },
+    { available: 160, remaining: 900, gap: 400, net: -900 },
+    { available: 0, remaining: 1000, gap: 560, net: -1000 },
+  ])(
+    "only repays funded principal with $available available",
+    ({ available, remaining, gap, net }) => {
+      const result = projectRetirementCapital(
+        scenario([{ ...cash, balance: available }, loan], {
+          annualSpending: 0,
+          withdrawalOrder: [cash.id],
+          mortgagePayments: [{ ...instalment, date: "2035-02-01" }],
+        }),
+      );
+      expect(result.points[1]).toMatchObject({
+        spendingRequired: 560,
+        liabilities: remaining,
+        spendingShortfall: gap,
+        totalNetWorth: net,
+      });
+      expect(result.points[2]).toMatchObject({
+        spendingRequired: 0,
+        liabilities: remaining,
+        totalNetWorth: net,
+      });
+    },
+  );
+  it("tracks multiple loans separately and stops billing after payoff", () => {
+    const result = projectRetirementCapital(
+      scenario([cash, loan, { ...loan, id: "other", balance: -100 }], {
+        annualSpending: 0,
+        withdrawalOrder: [cash.id],
+        mortgagePayments: [
+          { ...instalment, date: "2035-01-01", accountId: "other" },
+          { ...instalment, date: "2035-02-01", accountId: "other" },
+          { ...instalment, date: "2035-02-01" },
+          { ...instalment, date: "2035-03-01" },
+        ],
+      }),
+    );
+    expect(
+      result.points.map((p) => [
+        p.spendingRequired,
+        p.liabilities,
+        p.totalNetWorth,
+      ]),
+    ).toEqual([
+      [160, 1000, 3840],
+      [560, 500, 3780],
+      [560, 0, 3720],
+    ]);
+  });
+  it.each([
+    { sale: "2035-01-09", settled: 1000, spending: 0 },
+    { sale: "2035-01-10", settled: 1000, spending: 0 },
+    { sale: "2035-01-12", settled: 500, spending: 560 },
+  ])(
+    "settles the outstanding balance on a sale on $sale",
+    ({ sale, settled, spending }) => {
+      const home = account({
+        id: "home",
+        assetType: "property",
+        name: "Home",
+        balance: 3000,
+      });
+      const result = projectRetirementCapital(
+        scenario([cash, loan, home], {
+          annualSpending: 0,
+          withdrawalOrder: [cash.id],
+          mortgagePayments: [
+            { ...instalment, date: "2035-01-10" },
+            { ...instalment, date: "2035-02-10" },
+          ],
+          housingReleases: [
+            {
+              id: "sale",
+              date: sale,
+              grossProceeds: 3000,
+              retainedHousingValue: 0,
+              sourcePropertyAccountId: home.id,
+              destinationAccountId: cash.id,
+              liabilitySettlements: [{ accountId: loan.id, amount: 1000 }],
+              tax: 0,
+              fees: 0,
+            },
+          ],
+        }),
+      );
+      expect(result.points[1]).toMatchObject({
+        spendingRequired: spending,
+        liabilities: 0,
+        housingReleases: [{ netReleasedCapital: 3000 - settled }],
+      });
+      expect(result.points[2]).toMatchObject({
+        spendingRequired: 0,
+        accessibleCapital: 8000 - settled - spending,
+      });
+    },
+  );
+  it("keeps the opening valuation untouched and anchors later payments to month end", () => {
+    const result = projectRetirementCapital(
+      scenario([cash, loan], {
+        startDate: "2028-01-31",
+        endDate: "2028-03-31",
+        openingSnapshot: true,
+        annualSpending: 0,
+        withdrawalOrder: [cash.id],
+        mortgagePayments: [
+          { ...instalment, date: "2028-02-29" },
+          { ...instalment, date: "2028-03-31" },
+        ],
+      }),
+    );
+    expect(
+      result.points.map((point) => [
+        point.date,
+        point.spendingRequired,
+        point.liabilities,
+        point.accessibleCapital,
+      ]),
+    ).toEqual([
+      ["2028-01-31", 0, 1000, 5000],
+      ["2028-02-29", 560, 500, 4440],
+      ["2028-03-31", 560, 0, 3880],
+    ]);
+  });
+});
