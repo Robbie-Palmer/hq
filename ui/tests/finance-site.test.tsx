@@ -3,6 +3,8 @@ import { expect, it, vi } from "vitest";
 import FinanceLayout from "@/finance-site/app/layout";
 import config from "@/finance-site/next.config.mjs";
 
+vi.mock("@/app/globals.css", () => ({}));
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/assettracker",
 }));
