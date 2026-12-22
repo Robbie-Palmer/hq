@@ -208,6 +208,7 @@ describe("Asset Tracker project routes", () => {
           savedWorkingDaysPerWeek: 5,
         },
       ],
+      pensionEvidence: () => [],
       planningCases: [],
       setPlanningChecklistItemStatus: vi.fn(),
       spendingBaselines: [],
@@ -444,10 +445,44 @@ describe("Asset Tracker project routes", () => {
     const tracker = mockUseAssetTracker();
     const setStatePension = vi.fn().mockResolvedValue(undefined);
     const localDatasetId = crypto.randomUUID();
-    const existing = { ...tracker, localDatasetId, setStatePension };
+    const existing = {
+      ...tracker,
+      localDatasetId,
+      setStatePension,
+      pensionEvidence: () => [
+        {
+          memberId: "sam",
+          qualifyingYears: 2,
+          startDate: "2060-02-01",
+          asOfDate: "2026-12-01",
+          ageMonths: 804,
+          years: [
+            { year: "2022-23", basis: "salary" as const },
+            { year: "2023-24", basis: "income" as const },
+            { year: "2024-25", basis: "partial" as const },
+          ],
+        },
+      ],
+    };
     mockUseAssetTracker.mockReturnValue(existing);
     const view = render(<SettingsRoute />);
     fireEvent.click(screen.getByText("Sam · Add State Pension forecast"));
+    expect(
+      screen.getByText("Estimated NI years from pay history · 2"),
+    ).toBeVisible();
+    expect(screen.getByText("2022-23 · Salary history")).toBeVisible();
+    expect(screen.getByText("2023-24 · Income receipts only")).toBeVisible();
+    expect(
+      screen.getByText("2024-25 · Below the threshold, excluded"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", {
+        name: "Check your National Insurance record",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "https://www.gov.uk/check-national-insurance-record",
+    );
     const form = within(
       screen.getByRole("form", { name: "Sam State Pension forecast" }),
     );
@@ -480,6 +515,7 @@ describe("Asset Tracker project routes", () => {
     );
     mockUseAssetTracker.mockReturnValue({
       ...existing,
+      pensionEvidence: () => [],
       household: {
         ...tracker.household,
         members: tracker.household.members.map((person) =>
@@ -488,6 +524,7 @@ describe("Asset Tracker project routes", () => {
       },
     });
     view.rerender(<SettingsRoute />);
+    expect(screen.queryByText(/Estimated NI years/)).not.toBeInTheDocument();
     expect(screen.getByText(/Sam · £9,500.15 per year/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Remove forecast" }));
