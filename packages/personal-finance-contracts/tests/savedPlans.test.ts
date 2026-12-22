@@ -1,8 +1,20 @@
 import { expect, it } from "vitest";
-import { HouseholdScenarioSchema, SavingScenarioSchema } from "../src/plannerDrafts";
+import { HouseholdScenarioSchema, RetirementStressDraftSchema, SavingScenarioSchema } from "../src/plannerDrafts";
 import { EmergencyFundPlanInputSchema } from "../src/emergencyFund";
 import { CashFlowDecisionSchema } from "../src/futureCashFlow";
 import { PersonalCatalogue, globalAllCap, sp500Tracker } from "../src/fundMarket";
+
+it("accepts older retirement drafts and validates new choices when supplied", () => {
+  const choices = RetirementStressDraftSchema.pick({
+    currency: true, housingPropertyId: true, pensionAccessOverride: true,
+  });
+  expect(choices.parse({})).toEqual({});
+  const valid = { currency: "GBP", housingPropertyId: "flat", pensionAccessOverride: "2048-02-29" };
+  expect(choices.parse(valid)).toEqual(valid);
+  expect(choices.safeParse({ currency: "XXX" }).success).toBe(false);
+  expect(choices.safeParse({ housingPropertyId: " " }).success).toBe(false);
+  expect(choices.safeParse({ pensionAccessOverride: "2049-02-29" }).success).toBe(false);
+});
 
 const member = {
   memberId: "one",

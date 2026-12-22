@@ -58,6 +58,7 @@ import {
   replaceIncomeHistory,
   replacePersonalDisclosure,
   restoreHousehold,
+  retirementDraftPlan,
   saveHouseholdPerson,
   saveHouseholdPlanning,
   saveHouseholdRelationship,
@@ -3093,12 +3094,72 @@ it("preserves historical links, settled pennies and mixed primary attribution on
     .toEqual(flat.propertyProfile);
 });
 
+it("keeps legacy retirement dates separate from optional household choices", async () => {
+  const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const command = backupRestoreCommand();
+  const legacy = command.data.planning.retirementDraft;
+  if (!legacy) throw new Error("Missing retirement draft");
+  const result = await restoreHousehold(db, householdId, ownerId, command);
+  const load = async () => (await loadHouseholdPlanning(db, result.householdId, ownerId)).retirementDraft;
+  const save = (expectedRevision: number, retirementDraft: typeof legacy) =>
+    saveHouseholdPlanning(db, result.householdId, ownerId, {
+      operation: "planning.save", expectedRevision, idempotencyKey: crypto.randomUUID(),
+      requestSha256: digestB, retirementDraft,
+    });
+  expect(await load()).toEqual(legacy);
+  const draft = {
+    ...legacy, currency: "GBP" as const, housingStrategy: "release-equity" as const,
+    housingPropertyId: "flat", pensionAccessOverride: "2048-01-01",
+  };
+  for (const invalid of [
+    { housingPropertyId: "unknown" },
+    { housingPropertyId: "savings" },
+    { currency: "EUR" as const },
+    { currency: undefined },
+  ]) {
+    await expect(save(result.revision, { ...draft, ...invalid })).rejects.toBeInstanceOf(FinanceValidationError);
+  }
+  await save(result.revision, draft);
+  expect(await load()).toEqual(draft);
+  await save(result.revision + 1, legacy);
+  expect(await load()).toEqual(legacy);
+});
+
+it("protects the selected property until the household is removed", async () => {
+  const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const retirementDraft = backupRestoreCommand().data.planning.retirementDraft;
+  if (!retirementDraft) throw new Error("Missing retirement draft");
+  await createAccount(db, householdId, ownerId, accountCommand({
+    accountId: "home", assetType: "property", liquidity: "illiquid",
+  }));
+  await saveHouseholdPlanning(db, householdId, ownerId, {
+    operation: "planning.save", expectedRevision: 1, idempotencyKey: crypto.randomUUID(),
+    requestSha256: digestB, retirementDraft: {
+      ...retirementDraft, exploration: undefined, currency: "GBP", housingPropertyId: "home",
+    },
+  });
+  await expect(db.delete(financialAccount).where(eq(financialAccount.householdId, householdId)))
+    .rejects.toMatchObject({ cause: { constraint_name: "retirement_draft_property_fk" } });
+  await db.delete(household).where(eq(household.id, householdId));
+  expect(await db.select().from(retirementDraftPlan)).toEqual([]);
+});
+
+it("reports a missing retirement draft instead of returning partial settings", async () => {
+  const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
+  const result = await restoreHousehold(db, householdId, ownerId, backupRestoreCommand());
+  await db.delete(retirementDraftPlan).where(eq(retirementDraftPlan.householdId, result.householdId));
+  await expect(loadHouseholdPlanning(db, result.householdId, ownerId)).rejects.toThrow("Missing saved retirement plan");
+});
+
 it("keeps one version when re-saving unchanged drafts and equivalent broker quantities", async () => {
   const { householdId } = await createFounderHousehold(db, ownerId, "Owner");
   const command = backupRestoreCommand();
   const { fundScenarios, growthDraft, retirementDraft } = command.data.planning;
   const fund = fundScenarios?.[0];
-  if (!fund || !growthDraft) throw new Error("Missing plans");
+  if (!fund || !growthDraft || !retirementDraft) throw new Error("Missing plans");
+  retirementDraft.currency = "GBP";
+  retirementDraft.housingPropertyId = "flat";
+  retirementDraft.pensionAccessOverride = "2048-01-01";
   fund.entries = [
     { kind: "opening", ref: "start", date: "2026-05-02", units: "10.00", amount: 1100012, fees: 0 },
     { kind: "statement", ref: "end", date: "2026-08-02", units: "10.00", amount: 1234567, fees: 0 },
@@ -3107,6 +3168,8 @@ it("keeps one version when re-saving unchanged drafts and equivalent broker quan
   const plans = () => db.select({ kind: planRecord.planKind }).from(planRecord)
     .where(eq(planRecord.householdId, result.householdId));
   const before = await plans();
+  expect((await loadHouseholdProjection(db, result.householdId, ownerId)).planning.retirementDraft)
+    .toEqual(retirementDraft);
   const save = (expectedRevision: number) => saveHouseholdPlanning(db, result.householdId, ownerId, {
     operation: "planning.save", expectedRevision, idempotencyKey: crypto.randomUUID(),
     requestSha256: digestB, growthDraft, retirementDraft, fundScenarios,

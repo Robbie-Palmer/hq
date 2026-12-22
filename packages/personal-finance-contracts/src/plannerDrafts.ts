@@ -55,19 +55,23 @@ const exploration = z.object({
 export type Exploration = z.infer<typeof exploration>;
 
 export const RetirementStressDraftSchema = z.object({
+  currency: CurrencySchema.optional(),
   startDate: z.iso.date().max(10),
   plannedRetirementDate: z.iso.date().max(10),
   annualSpending: z.number(),
   annualNetEmploymentIncome: z.number(),
   delayedIncomeAnnual: z.number(),
   delayedIncomeStartDate: z.iso.date().max(10),
+  // Keep the date from older plans separate from an explicitly selected override.
   pensionAccessDate: z.iso.date().max(10),
+  pensionAccessOverride: z.iso.date().max(10).optional(),
   taxableWithdrawalTaxRate: z.number(),
   pensionWithdrawalTaxRate: z.number(),
   annualEmployeePensionContribution: z.number(),
   annualEmployerPensionContribution: z.number(),
   lowerIncomeRate: z.number(),
   housingStrategy: z.enum(["retain-home", "release-equity"]),
+  housingPropertyId: z.string().trim().min(1).max(500).optional(),
   housingReleaseDate: z.iso.date().max(10),
   housingReleaseTax: z.number(),
   housingReleaseFees: z.number(),
