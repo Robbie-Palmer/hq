@@ -454,6 +454,19 @@ describe("income and payment boundaries", () => {
   });
 });
 
+it("keeps property locked unless withdrawals are explicitly allowed and access has begun", () => {
+  const rows = projectHousehold({
+    ...base,
+    accounts: [
+      account("home", 1000, "property"),
+      { ...account("other", 500, "property", mar), allowPropertyWithdrawals: true },
+    ],
+    withdrawalOrder: ["home", "other"],
+  });
+  expect(rows[1]).toMatchObject({ shortfall: 100, withdrawals: {} });
+  expect(rows[2]).toMatchObject({ shortfall: 0, balances: { home: 1000, other: 400 } });
+});
+
 it("funds retirement from a house sale after settling the loan, tax and fees", () => {
   const plan: HouseholdPlan = {
     ...base, retirementDate: startDate,

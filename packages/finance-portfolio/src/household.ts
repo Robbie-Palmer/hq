@@ -20,6 +20,8 @@ export type PlanAccount = {
   balance: number;
   annualRealReturn: number;
   accessibleFrom: string | null;
+  /** Property requires explicit permission as well as a withdrawal date. */
+  allowPropertyWithdrawals?: boolean;
   taxRate: number;
   feeRate: number;
   ownerId?: string;

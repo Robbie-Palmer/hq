@@ -225,6 +225,27 @@ describe("projectRetirementCapital", () => {
     ]);
   });
 
+  it("honours an explicit property withdrawal policy for direct forecasts", () => {
+    const home = account({
+      id: "home",
+      name: "Home",
+      assetType: "property",
+      taxWrapper: undefined,
+      balance: 1000,
+      accessPolicy: {
+        canFundOrdinarySpending: true,
+        accessDelayMonths: 0,
+        withdrawalFeeRate: 0,
+        taxTreatment: { kind: "tax-free" },
+      },
+    });
+    expect(projectRetirementCapital(scenario([home])).points[0]).toMatchObject({
+      spendingShortfall: 0,
+      retainedHomeEquity: 0,
+      withdrawals: [{ accountId: home.id, grossWithdrawal: 1000 }],
+    });
+  });
+
   it("starts pension withdrawals on the configured access date", () => {
     const result = projectRetirementCapital(
       scenario([
@@ -773,6 +794,32 @@ describe("scheduled mortgages", () => {
     ]);
   });
 
+  it("keeps earlier interest unchanged when a longer forecast reaches the first instalment", () => {
+    const plan = scenario(
+      [
+        cash,
+        {
+          ...loan,
+          expectedReturnChanges: [
+            { date: "2035-02-01", rate: 1.01 ** 12 - 1 },
+            { date: "2035-04-01", rate: 0.2 },
+          ],
+        },
+      ],
+      {
+        annualSpending: 0,
+        endDate: "2035-02-01",
+        mortgagePayments: [{ ...instalment, date: "2035-02-15" }],
+      },
+    );
+    const short = projectRetirementCapital(plan);
+    const long = projectRetirementCapital({ ...plan, endDate: "2035-04-01" });
+    expect(long.points.slice(0, 2)).toEqual(short.points);
+    expect(long.points.map((point) => point.liabilities)).toEqual([
+      1000, 1010, 510, 510,
+    ]);
+  });
+
   it("requires valid instalments for an identifiable mortgage", () => {
     const build = (
       payment: Partial<typeof instalment & { date: string }>,
@@ -839,6 +886,42 @@ describe("scheduled mortgages", () => {
       });
     },
   );
+  it.each([
+    { date: "2035-02-10", gap: 560, remaining: 1000, balance: 600 },
+    { date: "2035-02-28", gap: 0, remaining: 500, balance: 40 },
+  ])(
+    "credits a month-end contribution in date order with the $date instalment",
+    ({ date, gap, remaining, balance }) => {
+      const result = projectRetirementCapital(
+        scenario([{ ...cash, balance: 0 }, loan], {
+          startDate: "2035-01-31",
+          endDate: "2035-02-28",
+          openingSnapshot: true,
+          annualSpending: 0,
+          withdrawalOrder: [cash.id],
+          mortgagePayments: [{ ...instalment, date }],
+          contributions: [
+            {
+              id: "work",
+              label: "Work",
+              accountId: cash.id,
+              kind: "employer",
+              annualAmount: 7200,
+              startDate: "2035-02-28",
+            },
+          ],
+        }),
+      );
+      expect(result.points[1]).toMatchObject({
+        spendingRequired: 560,
+        spendingShortfall: gap,
+        liabilities: remaining,
+        accessibleCapital: balance,
+        fees: 0,
+      });
+    },
+  );
+
   it("checks pension access on each payment date within a single statement", () => {
     const pension = account({
       id: "pension",

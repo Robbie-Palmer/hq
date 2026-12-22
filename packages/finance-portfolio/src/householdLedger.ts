@@ -46,7 +46,8 @@ export function propertySale(price: number, loan: number, fees: number, tax: num
 }
 
 export function canDraw(account: PlanAccount, date: string) {
-  return account.kind !== "debt" && account.kind !== "property" &&
+  return account.kind !== "debt" &&
+    (account.kind !== "property" || account.allowPropertyWithdrawals === true) &&
     account.accessibleFrom != null && account.accessibleFrom <= date;
 }
 

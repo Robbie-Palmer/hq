@@ -83,7 +83,7 @@ export type RetirementCapitalScenario = {
   /** Only listed accounts may fund spending, in this exact order. */
   withdrawalOrder: string[];
   housingReleases?: RetirementHousingRelease[];
-  /** Dated instalments are additional to annual spending and include loan interest. */
+  /** Instalments are additional to spending and replace accrued interest from the first payment. */
   mortgagePayments?: readonly ProjectedMortgagePayment[];
   contributions?: RetirementCapitalContribution[];
   incomeStreams?: RetirementIncomeStream[];
@@ -484,25 +484,31 @@ function planAccount(
   account: RetirementCapitalAccount,
   startDate: string,
   selected: ReadonlySet<string>,
-  scheduledLoans: ReadonlySet<string>,
+  firstInstalment: string | undefined,
 ): PlanAccount {
   const first = firstWithdrawalDate(accountAccessPolicy(account), startDate);
   const access = resolveAccess(account, selected, startDate, first);
+  const returnChanges = (account.expectedReturnChanges ?? [])
+    .filter(({ date }) => !firstInstalment || date < firstInstalment)
+    .map(({ date, rate }) => ({ date, annualRealReturn: rate }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  // From the first instalment onward, the schedule supplies the loan interest.
+  if (firstInstalment)
+    returnChanges.push({ date: firstInstalment, annualRealReturn: 0 });
   return {
     id: account.id,
     name: account.name,
     kind: assetKind(account),
     balance: account.balance,
     annualRealReturn: account.expectedAnnualReturn,
-    returnChanges: account.expectedReturnChanges
-      ?.map(({ date, rate }) => ({ date, annualRealReturn: rate }))
-      .sort((a, b) => a.date.localeCompare(b.date)),
+    returnChanges,
     accessibleFrom: access.accessible ? first : null,
+    allowPropertyWithdrawals:
+      account.assetType === "property" && access.accessible,
     taxRate: access.taxRate,
     feeRate: access.feeRate,
     isMortgage: account.assetType === "mortgage",
-    // Scheduled loans already include interest in the cash due.
-    accrueInterest: !scheduledLoans.has(account.id),
+    accrueInterest: true,
   };
 }
 
@@ -689,7 +695,7 @@ function housingSchedule(scenario: RetirementCapitalScenario) {
       .filter((a) => a.assetType === "mortgage")
       .map((a) => a.id),
   );
-  const scheduledLoans = new Set<string>();
+  const firstInstalments = new Map<string, string>();
   const events: PlanFlow[] = (scenario.housingReleases ?? []).map(
     (release) => ({
       date: release.date,
@@ -711,13 +717,14 @@ function housingSchedule(scenario: RetirementCapitalScenario) {
   for (const event of events.sort((a, b) => a.date.localeCompare(b.date))) {
     const statementDate = statementDateFor(event.date, scenario);
     if (!statementDate) continue;
-    if (event.debtId) scheduledLoans.add(event.debtId);
+    if (event.debtId && !firstInstalments.has(event.debtId))
+      firstInstalments.set(event.debtId, event.date);
     const flows = byDate.get(statementDate) ?? [];
     // The ledger checks withdrawal access on the event date.
     flows.push(event);
     byDate.set(statementDate, flows);
   }
-  return { scheduledLoans, byDate };
+  return { firstInstalments, byDate };
 }
 
 function stressPeriods(
@@ -748,6 +755,8 @@ function stressPeriods(
       ({ accountId, label, amount }) => ({ date, accountId, label, amount }),
     );
     flows.push(...(housing.get(date) ?? []));
+    // A contribution is available on the statement date, including for a same-day bill.
+    flows.sort((a, b) => a.date.localeCompare(b.date));
     periods.push({
       date,
       flows,
@@ -765,14 +774,14 @@ function forecastPoints(
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
   selected: ReadonlySet<string>,
 ): RetirementCapitalForecastPoint[] {
-  const { scheduledLoans, byDate } = housingSchedule(scenario);
+  const { firstInstalments, byDate } = housingSchedule(scenario);
   const periods = stressPeriods(scenario, byDate);
   const rows = projectHousehold({
     startDate: scenario.startDate,
     endDate: scenario.endDate,
     retirementDate: scenario.startDate,
     accounts: scenario.accounts.map((a) =>
-      planAccount(a, scenario.startDate, selected, scheduledLoans),
+      planAccount(a, scenario.startDate, selected, firstInstalments.get(a.id)),
     ),
     withdrawalOrder: scenario.withdrawalOrder,
     work: [],
