@@ -2667,15 +2667,24 @@ esac
 
 test("the Pathologize GPU benchmark image pins CUDA dependencies and public inputs", () => {
   const dockerfile = readFileSync(
-    new URL("../images/pathologize-gpu-benchmark/Dockerfile", import.meta.url),
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/container/Dockerfile",
+      import.meta.url,
+    ),
     "utf8",
   );
   const installer = readFileSync(
-    new URL("../images/pathologize-gpu-benchmark/install.sh", import.meta.url),
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/container/install.sh",
+      import.meta.url,
+    ),
     "utf8",
   );
   const buildScript = readFileSync(
-    new URL("../scripts/build-pathologize-gpu-benchmark-image.sh", import.meta.url),
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/scripts/build-gpu-image.sh",
+      import.meta.url,
+    ),
     "utf8",
   );
   const loadScript = readFileSync(
@@ -2684,6 +2693,13 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   );
   const homelabMise = readFileSync(
     new URL("../mise.toml", import.meta.url),
+    "utf8",
+  );
+  const benchmarkMise = readFileSync(
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/mise.toml",
+      import.meta.url,
+    ),
     "utf8",
   );
 
@@ -2718,8 +2734,12 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   assert.match(loadScript, /k3s crictl inspecti/);
   assert.match(loadScript, /\.metadata\.labels\.homelab\\\.dev\/location/);
   assert.match(
+    benchmarkMise,
+    /\[tasks\.gpu-image-push\][\s\S]*?depends = \["gpu-image-check"\]/,
+  );
+  assert.match(
     homelabMise,
-    /\[tasks\.pathologize-gpu-image-push\][\s\S]*?depends = \["pathologize-gpu-image-check"\]/,
+    /\[tasks\.pathologize-gpu-image-load-vector\][\s\S]*?depends = \["\/\/ml-pipelines\/pathologize-tiling-benchmark:gpu-image-check"\]/,
   );
 });
 

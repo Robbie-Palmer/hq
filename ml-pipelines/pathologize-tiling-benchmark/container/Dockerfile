@@ -5,7 +5,7 @@ FROM docker.io/nvidia/cuda:13.0.0-base-ubuntu24.04@sha256:6e43a6b02e5f16e4a71595
 LABEL org.opencontainers.image.source="https://github.com/Robbie-Palmer/hq"
 LABEL org.opencontainers.image.description="Pathologize DICOM GPU model-loader benchmark for Vector"
 
-COPY --chmod=0555 homelab/images/pathologize-gpu-benchmark/install.sh /tmp/install.sh
+COPY --chmod=0555 ml-pipelines/pathologize-tiling-benchmark/container/install.sh /tmp/install.sh
 COPY --from=uv /uv /usr/local/bin/uv
 COPY packages/data-artifacts/pyproject.toml packages/data-artifacts/README.md /tmp/hq/packages/data-artifacts/
 COPY packages/data-artifacts/src /tmp/hq/packages/data-artifacts/src

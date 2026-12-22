@@ -290,7 +290,7 @@ Vector's K3s containerd. The import task prints the immutable local reference
 accepted by the benchmark launcher:
 
 ```bash
-mise run //homelab:pathologize-gpu-image-build-check
+mise run //ml-pipelines/pathologize-tiling-benchmark:gpu-image-build-check
 mise run //homelab:pathologize-gpu-image-load-vector
 ```
 
@@ -315,7 +315,7 @@ the report.
 The local import requires the guarded root SSH path because Docker and K3s use
 separate image stores. It verifies Vector's hostname and location label before
 writing to containerd, then checks the digest through the CRI. For shared or CI
-runs, the optional `pathologize-gpu-image-push` task can publish the same image
+runs, the optional `//ml-pipelines/pathologize-tiling-benchmark:gpu-image-push` task can publish the same image
 to GHCR when a `write:packages` credential is available. The `ghcr.io` prefix
 remains in the local image name so the admission contract has a stable,
 repository-qualified OCI reference; the import path does not contact GHCR.
