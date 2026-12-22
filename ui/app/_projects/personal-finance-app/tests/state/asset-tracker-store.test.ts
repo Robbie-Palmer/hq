@@ -44,6 +44,29 @@ describe("Asset Tracker reducers and selectors", () => {
     expect(selectAssetTrackerViews(store.getState()).baseCurrency).toBe("EUR");
   });
 
+  it("counts open homes across the household without including hidden balances in a member view", () => {
+    const data = getDemoAssetTrackerData();
+    data.household.activeScope = { kind: "member", memberId: "alex" };
+    data.ownership.accounts["cardiff-property"] = {
+      kind: "personal",
+      memberId: "sam",
+    };
+    const views = selectAssetTrackerViews.resultFunc(data);
+    const afterClosure = selectAssetTrackerViews.resultFunc({
+      ...data,
+      accounts: data.accounts.map((a) =>
+        a.id === "cardiff-property" ? { ...a, closedAt: "2025-01-01" } : a,
+      ),
+    });
+    expect(afterClosure.householdOpenPropertyCount).toBe(1);
+    expect(views.householdOpenPropertyCount).toBe(2);
+    expect(
+      views.accountDetails
+        .filter((a) => a.assetType === "property")
+        .map((a) => a.id),
+    ).toEqual(["home"]);
+  });
+
   it("keeps mortgage links when a household account needs default ownership", () => {
     const data = getDemoAssetTrackerData();
     const views = selectAssetTrackerViews.resultFunc({

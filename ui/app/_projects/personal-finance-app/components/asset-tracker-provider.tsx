@@ -248,6 +248,7 @@ export interface AssetTrackerContextValue {
   household: Household;
   positions: ReturnType<typeof visiblePositions>;
   localDatasetId: string | undefined;
+  householdOpenPropertyCount: number;
   householdAccounts: Array<{
     id: string;
     name: string;
@@ -725,6 +726,9 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     household: data.household,
     positions: visiblePositions(data),
     localDatasetId: data.localDatasetId,
+    householdOpenPropertyCount: data.accounts.filter(
+      (account) => account.assetType === "property" && !account.closedAt,
+    ).length,
     householdAccounts: data.accounts.map((account) => ({
       id: account.id,
       name: account.name,

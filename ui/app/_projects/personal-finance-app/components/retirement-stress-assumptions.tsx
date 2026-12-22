@@ -427,8 +427,9 @@ export function RetirementStressAssumptions(props: StartingFactsProps) {
             return. Pension contributions are gross deposits and do not infer
             tax relief beyond the entered amount. Releasing home equity repays
             mortgages on the selected property before adding the remainder to
-            the first eligible withdrawal account. With one open property, the
-            planner assumes unlinked mortgages belong to it.
+            the first eligible withdrawal account. The planner assigns unlinked
+            mortgages to the property only when the entire household has one
+            open property.
           </p>
         </div>
         {draft.assumptionSets.map((assumption) => (

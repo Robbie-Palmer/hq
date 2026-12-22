@@ -41,7 +41,9 @@ import type { RetirementDefaults } from "../domain/retirementDefaults";
 // Older builds share these slots across all views. Only read them for migration.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
 const SHARED_STORAGE_KEY = "assettracker:retirement-stress-planner:v3";
-const STORAGE_KEY = "assettracker:retirement-stress-planner:v4";
+// A v4 reader would ignore the selected property and overwrite it on mount.
+const PREVIOUS_STORAGE_KEY = "assettracker:retirement-stress-planner:v4";
+const STORAGE_KEY = "assettracker:retirement-stress-planner:v5";
 
 export type RetirementStressDraft = {
   startDate: string;
@@ -257,6 +259,9 @@ export function useStoredRetirementStressDraft(
   useEffect(() => {
     setSaved(
       readStoredDraft(storageKey) ??
+        readStoredDraft(
+          storageKey.replace(STORAGE_KEY, PREVIOUS_STORAGE_KEY),
+        ) ??
         (storageKey ===
         retirementDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
           ? (readStoredDraft(SHARED_STORAGE_KEY) ??
@@ -284,40 +289,41 @@ type HousingAccount = Pick<
   "id" | "name" | "assetType" | "linkedAccountId" | "isOpen" | "latestBalance"
 >;
 
-// Member views drop links to properties outside the member's scope. Keep the
-// original link for matching, but never import balances from another member.
+// Only the count and original mortgage links span the household. A member's
+// forecast must never use another member's property or mortgage balance.
 export function retirementHousingAccounts(tracker: {
   accountDetails: readonly HousingAccount[];
-  householdAccounts: readonly { id: string; linkedAccountId?: string }[];
+  householdAccounts?: readonly { id: string; linkedAccountId?: string }[];
+  householdOpenPropertyCount?: number;
 }) {
   const links = new Map(
     tracker.householdAccounts?.map((a) => [a.id, a.linkedAccountId]),
   );
-  return tracker.accountDetails
-    .filter((a) => a.assetType === "property" || a.assetType === "mortgage")
+  const openPropertyCount =
+    tracker.householdOpenPropertyCount ??
+    tracker.accountDetails.filter((a) => a.isOpen && a.assetType === "property")
+      .length;
+  const mortgages = tracker.accountDetails
+    .filter((a) => a.isOpen && a.assetType === "mortgage")
     .map((a) => ({
       ...a,
       linkedAccountId: a.linkedAccountId ?? links.get(a.id),
     }));
+  return { openPropertyCount, mortgages };
 }
+
+type HousingAccounts = ReturnType<typeof retirementHousingAccounts>;
 
 function mortgageSettlements(
   propertyId: string,
   accounts: readonly RetirementCapitalAccount[],
-  source: readonly HousingAccount[],
+  source: HousingAccounts,
 ) {
-  const singleHome =
-    source.filter((a) => a.isOpen && a.assetType === "property").length === 1;
   const balances = new Map(accounts.map((a) => [a.id, a.balance]));
-  return source.flatMap((loan) => {
-    if (
-      !loan.isOpen ||
-      loan.assetType !== "mortgage" ||
-      (loan.latestBalance != null && loan.latestBalance >= 0)
-    )
-      return [];
+  return source.mortgages.flatMap((loan) => {
+    if (loan.latestBalance != null && loan.latestBalance >= 0) return [];
     if (loan.linkedAccountId && loan.linkedAccountId !== propertyId) return [];
-    if (!loan.linkedAccountId && !singleHome) {
+    if (!loan.linkedAccountId && source.openPropertyCount !== 1) {
       throw new Error(
         "Link each mortgage to a property before releasing home equity.",
       );
@@ -335,7 +341,7 @@ function mortgageSettlements(
 function housingPlan(
   draft: RetirementStressDraft,
   accounts: readonly RetirementCapitalAccount[],
-  source: readonly HousingAccount[],
+  source: HousingAccounts,
 ): RetirementHousingRelease[] | undefined {
   if (draft.housingStrategy !== "release-equity") return undefined;
   const properties = accounts.filter(
@@ -372,7 +378,9 @@ export function buildRetirementProjectionFacts(
   draft: RetirementStressDraft,
   availableAccounts: readonly RetirementPlannerAccount[],
   recurringFlows: readonly RecurringFlow[] = [],
-  housingAccounts: readonly HousingAccount[] = availableAccounts,
+  housingAccounts: HousingAccounts = retirementHousingAccounts({
+    accountDetails: availableAccounts,
+  }),
 ): RetirementProjectionFacts {
   const accounts = availableAccounts
     .filter(
@@ -425,7 +433,7 @@ export function calculateRetirementStressComparison(input: {
   draft: RetirementStressDraft;
   accounts: readonly RetirementPlannerAccount[];
   recurringFlows?: readonly RecurringFlow[];
-  housingAccounts?: readonly HousingAccount[];
+  housingAccounts?: HousingAccounts;
 }): {
   comparison: RetirementProjectionRangeComparison | null;
   error: string | null;

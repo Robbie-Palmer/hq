@@ -51,6 +51,7 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "recurringFlows",
   "household",
   "householdAccounts",
+  "householdOpenPropertyCount",
   "baseCurrency",
 );
 
