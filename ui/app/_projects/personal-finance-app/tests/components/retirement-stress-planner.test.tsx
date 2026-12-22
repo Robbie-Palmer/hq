@@ -960,3 +960,47 @@ describe("RetirementStressPlanner", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+it("explains the mortgage portion and blocks a spending figure below it", () => {
+  const mortgage = {
+    accountId: "loan",
+    annualRequiredCashFlow: 560,
+    annualPrincipal: 500,
+    payments: [
+      {
+        date: "2026-02-01",
+        openingBalance: 500,
+        principal: 500,
+        interest: 50,
+        fees: 10,
+      },
+    ],
+  };
+  window.localStorage.clear();
+  mockUseAssetTracker.mockReturnValue({
+    ...tracked,
+    accountDetails: [
+      account({ id: "isa", name: "ISA" }),
+      account({
+        id: "loan",
+        name: "Loan",
+        assetType: "mortgage",
+        latestBalance: -500,
+      }),
+    ],
+    baseCurrency: "GBP",
+    financialIndependence: {
+      annualCashFlowWhileMortgage: 1760,
+      mortgages: [mortgage],
+    },
+  } as unknown as ReturnType<typeof useAssetTracker>);
+  render(<RetirementStressPlanner />);
+  expect(screen.getByText(/£560.*scheduled mortgages/)).toBeVisible();
+  const spending = screen.getByLabelText("Annual household spending");
+  expect(spending).toHaveValue(1760);
+  fireEvent.change(spending, { target: { value: "559" } });
+  expect(screen.getByRole("alert")).toHaveTextContent(/spending.*mortgage/i);
+  fireEvent.change(spending, { target: { value: "1760" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText("Stress range outcomes")).toBeVisible();
+});

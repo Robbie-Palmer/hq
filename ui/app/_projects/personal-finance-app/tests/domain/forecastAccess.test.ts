@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
 import {
   buildRetirementProjectionFacts,
+  calculateRetirementStressComparison,
   initialDraft,
   type RetirementPlannerAccount,
   retirementAccounts,
+  retirementMortgagePlan,
 } from "../../components/retirement-stress-planner-model";
 import { personalOwnership } from "../../domain/household";
 import type { RecurringFlow } from "../../domain/recurringFlow";
@@ -340,4 +342,115 @@ it("requires a balance for the selected home's mortgage and ignores paid or clos
     build({ ...loan, linkedAccountId: "other" }).housingReleases?.[0]
       ?.liabilitySettlements,
   ).toEqual([]);
+});
+it("takes the mortgage out of ongoing spending and charges the due amount once", () => {
+  const accounts = [
+    investment("cash", {
+      assetType: "cash",
+      taxWrapper: "isa",
+      latestBalance: 20000,
+    }),
+    investment("loan", {
+      assetType: "mortgage",
+      latestBalance: -500,
+      expectedAnnualReturn: 0.1,
+    }),
+  ];
+  const unchanged = {
+    ...draft,
+    annualSpending: 1760,
+    assumptionSets: draft.assumptionSets
+      .filter((a) => a.id === "central")
+      .map((a) => ({
+        ...a,
+        annualReturn: 0,
+        annualInflation: 0,
+        annualSpendingChange: 0,
+        annualFeeRate: 0,
+      })),
+  };
+  const input = {
+    draft: unchanged,
+    accounts,
+    mortgage: {
+      includedSpending: 560,
+      payments: [
+        {
+          accountId: "loan",
+          date: "2026-02-01",
+          principal: 500,
+          interest: 50,
+          fees: 10,
+        },
+      ],
+    },
+  };
+  const result = calculateRetirementStressComparison(input);
+  expect(result.error).toBeNull();
+  expect(
+    result.comparison?.assumptionComparisons[0]?.outcomes[0],
+  ).toMatchObject({
+    liquidWithdrawalCapital: 7440,
+    liabilities: 0,
+    totalNetWorth: 7440,
+  });
+  expect(unchanged.annualSpending).toBe(1760);
+  expect(
+    calculateRetirementStressComparison({
+      ...input,
+      draft: { ...unchanged, annualSpending: 559 },
+    }).error,
+  ).toMatch(/spending.*mortgage/i);
+});
+
+it("opens later forecasts at the remaining principal and excludes loans without a usable balance", () => {
+  const loan = investment("loan", {
+    assetType: "mortgage",
+    latestBalance: -1000,
+  });
+  const accounts = [
+    loan,
+    { ...loan, id: "closed", isOpen: false },
+    { ...loan, id: "missing", latestBalance: null },
+    investment("isa"),
+  ];
+  const mortgages = ["loan", "closed", "missing", "isa", "absent"].map(
+    (accountId) => ({
+      accountId,
+      annualRequiredCashFlow: 1100,
+      annualPrincipal: 1000,
+      payments: [
+        {
+          date: "2026-02-01",
+          openingBalance: 1000,
+          principal: 500,
+          interest: 50,
+          fees: 0,
+        },
+        {
+          date: "2026-03-01",
+          openingBalance: 500,
+          principal: 500,
+          interest: 50,
+          fees: 0,
+        },
+      ],
+    }),
+  );
+  const plan = retirementMortgagePlan(accounts, mortgages, "2026-03-01");
+  expect(plan.mortgage?.includedSpending).toBe(1100);
+  expect(plan.accounts[0]?.latestBalance).toBe(-500);
+  expect(plan.mortgage?.payments).toEqual([
+    {
+      accountId: "loan",
+      date: "2026-03-01",
+      principal: 500,
+      interest: 50,
+      fees: 0,
+    },
+  ]);
+  const paid = retirementMortgagePlan(accounts, mortgages, "2026-03-02");
+  expect(paid.accounts[0]?.latestBalance).toEqual(0);
+  expect(paid.mortgage?.payments).toEqual([]);
+  expect(loan.latestBalance).toBe(-1000);
 });

@@ -40,6 +40,7 @@ import {
   retirementAccounts,
   retirementDraftKey,
   retirementHousingAccounts,
+  retirementMortgagePlan,
   useStoredRetirementStressDraft,
 } from "./retirement-stress-planner-model";
 import { RetirementStressResults } from "./retirement-stress-results";
@@ -77,14 +78,44 @@ function trackedInputs(tracker: PlannerTracker) {
   return { inputs, defaults };
 }
 
+function SpendingAssumptions({
+  currency,
+  mortgage,
+}: Readonly<{ currency: Currency; mortgage: number | null }>) {
+  return (
+    <div className="space-y-2 text-muted-foreground">
+      <p>
+        Pay and pensions use active payments received in {currency}. Refreshing
+        amounts keeps your dates and delayed income.
+      </p>
+      {mortgage == null ? (
+        <p>
+          Current debt payments continue throughout the forecast. Adjust
+          spending if they will change.
+        </p>
+      ) : (
+        <p>
+          Include {formatAccountCurrency(mortgage, currency)} for scheduled
+          mortgages in annual household spending. The forecast replaces this
+          amount with payments on their due dates until payoff or sale. It
+          assumes earlier instalments were paid and starts with the remaining
+          loan balance.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function StartingAmounts({
   defaults,
+  mortgage,
   excluded,
   draft,
   apply,
   currency,
 }: Readonly<{
   defaults: RetirementDefaults;
+  mortgage: number | null;
   excluded: readonly string[];
   draft: RetirementStressDraft;
   apply: (draft: RetirementStressDraft) => void;
@@ -109,12 +140,7 @@ function StartingAmounts({
         Employee pension {money(amounts.annualEmployeePensionContribution)} ·
         Employer pension {money(amounts.annualEmployerPensionContribution)}
       </p>
-      <p className="text-muted-foreground">
-        Pay and pensions use active payments received in {currency}. Spending
-        includes current debt payments and continues throughout the forecast.
-        Adjust it if your payments will change. Refreshing amounts keeps your
-        dates and delayed income.
-      </p>
+      <SpendingAssumptions currency={currency} mortgage={mortgage} />
       {excluded.length > 0 && (
         <p>
           Excluded pension payments to {excluded.join(", ")} from tracked
@@ -301,22 +327,33 @@ function useRetirementPlan({
     () => retirementHousingAccounts(tracker),
     [tracker],
   );
+  const schedule = useMemo(
+    () =>
+      retirementMortgagePlan(
+        accounts,
+        tracker.financialIndependence.mortgages ?? [],
+        draft.startDate,
+        tracker.financialIndependence.spendingBasis,
+      ),
+    [accounts, tracker.financialIndependence, draft.startDate],
+  );
   const valued = accounts.some((account) => account.latestBalance != null);
   const { comparison, error } = useMemo(
     () =>
       valued && draft.annualSpending > 0
         ? calculateRetirementStressComparison({
             draft,
-            accounts,
+            ...schedule,
             recurringFlows,
             housingAccounts,
           })
         : { comparison: null, error: null },
-    [draft, accounts, recurringFlows, housingAccounts, valued],
+    [draft, schedule, recurringFlows, housingAccounts, valued],
   );
 
   return {
     defaults,
+    mortgage: schedule.mortgage?.includedSpending ?? null,
     draft,
     setDraft,
     accounts,
@@ -356,6 +393,7 @@ function RetirementPlan(
         />
         <StartingAmounts
           defaults={plan.defaults}
+          mortgage={plan.mortgage}
           excluded={plan.excluded}
           draft={draft}
           apply={setDraft}

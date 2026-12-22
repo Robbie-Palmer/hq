@@ -241,6 +241,7 @@ const EMPTY_FI: PortfolioFinancialIndependence = {
     annualDebtCashFlow: null,
   },
   mortgageCashFlow: null,
+  mortgages: [],
   annualCashFlowWhileMortgage: null,
   annualExpenditureAfterMortgage: null,
   representativeAnnualSavings: null,

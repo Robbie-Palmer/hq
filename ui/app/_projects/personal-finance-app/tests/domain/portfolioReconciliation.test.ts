@@ -755,3 +755,89 @@ it("mixes exact and monthly periods without counting any pay or balance change t
     ["2024-03-31", "2024-04-30", 6000, 1000],
   ]);
 });
+
+it("keeps only upcoming plan-currency instalments with their own balances and charges", () => {
+  const data = portfolioData();
+  const loan = {
+    id: "loan",
+    name: "Home loan",
+    provider: "Bank",
+    assetType: "mortgage" as const,
+    currency: "GBP" as const,
+    createdAt: "2024-01-01",
+    expectedAnnualReturn: 0,
+    mortgageTerms: {
+      firstPaymentDate: "2024-01-01",
+      remainingTermMonths: 4,
+      termChanges: [],
+      overpayments: [{ date: "2024-03-01", amount: 50 }],
+      overpaymentAllowance: { amount: 10, chargeRate: 0.1 },
+      fees: [{ date: "2024-03-01", amount: 5 }],
+    },
+  };
+  data.accounts.push(
+    loan,
+    { ...loan, id: "usd", currency: "USD" },
+    { ...loan, id: "repaid" },
+    { ...loan, id: "old", closedAt: "2024-02-01" },
+  );
+  for (const accountId of ["loan", "usd", "repaid", "old"]) {
+    data.snapshots.push({
+      accountId,
+      date: "2024-01-01",
+      balance: accountId === "repaid" ? 0 : -300,
+    });
+  }
+  const result = getPortfolioFinancialIndependence(
+    buildRepository(data),
+    "2024-03-01",
+  );
+  expect(result.mortgageCashFlow?.annualRequiredCashFlow).toBe(209);
+  data.exchangeRateObservations = [
+    {
+      id: "usd-gbp",
+      fromCurrency: "USD",
+      toCurrency: "GBP",
+      rate: 0.8043,
+      validAt: "2024-03-01",
+      acceptedAt: "2024-03-01T00:00:00Z",
+      source: { kind: "manual", id: "test" },
+    },
+  ];
+  const converted = getPortfolioFinancialIndependence(
+    buildRepository(data),
+    "2024-03-01",
+  );
+  expect(converted.mortgageCashFlow?.annualRequiredCashFlow).toBeCloseTo(
+    377.1,
+    2,
+  );
+  expect(converted.mortgages).toEqual(result.mortgages);
+  expect(
+    getPortfolioFinancialIndependence(buildRepository(data), "2024-05-01")
+      .mortgages,
+  ).toEqual([]);
+  expect(result.mortgages).toEqual([
+    {
+      accountId: "loan",
+      annualRequiredCashFlow: 209,
+      annualPrincipal: 200,
+      payments: [
+        {
+          date: "2024-03-01",
+          openingBalance: 200,
+          principal: 150,
+          interest: 0,
+          fees: 9,
+        },
+        {
+          date: "2024-04-01",
+          openingBalance: 50,
+          principal: 50,
+          interest: 0,
+          fees: 0,
+        },
+      ],
+    },
+  ]);
+});

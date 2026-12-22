@@ -1043,3 +1043,42 @@ describe("browser household ownership", () => {
     ).toThrow('Ownership references unknown household member "missing"');
   });
 });
+
+it("allocates shared mortgage fees, overpayments and allowances without changing the household terms", () => {
+  const data = AssetTrackerDataSchema.parse(oldSinglePersonData());
+  const members = [
+    ...data.household.members,
+    { id: "sam", displayName: "Sam" },
+  ];
+  const date = "2025-02-01";
+  const mortgageTerms = {
+    firstPaymentDate: date,
+    remainingTermMonths: 12,
+    fees: [{ date, amount: 20 }],
+    overpayments: [{ date, amount: 100 }],
+    overpaymentAllowance: { amount: 60, chargeRate: 0.1 },
+    termChanges: [],
+  };
+  data.accounts.push({
+    id: "loan",
+    name: "Loan",
+    assetType: "mortgage",
+    currency: "GBP",
+    createdAt: "2025-01-01",
+    provider: "Bank",
+    expectedAnnualReturn: 0,
+    mortgageTerms,
+  });
+  data.ownership.accounts.loan = equalSharedOwnership(members);
+  data.household = {
+    ...data.household,
+    members,
+    activeScope: { kind: "member", memberId: "sam" },
+  };
+  expect(scopeAssetTrackerData(data).accounts[0]?.mortgageTerms).toMatchObject({
+    fees: [{ date, amount: 10 }],
+    overpayments: [{ date, amount: 50 }],
+    overpaymentAllowance: { amount: 30, chargeRate: 0.1 },
+  });
+  expect(mortgageTerms.fees[0]?.amount).toBe(20);
+});
