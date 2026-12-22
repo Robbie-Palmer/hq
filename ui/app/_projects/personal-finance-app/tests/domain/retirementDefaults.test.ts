@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { RecurringFlow } from "../../domain/recurringFlow";
 import {
   retirementDefaults,
+  retirementPayments,
   retirementReceipts,
 } from "../../domain/retirementDefaults";
 
@@ -89,5 +90,20 @@ it("annualises active income and pension receipts separately even without spendi
     annualSpending: 0,
     annualEmployeePensionContribution: 1604,
     annualEmployerPensionContribution: 1750,
+  });
+});
+
+it("reports only active pension payments when destinations are missing", () => {
+  const missing = receipt("Missing destination", {
+    compensationKind: "employeePension",
+    toAccountId: undefined,
+  });
+  const ended = receipt("Ended", {
+    compensationKind: "employerPension",
+    endDate: "2026-03-30",
+  });
+  expect(retirementPayments([], [missing, ended], date)).toEqual({
+    recurringFlows: [],
+    excluded: [missing.name],
   });
 });

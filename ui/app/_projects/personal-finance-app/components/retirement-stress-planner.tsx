@@ -25,7 +25,9 @@ import {
 import {
   type RetirementDefaults,
   retirementDefaults,
+  retirementPayments,
   retirementReceipts,
+  retirementSpending,
 } from "../domain/retirementDefaults";
 import { todayIsoDate } from "../lib/date";
 import { useAssetTracker } from "./asset-tracker-provider";
@@ -53,28 +55,35 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
 
 type PlannerTracker = ReturnType<typeof selectRetirementStressPlanner>;
 
-function trackedInputs(tracker: PlannerTracker) {
-  const recurringFlows = retirementReceipts(tracker);
-  const spending = tracker.financialIndependence;
-  const defaults = retirementDefaults(
-    tracker.valuationDate ?? todayIsoDate(),
-    [
-      spending.annualCashFlowWhileMortgage,
-      spending.representativeAnnualCurrentExpenditure,
-      spending.reconciledAnnualCurrentExpenditure,
-    ].find((amount) => amount != null && amount > 0) ?? null,
-    recurringFlows,
+function plannerInputs(tracker: PlannerTracker, date: string) {
+  const receipts = retirementReceipts(tracker);
+  const accounts = retirementAccounts(
+    { ...tracker, recurringFlows: receipts },
+    date,
   );
-  return { recurringFlows, defaults };
+  return { accounts, ...retirementPayments(accounts, receipts, date) };
+}
+
+function trackedInputs(tracker: PlannerTracker) {
+  const date = tracker.valuationDate ?? todayIsoDate();
+  const inputs = plannerInputs(tracker, date);
+  const defaults = retirementDefaults(
+    date,
+    retirementSpending(tracker.financialIndependence),
+    inputs.recurringFlows,
+  );
+  return { inputs, defaults };
 }
 
 function StartingAmounts({
   defaults,
+  excluded,
   draft,
   apply,
   currency,
 }: Readonly<{
   defaults: RetirementDefaults;
+  excluded: readonly string[];
   draft: RetirementStressDraft;
   apply: (draft: RetirementStressDraft) => void;
   currency: Currency;
@@ -104,6 +113,12 @@ function StartingAmounts({
         Adjust it if your payments will change. Refreshing amounts keeps your
         dates and delayed income.
       </p>
+      {excluded.length > 0 && (
+        <p>
+          Excluded pension payments to {excluded.join(", ")} from tracked
+          amounts. Add a balance or check the pension destination in Cash flow.
+        </p>
+      )}
       {changed && (
         <Button
           type="button"
@@ -268,17 +283,17 @@ function useRetirementPlan({
   tracker,
   storageKey,
 }: Readonly<{ tracker: PlannerTracker; storageKey: string }>) {
-  const { recurringFlows, defaults } = useMemo(
-    () => trackedInputs(tracker),
-    [tracker],
-  );
+  const { inputs, defaults } = useMemo(() => trackedInputs(tracker), [tracker]);
   const [draft, setDraft] = useStoredRetirementStressDraft(
     defaults,
     storageKey,
   );
-  const accounts = useMemo(
-    () => retirementAccounts({ ...tracker, recurringFlows }, draft.startDate),
-    [tracker, recurringFlows, draft.startDate],
+  const { accounts, recurringFlows } = useMemo(
+    () =>
+      draft.startDate === defaults.startDate
+        ? inputs
+        : plannerInputs(tracker, draft.startDate),
+    [tracker, inputs, defaults.startDate, draft.startDate],
   );
   const valued = accounts.some((account) => account.latestBalance != null);
   const { comparison, error } = useMemo(
@@ -293,15 +308,24 @@ function useRetirementPlan({
     [draft, accounts, recurringFlows, valued],
   );
 
-  return { defaults, draft, setDraft, accounts, valued, comparison, error };
+  return {
+    defaults,
+    draft,
+    setDraft,
+    accounts,
+    valued,
+    comparison,
+    error,
+    excluded: inputs.excluded,
+  };
 }
 
 function RetirementPlan(
   props: Readonly<{ tracker: PlannerTracker; storageKey: string }>,
 ) {
   const { tracker } = props;
-  const { defaults, draft, setDraft, accounts, valued, comparison, error } =
-    useRetirementPlan(props);
+  const plan = useRetirementPlan(props);
+  const { draft, setDraft } = plan;
   return (
     <Card className="min-w-0">
       <CardHeader>
@@ -316,17 +340,18 @@ function RetirementPlan(
       </CardHeader>
       <CardContent className="space-y-6">
         <HouseholdAccountSummary
-          accounts={accounts}
+          accounts={plan.accounts}
           override={draft.pensionAccessOverride}
           currency={tracker.baseCurrency}
         />
         <StartingAmounts
-          defaults={defaults}
+          defaults={plan.defaults}
+          excluded={plan.excluded}
           draft={draft}
           apply={setDraft}
           currency={tracker.baseCurrency}
         />
-        {!valued && (
+        {!plan.valued && (
           <p role="alert">
             Add a balance to an open account in {tracker.baseCurrency} to see a
             forecast.
@@ -337,9 +362,9 @@ function RetirementPlan(
         )}
         <RetirementStressAssumptions draft={draft} setDraft={setDraft} />
         <PlannerResults
-          comparison={comparison}
+          comparison={plan.comparison}
           currency={tracker.baseCurrency}
-          error={error}
+          error={plan.error}
         />
         <p className="text-xs text-muted-foreground">
           Flat withdrawal tax rates are explicit scenario inputs. Account-level

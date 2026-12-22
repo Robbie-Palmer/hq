@@ -50,7 +50,9 @@ const tracked = {
   recurringFlows: [],
 };
 const legacyKey = "assettracker:retirement-stress-planner:v2";
-const draftKey = "assettracker:retirement-stress-planner:v3";
+const sharedKey = "assettracker:retirement-stress-planner:v3";
+const draftKey =
+  'assettracker:retirement-stress-planner:v4:["household",null,"GBP"]';
 
 describe("RetirementStressPlanner", () => {
   beforeEach(() => {
@@ -121,6 +123,8 @@ describe("RetirementStressPlanner", () => {
   });
 
   it.each([
+    [48000, 60000, 60000, 60000],
+    [21000, 21000, 30000, 21000],
     [0, 21000, 18000, 21000],
     [0, 0, 18000, 18000],
     [-1, null, 18000, 18000],
@@ -147,7 +151,55 @@ describe("RetirementStressPlanner", () => {
     },
   );
 
-  it("asks for spending and valued balances before projecting, retaining tracked pension payments", () => {
+  it("only uses payments to valued pensions for both starting amounts and allocation", () => {
+    const flow = {
+      startDate: tracked.valuationDate,
+      currency: "GBP",
+      frequency: "monthly",
+      amount: 100,
+      compensationKind: "employeePension",
+    };
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [
+        account({
+          id: "work",
+          name: "Work",
+          taxWrapper: undefined,
+          latestBalance: null,
+        }),
+        account({
+          id: "other",
+          name: "Other",
+          taxWrapper: "pension",
+          latestBalance: 0,
+        }),
+        account({ id: "isa", name: "ISA" }),
+      ],
+      recurringFlows: [
+        { ...flow, toAccountId: "work" },
+        { ...flow, toAccountId: "other", amount: 150 },
+        { ...flow, toAccountId: "isa", compensationKind: "employerPension" },
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    expect(
+      screen.getByLabelText("Annual gross employee pension contribution"),
+    ).toHaveValue(1800);
+    expect(
+      screen.getByLabelText("Annual employer pension contribution"),
+    ).toHaveValue(0);
+    expect(screen.getByText(/Excluded pension payments/)).toHaveTextContent(
+      "Work, ISA",
+    );
+    expect(screen.getByText("Private pension · Work")).toBeVisible();
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+  });
+
+  it("asks for spending and includes pension payments once a balance is recorded", () => {
     const pension = account({
       id: "work",
       name: "Work",
@@ -181,10 +233,10 @@ describe("RetirementStressPlanner", () => {
     expect(screen.getByText(/Enter annual household spending/)).toBeVisible();
     expect(
       screen.getByLabelText("Annual gross employee pension contribution"),
-    ).toHaveValue(1500);
+    ).toHaveValue(0);
     expect(
       screen.getByLabelText("Annual employer pension contribution"),
-    ).toHaveValue(2520);
+    ).toHaveValue(0);
     fireEvent.change(screen.getByLabelText("Annual household spending"), {
       target: { value: "30000" },
     });
@@ -195,6 +247,16 @@ describe("RetirementStressPlanner", () => {
       accountDetails: [{ ...pension, latestBalance: 0 }],
     } as unknown as ReturnType<typeof useAssetTracker>);
     view.rerender(<RetirementStressPlanner />);
+    expect(screen.queryByText(/Excluded pension payments/)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use tracked amounts" }),
+    );
+    expect(
+      screen.getByLabelText("Annual gross employee pension contribution"),
+    ).toHaveValue(1500);
+    expect(
+      screen.getByLabelText("Annual employer pension contribution"),
+    ).toHaveValue(2520);
     expect(
       screen.getByRole("table", { name: /Retirement stress outcomes/ }),
     ).toBeVisible();
@@ -255,6 +317,24 @@ describe("RetirementStressPlanner", () => {
       JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
         .annualNetEmploymentIncome,
     ).toBe(42000);
+  });
+
+  it("migrates the shared draft once and keeps older tabs from overwriting household edits", () => {
+    const oldDraft = (spending: number) =>
+      JSON.stringify(
+        initialDraft(retirementDefaults("2026-01-01", spending, [])),
+      );
+    window.localStorage.setItem(legacyKey, oldDraft(10000));
+    window.localStorage.setItem(sharedKey, oldDraft(20000));
+    const view = render(<RetirementStressPlanner />);
+    const field = () => screen.getByLabelText("Annual household spending");
+    expect(field()).toHaveValue(20000);
+    fireEvent.change(field(), { target: { value: "31000" } });
+    view.unmount();
+    expect(window.localStorage.getItem(sharedKey)).toBe(oldDraft(20000));
+    window.localStorage.setItem(sharedKey, oldDraft(99000));
+    render(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(31000);
   });
 
   it("keeps edits separate across member, currency and household changes", () => {

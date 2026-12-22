@@ -1,6 +1,7 @@
 import { settle } from "finance-money";
 import type { AccountDetailView } from "./assetTrackerViews";
 import type { Currency } from "./currency";
+import type { PortfolioFinancialIndependence } from "./portfolioReconciliation";
 
 import {
   type CompensationKind,
@@ -34,6 +35,58 @@ export function retirementReceipts(source: PlannerSource) {
   );
 }
 
+export function retirementSpending(
+  spending: Pick<
+    PortfolioFinancialIndependence,
+    | "annualCashFlowWhileMortgage"
+    | "representativeAnnualCurrentExpenditure"
+    | "reconciledAnnualCurrentExpenditure"
+  >,
+) {
+  // The mortgage schedule starts from economic spending, which omits other
+  // debt principal. Current cash spending can already include mortgage payments.
+  const current = Math.max(
+    spending.annualCashFlowWhileMortgage ?? 0,
+    spending.representativeAnnualCurrentExpenditure ?? 0,
+  );
+  return current > 0 ? current : spending.reconciledAnnualCurrentExpenditure;
+}
+
+function activeOn(flow: RecurringFlow, date: string) {
+  return flow.startDate <= date && (!flow.endDate || date <= flow.endDate);
+}
+
+export function retirementPayments(
+  accounts: readonly Pick<
+    AccountDetailView,
+    "id" | "name" | "taxWrapper" | "latestBalance"
+  >[],
+  receipts: readonly RecurringFlow[],
+  date: string,
+) {
+  const destinations = new Map(accounts.map((a) => [a.id, a]));
+  const excluded = new Set<string>();
+  const recurringFlows = receipts.filter((flow) => {
+    if (!activeOn(flow, date)) return false;
+    if (
+      flow.compensationKind !== "employeePension" &&
+      flow.compensationKind !== "employerPension"
+    )
+      return true;
+    const target = flow.toAccountId
+      ? destinations.get(flow.toAccountId)
+      : undefined;
+    if (
+      target?.taxWrapper === "pension" &&
+      Number.isFinite(target.latestBalance)
+    )
+      return true;
+    excluded.add(target?.name ?? flow.name);
+    return false;
+  });
+  return { recurringFlows, excluded: [...excluded] };
+}
+
 export function retirementDefaults(
   startDate: string,
   spending: number | null,
@@ -46,11 +99,7 @@ export function retirementDefaults(
     employerPension: 0,
   };
   for (const flow of receipts) {
-    if (
-      flow.compensationKind &&
-      flow.startDate <= startDate &&
-      (!flow.endDate || startDate <= flow.endDate)
-    ) {
+    if (flow.compensationKind && activeOn(flow, startDate)) {
       totals[flow.compensationKind] += monthlyReceivedAmount(flow) * 12;
     }
   }

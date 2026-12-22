@@ -38,9 +38,10 @@ import {
 } from "../domain/recurringFlow";
 import type { RetirementDefaults } from "../domain/retirementDefaults";
 
-// Older tabs still write v2 and reject drafts without the old access date.
+// Older builds share these slots across all views. Only read them for migration.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
-const STORAGE_KEY = "assettracker:retirement-stress-planner:v3";
+const SHARED_STORAGE_KEY = "assettracker:retirement-stress-planner:v3";
+const STORAGE_KEY = "assettracker:retirement-stress-planner:v4";
 
 export type RetirementStressDraft = {
   startDate: string;
@@ -237,17 +238,9 @@ function writeStoredDraft(key: string, draft: RetirementStressDraft): void {
   }
 }
 
-// The original unscoped draft belongs to the default GBP household. Never
-// carry those amounts into an individual member's or another currency's plan.
 export function retirementDraftKey(household: Household, currency: Currency) {
   const scope = household.activeScope;
   const member = scope.kind === "member" ? scope.memberId : null;
-  if (
-    household.id === DEFAULT_HOUSEHOLD.id &&
-    !member &&
-    currency === DEFAULT_BASE_CURRENCY
-  )
-    return STORAGE_KEY;
   return `${STORAGE_KEY}:${JSON.stringify([household.id, member, currency])}`;
 }
 
@@ -261,8 +254,10 @@ export function useStoredRetirementStressDraft(
   useEffect(() => {
     setSaved(
       readStoredDraft(storageKey) ??
-        (storageKey === STORAGE_KEY
-          ? readStoredDraft(LEGACY_STORAGE_KEY)
+        (storageKey ===
+        retirementDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
+          ? (readStoredDraft(SHARED_STORAGE_KEY) ??
+            readStoredDraft(LEGACY_STORAGE_KEY))
           : null),
     );
   }, [storageKey]);
