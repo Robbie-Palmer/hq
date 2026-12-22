@@ -4,7 +4,6 @@ import { addYears, format } from "date-fns";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { z } from "zod";
 import {
-  type AccountAccessPolicy,
   type AccountDetailView,
   compareRetirementProjectionRanges,
   isLiability,
@@ -15,10 +14,18 @@ import {
   type RetirementProjectionRangeComparison,
 } from "@/app/_projects/personal-finance-app/domain";
 
+import {
+  defaultWithdrawalOrder,
+  housingReleaseDestination,
+  plannerAccessPolicy,
+} from "../domain/forecastAccess";
 import type { Household, Ownership } from "../domain/household";
 import { allocatePensions } from "../domain/pensionContributions";
 import { ukPensionAccess } from "../domain/profileAge";
-import type { RecurringFlow } from "../domain/recurringFlow";
+import {
+  pensionContributionAccounts,
+  type RecurringFlow,
+} from "../domain/recurringFlow";
 
 // Older tabs still write v2 and reject drafts without the old access date.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
@@ -62,39 +69,47 @@ export type RetirementPlannerAccount = Pick<
   | "expectedReturnChanges"
   | "isOpen"
   | "latestBalance"
-> & { estimatedAccess?: ReturnType<typeof ukPensionAccess> };
+> & {
+  estimatedAccess?: ReturnType<typeof ukPensionAccess>;
+  inferredPension?: boolean;
+};
 
-export function retirementAccounts(tracker: {
-  accountDetails: readonly RetirementPlannerAccount[];
-  baseCurrency: AccountDetailView["currency"];
-  household: Household;
-  householdAccounts: readonly { id: string; ownership: Ownership }[];
-}): RetirementPlannerAccount[] {
+export function retirementAccounts(
+  tracker: {
+    accountDetails: readonly RetirementPlannerAccount[];
+    baseCurrency: AccountDetailView["currency"];
+    household: Household;
+    recurringFlows?: readonly RecurringFlow[];
+    householdAccounts: readonly { id: string; ownership: Ownership }[];
+  },
+  date: string,
+): RetirementPlannerAccount[] {
+  const pensions = pensionContributionAccounts(
+    tracker.recurringFlows ?? [],
+    date,
+  );
   const owners = new Map(
     tracker.householdAccounts?.map((a) => [a.id, a.ownership]),
   );
   return (tracker.accountDetails ?? [])
     .filter((a) => a.isOpen && a.currency === tracker.baseCurrency)
-    .map((a) => {
-      if (a.taxWrapper !== "pension" || a.currency !== "GBP" || a.accessPolicy)
-        return a;
+    .map((account) => {
+      const inferredPension =
+        account.taxWrapper == null &&
+        pensions.has(account.id) &&
+        !isLiability(account.assetType) &&
+        account.assetType !== "property";
+      if (!inferredPension && account.taxWrapper !== "pension") return account;
       return {
-        ...a,
-        estimatedAccess: ukPensionAccess(tracker.household, owners.get(a.id)),
+        ...account,
+        taxWrapper: "pension",
+        inferredPension,
+        estimatedAccess:
+          account.currency === "GBP" && !account.accessPolicy
+            ? ukPensionAccess(tracker.household, owners.get(account.id))
+            : undefined,
       };
     });
-}
-
-export function pensionAccessDate(
-  account: RetirementPlannerAccount,
-  override: string,
-) {
-  const saved = account.accessPolicy;
-  if (saved)
-    return saved.canFundOrdinarySpending === false
-      ? undefined
-      : saved.accessibleFromDate;
-  return override || account.estimatedAccess?.date;
 }
 
 const AssumptionSetSchema: z.ZodType<RetirementAssumptionSet> = z.object({
@@ -234,67 +249,6 @@ export function useStoredRetirementStressDraft(
   return [draft, setDraft];
 }
 
-function plannerAccessPolicy(
-  account: RetirementPlannerAccount,
-  draft: RetirementStressDraft,
-): AccountAccessPolicy | undefined {
-  if (account.accessPolicy) return account.accessPolicy;
-  // The projection derives this policy from the individual owner's access date.
-  if (account.taxWrapper === "lifetime-isa") return;
-  if (isLiability(account.assetType) || account.assetType === "property") {
-    return {
-      accessDelayMonths: 0,
-      withdrawalFeeRate: 0,
-      taxTreatment: {
-        kind: "unsupported",
-        reason: "This account cannot fund ordinary retirement spending",
-      },
-      canFundOrdinarySpending: false,
-    };
-  }
-  if (account.taxWrapper === "pension") {
-    const accessibleFromDate = pensionAccessDate(
-      account,
-      draft.pensionAccessOverride,
-    );
-    return {
-      accessDelayMonths: 0,
-      withdrawalFeeRate: 0,
-      accessibleFromDate,
-      taxTreatment: {
-        kind: "fixed-rate",
-        rate: draft.pensionWithdrawalTaxRate,
-      },
-      canFundOrdinarySpending: !!accessibleFromDate,
-    };
-  }
-  if (account.taxWrapper === "isa" || account.assetType === "cash") {
-    return {
-      accessDelayMonths: 0,
-      withdrawalFeeRate: 0,
-      taxTreatment: { kind: "tax-free" },
-      canFundOrdinarySpending: true,
-    };
-  }
-  return {
-    accessDelayMonths: 0,
-    withdrawalFeeRate: 0,
-    taxTreatment: {
-      kind: "fixed-rate",
-      rate: draft.taxableWithdrawalTaxRate,
-    },
-    canFundOrdinarySpending: true,
-  };
-}
-
-function withdrawalPriority(account: RetirementCapitalAccount): number {
-  if (account.taxWrapper === "lifetime-isa") return 2;
-  if (account.assetType === "cash") return 0;
-  if (account.taxWrapper === "taxable" || account.taxWrapper == null) return 1;
-  if (account.taxWrapper === "isa") return 2;
-  return 3;
-}
-
 export function buildRetirementProjectionFacts(
   draft: RetirementStressDraft,
   availableAccounts: readonly RetirementPlannerAccount[],
@@ -322,26 +276,8 @@ export function buildRetirementProjectionFacts(
         balance: account.latestBalance ?? 0,
       }),
     );
-  const withdrawalOrder = accounts
-    .filter(
-      (account) =>
-        !isLiability(account.assetType) &&
-        account.assetType !== "property" &&
-        (account.taxWrapper !== "pension" ||
-          (account.accessPolicy?.canFundOrdinarySpending !== false &&
-            account.accessPolicy?.accessibleFromDate != null)),
-    )
-    .toSorted(
-      (left, right) =>
-        withdrawalPriority(left) - withdrawalPriority(right) ||
-        left.name.localeCompare(right.name),
-    )
-    .map(({ id }) => id);
+  const withdrawalOrder = defaultWithdrawalOrder(accounts);
   const property = accounts.find(({ assetType }) => assetType === "property");
-  const releaseDestination = accounts.find(
-    ({ id, taxWrapper }) =>
-      taxWrapper !== "lifetime-isa" && withdrawalOrder.includes(id),
-  );
   const contributionPlans = allocatePensions(
     {
       annualEmployeeGross: draft.annualEmployeePensionContribution,
@@ -353,9 +289,14 @@ export function buildRetirementProjectionFacts(
   );
   let housingReleases: RetirementHousingRelease[] | undefined;
   if (draft.housingStrategy === "release-equity") {
+    const releaseDestination = housingReleaseDestination(
+      accounts,
+      draft.startDate,
+      draft.housingReleaseDate,
+    );
     if (property == null || releaseDestination == null) {
       throw new Error(
-        "Releasing home equity needs a valued property and a withdrawal account",
+        "Releasing home equity needs a valued property and a withdrawal account available on the release date outside a pension or Lifetime ISA",
       );
     }
     housingReleases = [
