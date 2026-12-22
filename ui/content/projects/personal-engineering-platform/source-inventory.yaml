@@ -194,7 +194,7 @@ components:
 
   - id: "component:personal-finance-app/web"
     project: "project:personal-finance-app"
-    paths: [ "ui/app/_projects/personal-finance-app", "ui/app/assettracker" ]
+    paths: [ "ui/app/_projects/personal-finance-app", "ui/app/assettracker", "ui/finance-site" ]
     toolchains: [ "typescript" ]
     profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "web" }
     receipt: { path: ".copier/projects/personal-finance-app.yml" }

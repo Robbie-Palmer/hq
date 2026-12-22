@@ -4,6 +4,12 @@ on:
   pull_request:
     paths:
       - "ui/**"
+      - "packages/finance-*/**"
+      - "packages/personal-finance-contracts/**"
+      - "packages/iso-codes/**"
+      - "packages/planning-case-domain/**"
+      - "packages/ts-base/**"
+      - "packages/browser-base/**"
       - "cpp/autonomic-satellite-swarm/**"
       - "cpp/mise.toml"
       - ".github/workflows/ui-ci.yml"
@@ -17,6 +23,23 @@ permissions:
   contents: read
 
 jobs:
+  finance:
+    name: Test and build The Long Sum
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Test the finance app and standalone layout
+        run: mise run //ui:finance:test
+
+      - name: Build and verify the finance routes
+        run: mise run //ui:finance:build
+
   ci:
     runs-on: ubuntu-latest
     environment:

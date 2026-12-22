@@ -35,7 +35,8 @@ Secrets and config mirrored from Doppler:
       - Account.Workers R2 Storage: Edit
       - Account.Hyperdrive: Edit
       - Account.Account Rulesets: Edit
-      - Zone.DNS: Edit, scoped to `robbiepalmer.me`
+      - Zone.DNS: Edit, scoped to `robbiepalmer.me` and `thelongsum.com`
+      - Zone.Dynamic URL Redirects: Edit, scoped to `thelongsum.com`
       - Zone.Cache Settings: Edit, scoped to `robbiepalmer.me`
       - Zone.Transform Rules: Edit, scoped to `robbiepalmer.me`
    - Do not reuse this token for Pages/Workers deployment or AI-review.
@@ -117,6 +118,46 @@ credentials. Restrict it to the default branch and follow the same runbook.
 The account-foundation registry owns the `personal-site` HCP Terraform
 workspace and keeps it in local execution mode. Its state payload remains owned
 by this root. Do not recreate or change the workspace in HCP settings.
+
+## The Long Sum
+
+This root imports the existing `thelongsum.com` zone and manages the
+`thelongsum` Pages project, proxied apex and `www` records, custom domains
+and the redirect from `www` to the apex. Cloudflare Registrar handles renewal.
+The redirect preserves the path and query string.
+
+Both sites build the same routes from `ui/app/assettracker`. The personal site
+builds the full Next.js app into `ui/out` and deploys it to `personal-site`.
+For The Long Sum, `ui/scripts/build-finance-site.sh` copies just the finance
+routes into `ui/.finance-build` with the layout and configuration from
+`ui/finance-site`. Those routes import the same components and domain logic
+from `ui/app/_projects/personal-finance-app` in both builds.
+
+Wrangler uploads `ui/.finance-build/out` to `thelongsum` from that separate
+working directory. The personal site's Pages Functions, including the
+`/api/finance` proxy, are outside this deployment.
+
+The finance job in UI CI runs `mise //ui:finance:test` and
+`mise //ui:finance:build` independently of the full site. On `main`, the
+finance job in UI CD repeats those checks, uploads that build with
+`mise run --skip-deps //ui:finance:deploy` and runs
+`mise run //ui:finance:smoke -- --verify-build`. Only the upload step
+receives Cloudflare credentials. Both sites use the `production-site-ui`
+environment and have separate deployment queues.
+
+To roll back, select an earlier production deployment in the `thelongsum`
+Pages project. The personal site has its own deployment history.
+
+The [account foundation inventory](../account-foundation/cloudflare-token-migration.yaml)
+declares the zone grants for the existing Terraform token. The bootstrap task
+checks the account, provisioner and live permission groups. It reports missing
+grants by default. Append `-- --apply` to add them in separate policies without
+rotating the token or revoking other permissions.
+
+```bash
+doppler run --project cloudflare-token-bootstrap --config ops_provisioner -- \
+  mise run //infra/account-foundation:cloudflare-token-bootstrap:public-zones
+```
 
 ## Finance API credentials for Pages
 
