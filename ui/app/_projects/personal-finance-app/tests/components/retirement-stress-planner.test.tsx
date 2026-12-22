@@ -60,7 +60,13 @@ const tracked = {
 const legacyKey = "assettracker:retirement-stress-planner:v2";
 const sharedKey = "assettracker:retirement-stress-planner:v3";
 const draftKey =
-  'assettracker:retirement-stress-planner:v5:["household",null,"GBP"]';
+  'assettracker:retirement-stress-planner:v5:["household",null,"GBP"]:unassigned';
+
+function loadEarlierEdits() {
+  fireEvent.click(
+    screen.getByRole("button", { name: "Load earlier browser edits" }),
+  );
+}
 
 describe("RetirementStressPlanner", () => {
   beforeEach(() => {
@@ -386,6 +392,8 @@ describe("RetirementStressPlanner", () => {
     window.localStorage.setItem(sharedKey, oldDraft(20000));
     const view = render(<RetirementStressPlanner />);
     const field = () => screen.getByLabelText("Annual household spending");
+    expect(field()).toHaveValue(24000);
+    loadEarlierEdits();
     expect(field()).toHaveValue(20000);
     fireEvent.change(field(), { target: { value: "31000" } });
     view.unmount();
@@ -525,6 +533,7 @@ describe("RetirementStressPlanner", () => {
       } as unknown as ReturnType<typeof useAssetTracker>);
       const original = window.localStorage.getItem(legacyKey);
       const view = render(<RetirementStressPlanner />);
+      loadEarlierEdits();
       const label = /Pension access date override/;
       expect(screen.getByLabelText("Annual household spending")).toHaveValue(
         12345,
@@ -947,6 +956,7 @@ describe("RetirementStressPlanner", () => {
       ],
     } as unknown as ReturnType<typeof useAssetTracker>);
     const view = render(<RetirementStressPlanner />);
+    loadEarlierEdits();
     expect(screen.getByLabelText("Annual household spending")).toHaveValue(
       17500,
     );

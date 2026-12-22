@@ -15,6 +15,7 @@ import {
   selectLocalDataError,
   selectLocalDataStatus,
 } from "@/app/_projects/personal-finance-app/state/asset-tracker-store";
+import { sanitizeDiagnostic } from "../../state/asset-tracker-diagnostics";
 import { householdPlan } from "../fixtures/retirementPlan";
 
 function euroDemoData() {
@@ -380,6 +381,16 @@ describe("Asset Tracker failure diagnostics", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       await adapter.run("birth month changed", async () => data);
+      const state = store.getState();
+      expect(
+        sanitizeDiagnostic(state).assetData.value.retirementDraft,
+      ).toBeUndefined();
+      expect(
+        JSON.stringify(sanitizeDiagnostic(store.getActionLog())),
+      ).not.toContain("retirementDraft");
+      expect(state.assetData.value.retirementDraft).toEqual(
+        data.retirementDraft,
+      );
       await adapter.run("birth month changed", async () => demo);
       await expect(
         adapter.run("save failed", async () => {

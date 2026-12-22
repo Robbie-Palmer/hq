@@ -84,6 +84,27 @@ describe("createLocalAssetTrackerApi", () => {
     expect((await api.load()).data.retirementDraft).toEqual(plan);
   });
 
+  it("rejects an equity release without a chosen property in saves and backups", async () => {
+    mockLocks();
+    const api = createApi();
+    const data = await api.clear();
+    const plan = {
+      ...householdPlan(),
+      housingStrategy: "release-equity" as const,
+    };
+    await expect(
+      api.saveRetirementDraft({
+        localDatasetId: data.localDatasetId,
+        previous: undefined,
+        plan,
+      }),
+    ).rejects.toThrow(/Choose a property/);
+    expect(() =>
+      createAssetTrackerBackup({ ...data, retirementDraft: plan }),
+    ).toThrow(/invalid values/);
+    expect((await api.load()).data.retirementDraft).toBeUndefined();
+  });
+
   it("rejects missing properties, non-property accounts and foreign currency property links", async () => {
     mockLocks();
     const api = createApi();

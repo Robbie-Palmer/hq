@@ -20,14 +20,13 @@ export type RetirementPlanEdit = {
 
 export function validRetirementProperty(data: AssetTrackerData) {
   const plan = data.retirementDraft;
-  return (
-    !plan?.housingPropertyId ||
-    data.accounts.some(
-      (account) =>
-        account.id === plan.housingPropertyId &&
-        account.assetType === "property" &&
-        account.currency === plan.currency,
-    )
+  if (!plan?.housingPropertyId)
+    return plan?.housingStrategy !== "release-equity";
+  return data.accounts.some(
+    (account) =>
+      account.id === plan.housingPropertyId &&
+      account.assetType === "property" &&
+      account.currency === plan.currency,
   );
 }
 

@@ -35,6 +35,10 @@ If another tab saves a different plan, the planner keeps your edits visible
 and blocks saving over the newer version. Copy any changes you want to keep,
 then revert to the saved plan and reapply them. Reload first if prompted.
 
+Downloads read the latest saved workspace, including changes saved in another
+tab. If the browser cannot read that data, the download stops and shows an
+error. Console diagnostics and Redux DevTools omit the saved plan.
+
 Restoring a backup starts a fresh workspace and opens its saved plan when
 the currency matches. Edits from older builds have no workspace ID. Use
 **Load earlier browser edits** to review them before saving.

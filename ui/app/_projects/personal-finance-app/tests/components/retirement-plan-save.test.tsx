@@ -18,6 +18,7 @@ import { retirementDefaults } from "../../domain/retirementDefaults";
 import { householdPlan } from "../fixtures/retirementPlan";
 
 function LoadedPlanner() {
+  const download = useAssetTracker((t) => t.downloadBackup);
   const setRate = useAssetTracker((tracker) => tracker.setWithdrawalRate);
   const ready = useAssetTracker(
     (tracker) => tracker.localDataStatus === "ready",
@@ -26,6 +27,9 @@ function LoadedPlanner() {
     <>
       <button type="button" onClick={() => void setRate(0.035)}>
         Change withdrawal rate
+      </button>
+      <button type="button" onClick={() => void download()}>
+        Download backup
       </button>
       <RetirementStressPlanner />
     </>
@@ -172,6 +176,79 @@ describe("household retirement plan", () => {
     expect(replace).toBeEnabled();
     expect(window.localStorage.getItem(key)).toBe(newer);
     expect((await api.load()).data.retirementDraft?.currency).toBe("USD");
+  });
+
+  it("requires a property before saving an equity release and allows retaining the home", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await openPlanner();
+    const strategy = screen.getByLabelText("Housing strategy");
+    edit(strategy, "release-equity");
+    save();
+    await screen.findByText(/Choose a property in the plan currency/);
+    expect((await api.load()).data.retirementDraft).toBeUndefined();
+    edit(strategy, "retain-home");
+    save();
+    await screen.findByText(savedMessage);
+    expect((await api.load()).data.retirementDraft?.housingStrategy).toBe(
+      "retain-home",
+    );
+  });
+
+  it("downloads a plan saved by another tab after this one opened", async () => {
+    const { localDatasetId } = (await api.load()).data;
+    await openPlanner();
+    expect(spending()).toHaveValue(0);
+    const create = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:backup");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await api.saveRetirementDraft({
+      localDatasetId,
+      previous: undefined,
+      plan: householdPlan(),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download backup" }));
+    });
+    const file = create.mock.calls[0]?.[0];
+    if (!(file instanceof Blob)) throw new Error("Missing backup file");
+    const content = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(file);
+    });
+    expect(JSON.parse(content).data.retirementDraft).toEqual(householdPlan());
+  });
+
+  it("offers pre-upgrade edits explicitly in workspaces without IDs and keeps new edits separate", async () => {
+    const blank = (await api.load()).data;
+    window.localStorage.clear();
+    window.localStorage.setItem(
+      "assettracker:data:v1",
+      JSON.stringify({ ...blank, localDatasetId: undefined }),
+    );
+    const oldKey =
+      'assettracker:retirement-stress-planner:v5:["household",null,"GBP"]';
+    const oldDraft = JSON.stringify(
+      initialDraft(retirementDefaults("2026-01-01", 12345, [])),
+    );
+    window.localStorage.setItem(oldKey, oldDraft);
+    const view = await openPlanner();
+    expect(spending()).toHaveValue(0);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load earlier browser edits" }),
+    );
+    expect(spending()).toHaveValue(12345);
+    edit(spending(), "23456");
+    view.unmount();
+    await openPlanner();
+    expect(spending()).toHaveValue(23456);
+    save();
+    await screen.findByText(savedMessage);
+    expect(window.localStorage.getItem(oldKey)).toBe(oldDraft);
+    expect((await api.load()).data.retirementDraft?.annualSpending).toBe(23456);
   });
 
   it("backs up only saved assumptions and restores them ahead of browser edits", async () => {

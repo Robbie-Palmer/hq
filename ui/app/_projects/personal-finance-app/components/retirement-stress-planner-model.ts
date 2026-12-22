@@ -281,24 +281,27 @@ function usePersistEdits(key: string, edits: BrowserEdits | null) {
   }, [key, edits]);
 }
 
+function earlierDraftKey(household: Household, currency: Currency) {
+  const scope = household.activeScope;
+  const member = scope.kind === "member" ? scope.memberId : null;
+  return `${STORAGE_KEY}:${JSON.stringify([household.id, member, currency])}`;
+}
+
 export function retirementDraftKey(
   household: Household,
   currency: Currency,
   localDatasetId?: string,
 ) {
-  const scope = household.activeScope;
-  const member = scope.kind === "member" ? scope.memberId : null;
-  const key = `${STORAGE_KEY}:${JSON.stringify([household.id, member, currency])}`;
-  return localDatasetId ? `${key}:${localDatasetId}` : key;
+  return `${earlierDraftKey(household, currency)}:${localDatasetId ?? "unassigned"}`;
 }
 
-function readBrowserDraft(key: string) {
+function readEarlierDraft(key: string) {
   const draft =
     readStoredDraft(key) ??
     readStoredDraft(key.replace(STORAGE_KEY, PREVIOUS_STORAGE_KEY));
   if (
     draft ||
-    key !== retirementDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
+    key !== earlierDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
   )
     return draft;
   return (
@@ -321,7 +324,8 @@ export function useStoredRetirementStressDraft(
   },
 ) {
   const { retirementDraft: plan, baseCurrency, household } = tracker;
-  const earlierKey = retirementDraftKey(household, baseCurrency);
+  const earlierKey = earlierDraftKey(household, baseCurrency);
+  const unassignedKey = retirementDraftKey(household, baseCurrency);
   const initial = useMemo(
     () =>
       plan?.currency === baseCurrency
@@ -331,15 +335,13 @@ export function useStoredRetirementStressDraft(
   );
   const [edits, setEdits] = useState<BrowserEdits | null>(null);
   const [earlier, setEarlier] = useState<RetirementStressDraft | null>(null);
-  const [savedAtOpen] = useState(!!plan);
   useEffect(() => {
-    // A saved workspace must never fall back to older, unscoped drafts.
-    setEdits(
-      savedAtOpen ? readStoredDraft(storageKey) : readBrowserDraft(storageKey),
-    );
-    if (earlierKey !== storageKey)
-      setEarlier(readBrowserDraft(earlierKey)?.draft ?? null);
-  }, [storageKey, earlierKey, savedAtOpen]);
+    setEdits(readStoredDraft(storageKey));
+    // Creating the first account may give an older workspace its first ID.
+    const unassigned =
+      storageKey === unassignedKey ? null : readStoredDraft(unassignedKey);
+    setEarlier((unassigned ?? readEarlierDraft(earlierKey))?.draft ?? null);
+  }, [storageKey, earlierKey, unassignedKey]);
   usePersistEdits(storageKey, edits);
 
   const draft = edits?.draft ?? initial;

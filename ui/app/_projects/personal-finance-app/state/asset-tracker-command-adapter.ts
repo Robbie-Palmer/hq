@@ -5,6 +5,7 @@ import {
   createLocalAssetTrackerApi,
 } from "@/app/_projects/personal-finance-app/api/assettracker";
 import type { AssetTrackerData } from "@/app/_projects/personal-finance-app/domain";
+import { serializeDiagnostic } from "./asset-tracker-diagnostics";
 import {
   type AssetTrackerStore,
   assetTrackerEvents,
@@ -27,13 +28,6 @@ export interface AssetTrackerCommandAdapter {
   dispose(): void;
 }
 
-const privateFields = new Set([
-  "birthMonth",
-  "positions",
-  "statePension",
-  "retirementDraft",
-]);
-
 export function formatAssetTrackerTransitionFailure(
   operation: string,
   error: unknown,
@@ -43,9 +37,7 @@ export function formatAssetTrackerTransitionFailure(
   return [
     `Asset Tracker transition "${operation}" failed: ${reason}`,
     "Replay with replayAssetTrackerActions(actionSequence):",
-    JSON.stringify(actions, (key, value: unknown) =>
-      privateFields.has(key) ? undefined : value,
-    ),
+    serializeDiagnostic(actions),
   ].join("\n");
 }
 
