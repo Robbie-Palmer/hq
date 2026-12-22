@@ -183,6 +183,18 @@ describe("compareRetirementProjectionRanges", () => {
       accessibleCapitalExhaustionDate: "2027-03-01",
       cashRunwayMonths: 1,
     });
+    expect(stop?.timeline[0]).toMatchObject({
+      date: input.startDate,
+      accessibleCapital: 1000,
+      cumulativeShortfall: 0,
+    });
+    expect(stop?.timeline[1]?.cumulativeShortfall).toBe(0);
+    expect(stop?.timeline[2]?.cumulativeShortfall).toBeCloseTo(
+      901 / 1.001 ** 2,
+    );
+    expect(stop?.timeline[3]?.cumulativeShortfall).toBeCloseTo(
+      901 / 1.001 ** 2 + 902 / 1.001 ** 3,
+    );
     expect(stop?.effects.delayedIncome).toBe(-100);
     expect(stop?.effects.inflation).toBeCloseTo(
       240000 - (1000 * (1.001 ** 240 - 1)) / 0.001,
@@ -218,6 +230,49 @@ describe("compareRetirementProjectionRanges", () => {
       ).toBeCloseTo(expected, 0);
     },
   );
+
+  it("uses each scenario’s inflation and keeps all work choices on the central horizon", () => {
+    const input = facts();
+    input.openingSnapshot = true;
+    input.annualSpending = 0;
+    input.annualNetEmploymentIncome = 0;
+    input.delayedIncomeAnnual = 0;
+    const central = { ...assumptions[1], annualReturn: 0, annualFeeRate: 0 };
+    const result = compareRetirementProjectionRanges({
+      facts: input,
+      assumptionSets: [
+        {
+          ...central,
+          id: "flat",
+          name: "Flat prices",
+          annualInflation: 0,
+          longevityYears: 30,
+        },
+        central,
+      ],
+      pathOptions: { lowerIncomeRate: 0.5 },
+    });
+    const [flat, standard] = result.assumptionComparisons;
+    expect(flat?.timeline.at(-1)?.date).toBe("2057-01-01");
+    expect(flat?.timeline[12]?.accessibleCapital).toBe(500_000);
+    expect(standard?.timeline[12]?.accessibleCapital).toBeCloseTo(
+      500_000 / 1.025,
+    );
+    expect(standard?.timeline[12]?.restrictedPensionCapital).toBeCloseTo(
+      200_000 / 1.025,
+    );
+    // After access, the pension contributes its value net of the 20% withdrawal tax.
+    expect(standard?.outcomes[0]?.accessibleCapital).toBe(660_000);
+    expect(standard?.timeline[120]?.accessibleCapital).toBeCloseTo(
+      660_000 / 1.025 ** 10,
+    );
+    expect(standard?.timeline[120]?.restrictedPensionCapital).toBe(0);
+    for (const { timeline } of result.pathComparisons) {
+      expect(timeline).toHaveLength(421);
+      expect(timeline[12]).toEqual(standard?.timeline[12]);
+      expect(timeline.at(-1)?.date).toBe("2062-01-01");
+    }
+  });
 
   it("funds the dated mortgage once and saves only the pay left after the instalment", () => {
     const input = facts();

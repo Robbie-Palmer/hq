@@ -1,9 +1,17 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { RetirementStressPlanner } from "@/app/_projects/personal-finance-app/components/retirement-stress-planner";
 import type { AccountDetailView } from "@/app/_projects/personal-finance-app/domain";
+import * as planningChart from "../../components/planning-series-chart";
 import { initialDraft } from "../../components/retirement-stress-planner-model";
+import { RetirementStressTimeline } from "../../components/retirement-stress-timeline";
 import { retirementDefaults } from "../../domain/retirementDefaults";
 
 vi.mock(
@@ -736,6 +744,92 @@ describe("RetirementStressPlanner", () => {
     ).toBeVisible();
   });
 
+  it("compares both charts at one statement date without editing the forecast", () => {
+    render(<RetirementStressPlanner />);
+    const date = screen.getByRole("slider", { name: "Inspect forecast at" });
+    expect(date).toHaveValue("12");
+    expect(
+      screen.getAllByRole("img", {
+        name: /Available withdrawal capital in today’s money/,
+      }),
+    ).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Planned retirement date"), {
+      target: { value: "2027-01-15" },
+    });
+    expect(date).toHaveAttribute("aria-valuetext", "1 Feb 2028");
+    const saved = window.localStorage.getItem(draftKey);
+    fireEvent.change(date, { target: { value: "0" } });
+    expect(date).toHaveAttribute("aria-valuetext", "1 Jan 2026");
+    expect(screen.getByText(/Before the work change/)).toBeVisible();
+    const choices = within(
+      screen.getByRole("region", { name: "Retirement work choices" }),
+    );
+    expect(choices.getAllByText("£300,000")).toHaveLength(3);
+    fireEvent.click(screen.getByLabelText("Pension still restricted"));
+    expect(choices.getAllByText("£200,000")).toHaveLength(3);
+    fireEvent.click(screen.getByLabelText("Cumulative unfunded spending"));
+    expect(choices.getAllByText("£0")).toHaveLength(3);
+    expect(
+      screen.getAllByRole("img", { name: /Cumulative unfunded spending/ }),
+    ).toHaveLength(2);
+    expect(
+      screen.getAllByText(/First spending shortfall in/).length,
+    ).toBeGreaterThan(0);
+    expect(window.localStorage.getItem(draftKey)).toBe(saved);
+  });
+
+  it("leaves gaps after shorter forecasts and clamps a later work change to the final statement", () => {
+    const chart = vi.spyOn(planningChart, "PlanningSeriesChart");
+    try {
+      render(<RetirementStressPlanner />);
+      fireEvent.change(screen.getByLabelText("Annual net employment income"), {
+        target: { value: "48000" },
+      });
+      fireEvent.change(
+        screen.getByLabelText("Central longevity horizon, years"),
+        { target: { value: "30" } },
+      );
+      fireEvent.change(screen.getByLabelText("Planned retirement date"), {
+        target: { value: "2062-01-01" },
+      });
+      const date = screen.getByRole("slider", { name: "Inspect forecast at" });
+      expect(date).toHaveAttribute("aria-valuetext", "1 Jan 2061");
+      expect(screen.getAllByText("Beyond modelled horizon")).toHaveLength(4);
+      const choices = chart.mock.calls.at(-1)?.[0];
+      if (!choices) throw new Error("Expected the work choice chart");
+      expect(choices.selected).toBe(420);
+      expect(choices.data).toHaveLength(421);
+      expect(choices.data[360]?.series0).toBeTypeOf("number");
+      expect(choices.data[361]?.series0).toBeUndefined();
+      expect(choices.timeLabel(360)).toBe("Jan 2056");
+      expect(choices.timeLabel(-1)).toBe("");
+      expect(choices.formatValue(12_000)).toMatch(/^£12k$/i);
+      expect(choices.formatTooltipValue(12_000.05)).toBe("£12,000.05");
+      fireEvent.change(date, { target: { value: "360" } });
+      expect(screen.queryByText("Beyond modelled horizon")).toBeNull();
+      expect(
+        screen.getAllByText("Spending covered through Jan 2056"),
+      ).toHaveLength(4);
+    } finally {
+      chart.mockRestore();
+    }
+  });
+
+  it("omits the timeline when there are no statements to inspect", () => {
+    const { container } = render(
+      <RetirementStressTimeline
+        currency="GBP"
+        comparison={{
+          workChangeDate: "2026-01-01",
+          assumptionComparisons: [],
+          pathComparisons: [],
+          restrictions: [],
+        }}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("moves the work change in anchored months and keeps manual dates in sync", () => {
     render(<RetirementStressPlanner />);
     const date = screen.getByLabelText("Planned retirement date");
@@ -791,7 +885,16 @@ describe("RetirementStressPlanner", () => {
 
     expect(screen.getByDisplayValue("Long downturn")).toBeVisible();
     expect(screen.getByLabelText("Central inflation, %")).toHaveValue(3.2);
-    expect(screen.getAllByText("Reduce earned income to 40%")).toHaveLength(3);
+    expect(
+      within(
+        screen.getByRole("table", { name: /Retirement work choices/ }),
+      ).getAllByText("Reduce earned income to 40%"),
+    ).toHaveLength(3);
+    expect(
+      within(
+        screen.getByRole("region", { name: "Retirement work choices" }),
+      ).getByText("Reduce earned income to 40%"),
+    ).toBeVisible();
     await waitFor(() => {
       expect(window.localStorage.getItem(legacyKey)).toBeNull();
       const saved = window.localStorage.getItem(draftKey);
