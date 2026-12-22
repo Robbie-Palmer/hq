@@ -91,10 +91,18 @@ export type RetirementProjectionEffects = {
   withdrawalTax: number;
 };
 
+export type RetirementStressPoint = {
+  date: string;
+  accessibleCapital: number;
+  restrictedPensionCapital: number;
+  cumulativeShortfall: number;
+};
+
 export type RetirementAssumptionComparison = {
   assumption: RetirementAssumptionSet;
   path: RetirementProjectionPath;
   outcomes: RetirementProjectionOutcome[];
+  timeline: RetirementStressPoint[];
   effects: RetirementProjectionEffects;
 };
 
@@ -102,9 +110,11 @@ export type RetirementPathComparison = {
   path: RetirementProjectionPath;
   assumption: RetirementAssumptionSet;
   outcomes: RetirementProjectionOutcome[];
+  timeline: RetirementStressPoint[];
 };
 
 export type RetirementProjectionRangeComparison = {
+  workChangeDate: string;
   assumptionComparisons: RetirementAssumptionComparison[];
   pathComparisons: RetirementPathComparison[];
   restrictions: string[];
@@ -739,6 +749,29 @@ function forecastRestrictions(forecast: RetirementCapitalForecast): string[] {
   return [...new Set(restrictions)];
 }
 
+function retirementStressTimeline(
+  forecast: RetirementCapitalForecast,
+  annualInflation: number,
+): RetirementStressPoint[] {
+  // Discount each gap when it occurs so later inflation cannot shrink past shortfalls.
+  let cumulativeShortfall = 0;
+  return forecast.points.map(
+    (
+      { date, accessibleCapital, restrictedPensionCapital, spendingShortfall },
+      month,
+    ) => {
+      const priceLevel = (1 + annualInflation) ** (month / 12);
+      cumulativeShortfall += spendingShortfall / priceLevel;
+      return {
+        date,
+        accessibleCapital: accessibleCapital / priceLevel,
+        restrictedPensionCapital: restrictedPensionCapital / priceLevel,
+        cumulativeShortfall,
+      };
+    },
+  );
+}
+
 export function compareRetirementProjectionRanges(input: {
   facts: RetirementProjectionFacts;
   assumptionSets: readonly RetirementAssumptionSet[];
@@ -765,6 +798,7 @@ export function compareRetirementProjectionRanges(input: {
   const assumptionComparisons = forecasts.map(({ assumption, forecast }) => ({
     assumption,
     path: plannedPath,
+    timeline: retirementStressTimeline(forecast, assumption.annualInflation),
     outcomes: RETIREMENT_PROJECTION_HORIZONS.map((horizon) =>
       outcomeFromForecast(forecast, horizon, input.facts.startDate),
     ),
@@ -789,17 +823,19 @@ export function compareRetirementProjectionRanges(input: {
             facts: input.facts,
             assumption: central,
             path,
-            horizonYears: 20,
+            horizonYears: central.longevityYears,
           });
     return {
       path,
       assumption: central,
+      timeline: retirementStressTimeline(forecast, central.annualInflation),
       outcomes: RETIREMENT_CHOICE_HORIZONS.map((horizon) =>
         outcomeFromForecast(forecast, horizon, input.facts.startDate),
       ),
     };
   });
   return {
+    workChangeDate: input.facts.plannedRetirementDate,
     assumptionComparisons,
     pathComparisons,
     restrictions: forecastRestrictions(

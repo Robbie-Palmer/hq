@@ -3,6 +3,7 @@ import type {
   RetirementProjectionRangeComparison,
 } from "@/app/_projects/personal-finance-app/domain";
 import { formatCurrency } from "@/app/_projects/personal-finance-app/lib";
+import { RetirementStressTimeline } from "./retirement-stress-timeline";
 
 type AssumptionComparison =
   RetirementProjectionRangeComparison["assumptionComparisons"][number];
@@ -103,7 +104,8 @@ function RangeTable({
         <h3 className="font-semibold">Stress range outcomes</h3>
         <p className="text-sm text-muted-foreground">
           Each named set uses the planned retirement date and the same household
-          balances.
+          balances. The tables show amounts at projected prices unless marked
+          otherwise.
         </p>
       </div>
       <div className="overflow-x-auto rounded-lg border">
@@ -325,6 +327,7 @@ export function RetirementStressResults({
 }>) {
   return (
     <div className="space-y-6">
+      <RetirementStressTimeline comparison={comparison} currency={currency} />
       <RangeTable comparison={comparison} currency={currency} />
       <EffectsTable comparison={comparison} currency={currency} />
       <PathTable comparison={comparison} currency={currency} />
