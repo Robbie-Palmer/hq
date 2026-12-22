@@ -454,6 +454,19 @@ describe("income and payment boundaries", () => {
   });
 });
 
+it("keeps property locked unless withdrawals are explicitly allowed and access has begun", () => {
+  const rows = projectHousehold({
+    ...base,
+    accounts: [
+      account("home", 1000, "property"),
+      { ...account("other", 500, "property", mar), allowPropertyWithdrawals: true },
+    ],
+    withdrawalOrder: ["home", "other"],
+  });
+  expect(rows[1]).toMatchObject({ shortfall: 100, withdrawals: {} });
+  expect(rows[2]).toMatchObject({ shortfall: 0, balances: { home: 1000, other: 400 } });
+});
+
 it("funds retirement from a house sale after settling the loan, tax and fees", () => {
   const plan: HouseholdPlan = {
     ...base, retirementDate: startDate,
@@ -499,6 +512,18 @@ it("rejects invalid balances in projections and historical reconciliation", () =
   for (const rate of [NaN, -1.01]) {
     expect(() => projectFund({ ...fund, rate })).toThrow("Invalid projected fund balance");
   }
+});
+
+it("lets a forecast apply income to spending without automatically investing the excess", () => {
+  const [, budgeted, saved] = projectHousehold({
+    ...base,
+    periods: [
+      { date: feb, flows: [], netIncome: 125, surplusIncome: "unallocated" },
+      { date: mar, flows: [], netIncome: 125 },
+    ],
+  });
+  expect(budgeted).toMatchObject({ spending: 100, unallocated: 25, accessible: 200, withdrawals: {} });
+  expect(saved).toMatchObject({ spending: 100, unallocated: 0, accessible: 225, withdrawals: {} });
 });
 
 it("keeps spare pay unallocated when only a loan and locked pension remain", () => {

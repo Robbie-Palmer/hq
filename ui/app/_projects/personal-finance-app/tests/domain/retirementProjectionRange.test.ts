@@ -218,6 +218,54 @@ describe("compareRetirementProjectionRanges", () => {
     },
   );
 
+  it("funds the dated mortgage once in every retirement path without investing spare pay", () => {
+    const input = facts();
+    input.openingSnapshot = true;
+    input.plannedRetirementDate = input.startDate;
+    input.annualSpending = 0;
+    input.delayedIncomeAnnual = 0;
+    input.annualNetEmploymentIncome = 12000;
+    input.accounts = [
+      account({ id: "isa", name: "ISA", balance: 5000 }),
+      account({
+        id: "loan",
+        name: "Loan",
+        assetType: "mortgage",
+        balance: -500,
+        taxWrapper: undefined,
+      }),
+    ];
+    input.withdrawalOrder = ["isa"];
+    input.mortgagePayments = [
+      {
+        date: "2027-02-01",
+        accountId: "loan",
+        principal: 500,
+        interest: 50,
+        fees: 10,
+      },
+    ];
+    const result = compareRetirementProjectionRanges({
+      facts: input,
+      assumptionSets: [
+        {
+          ...assumptions[1],
+          annualReturn: 0,
+          annualFeeRate: 0,
+          annualInflation: 0,
+        },
+      ],
+      pathOptions: { lowerIncomeRate: 0.5 },
+    });
+    expect(
+      result.pathComparisons.map(({ outcomes }) => outcomes[0]),
+    ).toMatchObject([
+      { liabilities: 0, liquidWithdrawalCapital: 4440 },
+      { liabilities: 0, liquidWithdrawalCapital: 5000 },
+      { liabilities: 0, liquidWithdrawalCapital: 4940 },
+    ]);
+  });
+
   it("validates every pension allocation before projecting", () => {
     const input = facts();
     const valid = {
