@@ -74,18 +74,21 @@ it.each([
   },
 );
 it("keeps each pension in net worth and only draws on it from its owner's access month", () => {
-  const accounts = retirementAccounts({
-    ...tracker,
-    accountDetails: [
-      pension("b"),
-      pension("a"),
-      pension("c"),
-      pension("shared"),
-      pension("missing"),
-      pension("closed", { isOpen: false }),
-      pension("dollar", { currency: "USD" }),
-    ],
-  });
+  const accounts = retirementAccounts(
+    {
+      ...tracker,
+      accountDetails: [
+        pension("b"),
+        pension("a"),
+        pension("c"),
+        pension("shared"),
+        pension("missing"),
+        pension("closed", { isOpen: false }),
+        pension("dollar", { currency: "USD" }),
+      ],
+    },
+    draft.startDate,
+  );
   const facts = buildRetirementProjectionFacts(draft, accounts);
   expect(facts.accounts.map((a) => a.accessPolicy?.accessibleFromDate)).toEqual(
     ["2052-11-01", "2026-03-01", undefined, undefined, undefined],
@@ -114,23 +117,26 @@ it("keeps account rules ahead of an override and leaves ISA rules alone", () => 
     accessDelayMonths: 2,
     taxTreatment: { kind: "tax-free" as const },
   };
-  const accounts = retirementAccounts({
-    ...tracker,
-    accountDetails: [
-      pension("a", { accessPolicy: saved }),
-      pension("b", {
-        accessPolicy: { ...saved, canFundOrdinarySpending: false },
-      }),
-      pension("c", {
-        accessPolicy: { ...saved, accessibleFromDate: undefined },
-      }),
-      pension("missing"),
-      pension("lisa", {
-        taxWrapper: "lifetime-isa",
-        lifetimeIsaAccessDate: "2055-01-01",
-      }),
-    ],
-  });
+  const accounts = retirementAccounts(
+    {
+      ...tracker,
+      accountDetails: [
+        pension("a", { accessPolicy: saved }),
+        pension("b", {
+          accessPolicy: { ...saved, canFundOrdinarySpending: false },
+        }),
+        pension("c", {
+          accessPolicy: { ...saved, accessibleFromDate: undefined },
+        }),
+        pension("missing"),
+        pension("lisa", {
+          taxWrapper: "lifetime-isa",
+          lifetimeIsaAccessDate: "2055-01-01",
+        }),
+      ],
+    },
+    draft.startDate,
+  );
   const facts = buildRetirementProjectionFacts(
     { ...draft, pensionAccessOverride: "2040-01-01" },
     accounts,
@@ -139,7 +145,11 @@ it("keeps account rules ahead of an override and leaves ISA rules alone", () => 
   expect(facts.accounts[3]?.accessPolicy?.accessibleFromDate).toBe(
     "2040-01-01",
   );
-  expect(facts.accounts[4]?.accessPolicy).toBeUndefined();
+  expect(facts.accounts[4]?.accessPolicy).toMatchObject({
+    accessibleFromDate: "2055-01-01",
+    canFundOrdinarySpending: true,
+    taxTreatment: { kind: "tax-free" },
+  });
   expect(facts.withdrawalOrder).toEqual(["lisa", "a", "missing"]);
 });
 
@@ -179,10 +189,13 @@ function payment(
 }
 
 it("splits each contribution type by its active destinations and keeps the younger owner's share locked", () => {
-  const accounts = retirementAccounts({
-    ...tracker,
-    accountDetails: [pension("a"), pension("b"), pension("c")],
-  });
+  const accounts = retirementAccounts(
+    {
+      ...tracker,
+      accountDetails: [pension("a"), pension("b"), pension("c")],
+    },
+    plan.startDate,
+  );
   const recurringFlows = [
     payment("Alex", {
       toAccountId: "a",

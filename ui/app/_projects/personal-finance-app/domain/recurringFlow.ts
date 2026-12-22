@@ -228,3 +228,27 @@ export function upcomingFlowOccurrences(
   }
   return occurrences.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+// A pension stays a pension when contributions stop. Ignore future instructions
+// and invalid date ranges retained for compatibility with older backups.
+export function pensionContributionAccounts(
+  flows: readonly RecurringFlow[],
+  date: string,
+) {
+  const destinations = new Set<string>();
+  for (const flow of flows) {
+    if (
+      flow.startDate > date ||
+      (flow.endDate && flow.endDate < flow.startDate)
+    )
+      continue;
+    if (
+      flow.toAccountId &&
+      (flow.compensationKind === "employeePension" ||
+        flow.compensationKind === "employerPension")
+    ) {
+      destinations.add(flow.toAccountId);
+    }
+  }
+  return destinations;
+}

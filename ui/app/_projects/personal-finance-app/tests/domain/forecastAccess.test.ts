@@ -1,0 +1,238 @@
+import { expect, it } from "vitest";
+import {
+  buildRetirementProjectionFacts,
+  initialDraft,
+  type RetirementPlannerAccount,
+  retirementAccounts,
+} from "../../components/retirement-stress-planner-model";
+import { personalOwnership } from "../../domain/household";
+import type { RecurringFlow } from "../../domain/recurringFlow";
+import { projectRetirementCapital } from "../../domain/retirementCapital";
+
+const draft = { ...initialDraft(12000), startDate: "2026-01-01" };
+function investment(
+  id: string,
+  overrides: Partial<RetirementPlannerAccount> = {},
+): RetirementPlannerAccount {
+  return {
+    id,
+    name: id,
+    provider: "Provider",
+    currency: "GBP",
+    assetType: "stocks",
+    expectedAnnualReturn: 0,
+    isOpen: true,
+    latestBalance: 5000,
+    ...overrides,
+  };
+}
+function payment(
+  id: string,
+  changes: Partial<RecurringFlow> = {},
+): RecurringFlow {
+  return {
+    id,
+    name: id,
+    toAccountId: id,
+    amount: 100,
+    currency: "GBP",
+    frequency: "monthly",
+    compensationKind: "employeePension",
+    startDate: "2025-01-01",
+    ...changes,
+  };
+}
+function inputs(accounts: RetirementPlannerAccount[], flows: RecurringFlow[]) {
+  return retirementAccounts(
+    {
+      accountDetails: accounts,
+      baseCurrency: "GBP",
+      household: {
+        id: "home",
+        activeScope: { kind: "household" },
+        members: [{ id: "sam", displayName: "Sam", birthMonth: "1995-11" }],
+      },
+      householdAccounts: accounts.map((a) => ({
+        id: a.id,
+        ownership: personalOwnership("sam"),
+      })),
+      recurringFlows: flows,
+    },
+    draft.startDate,
+  );
+}
+
+it("recognises active and former pension destinations without changing the recorded accounts", () => {
+  const original = ["old", "work", "salary", "future", "invalid"].map((id) =>
+    investment(id),
+  );
+  const flows = [
+    payment("old", { endDate: "2025-04-01" }),
+    payment("work", {
+      compensationKind: "employerPension",
+      startDate: draft.startDate,
+    }),
+    payment("salary", { compensationKind: "takeHomeIncome" }),
+    payment("future", { startDate: "2026-01-02" }),
+    payment("invalid", { endDate: "2024-12-31" }),
+  ];
+  const accounts = inputs(original, flows);
+  expect(accounts.filter((a) => a.inferredPension).map((a) => a.id)).toEqual([
+    "old",
+    "work",
+  ]);
+  expect(original.every((a) => a.taxWrapper === undefined)).toBe(true);
+  const facts = buildRetirementProjectionFacts(
+    { ...draft, annualEmployerPensionContribution: 1200 },
+    accounts,
+    flows,
+  );
+  expect(facts.contributionPlans).toEqual([
+    { accountId: "work", annualEmployeeGross: 0, annualEmployer: 1200 },
+  ]);
+  expect(facts.accounts[0]?.accessPolicy?.accessibleFromDate).toBe(
+    "2052-11-01",
+  );
+  expect(facts.withdrawalOrder).toEqual([
+    "future",
+    "invalid",
+    "salary",
+    "old",
+    "work",
+  ]);
+});
+
+it("leaves explicit wrappers, homes and liabilities alone even if a flow calls them pensions", () => {
+  const original = [
+    investment("isa", { taxWrapper: "isa" }),
+    investment("taxable", { taxWrapper: "taxable" }),
+    investment("lisa", { taxWrapper: "lifetime-isa" }),
+    investment("home", { assetType: "property" }),
+    investment("loan", { assetType: "debt", latestBalance: -500 }),
+  ];
+  const flows = original.map((a) => payment(a.id));
+  const accounts = inputs(original, flows);
+  expect(accounts).toEqual(original);
+  const facts = buildRetirementProjectionFacts(draft, accounts, flows);
+  expect(facts.withdrawalOrder).toEqual(["taxable", "isa"]);
+  expect(facts.accounts[2]?.accessPolicy?.canFundOrdinarySpending).toBe(false);
+});
+
+it("keeps illiquid investments in net worth without spending them or blocking the rest of the plan", () => {
+  const active = investment("available", {
+    assetType: "cash",
+    latestBalance: 400,
+  });
+  const facts = buildRetirementProjectionFacts(draft, [
+    investment("private", { liquidity: "illiquid" }),
+    investment("legacy", { name: "Legacy SIPP" }),
+    investment("blocked", {
+      accessPolicy: {
+        canFundOrdinarySpending: false,
+        accessDelayMonths: 0,
+        withdrawalFeeRate: 0,
+        taxTreatment: { kind: "unsupported", reason: "Private" },
+      },
+    }),
+    active,
+  ]);
+  expect(facts.withdrawalOrder).toEqual(["available"]);
+  const forecast = projectRetirementCapital({
+    id: "locked",
+    label: "Locked",
+    startDate: draft.startDate,
+    endDate: draft.startDate,
+    annualSpending: 12000,
+    accounts: facts.accounts,
+    withdrawalOrder: facts.withdrawalOrder,
+  });
+  expect(forecast.openingNetWorth).toBe(15400);
+  expect(forecast.openingOtherRestrictedCapital).toBe(15000);
+  expect(forecast.points[0]?.spendingShortfall).toBe(600);
+});
+
+it("respects partial access rules and fills only missing tax assumptions", () => {
+  const rules = {
+    accessDelayMonths: 2,
+    withdrawalFeeRate: 0.01,
+    accessibleFromDate: "2040-02-01",
+  };
+  const accounts = inputs(
+    [
+      investment("locked", { liquidity: "illiquid", accessPolicy: rules }),
+      investment("open", {
+        liquidity: "illiquid",
+        accessPolicy: { ...rules, canFundOrdinarySpending: true },
+      }),
+      investment("special", {
+        accessPolicy: { ...rules, taxTreatment: { kind: "tax-free" } },
+      }),
+      investment("partial", { liquidity: "illiquid", accessPolicy: rules }),
+    ],
+    [payment("partial"), payment("open")],
+  );
+  const facts = buildRetirementProjectionFacts(
+    { ...draft, pensionAccessOverride: "2030-01-01" },
+    accounts,
+  );
+  expect(facts.withdrawalOrder).toEqual(["special", "open"]);
+  expect(facts.accounts[1]?.accessPolicy).toEqual({
+    ...rules,
+    canFundOrdinarySpending: true,
+    taxTreatment: { kind: "fixed-rate", rate: draft.pensionWithdrawalTaxRate },
+  });
+  expect(facts.accounts[2]?.accessPolicy?.taxTreatment).toEqual({
+    kind: "tax-free",
+  });
+});
+
+it("keeps pensions last even when they hold cash and routes home equity outside restricted accounts", () => {
+  const accounts = [
+    investment("home", { assetType: "property" }),
+    investment("locked", { liquidity: "illiquid" }),
+    investment("pension", { taxWrapper: "pension", assetType: "cash" }),
+    investment("lisa", {
+      taxWrapper: "lifetime-isa",
+      assetType: "cash",
+      lifetimeIsaAccessDate: "2035-01-01",
+    }),
+  ];
+  const release = {
+    ...draft,
+    housingStrategy: "release-equity" as const,
+    housingReleaseDate: "2026-06-01",
+    pensionAccessOverride: "2030-01-01",
+  };
+  expect(() => buildRetirementProjectionFacts(release, accounts)).toThrow(
+    /withdrawal account/,
+  );
+  const facts = buildRetirementProjectionFacts(release, [
+    ...accounts,
+    investment("broker"),
+    investment("awaiting", {
+      assetType: "cash",
+      accessPolicy: { accessDelayMonths: 6, withdrawalFeeRate: 0 },
+    }),
+    investment("cash", { assetType: "cash" }),
+  ]);
+  expect(facts.withdrawalOrder).toEqual([
+    "awaiting",
+    "cash",
+    "broker",
+    "lisa",
+    "pension",
+  ]);
+  expect(facts.housingReleases?.[0]?.destinationAccountId).toBe("cash");
+});
+
+it("rejects a plan tax rate and a saved fee that together consume the whole withdrawal", () => {
+  const account = investment("Fund", {
+    accessPolicy: { accessDelayMonths: 0, withdrawalFeeRate: 0.2 },
+  });
+  expect(() =>
+    buildRetirementProjectionFacts(
+      { ...draft, taxableWithdrawalTaxRate: 0.8 },
+      [account],
+    ),
+  ).toThrow(/Fund: Withdrawal tax and fee rates/);
+});

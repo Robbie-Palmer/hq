@@ -224,6 +224,49 @@ describe("RetirementStressPlanner", () => {
     ).toBeVisible();
   });
 
+  it("explains account classifications and recomputes them when the projection start changes", () => {
+    mockUseAssetTracker.mockReturnValue({
+      baseCurrency: "GBP",
+      spendingBaselines: [],
+      accountDetails: [
+        account({ id: "work", name: "Work", taxWrapper: undefined }),
+        account({ id: "legacy", name: "Legacy", taxWrapper: undefined }),
+        account({
+          id: "locked",
+          name: "Private shares",
+          taxWrapper: undefined,
+          liquidity: "illiquid",
+        }),
+      ],
+      recurringFlows: [
+        {
+          toAccountId: "work",
+          compensationKind: "employeePension",
+          startDate: "2025-01-01",
+          currency: "USD",
+          conversion: { received: { currency: "GBP", amount: 400 } },
+        },
+        {
+          toAccountId: "legacy",
+          compensationKind: "employeePension",
+          startDate: "2024-01-01",
+          currency: "GBP",
+          conversion: { received: { currency: "EUR", amount: 550 } },
+        },
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    const start = screen.getByLabelText("Projection start");
+    fireEvent.change(start, { target: { value: "2025-01-01" } });
+    expect(screen.getByText(/Treated as a pension/)).toHaveTextContent("Work");
+    expect(screen.queryByText(/Private pension · Legacy/)).toBeNull();
+    expect(screen.getByText("Private shares").parentElement).toHaveTextContent(
+      /cannot fund spending/,
+    );
+    fireEvent.change(start, { target: { value: "2024-12-31" } });
+    expect(screen.queryByText(/Treated as a pension/)).toBeNull();
+  });
+
   it("distinguishes non-UK assumptions and saved pension rules", () => {
     const accessPolicy = {
       accessibleFromDate: "2043-05-01",

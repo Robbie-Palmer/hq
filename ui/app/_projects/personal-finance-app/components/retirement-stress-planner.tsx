@@ -16,12 +16,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  pensionAccessDate,
+  restrictedInvestment,
+} from "../domain/forecastAccess";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
-  pensionAccessDate,
   type RetirementPlannerAccount,
   retirementAccounts,
   useStoredRetirementStressDraft,
@@ -39,14 +42,16 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
 
 function retirementInputs(
   tracker: ReturnType<typeof selectRetirementStressPlanner>,
+  date: string,
 ) {
+  const recurringFlows = tracker.recurringFlows?.filter(
+    (flow) =>
+      (flow.conversion?.received.currency ?? flow.currency) ===
+      tracker.baseCurrency,
+  );
   return {
-    accounts: retirementAccounts(tracker),
-    recurringFlows: tracker.recurringFlows?.filter(
-      (flow) =>
-        (flow.conversion?.received.currency ?? flow.currency) ===
-        tracker.baseCurrency,
-    ),
+    accounts: retirementAccounts({ ...tracker, recurringFlows }, date),
+    recurringFlows,
   };
 }
 
@@ -113,6 +118,8 @@ function PrivatePensionAccess({
       {pensions.map((account) => (
         <p key={account.id}>
           <strong className="block">Private pension · {account.name}</strong>
+          {account.inferredPension &&
+            "Treated as a pension because of recorded pension contributions. "}
           {pensionAccessMessage(account, override)}
         </p>
       ))}
@@ -155,6 +162,14 @@ function HouseholdAccountSummary({
         current net balance of {formatCurrency(balance, currency)}. Unvalued
         records do not fund withdrawals.
       </p>
+      {accounts
+        .filter((a) => a.latestBalance != null && restrictedInvestment(a))
+        .map((account) => (
+          <p key={account.id}>
+            <strong>{account.name}</strong> stays in net worth but cannot fund
+            spending under its current access rules.
+          </p>
+        ))}
       <PrivatePensionAccess accounts={accounts} override={override} />
       <LifetimeIsaAccess accounts={accounts} />
     </div>
@@ -191,7 +206,10 @@ export function RetirementStressPlanner() {
       startDate: currentMonth,
     }),
   );
-  const inputs = useMemo(() => retirementInputs(tracker), [tracker]);
+  const inputs = useMemo(
+    () => retirementInputs(tracker, draft.startDate),
+    [tracker, draft.startDate],
+  );
   const { accounts } = inputs;
   const { comparison, error } = useMemo(
     () => calculateRetirementStressComparison({ draft, ...inputs }),
