@@ -1,10 +1,4 @@
-import {
-  addYears,
-  differenceInCalendarMonths,
-  format,
-  parseISO,
-  subDays,
-} from "date-fns";
+import { addMonths, addYears, format, parseISO, subDays } from "date-fns";
 import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import { isLiability } from "./account";
 import type { PensionContributionPlan } from "./pensionContributions";
@@ -17,7 +11,10 @@ import {
   type RetirementCapitalScenario,
   type RetirementHousingRelease,
 } from "./retirementCapital";
-import type { RetirementIncomeStream } from "./retirementIncome";
+import {
+  projectRetirementIncome,
+  type RetirementIncomeStream,
+} from "./retirementIncome";
 
 export const RETIREMENT_PROJECTION_HORIZONS = [10, 15, 20, 30] as const;
 export const RETIREMENT_CHOICE_HORIZONS = [10, 15, 20] as const;
@@ -38,6 +35,7 @@ export type RetirementAssumptionSet = {
 };
 
 export type RetirementProjectionFacts = {
+  openingSnapshot?: boolean;
   startDate: string;
   plannedRetirementDate: string;
   annualSpending: number;
@@ -325,31 +323,26 @@ export function retirementProjectionPaths(
 }
 
 function scenarioAccounts(
-  accounts: readonly RetirementCapitalAccount[],
-  startDate: string,
+  facts: RetirementProjectionFacts,
   assumption: RetirementAssumptionSet,
-  earlyReturnShock: number,
 ): RetirementCapitalAccount[] {
   const steadyReturn = assumption.annualReturn - assumption.annualFeeRate;
-  return accounts.map((account) => {
+  // Returns are credited at month end. A one-year shock includes month 12.
+  const shockMonths = assumption.earlyReturnShockYears * 12;
+  const steadyFrom = isoDate(
+    addMonths(parseISO(facts.startDate), shockMonths + 1),
+  );
+  return facts.accounts.map((account) => {
     if (isLiability(account.assetType) || account.assetType === "property") {
       return { ...account };
     }
-    const changes =
-      assumption.earlyReturnShockYears === 0
-        ? []
-        : [
-            {
-              date: isoDate(
-                addYears(parseISO(startDate), assumption.earlyReturnShockYears),
-              ),
-              rate: steadyReturn,
-            },
-          ];
     return {
       ...account,
-      expectedAnnualReturn: steadyReturn + earlyReturnShock,
-      expectedReturnChanges: changes,
+      expectedAnnualReturn:
+        steadyReturn + (shockMonths ? assumption.earlyReturnShock : 0),
+      expectedReturnChanges: shockMonths
+        ? [{ date: steadyFrom, rate: steadyReturn }]
+        : [],
     };
   });
 }
@@ -528,12 +521,8 @@ function buildScenario(input: {
       (1 + input.assumption.annualInflation) *
         (1 + input.assumption.annualSpendingChange) -
       1,
-    accounts: scenarioAccounts(
-      input.facts.accounts,
-      input.facts.startDate,
-      input.assumption,
-      input.assumption.earlyReturnShock,
-    ),
+    openingSnapshot: input.facts.openingSnapshot,
+    accounts: scenarioAccounts(input.facts, input.assumption),
     withdrawalOrder: input.facts.withdrawalOrder,
     incomeStreams: streams,
     contributions: retirementContributions(input),
@@ -566,13 +555,19 @@ function pointAtHorizon(
   return point;
 }
 
+function paymentPoints(forecast: RetirementCapitalForecast, through: string) {
+  return forecast.points.filter(
+    (point) => !point.openingSnapshot && point.date <= through,
+  );
+}
+
 function outcomeFromForecast(
   forecast: RetirementCapitalForecast,
   horizonYears: RetirementProjectionHorizon,
   startDate: string,
 ): RetirementProjectionOutcome {
   const forecastDate = isoDate(addYears(parseISO(startDate), horizonYears));
-  const points = forecast.points.filter(({ date }) => date <= forecastDate);
+  const points = paymentPoints(forecast, forecastDate);
   const point = pointAtHorizon(forecast, forecastDate);
   const totalSpending = points.reduce(
     (sum, item) => sum + item.spendingRequired,
@@ -602,13 +597,7 @@ function outcomeFromForecast(
     cashRunwayMonths:
       exhaustionDate == null
         ? null
-        : Math.max(
-            differenceInCalendarMonths(
-              parseISO(exhaustionDate),
-              parseISO(startDate),
-            ),
-            0,
-          ),
+        : points.findIndex(({ date }) => date === exhaustionDate),
     portfolioSurvives: cumulativeShortfall === 0,
     liquidWithdrawalCapital: point.liquidWithdrawalCapital,
     accessibleCapital: point.accessibleCapital,
@@ -627,10 +616,10 @@ function outcomeFromForecast(
 function cumulativeSpending(
   annualSpending: number,
   annualGrowthRate: number,
-  years: number,
+  payments: number,
 ): number {
   let total = 0;
-  for (let month = 0; month <= years * 12; month += 1) {
+  for (let month = 0; month < payments; month += 1) {
     total += (annualSpending / 12) * (1 + annualGrowthRate) ** (month / 12);
   }
   return total;
@@ -664,46 +653,35 @@ function earlySequenceEffect(input: {
   );
 }
 
-function delayedIncomeEffect(input: {
-  facts: RetirementProjectionFacts;
-  path: RetirementProjectionPath;
-  assumption: RetirementAssumptionSet;
-  horizonYears: number;
-}): number {
-  const horizonDate = isoDate(
-    addYears(parseISO(input.facts.startDate), input.horizonYears),
-  );
-  const delayedStart =
-    input.facts.delayedIncomeStartDate < horizonDate
-      ? input.facts.delayedIncomeStartDate
-      : horizonDate;
-  const months = Math.max(
-    differenceInCalendarMonths(
-      parseISO(delayedStart),
-      parseISO(input.facts.plannedRetirementDate),
-    ),
-    0,
-  );
-  let missedIncome = 0;
-  for (let month = 0; month < months; month += 1) {
-    missedIncome +=
-      (input.facts.delayedIncomeAnnual / 12) *
-      (1 + input.assumption.annualInflation) ** (month / 12);
+function delayedIncomeEffect(
+  facts: RetirementProjectionFacts,
+  annualInflation: number,
+  points: readonly RetirementCapitalForecastPoint[],
+): number {
+  const stream = delayedIncomeStream({
+    facts,
+    annualInflation,
+    startDate: facts.plannedRetirementDate,
+  });
+  if (!stream) return 0;
+  let effect = 0;
+  for (const { date } of points) {
+    if (date >= facts.delayedIncomeStartDate) break;
+    if (date >= stream.startDate) {
+      effect -= projectRetirementIncome({ date, streams: [stream] }).netAmount;
+    }
   }
-  return -missedIncome;
+  return effect;
 }
 
 function effectsAtTwentyYears(input: {
   facts: RetirementProjectionFacts;
   assumption: RetirementAssumptionSet;
-  path: RetirementProjectionPath;
   forecast: RetirementCapitalForecast;
 }): RetirementProjectionEffects {
   const horizonYears = 20;
   const date = isoDate(addYears(parseISO(input.facts.startDate), horizonYears));
-  const points = input.forecast.points.filter(
-    ({ date: pointDate }) => pointDate <= date,
-  );
+  const points = paymentPoints(input.forecast, date);
   const combinedSpendingGrowth =
     (1 + input.assumption.annualInflation) *
       (1 + input.assumption.annualSpendingChange) -
@@ -711,7 +689,7 @@ function effectsAtTwentyYears(input: {
   const totalSpending = cumulativeSpending(
     input.facts.annualSpending,
     combinedSpendingGrowth,
-    horizonYears,
+    points.length,
   );
   return {
     horizonYears,
@@ -720,15 +698,19 @@ function effectsAtTwentyYears(input: {
       cumulativeSpending(
         input.facts.annualSpending,
         input.assumption.annualSpendingChange,
-        horizonYears,
+        points.length,
       ) - totalSpending,
     spendingChange:
       cumulativeSpending(
         input.facts.annualSpending,
         input.assumption.annualInflation,
-        horizonYears,
+        points.length,
       ) - totalSpending,
-    delayedIncome: delayedIncomeEffect({ ...input, horizonYears }),
+    delayedIncome: delayedIncomeEffect(
+      input.facts,
+      input.assumption.annualInflation,
+      points,
+    ),
     withdrawalTax: -points.reduce((sum, point) => sum + point.tax, 0),
   };
 }
@@ -773,7 +755,6 @@ export function compareRetirementProjectionRanges(input: {
     effects: effectsAtTwentyYears({
       facts: input.facts,
       assumption,
-      path: plannedPath,
       forecast,
     }),
   }));

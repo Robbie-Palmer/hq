@@ -345,6 +345,7 @@ export function buildRetirementProjectionFacts(
     ];
   }
   return {
+    openingSnapshot: true,
     startDate: draft.startDate,
     plannedRetirementDate: draft.plannedRetirementDate,
     annualSpending: draft.annualSpending,
