@@ -58,7 +58,7 @@ describe("Asset Tracker household backups", () => {
     ).toEqual(data.household);
   });
 
-  it.each([2, 3, 4, 5])(
+  it.each([2, 3, 4, 5, 6])(
     "upgrades v%i backups only after validating the original summary",
     (schemaVersion) => {
       const demo = getDemoAssetTrackerData();

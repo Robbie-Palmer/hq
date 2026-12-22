@@ -15,6 +15,7 @@ import {
   selectLocalDataError,
   selectLocalDataStatus,
 } from "@/app/_projects/personal-finance-app/state/asset-tracker-store";
+import { householdPlan } from "../fixtures/retirementPlan";
 
 function euroDemoData() {
   const data = getDemoAssetTrackerData();
@@ -351,7 +352,7 @@ describe("Asset Tracker failure diagnostics", () => {
     errorOutput.mockRestore();
   });
 
-  it("omits cleared birth months and State Pension records from diagnostics without mutating the replay log", async () => {
+  it("omits cleared retirement plans, birth months and State Pension records from diagnostics without mutating the replay log", async () => {
     const store = createAssetTrackerStore();
     const adapter = createAssetTrackerCommandAdapter(
       store,
@@ -359,6 +360,7 @@ describe("Asset Tracker failure diagnostics", () => {
     );
     const demo = getDemoAssetTrackerData();
     const data = {
+      retirementDraft: householdPlan(),
       ...demo,
       household: {
         ...demo.household,
@@ -386,6 +388,8 @@ describe("Asset Tracker failure diagnostics", () => {
       ).rejects.toThrow("Rejected 1981-08");
       const output = String(log.mock.calls[0]?.[0]);
       expect(output).not.toContain("1981-08");
+      expect(output).not.toContain("retirementDraft");
+      expect(output).not.toContain("32123");
       expect(output).not.toContain("birthMonth");
       expect(output).not.toContain("statePension");
       expect(output).not.toContain("Private pension statement");

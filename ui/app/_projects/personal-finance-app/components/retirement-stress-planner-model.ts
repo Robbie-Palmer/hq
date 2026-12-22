@@ -44,6 +44,7 @@ import {
   includedMortgageSpending,
   type RetirementDefaults,
 } from "../domain/retirementDefaults";
+import type { RetirementPlan } from "../domain/retirementPlan";
 
 // Older builds share these slots across all views. Only read them for migration.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
@@ -250,45 +251,65 @@ function writeStoredDraft(key: string, draft: RetirementStressDraft): void {
   }
 }
 
-export function retirementDraftKey(household: Household, currency: Currency) {
+export function retirementDraftKey(
+  household: Household,
+  currency: Currency,
+  localDatasetId?: string,
+) {
   const scope = household.activeScope;
   const member = scope.kind === "member" ? scope.memberId : null;
-  return `${STORAGE_KEY}:${JSON.stringify([household.id, member, currency])}`;
+  const key = `${STORAGE_KEY}:${JSON.stringify([household.id, member, currency])}`;
+  return localDatasetId ? `${key}:${localDatasetId}` : key;
+}
+
+function readBrowserDraft(key: string) {
+  const draft =
+    readStoredDraft(key) ??
+    readStoredDraft(key.replace(STORAGE_KEY, PREVIOUS_STORAGE_KEY));
+  if (
+    draft ||
+    key !== retirementDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
+  )
+    return draft;
+  return (
+    readStoredDraft(SHARED_STORAGE_KEY) ?? readStoredDraft(LEGACY_STORAGE_KEY)
+  );
+}
+
+export function editablePlan(plan: RetirementPlan): RetirementStressDraft {
+  const { currency: _currency, exploration: _exploration, ...fields } = plan;
+  return { ...fields, pensionAccessOverride: plan.pensionAccessOverride ?? "" };
 }
 
 export function useStoredRetirementStressDraft(
   defaults: RetirementDefaults,
   storageKey: string,
-): [RetirementStressDraft, Dispatch<SetStateAction<RetirementStressDraft>>] {
-  const initial = useMemo(() => initialDraft(defaults), [defaults]);
-  const [saved, setSaved] = useState<RetirementStressDraft | null>(null);
+  plan: RetirementPlan | undefined,
+  earlierKey: string,
+) {
+  const initial = useMemo(
+    () => (plan ? editablePlan(plan) : initialDraft(defaults)),
+    [defaults, plan],
+  );
+  const [edits, setEdits] = useState<RetirementStressDraft | null>(null);
+  const [earlier, setEarlier] = useState<RetirementStressDraft | null>(null);
 
   useEffect(() => {
-    setSaved(
-      readStoredDraft(storageKey) ??
-        readStoredDraft(
-          storageKey.replace(STORAGE_KEY, PREVIOUS_STORAGE_KEY),
-        ) ??
-        (storageKey ===
-        retirementDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
-          ? (readStoredDraft(SHARED_STORAGE_KEY) ??
-            readStoredDraft(LEGACY_STORAGE_KEY))
-          : null),
-    );
-  }, [storageKey]);
+    setEdits(readBrowserDraft(storageKey));
+    // Pre-upgrade edits cannot be tied to a particular restored workspace.
+    if (earlierKey !== storageKey) setEarlier(readBrowserDraft(earlierKey));
+  }, [storageKey, earlierKey]);
 
   // Until the first edit, follow the tracker without freezing a copy on disk.
   useEffect(() => {
-    if (saved) writeStoredDraft(storageKey, saved);
-  }, [saved, storageKey]);
+    if (edits) writeStoredDraft(storageKey, edits);
+  }, [edits, storageKey]);
 
-  return [
-    saved ?? initial,
-    (change) =>
-      setSaved((current) =>
-        typeof change === "function" ? change(current ?? initial) : change,
-      ),
-  ];
+  const setDraft: Dispatch<SetStateAction<RetirementStressDraft>> = (change) =>
+    setEdits((current) =>
+      typeof change === "function" ? change(current ?? initial) : change,
+    );
+  return { draft: edits ?? initial, setDraft, earlier: edits ? null : earlier };
 }
 
 type HousingAccount = Pick<

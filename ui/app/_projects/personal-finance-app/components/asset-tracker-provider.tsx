@@ -162,6 +162,10 @@ import type { PerformanceFrequency } from "../domain/historicalPerformance";
 import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
 import { visiblePositions, withPositions } from "../domain/positions";
+import type {
+  RetirementPlan,
+  RetirementPlanEdit,
+} from "../domain/retirementPlan";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
@@ -216,6 +220,8 @@ export interface AssetTrackerContextValue {
   currentSalaryHistory: SalaryHistoryRecord[];
   employmentPayReferences: ReturnType<typeof employmentPayReferences>;
   jobMoveScenarios: JobMoveScenario[];
+  retirementDraft?: RetirementPlan;
+  saveRetirementDraft(edit: RetirementPlanEdit): Promise<void>;
   compareJobMoveScenario(
     scenario: string | JobMoveScenario,
     horizonMonths: number,
@@ -687,6 +693,10 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
       todayIsoDate(),
     ),
     jobMoveScenarios: repository.jobMoveScenarios,
+    retirementDraft:
+      data.household.activeScope.kind === "household"
+        ? data.retirementDraft
+        : undefined,
     compareJobMoveScenario: jobMoveComparison(
       repository,
       financialIndependence,
@@ -1001,6 +1011,8 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         ),
       savePosition: (input) =>
         mutate("loan or equity updated", (api) => api.savePosition(input)),
+      saveRetirementDraft: (edit) =>
+        mutate("retirement plan saved", (api) => api.saveRetirementDraft(edit)),
       saveEmergencyFundPlan: (input) =>
         mutate("emergency fund plan saved", (api) =>
           api.saveEmergencyFundPlan(input),

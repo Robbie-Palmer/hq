@@ -12,24 +12,37 @@ The browser reads existing workspaces from `assettracker:data:v1`. Saving or
 restoring income with member IDs moves the workspace to `assettracker:data:v2`.
 Saving or restoring loans and shared equity upgrades storage to
 `assettracker:data:v3`. Saving or restoring a State Pension forecast moves it
-to `assettracker:data:v4`. The newest version takes precedence even after a
+to `assettracker:data:v4`. A saved household retirement plan upgrades storage
+to `assettracker:data:v5`. The newest version takes precedence even after a
 clear or reset. Close older tabs before editing. Their writes go to retired
 storage keys and will be ignored by the current build.
 State Pension edits, loan and equity edits, income imports and clears require
 Web Locks and share the original v1 lock with other workspace changes.
-All v4 writes, including imports, backup restores, clears and resets, require
+All v4 and v5 writes, including imports, backup restores, clears and resets, require
 Web Locks. Reads and backup downloads remain available without them.
-Version 6 backups include forecasts. Earlier backups can still be restored.
+Version 7 backups include the saved retirement plan. Earlier backups,
+including version 6 with State Pension forecasts, can still be restored.
+
+## Saving a retirement plan
+
+The planner keeps edits in this browser for each workspace, member view and
+currency. Choose **Save household plan** in the household view to include one
+plan in future backups. **Revert to saved plan** discards edits to that plan.
+Changing currency leaves the plan in its original currency until you choose
+to replace it. Member edits remain separate. There is no server sync.
+
+Restoring a backup starts a fresh workspace and opens its saved plan when
+the currency matches. Edits from older builds have no workspace ID. Use
+**Load earlier browser edits** to review them before saving.
 
 ## Recovering a workspace after a rollback
 
-Once a workspace uses v4, deploy a build that retains the v4 reader and the
-version 6 backup reader even if the forecast editor is reverted. A v3 build
-can show a load error or stale data if the upgrade was interrupted. Reloading
-that build cannot recover the latest data.
+After a workspace upgrades to v5, keep the v5 workspace reader and the
+version 7 backup reader even if the planner changes are reverted. An older
+build can show stale data or a load error.
 
 If an older build has already been deployed, stop editing and leave browser
-storage intact. Deploy the last working v4-capable build on the same origin.
-Reopen Asset Tracker in the same browser profile, verify the latest balances
-and forecasts, then download a new backup. Do not copy v4 data into an older
-key or clear the site to dismiss a load error.
+storage intact. Deploy the last working v5-capable build on the same origin.
+Reopen Asset Tracker in the same browser profile, verify the latest balances,
+forecasts and saved plan, then download a new backup. Do not copy v5 data into
+an older key or clear the site to dismiss a load error.

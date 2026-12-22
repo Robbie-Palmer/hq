@@ -40,6 +40,7 @@ import { todayIsoDate } from "../lib/date";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { PlanningTimeSlider } from "./planning-time-slider";
+import { RetirementPlanControls } from "./retirement-plan-controls";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
@@ -62,6 +63,9 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "household",
   "householdAccounts",
   "householdOpenPropertyCount",
+  "localDatasetId",
+  "retirementDraft",
+  "saveRetirementDraft",
   "baseCurrency",
 );
 
@@ -394,6 +398,7 @@ export function RetirementStressPlanner() {
   const storageKey = retirementDraftKey(
     tracker.household,
     tracker.baseCurrency,
+    tracker.localDatasetId,
   );
   return (
     <RetirementPlan
@@ -409,9 +414,14 @@ function useRetirementPlan({
   storageKey,
 }: Readonly<{ tracker: PlannerTracker; storageKey: string }>) {
   const { inputs, defaults } = useMemo(() => trackedInputs(tracker), [tracker]);
-  const [draft, setDraft] = useStoredRetirementStressDraft(
+  const { draft, setDraft, earlier } = useStoredRetirementStressDraft(
     defaults,
     storageKey,
+    tracker.household.activeScope.kind === "household" &&
+      tracker.retirementDraft?.currency === tracker.baseCurrency
+      ? tracker.retirementDraft
+      : undefined,
+    retirementDraftKey(tracker.household, tracker.baseCurrency),
   );
   const { accounts, recurringFlows } = useMemo(
     () =>
@@ -469,6 +479,7 @@ function useRetirementPlan({
   return {
     defaults,
     mortgage: schedule.mortgage?.includedSpending ?? null,
+    earlier,
     draft,
     setDraft,
     accounts,
@@ -486,6 +497,7 @@ function RetirementPlan(
   const plan = useRetirementPlan(props);
   const { draft, setDraft, accounts } = plan;
   const assumptions = { draft, setDraft, accounts };
+  const controls = { tracker, draft, setDraft, earlier: plan.earlier };
   return (
     <Card className="min-w-0">
       <CardHeader>
@@ -493,14 +505,13 @@ function RetirementPlan(
           <h2>Retirement stress ranges</h2>
         </CardTitle>
         <CardDescription>
-          Compare stopping work, working less and staying in work. These
-          scenarios show possible outcomes without assigning probabilities. The
-          projection starts with your balances. The first month’s income,
-          spending and contributions appear one month later. Edits are saved in
-          this browser.
+          Compare stopping work, working less and staying in work without
+          assigning probabilities. The first month’s income, spending and
+          contributions appear one month after your opening balances.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        <RetirementPlanControls {...controls} />
         <HouseholdAccountSummary
           accounts={accounts}
           override={draft.pensionAccessOverride}

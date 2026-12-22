@@ -234,8 +234,10 @@ function HousingFields({ draft, setDraft, accounts }: StartingFactsProps) {
       housingStrategy:
         value === "release-equity" ? "release-equity" : "retain-home",
       housingPropertyId:
-        current.housingPropertyId ??
-        (homes.length === 1 ? homes[0]?.id : undefined),
+        value === "release-equity"
+          ? (current.housingPropertyId ??
+            (homes.length === 1 ? homes[0]?.id : undefined))
+          : undefined,
     }));
   const chooseHome = (id: string) =>
     setDraft((current) => ({ ...current, housingPropertyId: id }));

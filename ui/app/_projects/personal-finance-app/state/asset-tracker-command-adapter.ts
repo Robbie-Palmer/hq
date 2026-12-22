@@ -27,7 +27,12 @@ export interface AssetTrackerCommandAdapter {
   dispose(): void;
 }
 
-const privateFields = new Set(["birthMonth", "positions", "statePension"]);
+const privateFields = new Set([
+  "birthMonth",
+  "positions",
+  "statePension",
+  "retirementDraft",
+]);
 
 export function formatAssetTrackerTransitionFailure(
   operation: string,
