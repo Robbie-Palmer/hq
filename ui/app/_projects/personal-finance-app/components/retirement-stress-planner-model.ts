@@ -1,7 +1,13 @@
 "use client";
 
-import { addYears, format } from "date-fns";
-import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import { addYears, format, parseISO } from "date-fns";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { z } from "zod";
 import {
   type AccountDetailView,
@@ -13,19 +19,24 @@ import {
   type RetirementProjectionFacts,
   type RetirementProjectionRangeComparison,
 } from "@/app/_projects/personal-finance-app/domain";
-
+import { type Currency, DEFAULT_BASE_CURRENCY } from "../domain/currency";
 import {
   defaultWithdrawalOrder,
   housingReleaseDestination,
   plannerAccessPolicy,
 } from "../domain/forecastAccess";
-import type { Household, Ownership } from "../domain/household";
+import {
+  DEFAULT_HOUSEHOLD,
+  type Household,
+  type Ownership,
+} from "../domain/household";
 import { allocatePensions } from "../domain/pensionContributions";
 import { ukPensionAccess } from "../domain/profileAge";
 import {
   pensionContributionAccounts,
   type RecurringFlow,
 } from "../domain/recurringFlow";
+import type { RetirementDefaults } from "../domain/retirementDefaults";
 
 // Older tabs still write v2 and reject drafts without the old access date.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
@@ -150,26 +161,23 @@ function dateYearsFrom(date: Date, years: number): string {
   return format(addYears(date, years), "yyyy-MM-dd");
 }
 
-export function initialDraft(annualSpending: number): RetirementStressDraft {
-  const start = new Date();
-  start.setDate(1);
+export function initialDraft(
+  defaults: RetirementDefaults,
+): RetirementStressDraft {
+  const start = parseISO(defaults.startDate);
   return {
-    startDate: format(start, "yyyy-MM-dd"),
-    plannedRetirementDate: dateYearsFrom(start, 10),
-    annualSpending,
-    annualNetEmploymentIncome: 48_000,
-    delayedIncomeAnnual: 12_000,
+    ...defaults,
+    plannedRetirementDate: defaults.startDate,
+    delayedIncomeAnnual: 0,
     delayedIncomeStartDate: dateYearsFrom(start, 15),
     pensionAccessOverride: "",
     taxableWithdrawalTaxRate: 0.1,
     pensionWithdrawalTaxRate: 0.2,
-    annualEmployeePensionContribution: 0,
-    annualEmployerPensionContribution: 0,
     lowerIncomeRate: 0.5,
     housingStrategy: "retain-home",
     housingReleaseDate: dateYearsFrom(start, 15),
     housingReleaseTax: 0,
-    housingReleaseFees: 5_000,
+    housingReleaseFees: 0,
     housingRetainedValue: 0,
     assumptionSets: [
       {
@@ -221,32 +229,56 @@ function readStoredDraft(key: string): RetirementStressDraft | null {
   return null;
 }
 
-function writeStoredDraft(draft: RetirementStressDraft): void {
+function writeStoredDraft(key: string, draft: RetirementStressDraft): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+    window.localStorage.setItem(key, JSON.stringify(draft));
   } catch {
     // The comparison remains usable in memory when storage is blocked or full.
   }
 }
 
+// The original unscoped draft belongs to the default GBP household. Never
+// carry those amounts into an individual member's or another currency's plan.
+export function retirementDraftKey(household: Household, currency: Currency) {
+  const scope = household.activeScope;
+  const member = scope.kind === "member" ? scope.memberId : null;
+  if (
+    household.id === DEFAULT_HOUSEHOLD.id &&
+    !member &&
+    currency === DEFAULT_BASE_CURRENCY
+  )
+    return STORAGE_KEY;
+  return `${STORAGE_KEY}:${JSON.stringify([household.id, member, currency])}`;
+}
+
 export function useStoredRetirementStressDraft(
-  annualSpending: number,
+  defaults: RetirementDefaults,
+  storageKey: string,
 ): [RetirementStressDraft, Dispatch<SetStateAction<RetirementStressDraft>>] {
-  const [draft, setDraft] = useState(() => initialDraft(annualSpending));
-  const [loaded, setLoaded] = useState(false);
+  const initial = useMemo(() => initialDraft(defaults), [defaults]);
+  const [saved, setSaved] = useState<RetirementStressDraft | null>(null);
 
   useEffect(() => {
-    const stored =
-      readStoredDraft(STORAGE_KEY) ?? readStoredDraft(LEGACY_STORAGE_KEY);
-    if (stored != null) setDraft(stored);
-    setLoaded(true);
-  }, []);
+    setSaved(
+      readStoredDraft(storageKey) ??
+        (storageKey === STORAGE_KEY
+          ? readStoredDraft(LEGACY_STORAGE_KEY)
+          : null),
+    );
+  }, [storageKey]);
 
+  // Until the first edit, follow the tracker without freezing a copy on disk.
   useEffect(() => {
-    if (loaded) writeStoredDraft(draft);
-  }, [draft, loaded]);
+    if (saved) writeStoredDraft(storageKey, saved);
+  }, [saved, storageKey]);
 
-  return [draft, setDraft];
+  return [
+    saved ?? initial,
+    (change) =>
+      setSaved((current) =>
+        typeof change === "function" ? change(current ?? initial) : change,
+      ),
+  ];
 }
 
 export function buildRetirementProjectionFacts(
