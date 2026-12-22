@@ -496,6 +496,7 @@ export function calculateRetirementStressComparison(input: {
   accounts: readonly RetirementPlannerAccount[];
   recurringFlows?: readonly RecurringFlow[];
   housingAccounts?: HousingAccounts;
+  plannedFlows?: RetirementProjectionFacts["plannedFlows"];
   mortgage?: NonNullable<ReturnType<typeof retirementMortgagePlan>["mortgage"]>;
 }): {
   comparison: RetirementProjectionRangeComparison | null;
@@ -527,6 +528,7 @@ export function calculateRetirementStressComparison(input: {
       );
     facts.annualSpending = sumAmounts(facts.annualSpending, -included);
     facts.mortgagePayments = input.mortgage?.payments;
+    facts.plannedFlows = input.plannedFlows;
     return {
       comparison: compareRetirementProjectionRanges({
         facts,

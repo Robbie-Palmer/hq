@@ -25,6 +25,30 @@ function euroDemoData() {
 }
 
 describe("Asset Tracker reducers and selectors", () => {
+  it("keeps all baseline records when older data has no job scenarios", () => {
+    const data = getDemoAssetTrackerData();
+    delete data.jobMoveScenarios;
+    const views = selectAssetTrackerViews.resultFunc(data);
+    expect(views.baselineCashFlows).toEqual(views.futureCashFlows);
+  });
+
+  it("keeps shared costs out of the baseline when the linked job is hidden in a member view", () => {
+    const data = getDemoAssetTrackerData();
+    data.household.activeScope = { kind: "member", memberId: "alex" };
+    const job = data.jobMoveScenarios?.[0];
+    if (!job) throw new Error("Missing demo job");
+    job.householdMemberId = "sam";
+    job.includedFutureCashFlowIds = ["kitchen-design-and-survey"];
+    const views = selectAssetTrackerViews.resultFunc(data);
+    expect(views.jobMoveScenarios.map((j) => j.id)).not.toContain(job.id);
+    expect(views.futureCashFlows.map((f) => f.id)).toContain(
+      "kitchen-design-and-survey",
+    );
+    expect(views.baselineCashFlows).toEqual(
+      views.futureCashFlows.filter((f) => f.id !== "kitchen-design-and-survey"),
+    );
+  });
+
   it("accepts the current persisted load and derives financial views", () => {
     const store = createAssetTrackerStore();
     const data = euroDemoData();

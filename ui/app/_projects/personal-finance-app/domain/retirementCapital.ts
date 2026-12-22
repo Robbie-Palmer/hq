@@ -24,6 +24,7 @@ import {
   type TaxWrapper,
   type WithdrawalTaxTreatment,
 } from "./account";
+import type { PlannedMovement } from "./plannedMovements";
 import {
   projectRetirementIncome,
   type RetirementIncomeOverride,
@@ -85,6 +86,7 @@ export type RetirementCapitalScenario = {
   housingReleases?: RetirementHousingRelease[];
   /** Instalments are additional to spending and replace accrued interest from the first payment. */
   mortgagePayments?: readonly ProjectedMortgagePayment[];
+  plannedFlows?: readonly PlannedMovement[];
   contributions?: RetirementCapitalContribution[];
   incomeStreams?: RetirementIncomeStream[];
   incomeOverrides?: RetirementIncomeOverride[];
@@ -695,13 +697,26 @@ function mortgageFlow(
   };
 }
 
-function housingSchedule(scenario: RetirementCapitalScenario) {
+function plannedEvents(scenario: RetirementCapitalScenario) {
+  const events: PlanFlow[] = [];
+  for (const { date, amount, accountId, label } of scenario.plannedFlows ??
+    []) {
+    if (!paymentDate.safeParse(date).success || !Number.isFinite(amount))
+      throw new Error(
+        `Planned movement "${label}" needs a valid date and amount.`,
+      );
+    if (date <= scenario.startDate || date > scenario.endDate) continue;
+    events.push({ date, amount, accountId, label });
+  }
+  return events;
+}
+
+function eventSchedule(scenario: RetirementCapitalScenario) {
   const loans = new Set(
     scenario.accounts
       .filter((a) => a.assetType === "mortgage")
       .map((a) => a.id),
   );
-  const firstInstalments = new Map<string, string>();
   const events: PlanFlow[] = (scenario.housingReleases ?? []).map(
     (release) => ({
       date: release.date,
@@ -710,6 +725,8 @@ function housingSchedule(scenario: RetirementCapitalScenario) {
       housingRelease: release,
     }),
   );
+  const planned = plannedEvents(scenario);
+  events.push(...planned.filter((flow) => flow.amount > 0));
   for (const payment of scenario.mortgagePayments ?? []) {
     if (!paymentDate.safeParse(payment.date).success)
       throw new Error("A scheduled mortgage payment needs a valid date.");
@@ -717,12 +734,28 @@ function housingSchedule(scenario: RetirementCapitalScenario) {
       continue;
     events.push(mortgageFlow(payment, loans));
   }
-  // Sort by actual date before grouping at the next statement. On a tie,
-  // settle the sale first so the paid-off loan cannot be charged again.
+  events.push(...planned.filter((flow) => flow.amount < 0));
+  return statementEvents(scenario, events);
+}
+
+function statementEvents(
+  scenario: RetirementCapitalScenario,
+  events: PlanFlow[],
+) {
+  const firstInstalments = new Map<string, string>();
+  // Stable ordering keeps sales and receipts ahead of same-day bills.
+  const accounts = new Set(scenario.accounts.map((account) => account.id));
   const byDate = new Map<string, PlanFlow[]>();
   for (const event of events.sort((a, b) => a.date.localeCompare(b.date))) {
     const statementDate = statementDateFor(event.date, scenario);
     if (!statementDate) continue;
+    if (
+      event.amount > 0 &&
+      (!event.accountId || !accounts.has(event.accountId))
+    )
+      throw new Error(
+        `Add an opening balance for the account receiving "${event.label}" or choose another account.`,
+      );
     if (event.debtId && !firstInstalments.has(event.debtId))
       firstInstalments.set(event.debtId, event.date);
     const flows = byDate.get(statementDate) ?? [];
@@ -735,7 +768,7 @@ function housingSchedule(scenario: RetirementCapitalScenario) {
 
 function stressPeriods(
   scenario: RetirementCapitalScenario,
-  housing: Map<string, PlanFlow[]>,
+  events: Map<string, PlanFlow[]>,
 ) {
   const periods = [];
   const start = parseISO(scenario.startDate);
@@ -760,7 +793,7 @@ function stressPeriods(
     const flows: PlanFlow[] = contributions.map(
       ({ accountId, label, amount }) => ({ date, accountId, label, amount }),
     );
-    flows.push(...(housing.get(date) ?? []));
+    flows.push(...(events.get(date) ?? []));
     // A contribution is available on the statement date, including for a same-day bill.
     flows.sort((a, b) => a.date.localeCompare(b.date));
     periods.push({
@@ -780,7 +813,7 @@ function forecastPoints(
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
   selected: ReadonlySet<string>,
 ): RetirementCapitalForecastPoint[] {
-  const { firstInstalments, byDate } = housingSchedule(scenario);
+  const { firstInstalments, byDate } = eventSchedule(scenario);
   const periods = stressPeriods(scenario, byDate);
   const rows = projectHousehold({
     startDate: scenario.startDate,
@@ -803,7 +836,13 @@ function forecastPoints(
     const retirementIncome =
       period?.retirementIncome ??
       projectRetirementIncome({ date: row.date, streams: [] });
-    const spending = sumAmounts(row.spending, row.instalments ?? 0);
+    const spending = sumAmounts(
+      row.spending,
+      row.instalments ?? 0,
+      ...row.ledger.movements
+        .filter((m) => m.kind === "payment")
+        .map((m) => -m.amount),
+    );
     const withdrawals = withdrawalsForMonth(
       row,
       accountsById,

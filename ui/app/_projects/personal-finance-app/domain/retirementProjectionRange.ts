@@ -47,6 +47,7 @@ export type RetirementProjectionFacts = {
   contributionPlans?: PensionContributionPlan[];
   housingReleases?: RetirementHousingRelease[];
   mortgagePayments?: readonly ProjectedMortgagePayment[];
+  plannedFlows?: RetirementCapitalScenario["plannedFlows"];
   accounts: RetirementCapitalAccount[];
   withdrawalOrder: string[];
 };
@@ -530,6 +531,7 @@ function buildScenario(input: {
     contributions: retirementContributions(input),
     housingReleases: input.facts.housingReleases,
     mortgagePayments: input.facts.mortgagePayments,
+    plannedFlows: input.facts.plannedFlows,
   };
 }
 

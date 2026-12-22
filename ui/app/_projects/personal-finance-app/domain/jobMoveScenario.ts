@@ -24,6 +24,7 @@ import {
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import type { Currency } from "./currency";
 import type { EmergencyFundAnalysis } from "./emergencyFund";
+import { baselineCashFlows } from "./futureCashFlow";
 import { convertMoneyAtDate } from "./portfolioValuation";
 import {
   monthlyScale,
@@ -715,15 +716,10 @@ function pathRepositories(
   scenario: JobMoveScenario,
 ) {
   const includedIds = new Set(scenario.includedFutureCashFlowIds ?? []);
-  const scopedIds = new Set([
-    ...repository.jobMoveScenarios.flatMap(
-      (candidate) => candidate.includedFutureCashFlowIds ?? [],
-    ),
-    ...includedIds,
+  const shared = baselineCashFlows(repository.futureCashFlows, [
+    ...repository.jobMoveScenarios,
+    scenario,
   ]);
-  const shared = repository.futureCashFlows.filter(
-    (record) => !scopedIds.has(record.id),
-  );
   const included = repository.futureCashFlows.filter((record) =>
     includedIds.has(record.id),
   );

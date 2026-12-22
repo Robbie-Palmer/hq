@@ -22,6 +22,7 @@ import {
   pensionAccessDate,
   restrictedInvestment,
 } from "../domain/forecastAccess";
+import { plannedMovements } from "../domain/plannedMovements";
 import {
   type RetirementDefaults,
   retirementDefaults,
@@ -50,6 +51,7 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "valuationDate",
   "accountDetails",
   "recurringFlows",
+  "baselineCashFlows",
   "household",
   "householdAccounts",
   "householdOpenPropertyCount",
@@ -87,6 +89,11 @@ function SpendingAssumptions({
       <p>
         Pay and pensions use active payments received in {currency}. Refreshing
         amounts keeps your dates and delayed income.
+      </p>
+      <p>
+        Keep one-off costs out of annual spending. The forecast adds remaining
+        payments and receipts in {currency} from active commitments and selected
+        decisions after the start date. It excludes items linked to job trials.
       </p>
       {mortgage == null ? (
         <p>
@@ -351,11 +358,24 @@ function useRetirementPlan({
         ? calculateRetirementStressComparison({
             draft,
             ...schedule,
+            plannedFlows: plannedMovements(
+              tracker.baselineCashFlows ?? [],
+              tracker.baseCurrency,
+              draft.startDate,
+            ),
             recurringFlows,
             housingAccounts,
           })
         : { comparison: null, error: null },
-    [draft, schedule, recurringFlows, housingAccounts, valued],
+    [
+      draft,
+      schedule,
+      recurringFlows,
+      housingAccounts,
+      valued,
+      tracker.baselineCashFlows,
+      tracker.baseCurrency,
+    ],
   );
 
   return {

@@ -38,6 +38,47 @@ function scenario(
 }
 
 describe("projectRetirementCapital", () => {
+  it("keeps one-off spending separate from later receipts and the opening snapshot", () => {
+    const cash = account({ id: "cash", name: "Cash", balance: 100 });
+    const flow = { accountId: cash.id, label: "Trip" };
+    const result = projectRetirementCapital(
+      scenario([cash], {
+        openingSnapshot: true,
+        annualSpending: 0,
+        plannedFlows: [
+          { ...flow, date: "2035-01-01", amount: -100 },
+          { ...flow, date: "2035-01-20", amount: 75 },
+          { ...flow, date: "2035-01-10", amount: -150 },
+          { ...flow, date: "2035-03-01", amount: -100 },
+          { ...flow, date: "2035-03-01", amount: 25 },
+          { ...flow, date: "2035-03-02", amount: 200 },
+        ],
+      }),
+    );
+    expect(result.points).toMatchObject([
+      { openingSnapshot: true, accessibleCapital: 100, spendingRequired: 0 },
+      { accessibleCapital: 75, spendingRequired: 150, spendingShortfall: 50 },
+      { accessibleCapital: 0, spendingRequired: 100, spendingShortfall: 0 },
+    ]);
+    expect(result.accessibleCapitalExhaustionDate).toBe("2035-02-01");
+  });
+
+  it("rejects invalid planned entries and receipts that cannot reach an account", () => {
+    const build = (date: string, amount: number) =>
+      projectRetirementCapital(
+        scenario([account({ id: "cash", name: "Cash", balance: 0 })], {
+          plannedFlows: [
+            { date, amount, label: "Grant", accountId: "missing" },
+          ],
+        }),
+      );
+    expect(() => build("2035-02-29", 1)).toThrow(/valid date/);
+    expect(() => build("2035-02-01", Number.NaN)).toThrow(
+      /valid date and amount/,
+    );
+    expect(() => build("2035-02-01", 1)).toThrow(/opening balance.*Grant/);
+  });
+
   it("keeps the valuation untouched and starts monthly activity one month later", () => {
     const result = projectRetirementCapital(
       scenario(
@@ -946,6 +987,28 @@ describe("scheduled mortgages", () => {
       });
     },
   );
+
+  it("uses a planned receipt for a same-day instalment before paying other bills", () => {
+    const date = "2035-01-10";
+    const result = projectRetirementCapital(
+      scenario([{ ...cash, balance: 0 }, loan], {
+        openingSnapshot: true,
+        annualSpending: 0,
+        withdrawalOrder: [cash.id],
+        mortgagePayments: [{ ...instalment, date }],
+        plannedFlows: [
+          { date, label: "Repair", accountId: cash.id, amount: -50 },
+          { date, label: "Grant", accountId: cash.id, amount: 560 },
+        ],
+      }),
+    );
+    expect(result.points[1]).toMatchObject({
+      spendingRequired: 610,
+      spendingShortfall: 50,
+      liabilities: 500,
+      accessibleCapital: 0,
+    });
+  });
 
   it("checks pension access on each payment date within a single statement", () => {
     const pension = account({
