@@ -4,6 +4,7 @@ import { useAssetTracker } from "@/app/_projects/personal-finance-app/components
 import { RetirementStressPlanner } from "@/app/_projects/personal-finance-app/components/retirement-stress-planner";
 import type { AccountDetailView } from "@/app/_projects/personal-finance-app/domain";
 import { initialDraft } from "../../components/retirement-stress-planner-model";
+import { retirementDefaults } from "../../domain/retirementDefaults";
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -38,8 +39,20 @@ function account(
   };
 }
 
+const tracked = {
+  household: {
+    id: "household",
+    activeScope: { kind: "household" },
+    members: [],
+  },
+  valuationDate: "2026-01-01",
+  financialIndependence: { annualCashFlowWhileMortgage: 24000 },
+  recurringFlows: [],
+};
 const legacyKey = "assettracker:retirement-stress-planner:v2";
-const draftKey = "assettracker:retirement-stress-planner:v3";
+const sharedKey = "assettracker:retirement-stress-planner:v3";
+const draftKey =
+  'assettracker:retirement-stress-planner:v4:["household",null,"GBP"]';
 
 describe("RetirementStressPlanner", () => {
   beforeEach(() => {
@@ -56,8 +69,334 @@ describe("RetirementStressPlanner", () => {
         }),
       ],
       baseCurrency: "GBP",
-      spendingBaselines: [],
+      ...tracked,
     } as unknown as ReturnType<typeof useAssetTracker>);
+  });
+
+  it("starts new comparisons at the valuation with tracked current spending and no invented income or release fee", () => {
+    const data = {
+      ...tracked,
+      valuationDate: "2026-02-28",
+      financialIndependence: {
+        annualCashFlowWhileMortgage: 33000,
+        representativeAnnualCurrentExpenditure: 30000,
+      },
+      accountDetails: [
+        account({ id: "cash", name: "Cash", assetType: "cash" }),
+      ],
+      baseCurrency: "GBP",
+    };
+    mockUseAssetTracker.mockReturnValue(
+      data as unknown as ReturnType<typeof useAssetTracker>,
+    );
+    const view = render(<RetirementStressPlanner />);
+    expect(screen.getByLabelText("Projection start")).toHaveValue(
+      data.valuationDate,
+    );
+    expect(screen.getByLabelText("Planned retirement date")).toHaveValue(
+      data.valuationDate,
+    );
+    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+      33000,
+    );
+    expect(screen.getByLabelText("Annual net employment income")).toHaveValue(
+      0,
+    );
+    expect(
+      screen.getByLabelText("Annual delayed retirement income"),
+    ).toHaveValue(0);
+    expect(screen.getByLabelText("Home equity release fees")).toHaveValue(0);
+    expect(window.localStorage.getItem(draftKey)).toBeNull();
+
+    mockUseAssetTracker.mockReturnValue({
+      ...data,
+      financialIndependence: {
+        annualCashFlowWhileMortgage: null,
+        representativeAnnualCurrentExpenditure: 22678.787,
+      },
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    view.rerender(<RetirementStressPlanner />);
+    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+      22678.79,
+    );
+    expect(window.localStorage.getItem(draftKey)).toBeNull();
+  });
+
+  it.each([
+    [48000, 60000, 60000, 60000],
+    [21000, 21000, 30000, 21000],
+    [0, 21000, 18000, 21000],
+    [0, 0, 18000, 18000],
+    [-1, null, 18000, 18000],
+  ])(
+    "uses positive spending when cash required is %s, current spending is %s and history is %s",
+    (cash, current, history, expected) => {
+      mockUseAssetTracker.mockReturnValue({
+        ...tracked,
+        accountDetails: [account({ id: "isa", name: "ISA" })],
+        baseCurrency: "GBP",
+        financialIndependence: {
+          annualCashFlowWhileMortgage: cash,
+          representativeAnnualCurrentExpenditure: current,
+          reconciledAnnualCurrentExpenditure: history,
+        },
+      } as unknown as ReturnType<typeof useAssetTracker>);
+      render(<RetirementStressPlanner />);
+      expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+        expected,
+      );
+      expect(
+        screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+      ).toBeVisible();
+    },
+  );
+
+  it("only uses payments to valued pensions for both starting amounts and allocation", () => {
+    const flow = {
+      startDate: tracked.valuationDate,
+      currency: "GBP",
+      frequency: "monthly",
+      amount: 100,
+      compensationKind: "employeePension",
+    };
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [
+        account({
+          id: "work",
+          name: "Work",
+          taxWrapper: undefined,
+          latestBalance: null,
+        }),
+        account({
+          id: "other",
+          name: "Other",
+          taxWrapper: "pension",
+          latestBalance: 0,
+        }),
+        account({ id: "isa", name: "ISA" }),
+      ],
+      recurringFlows: [
+        { ...flow, toAccountId: "work" },
+        { ...flow, toAccountId: "other", amount: 150 },
+        { ...flow, toAccountId: "isa", compensationKind: "employerPension" },
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    expect(
+      screen.getByLabelText("Annual gross employee pension contribution"),
+    ).toHaveValue(1800);
+    expect(
+      screen.getByLabelText("Annual employer pension contribution"),
+    ).toHaveValue(0);
+    expect(screen.getByText(/Excluded pension payments/)).toHaveTextContent(
+      "Work, ISA",
+    );
+    expect(screen.getByText("Private pension · Work")).toBeVisible();
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+  });
+
+  it("asks for spending and includes pension payments once a balance is recorded", () => {
+    const pension = account({
+      id: "work",
+      name: "Work",
+      taxWrapper: "pension",
+      latestBalance: null,
+    });
+    const flow = {
+      startDate: tracked.valuationDate,
+      currency: "GBP",
+      toAccountId: "work",
+      frequency: "monthly",
+      amount: 125,
+    };
+    const data = {
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [pension],
+      financialIndependence: {
+        annualCashFlowWhileMortgage: null,
+        representativeAnnualCurrentExpenditure: null,
+      },
+      recurringFlows: [
+        { ...flow, compensationKind: "employeePension" },
+        { ...flow, compensationKind: "employerPension", amount: 210 },
+      ],
+    };
+    mockUseAssetTracker.mockReturnValue(
+      data as unknown as ReturnType<typeof useAssetTracker>,
+    );
+    const view = render(<RetirementStressPlanner />);
+    expect(screen.getByText(/Enter annual household spending/)).toBeVisible();
+    expect(
+      screen.getByLabelText("Annual gross employee pension contribution"),
+    ).toHaveValue(0);
+    expect(
+      screen.getByLabelText("Annual employer pension contribution"),
+    ).toHaveValue(0);
+    fireEvent.change(screen.getByLabelText("Annual household spending"), {
+      target: { value: "30000" },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Add a balance");
+    expect(screen.queryByRole("table")).toBeNull();
+    mockUseAssetTracker.mockReturnValue({
+      ...data,
+      accountDetails: [{ ...pension, latestBalance: 0 }],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    view.rerender(<RetirementStressPlanner />);
+    expect(screen.queryByText(/Excluded pension payments/)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use tracked amounts" }),
+    );
+    expect(
+      screen.getByLabelText("Annual gross employee pension contribution"),
+    ).toHaveValue(1500);
+    expect(
+      screen.getByLabelText("Annual employer pension contribution"),
+    ).toHaveValue(2520);
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Use tracked amounts" }),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("Annual household spending"), {
+      target: { value: "" },
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("refreshes amounts on request without replacing dates, delayed income or a missing spending estimate", () => {
+    window.localStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        ...initialDraft(retirementDefaults("2024-02-01", 22500, [])),
+        delayedIncomeAnnual: 3200,
+      }),
+    );
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [account({ id: "cash", name: "Cash" })],
+      financialIndependence: {
+        annualCashFlowWhileMortgage: null,
+        representativeAnnualCurrentExpenditure: null,
+      },
+      recurringFlows: [
+        {
+          startDate: tracked.valuationDate,
+          toAccountId: "cash",
+          currency: "GBP",
+          frequency: "monthly",
+          amount: 3500,
+          compensationKind: "takeHomeIncome",
+        },
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    expect(screen.getByLabelText("Annual net employment income")).toHaveValue(
+      0,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use tracked amounts" }),
+    );
+    expect(screen.getByLabelText("Annual net employment income")).toHaveValue(
+      42000,
+    );
+    expect(screen.getByLabelText("Projection start")).toHaveValue("2024-02-01");
+    expect(
+      screen.getByLabelText("Annual delayed retirement income"),
+    ).toHaveValue(3200);
+    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+      22500,
+    );
+    expect(
+      JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
+        .annualNetEmploymentIncome,
+    ).toBe(42000);
+  });
+
+  it("migrates the shared draft once and keeps older tabs from overwriting household edits", () => {
+    const oldDraft = (spending: number) =>
+      JSON.stringify(
+        initialDraft(retirementDefaults("2026-01-01", spending, [])),
+      );
+    window.localStorage.setItem(legacyKey, oldDraft(10000));
+    window.localStorage.setItem(sharedKey, oldDraft(20000));
+    const view = render(<RetirementStressPlanner />);
+    const field = () => screen.getByLabelText("Annual household spending");
+    expect(field()).toHaveValue(20000);
+    fireEvent.change(field(), { target: { value: "31000" } });
+    view.unmount();
+    expect(window.localStorage.getItem(sharedKey)).toBe(oldDraft(20000));
+    window.localStorage.setItem(sharedKey, oldDraft(99000));
+    render(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(31000);
+  });
+
+  it("keeps edits separate across member, currency and household changes", () => {
+    const choose = (id: string, memberId?: string, currency = "GBP") => {
+      mockUseAssetTracker.mockReturnValue({
+        ...tracked,
+        baseCurrency: currency,
+        accountDetails: [],
+        household: {
+          id,
+          activeScope: memberId
+            ? { kind: "member", memberId }
+            : { kind: "household" },
+        },
+      } as unknown as ReturnType<typeof useAssetTracker>);
+    };
+    choose("household");
+    const view = render(<RetirementStressPlanner />);
+    const field = () => screen.getByLabelText("Annual household spending");
+    fireEvent.change(field(), { target: { value: "31000" } });
+    choose("household", "sam");
+    view.rerender(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(24000);
+    fireEvent.change(field(), { target: { value: "15000" } });
+    choose("household", "alex");
+    view.rerender(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(24000);
+    choose("household", undefined, "USD");
+    view.rerender(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(24000);
+    choose("other");
+    view.rerender(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(24000);
+    choose("household", "sam");
+    view.rerender(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(15000);
+    choose("household");
+    view.rerender(<RetirementStressPlanner />);
+    expect(field()).toHaveValue(31000);
+  });
+
+  it("flags the old sample income and follows the start date only for immediate retirement", () => {
+    window.localStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        ...initialDraft(retirementDefaults("2026-01-01", 24000, [])),
+        delayedIncomeAnnual: 12000,
+      }),
+    );
+    render(<RetirementStressPlanner />);
+    expect(screen.getByText(/Earlier versions filled in/)).toBeVisible();
+    const income = screen.getByLabelText("Annual delayed retirement income");
+    expect(income).toHaveValue(12000);
+    fireEvent.change(income, { target: { value: "0" } });
+    expect(screen.queryByText(/Earlier versions filled in/)).toBeNull();
+    const start = screen.getByLabelText("Projection start");
+    const stop = screen.getByLabelText("Planned retirement date");
+    fireEvent.change(start, { target: { value: "2026-02-01" } });
+    expect(stop).toHaveValue("2026-02-01");
+    fireEvent.change(stop, { target: { value: "2040-02-01" } });
+    fireEvent.change(start, { target: { value: "2026-03-01" } });
+    expect(stop).toHaveValue("2040-02-01");
   });
 
   it("explains estimated Lifetime ISA access and missing or disabled withdrawals", () => {
@@ -88,7 +427,7 @@ describe("RetirementStressPlanner", () => {
         }),
       ],
       baseCurrency: "GBP",
-      spendingBaselines: [],
+      ...tracked,
     } as unknown as ReturnType<typeof useAssetTracker>);
     render(<RetirementStressPlanner />);
     expect(screen.getByText(/current net balance of £600,000/)).toBeVisible();
@@ -107,13 +446,15 @@ describe("RetirementStressPlanner", () => {
       window.localStorage.setItem(
         legacyKey,
         JSON.stringify({
-          ...initialDraft(12345),
+          ...initialDraft(retirementDefaults("2026-01-01", 12345, [])),
           pensionAccessOverride: undefined,
           pensionAccessDate: "2040-08-01",
         }),
       );
       mockUseAssetTracker.mockReturnValue({
+        ...tracked,
         household: {
+          ...tracked.household,
           members: [{ id: "sam", displayName: "Sam", birthMonth: "1995-11" }],
         },
         householdAccounts: [
@@ -123,7 +464,6 @@ describe("RetirementStressPlanner", () => {
           account({ id: "work", name: "Workplace", taxWrapper: "pension" }),
         ],
         baseCurrency: "GBP",
-        spendingBaselines: [],
       } as unknown as ReturnType<typeof useAssetTracker>);
       const original = window.localStorage.getItem(legacyKey);
       const view = render(<RetirementStressPlanner />);
@@ -146,7 +486,7 @@ describe("RetirementStressPlanner", () => {
       window.localStorage.setItem(
         legacyKey,
         JSON.stringify({
-          ...initialDraft(9999),
+          ...initialDraft(retirementDefaults("2026-01-01", 9999, [])),
           pensionAccessOverride: undefined,
           pensionAccessDate: "2035-04-01",
         }),
@@ -176,7 +516,7 @@ describe("RetirementStressPlanner", () => {
     };
     mockUseAssetTracker.mockReturnValue({
       baseCurrency: "GBP",
-      spendingBaselines: [],
+      ...tracked,
       accountDetails: [
         account({ id: "work", name: "Work", taxWrapper: "pension" }),
         account({ id: "second", name: "Other", taxWrapper: "pension" }),
@@ -227,7 +567,7 @@ describe("RetirementStressPlanner", () => {
   it("explains account classifications and recomputes them when the projection start changes", () => {
     mockUseAssetTracker.mockReturnValue({
       baseCurrency: "GBP",
-      spendingBaselines: [],
+      ...tracked,
       accountDetails: [
         account({ id: "work", name: "Work", taxWrapper: undefined }),
         account({ id: "legacy", name: "Legacy", taxWrapper: undefined }),
@@ -243,6 +583,7 @@ describe("RetirementStressPlanner", () => {
           toAccountId: "work",
           compensationKind: "employeePension",
           startDate: "2025-01-01",
+          frequency: "monthly",
           currency: "USD",
           conversion: { received: { currency: "GBP", amount: 400 } },
         },
@@ -278,7 +619,7 @@ describe("RetirementStressPlanner", () => {
     const usd = { currency: "USD" as const, taxWrapper: "pension" as const };
     mockUseAssetTracker.mockReturnValue({
       baseCurrency: "USD",
-      spendingBaselines: [],
+      ...tracked,
       accountDetails: [
         account({ ...usd, id: "a", name: "Manual" }),
         account({ ...usd, id: "b", name: "Saved", accessPolicy }),

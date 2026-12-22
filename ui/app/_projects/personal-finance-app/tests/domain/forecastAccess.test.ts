@@ -8,8 +8,9 @@ import {
 import { personalOwnership } from "../../domain/household";
 import type { RecurringFlow } from "../../domain/recurringFlow";
 import { projectRetirementCapital } from "../../domain/retirementCapital";
+import { retirementDefaults } from "../../domain/retirementDefaults";
 
-const draft = { ...initialDraft(12000), startDate: "2026-01-01" };
+const draft = initialDraft(retirementDefaults("2026-01-01", 12000, []));
 function investment(
   id: string,
   overrides: Partial<RetirementPlannerAccount> = {},

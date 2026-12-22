@@ -816,40 +816,6 @@ function housingReleaseSchedule(
   return releasesByDate;
 }
 
-function contributionSchedule(
-  scenario: RetirementCapitalScenario,
-): Map<string, RetirementCapitalContribution[]> {
-  const contributionsByDate = new Map<
-    string,
-    RetirementCapitalContribution[]
-  >();
-  for (const contribution of scenario.contributions ?? []) {
-    let contributionDate = contribution.startDate;
-    while (
-      contributionDate <= scenario.endDate &&
-      (contribution.endDate == null || contributionDate <= contribution.endDate)
-    ) {
-      const forecastDate = releaseForecastDate(
-        contributionDate,
-        scenario.startDate,
-        scenario.endDate,
-      );
-      if (forecastDate != null) {
-        const contributions = contributionsByDate.get(forecastDate) ?? [];
-        if (!contributions.some(({ id }) => id === contribution.id)) {
-          contributions.push(contribution);
-          contributionsByDate.set(forecastDate, contributions);
-        }
-      }
-      contributionDate = format(
-        addMonths(parseISO(contributionDate), 1),
-        "yyyy-MM-dd",
-      );
-    }
-  }
-  return contributionsByDate;
-}
-
 function forecastPoints(input: {
   scenario: RetirementCapitalScenario;
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>;
@@ -860,7 +826,7 @@ function forecastPoints(input: {
   accessibleCapitalExhaustionDate: string | null;
 } {
   const releasesByDate = housingReleaseSchedule(input.scenario);
-  const contributionsByDate = contributionSchedule(input.scenario);
+  const contributions = input.scenario.contributions ?? [];
   const points: RetirementCapitalForecastPoint[] = [];
   let date = input.scenario.startDate;
   let monthIndex = 0;
@@ -869,7 +835,12 @@ function forecastPoints(input: {
     const point = projectRetirementMonth({
       ...input,
       releases: releasesByDate.get(date) ?? [],
-      contributions: contributionsByDate.get(date) ?? [],
+      // Annual contribution rates apply at the same monthly points as pay.
+      // Advancing a separate calendar from February can drift past a cutoff.
+      contributions: contributions.filter(
+        ({ startDate, endDate }) =>
+          startDate <= date && (endDate == null || date <= endDate),
+      ),
       date,
       monthlySpending:
         (input.scenario.annualSpending / 12) *

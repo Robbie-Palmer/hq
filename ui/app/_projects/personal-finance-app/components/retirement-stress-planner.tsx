@@ -2,13 +2,15 @@
 
 import { useMemo } from "react";
 import {
-  activeSpendingBaseline,
-  annualOrdinarySpending,
   type Currency,
   forecastAccessPolicy,
   type RetirementProjectionRangeComparison,
 } from "@/app/_projects/personal-finance-app/domain";
-import { formatCurrency } from "@/app/_projects/personal-finance-app/lib";
+import {
+  formatAccountCurrency,
+  formatCurrency,
+} from "@/app/_projects/personal-finance-app/lib";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -20,19 +22,30 @@ import {
   pensionAccessDate,
   restrictedInvestment,
 } from "../domain/forecastAccess";
+import {
+  type RetirementDefaults,
+  retirementDefaults,
+  retirementPayments,
+  retirementReceipts,
+  retirementSpending,
+} from "../domain/retirementDefaults";
+import { todayIsoDate } from "../lib/date";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
   type RetirementPlannerAccount,
+  type RetirementStressDraft,
   retirementAccounts,
+  retirementDraftKey,
   useStoredRetirementStressDraft,
 } from "./retirement-stress-planner-model";
 import { RetirementStressResults } from "./retirement-stress-results";
 
 const selectRetirementStressPlanner = selectAssetTrackerFields(
-  "spendingBaselines",
+  "financialIndependence",
+  "valuationDate",
   "accountDetails",
   "recurringFlows",
   "household",
@@ -40,30 +53,84 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "baseCurrency",
 );
 
-function retirementInputs(
-  tracker: ReturnType<typeof selectRetirementStressPlanner>,
-  date: string,
-) {
-  const recurringFlows = tracker.recurringFlows?.filter(
-    (flow) =>
-      (flow.conversion?.received.currency ?? flow.currency) ===
-      tracker.baseCurrency,
+type PlannerTracker = ReturnType<typeof selectRetirementStressPlanner>;
+
+function plannerInputs(tracker: PlannerTracker, date: string) {
+  const receipts = retirementReceipts(tracker);
+  const accounts = retirementAccounts(
+    { ...tracker, recurringFlows: receipts },
+    date,
   );
-  return {
-    accounts: retirementAccounts({ ...tracker, recurringFlows }, date),
-    recurringFlows,
-  };
+  return { accounts, ...retirementPayments(accounts, receipts, date) };
 }
 
-function defaultAnnualSpending(input: {
-  spendingBaselines: ReturnType<typeof useAssetTracker>["spendingBaselines"];
-  startDate: string;
-}): number {
-  const baseline = activeSpendingBaseline(
-    input.spendingBaselines ?? [],
-    input.startDate,
+function trackedInputs(tracker: PlannerTracker) {
+  const date = tracker.valuationDate ?? todayIsoDate();
+  const inputs = plannerInputs(tracker, date);
+  const defaults = retirementDefaults(
+    date,
+    retirementSpending(tracker.financialIndependence),
+    inputs.recurringFlows,
   );
-  return baseline == null ? 36_000 : annualOrdinarySpending(baseline);
+  return { inputs, defaults };
+}
+
+function StartingAmounts({
+  defaults,
+  excluded,
+  draft,
+  apply,
+  currency,
+}: Readonly<{
+  defaults: RetirementDefaults;
+  excluded: readonly string[];
+  draft: RetirementStressDraft;
+  apply: (draft: RetirementStressDraft) => void;
+  currency: Currency;
+}>) {
+  const { startDate, ...amounts } = defaults;
+  const available = {
+    ...amounts,
+    annualSpending: amounts.annualSpending || draft.annualSpending,
+  };
+  const changed = Object.entries(available).some(
+    ([key, amount]) => amount !== draft[key as keyof typeof available],
+  );
+  const money = (amount: number) => formatAccountCurrency(amount, currency);
+  return (
+    <div className="space-y-2 text-sm">
+      <p>Annual amounts from the tracker on {startDate}</p>
+      <p>
+        Spending{" "}
+        {amounts.annualSpending > 0 ? money(amounts.annualSpending) : "unknown"}{" "}
+        · Net pay and side income {money(amounts.annualNetEmploymentIncome)} ·
+        Employee pension {money(amounts.annualEmployeePensionContribution)} ·
+        Employer pension {money(amounts.annualEmployerPensionContribution)}
+      </p>
+      <p className="text-muted-foreground">
+        Pay and pensions use active payments received in {currency}. Spending
+        includes current debt payments and continues throughout the forecast.
+        Adjust it if your payments will change. Refreshing amounts keeps your
+        dates and delayed income.
+      </p>
+      {excluded.length > 0 && (
+        <p>
+          Excluded pension payments to {excluded.join(", ")} from tracked
+          amounts. Add a balance or check the pension destination in Cash flow.
+        </p>
+      )}
+      {changed && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => apply({ ...draft, ...available })}
+        >
+          Use tracked amounts
+        </Button>
+      )}
+    </div>
+  );
 }
 
 function LifetimeIsaAccess({
@@ -199,23 +266,66 @@ function PlannerResults({
 
 export function RetirementStressPlanner() {
   const tracker = useAssetTracker(selectRetirementStressPlanner);
-  const currentMonth = `${new Date().toISOString().slice(0, 7)}-01`;
+  const storageKey = retirementDraftKey(
+    tracker.household,
+    tracker.baseCurrency,
+  );
+  return (
+    <RetirementPlan
+      key={storageKey}
+      storageKey={storageKey}
+      tracker={tracker}
+    />
+  );
+}
+
+function useRetirementPlan({
+  tracker,
+  storageKey,
+}: Readonly<{ tracker: PlannerTracker; storageKey: string }>) {
+  const { inputs, defaults } = useMemo(() => trackedInputs(tracker), [tracker]);
   const [draft, setDraft] = useStoredRetirementStressDraft(
-    defaultAnnualSpending({
-      spendingBaselines: tracker.spendingBaselines,
-      startDate: currentMonth,
-    }),
+    defaults,
+    storageKey,
   );
-  const inputs = useMemo(
-    () => retirementInputs(tracker, draft.startDate),
-    [tracker, draft.startDate],
+  const { accounts, recurringFlows } = useMemo(
+    () =>
+      draft.startDate === defaults.startDate
+        ? inputs
+        : plannerInputs(tracker, draft.startDate),
+    [tracker, inputs, defaults.startDate, draft.startDate],
   );
-  const { accounts } = inputs;
+  const valued = accounts.some((account) => account.latestBalance != null);
   const { comparison, error } = useMemo(
-    () => calculateRetirementStressComparison({ draft, ...inputs }),
-    [draft, inputs],
+    () =>
+      valued && draft.annualSpending > 0
+        ? calculateRetirementStressComparison({
+            draft,
+            accounts,
+            recurringFlows,
+          })
+        : { comparison: null, error: null },
+    [draft, accounts, recurringFlows, valued],
   );
 
+  return {
+    defaults,
+    draft,
+    setDraft,
+    accounts,
+    valued,
+    comparison,
+    error,
+    excluded: inputs.excluded,
+  };
+}
+
+function RetirementPlan(
+  props: Readonly<{ tracker: PlannerTracker; storageKey: string }>,
+) {
+  const { tracker } = props;
+  const plan = useRetirementPlan(props);
+  const { draft, setDraft } = plan;
   return (
     <Card className="min-w-0">
       <CardHeader>
@@ -223,27 +333,38 @@ export function RetirementStressPlanner() {
           <h2>Retirement stress ranges</h2>
         </CardTitle>
         <CardDescription>
-          Named deterministic scenarios, saved in this browser. They are
-          comparisons, not probability forecasts.
+          Compare stopping work, working less and staying in work. These
+          scenarios show possible outcomes without assigning probabilities.
+          Edits are saved in this browser.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <HouseholdAccountSummary
-          accounts={accounts}
+          accounts={plan.accounts}
           override={draft.pensionAccessOverride}
           currency={tracker.baseCurrency}
         />
-        {accounts.length === 0 && (
-          <p className="text-sm text-destructive" role="alert">
-            No household accounts have a current balance in the selected
-            currency. The tables will show unfunded spending only.
+        <StartingAmounts
+          defaults={plan.defaults}
+          excluded={plan.excluded}
+          draft={draft}
+          apply={setDraft}
+          currency={tracker.baseCurrency}
+        />
+        {!plan.valued && (
+          <p role="alert">
+            Add a balance to an open account in {tracker.baseCurrency} to see a
+            forecast.
           </p>
+        )}
+        {draft.annualSpending <= 0 && (
+          <p>Enter annual household spending above zero to see a forecast.</p>
         )}
         <RetirementStressAssumptions draft={draft} setDraft={setDraft} />
         <PlannerResults
-          comparison={comparison}
+          comparison={plan.comparison}
           currency={tracker.baseCurrency}
-          error={error}
+          error={plan.error}
         />
         <p className="text-xs text-muted-foreground">
           Flat withdrawal tax rates are explicit scenario inputs. Account-level

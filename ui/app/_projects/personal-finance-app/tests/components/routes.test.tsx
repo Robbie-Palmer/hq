@@ -212,6 +212,8 @@ describe("Asset Tracker project routes", () => {
       planningCases: [],
       setPlanningChecklistItemStatus: vi.fn(),
       spendingBaselines: [],
+      recurringFlows: [],
+      accountDetails: [],
       financialIndependence: {
         periods: [],
         spendingBasis: { kind: "reconciled" },

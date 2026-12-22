@@ -66,13 +66,13 @@ const NUMBER_FIELDS: Array<{
     id: "annual-household-spending",
     key: "annualSpending",
     label: "Annual household spending",
-    step: 100,
+    step: 0.01,
   },
   {
     id: "annual-net-employment-income",
     key: "annualNetEmploymentIncome",
     label: "Annual net employment income",
-    step: 100,
+    step: 0.01,
   },
   {
     id: "delayed-retirement-income",
@@ -100,13 +100,13 @@ const NUMBER_FIELDS: Array<{
     id: "employee-pension-contribution",
     key: "annualEmployeePensionContribution",
     label: "Annual gross employee pension contribution",
-    step: 100,
+    step: 0.01,
   },
   {
     id: "employer-pension-contribution",
     key: "annualEmployerPensionContribution",
     label: "Annual employer pension contribution",
-    step: 100,
+    step: 0.01,
   },
   {
     id: "lower-replacement-income",
@@ -195,12 +195,27 @@ function numberValue(value: string): number {
   return value === "" ? 0 : Number(value);
 }
 
+function updateFact(
+  draft: RetirementStressDraft,
+  key: DraftDateKey | DraftNumberKey,
+  value: string | number,
+) {
+  if (
+    key === "startDate" &&
+    typeof value === "string" &&
+    draft.startDate === draft.plannedRetirementDate
+  ) {
+    return { ...draft, startDate: value, plannedRetirementDate: value };
+  }
+  return { ...draft, [key]: value };
+}
+
 function DraftFields({
   draft,
   setDraft,
 }: Readonly<{ draft: RetirementStressDraft; setDraft: DraftSetter }>) {
-  const update = (key: keyof RetirementStressDraft, value: number | string) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+  const update = (key: DraftDateKey | DraftNumberKey, value: number | string) =>
+    setDraft((current) => updateFact(current, key, value));
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <Field id="housing-strategy" label="Housing strategy">
@@ -265,6 +280,13 @@ function StartingFacts(
         The override applies to all private pensions without account rules.
         Clear the date to use owner estimates.
       </p>
+      {props.draft.delayedIncomeAnnual === 12_000 && (
+        <p className="text-sm">
+          Earlier versions filled in 12,000 a year of delayed retirement income.
+          Check the amount and start date, or enter zero if you do not expect
+          this income.
+        </p>
+      )}
       {previous && !props.draft.pensionAccessOverride && (
         <div className="space-y-2 text-sm">
           <p>

@@ -13,6 +13,8 @@ import {
   representativeAnnualSavings,
 } from "@/app/_projects/personal-finance-app/domain";
 
+import { retirementSpending } from "../../domain/retirementDefaults";
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -305,7 +307,17 @@ describe("reconcilePortfolio", () => {
       },
     );
 
-    const period = reconcilePortfolio(buildRepository(data))[0];
+    const summary = getPortfolioFinancialIndependence(
+      buildRepository(data),
+      "2024-03-31",
+    );
+    const period = summary.periods[0];
+    expect(retirementSpending(summary)).toBe(
+      summary.representativeAnnualCurrentExpenditure,
+    );
+    expect(retirementSpending(summary)).toBeGreaterThan(
+      summary.annualCashFlowWhileMortgage ?? 0,
+    );
 
     expect(period).toMatchObject({
       netCapitalFlow: 6_750,

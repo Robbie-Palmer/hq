@@ -92,6 +92,61 @@ function facts(): RetirementProjectionFacts {
 }
 
 describe("compareRetirementProjectionRanges", () => {
+  it.each([
+    ["2026-03-01", 2],
+    ["2026-03-30", 2],
+    ["2026-02-28", 1],
+    ["2026-01-31", 0],
+  ] as const)(
+    "pays full salary and both pension contributions only at month-end forecast dates before %s",
+    (retirement, fullMonths) => {
+      const input = facts();
+      input.startDate = "2026-01-31";
+      input.plannedRetirementDate = retirement;
+      input.annualSpending = 12000;
+      input.annualNetEmploymentIncome = 12000;
+      input.delayedIncomeAnnual = 0;
+      input.withdrawalOrder = ["isa"];
+      input.contributionPlans = [
+        {
+          accountId: "pension",
+          annualEmployeeGross: 1200,
+          annualEmployer: 600,
+        },
+      ];
+      const result = compareRetirementProjectionRanges({
+        facts: input,
+        assumptionSets: assumptions
+          .filter(({ id }) => id === "central")
+          .map((assumption) => ({
+            ...assumption,
+            annualReturn: 0,
+            annualInflation: 0,
+            annualFeeRate: 0,
+          })),
+        pathOptions: { lowerIncomeRate: 0.5 },
+      });
+      // The ten-year horizon includes the opening point and 120 later months.
+      const after = 121 - fullMonths;
+      expect(
+        result.pathComparisons.map(({ outcomes }) => outcomes[0]),
+      ).toMatchObject([
+        {
+          liquidWithdrawalCapital: 500000 - 1000 * after,
+          restrictedPensionCapital: 200000 + fullMonths * 150,
+        },
+        {
+          liquidWithdrawalCapital: 500000,
+          restrictedPensionCapital: 200000 + 121 * 150,
+        },
+        {
+          liquidWithdrawalCapital: 500000 - 500 * after,
+          restrictedPensionCapital: 200000 + fullMonths * 150 + after * 75,
+        },
+      ]);
+    },
+  );
+
   it("validates every pension allocation before projecting", () => {
     const input = facts();
     const valid = {

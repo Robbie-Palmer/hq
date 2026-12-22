@@ -18,6 +18,7 @@ import { getCurrentCompensationAmounts } from "../../domain/portfolioReconciliat
 import { ukPensionAccess } from "../../domain/profileAge";
 import type { RecurringFlow } from "../../domain/recurringFlow";
 import { projectRetirementCapital } from "../../domain/retirementCapital";
+import { retirementDefaults } from "../../domain/retirementDefaults";
 
 const household: Household = {
   id: "home",
@@ -57,7 +58,7 @@ function pension(
     ...changes,
   };
 }
-const draft = initialDraft(12000);
+const draft = initialDraft(retirementDefaults("2026-01-01", 12000, []));
 it.each([
   ["1971-03", "2026-03-01"],
   ["1971-04", "2028-04-01"],
