@@ -1,7 +1,61 @@
 "use client";
 
+import { useAssetTracker } from "./asset-tracker-provider";
+import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { DataControls } from "./data-controls";
 import { ProfileAges } from "./profile-ages";
+import { StatePensionProfile } from "./state-pension-profile";
+
+const select = selectAssetTrackerFields(
+  "household",
+  "localDatasetId",
+  "setStatePension",
+);
+
+function StatePensionProfiles() {
+  const { household, localDatasetId, setStatePension } =
+    useAssetTracker(select);
+  return (
+    <section
+      id="state-pensions"
+      className="scroll-mt-16 space-y-3 rounded-lg border p-4 text-sm"
+    >
+      <h2 className="font-semibold">UK State Pension</h2>
+      <p className="text-muted-foreground">
+        <a
+          className="underline"
+          href="https://www.gov.uk/check-state-pension"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Check your State Pension forecast
+        </a>{" "}
+        and record your annual amount after estimated tax in today’s pounds. You
+        can also save qualifying years from your National Insurance (NI) record.
+        Saving these details does not change your income or projections.
+      </p>
+      <p className="text-muted-foreground">
+        Saving your first forecast upgrades the whole workspace. Older versions
+        of Asset Tracker cannot open it. Keep any backups you made with an older
+        version.
+      </p>
+      {household.members.map((person) => (
+        <StatePensionProfile
+          key={JSON.stringify([localDatasetId, person.id])}
+          person={person}
+          save={(forecast) =>
+            setStatePension({
+              memberId: person.id,
+              previous: person.statePension ?? null,
+              forecast,
+              localDatasetId,
+            })
+          }
+        />
+      ))}
+    </section>
+  );
+}
 
 export function SettingsRoute() {
   return (
@@ -13,6 +67,7 @@ export function SettingsRoute() {
         </p>
       </div>
       <ProfileAges />
+      <StatePensionProfiles />
       <DataControls mode="settings" />
     </div>
   );

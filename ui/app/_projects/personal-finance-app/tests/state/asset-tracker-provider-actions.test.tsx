@@ -201,6 +201,7 @@ const commandMappings = [
     "job-move scenario deleted",
   ],
   ["setNetWorthTarget", "setNetWorthTarget", "net-worth target changed"],
+  ["setStatePension", "setStatePension", "State Pension forecast changed"],
   ["setBirthMonth", "setBirthMonth", "birth month changed"],
   ["addHouseholdMember", "addHouseholdMember", "household member added"],
   [

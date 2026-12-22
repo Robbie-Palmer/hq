@@ -240,6 +240,14 @@ function RestorePreview({
         </p>
       </div>
       <RestoreSummary value={value} />
+      {value.backup.data.household.members.some(
+        (member) => member.statePension,
+      ) && (
+        <p className="text-sm text-muted-foreground">
+          This backup includes a State Pension forecast. Restoring it upgrades
+          the whole workspace. Older versions of Asset Tracker cannot open it.
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         Restoring replaces all current Asset Tracker data in this browser.
         Download a backup first if you may need the current data again.

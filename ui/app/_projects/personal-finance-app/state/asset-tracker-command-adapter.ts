@@ -27,6 +27,8 @@ export interface AssetTrackerCommandAdapter {
   dispose(): void;
 }
 
+const privateFields = new Set(["birthMonth", "positions", "statePension"]);
+
 export function formatAssetTrackerTransitionFailure(
   operation: string,
   error: unknown,
@@ -37,7 +39,7 @@ export function formatAssetTrackerTransitionFailure(
     `Asset Tracker transition "${operation}" failed: ${reason}`,
     "Replay with replayAssetTrackerActions(actionSequence):",
     JSON.stringify(actions, (key, value: unknown) =>
-      key === "birthMonth" || key === "positions" ? undefined : value,
+      privateFields.has(key) ? undefined : value,
     ),
   ].join("\n");
 }

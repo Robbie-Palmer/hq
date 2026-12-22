@@ -290,7 +290,7 @@ describe("Asset Tracker failure diagnostics", () => {
     errorOutput.mockRestore();
   });
 
-  it("omits cleared birth months from diagnostics without mutating the replay log", async () => {
+  it("omits cleared birth months and State Pension records from diagnostics without mutating the replay log", async () => {
     const store = createAssetTrackerStore();
     const adapter = createAssetTrackerCommandAdapter(
       store,
@@ -304,6 +304,13 @@ describe("Asset Tracker failure diagnostics", () => {
         members: demo.household.members.map((member) => ({
           ...member,
           birthMonth: "1981-08",
+          statePension: {
+            startDate: "2050-05-01",
+            asOfDate: "2025-09-10",
+            annualNet: 7623.45,
+            source: "Private pension statement",
+            qualifyingYears: 12,
+          },
         })),
       },
     };
@@ -319,6 +326,12 @@ describe("Asset Tracker failure diagnostics", () => {
       const output = String(log.mock.calls[0]?.[0]);
       expect(output).not.toContain("1981-08");
       expect(output).not.toContain("birthMonth");
+      expect(output).not.toContain("statePension");
+      expect(output).not.toContain("Private pension statement");
+      expect(output).not.toContain("7623.45");
+      expect(JSON.stringify(store.getActionLog())).toContain(
+        "Private pension statement",
+      );
       expect(JSON.stringify(store.getActionLog())).toContain("1981-08");
       const actions = JSON.parse(output.split("\n").at(-1) ?? "[]");
       expect(replayAssetTrackerActions(actions)).toEqual(store.getState());

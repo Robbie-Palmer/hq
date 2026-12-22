@@ -72,6 +72,7 @@ import {
   applySetNetWorthTarget,
   applySetPlanningChecklistItemStatus,
   applySetPropertyValueSelection,
+  applySetStatePension,
   applySetWithdrawalRate,
   applyUpdateCashFlowDecision,
   applyVersionForecastAssumptionSet,
@@ -123,6 +124,7 @@ import {
   type SetNetWorthTargetInput,
   type SetPlanningChecklistItemStatusInput,
   type SetPropertyValueSelectionInput,
+  type SetStatePensionInput,
   type SetWithdrawalRateInput,
   type UpdateCashFlowDecisionInput,
   type VersionForecastAssumptionSetInput,
@@ -272,6 +274,7 @@ export interface AssetTrackerApi {
   renameHouseholdMember(
     input: RenameHouseholdMemberInput,
   ): Promise<AssetTrackerData>;
+  setStatePension(input: SetStatePensionInput): Promise<AssetTrackerData>;
   setBirthMonth(input: SetBirthMonthInput): Promise<AssetTrackerData>;
   setActiveHouseholdScope(scope: HouseholdScope): Promise<AssetTrackerData>;
   setAccountOwnership(
@@ -289,10 +292,31 @@ export type AssetTrackerLoadResult = {
   persisted: boolean;
 };
 
-export const ASSET_TRACKER_STORAGE_KEY = "assettracker:data:v1";
+export const ASSET_TRACKER_STORAGE_KEY = workspaceKey(1);
 
-const MEMBER_INCOME_STORAGE_KEY = "assettracker:data:v2";
-const POSITION_STORAGE_KEY = "assettracker:data:v3";
+const forecastStorageVersion = 4;
+const latestStorageVersion = forecastStorageVersion;
+
+function workspaceKey(version: number) {
+  return `assettracker:data:v${version}`;
+}
+
+function storedWorkspace(storage: Storage) {
+  for (let version = latestStorageVersion; version > 1; version--) {
+    const raw = storage.getItem(workspaceKey(version));
+    if (raw !== null) return { version, raw };
+  }
+  return { version: 1, raw: storage.getItem(ASSET_TRACKER_STORAGE_KEY) };
+}
+
+function requiredVersion(data: AssetTrackerData) {
+  if (data.household.members.some((member) => member.statePension))
+    return forecastStorageVersion;
+  if (data.positions?.length) return 3;
+  if (data.incomeHistory.some((row) => row.memberId)) return 2;
+  return 1;
+}
+
 const DEMO_FORMAT = "assettracker-local-demo-v1";
 const DEMO_GENERATION_KEY = "assettracker:demo-generation";
 const MEMBER_INCOME_FORMAT = "assettracker-local-member-income-v1";
@@ -420,25 +444,22 @@ function parseWorkspace(value: unknown): AssetTrackerData {
 
 // Older tabs can restore, clear or reset without reading their workspace.
 // Retire old copies only once the newest version is durable.
-function writeUpgradedWorkspace(
-  storage: Storage,
-  value: unknown,
-  positions = false,
-) {
-  const useV3 = positions || storage.getItem(POSITION_STORAGE_KEY) !== null;
-  const target = useV3 ? POSITION_STORAGE_KEY : MEMBER_INCOME_STORAGE_KEY;
-  storage.setItem(target, JSON.stringify(value));
-  const retired = [ASSET_TRACKER_STORAGE_KEY];
-  if (useV3) retired.push(MEMBER_INCOME_STORAGE_KEY);
-  for (const key of retired) {
+function writeWorkspace(storage: Storage, value: unknown, version: number) {
+  // commit uses the shared lock when available. Block its unlocked fallback
+  // for upgrades and subsequent writes, even if this edit has no forecast.
+  if (version >= forecastStorageVersion && !globalThis.navigator?.locks) {
+    throw new AssetTrackerCommandError(
+      "SNAPSHOT_LOCK_UNAVAILABLE",
+      "Saving or restoring this workspace requires a browser with Web Locks. No data was changed.",
+    );
+  }
+  storage.setItem(workspaceKey(version), JSON.stringify(value));
+  for (let older = version - 1; older >= 1; older--) {
+    const key = workspaceKey(older);
     try {
       storage.setItem(
         key,
-        JSON.stringify({
-          format: useV3
-            ? "assettracker-moved-to-v3"
-            : "assettracker-moved-to-v2",
-        }),
+        JSON.stringify({ format: `assettracker-moved-to-v${version}` }),
       );
     } catch {
       storage.removeItem(key);
@@ -455,7 +476,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months or consultancy comparisons requires a browser with Web Locks.",
+        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -466,10 +487,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   function readLocalData(): AssetTrackerLoadResult {
     let raw: string | null;
     try {
-      raw =
-        storage.getItem(POSITION_STORAGE_KEY) ??
-        storage.getItem(MEMBER_INCOME_STORAGE_KEY) ??
-        storage.getItem(ASSET_TRACKER_STORAGE_KEY);
+      raw = storedWorkspace(storage).raw;
       if (raw === null) {
         const localDatasetId = storage.getItem(DEMO_GENERATION_KEY);
         const demo = getDemoAssetTrackerData();
@@ -490,22 +508,13 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     const parsed = AssetTrackerDataSchema.parse(data);
     buildRepository(parsed);
     try {
-      const value = storageCompatibleData(parsed);
-      if (
-        parsed.positions?.length ||
-        storage.getItem(POSITION_STORAGE_KEY) !== null ||
-        storage.getItem(MEMBER_INCOME_STORAGE_KEY) !== null ||
-        (isObject(value) && value.format === MEMBER_INCOME_FORMAT)
-      ) {
-        writeUpgradedWorkspace(
-          storage,
-          value,
-          Boolean(parsed.positions?.length),
-        );
-      } else {
-        storage.setItem(ASSET_TRACKER_STORAGE_KEY, JSON.stringify(value));
-      }
+      const version = Math.max(
+        requiredVersion(parsed),
+        storedWorkspace(storage).version,
+      );
+      writeWorkspace(storage, storageCompatibleData(parsed), version);
     } catch (cause) {
+      if (cause instanceof AssetTrackerCommandError) throw cause;
       throw new AssetTrackerStorageError(
         "Browser storage could not be written",
         {
@@ -880,6 +889,12 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     renameHouseholdMember(input) {
       return commit(() => write(applyRenameHouseholdMember(current(), input)));
     },
+    setStatePension(input) {
+      return commit(
+        () => write(applySetStatePension(current(), input, currentDate())),
+        true,
+      );
+    },
     setBirthMonth(input) {
       return commit(
         () => write(applySetBirthMonth(current(), input, currentDate())),
@@ -906,14 +921,13 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     reset() {
       return commit(() => {
         const localDatasetId = globalThis.crypto.randomUUID();
-        if (
-          storage.getItem(POSITION_STORAGE_KEY) !== null ||
-          storage.getItem(MEMBER_INCOME_STORAGE_KEY) !== null
-        ) {
-          writeUpgradedWorkspace(storage, {
-            format: DEMO_FORMAT,
-            localDatasetId,
-          });
+        const { version } = storedWorkspace(storage);
+        if (version > 1) {
+          writeWorkspace(
+            storage,
+            { format: DEMO_FORMAT, localDatasetId },
+            version,
+          );
         } else {
           // The new demo identity only takes effect once removal succeeds.
           storage.setItem(DEMO_GENERATION_KEY, localDatasetId);
