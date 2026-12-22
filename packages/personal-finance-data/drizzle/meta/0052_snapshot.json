@@ -1,5 +1,5 @@
 {
-  "id": "56fd6fe2-f530-4047-9560-2307151aebd2",
+  "id": "a2dc5666-20a1-4b8b-8581-5e1d7d97983a",
   "prevId": "c4fe0dfa-4ba0-40fb-bb69-6c6057e49866",
   "version": "7",
   "dialect": "postgresql",
@@ -14122,6 +14122,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "start_date": {
           "name": "start_date",
           "type": "date",
@@ -14164,6 +14170,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "pension_access_override": {
+          "name": "pension_access_override",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "taxable_withdrawal_tax_rate": {
           "name": "taxable_withdrawal_tax_rate",
           "type": "numeric",
@@ -14200,6 +14212,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "housing_property_id": {
+          "name": "housing_property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "housing_release_date": {
           "name": "housing_release_date",
           "type": "date",
@@ -14227,6 +14245,21 @@
       },
       "indexes": {},
       "foreignKeys": {
+        "retirement_draft_property_fk": {
+          "name": "retirement_draft_property_fk",
+          "tableFrom": "retirement_draft_plan",
+          "tableTo": "financial_account",
+          "columnsFrom": [
+            "household_id",
+            "housing_property_id"
+          ],
+          "columnsTo": [
+            "household_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "retirement_draft_plan_parent_fk": {
           "name": "retirement_draft_plan_parent_fk",
           "tableFrom": "retirement_draft_plan",
@@ -14254,7 +14287,16 @@
       },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "retirement_draft_currency_check": {
+          "name": "retirement_draft_currency_check",
+          "value": "\"retirement_draft_plan\".\"currency\" in ('GBP', 'USD', 'EUR')"
+        },
+        "retirement_draft_property_currency_check": {
+          "name": "retirement_draft_property_currency_check",
+          "value": "\"retirement_draft_plan\".\"housing_property_id\" is null or \"retirement_draft_plan\".\"currency\" is not null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.retirement_exploration": {

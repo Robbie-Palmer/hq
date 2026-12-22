@@ -5105,6 +5105,14 @@
       "RetirementDraft": {
         "type": "object",
         "properties": {
+          "currency": {
+            "type": "string",
+            "enum": [
+              "GBP",
+              "USD",
+              "EUR"
+            ]
+          },
           "startDate": {
             "type": "string",
             "maxLength": 10,
@@ -5134,6 +5142,11 @@
             "maxLength": 10,
             "format": "date"
           },
+          "pensionAccessOverride": {
+            "type": "string",
+            "maxLength": 10,
+            "format": "date"
+          },
           "taxableWithdrawalTaxRate": {
             "type": "number"
           },
@@ -5155,6 +5168,11 @@
               "retain-home",
               "release-equity"
             ]
+          },
+          "housingPropertyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
           },
           "housingReleaseDate": {
             "type": "string",

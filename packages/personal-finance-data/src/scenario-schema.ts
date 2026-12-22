@@ -524,6 +524,7 @@ export const retirementDraftPlan = pgTable(
   "retirement_draft_plan",
   {
     ...planColumns(),
+    currency: text(),
     startDate: date().notNull(),
     plannedRetirementDate: date().notNull(),
     annualSpending: decimal().notNull(),
@@ -531,12 +532,14 @@ export const retirementDraftPlan = pgTable(
     delayedIncomeAnnual: decimal().notNull(),
     delayedIncomeStartDate: date().notNull(),
     pensionAccessDate: date().notNull(),
+    pensionAccessOverride: date(),
     taxableWithdrawalTaxRate: decimal().notNull(),
     pensionWithdrawalTaxRate: decimal().notNull(),
     annualEmployeePensionContribution: decimal().notNull(),
     annualEmployerPensionContribution: decimal().notNull(),
     lowerIncomeRate: decimal().notNull(),
     housingStrategy: text().notNull(),
+    housingPropertyId: uuid(),
     housingReleaseDate: date().notNull(),
     housingReleaseTax: decimal().notNull(),
     housingReleaseFees: decimal().notNull(),
@@ -544,6 +547,14 @@ export const retirementDraftPlan = pgTable(
   },
   (t) => [
     primaryKey({ name: "retirement_draft_plan_pk", columns: [t.householdId, t.planId] }),
+    check("retirement_draft_currency_check", sql`${t.currency} in ('GBP', 'USD', 'EUR')`),
+    check("retirement_draft_property_currency_check", sql`${t.housingPropertyId} is null or ${t.currency} is not null`),
+    // Migration 0052 defers this check so a household deletion can remove both sides.
+    foreignKey({
+      name: "retirement_draft_property_fk",
+      columns: [t.householdId, t.housingPropertyId],
+      foreignColumns: [financialAccount.householdId, financialAccount.id],
+    }),
     foreignKey({
       name: "retirement_draft_plan_parent_fk",
       columns: [t.householdId, t.planId],

@@ -215,6 +215,62 @@ describe("Personal Finance browser authentication", () => {
   });
 });
 
+it("preserves retirement choices through restore, a spending edit and projection export", async () => {
+  const owner = await createUser("retirement-owner");
+  const households = "/api/v1/households";
+  const write = (method: "POST" | "PUT", path: string, body: object) => request(path, owner, {
+    method,
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    body: JSON.stringify(body),
+  });
+  const householdId = crypto.randomUUID();
+  const replacementId = crypto.randomUUID();
+  const created = await write("POST", households, { householdId, name: "Original household" });
+  expect(created.status).toBe(201);
+  const retirementDraft = {
+    startDate: "2026-01-01", plannedRetirementDate: "2040-01-01", annualSpending: 32000,
+    annualNetEmploymentIncome: 50000, delayedIncomeAnnual: 0, delayedIncomeStartDate: "2055-01-01",
+    pensionAccessDate: "2050-01-01", pensionAccessOverride: "2048-01-01", taxableWithdrawalTaxRate: 0,
+    pensionWithdrawalTaxRate: 0.2, annualEmployeePensionContribution: 12000, annualEmployerPensionContribution: 0,
+    lowerIncomeRate: 0.5, currency: "GBP", housingPropertyId: "home", housingStrategy: "release-equity",
+    housingReleaseDate: "2055-01-01", housingReleaseTax: 0, housingReleaseFees: 0,
+    housingRetainedValue: 0, assumptionSets: [],
+  };
+  const restored = await write("POST", `${households}/${householdId}/restores`, {
+    expectedRevision: 0, replacementId,
+    data: {
+      members: [{ id: "primary", displayName: "Owner" }],
+      accounts: [{
+        accountId: "home", name: "Home", assetType: "property", currency: "GBP", liquidity: "illiquid",
+        provider: "Example", openedOn: "2020-01-01", closedOn: null,
+      }],
+      balances: [], income: [], capitalFlows: [], salary: [], transfers: [], recurringFlows: [],
+      hmrcObservations: [], hmrcLabels: [],
+      settings: {
+        baseCurrency: "GBP", expectedAnnualInflation: 0.025, targetIsReal: false,
+        targetNetWorth: null, valuationMaxAgeDays: 7, withdrawalRate: 0.04,
+      },
+      planning: {
+        futureCashFlows: [], planningCases: [], emergencyFundPlans: [], forecastAssumptionSets: [],
+        spendingBaselines: [], decisionRecords: [], mortgageScenarios: [], foreignExchangeDecisions: [],
+        jobMoveScenarios: [], retirementDraft,
+      },
+    },
+  });
+  expect(restored.status).toBe(201);
+  const root = `${households}/${replacementId}`;
+  const planning = await request(`${root}/planning`, owner);
+  expect(planning.status).toBe(200);
+  const saved = await planning.json<{ revision: number; retirementDraft: typeof retirementDraft }>();
+  expect(saved.retirementDraft).toEqual(retirementDraft);
+  const edited = { ...saved.retirementDraft, annualSpending: 33000 };
+  const update = await write("PUT", `${root}/planning`, { expectedRevision: saved.revision, retirementDraft: edited });
+  expect(update.status).toBe(200);
+  const projection = await request(`${root}/projection`, owner);
+  expect(projection.status).toBe(200);
+  await expect(projection.json()).resolves.toMatchObject({ planning: { retirementDraft: edited } });
+});
+
 it("serves an honest empty fund snapshot without provider keys in workerd",async ()=>{
   const user = await createUser("market");
   const response = await request("/api/v1/funds/GB00BD3RZ582",user);

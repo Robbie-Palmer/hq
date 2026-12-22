@@ -5,7 +5,7 @@ import {
   type PlannerDraft,
   type RetirementStressDraft,
 } from "personal-finance-contracts/planner-drafts";
-import type { FinanceCommandDatabase } from "./finance-repository";
+import { FinanceValidationError, type FinanceCommandDatabase } from "./finance-repository";
 import {
   readMix, riskColumns,
   appendPlan, equalRecords,
@@ -77,10 +77,17 @@ export async function readGrowthDraft(db: ReadDatabase, householdId: string, ver
 export async function readRetirementDraft(db: ReadDatabase, householdId: string, version?: PlanRow) {
   if (!version) return undefined;
   const ids = [version.id];
-  const [[plan], assumptionSets, [settings], dates] = await Promise.all([
+  const [[row], assumptionSets, [settings], dates] = await Promise.all([
     db
-      .select()
+      .select({ plan: retirementDraftPlan, housingPropertyId: financialAccount.externalKey })
       .from(retirementDraftPlan)
+      .leftJoin(
+        financialAccount,
+        and(
+          eq(financialAccount.householdId, retirementDraftPlan.householdId),
+          eq(financialAccount.id, retirementDraftPlan.housingPropertyId),
+        ),
+      )
       .where(planScope(retirementDraftPlan, householdId, ids)),
     db
       .select()
@@ -93,12 +100,21 @@ export async function readRetirementDraft(db: ReadDatabase, householdId: string,
         eq(financialAccount.id,retirementAccess.accountId),eq(financialAccount.householdId,retirementAccess.householdId)))
       .where(planScope(retirementAccess,householdId,ids)).orderBy(retirementAccess.ordinal),
   ]);
+  if (!row) throw new Error("Missing saved retirement plan");
+  const { plan, housingPropertyId } = row;
   const exploration = settings && {
     ...Object.fromEntries(Object.entries(settings).filter(([,v])=>v != null)),
     riskMix: readMix(settings),
     accessDates: dates.length ? dates : undefined,
   };
-  return RetirementStressDraftSchema.parse({ ...plan, assumptionSets, exploration });
+  return RetirementStressDraftSchema.parse({
+    ...plan,
+    currency: plan.currency ?? undefined,
+    pensionAccessOverride: plan.pensionAccessOverride ?? undefined,
+    housingPropertyId: housingPropertyId ?? undefined,
+    assumptionSets,
+    exploration,
+  });
 }
 
 export async function saveGrowthDraft(
@@ -136,6 +152,15 @@ export async function saveGrowthDraft(
   ]);
 }
 
+function retirementPropertyId(data: RetirementStressDraft, accounts: Accounts) {
+  if (!data.housingPropertyId) return undefined;
+  const property = requirePlanningAccount(accounts, data.housingPropertyId);
+  if (property.assetType !== "property" || property.currency !== data.currency) {
+    throw new FinanceValidationError("Choose a household property in the retirement draft currency");
+  }
+  return property.id;
+}
+
 export async function saveRetirementDraft(
   tx: FinanceCommandDatabase,
   householdId: string,
@@ -144,6 +169,7 @@ export async function saveRetirementDraft(
   accounts: Accounts,
 ) {
   const data = RetirementStressDraftSchema.parse(input);
+  const housingPropertyId = retirementPropertyId(data, accounts);
   const [previous] = await planRows(tx, householdId, "retirement_draft");
   if (previous && equalRecords(data, await readRetirementDraft(tx, householdId, previous))) return;
   const version = await appendPlan(
@@ -153,7 +179,7 @@ export async function saveRetirementDraft(
     previous,
   );
   const key = { householdId, planId: version.id };
-  await tx.insert(retirementDraftPlan).values({ ...key, ...data });
+  await tx.insert(retirementDraftPlan).values({ ...key, ...data, housingPropertyId });
   if (data.exploration) {
     const {riskMix, accessDates, ...settings}=data.exploration;
     await tx.insert(retirementExploration).values({...key,...settings,...riskColumns(riskMix)});
