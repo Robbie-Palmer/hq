@@ -52,9 +52,15 @@ function overpaymentFundedByCapital(
 // This comparison invests once per month. Include extra payments in the
 // following instalment's budget while retaining the actual payoff date.
 function monthlySchedule(schedule: MortgageScheduleRow[]) {
-  const periods = Map.groupBy(schedule, (row) => row.interimFor ?? row.date);
-  return Array.from(periods.values(), (rows) =>
-    rows.reduce((previous, row) => ({
+  const periods = new Map<string, MortgageScheduleRow>();
+  for (const row of schedule) {
+    const dueDate = row.interimFor ?? row.date;
+    const previous = periods.get(dueDate);
+    if (!previous) {
+      periods.set(dueDate, row);
+      continue;
+    }
+    periods.set(dueDate, {
       ...row,
       openingBalance: previous.openingBalance,
       principal: sumAmounts(previous.principal, row.principal),
@@ -66,8 +72,9 @@ function monthlySchedule(schedule: MortgageScheduleRow[]) {
         row.overpaymentCharge,
       ),
       overpayment: sumAmounts(previous.overpayment, row.overpayment),
-    })),
-  );
+    });
+  }
+  return Array.from(periods.values());
 }
 
 type ScenarioSetup = {
