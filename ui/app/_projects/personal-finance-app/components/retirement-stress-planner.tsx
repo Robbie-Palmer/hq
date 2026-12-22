@@ -37,6 +37,19 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "baseCurrency",
 );
 
+function retirementInputs(
+  tracker: ReturnType<typeof selectRetirementStressPlanner>,
+) {
+  return {
+    accounts: retirementAccounts(tracker),
+    recurringFlows: tracker.recurringFlows?.filter(
+      (flow) =>
+        (flow.conversion?.received.currency ?? flow.currency) ===
+        tracker.baseCurrency,
+    ),
+  };
+}
+
 function defaultAnnualSpending(input: {
   spendingBaselines: ReturnType<typeof useAssetTracker>["spendingBaselines"];
   startDate: string;
@@ -106,7 +119,8 @@ function PrivatePensionAccess({
       {pensions.length > 1 && (
         <p>
           We split planned employee and employer contributions separately using
-          the recurring payments active at the projection start.
+          recurring payments received in the plan currency and active at the
+          projection start.
         </p>
       )}
       {!override && pensions.some((a) => a.estimatedAccess) && (
@@ -177,15 +191,11 @@ export function RetirementStressPlanner() {
       startDate: currentMonth,
     }),
   );
-  const accounts = useMemo(() => retirementAccounts(tracker), [tracker]);
+  const inputs = useMemo(() => retirementInputs(tracker), [tracker]);
+  const { accounts } = inputs;
   const { comparison, error } = useMemo(
-    () =>
-      calculateRetirementStressComparison({
-        draft,
-        accounts,
-        recurringFlows: tracker.recurringFlows,
-      }),
-    [accounts, draft, tracker.recurringFlows],
+    () => calculateRetirementStressComparison({ draft, ...inputs }),
+    [draft, inputs],
   );
 
   return (

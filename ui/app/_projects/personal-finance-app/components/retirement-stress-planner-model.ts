@@ -20,7 +20,9 @@ import { allocatePensions } from "../domain/pensionContributions";
 import { ukPensionAccess } from "../domain/profileAge";
 import type { RecurringFlow } from "../domain/recurringFlow";
 
-const STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
+// Older tabs still write v2 and reject drafts without the old access date.
+const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
+const STORAGE_KEY = "assettracker:retirement-stress-planner:v3";
 
 export type RetirementStressDraft = {
   startDate: string;
@@ -192,13 +194,12 @@ export function initialDraft(annualSpending: number): RetirementStressDraft {
   };
 }
 
-function readStoredDraft(): RetirementStressDraft | null {
+function readStoredDraft(key: string): RetirementStressDraft | null {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
+    const stored = window.localStorage.getItem(key);
     if (stored == null) return null;
     const parsed = RetirementStressDraftSchema.safeParse(JSON.parse(stored));
     if (parsed.success) return parsed.data;
-    window.localStorage.removeItem(STORAGE_KEY);
   } catch {
     return null;
   }
@@ -220,7 +221,8 @@ export function useStoredRetirementStressDraft(
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const stored = readStoredDraft();
+    const stored =
+      readStoredDraft(STORAGE_KEY) ?? readStoredDraft(LEGACY_STORAGE_KEY);
     if (stored != null) setDraft(stored);
     setLoaded(true);
   }, []);

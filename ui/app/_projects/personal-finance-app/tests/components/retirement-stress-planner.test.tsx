@@ -38,6 +38,9 @@ function account(
   };
 }
 
+const legacyKey = "assettracker:retirement-stress-planner:v2";
+const draftKey = "assettracker:retirement-stress-planner:v3";
+
 describe("RetirementStressPlanner", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -97,54 +100,128 @@ describe("RetirementStressPlanner", () => {
     ).toBeVisible();
   });
 
-  it("keeps the old date available to reapply and restores estimates when cleared", () => {
-    const key = "assettracker:retirement-stress-planner:v2";
-    window.localStorage.setItem(
-      key,
-      JSON.stringify({
-        ...initialDraft(12345),
-        pensionAccessOverride: undefined,
-        pensionAccessDate: "2040-08-01",
-      }),
-    );
+  it.each([null, "{}", "invalid JSON"])(
+    "migrates a legacy date once when the current draft is %s",
+    (current) => {
+      if (current !== null) window.localStorage.setItem(draftKey, current);
+      window.localStorage.setItem(
+        legacyKey,
+        JSON.stringify({
+          ...initialDraft(12345),
+          pensionAccessOverride: undefined,
+          pensionAccessDate: "2040-08-01",
+        }),
+      );
+      mockUseAssetTracker.mockReturnValue({
+        household: {
+          members: [{ id: "sam", displayName: "Sam", birthMonth: "1995-11" }],
+        },
+        householdAccounts: [
+          { id: "work", ownership: { kind: "personal", memberId: "sam" } },
+        ],
+        accountDetails: [
+          account({ id: "work", name: "Workplace", taxWrapper: "pension" }),
+        ],
+        baseCurrency: "GBP",
+        spendingBaselines: [],
+      } as unknown as ReturnType<typeof useAssetTracker>);
+      const original = window.localStorage.getItem(legacyKey);
+      const view = render(<RetirementStressPlanner />);
+      const label = /Pension access date override/;
+      expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+        12345,
+      );
+      expect(screen.getByLabelText(label)).toHaveValue("");
+      expect(
+        screen.getByText(/Sam · estimated access from 2052-11-01/),
+      ).toBeVisible();
+      expect(screen.getByText(/minimum age rises/)).toBeVisible();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Use previous date 2040-08-01" }),
+      );
+      expect(screen.getByText(/plan override of 2040-08-01/)).toBeVisible();
+      view.unmount();
+      expect(window.localStorage.getItem(legacyKey)).toBe(original);
+      // An older tab writes its stale copy after the new planner saves.
+      window.localStorage.setItem(
+        legacyKey,
+        JSON.stringify({
+          ...initialDraft(9999),
+          pensionAccessOverride: undefined,
+          pensionAccessDate: "2035-04-01",
+        }),
+      );
+      render(<RetirementStressPlanner />);
+      expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+        12345,
+      );
+      expect(screen.getByLabelText(label)).toHaveValue("2040-08-01");
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "" } });
+      expect(
+        screen.getByText(/Sam · estimated access from 2052-11-01/),
+      ).toBeVisible();
+      expect(
+        JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
+          .pensionAccessOverride,
+      ).toBe("");
+    },
+  );
+
+  it("routes converted payments into the plan currency and ignores other destinations", () => {
+    const flow = {
+      startDate: "2020-01-01",
+      compensationKind: "employeePension",
+      frequency: "monthly",
+      amount: 500,
+    };
     mockUseAssetTracker.mockReturnValue({
-      household: {
-        members: [{ id: "sam", displayName: "Sam", birthMonth: "1995-11" }],
-      },
-      householdAccounts: [
-        { id: "work", ownership: { kind: "personal", memberId: "sam" } },
-      ],
-      accountDetails: [
-        account({ id: "work", name: "Workplace", taxWrapper: "pension" }),
-      ],
       baseCurrency: "GBP",
       spendingBaselines: [],
+      accountDetails: [
+        account({ id: "work", name: "Work", taxWrapper: "pension" }),
+        account({ id: "second", name: "Other", taxWrapper: "pension" }),
+        account({
+          id: "eur",
+          name: "Euros",
+          taxWrapper: "pension",
+          currency: "EUR",
+        }),
+      ],
+      recurringFlows: [
+        {
+          ...flow,
+          id: "converted",
+          name: "Converted",
+          currency: "USD",
+          toAccountId: "work",
+          conversion: { received: { currency: "GBP", amount: 400 } },
+        },
+        {
+          ...flow,
+          id: "foreign",
+          name: "Foreign",
+          currency: "EUR",
+          toAccountId: "eur",
+        },
+        {
+          ...flow,
+          id: "outgoing",
+          name: "Outgoing",
+          currency: "GBP",
+          toAccountId: "eur",
+          conversion: { received: { currency: "EUR", amount: 550 } },
+        },
+      ],
     } as unknown as ReturnType<typeof useAssetTracker>);
-    const view = render(<RetirementStressPlanner />);
-    const label = /Pension access date override/;
-    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
-      12345,
-    );
-    expect(screen.getByLabelText(label)).toHaveValue("");
-    expect(
-      screen.getByText(/Sam · estimated access from 2052-11-01/),
-    ).toBeVisible();
-    expect(screen.getByText(/minimum age rises/)).toBeVisible();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Use previous date 2040-08-01" }),
-    );
-    expect(screen.getByText(/plan override of 2040-08-01/)).toBeVisible();
-    view.unmount();
     render(<RetirementStressPlanner />);
-    expect(screen.getByLabelText(label)).toHaveValue("2040-08-01");
-    fireEvent.change(screen.getByLabelText(label), { target: { value: "" } });
+    fireEvent.change(
+      screen.getByLabelText("Annual gross employee pension contribution"),
+      { target: { value: "1200" } },
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Sam · estimated access from 2052-11-01/),
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
     ).toBeVisible();
-    expect(
-      JSON.parse(window.localStorage.getItem(key) ?? "{}")
-        .pensionAccessOverride,
-    ).toBe("");
   });
 
   it("distinguishes non-UK assumptions and saved pension rules", () => {
@@ -242,9 +319,8 @@ describe("RetirementStressPlanner", () => {
     expect(screen.getByLabelText("Central inflation, %")).toHaveValue(3.2);
     expect(screen.getAllByText("Reduce earned income to 40%")).toHaveLength(3);
     await waitFor(() => {
-      const saved = window.localStorage.getItem(
-        "assettracker:retirement-stress-planner:v2",
-      );
+      expect(window.localStorage.getItem(legacyKey)).toBeNull();
+      const saved = window.localStorage.getItem(draftKey);
       const parsed = JSON.parse(saved ?? "{}");
       expect(parsed.lowerIncomeRate).toBe(0.4);
       expect(parsed.assumptionSets).toEqual(
