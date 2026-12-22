@@ -4,8 +4,12 @@ import {
   type Household,
   personalOwnership,
 } from "../../domain/household";
+import { IncomeRecordSchema } from "../../domain/incomeRecord";
 import { pensionEvidence } from "../../domain/pensionEvidence";
-import type { SalaryHistoryRecord } from "../../domain/salaryHistory";
+import {
+  type SalaryHistoryRecord,
+  SalaryHistoryRecordSchema,
+} from "../../domain/salaryHistory";
 
 const today = "2026-12-01";
 const household: Household = {
@@ -144,6 +148,39 @@ it("ignores zero and foreign receipts, and caps a duplicated windfall within its
     pensionEvidence({ ...data, incomeHistory: [receipt, receipt] }, today)[0]
       ?.qualifyingYears,
   ).toBe(0);
+});
+
+it("caps oversized personal receipts before converting them to pence", () => {
+  const incomeHistory = ["2025-04-07", "2025-04-08"].map((date) =>
+    IncomeRecordSchema.parse({
+      date,
+      currency: "GBP",
+      amount: Number.MAX_VALUE,
+      memberId: "a",
+    }),
+  );
+  expect(
+    pensionEvidence({ ...data, incomeHistory, salaryHistory: [salary] }, today),
+  ).toMatchObject([
+    {
+      memberId: "a",
+      qualifyingYears: 0,
+      years: [{ year: "2025-26", basis: "partial" }],
+    },
+    { memberId: "b", qualifyingYears: 1 },
+  ]);
+});
+
+it("caps oversized gross salary before converting monthly earnings to pence", () => {
+  const record = SalaryHistoryRecordSchema.parse({
+    ...salary,
+    grossPay: Number.MAX_VALUE,
+    effectiveEnd: "2025-05-05",
+  });
+  expect(fromSalary(record)[0]?.qualifyingYears).toBe(0);
+  expect(
+    fromSalary({ ...record, effectiveEnd: "2025-06-05" })[0]?.qualifyingYears,
+  ).toBe(1);
 });
 
 it("never combines two incomplete sources to reach the earnings threshold", () => {

@@ -56,7 +56,13 @@ function monthlySalary(
       continue;
     annual = Math.max(annual, job.grossPay ?? 0);
   }
-  return minorUnits(new Decimal(annual).div(12));
+  return new Decimal(annual).div(12);
+}
+
+// Stored pay can exceed the safe integer range in pence. Apply the NI
+// ceiling first, including the remaining allowance for later receipts.
+function cappedPence(pounds: number | Decimal, limitPence: number) {
+  return minorUnits(Decimal.min(pounds, limitPence / 100));
 }
 
 function isUk(jurisdiction: string) {
@@ -84,8 +90,7 @@ function evidenceForYear(
   const { lowerEarningsLimitPence: lower, upperEarningsLimitPence: upper } =
     thresholds;
   const limit = lower.weekly * 52;
-  const credit = (pence: number) =>
-    pence < lower.monthly ? 0 : Math.min(upper.monthly, pence);
+  const credit = (pence: number) => (pence < lower.monthly ? 0 : pence);
   let salary = 0;
   let receipts = 0;
   let hasPay = false;
@@ -93,10 +98,10 @@ function evidenceForYear(
     const from = boundary(year, i, 6);
     if (from.slice(0, 7) <= after) continue;
     const to = boundary(year, i + 1, 5);
-    const gross = monthlySalary(salaries, from, to);
+    const gross = cappedPence(monthlySalary(salaries, from, to), upper.monthly);
     const paid = income
       .filter((r) => r.date >= from && r.date <= to)
-      .reduce((sum, r) => sum + minorUnits(r.amount), 0);
+      .reduce((sum, r) => sum + cappedPence(r.amount, upper.monthly - sum), 0);
     hasPay ||= gross > 0 || paid > 0;
     salary += credit(gross);
     receipts += credit(paid);
