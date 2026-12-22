@@ -1,9 +1,9 @@
 import {
-  addMonths,
   addYears,
   differenceInCalendarMonths,
   format,
   parseISO,
+  subDays,
 } from "date-fns";
 import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import { isLiability } from "./account";
@@ -354,16 +354,21 @@ function scenarioAccounts(
   });
 }
 
+// Income and contribution end dates are inclusive. Every projection point
+// strictly before the work change still receives full pay.
+function fullPayThrough(path: RetirementProjectionPath, endDate: string) {
+  return path.retirementDate == null
+    ? endDate
+    : isoDate(subDays(parseISO(path.retirementDate), 1));
+}
+
 function employmentIncomeStream(input: {
   facts: RetirementProjectionFacts;
   path: RetirementProjectionPath;
   endDate: string;
 }): RetirementIncomeStream[] {
   if (input.facts.annualNetEmploymentIncome <= 0) return [];
-  const fullIncomeEndDate =
-    input.path.retirementDate == null
-      ? input.endDate
-      : isoDate(addMonths(parseISO(input.path.retirementDate), -1));
+  const fullIncomeEndDate = fullPayThrough(input.path, input.endDate);
   const fullIncome: RetirementIncomeStream = {
     id: `employment-income-full-${input.path.id}`,
     name: "Full net employment income",
@@ -414,25 +419,13 @@ function retirementContributionPeriods(input: {
   path: RetirementProjectionPath;
   endDate: string;
 }): RetirementContributionPeriod[] {
-  if (input.path.id === "stay-in-work") {
-    return [
-      {
-        id: "full",
-        startDate: input.facts.startDate,
-        endDate: input.endDate,
-        multiplier: 1,
-      },
-    ];
-  }
   const fullPeriod: RetirementContributionPeriod = {
     id: "full",
     startDate: input.facts.startDate,
-    endDate: isoDate(
-      addMonths(parseISO(input.facts.plannedRetirementDate), -1),
-    ),
+    endDate: fullPayThrough(input.path, input.endDate),
     multiplier: 1,
   };
-  if (input.path.id === "stop-work") return [fullPeriod];
+  if (input.path.id !== "reduced-work") return [fullPeriod];
   return [
     fullPeriod,
     {

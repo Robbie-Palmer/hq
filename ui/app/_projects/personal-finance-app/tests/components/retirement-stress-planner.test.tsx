@@ -120,6 +120,33 @@ describe("RetirementStressPlanner", () => {
     expect(window.localStorage.getItem(draftKey)).toBeNull();
   });
 
+  it.each([
+    [0, 21000, 18000, 21000],
+    [0, 0, 18000, 18000],
+    [-1, null, 18000, 18000],
+  ])(
+    "uses positive spending when cash required is %s, current spending is %s and history is %s",
+    (cash, current, history, expected) => {
+      mockUseAssetTracker.mockReturnValue({
+        ...tracked,
+        accountDetails: [account({ id: "isa", name: "ISA" })],
+        baseCurrency: "GBP",
+        financialIndependence: {
+          annualCashFlowWhileMortgage: cash,
+          representativeAnnualCurrentExpenditure: current,
+          reconciledAnnualCurrentExpenditure: history,
+        },
+      } as unknown as ReturnType<typeof useAssetTracker>);
+      render(<RetirementStressPlanner />);
+      expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+        expected,
+      );
+      expect(
+        screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+      ).toBeVisible();
+    },
+  );
+
   it("asks for spending and valued balances before projecting, retaining tracked pension payments", () => {
     const pension = account({
       id: "work",

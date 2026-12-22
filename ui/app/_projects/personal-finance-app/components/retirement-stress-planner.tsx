@@ -58,8 +58,11 @@ function trackedInputs(tracker: PlannerTracker) {
   const spending = tracker.financialIndependence;
   const defaults = retirementDefaults(
     tracker.valuationDate ?? todayIsoDate(),
-    spending.annualCashFlowWhileMortgage ??
+    [
+      spending.annualCashFlowWhileMortgage,
       spending.representativeAnnualCurrentExpenditure,
+      spending.reconciledAnnualCurrentExpenditure,
+    ].find((amount) => amount != null && amount > 0) ?? null,
     recurringFlows,
   );
   return { recurringFlows, defaults };
