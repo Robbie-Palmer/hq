@@ -27,7 +27,7 @@ done
 # Pages can serve a previous deployment briefly after Wrangler returns.
 if [[ "${1:-}" == "--verify-build" ]]; then
   build_id="$(<.finance-build/.next/BUILD_ID)"
-  test -n "$build_id"
+  [[ -n "$build_id" ]]
   deadline=$((SECONDS + 120))
   for page in .finance-build/out/assettracker.html .finance-build/out/assettracker/*.html; do
     path="${page#.finance-build/out}"

@@ -14,7 +14,7 @@ pnpm exec next build "$build"
 # Refuse an unexpected export before the production upload.
 for page in app/assettracker/page.tsx app/assettracker/*/page.tsx; do
   route="${page#app/}"
-  test -s "$build/out/${route%/page.tsx}.html"
+  [[ -s "$build/out/${route%/page.tsx}.html" ]]
 done
 for path in "$build"/out/*; do
   case "${path##*/}" in
