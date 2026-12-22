@@ -43,7 +43,7 @@ function PensionStressControls({ stress, change, allowAge }: Controls) {
   return (
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1" htmlFor={id}>
-        Earliest payment
+        <span>Earliest payment</span>
         <select
           id={id}
           className="h-9 rounded-md border bg-background px-2"
@@ -60,7 +60,7 @@ function PensionStressControls({ stress, change, allowAge }: Controls) {
         </select>
       </label>
       <label className="grid gap-1" htmlFor={`${id}-payment`}>
-        Payment retained
+        <span>Payment retained</span>
         <select
           id={`${id}-payment`}
           className="h-9 rounded-md border bg-background px-2"
@@ -240,7 +240,7 @@ type TrialInputs = Readonly<{
 function TrialPanel({ tracker, evidence }: TrialInputs) {
   const { household, employmentPayReferences: pay } = tracker;
   const [incomes, setIncomes] = useState<Record<string, number>>({});
-  const [stress, change] = useState(currentPension);
+  const [stress, setStress] = useState(currentPension);
   const [projectWork, setProjectWork] = useState(true);
   const forecasts = profilePensions(household, pay, evidence, incomes);
   const allowAge = forecasts.every((p) =>
@@ -261,7 +261,7 @@ function TrialPanel({ tracker, evidence }: TrialInputs) {
     <>
       <PensionStressControls
         stress={stress}
-        change={change}
+        change={setStress}
         allowAge={allowAge}
       />
       {forecasts.some((p) => p.qualifyingYears != null && p.working) && (
@@ -271,8 +271,10 @@ function TrialPanel({ tracker, evidence }: TrialInputs) {
             checked={projectWork}
             onChange={(event) => setProjectWork(event.target.checked)}
           />
-          Assume each full future April to March year qualifies for people with
-          recorded take-home pay until their usual pension date.
+          <span>
+            Assume each full future April to March year qualifies for people
+            with recorded take-home pay until their usual pension date.
+          </span>
         </label>
       )}
       {forecasts.map((base) => (
