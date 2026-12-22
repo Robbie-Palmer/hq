@@ -6,11 +6,15 @@ import {
   type RetirementPlannerAccount,
   retirementAccounts,
 } from "../../components/retirement-stress-planner-model";
+import { AssetTrackerDataSchema } from "../../domain/assetTrackerData";
+import { buildRepository } from "../../domain/assetTrackerRepository";
 import {
   equalSharedOwnership,
   type Household,
   personalOwnership,
+  scopeAssetTrackerData,
 } from "../../domain/household";
+import { getCurrentCompensationAmounts } from "../../domain/portfolioReconciliation";
 import { ukPensionAccess } from "../../domain/profileAge";
 import type { RecurringFlow } from "../../domain/recurringFlow";
 import { projectRetirementCapital } from "../../domain/retirementCapital";
@@ -245,3 +249,98 @@ it("only requires a split for the kinds of contributions being projected", () =>
     ).contributionPlans,
   ).toEqual([{ accountId: "b", annualEmployeeGross: 1200, annualEmployer: 0 }]);
 });
+
+it.each([10, undefined])(
+  "weights shared conversions by the member's received amount with fee %s",
+  (fee) => {
+    const accounts = [pension("joint"), pension("personal")];
+    const shared = equalSharedOwnership(household.members.slice(0, 2));
+    const data = AssetTrackerDataSchema.parse({
+      household,
+      accounts: accounts.map((a) => ({ ...a, createdAt: plan.startDate })),
+      snapshots: [],
+      ownership: {
+        accounts: { joint: shared, personal: personalOwnership("a") },
+      },
+      recurringFlows: [
+        payment("converted", {
+          toAccountId: "joint",
+          amount: 1250,
+          currency: "USD",
+          conversion: {
+            provider: "Work",
+            received: { currency: "GBP", amount: 1000 },
+            fee: fee == null ? undefined : { currency: "USD", amount: fee },
+          },
+        }),
+        payment("ordinary", { toAccountId: "personal", amount: 500 }),
+      ],
+    });
+    const member = buildRepository(
+      scopeAssetTrackerData({
+        ...data,
+        household: {
+          ...household,
+          activeScope: { kind: "member", memberId: "a" },
+        },
+      }),
+    );
+    const allocations = (flows: readonly RecurringFlow[]) =>
+      buildRetirementProjectionFacts(
+        { ...plan, annualEmployerPensionContribution: 0 },
+        accounts,
+        flows,
+      ).contributionPlans?.map((p) => p.annualEmployeeGross);
+    expect(allocations(member.recurringFlows)).toEqual([600, 600]);
+    expect(member.recurringFlows[0]).toMatchObject({
+      amount: 625,
+      conversion: {
+        provider: "Work",
+        received: { currency: "GBP", amount: 500 },
+      },
+    });
+    expect(member.recurringFlows[0]?.conversion?.fee).toEqual(
+      fee == null ? undefined : { currency: "USD", amount: 5 },
+    );
+    expect(allocations(scopeAssetTrackerData(data).recurringFlows)).toEqual([
+      800, 400,
+    ]);
+    expect(data.recurringFlows[0]?.conversion?.fee?.amount).toBe(fee);
+  },
+);
+
+it.each([
+  { sent: 0.02, received: 0.01, annual: 0 },
+  { sent: 0.01, received: 0.02, annual: 0.12 },
+])(
+  "annualises the member's receipt when a share of $sent to $received rounds to zero",
+  ({ sent, received, annual }) => {
+    const data = AssetTrackerDataSchema.parse({
+      household: {
+        ...household,
+        activeScope: { kind: "member", memberId: "a" },
+      },
+      accounts: [{ ...pension("joint"), createdAt: plan.startDate }],
+      snapshots: [],
+      ownership: {
+        accounts: { joint: equalSharedOwnership(household.members) },
+      },
+      recurringFlows: [
+        payment("small", {
+          toAccountId: "joint",
+          currency: "USD",
+          amount: sent,
+          conversion: {
+            provider: "Work",
+            received: { currency: "GBP", amount: received },
+          },
+        }),
+      ],
+    });
+    const member = buildRepository(scopeAssetTrackerData(data));
+    expect(
+      getCurrentCompensationAmounts(member, plan.startDate)
+        ?.annualEmployeePensionContribution,
+    ).toBeCloseTo(annual);
+  },
+);

@@ -26,7 +26,7 @@ import type { Currency } from "./currency";
 import type { EmergencyFundAnalysis } from "./emergencyFund";
 import { convertMoneyAtDate } from "./portfolioValuation";
 import {
-  monthlyReceivedAmount,
+  monthlyScale,
   type RecurringFlow,
   recurringFlowReceivedMoney,
 } from "./recurringFlow";
@@ -628,8 +628,7 @@ function replacedCompensation(
     if (money == null) continue;
     const baseAmount = convertMoneyAtDate(repository, money, asOfDate);
     if (baseAmount == null) return null;
-    const annualAmount =
-      baseAmount * (monthlyReceivedAmount(flow) / money.amount) * 12;
+    const annualAmount = baseAmount * monthlyScale(flow) * 12;
     switch (flow.compensationKind) {
       case "takeHomeIncome":
       case "sideIncome":

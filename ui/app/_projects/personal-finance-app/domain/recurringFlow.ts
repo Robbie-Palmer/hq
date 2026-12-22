@@ -115,10 +115,9 @@ export function recurringFlowFeeMoney(flow: RecurringFlow): Money {
   return flow.conversion?.fee ?? { amount: 0, currency: flow.currency };
 }
 
-function monthlyScale(flow: RecurringFlow): number {
-  return flow.amount == null || flow.amount === 0
-    ? 0
-    : monthlyAmount(flow) / flow.amount;
+export function monthlyScale(flow: RecurringFlow): number {
+  // Either side of a member's currency conversion can round to zero.
+  return 1 / MONTHS_PER_PERIOD[flow.frequency];
 }
 
 export function monthlyReceivedAmount(flow: RecurringFlow): number {
