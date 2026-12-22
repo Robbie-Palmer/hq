@@ -91,12 +91,53 @@ Pages client's sign-in and v1 routes, including the approved email check.
 The smoke test checks the active version, health, canary authentication,
 Google sign-in capabilities and rejection of anonymous v1 requests.
 
+### Check retirement draft compatibility
+
+Apply migration `0052` before deploying a Worker that reads the new retirement
+draft columns. Once clients can save or export these drafts, keep a compatible
+Worker serving all planning, projection and restore requests. Older v1 Workers
+can return success while silently dropping `currency`, `housingPropertyId` and
+`pensionAccessOverride`. A successful health check cannot detect that loss.
+
+Before approving a rollback revision, test the candidate Worker against the
+deployed schema. Start in a disposable checkout of the candidate with both
+revisions available. Set `RELEASE_REVISION` to the deployed release. Bring
+over only its migrations and integration tests, leaving the candidate's
+Worker, contracts and repositories in place.
+
+```bash
+git restore --source="${RELEASE_REVISION:?Set the deployed release revision}" --worktree -- \
+  packages/personal-finance-data/drizzle workers/personal-finance-api/tests/integration/auth.test.ts
+env -u TEST_DATABASE_URL -u ALLOW_INTEGRATION_DATABASE \
+  mise //workers/personal-finance-api:test:integration -- -t "preserves retirement choices"
+```
+
+Discard this checkout after testing. Confirm the test ran and passed before
+recording the Worker version mapping.
+
+If the candidate cannot preserve all three choices, roll forward or block
+access to household `/planning`, `/projection` and `/restores` routes for all
+clients before switching traffic. Verify the block and keep it in place until
+a compatible Worker passes the test.
+
+Retain the original backup. A projection exported by an older Worker may
+already be missing the choices. Upgrading alone cannot recover a draft saved
+without them. Compare the latest draft with the last intact version and
+reconcile subsequent edits before saving again. If an older Worker restored
+an incomplete replacement, restore the intact backup with a fresh replacement
+ID and idempotency key after reconciling edits. Replaying the old request
+only returns its original receipt.
+
+### Recover a pre-v1 Worker
+
 If only a pre-v1 Worker is available, withdraw the dependent Pages client and
 disable its Finance proxy first. Verify that the proxy is unavailable before
 setting `PERSONAL_FINANCE_PAGES_CLIENT_WITHDRAWN=1` for this rollback only.
 That setting allows health and canary checks without the browser routes.
 Clear the setting and verify the full smoke test on a compatible Worker before
 restoring Pages access.
+
+### Run a direct rollback
 
 For direct recovery with the same production bindings, set
 `ROLLBACK_REVISION` to the reviewed Git revision and run both commands.
