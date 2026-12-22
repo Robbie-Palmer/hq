@@ -269,3 +269,64 @@ it("keeps the last eligible April boundary fixed when delaying a saved pension",
     annualNet: 0,
   });
 });
+
+it.each([
+  { qualifyingYears: 10, accruedNet: 0.03, expected: 0.01 },
+  { qualifyingYears: 9, accruedNet: 0.03, expected: 0 },
+  { qualifyingYears: 10, accruedNet: 0.01, expected: 0 },
+])(
+  "checks retained accrued rights of £$accruedNet at $qualifyingYears years when the full rate rounds to zero",
+  ({ qualifyingYears, accruedNet, expected }) => {
+    const statePension = {
+      ...forecast,
+      annualNet: 0.01,
+      qualifyingYears,
+      accruedNet,
+    };
+    const household = {
+      ...home,
+      members: [{ id: "a", displayName: "A", statePension }],
+    };
+    const [record] = profilePensions(
+      household,
+      [],
+      [],
+      {},
+      { age: null, paymentPercent: 25 },
+    );
+    if (!record) throw new Error("missing saved pension");
+    expect(record.annualNet).toBe(0);
+    expect(
+      pensionTrial(record, forecast.asOfDate, forecast.startDate, false)
+        .annualNet,
+    ).toBe(expected);
+    expect(
+      profilePensions(household, [], [], {}, { age: null, paymentPercent: 0 }),
+    ).toEqual([]);
+  },
+);
+
+it.each([
+  { today: "2026-04-01", earned: 1, annualNet: 1200 },
+  { today: "2026-04-06", earned: 1, annualNet: 1200 },
+  { today: "2026-04-07", earned: 0, annualNet: 0 },
+])(
+  "counts only whole tax years for a trial opened on $today",
+  ({ today, earned, annualNet }) => {
+    const record = {
+      ...forecast,
+      memberId: "a",
+      name: "A",
+      working: true,
+      asOfDate: today,
+      startDate: "2027-05-01",
+      annualNet: 4200,
+      qualifyingYears: 9,
+    };
+    expect(pensionTrial(record, today, record.startDate, true)).toMatchObject({
+      annualNet,
+      earned,
+      total: 9 + earned,
+    });
+  },
+);

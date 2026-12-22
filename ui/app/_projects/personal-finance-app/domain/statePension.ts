@@ -133,19 +133,28 @@ export function pensionTrial(
   usualStart: string,
   projectWork: boolean,
 ) {
-  const result = statePensionEstimate({
-    startDate: today,
-    retirementDate: usualStart,
-    statePension: { ...record, startDate: usualStart },
-    work: [
-      {
-        startDate: today,
-        annualNetPay: 0,
-        annualPension: 0,
-        countsForStatePension: projectWork && record.working,
+  const result = statePensionEstimate(
+    {
+      startDate: today,
+      retirementDate: usualStart,
+      statePension: {
+        ...record,
+        startDate: usualStart,
+        // Protected rights can survive rounding even when the full rate is zero.
+        // Keep the estimator's qualifying-year check in force for that amount.
+        annualNet: Math.max(record.annualNet, record.accruedNet ?? 0),
       },
-    ],
-  });
+      work: [
+        {
+          startDate: today,
+          annualNetPay: 0,
+          annualPension: 0,
+          countsForStatePension: projectWork && record.working,
+        },
+      ],
+    },
+    "exact-date",
+  );
   return {
     ...result,
     annualNet: result?.annualNet ?? 0,
