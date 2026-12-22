@@ -31,6 +31,10 @@ plan in future backups. **Revert to saved plan** discards edits to that plan.
 Changing currency leaves the plan in its original currency until you choose
 to replace it. Member edits remain separate. There is no server sync.
 
+If another tab saves a different plan, the planner keeps your edits visible
+and blocks saving over the newer version. Copy any changes you want to keep,
+then revert to the saved plan and reapply them. Reload first if prompted.
+
 Restoring a backup starts a fresh workspace and opens its saved plan when
 the currency matches. Edits from older builds have no workspace ID. Use
 **Load earlier browser edits** to review them before saving.

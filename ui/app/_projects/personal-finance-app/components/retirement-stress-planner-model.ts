@@ -7,6 +7,7 @@ import {
   type SetStateAction,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { z } from "zod";
@@ -44,7 +45,10 @@ import {
   includedMortgageSpending,
   type RetirementDefaults,
 } from "../domain/retirementDefaults";
-import type { RetirementPlan } from "../domain/retirementPlan";
+import {
+  type RetirementPlan,
+  RetirementPlanSchema,
+} from "../domain/retirementPlan";
 
 // Older builds share these slots across all views. Only read them for migration.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
@@ -148,7 +152,8 @@ const AssumptionSetSchema: z.ZodType<RetirementAssumptionSet> = z.object({
   earlyReturnShockYears: z.number(),
 });
 
-const RetirementStressDraftSchema: z.ZodType<RetirementStressDraft> = z.object({
+const BrowserDraftSchema = z.object({
+  previousPlan: RetirementPlanSchema.optional(),
   startDate: z.iso.date(),
   plannedRetirementDate: z.iso.date(),
   annualSpending: z.number(),
@@ -231,24 +236,49 @@ export function initialDraft(
   };
 }
 
-function readStoredDraft(key: string): RetirementStressDraft | null {
+type BrowserEdits = {
+  draft: RetirementStressDraft;
+  previous: RetirementPlan | undefined;
+  source?: { key: string; raw: string };
+};
+
+function readStoredDraft(key: string): BrowserEdits | null {
   try {
     const stored = window.localStorage.getItem(key);
     if (stored == null) return null;
-    const parsed = RetirementStressDraftSchema.safeParse(JSON.parse(stored));
-    if (parsed.success) return parsed.data;
+    const parsed = BrowserDraftSchema.safeParse(JSON.parse(stored));
+    if (!parsed.success) return null;
+    const { previousPlan, ...draft } = parsed.data;
+    return { draft, previous: previousPlan, source: { key, raw: stored } };
   } catch {
     return null;
   }
-  return null;
 }
 
-function writeStoredDraft(key: string, draft: RetirementStressDraft): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(draft));
-  } catch {
-    // The comparison remains usable in memory when storage is blocked or full.
-  }
+function usePersistEdits(key: string, edits: BrowserEdits | null) {
+  const written = useRef<string | null>(null);
+  useEffect(() => {
+    try {
+      if (edits?.source?.key === key) {
+        // Opening a draft must not write over newer edits from another tab.
+        written.current = edits.source.raw;
+      } else if (edits) {
+        const raw = JSON.stringify({
+          ...edits.draft,
+          previousPlan: edits.previous,
+        });
+        window.localStorage.setItem(key, raw);
+        written.current = raw;
+      } else if (written.current !== null) {
+        // Saving or reverting must not clear edits another tab has since made.
+        if (window.localStorage.getItem(key) === written.current)
+          window.localStorage.removeItem(key);
+        written.current = null;
+      }
+    } catch {
+      // The comparison remains usable in memory when storage is blocked or full.
+    }
+  }, [key, edits]);
 }
 
 export function retirementDraftKey(
@@ -276,7 +306,7 @@ function readBrowserDraft(key: string) {
   );
 }
 
-export function editablePlan(plan: RetirementPlan): RetirementStressDraft {
+function editablePlan(plan: RetirementPlan): RetirementStressDraft {
   const { currency: _currency, exploration: _exploration, ...fields } = plan;
   return { ...fields, pensionAccessOverride: plan.pensionAccessOverride ?? "" };
 }
@@ -284,32 +314,60 @@ export function editablePlan(plan: RetirementPlan): RetirementStressDraft {
 export function useStoredRetirementStressDraft(
   defaults: RetirementDefaults,
   storageKey: string,
-  plan: RetirementPlan | undefined,
-  earlierKey: string,
+  tracker: {
+    retirementDraft?: RetirementPlan;
+    baseCurrency: Currency;
+    household: Household;
+  },
 ) {
+  const { retirementDraft: plan, baseCurrency, household } = tracker;
+  const earlierKey = retirementDraftKey(household, baseCurrency);
   const initial = useMemo(
-    () => (plan ? editablePlan(plan) : initialDraft(defaults)),
-    [defaults, plan],
+    () =>
+      plan?.currency === baseCurrency
+        ? editablePlan(plan)
+        : initialDraft(defaults),
+    [defaults, plan, baseCurrency],
   );
-  const [edits, setEdits] = useState<RetirementStressDraft | null>(null);
+  const [edits, setEdits] = useState<BrowserEdits | null>(null);
   const [earlier, setEarlier] = useState<RetirementStressDraft | null>(null);
-
+  const [savedAtOpen] = useState(!!plan);
   useEffect(() => {
-    setEdits(readBrowserDraft(storageKey));
-    // Pre-upgrade edits cannot be tied to a particular restored workspace.
-    if (earlierKey !== storageKey) setEarlier(readBrowserDraft(earlierKey));
-  }, [storageKey, earlierKey]);
-
-  // Until the first edit, follow the tracker without freezing a copy on disk.
-  useEffect(() => {
-    if (edits) writeStoredDraft(storageKey, edits);
-  }, [edits, storageKey]);
-
-  const setDraft: Dispatch<SetStateAction<RetirementStressDraft>> = (change) =>
-    setEdits((current) =>
-      typeof change === "function" ? change(current ?? initial) : change,
+    // A saved workspace must never fall back to older, unscoped drafts.
+    setEdits(
+      savedAtOpen ? readStoredDraft(storageKey) : readBrowserDraft(storageKey),
     );
-  return { draft: edits ?? initial, setDraft, earlier: edits ? null : earlier };
+    if (earlierKey !== storageKey)
+      setEarlier(readBrowserDraft(earlierKey)?.draft ?? null);
+  }, [storageKey, earlierKey, savedAtOpen]);
+  usePersistEdits(storageKey, edits);
+
+  const draft = edits?.draft ?? initial;
+  const setDraft: Dispatch<SetStateAction<RetirementStressDraft>> = (change) =>
+    setEdits((current) => ({
+      draft:
+        typeof change === "function"
+          ? change(current?.draft ?? initial)
+          : change,
+      // An absent plan is itself the baseline until this editor saves or reverts.
+      previous: current ? current.previous : plan,
+    }));
+  function saved(next: RetirementPlan) {
+    // Preserve edits made while waiting for the Web Lock.
+    setEdits((current) =>
+      current && current.draft !== draft
+        ? { draft: current.draft, previous: next }
+        : null,
+    );
+  }
+  return {
+    draft,
+    setDraft,
+    earlier: edits ? null : earlier,
+    previous: edits ? edits.previous : plan,
+    saved,
+    revert: () => setEdits(null),
+  };
 }
 
 type HousingAccount = Pick<

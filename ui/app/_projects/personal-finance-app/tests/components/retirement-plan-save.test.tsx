@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLocalAssetTrackerApi } from "../../api/assettracker";
 import {
@@ -12,10 +18,18 @@ import { retirementDefaults } from "../../domain/retirementDefaults";
 import { householdPlan } from "../fixtures/retirementPlan";
 
 function LoadedPlanner() {
+  const setRate = useAssetTracker((tracker) => tracker.setWithdrawalRate);
   const ready = useAssetTracker(
     (tracker) => tracker.localDataStatus === "ready",
   );
-  return ready ? <RetirementStressPlanner /> : null;
+  return ready ? (
+    <>
+      <button type="button" onClick={() => void setRate(0.035)}>
+        Change withdrawal rate
+      </button>
+      <RetirementStressPlanner />
+    </>
+  ) : null;
 }
 
 async function openPlanner() {
@@ -63,6 +77,101 @@ describe("household retirement plan", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("keeps the original plan behind edits when another action refreshes the workspace", async () => {
+    const { localDatasetId } = (await api.load()).data;
+    const original = await api.saveRetirementDraft({
+      plan: householdPlan(),
+      previous: undefined,
+      localDatasetId,
+    });
+    const view = await openPlanner();
+    edit(spending(), "29000");
+    const newer = { ...householdPlan(), annualSpending: 42000 };
+    await api.saveRetirementDraft({
+      plan: newer,
+      previous: original.retirementDraft,
+      localDatasetId,
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Change withdrawal rate" }),
+      );
+    });
+    expect((await api.load()).data.settings.withdrawalRate).toBe(0.035);
+    edit(spending(), "30000");
+    await act(async () => save());
+    expect((await api.load()).data.retirementDraft?.annualSpending).toBe(42000);
+    expect(spending()).toHaveValue(30000);
+    view.unmount();
+    await openPlanner();
+    expect(spending()).toHaveValue(30000);
+    expect(screen.getByText(/saved plan changed since/)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Save household plan" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revert to saved plan" }),
+    );
+    expect(spending()).toHaveValue(42000);
+    edit(spending(), "43000");
+    save();
+    await screen.findByText(savedMessage);
+    expect((await api.load()).data.retirementDraft?.annualSpending).toBe(43000);
+  });
+
+  it("preserves edits made while a save waits for the browser lock", async () => {
+    await openPlanner();
+    const gate = Promise.withResolvers<void>();
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: (_name: string, callback: () => unknown) =>
+          gate.promise.then(callback),
+      },
+    });
+    edit(spending(), "21000");
+    save();
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    edit(spending(), "22000");
+    await act(async () => gate.resolve());
+    expect((await api.load()).data.retirementDraft?.annualSpending).toBe(21000);
+    expect(spending()).toHaveValue(22000);
+    save();
+    await screen.findByText(savedMessage);
+    expect((await api.load()).data.retirementDraft?.annualSpending).toBe(22000);
+  });
+
+  it("protects edits started without a saved plan when another currency is saved", async () => {
+    const { localDatasetId } = (await api.load()).data;
+    const view = await openPlanner();
+    edit(spending(), "27000");
+    view.unmount();
+    await api.setBaseCurrency({ currency: "USD" });
+    await api.saveRetirementDraft({
+      previous: undefined,
+      localDatasetId,
+      plan: { ...householdPlan(), currency: "USD" },
+    });
+    await api.setBaseCurrency({ currency: "GBP" });
+    await openPlanner();
+    expect(spending()).toHaveValue(27000);
+    const replace = screen.getByRole("button", {
+      name: "Replace USD plan with GBP plan",
+    });
+    expect(replace).toBeDisabled();
+    const key = `assettracker:retirement-stress-planner:v5:["household",null,"GBP"]:${localDatasetId}`;
+    const newer = JSON.stringify(
+      initialDraft(retirementDefaults("2026-01-01", 46000, [])),
+    );
+    window.localStorage.setItem(key, newer);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Discard outdated edits" }),
+    );
+    expect(spending()).toHaveValue(0);
+    expect(replace).toBeEnabled();
+    expect(window.localStorage.getItem(key)).toBe(newer);
+    expect((await api.load()).data.retirementDraft?.currency).toBe("USD");
   });
 
   it("backs up only saved assumptions and restores them ahead of browser edits", async () => {

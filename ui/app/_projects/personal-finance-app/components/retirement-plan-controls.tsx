@@ -6,10 +6,7 @@ import {
   RetirementPlanSchema,
 } from "../domain/retirementPlan";
 import type { AssetTrackerContextValue } from "./asset-tracker-provider";
-import {
-  editablePlan,
-  type RetirementStressDraft,
-} from "./retirement-stress-planner-model";
+import type { useStoredRetirementStressDraft } from "./retirement-stress-planner-model";
 
 type Tracker = Pick<
   AssetTrackerContextValue,
@@ -22,16 +19,16 @@ type Tracker = Pick<
 
 type Controls = Readonly<{
   tracker: Tracker;
-  draft: RetirementStressDraft;
-  setDraft: (value: RetirementStressDraft) => void;
-  earlier: RetirementStressDraft | null;
+  editor: ReturnType<typeof useStoredRetirementStressDraft>;
 }>;
 
-function usePlanSave(tracker: Tracker, draft: RetirementStressDraft) {
-  const { baseCurrency, retirementDraft: previous, localDatasetId } = tracker;
+function usePlanSave({ tracker, editor }: Controls) {
+  const { baseCurrency, retirementDraft: latest, localDatasetId } = tracker;
+  const { draft, previous } = editor;
+  const conflict = JSON.stringify(previous) !== JSON.stringify(latest);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const matching = previous?.currency === baseCurrency ? previous : undefined;
+  const matching = latest?.currency === baseCurrency ? latest : undefined;
   const candidate = RetirementPlanSchema.safeParse({
     ...draft,
     currency: baseCurrency,
@@ -39,6 +36,7 @@ function usePlanSave(tracker: Tracker, draft: RetirementStressDraft) {
     exploration: matching?.exploration,
   });
   const saved =
+    !conflict &&
     matching &&
     candidate.success &&
     JSON.stringify(candidate.data) === JSON.stringify(matching);
@@ -51,6 +49,7 @@ function usePlanSave(tracker: Tracker, draft: RetirementStressDraft) {
         previous,
         localDatasetId,
       });
+      editor.saved(plan);
     } catch (cause) {
       setError(
         cause instanceof AssetTrackerDataError
@@ -62,19 +61,41 @@ function usePlanSave(tracker: Tracker, draft: RetirementStressDraft) {
     }
   }
   const label =
-    previous && !matching
-      ? `Replace ${previous.currency} plan with ${baseCurrency} plan`
+    latest && !matching
+      ? `Replace ${latest.currency} plan with ${baseCurrency} plan`
       : "Save household plan";
-  return { saved, saving, matching, candidate, save, label, error, setError };
+  function revert() {
+    setError(null);
+    editor.revert();
+  }
+  return {
+    saved,
+    saving,
+    matching,
+    valid: candidate.success,
+    onSave:
+      candidate.success && !saved && !saving && !conflict
+        ? () => void save(candidate.data)
+        : undefined,
+    label,
+    error,
+    conflict,
+    revert,
+  };
 }
 
-function HouseholdPlan({
-  tracker,
-  draft,
-  setDraft,
-}: Omit<Controls, "earlier">) {
-  const { saved, saving, matching, candidate, save, label, error, setError } =
-    usePlanSave(tracker, draft);
+function HouseholdPlan(props: Controls) {
+  const {
+    saved,
+    saving,
+    matching,
+    valid,
+    onSave,
+    label,
+    error,
+    conflict,
+    revert,
+  } = usePlanSave(props);
   return (
     <>
       <output className="block">
@@ -83,34 +104,30 @@ function HouseholdPlan({
           : "Edits stay in this browser. Save one household plan to include it in future backups."}
       </output>
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          disabled={saving || saved || !candidate.success}
-          onClick={
-            candidate.success ? () => void save(candidate.data) : undefined
-          }
-        >
+        <Button type="button" size="sm" disabled={!onSave} onClick={onSave}>
           {saving ? "Saving…" : label}
         </Button>
-        {matching && !saved && (
+        {(conflict || matching) && !saved && (
           <Button
             type="button"
             size="sm"
             variant="outline"
             disabled={saving}
-            onClick={() => {
-              setError(null);
-              setDraft(editablePlan(matching));
-            }}
+            onClick={revert}
           >
-            Revert to saved plan
+            {matching ? "Revert to saved plan" : "Discard outdated edits"}
           </Button>
         )}
       </div>
-      {!candidate.success && (
+      {!valid && (
         <p role="alert">
           Check the dates and assumptions before saving this plan.
+        </p>
+      )}
+      {conflict && (
+        <p role="alert">
+          The saved plan changed since you started editing. Copy any changes you
+          want to keep before discarding these edits.
         </p>
       )}
       {error && <p role="alert">{error}</p>}
@@ -118,7 +135,8 @@ function HouseholdPlan({
   );
 }
 
-export function RetirementPlanControls({ earlier, ...props }: Controls) {
+export function RetirementPlanControls(props: Controls) {
+  const { earlier, setDraft } = props.editor;
   return (
     <div className="space-y-2 text-sm">
       {props.tracker.household.activeScope.kind === "household" ? (
@@ -139,7 +157,7 @@ export function RetirementPlanControls({ earlier, ...props }: Controls) {
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => props.setDraft(earlier)}
+            onClick={() => setDraft(earlier)}
           >
             Load earlier browser edits
           </Button>

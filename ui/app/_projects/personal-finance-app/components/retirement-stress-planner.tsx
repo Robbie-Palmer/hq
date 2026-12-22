@@ -414,15 +414,8 @@ function useRetirementPlan({
   storageKey,
 }: Readonly<{ tracker: PlannerTracker; storageKey: string }>) {
   const { inputs, defaults } = useMemo(() => trackedInputs(tracker), [tracker]);
-  const { draft, setDraft, earlier } = useStoredRetirementStressDraft(
-    defaults,
-    storageKey,
-    tracker.household.activeScope.kind === "household" &&
-      tracker.retirementDraft?.currency === tracker.baseCurrency
-      ? tracker.retirementDraft
-      : undefined,
-    retirementDraftKey(tracker.household, tracker.baseCurrency),
-  );
+  const editor = useStoredRetirementStressDraft(defaults, storageKey, tracker);
+  const { draft } = editor;
   const { accounts, recurringFlows } = useMemo(
     () =>
       draft.startDate === defaults.startDate
@@ -479,9 +472,7 @@ function useRetirementPlan({
   return {
     defaults,
     mortgage: schedule.mortgage?.includedSpending ?? null,
-    earlier,
-    draft,
-    setDraft,
+    editor,
     accounts,
     valued,
     comparison,
@@ -495,9 +486,9 @@ function RetirementPlan(
 ) {
   const { tracker } = props;
   const plan = useRetirementPlan(props);
-  const { draft, setDraft, accounts } = plan;
+  const { draft, setDraft } = plan.editor;
+  const { accounts } = plan;
   const assumptions = { draft, setDraft, accounts };
-  const controls = { tracker, draft, setDraft, earlier: plan.earlier };
   return (
     <Card className="min-w-0">
       <CardHeader>
@@ -511,7 +502,7 @@ function RetirementPlan(
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <RetirementPlanControls {...controls} />
+        <RetirementPlanControls tracker={tracker} editor={plan.editor} />
         <HouseholdAccountSummary
           accounts={accounts}
           override={draft.pensionAccessOverride}
