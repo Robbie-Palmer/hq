@@ -709,12 +709,13 @@ function housingSchedule(scenario: RetirementCapitalScenario) {
   // settle the sale first so the paid-off loan cannot be charged again.
   const byDate = new Map<string, PlanFlow[]>();
   for (const event of events.sort((a, b) => a.date.localeCompare(b.date))) {
-    const date = statementDateFor(event.date, scenario);
-    if (!date) continue;
+    const statementDate = statementDateFor(event.date, scenario);
+    if (!statementDate) continue;
     if (event.debtId) scheduledLoans.add(event.debtId);
-    const flows = byDate.get(date) ?? [];
-    flows.push({ ...event, date });
-    byDate.set(date, flows);
+    const flows = byDate.get(statementDate) ?? [];
+    // The ledger checks withdrawal access on the event date.
+    flows.push(event);
+    byDate.set(statementDate, flows);
   }
   return { scheduledLoans, byDate };
 }

@@ -839,6 +839,42 @@ describe("scheduled mortgages", () => {
       });
     },
   );
+  it("checks pension access on each payment date within a single statement", () => {
+    const pension = account({
+      id: "pension",
+      name: "Pension",
+      balance: 2000,
+      taxWrapper: "pension",
+      accessPolicy: {
+        accessibleFromDate: "2035-02-20",
+        accessDelayMonths: 0,
+        withdrawalFeeRate: 0,
+        taxTreatment: { kind: "fixed-rate", rate: 0.2 },
+        canFundOrdinarySpending: true,
+      },
+    });
+    const result = projectRetirementCapital(
+      scenario([pension, loan], {
+        startDate: "2035-01-31",
+        endDate: "2035-02-28",
+        openingSnapshot: true,
+        annualSpending: 0,
+        withdrawalOrder: [pension.id],
+        mortgagePayments: [
+          { ...instalment, date: "2035-02-10" },
+          { ...instalment, date: "2035-02-20" },
+        ],
+      }),
+    );
+    expect(result.points[1]).toMatchObject({
+      date: "2035-02-28",
+      spendingRequired: 1120,
+      spendingShortfall: 560,
+      grossWithdrawal: 700,
+      tax: 140,
+      liabilities: 500,
+    });
+  });
   it("tracks multiple loans separately and stops billing after payoff", () => {
     const result = projectRetirementCapital(
       scenario([cash, loan, { ...loan, id: "other", balance: -100 }], {
