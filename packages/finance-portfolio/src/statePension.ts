@@ -23,7 +23,9 @@ export type StatePensionForecast = {
   rateTable?: { gross: number; net: number }[];
 };
 
-function paidMonth(plan: HouseholdPlan, fiscalYear: number, offset: number) {
+type PensionPlan = Pick<HouseholdPlan, "startDate" | "retirementDate" | "work" | "statePension">;
+
+function paidMonth(plan: PensionPlan, fiscalYear: number, offset: number) {
   const year = fiscalYear + Math.floor((offset + 3) / 12);
   const month = ((offset + 3) % 12) + 1;
   const key = [year, String(month).padStart(2, "0")].join("-");
@@ -49,7 +51,7 @@ const payrollMonths = Array.from({ length: 12 }, (_, i) => i);
 
 // Assume every complete April–March year of paid work or credits qualifies. A later
 // stop can only add years, preserving the retirement solver's ordering.
-function additionalYears(plan: HouseholdPlan, pensionDate: string) {
+function additionalYears(plan: PensionPlan, pensionDate: string) {
   let years = 0;
   const recordMonth = plan.statePension?.asOfDate?.slice(0, 7) ?? "";
   const opening = plan.startDate.slice(0, 7);
@@ -75,7 +77,7 @@ function additionalYears(plan: HouseholdPlan, pensionDate: string) {
  * Accrue 1/35 per qualifying year at a constant effective tax rate. Use the
  * individual's earned-to-date estimate for pre-2016 rights and protected pay.
  */
-export function statePensionEstimate(plan: HouseholdPlan):
+export function statePensionEstimate(plan: PensionPlan):
   | {
       startDate: string;
       annualNet: number;

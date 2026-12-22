@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/card";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { CompoundGrowthPlanner } from "./compound-growth-planner";
+import { PensionTrials } from "./pension-estimates";
 import { PortfolioGoal } from "./portfolio-goal";
 import { RetirementStressPlanner } from "./retirement-stress-planner";
 
@@ -180,6 +181,7 @@ export function PlanningRoute() {
       </div>
       <CompoundGrowthPlanner />
       <RetirementStressPlanner />
+      <PensionTrials />
       <PortfolioGoal showIncomeTools={false} />
       <PlanningCaseChecklists />
     </div>

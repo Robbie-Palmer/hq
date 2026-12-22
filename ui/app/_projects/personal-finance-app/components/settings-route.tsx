@@ -34,7 +34,8 @@ function StatePensionProfiles() {
         </a>{" "}
         and record your annual amount after estimated tax in today’s pounds. You
         can also save qualifying years from your National Insurance (NI) record.
-        Saving these details does not change your income or projections.
+        The State Pension stress test in Financial independence uses these
+        details. Your income and retirement projection stay unchanged.
       </p>
       <p className="text-muted-foreground">
         Saving your first forecast upgrades the whole workspace. Older versions
