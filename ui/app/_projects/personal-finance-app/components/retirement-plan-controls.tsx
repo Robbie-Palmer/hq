@@ -77,11 +77,11 @@ function HouseholdPlan({
     usePlanSave(tracker, draft);
   return (
     <>
-      <p role="status">
+      <output className="block">
         {saved
           ? "This plan is saved in this browser and will be included in your next backup."
           : "Edits stay in this browser. Save one household plan to include it in future backups."}
-      </p>
+      </output>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

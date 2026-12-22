@@ -70,7 +70,7 @@ describe("household retirement plan", () => {
     edit(spending(), "28000");
     edit(screen.getByLabelText(override), "2049-04-11");
     save();
-    await screen.findByText(savedMessage);
+    expect(await screen.findByText(savedMessage)).toHaveRole("status");
     const saved = (await api.load()).data;
     expect(saved.retirementDraft).toMatchObject({
       annualSpending: 28000,
