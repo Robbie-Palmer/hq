@@ -310,6 +310,13 @@ describe("AssetTrackerProvider action facade", () => {
     expect(click).toHaveBeenCalledTimes(3);
   });
 
+  it("derives NI evidence without saving forecasts", () => {
+    renderProvider();
+    const view = getTracker();
+    expect(view.pensionEvidence()).toEqual([]);
+    expect(adapterState.operations).toEqual([]);
+  });
+
   it("separates the demo household’s financial performance from its property", () => {
     renderProvider();
     const groups = getTracker().investmentPerformance();

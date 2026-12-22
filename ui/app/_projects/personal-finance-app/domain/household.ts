@@ -262,7 +262,7 @@ type MigratableData = {
   holdingObservations?: Array<{ id: string; accountId: string }>;
 };
 
-function fallbackOwner(data: MigratableData): Ownership {
+function fallbackOwner(data: Pick<MigratableData, "household">): Ownership {
   return personalOwnership(
     data.household.members[0]?.id ?? DEFAULT_HOUSEHOLD_MEMBER_ID,
   );
@@ -270,7 +270,7 @@ function fallbackOwner(data: MigratableData): Ownership {
 
 /** Older imports recorded one owner or a shared household total per date. */
 export function incomeOwner(
-  data: AssetTrackerData,
+  data: Pick<AssetTrackerData, "ownership" | "household">,
   row: AssetTrackerData["incomeHistory"][number],
 ): Ownership {
   return row.memberId

@@ -10,11 +10,13 @@ const select = selectAssetTrackerFields(
   "household",
   "localDatasetId",
   "setStatePension",
+  "pensionEvidence",
 );
 
 function StatePensionProfiles() {
-  const { household, localDatasetId, setStatePension } =
+  const { household, localDatasetId, setStatePension, pensionEvidence } =
     useAssetTracker(select);
+  const evidence = pensionEvidence();
   return (
     <section
       id="state-pensions"
@@ -43,6 +45,7 @@ function StatePensionProfiles() {
         <StatePensionProfile
           key={JSON.stringify([localDatasetId, person.id])}
           person={person}
+          evidence={evidence.find((entry) => entry.memberId === person.id)}
           save={(forecast) =>
             setStatePension({
               memberId: person.id,

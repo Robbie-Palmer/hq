@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AssetTrackerCommandError } from "../domain/assetTrackerCommands";
 import { type HouseholdMember, sameStatePension } from "../domain/household";
+import type { PensionEvidence } from "../domain/pensionEvidence";
 import { formatAccountCurrency, todayIsoDate } from "../lib";
 
 function forecastMethod(saved?: SavedStatePension) {
@@ -223,15 +224,62 @@ function forecastSummary(saved?: SavedStatePension) {
   return `${amount} from ${saved.startDate}`;
 }
 
+const sources = {
+  salary: "Salary history",
+  income: "Income receipts only",
+  partial: "Below the threshold, excluded",
+};
+
+function PayEvidence({ evidence }: Readonly<{ evidence: PensionEvidence }>) {
+  return (
+    <div className="mt-3 space-y-2 rounded-md bg-muted p-3">
+      <p className="font-medium">
+        Estimated NI years from pay history · {evidence.qualifyingYears}
+      </p>
+      <ul className="list-inside list-disc">
+        {evidence.years.map(({ year, basis }) => (
+          <li key={year}>
+            {year} · {sources[basis]}
+          </li>
+        ))}
+      </ul>
+      <p>
+        We check completed tax years from April 2016 against National Insurance
+        earnings limits. We use the highest UK annual salary covering each full
+        tax month. We check personal GBP receipts separately because they may
+        include the same pay or other income. Salary sacrifice, missing pay, NI
+        credits and earlier years can change the result.
+      </p>
+      <p>
+        <a
+          className="underline"
+          href="https://www.gov.uk/check-national-insurance-record"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Check your National Insurance record
+        </a>{" "}
+        for confirmed years before saving a forecast.
+      </p>
+    </div>
+  );
+}
+
 export function StatePensionProfile({
   person,
+  evidence,
   save,
-}: Readonly<{ person: HouseholdMember; save: Save }>) {
+}: Readonly<{
+  person: HouseholdMember;
+  evidence?: PensionEvidence;
+  save: Save;
+}>) {
   return (
     <details className="border-t py-2">
       <summary className="cursor-pointer font-medium">
         {person.displayName} · {forecastSummary(person.statePension)}
       </summary>
+      {evidence && <PayEvidence evidence={evidence} />}
       <ForecastEditor
         key={JSON.stringify(person.statePension)}
         person={person}

@@ -158,12 +158,14 @@ import {
 import { buildCashSchedule } from "../domain/cashCalendar";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
+import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
 import { visiblePositions, withPositions } from "../domain/positions";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
   accountDetails: AccountDetailView[];
+  pensionEvidence: () => ReturnType<typeof pensionEvidence>;
   investmentPerformance: (
     frequency?: PerformanceFrequency,
   ) => ReturnType<typeof getInvestmentPerformance>;
@@ -608,6 +610,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   return {
     accounts,
     accountDetails,
+    pensionEvidence: () => pensionEvidence(data, todayIsoDate()),
     investmentPerformance: (frequency?: PerformanceFrequency) =>
       getInvestmentPerformance(repository, frequency),
     getBalanceImportSource: () => balanceImportSource(data),
