@@ -198,6 +198,7 @@ describe("compareRetirementProjectionRanges", () => {
       const input = facts();
       input.openingSnapshot = true;
       input.annualSpending = 0;
+      input.annualNetEmploymentIncome = 0;
       input.delayedIncomeAnnual = 0;
       const result = compareRetirementProjectionRanges({
         facts: input,
@@ -218,7 +219,7 @@ describe("compareRetirementProjectionRanges", () => {
     },
   );
 
-  it("funds the dated mortgage once in every retirement path without investing spare pay", () => {
+  it("funds the dated mortgage once and saves only the pay left after the instalment", () => {
     const input = facts();
     input.openingSnapshot = true;
     input.plannedRetirementDate = input.startDate;
@@ -261,9 +262,57 @@ describe("compareRetirementProjectionRanges", () => {
       result.pathComparisons.map(({ outcomes }) => outcomes[0]),
     ).toMatchObject([
       { liabilities: 0, liquidWithdrawalCapital: 4440 },
-      { liabilities: 0, liquidWithdrawalCapital: 5000 },
-      { liabilities: 0, liquidWithdrawalCapital: 4940 },
+      { liabilities: 0, liquidWithdrawalCapital: 124440 },
+      { liabilities: 0, liquidWithdrawalCapital: 64440 },
     ]);
+  });
+
+  it("keeps pay rises on the projection anniversary when hours change mid-year", () => {
+    const result = compareRetirementProjectionRanges({
+      facts: {
+        ...facts(),
+        openingSnapshot: true,
+        plannedRetirementDate: "2028-07-01",
+        annualNetEmploymentIncome: 12_000,
+        annualSpending: 0,
+        delayedIncomeAnnual: 0,
+        accounts: [account({ id: "isa", name: "ISA", balance: 0 })],
+        withdrawalOrder: ["isa"],
+      },
+      assumptionSets: [
+        {
+          ...assumptions[1],
+          annualReturn: 0,
+          annualFeeRate: 0,
+          annualInflation: 0.1,
+        },
+      ],
+      pathOptions: { lowerIncomeRate: 0.5 },
+    });
+    // The first raise is in January 2028. Six full payments follow before July.
+    const beforeChange = 11 * 1000 + 6 * 1100;
+    const monthly = (year: number) => Math.round(100_000 * 1.1 ** year) / 100;
+    const later = Array.from(
+      { length: 8 },
+      (_, i) => monthly(i + 2) * 12,
+    ).reduce((sum, year) => sum + year, 6 * 1100 + monthly(10));
+    const [stop, stay, reduce] = result.pathComparisons.map(
+      ({ outcomes }) => outcomes[0]?.totalNetWorth,
+    );
+    expect(stop).toBe(beforeChange);
+    expect(stay).toBeCloseTo(beforeChange + later);
+    expect(reduce).toBeCloseTo(beforeChange + later / 2, 0);
+  });
+
+  it("keeps full pay when the work change is beyond the comparison horizon", () => {
+    const result = compareRetirementProjectionRanges({
+      facts: { ...facts(), plannedRetirementDate: "2052-01-01" },
+      assumptionSets: [assumptions[1]],
+      pathOptions: { lowerIncomeRate: 0.5 },
+    });
+    const [stop, stay, reduce] = result.pathComparisons;
+    expect(reduce?.outcomes).toEqual(stay?.outcomes);
+    expect(stop?.outcomes).toEqual(stay?.outcomes);
   });
 
   it("validates every pension allocation before projecting", () => {

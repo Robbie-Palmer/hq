@@ -98,6 +98,26 @@ describe("projectRetirementIncome", () => {
     ]);
   });
 
+  it("adjusts a leap-day income on the last day of February in shorter years", () => {
+    const linked = stream({
+      id: "linked",
+      name: "Linked pension",
+      ownerId: "alex",
+      startDate: "2036-02-29",
+      inflation: {
+        kind: "index-linked",
+        index: "CPI",
+        assumedAnnualRate: 0.05,
+      },
+    });
+    const payment = (date: string) =>
+      projectRetirementIncome({ date, streams: [linked] }).netAmount;
+    expect(payment("2037-02-27")).toBe(800);
+    expect(payment("2037-02-28")).toBe(840);
+    expect(payment("2040-02-28")).toBe(926.1);
+    expect(payment("2040-02-29")).toBe(972.41);
+  });
+
   it("applies annual inflation while level income stays unchanged", () => {
     const result = projectRetirementIncome({
       date: "2037-01-01",

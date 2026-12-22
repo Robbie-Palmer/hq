@@ -22,6 +22,8 @@ export type PlanAccount = {
   accessibleFrom: string | null;
   /** Property requires explicit permission as well as a withdrawal date. */
   allowPropertyWithdrawals?: boolean;
+  /** Skip automatic deposits without changing withdrawals or explicitly routed receipts. */
+  excludeFromSurplus?: boolean;
   taxRate: number;
   feeRate: number;
   ownerId?: string;
@@ -246,7 +248,7 @@ function prepare(plan: HouseholdPlan) {
     : order;
   const surplus =
     plan.surplusAccountId ??
-    preOrder.find((a) => a.kind === "cash" && canDraw(a, plan.startDate))?.id;
+    preOrder.find((a) => a.kind === "cash" && !a.excludeFromSurplus && canDraw(a, plan.startDate))?.id;
   const pension = preOrder.find((a) => a.kind === "pension")?.id;
   const flows = new Map<string, PlanFlow[]>();
   for (const flow of [...plan.flows].sort((a, b) =>
@@ -887,7 +889,7 @@ function settleSurplusIncome(
   if (!row.incomeRemaining) return;
   const destination = policy === "unallocated"
     ? undefined
-    : order.find((a) => a.kind !== "pension" && canDraw(a, row.date));
+    : order.find((a) => a.kind !== "pension" && !a.excludeFromSurplus && canDraw(a, row.date));
   credit(math, row, destination?.id, row.incomeRemaining);
   row.incomeRemaining = 0;
 }

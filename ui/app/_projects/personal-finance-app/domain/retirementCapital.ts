@@ -501,6 +501,8 @@ function planAccount(
     id: account.id,
     name: account.name,
     kind: assetKind(account),
+    excludeFromSurplus:
+      account.taxWrapper === "lifetime-isa" || account.assetType === "property",
     balance: account.balance,
     annualRealReturn: account.expectedAnnualReturn,
     returnChanges,
@@ -639,14 +641,18 @@ function withdrawalsForMonth(
   row: HouseholdMonth,
   accounts: ReadonlyMap<string, RetirementCapitalAccount>,
   order: readonly string[],
-): RetirementWithdrawal[] {
+) {
   const withdrawals: RetirementWithdrawal[] = [];
+  // Later income may be saved even when earlier bills needed withdrawals.
+  let portfolioSpendingRequired = row.shortfall;
   for (const accountId of order) {
     const charges = row.ledger.withdrawalCosts[accountId];
     const gross = row.withdrawals[accountId];
     if (!charges || !gross) continue;
     const account = accounts.get(accountId) as RetirementCapitalAccount;
     const { tax, fee } = charges;
+    const net = sumAmounts(gross, -tax, -fee);
+    portfolioSpendingRequired = sumAmounts(portfolioSpendingRequired, net);
     withdrawals.push({
       accountId,
       accountName: account.name,
@@ -654,10 +660,13 @@ function withdrawalsForMonth(
       grossWithdrawal: roundMoney(gross),
       tax: roundMoney(tax),
       fee: roundMoney(fee),
-      netSpendingCash: roundMoney(sumAmounts(gross, -tax, -fee)),
+      netSpendingCash: roundMoney(net),
     });
   }
-  return withdrawals;
+  return {
+    withdrawals,
+    portfolioSpendingRequired: roundMoney(portfolioSpendingRequired),
+  };
 }
 
 function sumWithdrawals(
@@ -803,7 +812,7 @@ function stressPeriods(
       date,
       flows,
       netIncome: retirementIncome.netAmount,
-      surplusIncome: "unallocated" as const,
+      surplusIncome: "save" as const,
       retirementIncome,
       contributions,
     });
@@ -846,7 +855,7 @@ function forecastPoints(
         .filter((m) => m.kind === "payment")
         .map((m) => -m.amount),
     );
-    const withdrawals = withdrawalsForMonth(
+    const { withdrawals, portfolioSpendingRequired } = withdrawalsForMonth(
       row,
       accountsById,
       scenario.withdrawalOrder,
@@ -860,13 +869,7 @@ function forecastPoints(
       openingSnapshot: row.openingSnapshot,
       spendingRequired: roundMoney(spending),
       retirementIncome,
-      // Unused statement income cannot offset an earlier withdrawal or shortfall.
-      portfolioSpendingRequired: roundMoney(
-        Math.max(
-          0,
-          sumAmounts(spending, -retirementIncome.netAmount, row.unallocated),
-        ),
-      ),
+      portfolioSpendingRequired,
       withdrawals,
       grossWithdrawal: sumWithdrawals(withdrawals, "grossWithdrawal"),
       tax: sumWithdrawals(withdrawals, "tax"),

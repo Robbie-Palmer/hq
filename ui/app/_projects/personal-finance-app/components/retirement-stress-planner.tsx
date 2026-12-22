@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  addMonths,
+  differenceInCalendarMonths,
+  format,
+  parseISO,
+} from "date-fns";
 import { useMemo } from "react";
 import {
   type Currency,
@@ -33,6 +39,7 @@ import {
 import { todayIsoDate } from "../lib/date";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { PlanningTimeSlider } from "./planning-time-slider";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
@@ -170,7 +177,84 @@ function StartingAmounts({
           Use tracked amounts
         </Button>
       )}
+      <WorkChange draft={draft} apply={apply} currency={currency} />
     </div>
+  );
+}
+
+function WorkChange({
+  draft,
+  currency,
+  apply,
+}: Readonly<{
+  draft: RetirementStressDraft;
+  currency: Currency;
+  apply: (draft: RetirementStressDraft) => void;
+}>) {
+  const start = parseISO(draft.startDate);
+  const change = parseISO(draft.plannedRetirementDate);
+  const months = differenceInCalendarMonths(change, start);
+  const maximum = Math.max(
+    0,
+    ...draft.assumptionSets.map((a) => a.longevityYears * 12),
+  );
+  return (
+    <section className="space-y-2 text-sm">
+      <h3 className="font-semibold">
+        Work and spending at the start of the forecast
+      </h3>
+      {draft.annualSpending > 0 && (
+        <PayComparison draft={draft} currency={currency} />
+      )}
+      <p className="text-muted-foreground">
+        The forecast saves leftover income in the first accessible account in
+        the withdrawal order, skipping pensions and Lifetime ISAs. If no account
+        qualifies, the surplus stays outside the forecast.
+      </p>
+      {months >= 0 && months <= maximum && maximum > 0 && (
+        <PlanningTimeSlider
+          label="Stop or reduce work in"
+          value={months}
+          maximum={maximum}
+          display={format(change, "d MMM yyyy")}
+          onChange={(month) =>
+            apply({
+              ...draft,
+              plannedRetirementDate: format(
+                addMonths(start, month),
+                "yyyy-MM-dd",
+              ),
+            })
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+function PayComparison({
+  draft,
+  currency,
+}: Readonly<{ draft: RetirementStressDraft; currency: Currency }>) {
+  const reduced = draft.annualNetEmploymentIncome * draft.lowerIncomeRate;
+  const money = (value: number) => formatCurrency(value, currency);
+  const gap = Math.round(reduced) - Math.round(draft.annualSpending);
+  const direction = gap > 0 ? "above" : "below";
+  return (
+    <>
+      <div className="grid gap-x-4 gap-y-1 sm:grid-cols-3">
+        <p>{money(draft.annualSpending)}/yr household spending</p>
+        <p>{money(draft.annualNetEmploymentIncome)}/yr full take-home pay</p>
+        <p>{money(reduced)}/yr reduced take-home pay</p>
+      </div>
+      <p>
+        {gap === 0
+          ? "Reduced pay matches spending."
+          : `Reduced pay is ${money(Math.abs(gap))}/yr ${direction} spending.`}{" "}
+        Full and reduced pay adjust for inflation on each anniversary of the
+        projection start.
+      </p>
+    </>
   );
 }
 

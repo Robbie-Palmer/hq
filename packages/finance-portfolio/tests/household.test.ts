@@ -550,6 +550,43 @@ it("lets a forecast apply income to spending without automatically investing the
   expect(saved).toMatchObject({ spending: 100, unallocated: 0, accessible: 225, withdrawals: {} });
 });
 
+it("withdraws from a draw-only account but saves later income in the first eligible account", () => {
+  const [, month] = projectHousehold({
+    ...base,
+    accounts: [
+      account("pension", 500, "pension"),
+      { ...account("isa", 80, "isa"), excludeFromSurplus: true },
+      account("locked", 100, "cash", mar),
+      account("bank", 0),
+      account("other", 0),
+    ],
+    withdrawalOrder: ["isa", "pension", "locked", "bank", "other"],
+    periods: [{
+      date: feb,
+      flows: [{ date: "2026-01-20", label: "Bill", amount: -50 }],
+      netIncome: 125,
+    }],
+  });
+  expect(month?.balances).toEqual({ isa: 30, pension: 500, locked: 100, bank: 25, other: 0 });
+});
+
+it("skips excluded cash accounts for default receipts but honours named destinations", () => {
+  const [, month] = projectHousehold({
+    ...base,
+    annualSpending: 0,
+    accounts: [
+      { ...account("lisa", 0), excludeFromSurplus: true },
+      account("bank", 0),
+    ],
+    withdrawalOrder: ["lisa", "bank"],
+    flows: [
+      { date: feb, label: "Refund", amount: 125 },
+      { date: feb, label: "LISA bonus", amount: 25, accountId: "lisa" },
+    ],
+  });
+  expect(month?.balances).toEqual({ lisa: 25, bank: 125 });
+});
+
 it("keeps spare pay unallocated when only a loan and locked pension remain", () => {
   const [, month] = projectHousehold({
     ...base,
