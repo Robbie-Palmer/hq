@@ -124,15 +124,18 @@ by this root. Do not recreate or change the workspace in HCP settings.
 This root imports the existing `thelongsum.com` zone and manages the
 `thelongsum` Pages project, proxied apex and `www` records, custom domains
 and the redirect from `www` to the apex. Cloudflare Registrar handles renewal.
-The redirect keeps browser storage on one origin and preserves deep links.
+The redirect preserves the path and query string.
 
-The UI workflow builds the existing Asset Tracker routes with the layout in
-`ui/finance-site`. It uploads only that static export from its own working
-directory, so Wrangler cannot bundle the personal site's Pages Functions.
-The app uses browser storage. To move data, choose **Download backup** on
-[the old Imports page](https://robbiepalmer.me/assettracker/imports), then
-**Restore backup** on [the new one](https://thelongsum.com/assettracker/imports).
-Restoring replaces the destination browser's current data.
+Both sites build the same routes from `ui/app/assettracker`. The personal site
+builds the full Next.js app into `ui/out` and deploys it to `personal-site`.
+For The Long Sum, `ui/scripts/build-finance-site.sh` copies just the finance
+routes into `ui/.finance-build` with the layout and configuration from
+`ui/finance-site`. Those routes import the same components and domain logic
+from `ui/app/_projects/personal-finance-app` in both builds.
+
+Wrangler uploads `ui/.finance-build/out` to `thelongsum` from that separate
+working directory. The personal site's Pages Functions, including the
+`/api/finance` proxy, are outside this deployment.
 
 Run `mise //ui:finance:build` to check the export. UI CD deploys from
 `main` through `mise //ui:finance:deploy` and runs `mise //ui:finance:smoke`
