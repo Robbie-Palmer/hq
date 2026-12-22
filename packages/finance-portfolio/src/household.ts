@@ -22,6 +22,8 @@ export type PlanAccount = {
   accessibleFrom: string | null;
   /** Property requires explicit permission as well as a withdrawal date. */
   allowPropertyWithdrawals?: boolean;
+  /** An account can fund withdrawals even when it cannot accept new savings. */
+  excludeFromSurplus?: boolean;
   taxRate: number;
   feeRate: number;
   ownerId?: string;
@@ -887,7 +889,7 @@ function settleSurplusIncome(
   if (!row.incomeRemaining) return;
   const destination = policy === "unallocated"
     ? undefined
-    : order.find((a) => a.kind !== "pension" && canDraw(a, row.date));
+    : order.find((a) => a.kind !== "pension" && !a.excludeFromSurplus && canDraw(a, row.date));
   credit(math, row, destination?.id, row.incomeRemaining);
   row.incomeRemaining = 0;
 }

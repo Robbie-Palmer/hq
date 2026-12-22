@@ -147,6 +147,7 @@ describe("projectRetirementCapital", () => {
       portfolioSpendingRequired: 80,
       netSpendingCash: 30,
       spendingShortfall: 50,
+      accessibleCapital: 100,
       retirementIncome: { netAmount: 200 },
     });
     expect(result.accessibleCapitalExhaustionDate).toBe("2035-02-01");
@@ -436,6 +437,57 @@ describe("projectRetirementCapital", () => {
       grossWithdrawal: 250,
       netSpendingCash: 250,
     });
+  });
+
+  it("keeps surplus income outside the portfolio when only a Lifetime ISA is accessible", () => {
+    const result = projectRetirementCapital(
+      scenario(
+        [
+          account({
+            id: "lisa",
+            name: "Lifetime ISA",
+            taxWrapper: "lifetime-isa",
+            lifetimeIsaAccessDate: "2035-01-01",
+            balance: 100,
+          }),
+        ],
+        {
+          openingSnapshot: true,
+          annualSpending: 1200,
+          plannedFlows: [
+            {
+              label: "Bill",
+              accountId: "lisa",
+              date: "2035-01-15",
+              amount: -50,
+            },
+          ],
+          incomeStreams: [
+            {
+              id: "pay",
+              name: "Pay",
+              ownerId: "primary",
+              kind: "other",
+              amount: 200,
+              amountBasis: "net",
+              frequency: "monthly",
+              currency: "GBP",
+              startDate: "2035-02-01",
+              inflation: { kind: "level" },
+              provenance: { kind: "manual-estimate" },
+              taxTreatment: { kind: "already-net" },
+              interactingBenefits: [],
+            },
+          ],
+        },
+      ),
+    );
+    expect(result.points[1]).toMatchObject({
+      accessibleCapital: 50,
+      portfolioSpendingRequired: 50,
+      spendingShortfall: 0,
+    });
+    expect(result.endingNetWorth).toBe(50);
   });
 
   it("grows nominal spending from the configured annual rate", () => {

@@ -736,6 +736,46 @@ describe("RetirementStressPlanner", () => {
     ).toBeVisible();
   });
 
+  it("moves the work change in anchored months and keeps manual dates in sync", () => {
+    render(<RetirementStressPlanner />);
+    const date = screen.getByLabelText("Planned retirement date");
+    const slider = screen.getByRole("slider", {
+      name: "Stop or reduce work in",
+    });
+    expect(slider).toHaveValue("0");
+    expect(slider).toHaveAttribute("max", "420");
+    fireEvent.change(screen.getByLabelText("Projection start"), {
+      target: { value: "2028-01-31" },
+    });
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(date).toHaveValue("2028-02-29");
+    fireEvent.change(slider, { target: { value: "2" } });
+    expect(date).toHaveValue("2028-03-31");
+    fireEvent.change(date, { target: { value: "2029-05-15" } });
+    expect(slider).toHaveValue("16");
+    expect(slider).toHaveAttribute("aria-valuetext", "15 May 2029");
+    expect(
+      JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
+        .plannedRetirementDate,
+    ).toBe("2029-05-15");
+    fireEvent.change(date, { target: { value: "" } });
+    expect(
+      screen.queryByRole("slider", { name: "Stop or reduce work in" }),
+    ).toBeNull();
+  });
+
+  it("compares edited take-home pay and spending in starting money", () => {
+    render(<RetirementStressPlanner />);
+    const pay = screen.getByLabelText("Annual net employment income");
+    fireEvent.change(pay, { target: { value: "44000" } });
+    expect(screen.getByText("£22,000/yr reduced take-home pay")).toBeVisible();
+    expect(screen.getByText(/£2,000\/yr below spending/)).toBeVisible();
+    fireEvent.change(pay, { target: { value: "60000" } });
+    expect(screen.getByText(/£6,000\/yr above spending/)).toBeVisible();
+    fireEvent.change(pay, { target: { value: "48000" } });
+    expect(screen.getByText(/Reduced pay matches spending/)).toBeVisible();
+  });
+
   it("persists named assumptions and keeps every changed value visible", async () => {
     render(<RetirementStressPlanner />);
 

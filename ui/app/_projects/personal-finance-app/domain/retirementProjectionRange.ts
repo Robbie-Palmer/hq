@@ -363,6 +363,7 @@ function employmentIncomeStream(input: {
   facts: RetirementProjectionFacts;
   path: RetirementProjectionPath;
   endDate: string;
+  annualInflation: number;
 }): RetirementIncomeStream[] {
   if (input.facts.annualNetEmploymentIncome <= 0) return [];
   const fullIncomeEndDate = fullPayThrough(input.path, input.endDate);
@@ -377,7 +378,12 @@ function employmentIncomeStream(input: {
     currency: "GBP",
     startDate: input.facts.startDate,
     endDate: fullIncomeEndDate,
-    inflation: { kind: "level" },
+    // Reducing hours changes the amount, not the date of the next pay rise.
+    inflation: {
+      kind: "fixed-rate",
+      annualRate: input.annualInflation,
+      baseDate: input.facts.startDate,
+    },
     provenance: {
       kind: "manual-estimate",
       note: "Retirement stress-range starting fact",
@@ -390,7 +396,8 @@ function employmentIncomeStream(input: {
   if (
     input.path.id === "reduced-work" &&
     input.path.annualNetEmploymentIncome > 0 &&
-    input.path.retirementDate != null
+    input.path.retirementDate != null &&
+    input.path.retirementDate <= input.endDate
   ) {
     streams.push({
       ...fullIncome,
@@ -507,7 +514,10 @@ function buildScenario(input: {
   endDate: string;
 }): RetirementCapitalScenario {
   const streams = [
-    ...employmentIncomeStream({ ...input, endDate: input.endDate }),
+    ...employmentIncomeStream({
+      ...input,
+      annualInflation: input.assumption.annualInflation,
+    }),
     delayedIncomeStream({
       facts: input.facts,
       annualInflation: input.assumption.annualInflation,

@@ -1,4 +1,4 @@
-import { differenceInYears, parseISO } from "date-fns";
+import { addYears, differenceInCalendarYears, parseISO } from "date-fns";
 import { z } from "zod";
 import { CurrencySchema, DEFAULT_BASE_CURRENCY } from "./currency";
 
@@ -29,6 +29,8 @@ export const RetirementIncomeInflationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("fixed-rate"),
     annualRate: z.number().min(-1),
+    /** The amount may be quoted in money from before this stream starts. */
+    baseDate: z.iso.date().optional(),
   }),
   z.object({
     kind: z.literal("index-linked"),
@@ -257,14 +259,16 @@ function inflatedAmount(
   date: string,
 ): number {
   if (inflation.kind === "level") return amount;
+  const fixed = inflation.kind === "fixed-rate";
+  const base = parseISO(fixed ? (inflation.baseDate ?? startDate) : startDate);
+  const payment = parseISO(date);
+  const years = differenceInCalendarYears(payment, base);
+  // Keep a leap-day start aligned with the February month-end statement.
   const completedYears = Math.max(
-    differenceInYears(parseISO(date), parseISO(startDate)),
     0,
+    addYears(base, years) > payment ? years - 1 : years,
   );
-  const rate =
-    inflation.kind === "fixed-rate"
-      ? inflation.annualRate
-      : inflation.assumedAnnualRate;
+  const rate = fixed ? inflation.annualRate : inflation.assumedAnnualRate;
   return amount * (1 + rate) ** completedYears;
 }
 

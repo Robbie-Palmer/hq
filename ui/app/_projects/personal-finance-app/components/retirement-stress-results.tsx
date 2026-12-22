@@ -272,7 +272,7 @@ function PathTable({
                 "Choice",
                 "Horizon",
                 "Retirement date",
-                "Ongoing net employment income",
+                "Annual pay after change in today’s money",
                 "Liquid withdrawal capital",
                 "Retirement income coverage",
                 "Cash runway",
