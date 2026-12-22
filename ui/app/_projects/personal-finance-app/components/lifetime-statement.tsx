@@ -138,6 +138,9 @@ function AccountTable({
   money: (amount: number) => string;
   date: string;
 }>) {
+  function balanceText(amount: number | undefined) {
+    return amount == null ? "Unavailable" : money(amount);
+  }
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-right text-sm tabular-nums">
@@ -162,16 +165,16 @@ function AccountTable({
               <th className="p-2 text-left font-medium" scope="row">
                 {name}
               </th>
-              <td className="p-2">{money(previous?.[id] ?? balance)}</td>
+              <td className="p-2">
+                {balanceText(previous ? previous[id] : balance)}
+              </td>
               <td className="p-2">{money(statement.deposits[id] ?? 0)}</td>
               <td className="p-2">{money(statement.returns[id] ?? 0)}</td>
               <td className="p-2">{money(statement.transfers[id] ?? 0)}</td>
               <td className="p-2">{money(statement.principal[id] ?? 0)}</td>
               <td className="p-2">{money(statement.withdrawals[id] ?? 0)}</td>
               <td className="p-2 font-medium">
-                {statement.balances[id] == null
-                  ? "Unavailable"
-                  : money(statement.balances[id])}
+                {balanceText(statement.balances[id])}
               </td>
             </tr>
           ))}

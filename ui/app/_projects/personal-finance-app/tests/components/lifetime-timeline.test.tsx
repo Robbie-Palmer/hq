@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LifetimeTimeline } from "../../components/lifetime-timeline";
 import * as chart from "../../components/planning-series-chart";
 
-import { lifetimeTimeline } from "../../domain/lifetime";
+import * as lifetime from "../../domain/lifetime";
 import {
   projectRetirementCapital,
   type RetirementCapitalAccount,
@@ -254,7 +254,7 @@ describe("Lifetime balances", () => {
     expect(screen.getByRole("row", { name: /Savings/ })).toHaveTextContent(
       "£10,050.00",
     );
-    expect(lifetimeTimeline(model).data[0]?.property).toBe(10000);
+    expect(lifetime.lifetimeTimeline(model).data[0]?.property).toBe(10000);
   });
 
   it("identifies income that has nowhere to go and hides the chart on request", () => {
@@ -294,6 +294,38 @@ describe("Lifetime balances", () => {
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Hide monthly balances" }),
+    );
+    expect(screen.queryByText(/How the month was funded/)).toBeNull();
+  });
+
+  it("keeps a missing closing balance unavailable when it becomes the next opening balance", () => {
+    const model = comparison();
+    const february = model.centralForecast.forecast.points[1];
+    if (!february) throw new Error("Expected a February statement");
+    delete february.statement.balances.cash;
+    render(<LifetimeTimeline comparison={model} currency="GBP" />);
+    explore();
+    fireEvent.click(screen.getByText(/How the month was funded/));
+    const cells = () =>
+      within(screen.getByRole("row", { name: /Savings/ })).getAllByRole("cell");
+    expect(cells()[0]).toHaveTextContent("Unavailable");
+    expect(cells().at(-1)).toHaveTextContent("£0.00");
+    fireEvent.change(inspect(), { target: { value: "1" } });
+    expect(cells()[0]).toHaveTextContent("£1,000.00");
+    expect(cells().at(-1)).toHaveTextContent("Unavailable");
+  });
+
+  it("does not pair the selected statement with another month’s chart values", () => {
+    const model = comparison();
+    const timeline = lifetime.lifetimeTimeline(model);
+    vi.spyOn(lifetime, "lifetimeTimeline").mockReturnValue({
+      ...timeline,
+      data: timeline.data.slice(0, 2),
+    });
+    render(<LifetimeTimeline comparison={model} currency="GBP" />);
+    explore();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Balances are unavailable for this statement.",
     );
     expect(screen.queryByText(/How the month was funded/)).toBeNull();
   });

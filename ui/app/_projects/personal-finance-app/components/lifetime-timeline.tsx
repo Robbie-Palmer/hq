@@ -133,7 +133,8 @@ function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
   const { assumption, forecast } = comparison.centralForecast;
   const point = forecast.points[index];
   const values = timeline.data[index];
-  if (!point || !values) return null;
+  if (!point || !values)
+    return <p role="status">Balances are unavailable for this statement.</p>;
   return (
     <div className="min-w-0 space-y-3">
       <div>
