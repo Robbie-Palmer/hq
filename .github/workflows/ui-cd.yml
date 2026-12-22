@@ -96,3 +96,11 @@ jobs:
 
       - name: Smoke-test production site
         run: mise run //ui:smoke:production
+
+      - name: Publish the standalone personal finance app
+        if: github.ref == 'refs/heads/main'
+        run: mise run //ui:finance:deploy
+
+      - name: Check the finance domain and route isolation
+        if: github.ref == 'refs/heads/main'
+        run: mise run //ui:finance:smoke -- --verify-build

@@ -295,7 +295,7 @@ run = "pnpm exec vitest run scripts/check-cloudflare-token-migration.test.ts"
 [tasks."cloudflare-token-migration:test:coverage"]
 description = "Test Cloudflare API token migration inventory validation with coverage"
 depends = ["//:install"]
-run = "pnpm --filter ui exec vitest run --root .. scripts/check-cloudflare-token-migration.test.ts --coverage --coverage.include=scripts/check-cloudflare-token-migration.ts"
+run = "pnpm --filter ui exec vitest run --root .. scripts/check-cloudflare-token-migration.test.ts --coverage --coverage.include=scripts/check-cloudflare-token-migration.ts --coverage.include=scripts/bootstrap-public-zones.ts"
 
 [tasks."cloudflare-token-migration:check"]
 description = "Validate the complete Cloudflare API token migration inventory"

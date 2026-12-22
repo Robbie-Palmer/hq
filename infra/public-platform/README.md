@@ -35,7 +35,8 @@ Secrets and config mirrored from Doppler:
       - Account.Workers R2 Storage: Edit
       - Account.Hyperdrive: Edit
       - Account.Account Rulesets: Edit
-      - Zone.DNS: Edit, scoped to `robbiepalmer.me`
+      - Zone.DNS: Edit, scoped to `robbiepalmer.me` and `thelongsum.com`
+      - Zone.Dynamic URL Redirects: Edit, scoped to `thelongsum.com`
       - Zone.Cache Settings: Edit, scoped to `robbiepalmer.me`
       - Zone.Transform Rules: Edit, scoped to `robbiepalmer.me`
    - Do not reuse this token for Pages/Workers deployment or AI-review.
@@ -117,6 +118,38 @@ credentials. Restrict it to the default branch and follow the same runbook.
 The account-foundation registry owns the `personal-site` HCP Terraform
 workspace and keeps it in local execution mode. Its state payload remains owned
 by this root. Do not recreate or change the workspace in HCP settings.
+
+## The Long Sum
+
+This root imports the existing `thelongsum.com` zone and manages the
+`thelongsum` Pages project, proxied apex and `www` records, custom domains
+and the redirect from `www` to the apex. Cloudflare Registrar handles renewal.
+The redirect keeps browser storage on one origin and preserves deep links.
+
+The UI workflow builds the existing Asset Tracker routes with the layout in
+`ui/finance-site`. It uploads only that static export from its own working
+directory, so Wrangler cannot bundle the personal site's Pages Functions.
+The app uses browser storage. To move data, choose **Download backup** on
+[the old Imports page](https://robbiepalmer.me/assettracker/imports), then
+**Restore backup** on [the new one](https://thelongsum.com/assettracker/imports).
+Restoring replaces the destination browser's current data.
+
+Run `mise //ui:finance:build` to check the export. UI CD deploys from
+`main` through `mise //ui:finance:deploy` and runs `mise //ui:finance:smoke`
+against the public hostnames. To roll back, select an earlier production
+deployment in the `thelongsum` Pages project. The personal site has its own
+deployment history.
+
+The [account foundation inventory](../account-foundation/cloudflare-token-migration.yaml)
+declares the zone grants for the existing Terraform token. The bootstrap task
+checks the account, provisioner and live permission groups. It reports missing
+grants by default. Append `-- --apply` to add them in separate policies without
+rotating the token or revoking other permissions.
+
+```bash
+doppler run --project cloudflare-token-bootstrap --config ops_provisioner -- \
+  mise run //infra/account-foundation:cloudflare-token-bootstrap:public-zones
+```
 
 ## Finance API credentials for Pages
 

@@ -83,6 +83,9 @@ jobs:
           NEXT_PUBLIC_POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
           NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
 
+      - name: Build the standalone personal finance app
+        run: mise run //ui:finance:build
+
       # Depends on build output - mise caches the build
       - name: Run integration tests
         run: mise run //ui:test:integration

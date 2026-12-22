@@ -9,6 +9,7 @@
     "ignoreUnknown": true,
     "includes": [
       "app/**",
+      "finance-site/**",
       "components/**",
       "content/**",
       "!content/projects/*/designs",

@@ -265,3 +265,17 @@ pnpm lighthouse || EXIT_CODE=$?
 kill $SERVER_PID 2>/dev/null || true
 exit ${EXIT_CODE:-0}
 """
+
+[tasks."finance:build"]
+description = "Export the standalone personal finance app"
+depends = ["//ui:install", "//ui:markets:check"]
+run = "bash scripts/build-finance-site.sh"
+
+[tasks."finance:deploy"]
+description = "Publish the static finance export to its own Pages project"
+depends = ["finance:build"]
+run = 'pnpm exec wrangler pages deploy out --cwd .finance-build --project-name=thelongsum --branch=main'
+
+[tasks."finance:smoke"]
+description = "Check the public finance app, redirects and isolation"
+run = "bash scripts/smoke-finance-site.sh"

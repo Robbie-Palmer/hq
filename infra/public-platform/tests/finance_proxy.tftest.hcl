@@ -79,3 +79,27 @@ run "bootstrap_omits_missing_tokens" {
     error_message = "Unconfigured environments must omit both service token fields."
   }
 }
+
+run "finance_site_is_static_and_separate" {
+  override_resource {
+    target = cloudflare_zone.thelongsum
+    values = { id = "2d194057d41d53817fe5cea848d7e12b" }
+  }
+  command = plan
+  plan_options {
+    target = [cloudflare_pages_domain.thelongsum]
+  }
+  assert {
+    condition = (
+      cloudflare_pages_project.thelongsum.name == "thelongsum" &&
+      length(cloudflare_pages_project.thelongsum.deployment_configs) == 0 &&
+      length(cloudflare_pages_domain.thelongsum) == 2 &&
+      alltrue([for host in ["@", "www"] :
+        cloudflare_pages_domain.thelongsum[host].project_name == "thelongsum" &&
+        cloudflare_record.thelongsum[host].proxied &&
+        cloudflare_record.thelongsum[host].type == "CNAME"
+      ])
+    )
+    error_message = "Finance must have a separate, unbound Pages project with both hostnames proxied."
+  }
+}
