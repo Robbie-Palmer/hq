@@ -112,7 +112,7 @@ function combinedCashFlow(
 ): MortgageCashFlowSummary | null {
   const payoffDate = summaries
     .map((s) => s.payoffDate)
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .at(-1);
   if (!payoffDate) return null;
   return {

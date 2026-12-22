@@ -756,6 +756,39 @@ it("mixes exact and monthly periods without counting any pay or balance change t
   ]);
 });
 
+it("uses the latest mortgage payoff date even when the shorter loan comes last", () => {
+  const data = portfolioData();
+  for (const months of [13, 2]) {
+    const id = `loan-${months}`;
+    data.accounts.push({
+      id,
+      name: id,
+      provider: "Bank",
+      assetType: "mortgage",
+      currency: "GBP",
+      createdAt: "2024-01-01",
+      expectedAnnualReturn: 0,
+      mortgageTerms: {
+        firstPaymentDate: "2024-02-01",
+        remainingTermMonths: months,
+        fees: [],
+        overpayments: [],
+        termChanges: [],
+      },
+    });
+    data.snapshots.push({
+      accountId: id,
+      date: "2024-01-01",
+      balance: -100 * months,
+    });
+  }
+  const result = getPortfolioFinancialIndependence(
+    buildRepository(data),
+    "2024-01-01",
+  );
+  expect(result.mortgageCashFlow?.payoffDate).toBe("2025-02-01");
+});
+
 it("keeps only upcoming plan-currency instalments with their own balances and charges", () => {
   const data = portfolioData();
   const loan = {

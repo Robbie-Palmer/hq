@@ -494,7 +494,7 @@ export function calculateRetirementStressComparison(input: {
   accounts: readonly RetirementPlannerAccount[];
   recurringFlows?: readonly RecurringFlow[];
   housingAccounts?: HousingAccounts;
-  mortgage?: ReturnType<typeof retirementMortgagePlan>["mortgage"];
+  mortgage?: NonNullable<ReturnType<typeof retirementMortgagePlan>["mortgage"]>;
 }): {
   comparison: RetirementProjectionRangeComparison | null;
   error: string | null;
