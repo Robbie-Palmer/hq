@@ -35,6 +35,7 @@ import {
   analyseEmergencyFund,
   applyEmergencyFundDerivedFacts,
   balanceReviewKey,
+  baselineCashFlows,
   buildAccountReadModels,
   buildAdoptDecisionForecastInput,
   buildPropertyComparableViews,
@@ -183,6 +184,7 @@ export interface AssetTrackerContextValue {
   plannedExpenditures: PlannedExpenditure[];
   planningCases: PlanningCase[];
   futureCashFlows: FutureCashFlow[];
+  baselineCashFlows: FutureCashFlow[];
   forecastAssumptionSets: ForecastAssumptionSet[];
   spendingBaselines: SpendingBaseline[];
   emergencyFundPlans: EmergencyFundPlan[];
@@ -634,6 +636,11 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     plannedExpenditures: repository.plannedExpenditures,
     planningCases: repository.planningCases,
     futureCashFlows: repository.futureCashFlows,
+    // A member can share a cost linked to another member's hidden job trial.
+    baselineCashFlows: baselineCashFlows(
+      repository.futureCashFlows,
+      data.jobMoveScenarios ?? [],
+    ),
     forecastAssumptionSets: repository.forecastAssumptionSets,
     spendingBaselines: repository.spendingBaselines,
     emergencyFundPlans: emergencyFund.plans,

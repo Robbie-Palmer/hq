@@ -92,6 +92,7 @@ export type StatementPeriod = {
   date: string;
   flows: PlanFlow[];
   spending?: number;
+  /** Available on the statement date, before bills due that day. */
   netIncome?: number;
   /** Leave unused income outside the projection when savings are explicitly budgeted. */
   surplusIncome?: "save" | "unallocated";
@@ -877,6 +878,20 @@ function incomingRent(math: Arithmetic, row: HouseholdMonth, entries: RentalMont
     if (r.property && r.rent) netIncome(math, row, r.property.receiptId ?? surplus, r.rent);
 }
 
+function settleSurplusIncome(
+  math: Arithmetic,
+  row: HouseholdMonth,
+  order: PlanAccount[],
+  policy: StatementPeriod["surplusIncome"],
+) {
+  if (!row.incomeRemaining) return;
+  const destination = policy === "unallocated"
+    ? undefined
+    : order.find((a) => a.kind !== "pension" && canDraw(a, row.date));
+  credit(math, row, destination?.id, row.incomeRemaining);
+  row.incomeRemaining = 0;
+}
+
 function settlePeriod(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -894,25 +909,26 @@ function settlePeriod(
   const draws = drawOrder(order, balances);
   // Credit rent before settling the existing scheduled mortgage.
   if(rentals)incomingRent(math,row,rentals,surplus);
+  let statementIncome = period?.netIncome ?? 0;
+  row.ledger.netIncome = statementIncome;
   for (const flow of period?.flows ?? flows.get(month(date)) ?? []) {
     if (flow.untilRetirement && !work.saving) continue;
+    if (statementIncome && flow.date >= date) {
+      netIncome(math, row, undefined, statementIncome);
+      statementIncome = 0;
+    }
     row.date = flow.date;
     const payment = mortgagePayment(flow, row, work.saving);
     applyFlow(math, row, payment, draws, surplus, work.coverInstalments, tax);
   }
   row.date = date;
+  if (statementIncome) netIncome(math, row, undefined, statementIncome);
   for(const rental of rentals??[]) {
     settleRental(math,row,rental,draws,surplus,tax);
   }
   row.spending = period?.spending ?? spendingAt(math, plan, i);
   spend(math, row, draws, row.spending, tax);
-  if (row.incomeRemaining) {
-    const destination = period?.surplusIncome === "unallocated"
-      ? undefined
-      : order.find((a) => a.kind !== "pension" && canDraw(a, date));
-    credit(math, row, destination?.id, row.incomeRemaining);
-    row.incomeRemaining = 0;
-  }
+  settleSurplusIncome(math, row, order, period?.surplusIncome);
   applyBookings(math, row, input.accounts, period);
 }
 
@@ -1104,10 +1120,7 @@ function run(
     const openingDebt = accrueDebt(debt);
     const row = emptyMonth(date, { ...opening }, openingDebt);
     row.unfundedSales = unfundedSales;
-    const period = plan.periods?.[i];
     if (date !== plan.startDate) applyReturns(math, plan, row, i, rates, transfers?.transit);
-    row.ledger.netIncome = period?.netIncome ?? 0;
-    if (period?.netIncome) row.incomeRemaining = period.netIncome;
     const work = applyWork(math, plan, row, i, surplus, pension);
     applyStatePensions(math, row, pensions);
     settlePeriod(math, plan, input, row, i, work, { rentals: rents?.get(date), tax });

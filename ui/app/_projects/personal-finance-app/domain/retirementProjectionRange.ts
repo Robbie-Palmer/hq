@@ -2,6 +2,7 @@ import { addMonths, addYears, format, parseISO, subDays } from "date-fns";
 import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import { isLiability } from "./account";
 import type { PensionContributionPlan } from "./pensionContributions";
+import type { PlannedMovement } from "./plannedMovements";
 import {
   type ProjectedMortgagePayment,
   projectRetirementCapital,
@@ -47,6 +48,7 @@ export type RetirementProjectionFacts = {
   contributionPlans?: PensionContributionPlan[];
   housingReleases?: RetirementHousingRelease[];
   mortgagePayments?: readonly ProjectedMortgagePayment[];
+  plannedFlows?: readonly PlannedMovement[];
   accounts: RetirementCapitalAccount[];
   withdrawalOrder: string[];
 };
@@ -530,6 +532,7 @@ function buildScenario(input: {
     contributions: retirementContributions(input),
     housingReleases: input.facts.housingReleases,
     mortgagePayments: input.facts.mortgagePayments,
+    plannedFlows: input.facts.plannedFlows,
   };
 }
 

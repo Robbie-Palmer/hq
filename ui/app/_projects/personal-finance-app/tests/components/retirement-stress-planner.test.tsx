@@ -73,6 +73,56 @@ describe("RetirementStressPlanner", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
+  it("includes a large one-off bill in the first statement without changing the annual budget", () => {
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [
+        account({
+          id: "cash",
+          name: "Cash",
+          assetType: "cash",
+          latestBalance: 300_000,
+        }),
+      ],
+      baselineCashFlows: [
+        {
+          id: "build",
+          name: "Build",
+          kind: "commitment",
+          status: "active",
+          currency: "GBP",
+          stages: [
+            {
+              id: "bill",
+              direction: "payment",
+              fromAccountId: "cash",
+              dueDate: "2026-01-15",
+              amount: 400_000,
+              actuals: [],
+            },
+          ],
+        },
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    expect(screen.getByLabelText("Annual household spending")).toHaveValue(
+      24000,
+    );
+    expect(screen.getByText(/Keep one-off costs/)).toBeVisible();
+    expect(screen.getAllByText("2026-02-01").length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Planned retirement date"), {
+      target: { value: "2026-01-15" },
+    });
+    fireEvent.change(screen.getByLabelText("Projection start"), {
+      target: { value: "2026-01-15" },
+    });
+    expect(
+      screen.getByRole("table", { name: /Retirement stress outcomes/ }),
+    ).toBeVisible();
+    expect(screen.queryByText("2026-02-15")).not.toBeInTheDocument();
+  });
+
   it("starts new comparisons at the valuation with tracked current spending and no invented income or release fee", () => {
     const data = {
       ...tracked,

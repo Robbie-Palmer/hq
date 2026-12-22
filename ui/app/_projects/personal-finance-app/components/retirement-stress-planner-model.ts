@@ -32,6 +32,7 @@ import {
   type Ownership,
 } from "../domain/household";
 import { allocatePensions } from "../domain/pensionContributions";
+import type { PlannedMovement } from "../domain/plannedMovements";
 import type { SpendingForecastBasis } from "../domain/portfolioReconciliation";
 import { ukPensionAccess } from "../domain/profileAge";
 import type { TrackedMortgage } from "../domain/projectionMortgage";
@@ -496,6 +497,7 @@ export function calculateRetirementStressComparison(input: {
   accounts: readonly RetirementPlannerAccount[];
   recurringFlows?: readonly RecurringFlow[];
   housingAccounts?: HousingAccounts;
+  plannedFlows?: readonly PlannedMovement[];
   mortgage?: NonNullable<ReturnType<typeof retirementMortgagePlan>["mortgage"]>;
 }): {
   comparison: RetirementProjectionRangeComparison | null;
@@ -527,6 +529,7 @@ export function calculateRetirementStressComparison(input: {
       );
     facts.annualSpending = sumAmounts(facts.annualSpending, -included);
     facts.mortgagePayments = input.mortgage?.payments;
+    facts.plannedFlows = input.plannedFlows;
     return {
       comparison: compareRetirementProjectionRanges({
         facts,

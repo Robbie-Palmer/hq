@@ -111,6 +111,17 @@ function decisionForecastItems(
   });
 }
 
+/** Job-specific costs and receipts only apply when trying that job. */
+export function baselineCashFlows(
+  records: readonly FutureCashFlow[],
+  jobs: readonly { includedFutureCashFlowIds?: readonly string[] }[],
+) {
+  const linked = new Set(
+    jobs.flatMap((job) => job.includedFutureCashFlowIds ?? []),
+  );
+  return records.filter((record) => !linked.has(record.id));
+}
+
 export function futureCashFlowForecastItems(
   records: readonly FutureCashFlow[],
   selection?: DecisionForecastSelection,
