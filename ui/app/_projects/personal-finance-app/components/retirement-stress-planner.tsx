@@ -99,7 +99,9 @@ function SpendingAssumptions({
           mortgages in annual household spending. The forecast replaces this
           amount with payments on their due dates until payoff or sale. It
           assumes earlier instalments were paid and starts with the remaining
-          loan balance.
+          loan balance. After a missed payment, later balances are unreliable.
+          The forecast shows the shortfall but excludes arrears interest and
+          catch-up payments.
         </p>
       )}
     </div>

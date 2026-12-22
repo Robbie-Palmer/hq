@@ -170,3 +170,25 @@ describe("compareMortgageOverpaymentWithInvestment", () => {
     ).toBeGreaterThan(0);
   });
 });
+
+it("includes extra charges without advancing the comparison by a month", () => {
+  const result = compareMortgageOverpaymentWithInvestment(
+    input({
+      initialMortgageRate: 0,
+      openingMortgageBalance: 1300,
+      horizonMonths: 2,
+      mortgageTerms: {
+        firstPaymentDate: "2026-02-01",
+        remainingTermMonths: 13,
+        termChanges: [],
+        fees: [{ date: "2026-02-15", amount: 10 }],
+        overpayments: [{ date: "2026-02-20", amount: 50 }],
+      },
+    }),
+  );
+  expect(result.invest).toMatchObject({
+    mortgageBalance: 1050,
+    mortgageFeesAndCharges: 10,
+    firstYearMortgageCashRequired: 1260,
+  });
+});

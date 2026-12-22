@@ -134,6 +134,20 @@ it("limits the mortgage offset to the principal and costs included in a saved bu
     annualDiscretionarySpending: 400,
     annualDebtCashFlow: 100,
   };
+  const credit = [
+    {
+      accountId: "credit",
+      annualPrincipal: 1200,
+      annualRequiredCashFlow: 1198.8,
+      payments: [],
+    },
+  ];
+  expect(
+    includedMortgageSpending(credit, { ...basis, annualDebtCashFlow: 0 }),
+  ).toBe(0);
+  expect(
+    includedMortgageSpending(credit, { ...basis, annualDebtCashFlow: 1200 }),
+  ).toBe(1198.8);
   expect(includedMortgageSpending(mortgages)).toBe(560);
   expect(includedMortgageSpending(mortgages, basis)).toBe(160);
   expect(

@@ -117,7 +117,8 @@ function scheduleFor(
     fundingShortfall: roundMoney(
       Math.max(requiredUpfront - assumptions.availableFunds, 0),
     ),
-    initialMonthlyPayment: schedule[0]?.scheduledPayment ?? 0,
+    initialMonthlyPayment:
+      schedule.find((row) => !row.interimFor)?.scheduledPayment ?? 0,
     totalInterest: roundMoney(
       schedule.reduce((sum, row) => sum + row.interest, 0),
     ),

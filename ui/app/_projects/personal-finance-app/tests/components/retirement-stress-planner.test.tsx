@@ -1015,7 +1015,9 @@ it("keeps an older saved draft but requires a start covered by the mortgage sche
 it("explains the mortgage portion and blocks a spending figure below it", () => {
   mockTrackedLoan();
   render(<RetirementStressPlanner />);
-  expect(screen.getByText(/£560.*scheduled mortgages/)).toBeVisible();
+  expect(screen.getByText(/£560.*scheduled mortgages/)).toHaveTextContent(
+    /after a missed payment.*arrears interest/i,
+  );
   const spending = screen.getByLabelText("Annual household spending");
   expect(spending).toHaveValue(1760);
   fireEvent.change(spending, { target: { value: "559" } });

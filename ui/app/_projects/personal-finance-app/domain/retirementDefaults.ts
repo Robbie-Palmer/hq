@@ -133,10 +133,11 @@ export function includedMortgageSpending(
     basis.annualEssentialSpending ?? 0,
     basis.annualDiscretionarySpending ?? 0,
   );
-  return settle(
-    sumAmounts(
-      Math.min(principal, basis.annualDebtCashFlow ?? 0),
-      Math.min(ordinary, sumAmounts(total, -principal)),
-    ),
+  // A rate credit can reduce the cash payment below the principal repaid.
+  const costs = Math.max(0, sumAmounts(total, -principal));
+  const budgeted = sumAmounts(
+    Math.min(principal, basis.annualDebtCashFlow ?? 0),
+    Math.min(ordinary, costs),
   );
+  return settle(Math.min(total, budgeted));
 }

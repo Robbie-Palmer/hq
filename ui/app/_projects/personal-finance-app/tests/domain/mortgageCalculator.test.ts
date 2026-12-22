@@ -131,3 +131,28 @@ describe("calculateMortgageOptions", () => {
     expect(result.selected.schedule.at(-1)?.principal).toBe(240_000);
   });
 });
+
+it("keeps the initial monthly payment separate from an earlier refinancing fee", () => {
+  const result = calculateMortgageOptions(
+    assumptions({ fixedPeriodEnd: "2026-01-20" }),
+  );
+  expect(result.selected.schedule[0]).toMatchObject({
+    date: "2026-01-20",
+    fees: 999,
+  });
+  expect(result.selected.initialMonthlyPayment).toBeGreaterThan(0);
+  expect(result.selected.initialMonthlyPayment).toBe(
+    result.selected.schedule[1]?.scheduledPayment,
+  );
+});
+
+it("shows no instalment for an outright purchase", () => {
+  const { selected } = calculateMortgageOptions(
+    assumptions({
+      depositAmount: 300_000,
+      availableFunds: 310_000,
+    }),
+  );
+  expect(selected.initialMonthlyPayment).toBe(0);
+  expect(selected.schedule).toEqual([]);
+});

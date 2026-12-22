@@ -38,6 +38,8 @@ export type MortgageRateChange = {
 export type MortgageRepaymentType = "repayment" | "interest-only";
 
 export type MortgageScheduleRow = {
+  /** Extra payments share the next instalment's period without consuming a month. */
+  interimFor?: string;
   date: string;
   openingBalance: number;
   annualRate: number;
@@ -174,19 +176,13 @@ function activeTermChange(terms: MortgageTerms, date: string) {
     .at(-1);
 }
 
-function interestForPeriod(input: {
+function weightedBalance(input: {
   balance: number;
   initialAnnualRate: number;
   rateChanges: readonly MortgageRateChange[];
   date: string;
-  periodStart?: string;
-  daily: boolean;
+  periodStart: string;
 }): Decimal {
-  if (input.periodStart == null) {
-    return new Decimal(input.balance).times(rateOn(input.initialAnnualRate, input.rateChanges, input.date)).div(12);
-  }
-  const days = daysBetween(input.periodStart, input.date);
-  if (days === 0) return new Decimal(0);
   let rate = rateOn(input.initialAnnualRate, input.rateChanges, input.periodStart);
   let periodStart = input.periodStart;
   let rateDays = new Decimal(0);
@@ -198,7 +194,7 @@ function interestForPeriod(input: {
     periodStart = change.date;
   }
   rateDays = rateDays.plus(new Decimal(rate).times(daysBetween(periodStart, input.date)));
-  return rateDays.times(input.balance).div(input.daily ? 365 : days * 12);
+  return rateDays.times(input.balance);
 }
 
 function scheduledPaymentFor(input: {
@@ -242,6 +238,73 @@ function overpaymentFor(input: {
   };
 }
 
+type MortgagePeriod = {
+  previousDate?: string;
+  due: string;
+  balance: number;
+  daily: boolean;
+  initialAnnualRate: number;
+  rateChanges: readonly MortgageRateChange[];
+  terms: MortgageTerms;
+  annualAllowanceUsed: Map<string, number>;
+  extraDates: readonly string[];
+};
+
+// Keep the original period denominator when splitting accrual.
+function periodAccrual(period: MortgagePeriod) {
+  const { previousDate, due } = period;
+  // Without a first accrual date use a nominal month at the due-date rate.
+  let start = previousDate ?? paymentDate(due, -1);
+  const initialAnnualRate = previousDate == null
+    ? rateOn(period.initialAnnualRate, period.rateChanges, due)
+    : period.initialAnnualRate;
+  const rateChanges = previousDate == null ? [] : period.rateChanges;
+  const divisor = period.daily && previousDate != null ? 365 : daysBetween(start, due) * 12;
+  let weighted = new Decimal(0);
+  return (date: string, balance: number) => {
+    if (date > start) {
+      weighted = weighted.plus(weightedBalance({
+        balance, initialAnnualRate, rateChanges, date, periodStart: start,
+      }));
+      start = date;
+    }
+    // Never carry rounded amounts into the next segment.
+    return settle(weighted.div(divisor));
+  };
+}
+
+// Interest is payable at the regular instalment or immediately on early payoff.
+function interimPayments(period: MortgagePeriod, rows: MortgageScheduleRow[]) {
+  const { terms, due, previousDate, annualAllowanceUsed } = period;
+  const accrue = periodAccrual(period);
+  let balance = period.balance;
+  for (const date of period.extraDates) {
+    if (date >= due) break;
+    if (previousDate && date <= previousDate) continue;
+    const accrued = accrue(date, balance);
+    const credit = Math.max(0, -accrued);
+    const maximum = sumAmounts(balance, -credit);
+    const { overpayment, charge } = overpaymentFor({
+      terms, date, requested: amountOn(terms.overpayments, date),
+      maximum, annualAllowanceUsed,
+    });
+    const fees = settle(amountOn(terms.fees, date));
+    const principal = overpayment === maximum ? balance : overpayment;
+    const closingBalance = sumAmounts(balance, -principal);
+    const interest = closingBalance === 0 ? accrued : 0;
+    rows.push({
+      date, interimFor: due, openingBalance: balance, closingBalance,
+      annualRate: rateOn(period.initialAnnualRate, period.rateChanges, date),
+      scheduledPayment: Math.max(0, interest), principal, interest, fees,
+      overpayment, overpaymentCharge: charge,
+      totalDue: sumAmounts(principal, fees, charge, interest),
+    });
+    balance = closingBalance;
+    if (balance === 0) break;
+  }
+  return { balance, interest: accrue(due, balance) };
+}
+
 /**
  * Builds a forward repayment schedule from a recorded balance. The recorded
  * balance is the boundary between history and assumptions, so changing a
@@ -268,6 +331,10 @@ export function buildMortgageSchedule(input: {
   let previousTermChangeDate: string | null = null;
   const rows: MortgageScheduleRow[] = [];
   const annualAllowanceUsed = new Map<string, number>();
+  const extraDates = [...new Set([...terms.fees, ...terms.overpayments]
+    .filter(entry => entry.amount > 0)
+    .map(entry => entry.date))].sort((a, b) => a.localeCompare(b));
+  let previousDate = input.accrualStartDate;
 
   for (let index = 0; balance > 0 && index < 1_200; index++) {
     const date = paymentDate(terms.firstPaymentDate, index);
@@ -280,15 +347,15 @@ export function buildMortgageSchedule(input: {
       payment = paymentFor(balance, currentRate, remainingMonths);
     }
 
+    const period = interimPayments({
+      previousDate, due: date, balance, terms, daily: index === 0,
+      initialAnnualRate: input.initialAnnualRate, rateChanges, annualAllowanceUsed, extraDates,
+    }, rows);
+    previousDate = date;
+    balance = period.balance;
+    if (balance === 0) break;
     const openingBalance = balance;
-    const interest = settle(interestForPeriod({
-      balance: openingBalance,
-      initialAnnualRate: input.initialAnnualRate,
-      rateChanges,
-      date,
-      periodStart: index === 0 ? input.accrualStartDate : rows[index - 1]?.date,
-      daily: index === 0,
-    }));
+    const interest = period.interest;
     const scheduledPayment = scheduledPaymentFor({
       balance: openingBalance,
       interest,
@@ -338,6 +405,18 @@ export function buildMortgageSchedule(input: {
   return rows;
 }
 
+/** Include intervening charges without displacing any of the twelve instalments. */
+export function nextMortgageYear(schedule: readonly MortgageScheduleRow[]) {
+  let months = 0;
+  const rows: MortgageScheduleRow[] = [];
+  for (const row of schedule) {
+    rows.push(row);
+    if (!row.interimFor) months++;
+    if (months === 12) break;
+  }
+  return rows;
+}
+
 export function summarizeMortgageCashFlow(
   schedule: readonly MortgageScheduleRow[],
   asOfDate: string,
@@ -345,7 +424,7 @@ export function summarizeMortgageCashFlow(
   const future = schedule.filter((row) => row.date >= asOfDate);
   const payoffDate = future.at(-1)?.date;
   if (payoffDate == null) return null;
-  const nextYear = future.slice(0, 12);
+  const nextYear = nextMortgageYear(future);
   return {
     annualRequiredCashFlow: settle(sumAmounts(...nextYear.map(row => row.totalDue))),
     annualEconomicCost: settle(sumAmounts(...nextYear.flatMap(row => [row.interest, row.fees, row.overpaymentCharge]))),
@@ -358,8 +437,6 @@ export function scheduledAnnualMortgageInterest(
   schedule: readonly MortgageScheduleRow[],
   asOfDate: string,
 ): number {
-  return settle(sumAmounts(...schedule
-    .filter(({ date }) => date >= asOfDate)
-    .slice(0, 12)
+  return settle(sumAmounts(...nextMortgageYear(schedule.filter(({ date }) => date >= asOfDate))
     .map(row => row.interest)));
 }

@@ -1,4 +1,5 @@
 import { addMonths, format, parseISO } from "date-fns";
+import { sumAmounts } from "finance-money";
 import {
   buildMortgageSchedule,
   type MortgageScheduleRow,
@@ -48,6 +49,27 @@ function overpaymentFundedByCapital(
   };
 }
 
+// This comparison invests once per month. Include extra payments in the
+// following instalment's budget while retaining the actual payoff date.
+function monthlySchedule(schedule: MortgageScheduleRow[]) {
+  const periods = Map.groupBy(schedule, (row) => row.interimFor ?? row.date);
+  return Array.from(periods.values(), (rows) =>
+    rows.reduce((previous, row) => ({
+      ...row,
+      openingBalance: previous.openingBalance,
+      principal: sumAmounts(previous.principal, row.principal),
+      totalDue: sumAmounts(previous.totalDue, row.totalDue),
+      interest: sumAmounts(previous.interest, row.interest),
+      fees: sumAmounts(previous.fees, row.fees),
+      overpaymentCharge: sumAmounts(
+        previous.overpaymentCharge,
+        row.overpaymentCharge,
+      ),
+      overpayment: sumAmounts(previous.overpayment, row.overpayment),
+    })),
+  );
+}
+
 type ScenarioSetup = {
   schedule: MortgageScheduleRow[];
   retainedSchedule: MortgageScheduleRow[];
@@ -59,12 +81,14 @@ type ScenarioSetup = {
 // The mortgage cash flows depend on the mortgage rate and strategy only.
 // Reuse them when the break-even search varies the investment return.
 export function prepareOutcomes(input: MortgageInvestmentComparisonInput) {
-  const retainedSchedule = buildMortgageSchedule({
-    openingBalance: input.openingMortgageBalance,
-    initialAnnualRate: input.initialMortgageRate,
-    rateChanges: input.rateChanges,
-    terms: input.mortgageTerms,
-  });
+  const retainedSchedule = monthlySchedule(
+    buildMortgageSchedule({
+      openingBalance: input.openingMortgageBalance,
+      initialAnnualRate: input.initialMortgageRate,
+      rateChanges: input.rateChanges,
+      terms: input.mortgageTerms,
+    }),
+  );
   const setups = {
     invest: prepareScenario(input, "invest", retainedSchedule),
     overpay: prepareScenario(input, "overpay", retainedSchedule),
@@ -108,12 +132,14 @@ function prepareScenario(
   };
   return {
     retainedSchedule,
-    schedule: buildMortgageSchedule({
-      openingBalance: input.openingMortgageBalance,
-      initialAnnualRate: input.initialMortgageRate,
-      rateChanges: input.rateChanges,
-      terms,
-    }),
+    schedule: monthlySchedule(
+      buildMortgageSchedule({
+        openingBalance: input.openingMortgageBalance,
+        initialAnnualRate: input.initialMortgageRate,
+        rateChanges: input.rateChanges,
+        terms,
+      }),
+    ),
     lumpSumOverpayment,
     overpaymentCharge,
     openingInvestment,
@@ -150,10 +176,6 @@ function simulateTimeline(input: {
   stressedInvestmentReturn: number;
 }): MortgageInvestmentPoint[] {
   const { assumptions, setup } = input;
-  const rowsByDate = new Map(setup.schedule.map((row) => [row.date, row]));
-  const retainedRowsByDate = new Map(
-    setup.retainedSchedule.map((row) => [row.date, row]),
-  );
   const start = parseISO(assumptions.mortgageTerms.firstPaymentDate);
   const netMonthlyReturn = monthlyRate(input.netInvestmentReturn);
   const stressedMonthlyReturn = monthlyRate(input.stressedInvestmentReturn);
@@ -167,8 +189,8 @@ function simulateTimeline(input: {
 
   for (let month = 0; month < assumptions.horizonMonths; month++) {
     const date = format(addMonths(start, month), "yyyy-MM-dd");
-    const row = rowsByDate.get(date);
-    const retainedRow = retainedRowsByDate.get(date);
+    const row = setup.schedule[month];
+    const retainedRow = setup.retainedSchedule[month];
     const contribution = monthlyContribution({
       strategy: input.strategy,
       month,

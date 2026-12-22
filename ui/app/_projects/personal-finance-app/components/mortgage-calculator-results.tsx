@@ -1,4 +1,7 @@
-import type { MortgageCalculatorResult } from "@/app/_projects/personal-finance-app/domain";
+import {
+  type MortgageCalculatorResult,
+  nextMortgageYear,
+} from "@/app/_projects/personal-finance-app/domain";
 
 type FormatMoney = (value: number) => string;
 
@@ -202,7 +205,7 @@ export function MortgageScheduleDetails({
   return (
     <details className="rounded-md border p-4">
       <summary className="cursor-pointer text-sm font-medium">
-        First 12 scheduled payments
+        First 12 instalments and interim charges
       </summary>
       <div className="mt-4 overflow-x-auto rounded-md border">
         <table
@@ -221,7 +224,7 @@ export function MortgageScheduleDetails({
             </tr>
           </thead>
           <tbody>
-            {result.selected.schedule.slice(0, 12).map((row) => (
+            {nextMortgageYear(result.selected.schedule).map((row) => (
               <tr key={row.date} className="border-t">
                 <td className="whitespace-nowrap px-2 py-2">{row.date}</td>
                 {[

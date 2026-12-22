@@ -677,13 +677,19 @@ function mortgageFlow(
   const debtId = accountId ?? (loans.size === 1 ? [...loans][0] : undefined);
   if (!debtId || !loans.has(debtId))
     throw new Error("A scheduled payment needs a matching mortgage account.");
-  if (![principal, interest, fees].every((v) => Number.isFinite(v) && v >= 0))
+  if (
+    ![principal, interest, fees].every(Number.isFinite) ||
+    principal < 0 ||
+    fees < 0 ||
+    interest < -principal
+  )
     throw new Error("A scheduled mortgage payment has invalid amounts.");
   return {
     date,
     label: "Mortgage",
     debtId,
     amount: -sumAmounts(principal, interest, fees),
+    mortgageInterest: interest,
     principal,
     fees,
   };
