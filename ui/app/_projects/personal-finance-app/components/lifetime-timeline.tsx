@@ -116,25 +116,26 @@ type LifetimeProps = Readonly<{
 
 function useStatementSelection(timeline: Timeline) {
   const [window, setWindow] = useState<CalendarRange>(null);
-  const [selected, select] = useState<string>();
+  const [selected, setSelected] = useState<string>();
   const { dates, stop } = timeline;
   const range = visibleWindow(dates, window);
   const [start, end] = range;
   const target = selected ? dates.findIndex((d) => d >= selected) : stop;
   const index = target < 0 ? end : Math.min(end, Math.max(start, target));
-  return { index, range, setWindow, select };
+  return { index, range, setWindow, setSelected };
 }
 
 function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
   const timeline = useMemo(() => lifetimeTimeline(comparison), [comparison]);
   const { dates, stop, events } = timeline;
-  const { index, range, setWindow, select } = useStatementSelection(timeline);
+  const { index, range, setWindow, setSelected } =
+    useStatementSelection(timeline);
   const [start, end] = range;
   const { assumption, forecast } = comparison.centralForecast;
   const point = forecast.points[index];
   const values = timeline.data[index];
   if (!point || !values)
-    return <p role="status">Balances are unavailable for this statement.</p>;
+    return <output>Balances are unavailable for this statement.</output>;
   return (
     <div className="min-w-0 space-y-3">
       <div>
@@ -163,7 +164,7 @@ function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
         events={events}
         jump={(date) => {
           setWindow(null);
-          select(date);
+          setSelected(date);
         }}
       />
       <PlanningTimeSlider
@@ -172,7 +173,7 @@ function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
         minimum={start}
         maximum={end}
         value={index}
-        onChange={(i) => select(dates[i])}
+        onChange={(i) => setSelected(dates[i])}
       />
       <LifetimeStatement
         forecast={forecast}
