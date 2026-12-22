@@ -40,6 +40,10 @@ import { positionLinkError } from "./positionEdits";
 import { PropertyComparableSearchDefinitionSchema } from "./propertyComparables";
 import { PropertyIndexHistoryDefinitionSchema } from "./propertyIndexHistory";
 import { StoredRecurringFlowSchema } from "./recurringFlow";
+import {
+  RetirementPlanSchema,
+  validRetirementProperty,
+} from "./retirementPlan";
 import { SalaryHistoryRecordSchema } from "./salaryHistory";
 import { HouseholdSoleTraderScenarioSchema } from "./soleTraderScenario";
 import {
@@ -115,6 +119,7 @@ const WorkspaceSchema = z
       .optional(),
     hmrcEmploymentLabels: z.array(HmrcEmploymentLabelSchema).optional(),
     jobMoveScenarios: z.array(JobMoveScenarioSchema).optional(),
+    retirementDraft: RetirementPlanSchema.optional(),
     transfers: z.array(TransferSchema).default([]),
     recurringFlows: z.array(StoredRecurringFlowSchema).default([]),
     plannedExpenditures: z.array(PlannedExpenditureSchema).default([]),
@@ -202,5 +207,11 @@ export const AssetTrackerDataSchema = WorkspaceSchema.superRefine(
   (data, ctx) => {
     const message = positionLinkError(data);
     if (message) ctx.addIssue({ code: "custom", path: ["positions"], message });
+    if (!validRetirementProperty(data))
+      ctx.addIssue({
+        code: "custom",
+        path: ["retirementDraft", "housingPropertyId"],
+        message: "Choose a household property in the retirement plan currency.",
+      });
   },
 );

@@ -1063,6 +1063,7 @@ export function scopeAssetTrackerData(
     incomeHistory,
     transfers,
     recurringFlows,
+    retirementDraft: undefined,
     jobMoveScenarios,
     plannedExpenditures,
     planningCases,

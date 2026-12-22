@@ -228,14 +228,16 @@ function HousingFields({ draft, setDraft, accounts }: StartingFactsProps) {
       a.latestBalance > 0,
   );
   const selected = homes.find((home) => home.id === draft.housingPropertyId);
+  const onlyHomeId = homes.length === 1 ? homes[0]?.id : undefined;
   const chooseStrategy = (value: string) =>
     setDraft((current) => ({
       ...current,
       housingStrategy:
         value === "release-equity" ? "release-equity" : "retain-home",
       housingPropertyId:
-        current.housingPropertyId ??
-        (homes.length === 1 ? homes[0]?.id : undefined),
+        value === "release-equity"
+          ? (current.housingPropertyId ?? onlyHomeId)
+          : undefined,
     }));
   const chooseHome = (id: string) =>
     setDraft((current) => ({ ...current, housingPropertyId: id }));

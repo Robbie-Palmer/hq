@@ -9,6 +9,7 @@ import {
 import { useDispatch, useSelector, useStore } from "react-redux";
 import type { AssetTrackerData } from "@/app/_projects/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib";
+import { sanitizeDiagnostic } from "./asset-tracker-diagnostics";
 
 export type LocalDataStatus = "loading" | "ready" | "error";
 
@@ -204,7 +205,12 @@ export function createAssetTrackerStore() {
     devTools:
       process.env.NODE_ENV === "production"
         ? false
-        : { name: "Personal Finance Asset Tracker", trace: true },
+        : {
+            name: "Personal Finance Asset Tracker",
+            trace: true,
+            actionSanitizer: sanitizeDiagnostic,
+            stateSanitizer: sanitizeDiagnostic,
+          },
   });
   return Object.assign(store, { getActionLog: recorder.read });
 }

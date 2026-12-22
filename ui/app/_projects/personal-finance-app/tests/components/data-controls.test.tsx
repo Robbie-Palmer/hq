@@ -190,6 +190,17 @@ describe("DataControls", () => {
     expect(downloadBackup).toHaveBeenCalledOnce();
   });
 
+  it("reports a failed backup read and clears the warning after a retry", async () => {
+    downloadBackup.mockRejectedValueOnce(new Error("Storage unavailable"));
+    const user = userEvent.setup();
+    render(<DataControls mode="data" />);
+    const download = screen.getByRole("button", { name: "Download backup" });
+    await user.click(download);
+    expect(screen.getByText(/Could not download a backup/)).toBeVisible();
+    await user.click(download);
+    expect(screen.queryByText(/Could not download a backup/)).toBeNull();
+  });
+
   it("previews a backup and requires confirmation before replacement", async () => {
     const user = userEvent.setup();
     render(<DataControls mode="data" />);
@@ -220,6 +231,18 @@ describe("DataControls", () => {
     expect(screen.getByText("Restored household.json")).toBeVisible();
   });
 
+  it("identifies an older backup before migration", async () => {
+    previewBackup.mockResolvedValueOnce({ ...preview, migrated: true });
+    const user = userEvent.setup();
+    render(<DataControls mode="data" />);
+    await user.upload(
+      screen.getByLabelText("Choose Asset Tracker backup file"),
+      new File(["backup"], "older.json", { type: "application/json" }),
+    );
+    expect(await screen.findByText(/older export/)).toBeVisible();
+    expect(restoreBackup).not.toHaveBeenCalled();
+  });
+
   it("warns about workspace compatibility before restoring a forecast", async () => {
     previewBackup.mockResolvedValueOnce({
       ...preview,
@@ -227,6 +250,7 @@ describe("DataControls", () => {
         ...preview.backup,
         data: {
           household: { members: [{ statePension: { annualNet: 8400 } }] },
+          retirementDraft: { currency: "GBP" },
         },
       },
     });
@@ -239,6 +263,7 @@ describe("DataControls", () => {
     expect(
       await screen.findByText(/This backup includes a State Pension forecast/),
     ).toBeVisible();
+    expect(screen.getByText(/and a household retirement plan/)).toBeVisible();
     expect(restoreBackup).not.toHaveBeenCalled();
   });
 

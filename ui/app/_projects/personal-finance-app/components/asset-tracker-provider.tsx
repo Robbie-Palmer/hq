@@ -162,6 +162,10 @@ import type { PerformanceFrequency } from "../domain/historicalPerformance";
 import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
 import { visiblePositions, withPositions } from "../domain/positions";
+import type {
+  RetirementPlan,
+  RetirementPlanEdit,
+} from "../domain/retirementPlan";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
@@ -216,6 +220,8 @@ export interface AssetTrackerContextValue {
   currentSalaryHistory: SalaryHistoryRecord[];
   employmentPayReferences: ReturnType<typeof employmentPayReferences>;
   jobMoveScenarios: JobMoveScenario[];
+  retirementDraft?: RetirementPlan;
+  saveRetirementDraft(edit: RetirementPlanEdit): Promise<void>;
   compareJobMoveScenario(
     scenario: string | JobMoveScenario,
     horizonMonths: number,
@@ -356,7 +362,7 @@ export interface AssetTrackerContextValue {
   setAccountOwnership(accountId: string, ownership: Ownership): Promise<void>;
   clearData(): Promise<void>;
   resetData(): Promise<void>;
-  downloadBackup(): void;
+  downloadBackup(): Promise<void>;
   exportCsv(): void;
   exportTaxEstimate(): void;
   previewBackup(file: File): Promise<AssetTrackerBackupPreview>;
@@ -687,6 +693,10 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
       todayIsoDate(),
     ),
     jobMoveScenarios: repository.jobMoveScenarios,
+    retirementDraft:
+      data.household.activeScope.kind === "household"
+        ? data.retirementDraft
+        : undefined,
     compareJobMoveScenario: jobMoveComparison(
       repository,
       financialIndependence,
@@ -1001,6 +1011,8 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         ),
       savePosition: (input) =>
         mutate("loan or equity updated", (api) => api.savePosition(input)),
+      saveRetirementDraft: (edit) =>
+        mutate("retirement plan saved", (api) => api.saveRetirementDraft(edit)),
       saveEmergencyFundPlan: (input) =>
         mutate("emergency fund plan saved", (api) =>
           api.saveEmergencyFundPlan(input),
@@ -1040,12 +1052,15 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         ),
       clearData: () => mutate("all data cleared", (api) => api.clear()),
       resetData: () => adapter.reset((api) => api.reset()),
-      downloadBackup: () =>
+      downloadBackup: async () => {
+        // Another tab may have saved since this provider last loaded.
+        const { data } = await adapter.getApi().load();
         downloadFile(
           `assettracker-backup-${todayIsoDate()}.json`,
-          JSON.stringify(createAssetTrackerBackup(currentData()), null, 2),
+          JSON.stringify(createAssetTrackerBackup(data), null, 2),
           "application/json",
-        ),
+        );
+      },
       exportCsv: () =>
         downloadFile(
           `assettracker-balances-${todayIsoDate()}.csv`,
@@ -1055,7 +1070,8 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
       exportTaxEstimate: () => downloadTaxEstimate(currentViews().taxEstimate),
       previewBackup: async (file) => {
         const raw = JSON.parse(await file.text());
-        return previewAssetTrackerBackup(currentData(), raw);
+        const { data } = await adapter.getApi().load();
+        return previewAssetTrackerBackup(data, raw);
       },
       restoreBackup: (backup) =>
         mutate("backup restored", (api) => api.restoreBackup(backup)),

@@ -136,6 +136,10 @@ import {
   type ReviewedBalances,
 } from "../domain/balanceImport";
 import { applyPositionEdit, type PositionEdit } from "../domain/positionEdits";
+import {
+  type RetirementPlanEdit,
+  saveRetirementPlan,
+} from "../domain/retirementPlan";
 
 /**
  * The Asset Tracker API boundary. Every method is async and mirrors the
@@ -146,6 +150,7 @@ import { applyPositionEdit, type PositionEdit } from "../domain/positionEdits";
  * storage.
  */
 export interface AssetTrackerApi {
+  saveRetirementDraft(edit: RetirementPlanEdit): Promise<AssetTrackerData>;
   load(): Promise<AssetTrackerLoadResult>;
   createAccount(input: CreateAccountInput): Promise<AssetTrackerData>;
   mergeAccountBalances(input: ReviewedBalances): Promise<AssetTrackerData>;
@@ -295,7 +300,8 @@ export type AssetTrackerLoadResult = {
 export const ASSET_TRACKER_STORAGE_KEY = workspaceKey(1);
 
 const forecastStorageVersion = 4;
-const latestStorageVersion = forecastStorageVersion;
+const retirementStorageVersion = 5;
+const latestStorageVersion = retirementStorageVersion;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -310,6 +316,7 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
+  if (data.retirementDraft) return retirementStorageVersion;
   if (data.household.members.some((member) => member.statePension))
     return forecastStorageVersion;
   if (data.positions?.length) return 3;
@@ -476,7 +483,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts or consultancy comparisons requires a browser with Web Locks.",
+        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -538,6 +545,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   return {
     load() {
       return promiseFromSync(readLocalData);
+    },
+    saveRetirementDraft(edit) {
+      return commit(() => write(saveRetirementPlan(current(), edit)), true);
     },
     createAccount(input) {
       return commit(() => {

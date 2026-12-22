@@ -120,6 +120,17 @@ function useDataControlActions() {
     }
   }
 
+  async function handleDownload() {
+    try {
+      await downloadBackup();
+      setError(null);
+    } catch {
+      setError(
+        "Could not download a backup. Check browser storage and try again.",
+      );
+    }
+  }
+
   async function handleBackupFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -191,7 +202,7 @@ function useDataControlActions() {
     hasLocalChanges,
     inflation,
     baseCurrency,
-    downloadBackup,
+    downloadBackup: handleDownload,
     exportCsv,
     fileInputRef,
     error,
@@ -207,6 +218,22 @@ function useDataControlActions() {
     handleClear,
     cancelRestore,
   };
+}
+
+function RestoreCompatibility({
+  data,
+}: Readonly<{ data: AssetTrackerBackupPreview["backup"]["data"] }>) {
+  const features = [];
+  if (data.household.members.some((member) => member.statePension))
+    features.push("a State Pension forecast");
+  if (data.retirementDraft) features.push("a household retirement plan");
+  if (features.length === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      This backup includes {features.join(" and ")}. Restoring it upgrades the
+      whole workspace. Older versions of Asset Tracker cannot open it.
+    </p>
+  );
 }
 
 function RestorePreview({
@@ -240,14 +267,7 @@ function RestorePreview({
         </p>
       </div>
       <RestoreSummary value={value} />
-      {value.backup.data.household.members.some(
-        (member) => member.statePension,
-      ) && (
-        <p className="text-sm text-muted-foreground">
-          This backup includes a State Pension forecast. Restoring it upgrades
-          the whole workspace. Older versions of Asset Tracker cannot open it.
-        </p>
-      )}
+      <RestoreCompatibility data={value.backup.data} />
       <p className="text-sm text-muted-foreground">
         Restoring replaces all current Asset Tracker data in this browser.
         Download a backup first if you may need the current data again.

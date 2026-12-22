@@ -18,6 +18,8 @@ vi.mock(
       {
         get: (_target, property) => async () => {
           adapterState.apiCalls.push(String(property));
+          if (property === "load")
+            return { data: getDemoAssetTrackerData(), persisted: false };
         },
       },
     );
@@ -73,6 +75,7 @@ function renderProvider(children: ReactNode = <CaptureTracker />) {
 }
 
 const commandMappings = [
+  ["saveRetirementDraft", "saveRetirementDraft", "retirement plan saved"],
   ["savePosition", "savePosition", "loan or equity updated"],
   ["createAccount", "createAccount", "account created"],
   ["mergeAccountBalances", "mergeAccountBalances", "account balances imported"],
@@ -296,7 +299,7 @@ describe("AssetTrackerProvider action facade", () => {
       .mockImplementation(() => {});
     renderProvider();
 
-    getTracker().downloadBackup();
+    await getTracker().downloadBackup();
     getTracker().exportCsv();
     getTracker().exportTaxEstimate();
     const preview = await getTracker().previewBackup({
@@ -305,6 +308,7 @@ describe("AssetTrackerProvider action facade", () => {
     } as File);
 
     expect(preview.backup).toBeDefined();
+    expect(adapterState.apiCalls).toEqual(["load", "load"]);
     expect(createObjectUrl).toHaveBeenCalledTimes(3);
     expect(revokeObjectUrl).toHaveBeenCalledTimes(3);
     expect(click).toHaveBeenCalledTimes(3);

@@ -7,6 +7,7 @@ import {
   type SetStateAction,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { z } from "zod";
@@ -44,6 +45,10 @@ import {
   includedMortgageSpending,
   type RetirementDefaults,
 } from "../domain/retirementDefaults";
+import {
+  type RetirementPlan,
+  RetirementPlanSchema,
+} from "../domain/retirementPlan";
 
 // Older builds share these slots across all views. Only read them for migration.
 const LEGACY_STORAGE_KEY = "assettracker:retirement-stress-planner:v2";
@@ -147,7 +152,8 @@ const AssumptionSetSchema: z.ZodType<RetirementAssumptionSet> = z.object({
   earlyReturnShockYears: z.number(),
 });
 
-const RetirementStressDraftSchema: z.ZodType<RetirementStressDraft> = z.object({
+const BrowserDraftSchema = z.object({
+  previousPlan: RetirementPlanSchema.optional(),
   startDate: z.iso.date(),
   plannedRetirementDate: z.iso.date(),
   annualSpending: z.number(),
@@ -230,65 +236,140 @@ export function initialDraft(
   };
 }
 
-function readStoredDraft(key: string): RetirementStressDraft | null {
+type BrowserEdits = {
+  draft: RetirementStressDraft;
+  previous: RetirementPlan | undefined;
+  source?: { key: string; raw: string };
+};
+
+function readStoredDraft(key: string): BrowserEdits | null {
   try {
     const stored = window.localStorage.getItem(key);
     if (stored == null) return null;
-    const parsed = RetirementStressDraftSchema.safeParse(JSON.parse(stored));
-    if (parsed.success) return parsed.data;
+    const parsed = BrowserDraftSchema.safeParse(JSON.parse(stored));
+    if (!parsed.success) return null;
+    const { previousPlan, ...draft } = parsed.data;
+    return { draft, previous: previousPlan, source: { key, raw: stored } };
   } catch {
     return null;
   }
-  return null;
 }
 
-function writeStoredDraft(key: string, draft: RetirementStressDraft): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(draft));
-  } catch {
-    // The comparison remains usable in memory when storage is blocked or full.
-  }
+function usePersistEdits(key: string, edits: BrowserEdits | null) {
+  const written = useRef<string | null>(null);
+  useEffect(() => {
+    try {
+      if (edits?.source?.key === key) {
+        // Opening a draft must not write over newer edits from another tab.
+        written.current = edits.source.raw;
+      } else if (edits) {
+        const raw = JSON.stringify({
+          ...edits.draft,
+          previousPlan: edits.previous,
+        });
+        window.localStorage.setItem(key, raw);
+        written.current = raw;
+      } else if (written.current !== null) {
+        // Saving or reverting must not clear edits another tab has since made.
+        if (window.localStorage.getItem(key) === written.current)
+          window.localStorage.removeItem(key);
+        written.current = null;
+      }
+    } catch {
+      // The comparison remains usable in memory when storage is blocked or full.
+    }
+  }, [key, edits]);
 }
 
-export function retirementDraftKey(household: Household, currency: Currency) {
+function earlierDraftKey(household: Household, currency: Currency) {
   const scope = household.activeScope;
   const member = scope.kind === "member" ? scope.memberId : null;
   return `${STORAGE_KEY}:${JSON.stringify([household.id, member, currency])}`;
 }
 
+export function retirementDraftKey(
+  household: Household,
+  currency: Currency,
+  localDatasetId?: string,
+) {
+  return `${earlierDraftKey(household, currency)}:${localDatasetId ?? "unassigned"}`;
+}
+
+function readEarlierDraft(key: string) {
+  const draft =
+    readStoredDraft(key) ??
+    readStoredDraft(key.replace(STORAGE_KEY, PREVIOUS_STORAGE_KEY));
+  if (
+    draft ||
+    key !== earlierDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
+  )
+    return draft;
+  return (
+    readStoredDraft(SHARED_STORAGE_KEY) ?? readStoredDraft(LEGACY_STORAGE_KEY)
+  );
+}
+
+function editablePlan(plan: RetirementPlan): RetirementStressDraft {
+  const { currency: _currency, exploration: _exploration, ...fields } = plan;
+  return { ...fields, pensionAccessOverride: plan.pensionAccessOverride ?? "" };
+}
+
 export function useStoredRetirementStressDraft(
   defaults: RetirementDefaults,
   storageKey: string,
-): [RetirementStressDraft, Dispatch<SetStateAction<RetirementStressDraft>>] {
-  const initial = useMemo(() => initialDraft(defaults), [defaults]);
-  const [saved, setSaved] = useState<RetirementStressDraft | null>(null);
-
+  tracker: {
+    retirementDraft?: RetirementPlan;
+    baseCurrency: Currency;
+    household: Household;
+  },
+) {
+  const { retirementDraft: plan, baseCurrency, household } = tracker;
+  const earlierKey = earlierDraftKey(household, baseCurrency);
+  const unassignedKey = retirementDraftKey(household, baseCurrency);
+  const initial = useMemo(
+    () =>
+      plan?.currency === baseCurrency
+        ? editablePlan(plan)
+        : initialDraft(defaults),
+    [defaults, plan, baseCurrency],
+  );
+  const [edits, setEdits] = useState<BrowserEdits | null>(null);
+  const [earlier, setEarlier] = useState<RetirementStressDraft | null>(null);
   useEffect(() => {
-    setSaved(
-      readStoredDraft(storageKey) ??
-        readStoredDraft(
-          storageKey.replace(STORAGE_KEY, PREVIOUS_STORAGE_KEY),
-        ) ??
-        (storageKey ===
-        retirementDraftKey(DEFAULT_HOUSEHOLD, DEFAULT_BASE_CURRENCY)
-          ? (readStoredDraft(SHARED_STORAGE_KEY) ??
-            readStoredDraft(LEGACY_STORAGE_KEY))
-          : null),
+    setEdits(readStoredDraft(storageKey));
+    // Creating the first account may give an older workspace its first ID.
+    const unassigned =
+      storageKey === unassignedKey ? null : readStoredDraft(unassignedKey);
+    setEarlier((unassigned ?? readEarlierDraft(earlierKey))?.draft ?? null);
+  }, [storageKey, earlierKey, unassignedKey]);
+  usePersistEdits(storageKey, edits);
+
+  const draft = edits?.draft ?? initial;
+  const setDraft: Dispatch<SetStateAction<RetirementStressDraft>> = (change) =>
+    setEdits((current) => ({
+      draft:
+        typeof change === "function"
+          ? change(current?.draft ?? initial)
+          : change,
+      // An absent plan is itself the baseline until this editor saves or reverts.
+      previous: current ? current.previous : plan,
+    }));
+  function saved(next: RetirementPlan) {
+    // Preserve edits made while waiting for the Web Lock.
+    setEdits((current) =>
+      current && current.draft !== draft
+        ? { draft: current.draft, previous: next }
+        : null,
     );
-  }, [storageKey]);
-
-  // Until the first edit, follow the tracker without freezing a copy on disk.
-  useEffect(() => {
-    if (saved) writeStoredDraft(storageKey, saved);
-  }, [saved, storageKey]);
-
-  return [
-    saved ?? initial,
-    (change) =>
-      setSaved((current) =>
-        typeof change === "function" ? change(current ?? initial) : change,
-      ),
-  ];
+  }
+  return {
+    draft,
+    setDraft,
+    earlier: edits ? null : earlier,
+    previous: edits ? edits.previous : plan,
+    saved,
+    revert: () => setEdits(null),
+  };
 }
 
 type HousingAccount = Pick<

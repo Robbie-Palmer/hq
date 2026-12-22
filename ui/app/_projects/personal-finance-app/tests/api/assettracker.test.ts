@@ -15,6 +15,7 @@ import {
   scopeAssetTrackerData,
   snapshotOwnershipKey,
 } from "../../domain/household";
+import { householdPlan } from "../fixtures/retirementPlan";
 
 describe("createLocalAssetTrackerApi", () => {
   beforeEach(() => {
@@ -23,6 +24,127 @@ describe("createLocalAssetTrackerApi", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("round-trips a property and separate pension dates while rejecting stale saves", async () => {
+    mockLocks();
+    const api = createApi();
+    await api.clear();
+    const data = await api.createAccount({
+      name: "Flat",
+      provider: "Example",
+      currency: "GBP",
+      assetType: "property",
+      expectedAnnualReturn: 0.02,
+    });
+    const plan = {
+      ...householdPlan(),
+      housingPropertyId: data.accounts[0]?.id,
+      housingStrategy: "release-equity" as const,
+    };
+    expect(plan.housingPropertyId).toBeTruthy();
+    const edit = {
+      plan,
+      previous: undefined,
+      localDatasetId: data.localDatasetId,
+    };
+    const saved = await api.saveRetirementDraft(edit);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(7);
+    expect(backup.summary.storedRecords).toBe(
+      createAssetTrackerBackup(data).summary.storedRecords + 1,
+    );
+    window.localStorage.setItem("assettracker:data:v4", JSON.stringify(data));
+    expect((await createApi().load()).data.retirementDraft).toEqual(plan);
+    await expect(api.saveRetirementDraft(edit)).rejects.toThrow(/changed/);
+    const restored = await api.restoreBackup(
+      JSON.parse(JSON.stringify(backup)),
+    );
+    expect(restored.retirementDraft).toEqual(plan);
+    await expect(
+      api.saveRetirementDraft({ ...edit, previous: saved.retirementDraft }),
+    ).rejects.toThrow(/changed/);
+    const current = {
+      ...edit,
+      previous: restored.retirementDraft,
+      localDatasetId: restored.localDatasetId,
+    };
+    await expect(
+      api.saveRetirementDraft({
+        ...current,
+        plan: { ...plan, currency: "USD" },
+      }),
+    ).rejects.toThrow(/changed/);
+    const member = await api.setActiveHouseholdScope({
+      kind: "member",
+      memberId: "primary",
+    });
+    expect(scopeAssetTrackerData(member).retirementDraft).toBeUndefined();
+    await expect(api.saveRetirementDraft(current)).rejects.toThrow(/changed/);
+    expect((await api.load()).data.retirementDraft).toEqual(plan);
+  });
+
+  it("rejects an equity release without a chosen property in saves and backups", async () => {
+    mockLocks();
+    const api = createApi();
+    const data = await api.clear();
+    const plan = {
+      ...householdPlan(),
+      housingStrategy: "release-equity" as const,
+    };
+    await expect(
+      api.saveRetirementDraft({
+        localDatasetId: data.localDatasetId,
+        previous: undefined,
+        plan,
+      }),
+    ).rejects.toThrow(/Choose a property/);
+    expect(() =>
+      createAssetTrackerBackup({ ...data, retirementDraft: plan }),
+    ).toThrow(/invalid values/);
+    expect((await api.load()).data.retirementDraft).toBeUndefined();
+  });
+
+  it("rejects missing properties, non-property accounts and foreign currency property links", async () => {
+    mockLocks();
+    const api = createApi();
+    await api.clear();
+    const data = await api.createAccount({
+      name: "Savings",
+      provider: "Example",
+      currency: "GBP",
+      assetType: "cash",
+      expectedAnnualReturn: 0.02,
+    });
+    const plan = {
+      ...householdPlan(),
+      housingPropertyId: data.accounts[0]?.id,
+    };
+    await expect(
+      api.saveRetirementDraft({
+        plan,
+        previous: undefined,
+        localDatasetId: data.localDatasetId,
+      }),
+    ).rejects.toThrow(/Choose a property/);
+    for (const accounts of [
+      [],
+      data.accounts,
+      data.accounts.map((a) => ({
+        ...a,
+        assetType: "property",
+        currency: "USD",
+      })),
+    ]) {
+      expect(
+        AssetTrackerDataSchema.safeParse({
+          ...data,
+          accounts,
+          retirementDraft: plan,
+        }).success,
+      ).toBe(false);
+    }
+    expect((await api.load()).data.retirementDraft).toBeUndefined();
   });
 
   it("preserves positions across upgrades, backup restore and writes by old tabs", async () => {
@@ -1552,7 +1674,7 @@ describe("createLocalAssetTrackerApi", () => {
       imported.incomeHistory,
     );
     const backup = createAssetTrackerBackup(imported);
-    expect(backup.schemaVersion).toBe(6);
+    expect(backup.schemaVersion).toBe(7);
     window.localStorage.clear();
     await createApi().restoreBackup(JSON.parse(JSON.stringify(backup)));
     window.localStorage.removeItem(ASSET_TRACKER_STORAGE_KEY);
