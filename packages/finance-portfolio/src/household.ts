@@ -22,7 +22,7 @@ export type PlanAccount = {
   accessibleFrom: string | null;
   /** Property requires explicit permission as well as a withdrawal date. */
   allowPropertyWithdrawals?: boolean;
-  /** An account can fund withdrawals even when it cannot accept new savings. */
+  /** Skip automatic deposits without changing withdrawals or explicitly routed receipts. */
   excludeFromSurplus?: boolean;
   taxRate: number;
   feeRate: number;
@@ -248,7 +248,7 @@ function prepare(plan: HouseholdPlan) {
     : order;
   const surplus =
     plan.surplusAccountId ??
-    preOrder.find((a) => a.kind === "cash" && canDraw(a, plan.startDate))?.id;
+    preOrder.find((a) => a.kind === "cash" && !a.excludeFromSurplus && canDraw(a, plan.startDate))?.id;
   const pension = preOrder.find((a) => a.kind === "pension")?.id;
   const flows = new Map<string, PlanFlow[]>();
   for (const flow of [...plan.flows].sort((a, b) =>

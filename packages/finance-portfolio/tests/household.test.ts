@@ -570,6 +570,23 @@ it("withdraws from a draw-only account but saves later income in the first eligi
   expect(month?.balances).toEqual({ isa: 30, pension: 500, locked: 100, bank: 25, other: 0 });
 });
 
+it("skips excluded cash accounts for default receipts but honours named destinations", () => {
+  const [, month] = projectHousehold({
+    ...base,
+    annualSpending: 0,
+    accounts: [
+      { ...account("lisa", 0), excludeFromSurplus: true },
+      account("bank", 0),
+    ],
+    withdrawalOrder: ["lisa", "bank"],
+    flows: [
+      { date: feb, label: "Refund", amount: 125 },
+      { date: feb, label: "LISA bonus", amount: 25, accountId: "lisa" },
+    ],
+  });
+  expect(month?.balances).toEqual({ lisa: 25, bank: 125 });
+});
+
 it("keeps spare pay unallocated when only a loan and locked pension remain", () => {
   const [, month] = projectHousehold({
     ...base,
