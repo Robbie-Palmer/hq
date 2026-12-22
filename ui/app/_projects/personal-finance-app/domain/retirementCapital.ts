@@ -2,7 +2,6 @@ import {
   addMonths,
   differenceInCalendarMonths,
   format,
-  isAfter,
   parseISO,
 } from "date-fns";
 import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
@@ -65,6 +64,8 @@ export type RetirementCapitalContribution = {
 };
 
 export type RetirementCapitalScenario = {
+  /** Treat the start date as a valuation, with the first payment one month later. */
+  openingSnapshot?: boolean;
   id: string;
   label: string;
   startDate: string;
@@ -112,6 +113,7 @@ export type AppliedRetirementContribution = RetirementCapitalContribution & {
 };
 
 export type RetirementCapitalForecastPoint = {
+  openingSnapshot?: boolean;
   date: string;
   spendingRequired: number;
   retirementIncome: RetirementIncomeProjection;
@@ -307,8 +309,7 @@ function resolveAccess(
 function validateHousingRelease(
   release: RetirementHousingRelease,
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
-  scenarioStartDate: string,
-  scenarioEndDate: string,
+  scenario: RetirementCapitalScenario,
 ): void {
   const property = accountsById.get(release.sourcePropertyAccountId);
   const destination = accountsById.get(release.destinationAccountId);
@@ -345,32 +346,33 @@ function validateHousingRelease(
     netReleasedCapital,
   ];
   if (
-    release.date < scenarioStartDate ||
-    releaseForecastDate(release.date, scenarioStartDate, scenarioEndDate) ==
-      null ||
-    amounts.some((amount) => amount < 0) ||
-    hasInvalidSettlement
+    release.date < scenario.startDate ||
+    releaseForecastDate(release.date, scenario) == null
   ) {
+    throw new Error(
+      `Housing release "${release.id}" needs a payment date within the forecast`,
+    );
+  }
+  if (amounts.some((amount) => amount < 0) || hasInvalidSettlement) {
     throw new Error(`Housing release "${release.id}" has invalid amounts`);
   }
 }
 
 function releaseForecastDate(
   releaseDate: string,
-  scenarioStartDate: string,
-  scenarioEndDate: string,
+  scenario: RetirementCapitalScenario,
 ): string | null {
-  const start = parseISO(scenarioStartDate);
+  const start = parseISO(scenario.startDate);
   let month = Math.max(
     differenceInCalendarMonths(parseISO(releaseDate), start),
-    0,
+    scenario.openingSnapshot ? 1 : 0,
   );
   let forecastDate = format(addMonths(start, month), "yyyy-MM-dd");
   if (forecastDate < releaseDate) {
     month += 1;
     forecastDate = format(addMonths(start, month), "yyyy-MM-dd");
   }
-  return forecastDate <= scenarioEndDate ? forecastDate : null;
+  return forecastDate <= scenario.endDate ? forecastDate : null;
 }
 
 function validateContributions(
@@ -441,12 +443,7 @@ function validateScenario(scenario: RetirementCapitalScenario): void {
     }
   }
   for (const release of scenario.housingReleases ?? []) {
-    validateHousingRelease(
-      release,
-      accountsById,
-      scenario.startDate,
-      scenario.endDate,
-    );
+    validateHousingRelease(release, accountsById, scenario);
   }
   validateContributions(scenario, accountsById);
   validateRetirementIncome(scenario);
@@ -804,11 +801,7 @@ function housingReleaseSchedule(
 ): Map<string, RetirementHousingRelease[]> {
   const releasesByDate = new Map<string, RetirementHousingRelease[]>();
   for (const release of scenario.housingReleases ?? []) {
-    const forecastDate = releaseForecastDate(
-      release.date,
-      scenario.startDate,
-      scenario.endDate,
-    ) as string;
+    const forecastDate = releaseForecastDate(release.date, scenario) as string;
     const releases = releasesByDate.get(forecastDate) ?? [];
     releases.push(release);
     releasesByDate.set(forecastDate, releases);
@@ -816,7 +809,30 @@ function housingReleaseSchedule(
   return releasesByDate;
 }
 
+function openingPoint(
+  date: string,
+  position: ReturnType<typeof capitalPosition>,
+): RetirementCapitalForecastPoint {
+  return {
+    ...position,
+    date,
+    openingSnapshot: true,
+    spendingRequired: 0,
+    retirementIncome: projectRetirementIncome({ date, streams: [] }),
+    portfolioSpendingRequired: 0,
+    withdrawals: [],
+    grossWithdrawal: 0,
+    tax: 0,
+    fees: 0,
+    netSpendingCash: 0,
+    spendingShortfall: 0,
+    housingReleases: [],
+    contributions: [],
+  };
+}
+
 function forecastPoints(input: {
+  opening: ReturnType<typeof capitalPosition>;
   scenario: RetirementCapitalScenario;
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>;
   states: Map<string, AccountState>;
@@ -827,11 +843,17 @@ function forecastPoints(input: {
 } {
   const releasesByDate = housingReleaseSchedule(input.scenario);
   const contributions = input.scenario.contributions ?? [];
-  const points: RetirementCapitalForecastPoint[] = [];
-  let date = input.scenario.startDate;
-  let monthIndex = 0;
+  const { startDate, endDate, openingSnapshot } = input.scenario;
+  const start = parseISO(startDate);
+  const points = openingSnapshot
+    ? [openingPoint(startDate, input.opening)]
+    : [];
+  const firstMonth = points.length;
+  const finalMonth = differenceInCalendarMonths(parseISO(endDate), start);
   let accessibleCapitalExhaustionDate: string | null = null;
-  while (!isAfter(parseISO(date), parseISO(input.scenario.endDate))) {
+  for (let monthIndex = firstMonth; monthIndex <= finalMonth; monthIndex++) {
+    const date = format(addMonths(start, monthIndex), "yyyy-MM-dd");
+    if (date > endDate) break;
     const point = projectRetirementMonth({
       ...input,
       releases: releasesByDate.get(date) ?? [],
@@ -845,7 +867,7 @@ function forecastPoints(input: {
       monthlySpending:
         (input.scenario.annualSpending / 12) *
         (1 + (input.scenario.annualSpendingGrowthRate ?? 0)) **
-          (monthIndex / 12),
+          ((monthIndex - firstMonth) / 12),
       applyReturns: monthIndex > 0,
     });
     if (
@@ -855,11 +877,6 @@ function forecastPoints(input: {
       accessibleCapitalExhaustionDate = date;
     }
     points.push(point);
-    monthIndex += 1;
-    date = format(
-      addMonths(parseISO(input.scenario.startDate), monthIndex),
-      "yyyy-MM-dd",
-    );
   }
   return { points, accessibleCapitalExhaustionDate };
 }
@@ -886,6 +903,7 @@ export function projectRetirementCapital(
     scenario.startDate,
   );
   const { points, accessibleCapitalExhaustionDate } = forecastPoints({
+    opening,
     scenario,
     accountsById,
     states,

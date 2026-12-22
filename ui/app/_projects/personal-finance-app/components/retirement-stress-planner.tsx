@@ -334,8 +334,10 @@ function RetirementPlan(
         </CardTitle>
         <CardDescription>
           Compare stopping work, working less and staying in work. These
-          scenarios show possible outcomes without assigning probabilities.
-          Edits are saved in this browser.
+          scenarios show possible outcomes without assigning probabilities. The
+          projection starts with your balances. The first month’s income,
+          spending and contributions appear one month later. Edits are saved in
+          this browser.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

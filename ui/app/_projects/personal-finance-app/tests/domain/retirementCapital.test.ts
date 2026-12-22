@@ -38,6 +38,94 @@ function scenario(
 }
 
 describe("projectRetirementCapital", () => {
+  it("keeps the valuation untouched and starts monthly activity one month later", () => {
+    const result = projectRetirementCapital(
+      scenario(
+        [
+          account({
+            id: "isa",
+            name: "ISA",
+            balance: 10000,
+            expectedAnnualReturn: 1.01 ** 12 - 1,
+          }),
+        ],
+        {
+          openingSnapshot: true,
+          startDate: "2028-01-31",
+          endDate: "2028-03-31",
+          annualSpendingGrowthRate: 1.01 ** 12 - 1,
+          contributions: [
+            {
+              id: "work",
+              label: "Work",
+              accountId: "isa",
+              kind: "employer",
+              annualAmount: 1200,
+              startDate: "2028-01-31",
+              endDate: "2028-02-29",
+            },
+          ],
+          incomeStreams: [
+            {
+              id: "db",
+              name: "Pension",
+              kind: "defined-benefit-pension",
+              ownerId: "primary",
+              amount: 200,
+              amountBasis: "net",
+              frequency: "monthly",
+              currency: "GBP",
+              startDate: "2028-01-31",
+              inflation: { kind: "level" },
+              provenance: { kind: "manual-estimate" },
+              taxTreatment: { kind: "already-net" },
+              interactingBenefits: [],
+            },
+          ],
+        },
+      ),
+    );
+    expect(result.points).toMatchObject([
+      {
+        date: "2028-01-31",
+        openingSnapshot: true,
+        totalNetWorth: 10000,
+        spendingRequired: 0,
+        retirementIncome: { netAmount: 0, streams: [] },
+        contributions: [],
+        withdrawals: [],
+        spendingShortfall: 0,
+      },
+      {
+        date: "2028-02-29",
+        spendingRequired: 1000,
+        grossWithdrawal: 800,
+        totalNetWorth: 9400,
+        retirementIncome: { netAmount: 200 },
+        contributions: [{ amount: 100 }],
+      },
+      {
+        date: "2028-03-31",
+        spendingRequired: 1010,
+        grossWithdrawal: 810,
+        totalNetWorth: 8684,
+        contributions: [],
+      },
+    ]);
+  });
+
+  it("keeps a valuation-only horizon free of cash flows", () => {
+    const result = projectRetirementCapital(
+      scenario([], {
+        openingSnapshot: true,
+        startDate: "2035-01-31",
+        endDate: "2035-02-27",
+      }),
+    );
+    expect(result.points).toHaveLength(1);
+    expect(result.accessibleCapitalExhaustionDate).toBeNull();
+  });
+
   it("still requires withdrawal tax assumptions for unclassified investments", () => {
     const result = projectRetirementCapital(
       scenario([
@@ -437,9 +525,13 @@ describe("projectRetirementCapital", () => {
     expect(result.points[1]?.liquidWithdrawalCapital).toBe(0);
   });
 
-  it("applies a housing release at the first forecast point after its date", () => {
-    const result = projectRetirementCapital(
-      scenario(
+  it.each([
+    [false, "2035-01-15"],
+    [true, "2035-01-01"],
+  ] as const)(
+    "applies housing proceeds on the first eligible date (opening snapshot %s, sale %s)",
+    (openingSnapshot, date) => {
+      const plan = scenario(
         [
           account({ id: "cash", name: "Cash", balance: 0 }),
           account({
@@ -451,13 +543,14 @@ describe("projectRetirementCapital", () => {
           }),
         ],
         {
+          openingSnapshot,
           endDate: "2035-02-01",
           annualSpending: 0,
           withdrawalOrder: ["cash"],
           housingReleases: [
             {
               id: "mid-month-sale",
-              date: "2035-01-15",
+              date,
               sourcePropertyAccountId: "home",
               destinationAccountId: "cash",
               grossProceeds: 100_000,
@@ -468,16 +561,29 @@ describe("projectRetirementCapital", () => {
             },
           ],
         },
-      ),
-    );
+      );
+      const result = projectRetirementCapital(plan);
+      expect(() =>
+        projectRetirementCapital({ ...plan, endDate: "2035-01-31" }),
+      ).toThrow(/payment date within the forecast/);
+      expect(() =>
+        projectRetirementCapital({
+          ...plan,
+          housingReleases: plan.housingReleases?.map((release) => ({
+            ...release,
+            fees: release.grossProceeds + 1,
+          })),
+        }),
+      ).toThrow(/invalid amounts/);
 
-    expect(result.points[0]?.housingReleases).toEqual([]);
-    expect(result.points[1]).toMatchObject({
-      accessibleCapital: 100_000,
-      restrictedCapital: 0,
-      housingReleases: [{ id: "mid-month-sale" }],
-    });
-  });
+      expect(result.points[0]?.housingReleases).toEqual([]);
+      expect(result.points[1]).toMatchObject({
+        accessibleCapital: 100_000,
+        restrictedCapital: 0,
+        housingReleases: [{ id: "mid-month-sale" }],
+      });
+    },
+  );
 
   it("rejects a housing release after the property has been fully released", () => {
     expect(() =>

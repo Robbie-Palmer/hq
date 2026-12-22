@@ -91,6 +91,7 @@ it("keeps each pension in net worth and only draws on it from its owner's access
     draft.startDate,
   );
   const facts = buildRetirementProjectionFacts(draft, accounts);
+  expect(facts.openingSnapshot).toBe(true);
   expect(facts.accounts.map((a) => a.accessPolicy?.accessibleFromDate)).toEqual(
     ["2052-11-01", "2026-03-01", undefined, undefined, undefined],
   );
@@ -229,8 +230,10 @@ it("splits each contribution type by its active destinations and keeps the young
   expect(
     result.comparison?.assumptionComparisons[0]?.outcomes[0],
   ).toMatchObject({
-    restrictedPensionCapital: 11500,
-    liquidWithdrawalCapital: 4240,
+    // The January valuation precedes eleven payments from February through
+    // December. Full contributions stop on the following January 1.
+    restrictedPensionCapital: 10000 + 11 * 125,
+    liquidWithdrawalCapital: (5000 + 11 * 25) * 0.8,
   });
 });
 

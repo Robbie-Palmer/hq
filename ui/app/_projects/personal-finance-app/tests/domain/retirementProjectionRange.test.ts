@@ -6,7 +6,7 @@ import {
   type RetirementProjectionFacts,
 } from "@/app/_projects/personal-finance-app/domain";
 
-const assumptions: RetirementAssumptionSet[] = [
+const assumptions = [
   {
     id: "conservative",
     name: "Conservative",
@@ -40,6 +40,10 @@ const assumptions: RetirementAssumptionSet[] = [
     earlyReturnShock: 0,
     earlyReturnShockYears: 0,
   },
+] satisfies [
+  RetirementAssumptionSet,
+  RetirementAssumptionSet,
+  RetirementAssumptionSet,
 ];
 
 function account(
@@ -93,14 +97,19 @@ function facts(): RetirementProjectionFacts {
 
 describe("compareRetirementProjectionRanges", () => {
   it.each([
-    ["2026-03-01", 2],
-    ["2026-03-30", 2],
-    ["2026-02-28", 1],
-    ["2026-01-31", 0],
+    ["2026-03-01", 2, false],
+    ["2026-03-30", 2, false],
+    ["2026-02-28", 1, false],
+    ["2026-01-31", 0, false],
+    ["2026-03-01", 1, true],
+    ["2026-03-30", 1, true],
+    ["2026-02-28", 0, true],
+    ["2026-01-31", 0, true],
   ] as const)(
-    "pays full salary and both pension contributions only at month-end forecast dates before %s",
-    (retirement, fullMonths) => {
+    "pays full salary and both pension contributions only at month-end forecast dates before %s (%i payments, snapshot %s)",
+    (retirement, fullMonths, openingSnapshot) => {
       const input = facts();
+      input.openingSnapshot = openingSnapshot;
       input.startDate = "2026-01-31";
       input.plannedRetirementDate = retirement;
       input.annualSpending = 12000;
@@ -126,8 +135,8 @@ describe("compareRetirementProjectionRanges", () => {
           })),
         pathOptions: { lowerIncomeRate: 0.5 },
       });
-      // The ten-year horizon includes the opening point and 120 later months.
-      const after = 121 - fullMonths;
+      const payments = openingSnapshot ? 120 : 121;
+      const after = payments - fullMonths;
       expect(
         result.pathComparisons.map(({ outcomes }) => outcomes[0]),
       ).toMatchObject([
@@ -137,13 +146,75 @@ describe("compareRetirementProjectionRanges", () => {
         },
         {
           liquidWithdrawalCapital: 500000,
-          restrictedPensionCapital: 200000 + 121 * 150,
+          restrictedPensionCapital: 200000 + payments * 150,
         },
         {
           liquidWithdrawalCapital: 500000 - 500 * after,
           restrictedPensionCapital: 200000 + fullMonths * 150 + after * 75,
         },
       ]);
+    },
+  );
+
+  it("counts only funded months and measures delays and inflation on actual payment dates", () => {
+    const input = facts();
+    input.openingSnapshot = true;
+    input.plannedRetirementDate = input.startDate;
+    input.annualSpending = 12000;
+    input.accounts = [account({ id: "isa", name: "ISA", balance: 1000 })];
+    input.withdrawalOrder = ["isa"];
+    input.delayedIncomeAnnual = 1200;
+    input.delayedIncomeStartDate = "2027-03-01";
+    const growth = 1.001 ** 12 - 1;
+    const result = compareRetirementProjectionRanges({
+      facts: input,
+      assumptionSets: [
+        {
+          ...assumptions[1],
+          annualReturn: 0,
+          annualFeeRate: 0,
+          annualInflation: growth,
+        },
+      ],
+      pathOptions: { lowerIncomeRate: 0.5 },
+    });
+    const stop = result.assumptionComparisons[0];
+    expect(stop?.outcomes[0]).toMatchObject({
+      accessibleCapitalExhaustionDate: "2027-03-01",
+      cashRunwayMonths: 1,
+    });
+    expect(stop?.effects.delayedIncome).toBe(-100);
+    expect(stop?.effects.inflation).toBeCloseTo(
+      240000 - (1000 * (1.001 ** 240 - 1)) / 0.001,
+    );
+  });
+
+  it.each([
+    [1, 630000],
+    [0, 700000],
+  ])(
+    "applies a market shock for exactly %i years after the opening valuation",
+    (years, expected) => {
+      const input = facts();
+      input.openingSnapshot = true;
+      input.annualSpending = 0;
+      input.delayedIncomeAnnual = 0;
+      const result = compareRetirementProjectionRanges({
+        facts: input,
+        assumptionSets: [
+          {
+            ...assumptions[1],
+            annualReturn: 0,
+            annualFeeRate: 0,
+            earlyReturnShock: -0.1,
+            earlyReturnShockYears: years,
+          },
+        ],
+        pathOptions: { lowerIncomeRate: 0.5 },
+      });
+      expect(
+        result.assumptionComparisons[0]?.outcomes[0]?.totalNetWorth,
+      ).toBeCloseTo(expected, 0);
     },
   );
 
