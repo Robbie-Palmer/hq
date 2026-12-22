@@ -5,6 +5,7 @@ import {
   initialDraft,
   type RetirementPlannerAccount,
   retirementAccounts,
+  retirementHousingAccounts,
   retirementMortgagePlan,
 } from "../../components/retirement-stress-planner-model";
 import { personalOwnership } from "../../domain/household";
@@ -373,6 +374,7 @@ it("takes the mortgage out of ongoing spending and charges the due amount once",
     draft: unchanged,
     accounts,
     mortgage: {
+      valuationDate: draft.startDate,
       includedSpending: 560,
       payments: [
         {
@@ -437,7 +439,10 @@ it("opens later forecasts at the remaining principal and excludes loans without 
       ],
     }),
   );
-  const plan = retirementMortgagePlan(accounts, mortgages, "2026-03-01");
+  const plan = retirementMortgagePlan(accounts, mortgages, {
+    startDate: "2026-03-01",
+    valuationDate: draft.startDate,
+  });
   expect(plan.mortgage?.includedSpending).toBe(1100);
   expect(plan.accounts[0]?.latestBalance).toBe(-500);
   expect(plan.mortgage?.payments).toEqual([
@@ -449,8 +454,51 @@ it("opens later forecasts at the remaining principal and excludes loans without 
       fees: 0,
     },
   ]);
-  const paid = retirementMortgagePlan(accounts, mortgages, "2026-03-02");
+  const paid = retirementMortgagePlan(accounts, mortgages, {
+    startDate: "2026-03-02",
+    valuationDate: draft.startDate,
+  });
   expect(paid.accounts[0]?.latestBalance).toEqual(0);
   expect(paid.mortgage?.payments).toEqual([]);
   expect(loan.latestBalance).toBe(-1000);
+});
+
+it("clears a loan paid off before valuation without changing the statement or charging it on sale", () => {
+  const loan = investment("loan", {
+    assetType: "mortgage",
+    latestBalance: -500,
+    expectedAnnualReturn: 0.06,
+    linkedAccountId: "home",
+  });
+  const accounts = [
+    investment("cash", { assetType: "cash" }),
+    investment("home", { assetType: "property" }),
+    loan,
+  ];
+  const plan = retirementMortgagePlan(
+    accounts,
+    [
+      {
+        accountId: "loan",
+        annualRequiredCashFlow: 0,
+        annualPrincipal: 0,
+        payments: [],
+      },
+    ],
+    { startDate: draft.startDate, valuationDate: draft.startDate },
+  );
+  expect(plan.accounts[2]).toMatchObject({
+    latestBalance: 0,
+    expectedAnnualReturn: 0,
+    expectedReturnChanges: [],
+  });
+  expect(plan.mortgage).toMatchObject({ includedSpending: 0, payments: [] });
+  const facts = buildRetirementProjectionFacts(
+    { ...draft, housingStrategy: "release-equity", housingPropertyId: "home" },
+    plan.accounts,
+    [],
+    retirementHousingAccounts({ accountDetails: accounts }),
+  );
+  expect(facts.housingReleases?.[0]?.liabilitySettlements).toEqual([]);
+  expect(loan.latestBalance).toBe(-500);
 });

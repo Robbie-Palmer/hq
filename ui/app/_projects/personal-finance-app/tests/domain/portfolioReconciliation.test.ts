@@ -846,10 +846,19 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
     2,
   );
   expect(converted.mortgages).toEqual(result.mortgages);
-  expect(
-    getPortfolioFinancialIndependence(buildRepository(data), "2024-05-01")
-      .mortgages,
-  ).toEqual([]);
+  const afterPayoff = getPortfolioFinancialIndependence(
+    buildRepository(data),
+    "2024-05-01",
+  );
+  expect(afterPayoff.mortgageCashFlow).toBeNull();
+  expect(afterPayoff.mortgages).toEqual([
+    {
+      accountId: "loan",
+      annualRequiredCashFlow: 0,
+      annualPrincipal: 0,
+      payments: [],
+    },
+  ]);
   expect(result.mortgages).toEqual([
     {
       accountId: "loan",

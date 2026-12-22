@@ -332,10 +332,15 @@ function useRetirementPlan({
       retirementMortgagePlan(
         accounts,
         tracker.financialIndependence.mortgages ?? [],
-        draft.startDate,
+        { startDate: draft.startDate, valuationDate: defaults.startDate },
         tracker.financialIndependence.spendingBasis,
       ),
-    [accounts, tracker.financialIndependence, draft.startDate],
+    [
+      accounts,
+      tracker.financialIndependence,
+      draft.startDate,
+      defaults.startDate,
+    ],
   );
   const valued = accounts.some((account) => account.latestBalance != null);
   const { comparison, error } = useMemo(

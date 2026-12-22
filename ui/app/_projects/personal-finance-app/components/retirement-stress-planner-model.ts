@@ -327,14 +327,15 @@ function mortgageSettlements(
 ) {
   const balances = new Map(accounts.map((a) => [a.id, a.balance]));
   return source.mortgages.flatMap((loan) => {
-    if (loan.latestBalance != null && loan.latestBalance >= 0) return [];
+    const balance = balances.get(loan.id);
+    const outstanding = balance ?? loan.latestBalance;
+    if (outstanding != null && outstanding >= 0) return [];
     if (loan.linkedAccountId && loan.linkedAccountId !== propertyId) return [];
     if (!loan.linkedAccountId && source.openPropertyCount !== 1) {
       throw new Error(
         "Link each mortgage to a property before releasing home equity.",
       );
     }
-    const balance = balances.get(loan.id);
     if (balance == null) {
       throw new Error(
         `Releasing home equity needs a balance in the plan currency for ${loan.name}.`,
@@ -440,7 +441,7 @@ export function buildRetirementProjectionFacts(
 export function retirementMortgagePlan(
   accounts: readonly RetirementPlannerAccount[],
   mortgages: readonly TrackedMortgage[],
-  startDate: string,
+  { startDate, valuationDate }: { startDate: string; valuationDate: string },
   basis?: SpendingForecastBasis,
 ) {
   const loans = new Set(
@@ -470,6 +471,7 @@ export function retirementMortgagePlan(
   });
   return {
     mortgage: {
+      valuationDate,
       includedSpending: includedMortgageSpending(included, basis),
       payments: mortgagePayments,
     },
@@ -500,6 +502,14 @@ export function calculateRetirementStressComparison(input: {
   error: string | null;
 } {
   try {
+    if (
+      input.mortgage &&
+      input.draft.startDate < input.mortgage.valuationDate
+    ) {
+      throw new Error(
+        `Set Projection start to ${input.mortgage.valuationDate} or later. Tracked mortgage payments are only available from that valuation date.`,
+      );
+    }
     const facts = buildRetirementProjectionFacts(
       input.draft,
       input.accounts,

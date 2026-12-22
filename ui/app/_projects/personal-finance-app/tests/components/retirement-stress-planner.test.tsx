@@ -961,7 +961,7 @@ describe("RetirementStressPlanner", () => {
   });
 });
 
-it("explains the mortgage portion and blocks a spending figure below it", () => {
+function mockTrackedLoan() {
   const mortgage = {
     accountId: "loan",
     annualRequiredCashFlow: 560,
@@ -994,6 +994,26 @@ it("explains the mortgage portion and blocks a spending figure below it", () => 
       mortgages: [mortgage],
     },
   } as unknown as ReturnType<typeof useAssetTracker>);
+}
+
+it("keeps an older saved draft but requires a start covered by the mortgage schedule", () => {
+  mockTrackedLoan();
+  const saved = initialDraft(retirementDefaults("2025-10-01", 1760, []));
+  window.localStorage.setItem(draftKey, JSON.stringify(saved));
+  render(<RetirementStressPlanner />);
+  const start = screen.getByLabelText("Projection start");
+  expect(start).toHaveValue(saved.startDate);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /projection start.*2026-01-01/i,
+  );
+  expect(screen.queryByText("Stress range outcomes")).toBeNull();
+  fireEvent.change(start, { target: { value: tracked.valuationDate } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Stress range outcomes")).toBeVisible();
+});
+
+it("explains the mortgage portion and blocks a spending figure below it", () => {
+  mockTrackedLoan();
   render(<RetirementStressPlanner />);
   expect(screen.getByText(/£560.*scheduled mortgages/)).toBeVisible();
   const spending = screen.getByLabelText("Annual household spending");

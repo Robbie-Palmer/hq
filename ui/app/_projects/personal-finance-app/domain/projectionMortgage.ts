@@ -4,6 +4,7 @@ import {
   advanceMortgageTerms,
   buildMortgageSchedule,
   type MortgageCashFlowSummary,
+  type MortgageScheduleRow,
   summarizeMortgageCashFlow,
 } from "./mortgage";
 import { convertAccountAmountAtDate } from "./portfolioValuation";
@@ -22,8 +23,9 @@ function convertedSummary(
   repository: AssetTrackerRepository,
   accountId: string,
   date: string,
-  summary: MortgageCashFlowSummary,
+  summary: MortgageCashFlowSummary | null,
 ) {
+  if (!summary) return null;
   const convert = (amount: number) =>
     convertAccountAmountAtDate(repository, accountId, amount, date);
   const annualRequiredCashFlow = convert(summary.annualRequiredCashFlow);
@@ -40,6 +42,36 @@ function convertedSummary(
     annualEconomicCost,
     annualPrincipal,
     payoffDate: summary.payoffDate,
+  };
+}
+
+function trackedMortgage(
+  accountId: string,
+  schedule: readonly MortgageScheduleRow[],
+  summary: MortgageCashFlowSummary | null,
+): TrackedMortgage {
+  // A stale negative statement can outlive the final instalment. An empty
+  // schedule tells the planner to clear that balance at the valuation.
+  return {
+    accountId,
+    annualRequiredCashFlow: summary?.annualRequiredCashFlow ?? 0,
+    annualPrincipal: summary?.annualPrincipal ?? 0,
+    payments: schedule.map(
+      ({
+        date,
+        openingBalance,
+        principal,
+        interest,
+        fees,
+        overpaymentCharge,
+      }) => ({
+        date,
+        openingBalance,
+        principal,
+        interest,
+        fees: sumAmounts(fees, overpaymentCharge),
+      }),
+    ),
   };
 }
 
@@ -68,7 +100,6 @@ export function portfolioMortgagePlan(
       terms: advanceMortgageTerms(account.mortgageTerms, latest.date),
     }).filter((row) => row.date >= asOfDate);
     const summary = summarizeMortgageCashFlow(schedule, asOfDate);
-    if (!summary) continue;
     // The portfolio summary includes converted loans. The retirement planner
     // only holds balances in the plan currency, so it cannot service those loans.
     if (account.currency !== repository.settings.baseCurrency) {
@@ -81,28 +112,8 @@ export function portfolioMortgagePlan(
       if (converted) summaries.push(converted);
       continue;
     }
-    summaries.push(summary);
-    mortgages.push({
-      accountId: account.id,
-      annualRequiredCashFlow: summary.annualRequiredCashFlow,
-      annualPrincipal: summary.annualPrincipal,
-      payments: schedule.map(
-        ({
-          date,
-          openingBalance,
-          principal,
-          interest,
-          fees,
-          overpaymentCharge,
-        }) => ({
-          date,
-          openingBalance,
-          principal,
-          interest,
-          fees: sumAmounts(fees, overpaymentCharge),
-        }),
-      ),
-    });
+    if (summary) summaries.push(summary);
+    mortgages.push(trackedMortgage(account.id, schedule, summary));
   }
   return { mortgages, mortgageCashFlow: combinedCashFlow(summaries) };
 }
