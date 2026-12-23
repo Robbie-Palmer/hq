@@ -9,7 +9,7 @@ it("keeps decimal database values and sub-penny proceeds until settlement", () =
   expect(() => cash.toMinorUnits()).toThrow("Unsafe");
 });
 
-it.each([["1.005", 1.01], ["-1.005", -1.01], ["-0.004", 0], ["12.99499999", 12.99]] as const)(
+it.each([["0.005", 0.01], ["1.005", 1.01], ["-1.005", -1.01], ["-0.004", 0], ["12.99499999", 12.99]] as const)(
   "settles %s symmetrically", (value, expected) => {
     expect(settle(value)).toBe(expected);
     expect(new Money("EUR", value).settled().amount.eq(expected)).toBe(true);
