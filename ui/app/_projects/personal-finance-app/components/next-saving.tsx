@@ -650,6 +650,7 @@ function ReturnFields({ trial }: TrialProps) {
     <div className="grid grid-cols-3 gap-2">
       <Amount
         label="Growth after fees (%)"
+        min={-100}
         max={100}
         value={growth}
         onChange={setGrowth}
@@ -843,6 +844,8 @@ function savingOffer(t: Context, pay: Pay) {
           gross,
           employee: pay.annualEmployeePension,
           employer: pay.annualEmployerPension,
+          employeeBasis: pay.employeeBasis,
+          pensionPayPeriod: pay.pensionPayPeriod,
           annualPensionablePayPence: pay.annualPensionablePayPence,
           employerMatch: 0,
           isaUsed: 0,

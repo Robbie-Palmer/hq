@@ -124,6 +124,8 @@ export function employmentPayReferences(
         pensionMethod: salary?.pensionMethod ?? null,
         ...(salary && {
           employerPolicy: salary.employerPolicy,
+          employeeBasis: salary.employeeBasis,
+          pensionPayPeriod: salary.pensionPayPeriod,
           annualPensionablePayPence: salary.annualPensionablePayPence,
         }),
         jurisdiction:

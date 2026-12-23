@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextSaving } from "../../components/next-saving";
 
@@ -91,6 +92,24 @@ describe("Next saving opportunity", () => {
     expect(screen.getByText("Gift for Alex’s ISA")).toBeVisible();
     set(/My ISA subscriptions/, 0);
     expect(screen.queryByText("Gift for Alex’s ISA")).toBeNull();
+  });
+
+  it("allows investment losses without allowing a negative contribution", async () => {
+    render(<NextSaving />);
+    await openTrial();
+    set(/Years until withdrawal/, 1);
+    const growth = screen.getByLabelText(/Growth after fees/);
+    await userEvent.clear(growth);
+    await userEvent.type(growth, "-10");
+    await userEvent.tab();
+    expect(growth).toHaveValue(-10);
+    expect(screen.getByText(/Pension £1,134 ahead/)).toBeVisible();
+    set(/Growth after fees/, -100);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Check the trial amounts/,
+    );
+    set(/Extra salary sacrifice/, -500);
+    expect(screen.getByLabelText(/Extra salary sacrifice/)).toHaveValue(0);
   });
 
   it("resets the gift allowance when changing recipients and clears confirmations between people", async () => {
@@ -194,6 +213,39 @@ describe("Next saving opportunity", () => {
     set(/My ISA subscriptions/, 20000);
     fireEvent.click(screen.getByLabelText(/checked ISA payments/));
     expect(screen.queryByLabelText(/Alex’s confirmed/)).toBeNull();
+  });
+  it("matches the gross salary rate against pensionable pay until manually overridden", async () => {
+    changes = {
+      employmentPayReferences: [
+        {
+          ...pay,
+          annualGrossSalary: 60000,
+          annualPensionablePayPence: 4000000,
+          annualEmployeePension: 3000,
+          annualEmployerPension: 2000,
+          employeeBasis: "gross-pay",
+          employerPolicy: {
+            kind: "matching",
+            basis: "pensionable-pay",
+            schemeMinimumRateBasisPoints: 0,
+            tiers: [
+              {
+                employeeRateUpToBasisPoints: 1000,
+                matchRatioBasisPoints: 10000,
+              },
+            ],
+          },
+        },
+      ],
+    };
+    render(<NextSaving />);
+    expect(screen.getByText(/Compare the extra employer match/)).toBeVisible();
+    await openTrial();
+    set(/Extra salary sacrifice/, 600);
+    expect(screen.getByText(/£400 extra employer contribution/)).toBeVisible();
+    expect(screen.getByText(/£1,000 into your pension/)).toBeVisible();
+    fireEvent.click(screen.getByLabelText(/checked my employer/));
+    expect(screen.getByText(/£600 into your pension/)).toBeVisible();
   });
   it("uses the recorded match unless explicitly overridden and recovers from out-of-range trials", async () => {
     changes = {

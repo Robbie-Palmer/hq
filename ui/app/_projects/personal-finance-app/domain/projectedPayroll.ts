@@ -6,31 +6,72 @@ import {
 } from "finance-tax-rules/historical-salary";
 import {
   calculateWorkplacePension,
+  type WorkplacePensionContributionBasis,
   type WorkplacePensionEmployerPolicy,
+  type WorkplacePensionRequest,
 } from "finance-tax-rules/workplace-pension";
 import { isOneOffPay } from "./salaryCalculation";
 import type { SalaryHistoryRecord } from "./salaryHistory";
+
+export type PensionTerms = {
+  employeeBasis?: WorkplacePensionContributionBasis;
+  pensionPayPeriod?: WorkplacePensionRequest["payPeriod"] | null;
+  annualPensionablePayPence?: number;
+};
+
+function employeePayBasis(
+  request: WorkplacePensionRequest,
+  basis: WorkplacePensionContributionBasis,
+) {
+  if (basis === "gross-pay") return request.annualGrossPayPence;
+  if (basis === "pensionable-pay") return request.annualPensionablePayPence;
+  const result = calculateWorkplacePension(request);
+  return result.available ? result.bases.qualifyingEarningsPence : null;
+}
 
 export function policyEmployer(
   date: string,
   gross: number,
   employee: number,
   policy: WorkplacePensionEmployerPolicy,
-  annualPensionablePayPence?: number,
+  { employeeBasis, pensionPayPeriod, annualPensionablePayPence }: PensionTerms,
 ) {
-  const result = calculateWorkplacePension({
+  if (
+    pensionPayPeriod === null &&
+    (employeeBasis === "qualifying-earnings" ||
+      (policy.kind === "matching" && policy.basis === "qualifying-earnings"))
+  )
+    return null;
+  const grossAmountPence = minorUnits(employee);
+  const request: WorkplacePensionRequest = {
     effectiveDate: date,
-    payPeriod: "monthly",
+    payPeriod: pensionPayPeriod ?? "monthly",
     annualGrossPayPence: minorUnits(gross),
     annualQualifyingEarningsPayPence: minorUnits(gross),
     annualPensionablePayPence,
     employee: {
       kind: "explicit-amount",
-      grossAmountPence: minorUnits(employee),
+      grossAmountPence,
       taxTreatment: "salary-sacrifice",
     },
     employer: policy,
-  });
+  };
+  // Match tiers use the employee's rate, even when the employer applies
+  // that rate to a different pay basis. Fixed contributions stay in cash.
+  if (employeeBasis && policy.kind === "matching") {
+    const basisPence = employeePayBasis(request, employeeBasis);
+    if (!basisPence) return null;
+    request.employee = {
+      kind: "percentage",
+      basis: employeeBasis,
+      taxTreatment: "salary-sacrifice",
+      rateBasisPoints: Math.min(
+        10_000,
+        Math.round((grossAmountPence * 10_000) / basisPence),
+      ),
+    };
+  }
+  const result = calculateWorkplacePension(request);
   return result.available ? result.employerContributionPence / 100 : null;
 }
 

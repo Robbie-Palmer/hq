@@ -138,6 +138,12 @@ describe("employment pay references", () => {
 
   it("carries the employer rule and pensionable basis into the comparison", () => {
     const { data, role } = salaryOnly();
+    role.payFrequency = "weekly";
+    role.employeePension = {
+      arrangement: "salarySacrifice",
+      basis: "grossPay",
+      rate: 0.05,
+    };
     role.pensionablePay = 53000;
     role.employerPensionPolicy = {
       kind: "matching",
@@ -148,6 +154,8 @@ describe("employment pay references", () => {
       ],
     };
     expect(pay(data)[0]).toMatchObject({
+      employeeBasis: "gross-pay",
+      pensionPayPeriod: "weekly",
       annualPensionablePayPence: 5300000,
       employerPolicy: role.employerPensionPolicy,
     });

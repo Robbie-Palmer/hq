@@ -278,6 +278,59 @@ describe("Saving assumptions", () => {
     expect(sacrificeQuote({ ...offer, gross: 400000 }, 1000)?.taper).toBe(true);
     expect(sacrificeQuote(offer, offer.gross)).toBeNull();
   });
+  it("applies the employee rate to the employer base across different pay definitions", () => {
+    const job = {
+      ...offer,
+      gross: 60000,
+      employee: 2000,
+      employer: 3000,
+      employeeBasis: "pensionable-pay",
+      policy: {
+        kind: "matching",
+        basis: "gross-pay",
+        schemeMinimumRateBasisPoints: 0,
+        tiers: [
+          { employeeRateUpToBasisPoints: 1000, matchRatioBasisPoints: 10000 },
+        ],
+      },
+    } satisfies Parameters<typeof sacrificeQuote>[0];
+    expect(sacrificeQuote(job, 400)).toBeNull();
+    expect(
+      sacrificeQuote({ ...job, annualPensionablePayPence: 4000000 }, 400),
+    ).toMatchObject({ employerExtra: 600, pension: 1000 });
+    const banded = {
+      ...job,
+      employeeBasis: "qualifying-earnings",
+      employee: 2201.5,
+    } as const;
+    expect(
+      sacrificeQuote({ ...banded, pensionPayPeriod: null }, 440.3),
+    ).toBeNull();
+    expect(
+      sacrificeQuote(
+        {
+          ...banded,
+          pensionPayPeriod: "annual",
+          policy: { ...job.policy, basis: "pensionable-pay" },
+        },
+        440.3,
+      ),
+    ).toBeNull();
+    expect(
+      sacrificeQuote(
+        {
+          ...job,
+          pensionPayPeriod: null,
+          policy: { ...job.policy, basis: "qualifying-earnings" },
+          annualPensionablePayPence: 4000000,
+        },
+        400,
+      ),
+    ).toBeNull();
+    expect(
+      sacrificeQuote({ ...banded, pensionPayPeriod: "annual" }, 440.3),
+    ).toMatchObject({ employerExtra: 600, pension: 1040.3 });
+  });
   it("omits loans without a usable rate or enough balance", () => {
     const debts = [
       { name: "A", balance: 1, rate: 0.05 },

@@ -495,6 +495,9 @@ export function salaryForecastAmounts(
   return {
     annualTakeHome: takeHome == null ? null : takeHome / 100,
     pensionMethod: employeeTerm?.arrangement ?? null,
+    employeeBasis:
+      contribution.kind === "percentage" ? contribution.basis : undefined,
+    pensionPayPeriod: pensionPayPeriod[record.payFrequency],
     employerPolicy: policy,
     annualPensionablePayPence: annualMoney(record.pensionablePay, multiplier),
     ...pension,

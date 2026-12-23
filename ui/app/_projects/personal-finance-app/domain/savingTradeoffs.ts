@@ -7,9 +7,13 @@ import {
 } from "finance-tax-rules/historical-salary";
 import type { WorkplacePensionEmployerPolicy } from "finance-tax-rules/workplace-pension";
 import { roundMoney } from "./mortgageInvestmentSimulation";
-import { payrollTakeHome, policyEmployer } from "./projectedPayroll";
+import {
+  type PensionTerms,
+  payrollTakeHome,
+  policyEmployer,
+} from "./projectedPayroll";
 
-export type SacrificeOffer = {
+export type SacrificeOffer = PensionTerms & {
   date: string;
   jurisdiction: Jurisdiction;
   gross: number;
@@ -17,7 +21,6 @@ export type SacrificeOffer = {
   employer: number;
   employerMatch: number;
   policy?: WorkplacePensionEmployerPolicy;
-  annualPensionablePayPence?: number;
   /** Additional employee contribution still eligible for matching, in pounds. */
   remainingMatchable?: number;
   isaUsed: number;
@@ -33,13 +36,7 @@ export function sacrificeQuote(offer: SacrificeOffer, extra: number) {
   if (!isaRule || extra < 0 || employee > offer.gross) return null;
   const at = (value: number) =>
     offer.policy
-      ? policyEmployer(
-          offer.date,
-          offer.gross,
-          value,
-          offer.policy,
-          offer.annualPensionablePayPence,
-        )
+      ? policyEmployer(offer.date, offer.gross, value, offer.policy, offer)
       : null;
   const base = at(offer.employee);
   const next = at(employee);

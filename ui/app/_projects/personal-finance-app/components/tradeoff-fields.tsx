@@ -1,5 +1,5 @@
 import { format, parseISO } from "date-fns";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import type { RetirementStopSearchInput } from "../domain/retirementProjectionRange";
 import { formatCurrency, formatCurrencyAxisTick } from "../lib";
@@ -22,28 +22,36 @@ export function Amount({
   label,
   value,
   onChange,
+  min = 0,
   max = 10_000_000,
   step = "any",
 }: Readonly<{
   label: string;
   value: number;
   onChange: (value: number) => void;
+  min?: number;
   max?: number;
   step?: number | "any";
 }>) {
   const id = useId();
+  // A number input reports an empty value while the user types a leading minus.
+  const [editingEmpty, setEditingEmpty] = useState(false);
   return (
     <label className="grid min-w-0 gap-1 text-xs" htmlFor={id}>
       {label}
       <Input
         id={id}
         type="number"
-        min={0}
+        min={min}
         max={max}
         step={step}
-        value={value}
+        value={editingEmpty && value === 0 ? "" : value}
         placeholder="0"
-        onChange={(event) => onChange(Math.max(0, Number(event.target.value)))}
+        onBlur={() => setEditingEmpty(false)}
+        onChange={(event) => {
+          setEditingEmpty(min < 0 && event.target.value === "");
+          onChange(Math.max(min, Number(event.target.value)));
+        }}
       />
     </label>
   );
