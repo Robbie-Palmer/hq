@@ -80,6 +80,7 @@ last_attempted_at=
 last_successful_relevant_revision=
 last_successful_source_revision=
 last_successful_at=
+previous_status=
 
 if [[ -e ${state_file} ]]; then
   if ! jq -e '
@@ -89,6 +90,7 @@ if [[ -e ${state_file} ]]; then
     and (.lastSuccessfulRelevantRevision | type == "string")
     and (.lastSuccessfulSourceRevision | type == "string")
     and (.lastSuccessfulAt | type == "string")
+    and (.status | type == "string")
   ' "${state_file}" >/dev/null; then
     echo "the Vector update state file is invalid" >&2
     exit 1
@@ -98,6 +100,7 @@ if [[ -e ${state_file} ]]; then
   last_successful_relevant_revision=$(jq -r .lastSuccessfulRelevantRevision "${state_file}")
   last_successful_source_revision=$(jq -r .lastSuccessfulSourceRevision "${state_file}")
   last_successful_at=$(jq -r .lastSuccessfulAt "${state_file}")
+  previous_status=$(jq -r .status "${state_file}")
 fi
 
 now_iso() {
@@ -207,7 +210,11 @@ if [[ ! ${relevant_revision} =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 
-if [[ ${force} == 0 && ${relevant_revision} == "${last_successful_relevant_revision}" ]]; then
+if [[ ${force} == 0 \
+  && ${relevant_revision} == "${last_successful_relevant_revision}" \
+  && ${previous_status} != failed \
+  && ${previous_status} != applying \
+  && ! -e ${state_directory}/restore-powered-off ]]; then
   write_state current "${source_revision}" "${relevant_revision}" "no Vector-relevant change"
   echo "Vector already has the latest relevant revision ${relevant_revision}"
   exit 0

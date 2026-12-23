@@ -59,10 +59,10 @@ and unlocked Vector, staged it as the next boot generation, rebooted it,
 unlocked it again, verified the exact NixOS configuration revision, and passed
 the full health check. Staging before reboot keeps a driver update from mixing
 new NVIDIA userspace with the running old kernel module. A failed attempt
-remains eligible for the next timer run. If Vector was off before the update,
-a persistent marker keeps that intent across failed attempts. The controller
-tries to power it off after a failure and again after the next successful
-health check.
+remains eligible for the next timer run. TCP probes cannot distinguish a
+powered-off machine from one that is booting, so the controller treats an
+unreachable initial state as unknown. It leaves Vector awake after the update
+rather than risk shutting down a machine that was already running.
 
 Renovate's Nix manager and lock-file maintenance own routine package revision
 updates. The controller deploys the committed lock after it reaches `main`; it
@@ -90,8 +90,9 @@ mise run //homelab:ansible-configure-pi
 mise run //homelab:vector-update-controller-credentials
 ```
 
-The credential installer sends the token over SSH standard input, stores it at
-mode `0600`, and revokes the previous controller token only after installation.
+The credential installer waits for any active reconciliation, sends the token
+over SSH standard input, stores it at mode `0600`, and revokes the previous
+controller token only after installation.
 The Pi also uses a dedicated root-only SSH key pinned in the Vector NixOS and
 initrd configurations. Normal and initrd SSH host keys remain pinned. The
 controller reaches Vector over the home LAN, so it does not depend on an

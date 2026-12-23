@@ -76,7 +76,15 @@
       - >-
         (vector_update_controller_public_key_file.content | b64decode | trim)
         == vector_update_controller_public_key
-    fail_msg: The Raspberry Pi Vector controller identity differs from the key pinned in NixOS.
+      - >-
+        vector_update_controller_public_key in
+        lookup(
+          'ansible.builtin.file',
+          role_path + '/../../../hosts/vector-development/default.nix'
+        )
+    fail_msg: >-
+      The Raspberry Pi Vector controller identity must match the Ansible pin
+      and Vector's checked-in operatorKeys entry.
 
 - name: Seed the verified Vector SSH host key
   become: true

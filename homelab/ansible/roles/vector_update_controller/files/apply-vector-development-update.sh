@@ -40,7 +40,7 @@ known_hosts_file=${VECTOR_UPDATE_KNOWN_HOSTS_FILE:-${state_directory}/known_host
 restore_powered_off_file=${state_directory}/restore-powered-off
 target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-}
 
-for command in doppler git install python3 ssh; do
+for command in doppler git python3 ssh; do
   if ! command -v "${command}" >/dev/null 2>&1; then
     echo "${command} is required by the Vector update apply script" >&2
     exit 1
@@ -107,58 +107,25 @@ vector_reachable() {
   port_open 22 || port_open "${initrd_ssh_port}"
 }
 
-restore_powered_off=0
+initial_power_state=unknown
 if [[ -e ${restore_powered_off_file} ]]; then
-  restore_powered_off=1
-else
-  initially_reachable=0
-  for _ in $(seq 1 30); do
-    if vector_reachable; then
-      initially_reachable=1
-      break
-    fi
-    sleep 2
-  done
-  if [[ ${initially_reachable} == 0 ]]; then
-    restore_powered_off=1
-    install -m 0600 /dev/null "${restore_powered_off_file}"
+  rm -f "${restore_powered_off_file}"
+  echo "Discarded a legacy inferred-power-state marker; Vector will remain awake"
+fi
+for _ in $(seq 1 30); do
+  if vector_reachable; then
+    initial_power_state=awake
+    break
   fi
+  sleep 2
+done
+if [[ ${initial_power_state} == unknown ]]; then
+  echo "Vector's initial power state is unknown; it will remain awake after this update"
 fi
 
-power_off_vector() {
-  if ! VECTOR_DEVELOPMENT_SHUTDOWN=vector-development \
-    "${scripts_directory}/shutdown-vector-development.sh"; then
-    return 1
-  fi
-  for _ in $(seq 1 60); do
-    if ! port_open 22; then
-      rm -f "${restore_powered_off_file}"
-      echo "Vector returned to its original powered-off state"
-      return 0
-    fi
-    sleep 2
-  done
-  echo "Vector did not power off after the update" >&2
-  return 1
-}
-
-cleanup_failed_update() {
-  local status=$?
-
-  trap - EXIT
-  if [[ ${status} != 0 && ${restore_powered_off} == 1 ]]; then
-    echo "Vector update failed; attempting to restore its powered-off state" >&2
-    if port_open 22; then
-      if ! power_off_vector; then
-        echo "Vector remains marked for shutdown after a later retry" >&2
-      fi
-    else
-      echo "Vector is not reachable over normal SSH; its shutdown marker remains" >&2
-    fi
-  fi
-  exit "${status}"
-}
-trap cleanup_failed_update EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 VECTOR_DEVELOPMENT_SKIP_HEALTH=1 \
   "${scripts_directory}/wake-vector-development.sh"
@@ -194,11 +161,8 @@ if [[ ${actual_revision} != "${source_revision}" ]]; then
   exit 1
 fi
 
-if [[ ${restore_powered_off} == 1 ]]; then
-  power_off_vector
-  trap - EXIT
-  exit 0
+if [[ ${initial_power_state} == awake ]]; then
+  echo "Vector was awake before the update and remains awake"
+else
+  echo "Vector's initial power state was unknown and it remains awake"
 fi
-
-trap - EXIT
-echo "Vector was awake before the update and remains awake"

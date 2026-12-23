@@ -7,6 +7,7 @@ config=${VECTOR_DEVELOPMENT_DOPPLER_CONFIG:-prd_remote_development_host}
 token_prefix=raspberry-pi-vector-update-controller
 token_name=${token_prefix}-$(date -u +%Y%m%dT%H%M%SZ)
 credential_path=/etc/vector-update-controller/doppler-token
+lock_path=/var/lib/vector-update-controller/reconcile.lock
 token_file=$(mktemp "${TMPDIR:-/tmp}/vector-update-controller-token.XXXXXX")
 created_slug=
 installed=0
@@ -54,7 +55,7 @@ created_slug=$(
 )
 
 ssh -o BatchMode=yes "${target}" \
-  "sudo -n install -o root -g root -m 0600 /dev/stdin '${credential_path}'" \
+  "sudo -n flock '${lock_path}' install -o root -g root -m 0600 /dev/stdin '${credential_path}'" \
   <"${token_file}"
 installed=1
 

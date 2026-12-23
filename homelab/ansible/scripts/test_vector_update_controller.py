@@ -1,7 +1,9 @@
 import json
 import os
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -14,6 +16,8 @@ ROLE_FILES = (
 )
 SCRIPT = ROLE_FILES / "reconcile-vector-development-update.sh"
 APPLY_SCRIPT = ROLE_FILES / "apply-vector-development-update.sh"
+ROLE_DIRECTORY = ROLE_FILES.parent
+HOMELAB_DIRECTORY = ROLE_DIRECTORY.parents[2]
 
 
 class VectorUpdateControllerTest(unittest.TestCase):
@@ -88,6 +92,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
         *,
         check: bool = True,
         apply_fail: bool = False,
+        force: bool = False,
         source_directory: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
@@ -107,6 +112,8 @@ class VectorUpdateControllerTest(unittest.TestCase):
         ]
         if source_directory is not None:
             arguments.extend(["--source-directory", str(source_directory)])
+        if force:
+            arguments.append("--force")
         return subprocess.run(
             arguments,
             check=check,
@@ -169,6 +176,28 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self.assertEqual(revision, recovered_state["lastSuccessfulRelevantRevision"])
         self.assertEqual([revision, revision], self.applied_revisions())
 
+    def test_failed_forced_apply_retries_the_last_successful_revision(self) -> None:
+        revision = self.activate()
+        self.reconcile()
+
+        failed = self.reconcile(check=False, apply_fail=True, force=True)
+        recovered = self.reconcile()
+
+        self.assertNotEqual(0, failed.returncode)
+        self.assertEqual(0, recovered.returncode, recovered.stderr)
+        self.assertEqual([revision, revision, revision], self.applied_revisions())
+        self.assertEqual("current", self.state_json()["status"])
+
+    def test_shutdown_recovery_marker_bypasses_same_revision_noop(self) -> None:
+        revision = self.activate()
+        self.reconcile()
+        (self.state / "restore-powered-off").touch()
+
+        recovered = self.reconcile()
+
+        self.assertEqual(0, recovered.returncode, recovered.stderr)
+        self.assertEqual([revision, revision], self.applied_revisions())
+
     def test_local_source_rejects_untracked_files(self) -> None:
         self.activate()
         (self.source / "homelab" / "untracked.nix").write_text("unreviewed\n")
@@ -181,6 +210,52 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("no tracked or untracked changes", result.stderr)
         self.assertEqual([], self.applied_revisions())
+
+
+class VectorUpdateControllerConfigurationTest(unittest.TestCase):
+    def test_service_passes_the_configured_apply_script_path(self) -> None:
+        service = (
+            ROLE_DIRECTORY / "templates" / "vector-update-controller.service.j2"
+        ).read_text()
+
+        self.assertIn(
+            "Environment=VECTOR_UPDATE_APPLY_SCRIPT="
+            "{{ vector_update_controller_runtime_directory }}/"
+            "apply-vector-development-update",
+            service,
+        )
+
+    def test_credential_rotation_locks_against_reconciliation(self) -> None:
+        installer = (
+            HOMELAB_DIRECTORY
+            / "scripts"
+            / "install-vector-update-controller-credentials.sh"
+        ).read_text()
+
+        self.assertIn("sudo -n flock '${lock_path}' install", installer)
+
+    def test_vector_package_directory_is_watched(self) -> None:
+        manifest = (
+            HOMELAB_DIRECTORY / "vector-development-update-paths.txt"
+        ).read_text().splitlines()
+
+        self.assertIn("homelab/packages", manifest)
+
+    def test_ansible_identity_pin_matches_vector_operator_key(self) -> None:
+        defaults = (
+            ROLE_DIRECTORY / "defaults" / "main.yml"
+        ).read_text().splitlines()
+        key_lines = [
+            line.strip()
+            for line in defaults
+            if line.strip().startswith("ssh-ed25519 ")
+        ]
+        vector_configuration = (
+            HOMELAB_DIRECTORY / "hosts" / "vector-development" / "default.nix"
+        ).read_text()
+
+        self.assertGreaterEqual(len(key_lines), 2)
+        self.assertIn(key_lines[-1], vector_configuration)
 
 
 class VectorUpdateApplyTest(unittest.TestCase):
@@ -284,6 +359,10 @@ printf '%s\n' open >"${POWER_STATE}"
             self.scripts / "rebuild-vector-development.sh",
             """#!/usr/bin/env bash
 set -euo pipefail
+if [[ ${REBUILD_BLOCK:-0} == 1 ]]; then
+  : >"${REBUILD_STARTED}"
+  /bin/sleep 30
+fi
 [[ ${REBUILD_FAIL:-0} != 1 ]]
 """,
         )
@@ -334,6 +413,15 @@ vector_development_prepare_ssh() {
         )
 
     def apply(self, **overrides: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            self.apply_command(),
+            check=False,
+            text=True,
+            capture_output=True,
+            env=self.apply_environment(**overrides),
+        )
+
+    def apply_environment(self, **overrides: str) -> dict[str, str]:
         environment = os.environ.copy()
         environment.update(
             {
@@ -349,45 +437,76 @@ vector_development_prepare_ssh() {
             }
         )
         environment.update(overrides)
-        return subprocess.run(
-            [
-                "/bin/bash",
-                str(APPLY_SCRIPT),
-                "--source-directory",
-                str(self.source),
-                "--source-revision",
-                self.source_revision,
-            ],
-            check=False,
-            text=True,
-            capture_output=True,
-            env=environment,
-        )
+        return environment
 
-    def test_failure_restores_original_powered_off_state(self) -> None:
+    def apply_command(self) -> list[str]:
+        return [
+            "/bin/bash",
+            str(APPLY_SCRIPT),
+            "--source-directory",
+            str(self.source),
+            "--source-revision",
+            self.source_revision,
+        ]
+
+    def test_failure_leaves_unknown_initial_state_awake(self) -> None:
         result = self.apply(REBUILD_FAIL="1")
 
         self.assertNotEqual(0, result.returncode)
-        self.assertEqual("closed", self.power_state.read_text().strip())
-        self.assertFalse((self.state / "restore-powered-off").exists())
-        self.assertEqual(["attempted"], self.shutdown_log.read_text().splitlines())
-
-    def test_shutdown_marker_survives_failure_and_controls_retry(self) -> None:
-        failed = self.apply(REBUILD_FAIL="1", SHUTDOWN_FAIL="1")
-
-        self.assertNotEqual(0, failed.returncode)
         self.assertEqual("open", self.power_state.read_text().strip())
-        self.assertTrue((self.state / "restore-powered-off").exists())
-
-        recovered = self.apply()
-
-        self.assertEqual(0, recovered.returncode, recovered.stderr)
-        self.assertEqual("closed", self.power_state.read_text().strip())
         self.assertFalse((self.state / "restore-powered-off").exists())
-        self.assertEqual(
-            ["attempted", "attempted"],
-            self.shutdown_log.read_text().splitlines(),
+        self.assertFalse(self.shutdown_log.exists())
+
+    def test_legacy_shutdown_marker_is_discarded(self) -> None:
+        (self.state / "restore-powered-off").touch()
+
+        result = self.apply()
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("open", self.power_state.read_text().strip())
+        self.assertFalse((self.state / "restore-powered-off").exists())
+        self.assertFalse(self.shutdown_log.exists())
+        self.assertIn("Discarded a legacy inferred-power-state marker", result.stdout)
+
+    def test_unknown_unreachable_vector_remains_awake(self) -> None:
+        result = self.apply()
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("open", self.power_state.read_text().strip())
+        self.assertFalse((self.state / "restore-powered-off").exists())
+        self.assertFalse(self.shutdown_log.exists())
+        self.assertIn("initial power state was unknown", result.stdout)
+
+    def test_termination_has_an_explicit_failure_status(self) -> None:
+        rebuild_started = self.base / "rebuild-started"
+        process = subprocess.Popen(
+            self.apply_command(),
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+            env=self.apply_environment(
+                REBUILD_BLOCK="1",
+                REBUILD_STARTED=str(rebuild_started),
+            ),
         )
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and not rebuild_started.exists():
+                time.sleep(0.01)
+            self.assertTrue(rebuild_started.exists())
+
+            os.killpg(process.pid, signal.SIGTERM)
+            _, stderr = process.communicate(timeout=5)
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate(timeout=5)
+
+        self.assertEqual(143, process.returncode, stderr)
+        self.assertEqual("open", self.power_state.read_text().strip())
+        self.assertFalse((self.state / "restore-powered-off").exists())
+        self.assertFalse(self.shutdown_log.exists())
 
     def test_awake_vector_remains_awake(self) -> None:
         self.power_state.write_text("open\n")

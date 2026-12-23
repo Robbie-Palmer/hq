@@ -5,6 +5,7 @@ homelab/flake.nix
 homelab/flake.lock
 homelab/modules
 homelab/hosts/vector-development
+homelab/packages
 homelab/packages/msi-ec.nix
 homelab/packages/t3-code-desktop.nix
 homelab/scripts/host-ssh.sh

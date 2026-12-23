@@ -702,15 +702,16 @@ until that manifest reaches `main`. Commits outside the list are ignored. A
 failed update does not advance the successful revision, so it is retried on a
 later poll.
 
-For a relevant commit, the Pi records whether Vector was already running,
-wakes and unlocks it if necessary, stages the checked-out revision as the next
-boot generation, reboots, unlocks it again, and runs the full Vector health
-check. Staging avoids activating a new NVIDIA userspace against the old running
-kernel module. The controller then verifies that
-`nixos-version --configuration-revision` exactly matches the polled commit. A
-root-only marker preserves an originally powered-off state across retries. The
-controller shuts the laptop down after a successful health check. After a
-failure, it also attempts an immediate shutdown when normal SSH is available.
+For a relevant commit, the Pi checks whether Vector is reachable, wakes and
+unlocks it if necessary, stages the checked-out revision as the next boot
+generation, reboots, unlocks it again, and runs the full Vector health check.
+Staging avoids activating a new NVIDIA userspace against the old running kernel
+module. The controller then verifies that
+`nixos-version --configuration-revision` exactly matches the polled commit.
+TCP probes cannot distinguish a powered-off machine from one that is booting,
+so an unreachable initial state remains unknown. The controller leaves Vector
+awake after the update rather than shut down a machine that may already have
+been running.
 
 Renovate owns routine package revision updates. Its Nix manager and automatic
 lock-file maintenance update the committed `flake.lock` after the configured
