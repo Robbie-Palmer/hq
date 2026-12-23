@@ -7,14 +7,10 @@ import time
 import unittest
 from pathlib import Path
 
-
 ROLE_FILES = (
-    Path(__file__).resolve().parents[1]
-    / "roles"
-    / "vector_update_controller"
-    / "files"
+    Path(__file__).resolve().parents[1] / "roles" / "vector_update_controller" / "files"
 )
-SCRIPT = ROLE_FILES / "reconcile-vector-development-update.sh"
+SCRIPT = ROLE_FILES / "reconcile_vector_development_update.py"
 APPLY_SCRIPT = ROLE_FILES / "apply-vector-development-update.sh"
 ROLE_DIRECTORY = ROLE_FILES.parent
 HOMELAB_DIRECTORY = ROLE_DIRECTORY.parents[2]
@@ -31,9 +27,6 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self.apply_script = self.base / "apply.sh"
         self.bin_directory = self.base / "bin"
         self.bin_directory.mkdir()
-        flock = self.bin_directory / "flock"
-        flock.write_text("#!/usr/bin/env bash\nexit 0\n")
-        flock.chmod(0o700)
         self.apply_script.write_text(
             "#!/usr/bin/env bash\n"
             "set -euo pipefail\n"
@@ -79,8 +72,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
         manifest = self.source / "homelab" / "vector-development-update-paths.txt"
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(
-            "homelab/vector-development-update-paths.txt\n"
-            "homelab/flake.lock\n"
+            "homelab/vector-development-update-paths.txt\nhomelab/flake.lock\n"
         )
         (self.source / "homelab" / "flake.lock").write_text("first\n")
         revision = self.commit("activate vector updates")
@@ -101,8 +93,9 @@ class VectorUpdateControllerTest(unittest.TestCase):
         if apply_fail:
             environment["APPLY_FAIL"] = "1"
         arguments = [
-            "/bin/bash",
+            "python3",
             str(SCRIPT),
+            "reconcile",
             "--repository-url",
             str(self.origin),
             "--state-directory",
@@ -219,9 +212,14 @@ class VectorUpdateControllerConfigurationTest(unittest.TestCase):
         ).read_text()
 
         self.assertIn(
-            "Environment=VECTOR_UPDATE_APPLY_SCRIPT="
+            "--apply-script="
             "{{ vector_update_controller_runtime_directory }}/"
             "apply-vector-development-update",
+            service,
+        )
+        self.assertIn(
+            "ExecStart={{ vector_update_controller_runtime_directory }}/"
+            "reconcile-vector-development-update reconcile ",
             service,
         )
 
@@ -236,19 +234,17 @@ class VectorUpdateControllerConfigurationTest(unittest.TestCase):
 
     def test_vector_package_directory_is_watched(self) -> None:
         manifest = (
-            HOMELAB_DIRECTORY / "vector-development-update-paths.txt"
-        ).read_text().splitlines()
+            (HOMELAB_DIRECTORY / "vector-development-update-paths.txt")
+            .read_text()
+            .splitlines()
+        )
 
         self.assertIn("homelab/packages", manifest)
 
     def test_ansible_identity_pin_matches_vector_operator_key(self) -> None:
-        defaults = (
-            ROLE_DIRECTORY / "defaults" / "main.yml"
-        ).read_text().splitlines()
+        defaults = (ROLE_DIRECTORY / "defaults" / "main.yml").read_text().splitlines()
         key_lines = [
-            line.strip()
-            for line in defaults
-            if line.strip().startswith("ssh-ed25519 ")
+            line.strip() for line in defaults if line.strip().startswith("ssh-ed25519 ")
         ]
         vector_configuration = (
             HOMELAB_DIRECTORY / "hosts" / "vector-development" / "default.nix"
@@ -299,7 +295,15 @@ exit 1
             self.bin_directory / "python3",
             """#!/usr/bin/env bash
 set -euo pipefail
-port=${3:?port is required}
+port=
+while (($# > 0)); do
+  if [[ $1 == --port ]]; then
+    port=${2:?port is required}
+    break
+  fi
+  shift
+done
+[[ -n ${port} ]]
 state=$(<"${POWER_STATE}")
 case ${state} in
   open)
@@ -328,6 +332,7 @@ case ${state} in
 esac
 """,
         )
+        (self.scripts / "vector_network.py").write_text("# test helper\n")
         self.write_program(
             self.bin_directory / "sleep",
             """#!/usr/bin/env bash

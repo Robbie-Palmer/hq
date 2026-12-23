@@ -13,6 +13,8 @@
     name:
       - git
       - jq
+      - python3-fire
+      - python3-pydantic
     state: present
     update_cache: false
 
@@ -96,22 +98,26 @@
     group: root
     mode: "0600"
 
-- name: Install Vector update controller programs
+- name: Install Vector update reconciler
   become: true
   ansible.builtin.copy:
-    src: "{{ item.src }}"
-    dest: "{{ vector_update_controller_runtime_directory }}/{{ item.dest }}"
+    src: reconcile_vector_development_update.py
+    dest: "{{ vector_update_controller_runtime_directory }}/reconcile-vector-development-update"
+    owner: root
+    group: root
+    mode: "0700"
+    validate: /usr/bin/python3 -B %s --help
+  notify: Restart Vector update timer
+
+- name: Install Vector update apply program
+  become: true
+  ansible.builtin.copy:
+    src: apply-vector-development-update.sh
+    dest: "{{ vector_update_controller_runtime_directory }}/apply-vector-development-update"
     owner: root
     group: root
     mode: "0700"
     validate: /usr/bin/bash -n %s
-  loop:
-    - src: reconcile-vector-development-update.sh
-      dest: reconcile-vector-development-update
-    - src: apply-vector-development-update.sh
-      dest: apply-vector-development-update
-  loop_control:
-    label: "{{ item.dest }}"
   notify: Restart Vector update timer
 
 - name: Install Vector update controller systemd units

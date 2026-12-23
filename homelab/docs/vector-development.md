@@ -702,6 +702,11 @@ until that manifest reaches `main`. Commits outside the list are ignored. A
 failed update does not advance the successful revision, so it is retried on a
 later poll.
 
+The reconciler is typed Python rather than a shell state machine. Pydantic
+validates and atomically serializes its JSON state. The remaining shell apply
+program sequences system commands only. A separate checked-in Python helper
+owns TCP probing and Wake-on-LAN packet construction, with direct unit tests.
+
 For a relevant commit, the Pi checks whether Vector is reachable, wakes and
 unlocks it if necessary, stages the checked-out revision as the next boot
 generation, reboots, unlocks it again, and runs the full Vector health check.

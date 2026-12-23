@@ -76,18 +76,18 @@ device identifiers and do not belong in this repository.
 
 ## Vector update controller
 
-Ansible now installs `git` and `jq` plus the
-`vector-update-controller.timer` systemd timer. The root-owned reconciler polls
-the public `main` branch every 15 minutes and only reacts to paths listed in
-`homelab/vector-development-update-paths.txt`. It does not run a GitHub Actions
-runner or expose a webhook.
+Ansible installs `git`, `jq`, Python Fire and Pydantic, plus the
+`vector-update-controller.timer` systemd timer. The root-owned typed Python
+reconciler polls the public `main` branch every 15 minutes and only reacts to
+paths listed in `homelab/vector-development-update-paths.txt`. It does not run
+a GitHub Actions runner or expose a webhook.
 
 Controller state and its dedicated SSH identity live under
 `/var/lib/vector-update-controller`. The config-scoped Doppler service token
-lives under `/etc/vector-update-controller`. The private key, token, and state
-file use mode `0600`. The unit's filesystem is read-only except for its state
-directory, and systemd disables privilege gain, writable executable memory,
-kernel access, and home-directory access.
+lives under `/etc/vector-update-controller`. The private key, token, and
+Pydantic-serialized state file use mode `0600`. The unit's filesystem is
+read-only except for its state directory, and systemd disables privilege gain,
+writable executable memory, kernel access, and home-directory access.
 
 Create a new identity with
 `mise run //homelab:ansible-bootstrap-vector-controller-identity`. The command

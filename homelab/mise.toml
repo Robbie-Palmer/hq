@@ -41,7 +41,7 @@ run = "ansible-lint playbooks roles"
 [tasks.ansible-test]
 description = "Test standalone Ansible helper scripts"
 dir = "ansible"
-run = "python3 -m unittest discover -s scripts -p 'test_*.py'"
+run = "uv run --python 3.12 --with fire==0.7.1 --with pydantic==2.13.5 python3 -m unittest discover -s scripts -p 'test_*.py'"
 
 [tasks.ansible-facts]
 description = "Gather host facts and report missing fleet prerequisites"
@@ -426,8 +426,11 @@ bash -n \
   scripts/wake-vector-development.sh \
   scripts/shutdown-vector-development.sh \
   scripts/install-vector-update-controller-credentials.sh \
-  ansible/roles/vector_update_controller/files/reconcile-vector-development-update.sh \
   ansible/roles/vector_update_controller/files/apply-vector-development-update.sh
+uv run --with fire==0.7.1 --with pydantic==2.13.5 \
+  python3 -m py_compile \
+  scripts/vector_network.py \
+  ansible/roles/vector_update_controller/files/reconcile_vector_development_update.py
 grep -F 'VECTOR_DEVELOPMENT_INSTALL:-' scripts/install-vector-development.sh >/dev/null
 grep -F 'nvme-eui.e8238fa6bf530001001b448b4a0a7d9e' scripts/install-vector-development.sh >/dev/null
 grep -F '23304R801651' scripts/install-vector-development.sh >/dev/null

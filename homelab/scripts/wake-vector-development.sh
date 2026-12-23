@@ -5,6 +5,7 @@ doppler_project=${VECTOR_DEVELOPMENT_DOPPLER_PROJECT:-homelab}
 doppler_config=${VECTOR_DEVELOPMENT_DOPPLER_CONFIG:-prd_remote_development_host}
 skip_health=${VECTOR_DEVELOPMENT_SKIP_HEALTH:-0}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+network_helper=${script_dir}/vector_network.py
 known_hosts=$(mktemp "${TMPDIR:-/tmp}/vector-initrd-known-hosts.XXXXXX")
 trap 'rm -f "${known_hosts}"' EXIT HUP INT TERM
 chmod 600 "${known_hosts}"
@@ -15,6 +16,10 @@ for command in doppler python3 ssh; do
     exit 1
   fi
 done
+if [[ ! -f ${network_helper} ]]; then
+  echo "the Vector network helper is missing: ${network_helper}" >&2
+  exit 1
+fi
 if [[ ${skip_health} != 0 && ${skip_health} != 1 ]]; then
   echo "VECTOR_DEVELOPMENT_SKIP_HEALTH must be 0 or 1" >&2
   exit 2
@@ -64,34 +69,20 @@ if [[ ! ${host_public_key} =~ ^ssh-ed25519[[:space:]] ]]; then
 fi
 printf '[%s]:%s %s\n' "${address}" "${port}" "${host_public_key}" >"${known_hosts}"
 
+vector_network() {
+  if command -v uv >/dev/null 2>&1; then
+    uv run --quiet "${network_helper}" "$@"
+  else
+    python3 "${network_helper}" "$@"
+  fi
+}
+
 port_open() {
-  local host=$1
-  local port=$2
-
-  python3 - "${host}" "${port}" <<'PY'
-import socket
-import sys
-
-try:
-    with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=2):
-        pass
-except OSError:
-    raise SystemExit(1)
-PY
+  vector_network port-open --host "$1" --port "$2" --timeout-seconds 2
 }
 
 send_magic_packet() {
-  python3 - "${mac}" <<'PY'
-import socket
-import sys
-
-mac = bytes.fromhex(sys.argv[1].replace(":", ""))
-packet = b"\xff" * 6 + mac * 16
-with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-    for port in (7, 9):
-        sock.sendto(packet, ("255.255.255.255", port))
-PY
+  vector_network send-magic-packet --mac-address "${mac}"
 }
 
 if port_open "${address}" 22; then

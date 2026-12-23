@@ -65,6 +65,7 @@ export VECTOR_DEVELOPMENT_SSH_HOST_KEY_ALIAS=vector-development.tailaa0e46.ts.ne
 
 homelab_directory=${source_directory}/homelab
 scripts_directory=${homelab_directory}/scripts
+network_helper=${scripts_directory}/vector_network.py
 
 lan_address=$(doppler secrets get VECTOR_DEVELOPMENT_LAN_ADDRESS \
   --project "${VECTOR_DEVELOPMENT_DOPPLER_PROJECT}" \
@@ -83,6 +84,10 @@ if [[ ! ${initrd_ssh_port} =~ ^[1-9][0-9]{0,4}$ ]] \
   echo "the configured Vector initrd SSH port is invalid" >&2
   exit 1
 fi
+if [[ ! -f ${network_helper} ]]; then
+  echo "the Vector network helper is missing: ${network_helper}" >&2
+  exit 1
+fi
 if [[ -z ${target} ]]; then
   target=root@${lan_address}
 fi
@@ -91,16 +96,10 @@ export VECTOR_DEVELOPMENT_TAILNET_TARGET=${target}
 port_open() {
   local port=${1:?port is required}
 
-  python3 - "${lan_address}" "${port}" <<'PY'
-import socket
-import sys
-
-try:
-    with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=2):
-        pass
-except OSError:
-    raise SystemExit(1)
-PY
+  python3 "${network_helper}" port-open \
+    --host "${lan_address}" \
+    --port "${port}" \
+    --timeout-seconds 2
 }
 
 vector_reachable() {

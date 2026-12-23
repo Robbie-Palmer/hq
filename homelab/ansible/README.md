@@ -52,6 +52,12 @@ commit that touched a path in `vector-development-update-paths.txt` with the
 last successful update. It does not run a GitHub Actions runner and accepts no
 inbound webhook.
 
+The reconciler is a checked-in Python program. Pydantic validates its settings
+and state model, and it writes `state.json` atomically. The shell apply program
+only sequences the existing wake, rebuild, reboot, and health commands. TCP
+probing and Wake-on-LAN packet construction live in a separate tested Python
+helper; neither shell program contains an embedded Python heredoc.
+
 The activation manifest is the safety switch. Until that file exists on the
 remote `main` branch, polling records an `inactive` state and makes no change to
 Vector. A relevant commit is not recorded as successful until the Pi has woken
