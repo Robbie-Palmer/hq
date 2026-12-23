@@ -19,7 +19,7 @@ const cash: RetirementCapitalAccount = {
   taxWrapper: "isa",
   expectedAnnualReturn: 0,
 };
-const pension: RetirementCapitalAccount = {
+const pension = {
   ...cash,
   id: "pot",
   name: "Work pension",
@@ -33,7 +33,7 @@ const pension: RetirementCapitalAccount = {
     taxTreatment: { kind: "fixed-rate", rate: 0.2 },
     canFundOrdinarySpending: true,
   },
-};
+} satisfies RetirementCapitalAccount;
 const loan: RetirementCapitalAccount = {
   ...cash,
   assetType: "mortgage",
@@ -162,7 +162,7 @@ describe("Lifetime balances", () => {
     expect(screen.queryByText("Net income")).toBeNull();
   });
 
-  it("discounts the chart only and preserves absolute statement indices when zooming", () => {
+  it("discounts the chart and summary and preserves absolute statement indices when zooming", () => {
     const plot = vi.spyOn(chart, "PlanningSeriesChart");
     const model = comparison(
       {
@@ -337,5 +337,104 @@ describe("Lifetime balances", () => {
       <LifetimeTimeline comparison={model} currency="GBP" />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("Lifetime funding summary", () => {
+  it("links the discounted first gap to the projected statement even when it predates stopping", () => {
+    render(<LifetimeTimeline comparison={comparison()} currency="GBP" />);
+    explore();
+    expect(
+      screen.getByText("First monthly shortfall").nextElementSibling,
+    ).toHaveTextContent("£99.21");
+    expect(
+      screen.getByText(/Lowest available from stopping/).nextElementSibling,
+    ).toHaveTextContent("30 Jun 2026");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Inspect First monthly shortfall/ }),
+    );
+    expect(inspect()).toHaveValue("1");
+    fireEvent.click(screen.getByText(/How the month was funded/));
+    expect(
+      screen.getByText("Unfunded spending").nextElementSibling,
+    ).toHaveTextContent("£100.00");
+  });
+
+  it("separates the opening snapshot from the low before a March unlock and clears the zoom on jump", () => {
+    const model = comparison({ annualSpending: 0 }, "2026-01-31");
+    render(<LifetimeTimeline comparison={model} currency="GBP" />);
+    explore();
+    expect(
+      screen.getByText("Available at the start").nextElementSibling,
+    ).toHaveTextContent("£1,000.00");
+    const bridge = screen.getByText(
+      /Lowest available .*before pension access on 1 Mar 2026/,
+    );
+    expect(bridge.nextElementSibling).toHaveTextContent("£892.88");
+    expect(bridge.nextElementSibling).toHaveTextContent("28 Feb 2026");
+    const start = screen.getByRole("slider", {
+      name: "Lifetime forecast start",
+    });
+    fireEvent.keyDown(start, { key: "ArrowRight" });
+    expect(inspect()).toHaveAttribute("min", "1");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Inspect Available at the start/ }),
+    );
+    expect(inspect()).toHaveAttribute("min", "0");
+    expect(inspect()).toHaveValue("0");
+  });
+
+  it("does not infer a bridge balance when retirement and access fall between the same statements", () => {
+    const model = comparison({ annualSpending: 0 }, "2026-02-28");
+    const { rerender } = render(
+      <LifetimeTimeline comparison={model} currency="GBP" />,
+    );
+    explore();
+    expect(
+      screen.getByText(/Available on the last statement/).nextElementSibling,
+    ).toHaveTextContent("31 Jan 2026");
+    expect(
+      screen.getByText(/Lowest available .*before pension access/)
+        .nextElementSibling,
+    ).toHaveTextContent("28 Feb 2026");
+    const earlier = comparison(
+      {
+        annualSpending: 0,
+        accounts: [
+          cash,
+          loan,
+          {
+            ...pension,
+            accessPolicy: {
+              ...pension.accessPolicy,
+              accessibleFromDate: "2026-02-28",
+            },
+          },
+        ],
+      },
+      "2026-02-15",
+    );
+    rerender(<LifetimeTimeline comparison={earlier} currency="GBP" />);
+    expect(
+      screen.getByText("No monthly statement in this period"),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Lowest available across all months"),
+    ).toBeVisible();
+  });
+
+  it("limits the low to the forecast when the next pension unlock is later", () => {
+    const model = comparison(
+      { annualSpending: 0, endDate: "2026-02-28" },
+      "2026-02-15",
+    );
+    render(<LifetimeTimeline comparison={model} currency="GBP" />);
+    explore();
+    expect(
+      screen.getByText(
+        /Lowest available from stopping through the final statement/,
+      ).nextElementSibling,
+    ).toHaveTextContent("28 Feb 2026");
+    expect(screen.queryByText("Lowest available across all months")).toBeNull();
   });
 });

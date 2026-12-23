@@ -10,6 +10,7 @@ import {
   formatCurrency,
   formatCurrencyAxisTick,
 } from "../lib";
+import { LifetimeFunding } from "./lifetime-funding";
 import { LifetimeStatement } from "./lifetime-statement";
 import {
   type CalendarRange,
@@ -122,13 +123,17 @@ function useStatementSelection(timeline: Timeline) {
   const [start, end] = range;
   const target = selected ? dates.findIndex((d) => d >= selected) : stop;
   const index = target < 0 ? end : Math.min(end, Math.max(start, target));
-  return { index, range, setWindow, setSelected };
+  function jump(date: string) {
+    setWindow(null);
+    setSelected(date);
+  }
+  return { index, range, setWindow, setSelected, jump };
 }
 
 function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
   const timeline = useMemo(() => lifetimeTimeline(comparison), [comparison]);
   const { dates, stop, events } = timeline;
-  const { index, range, setWindow, setSelected } =
+  const { index, range, setWindow, setSelected, jump } =
     useStatementSelection(timeline);
   const [start, end] = range;
   const { assumption, forecast } = comparison.centralForecast;
@@ -141,12 +146,13 @@ function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
       <div>
         <p className="text-muted-foreground">
           {assumption.name} assumptions · Stop work on{" "}
-          {format(parseISO(comparison.workChangeDate), "d MMM yyyy")}. The chart
-          shows balances in today’s money. Choose a statement to inspect the
-          accounts.
+          {format(parseISO(comparison.workChangeDate), "d MMM yyyy")}. The
+          summary and chart use today’s money. Available balances are after tax
+          and fees. Select a date to inspect the statement.
         </p>
         {stop < 0 && <p>The planned stop falls after the last statement.</p>}
       </div>
+      <LifetimeFunding timeline={timeline} currency={currency} jump={jump} />
       <BalanceChart
         timeline={timeline}
         values={values}
@@ -160,13 +166,7 @@ function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
         onChange={(next) => setWindow(selectedDates(dates, next))}
         name="Lifetime forecast"
       />
-      <Milestones
-        events={events}
-        jump={(date) => {
-          setWindow(null);
-          setSelected(date);
-        }}
-      />
+      <Milestones events={events} jump={jump} />
       <PlanningTimeSlider
         label="Inspect household month"
         display={format(parseISO(point.date), "d MMM yyyy")}
