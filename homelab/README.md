@@ -1043,20 +1043,31 @@ The bootstrap reads both values without echo, validates them before writing,
 and sends each value to Doppler over standard input with interactive mode
 disabled. The values therefore do not enter shell history or process arguments.
 
-The command asks `doppler run` to inject only those two secrets into an
-isolated browser child process, with Doppler's local fallback cache disabled.
-It signs in at the canonical Virgin TV Go origin, accepts credential fields
-only on HTTPS pages under `virginmedia.com` or `virginmediao2.co.uk`, reads the
-refresh token from the TV Go origin's local storage, pipes it to the existing
-Kubernetes Secret installer, and verifies the restarted controller. It does
-not print the account password or refresh token, retain a browser profile, or
-place the account password in Kubernetes. Ambient credential variables are
-discarded before Doppler runs.
+The command asks `doppler run` to inject only those two secrets into a browser
+child process, with Doppler's local fallback cache disabled. It signs in at the
+canonical Virgin TV Go origin, accepts credential fields only on HTTPS pages
+under `virginmedia.com` or `virginmediao2.co.uk`, reads the refresh token from
+the TV Go origin's local storage, pipes it to the existing Kubernetes Secret
+installer, and verifies the restarted controller. It does not print the
+account password or refresh token or place the account password in Kubernetes.
+Ambient credential variables are discarded before Doppler runs.
 
-The browser is headed by default so an unexpected verification, MFA prompt, or
-CAPTCHA can be completed before the three-minute timeout. Set
-`VIRGIN_TV_BROWSER_HEADLESS=true` only after confirming the account does not
-need interaction. Override `VIRGIN_TV_DOPPLER_PROJECT` or
+Virgin can reject a disposable automated browser as an unfamiliar device. The
+recovery browser therefore keeps a dedicated profile at
+`~/.local/share/hq/virgin-tv-browser-profile`. The script creates that directory
+with mode `0700` and refuses symlinks, broad paths such as the home directory,
+or an existing profile accessible by another user. The profile contains
+sensitive Virgin session cookies and must not be committed, shared, or copied
+into unencrypted backups. Override `VIRGIN_TV_BROWSER_PROFILE_DIR` only with a
+similarly restricted, dedicated directory. Do not point it at a normal Chrome
+profile.
+
+The browser is headed by default so the dedicated profile can be trusted once
+and an unexpected verification, MFA prompt, or CAPTCHA can be completed before
+the three-minute timeout. If Virgin shows its account-protection pause, stop
+retrying and wait before using the same profile again. Set
+`VIRGIN_TV_BROWSER_HEADLESS=true` only after confirming the established profile
+does not need interaction. Override `VIRGIN_TV_DOPPLER_PROJECT` or
 `VIRGIN_TV_DOPPLER_CONFIG` only when intentionally testing another scoped
 config.
 

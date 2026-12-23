@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,9 +13,11 @@ from playwright.sync_api import sync_playwright
 from pydantic import ValidationError
 from recover_virgin_tv_session import (
     RecoverySettings,
+    account_protection_blocked,
     allowed_credential_page,
     install_token_and_restart,
-    launch_browser,
+    launch_browser_context,
+    prepare_browser_profile,
     read_refresh_token,
     recover_refresh_token,
     resolve_browser_executable,
@@ -141,11 +144,13 @@ def test_settings_load_secrets_without_revealing_them() -> None:
             "VIRGIN_TV_TOTP": "123456",
             "VIRGIN_TV_BROWSER_HEADLESS": "true",
             "VIRGIN_TV_LOGIN_TIMEOUT_SECONDS": "60",
+            "VIRGIN_TV_BROWSER_PROFILE_DIR": "/tmp/virgin-tv-test-profile",
         }
     )
 
     assert settings.headless is True
     assert settings.timeout_seconds == 60
+    assert settings.browser_profile_dir == Path("/tmp/virgin-tv-test-profile")
     assert settings.password.get_secret_value() == "correct horse"
     assert settings.totp is not None
     assert settings.totp.get_secret_value() == "123456"
@@ -182,6 +187,48 @@ def test_explicit_browser_must_be_executable(tmp_path: Path) -> None:
 
     browser.chmod(0o700)
     assert resolve_browser_executable(browser, tmp_path) == browser
+
+
+def test_browser_profile_is_private_and_dedicated(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    profile = home / "virgin-tv-profile"
+
+    assert prepare_browser_profile(profile, home) == profile
+    assert profile.stat().st_mode & 0o077 == 0
+    assert prepare_browser_profile(profile, home) == profile
+
+    shared_profile = home / "shared-profile"
+    shared_profile.mkdir(mode=0o755)
+    with pytest.raises(ValueError, match="mode 0700"):
+        prepare_browser_profile(shared_profile, home)
+
+    with pytest.raises(ValueError, match="dedicated directory"):
+        prepare_browser_profile(home, home)
+
+    symlink = home / "profile-link"
+    symlink.symlink_to(profile, target_is_directory=True)
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        prepare_browser_profile(symlink, home)
+
+
+def test_account_protection_screen_is_detected() -> None:
+    class FakeLocator:
+        def count(self) -> int:
+            return 1
+
+        def nth(self, _index: int) -> FakeLocator:
+            return self
+
+        def is_visible(self) -> bool:
+            return True
+
+    class FakePage:
+        def get_by_text(self, pattern: re.Pattern[str]) -> FakeLocator:
+            assert pattern.search("Sorry, we can't sign you in just now")
+            return FakeLocator()
+
+    assert account_protection_blocked(FakePage()) is True  # type: ignore[arg-type]
 
 
 def test_refresh_token_validation_rejects_short_or_multiline_values() -> None:
@@ -272,17 +319,20 @@ def test_install_uses_stdin_and_removes_account_credentials(tmp_path: Path) -> N
         assert arguments["env"] == {"PATH": os.environ["PATH"]}
 
 
-def test_browser_flow_signs_in_and_reads_local_storage(login_server: str) -> None:
+def test_browser_flow_signs_in_and_reuses_profile(
+    login_server: str, tmp_path: Path
+) -> None:
     settings = RecoverySettings(
         username="viewer@example.com",
         password="correct horse",
         totp="123456",
         headless=True,
         timeout_seconds=30,
+        browser_profile_dir=tmp_path / "browser-profile",
     )
     with sync_playwright() as playwright:
         try:
-            browser = launch_browser(playwright, settings)
+            context = launch_browser_context(playwright, settings)
         except RuntimeError:
             if os.environ.get("VIRGIN_TV_REQUIRE_BROWSER_TEST") == "1":
                 raise
@@ -291,13 +341,26 @@ def test_browser_flow_signs_in_and_reads_local_storage(login_server: str) -> Non
             )
         try:
             token = recover_refresh_token(
-                browser,
+                context,
                 settings,
                 tv_url=login_server,
                 allowed_hosts={"127.0.0.1"},
                 allow_insecure_hosts={"127.0.0.1"},
             )
         finally:
-            browser.close()
+            context.close()
+
+        context = launch_browser_context(playwright, settings)
+        try:
+            persisted_token = recover_refresh_token(
+                context,
+                settings,
+                tv_url=login_server,
+                allowed_hosts={"127.0.0.1"},
+                allow_insecure_hosts={"127.0.0.1"},
+            )
+        finally:
+            context.close()
 
     assert token == TEST_TOKEN
+    assert persisted_token == TEST_TOKEN

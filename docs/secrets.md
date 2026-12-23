@@ -35,7 +35,9 @@ Virgin TV session recovery is a narrow personal-account exception. Its account
 login lives in Doppler project `virgin-tv`, config `prd`, so the Mac mini can
 use a read-only config token without gaining access to unrelated homelab
 secrets. The recovered refresh token is installed directly into the home K3s
-secret and is not copied back into Doppler.
+secret and is not copied back into Doppler. Its dedicated recovery-browser
+profile is a separate local credential store: it contains session cookies,
+uses mode `0700`, and must stay outside the repository and unencrypted backups.
 
 Cloudflare token-management authority is the narrowest exception. Its one
 operations config lives in Doppler project `cloudflare-token-bootstrap`, apart
