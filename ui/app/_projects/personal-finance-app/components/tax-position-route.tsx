@@ -5,10 +5,12 @@ import type {
   PersonTaxEstimate,
 } from "finance-tax-rules/household-tax";
 import { DownloadIcon } from "lucide-react";
+import type { HouseholdRelationship } from "personal-finance-contracts/household-relationships";
 import { useState } from "react";
 import { formatMinorCurrency } from "ts-base/money";
 import {
   annualisedGrossPay,
+  DEFAULT_HOUSEHOLD_MEMBER_ID,
   defaultTaxProfile,
   formatAssetTrackerError,
   type Household,
@@ -29,6 +31,8 @@ import {
   useAssetTracker,
 } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { householdRelationshipLabels } from "./household-relationships";
+import { RelationshipForecast } from "./relationship-forecast";
 import { SoleTraderScenarios } from "./sole-trader-scenarios";
 import {
   AnnualAllowanceUsageChart,
@@ -44,15 +48,18 @@ const componentLabels = {
 } as const;
 
 const selectTaxPositionRoute = selectAssetTrackerFields(
+  "localDatasetId",
   "exportTaxEstimate",
   "household",
   "taxEstimate",
+  "taxMemberIds",
 );
 
 type TaxSetupRow = TaxProfileSetup & { annualTaxableIncome: string };
 function selectTaxSetupTracker(tracker: AssetTrackerContextValue) {
   const {
     currentSalaryHistory,
+    localDatasetId,
     household,
     saveTaxSetup,
     taxEstimate,
@@ -61,6 +68,7 @@ function selectTaxSetupTracker(tracker: AssetTrackerContextValue) {
   } = tracker;
   return {
     currentSalaryHistory,
+    localDatasetId,
     household,
     saveTaxSetup,
     taxEstimate,
@@ -246,44 +254,44 @@ function TaxSetupMember({
   );
 }
 
-function useTaxSetupForm(tracker: AssetTracker) {
-  const configured = new Set(
-    tracker.taxPosition?.profiles.map(({ memberId }) => memberId) ?? [],
-  );
-  const missingMembers = tracker.household.members.filter(
-    ({ id }) => !configured.has(id),
-  );
-  const [rows, setRows] = useState<TaxSetupRow[]>(() =>
-    missingMembers.map((member) => ({
-      ...defaultTaxProfile(member.id),
-      annualTaxableIncome: suggestedIncome(
-        member,
-        tracker.household.members,
-        tracker.currentSalaryHistory ?? [],
-        tracker.taxSetupIncomeSuggestions?.[member.id] ?? null,
-      ),
-    })),
-  );
+function useTaxSetupForm({
+  tracker,
+  member,
+}: Readonly<{
+  tracker: AssetTracker;
+  member: Household["members"][number];
+}>) {
+  const taxYear = tracker.taxEstimate.taxYear;
+  const [row, setRow] = useState<TaxSetupRow>(() => ({
+    ...defaultTaxProfile(member.id),
+    annualTaxableIncome: suggestedIncome(
+      member,
+      tracker.household.members,
+      tracker.currentSalaryHistory ?? [],
+      tracker.taxSetupIncomeSuggestions?.[member.id] ?? null,
+    ),
+  }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const update: TaxSetupUpdate = (memberId, key, value) =>
-    setRows((current) =>
-      current.map((row) =>
-        row.memberId === memberId ? { ...row, [key]: value } : row,
-      ),
-    );
+  const update: TaxSetupUpdate = (_, key, value) =>
+    setRow((current) => ({ ...current, [key]: value }));
+
   async function save() {
     setSaving(true);
     setError(null);
     try {
+      const { annualTaxableIncome, ...profile } = row;
       await tracker.saveTaxSetup({
-        taxYear: tracker.taxEstimate.taxYear,
-        people: rows.map(({ annualTaxableIncome, ...profile }) => ({
-          ...profile,
-          annualTaxableIncomePence: Math.round(
-            Number(annualTaxableIncome) * 100,
-          ),
-        })),
+        initialSetup: { localDatasetId: tracker.localDatasetId },
+        taxYear,
+        people: [
+          {
+            ...profile,
+            annualTaxableIncomePence: Math.round(
+              Number(annualTaxableIncome) * 100,
+            ),
+          },
+        ],
       });
     } catch (cause) {
       setError(formatAssetTrackerError(cause));
@@ -291,72 +299,105 @@ function useTaxSetupForm(tracker: AssetTracker) {
       setSaving(false);
     }
   }
-  return {
-    error,
-    missingMembers,
-    rows,
-    save,
-    saving,
-    taxYear: tracker.taxEstimate.taxYear,
-    update,
-  };
+
+  return { row, saving, error, save, update, taxYear };
 }
 
-function TaxSetupFormFields({ tracker }: Readonly<{ tracker: AssetTracker }>) {
-  const form = useTaxSetupForm(tracker);
+function TaxSetupFormFields({
+  tracker,
+  member,
+}: Readonly<{ tracker: AssetTracker; member: Household["members"][number] }>) {
+  const { row, saving, error, save, update, taxYear } = useTaxSetupForm({
+    tracker,
+    member,
+  });
+  const amount = Number(row.annualTaxableIncome);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Review the assumptions for {taxYear}. Enter zero if this person expects
+        no employment income.
+      </p>
+      <TaxSetupMember
+        displayName={member.displayName}
+        row={row}
+        update={update}
+      />
+      <Button
+        type="button"
+        disabled={
+          saving ||
+          row.annualTaxableIncome === "" ||
+          !Number.isFinite(amount) ||
+          amount < 0
+        }
+        onClick={() => void save()}
+      >
+        {saving ? "Saving…" : "Save tax assumptions"}
+      </Button>
+      {error != null && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TaxSetupForm({
+  householdMemberIds,
+  memberIds,
+  selfMemberId,
+}: Readonly<{
+  householdMemberIds: readonly string[];
+  memberIds?: readonly string[];
+  selfMemberId?: string;
+}>) {
+  const tracker = useAssetTracker(selectTaxSetupTracker);
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const members = tracker.household.members;
+  const configured = new Set(
+    tracker.taxPosition?.profiles.map(({ memberId }) => memberId) ?? [],
+  );
+  const missingMembers = members.filter(
+    ({ id }) =>
+      !configured.has(id) && (memberIds ?? householdMemberIds).includes(id),
+  );
+  const member =
+    missingMembers.find(
+      ({ id }) => id === (selectedMemberId ?? selfMemberId),
+    ) ?? missingMembers[0];
+  if (!member) return null;
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Review tax assumptions</CardTitle>
-        <CardDescription>
-          The current estimate uses the standard UK profile and income inferred
-          from your saved salary or recurring gross pay. Review and save these
-          assumptions for {form.taxYear}.
-        </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        {form.rows.map((row) => (
-          <TaxSetupMember
-            key={row.memberId}
-            row={row}
-            update={form.update}
-            displayName={
-              form.missingMembers.find(({ id }) => id === row.memberId)
-                ?.displayName ?? row.memberId
-            }
-          />
-        ))}
-        <Button
-          type="button"
-          disabled={
-            form.saving ||
-            form.rows.some(
-              ({ annualTaxableIncome }) => annualTaxableIncome === "",
-            )
-          }
-          onClick={() => void form.save()}
-        >
-          Save tax assumptions
-        </Button>
-        {form.error != null && (
-          <p className="text-sm text-destructive">{form.error}</p>
+      <CardContent className="space-y-4">
+        {missingMembers.length > 1 && (
+          <label className="grid w-full max-w-xs gap-1 text-xs font-medium">
+            <span>Person to set up</span>
+            <select
+              value={member.id}
+              onChange={(event) => setSelectedMemberId(event.target.value)}
+              className="h-9 rounded-md border bg-background px-3 text-sm"
+            >
+              {missingMembers.map(({ id, displayName }) => (
+                <option key={id} value={id}>
+                  {displayName}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
+        <TaxSetupFormFields
+          key={JSON.stringify([member.id, tracker.taxEstimate.taxYear])}
+          tracker={tracker}
+          member={member}
+        />
       </CardContent>
     </Card>
-  );
-}
-
-function TaxSetupForm() {
-  const tracker = useAssetTracker(selectTaxSetupTracker);
-  const configured = new Set(
-    tracker.taxPosition?.profiles.map(({ memberId }) => memberId) ?? [],
-  );
-  const missingMemberIds = tracker.household.members
-    .filter(({ id }) => !configured.has(id))
-    .map(({ id }) => id);
-  if (missingMemberIds.length === 0) return null;
-  return (
-    <TaxSetupFormFields key={missingMemberIds.join(":")} tracker={tracker} />
   );
 }
 
@@ -401,10 +442,12 @@ function TaxSummary({
   estimate,
   estimateLabel,
   totalPence,
+  householdView,
 }: Readonly<{
   estimate: HouseholdTaxEstimate;
   estimateLabel: string;
   totalPence: number | null;
+  householdView: boolean;
 }>) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -418,10 +461,12 @@ function TaxSummary({
           totalPence == null ? "Unavailable" : formatMinorCurrency(totalPence)
         }
       />
-      <SummaryCard
-        label="Imported records"
-        value={estimate.lineage.observedRecordIds.length}
-      />
+      {householdView && (
+        <SummaryCard
+          label="Imported records"
+          value={estimate.lineage.observedRecordIds.length}
+        />
+      )}
     </div>
   );
 }
@@ -511,7 +556,9 @@ function PersonTaxCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{person.displayName}</CardTitle>
+        <CardTitle>
+          <h2>{person.displayName}</h2>
+        </CardTitle>
         <CardDescription>
           {person.totalTaxPence == null
             ? "Estimate blocked by unsupported inputs"
@@ -576,7 +623,7 @@ function TaxPositionHeader({
   onToggleExplanations,
   showExplanations,
 }: Readonly<{
-  onExport: () => void;
+  onExport?: () => void;
   onToggleExplanations: () => void;
   showExplanations: boolean;
 }>) {
@@ -585,8 +632,9 @@ function TaxPositionHeader({
       <div>
         <h1 className="mb-2 text-3xl font-bold sm:text-4xl">UK tax position</h1>
         <p className="max-w-3xl text-lg text-muted-foreground">
-          An annual estimate from the tax records saved in this browser. It is
-          not a tax return or professional advice.
+          Compare annual UK tax estimates for the household, a person or a
+          recorded couple. These estimates are not a tax return or professional
+          advice.
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -598,60 +646,235 @@ function TaxPositionHeader({
         >
           {showExplanations ? "Hide explanations" : "Show explanations"}
         </Button>
-        <Button type="button" variant="outline" onClick={onExport}>
-          <DownloadIcon aria-hidden="true" />
-          Export calculation
-        </Button>
+        {onExport && (
+          <Button type="button" variant="outline" onClick={onExport}>
+            <DownloadIcon aria-hidden="true" />
+            Export calculation
+          </Button>
+        )}
       </div>
     </div>
   );
 }
 
-export function TaxPositionRoute() {
-  const { exportTaxEstimate, household, taxEstimate } = useAssetTracker(
-    selectTaxPositionRoute,
+type TaxView = {
+  id: string;
+  label: string;
+  memberIds?: readonly string[];
+  relationship?: HouseholdRelationship;
+};
+
+const householdTaxView: TaxView = { id: "household", label: "Whole household" };
+
+function coupleTaxViews(household: Household): TaxView[] {
+  const names = new Map(
+    household.members.map(({ id, displayName }) => [id, displayName]),
   );
+  return (household.relationships ?? []).flatMap((relationship) => {
+    const { memberId, otherMemberId } = relationship;
+    const first = names.get(memberId);
+    const second = names.get(otherMemberId);
+    if (!first || !second) return [];
+    return [
+      {
+        id: JSON.stringify([memberId, otherMemberId]),
+        label: `${first} and ${second}`,
+        memberIds: [memberId, otherMemberId],
+        relationship,
+      },
+    ];
+  });
+}
+
+function taxViews(household: Household, taxMemberIds: readonly string[]) {
+  const { activeScope, members } = household;
+  const self =
+    members.find(({ id }) => id === DEFAULT_HOUSEHOLD_MEMBER_ID) ?? members[0];
+  const couples = coupleTaxViews(household);
+  const participants = new Set([
+    self?.id,
+    ...taxMemberIds,
+    ...couples.flatMap(({ memberIds }) => memberIds ?? []),
+  ]);
+  const householdMemberIds = members
+    .filter(({ id }) => participants.has(id))
+    .map(({ id }) => id);
+  const activeMember =
+    activeScope.kind === "member"
+      ? members.find(({ id }) => id === activeScope.memberId)
+      : undefined;
+  const views = [householdTaxView];
+  if (self)
+    views.push({
+      id: `person:${self.id}`,
+      label: "Self",
+      memberIds: [self.id],
+    });
+  for (const member of members.filter(
+    (m) =>
+      m.id !== self?.id &&
+      (taxMemberIds.includes(m.id) || activeMember?.id === m.id),
+  )) {
+    views.push({
+      id: `person:${member.id}`,
+      label: member.displayName,
+      memberIds: [member.id],
+    });
+  }
+  return {
+    views: [...views, ...couples],
+    householdMemberIds,
+    selfMemberId: self?.id,
+    activeViewId: activeMember
+      ? `person:${activeMember.id}`
+      : householdTaxView.id,
+  };
+}
+
+function CoupleTaxContext({
+  relationship,
+}: Readonly<{ relationship: HouseholdRelationship }>) {
+  const { kind } = relationship;
+  return (
+    <section
+      aria-label="Relationship and UK tax"
+      className="space-y-2 rounded-lg border p-4 text-sm"
+    >
+      <p className="font-medium">{householdRelationshipLabels[kind]}</p>
+      <p className="text-muted-foreground">
+        The combined estimate adds each person's tax. Check these rules
+        separately if they apply.
+      </p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        {kind !== "cohabiting" && (
+          <li>
+            <a
+              className="underline underline-offset-4"
+              href="https://www.gov.uk/marriage-allowance"
+            >
+              Marriage Allowance eligibility
+            </a>
+          </li>
+        )}
+        <li>
+          <a
+            className="underline underline-offset-4"
+            href="https://www.gov.uk/child-benefit-tax-charge"
+          >
+            Child Benefit tax charge
+          </a>
+        </li>
+      </ul>
+      {relationship.plannedChange && (
+        <RelationshipForecast
+          relationship={relationship}
+          change={relationship.plannedChange}
+        />
+      )}
+    </section>
+  );
+}
+
+function taxViewResult(
+  taxEstimate: HouseholdTaxEstimate,
+  taxMemberIds: readonly string[] | undefined,
+  memberIds: TaxView["memberIds"],
+) {
+  const hasTaxData = new Set(
+    taxMemberIds ?? taxEstimate.people.map(({ memberId }) => memberId),
+  );
+  const visiblePeople = taxEstimate.people.filter(
+    ({ memberId }) =>
+      hasTaxData.has(memberId) &&
+      (memberIds == null || memberIds.includes(memberId)),
+  );
+  const householdView = memberIds == null;
+  const scopedUnsupported = householdView
+    ? taxEstimate.unsupported
+    : visiblePeople.flatMap(({ unsupported }) => unsupported);
+  let scopedTotalPence: number | null = null;
+  if (householdView && visiblePeople.length > 0) {
+    scopedTotalPence = taxEstimate.totalTaxPence;
+  } else if (
+    visiblePeople.length === memberIds?.length &&
+    visiblePeople.every(
+      ({ available, totalTaxPence }) => available && totalTaxPence != null,
+    )
+  ) {
+    scopedTotalPence = visiblePeople.reduce(
+      (sum, person) => sum + (person.totalTaxPence ?? 0),
+      0,
+    );
+  }
+
+  return { householdView, visiblePeople, scopedUnsupported, scopedTotalPence };
+}
+
+function estimateLabel(view: TaxView, showSelector: boolean) {
+  if (!showSelector || view.label === "Self") return "Projected tax estimate";
+  return view.memberIds == null
+    ? "Projected household estimate"
+    : `${view.label} projected estimate`;
+}
+
+export function TaxPositionRoute() {
+  const tracker = useAssetTracker(selectTaxPositionRoute);
+  return (
+    <TaxPosition
+      key={JSON.stringify([
+        tracker.household.activeScope,
+        tracker.localDatasetId,
+      ])}
+      {...tracker}
+    />
+  );
+}
+
+function TaxPosition(
+  props: Readonly<ReturnType<typeof selectTaxPositionRoute>>,
+) {
+  const { exportTaxEstimate, household, taxEstimate, taxMemberIds } = props;
   const [showExplanations, setShowExplanations] = useState(false);
-  const activeScope = household.activeScope;
-  const visiblePeople =
-    activeScope.kind === "member"
-      ? taxEstimate.people.filter(
-          ({ memberId }) => memberId === activeScope.memberId,
-        )
-      : taxEstimate.people;
-  const scopedTotalPence =
-    activeScope.kind === "member"
-      ? (visiblePeople[0]?.totalTaxPence ?? null)
-      : taxEstimate.totalTaxPence;
-  const scopedUnsupported =
-    activeScope.kind === "member"
-      ? visiblePeople.flatMap(({ unsupported }) => unsupported)
-      : taxEstimate.unsupported;
-  const scopedAvailable =
-    activeScope.kind === "member"
-      ? visiblePeople.length > 0 &&
-        visiblePeople.every(({ available }) => available)
-      : taxEstimate.available;
-  const scopedEstimateLabel =
-    activeScope.kind === "member"
-      ? `${visiblePeople[0]?.displayName ?? "Member"} projected estimate`
-      : "Projected household estimate";
+  const [selection, setSelection] = useState<string>();
+  const { views, householdMemberIds, selfMemberId, activeViewId } = taxViews(
+    household,
+    taxMemberIds ?? taxEstimate.people.map(({ memberId }) => memberId),
+  );
+  const showSelector = views.length > 2;
+  const initial =
+    views.find(({ id }) => id === activeViewId) ?? householdTaxView;
+  const view = views.find(({ id }) => id === selection) ?? initial;
+  const { memberIds } = view;
+  const { householdView, visiblePeople, scopedUnsupported, scopedTotalPence } =
+    taxViewResult(taxEstimate, taxMemberIds, memberIds);
 
   return (
     <div className="space-y-8">
       <TaxPositionHeader
-        onExport={exportTaxEstimate}
+        onExport={householdView ? exportTaxEstimate : undefined}
         onToggleExplanations={() => setShowExplanations((current) => !current)}
         showExplanations={showExplanations}
       />
-      {!scopedAvailable && <UnsupportedNotice cases={scopedUnsupported} />}
-      <TaxSetupForm />
+      {showSelector && (
+        <TaxViewPicker views={views} view={view} setSelection={setSelection} />
+      )}
+      {scopedUnsupported.length > 0 && (
+        <UnsupportedNotice cases={scopedUnsupported} />
+      )}
       <TaxSummary
         estimate={taxEstimate}
-        estimateLabel={scopedEstimateLabel}
+        estimateLabel={estimateLabel(view, showSelector)}
         totalPence={scopedTotalPence}
+        householdView={householdView}
       />
-      <SoleTraderScenarios />
+      <TaxContext view={view} count={visiblePeople.length} />
+      <TaxSetupForm
+        key={view.id}
+        householdMemberIds={householdMemberIds}
+        memberIds={memberIds}
+        selfMemberId={selfMemberId}
+      />
+      <SoleTraderScenarios key={`sole:${view.id}`} memberIds={memberIds} />
       <div className="space-y-6">
         {visiblePeople.map((person) => (
           <PersonTaxCard
@@ -661,7 +884,60 @@ export function TaxPositionRoute() {
           />
         ))}
       </div>
-      <CalculationLineage estimate={taxEstimate} />
+      {householdView && <CalculationLineage estimate={taxEstimate} />}
     </div>
+  );
+}
+
+function TaxViewPicker({
+  views,
+  view,
+  setSelection,
+}: Readonly<{
+  views: TaxView[];
+  view: TaxView;
+  setSelection: (value: string) => void;
+}>) {
+  return (
+    <label className="grid w-full max-w-xs gap-1 text-xs font-medium">
+      <span>Tax view</span>
+      <select
+        aria-label="Tax view"
+        value={view.id}
+        onChange={(event) => setSelection(event.target.value)}
+        className="h-9 rounded-md border bg-background px-3 text-sm"
+      >
+        {views.map(({ id, label }) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function TaxContext({
+  view,
+  count,
+}: Readonly<{ view: TaxView; count: number }>) {
+  const { memberIds } = view;
+  return (
+    <>
+      {" "}
+      {view.relationship && (
+        <CoupleTaxContext
+          key={JSON.stringify(view.relationship)}
+          relationship={view.relationship}
+        />
+      )}
+      {memberIds && count < memberIds.length && (
+        <p className="text-sm text-muted-foreground">
+          {view.relationship
+            ? "Add tax inputs for both people to see a combined estimate."
+            : "Add tax inputs to see this person's estimate."}
+        </p>
+      )}
+    </>
   );
 }

@@ -9,7 +9,7 @@ import { CurrencySchema } from "./currency";
 
 export const ASSET_TRACKER_BACKUP_FORMAT =
   "assettracker-household-backup" as const;
-export const ASSET_TRACKER_BACKUP_VERSION = 8 as const;
+export const ASSET_TRACKER_BACKUP_VERSION = 9 as const;
 
 const AssetTrackerBackupBalanceSchema = z.object({
   currency: CurrencySchema,
@@ -29,7 +29,7 @@ export type AssetTrackerBackupSummary = z.infer<
 
 export const AssetTrackerBackupSchema = z.object({
   format: z.literal(ASSET_TRACKER_BACKUP_FORMAT),
-  schemaVersion: z.literal([7, ASSET_TRACKER_BACKUP_VERSION]),
+  schemaVersion: z.literal([7, 8, ASSET_TRACKER_BACKUP_VERSION]),
   createdAt: z.iso.datetime({ offset: true }),
   summary: AssetTrackerBackupSummarySchema,
   data: z.unknown(),
@@ -37,12 +37,12 @@ export const AssetTrackerBackupSchema = z.object({
 
 // Earlier summarized backups must still match their contents before upgrading.
 const SummarizedBackupSchema = AssetTrackerBackupSchema.extend({
-  schemaVersion: z.literal([2, 3, 4, 5, 6, 7, ASSET_TRACKER_BACKUP_VERSION]),
+  schemaVersion: z.literal([2, 3, 4, 5, 6, 7, 8, ASSET_TRACKER_BACKUP_VERSION]),
 });
 
 export interface AssetTrackerBackup {
   format: typeof ASSET_TRACKER_BACKUP_FORMAT;
-  schemaVersion: 7 | typeof ASSET_TRACKER_BACKUP_VERSION;
+  schemaVersion: 7 | 8 | typeof ASSET_TRACKER_BACKUP_VERSION;
   createdAt: string;
   summary: AssetTrackerBackupSummary;
   data: AssetTrackerData;
@@ -69,12 +69,13 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function dataCollections({
   savingScenarios = [],
+  positions = [],
   ...data
 }: AssetTrackerData): readonly unknown[][] {
   return [
     data.accounts,
     data.snapshots,
-    data.positions ?? [],
+    positions,
     data.household.members.filter((member) => member.statePension),
     data.capitalFlows,
     data.incomeHistory,
@@ -82,6 +83,7 @@ function dataCollections({
     data.hmrcEmploymentObservations ?? [],
     data.hmrcEmploymentLabels ?? [],
     data.jobMoveScenarios ?? [],
+    data.household.relationships ?? [],
     savingScenarios,
     data.retirementDraft ? [data.retirementDraft] : [],
     data.transfers,
@@ -163,9 +165,10 @@ function parseBackupData(raw: unknown): AssetTrackerData {
   return parsed.data;
 }
 
-// Version 7 can represent the entire workspace until the first scenario is saved.
+// Write the oldest compatible format for builds that predate these features.
 function backupVersion(data: AssetTrackerData) {
-  return data.savingScenarios?.length ? ASSET_TRACKER_BACKUP_VERSION : 7;
+  if (data.household.relationships?.length) return ASSET_TRACKER_BACKUP_VERSION;
+  return data.savingScenarios?.length ? 8 : 7;
 }
 
 export function createAssetTrackerBackup(

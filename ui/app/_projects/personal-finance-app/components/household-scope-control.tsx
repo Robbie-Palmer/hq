@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { HouseholdRelationships } from "./household-relationships";
 
 function MemberNameEditor({
   memberId,
@@ -78,6 +79,8 @@ const selectHouseholdScopeControl = selectAssetTrackerFields(
   "household",
   "householdAccounts",
   "addHouseholdMember",
+  "localDatasetId",
+  "setHouseholdRelationship",
   "renameHouseholdMember",
   "setAccountOwnership",
   "setActiveHouseholdScope",
@@ -88,6 +91,8 @@ export function HouseholdScopeControl() {
     household,
     householdAccounts,
     addHouseholdMember,
+    localDatasetId,
+    setHouseholdRelationship,
     renameHouseholdMember,
     setAccountOwnership,
     setActiveHouseholdScope,
@@ -138,40 +143,10 @@ export function HouseholdScopeControl() {
           </DrawerDescription>
         </DrawerHeader>
         <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 space-y-6 overflow-y-auto p-4">
-          <section className="space-y-2" aria-labelledby="active-view-heading">
-            <h3 id="active-view-heading" className="text-sm font-medium">
-              Active view
-            </h3>
-            <select
-              aria-label="Active household view"
-              value={
-                household.activeScope.kind === "household"
-                  ? "household"
-                  : `member:${household.activeScope.memberId}`
-              }
-              onChange={(event) => {
-                const value = event.target.value;
-                void setActiveHouseholdScope(
-                  value === "household"
-                    ? { kind: "household" }
-                    : { kind: "member", memberId: value.slice(7) },
-                );
-              }}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-11 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
-            >
-              <option value="household">Whole household</option>
-              {household.members.map((member) => (
-                <option key={member.id} value={`member:${member.id}`}>
-                  {member.displayName}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">
-              Shared values use each member's recorded percentage and count once
-              in the household view.
-            </p>
-          </section>
-
+          <ActiveView
+            household={household}
+            setActiveHouseholdScope={setActiveHouseholdScope}
+          />
           <section className="space-y-3" aria-labelledby="members-heading">
             <div>
               <h3 id="members-heading" className="text-sm font-medium">
@@ -210,6 +185,12 @@ export function HouseholdScopeControl() {
             </form>
           </section>
 
+          <HouseholdRelationships
+            key={localDatasetId}
+            localDatasetId={localDatasetId}
+            household={household}
+            onSave={setHouseholdRelationship}
+          />
           <section
             className="space-y-3"
             aria-labelledby="accounts-owner-heading"
@@ -285,5 +266,51 @@ export function HouseholdScopeControl() {
         </div>
       </DrawerContent>
     </Drawer>
+  );
+}
+
+function ActiveView({
+  household,
+  setActiveHouseholdScope,
+}: Readonly<
+  Pick<
+    ReturnType<typeof selectHouseholdScopeControl>,
+    "household" | "setActiveHouseholdScope"
+  >
+>) {
+  return (
+    <section className="space-y-2" aria-labelledby="active-view-heading">
+      <h3 id="active-view-heading" className="text-sm font-medium">
+        Active view
+      </h3>
+      <select
+        aria-label="Active household view"
+        value={
+          household.activeScope.kind === "household"
+            ? "household"
+            : `member:${household.activeScope.memberId}`
+        }
+        onChange={(event) => {
+          const value = event.target.value;
+          void setActiveHouseholdScope(
+            value === "household"
+              ? { kind: "household" }
+              : { kind: "member", memberId: value.slice(7) },
+          );
+        }}
+        className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-11 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+      >
+        <option value="household">Whole household</option>
+        {household.members.map((member) => (
+          <option key={member.id} value={`member:${member.id}`}>
+            {member.displayName}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted-foreground">
+        Shared values use each member's recorded percentage and count once in
+        the household view.
+      </p>
+    </section>
   );
 }

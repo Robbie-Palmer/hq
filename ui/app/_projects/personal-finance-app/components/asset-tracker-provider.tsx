@@ -66,7 +66,7 @@ import {
   type ForecastAssumptionSet,
   type FutureCashFlow,
   getAssetAllocationTimeSeries,
-  getHouseholdTaxEstimate,
+  getHouseholdTaxOverview,
   getHousingPlanningPosition,
   getInvestmentPerformance,
   getLatestPortfolioValuation,
@@ -160,6 +160,7 @@ import {
 import { buildCashSchedule } from "../domain/cashCalendar";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
+import type { RelationshipEdit } from "../domain/householdRelationship";
 import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
 import { visiblePositions, withPositions } from "../domain/positions";
@@ -237,6 +238,7 @@ export interface AssetTrackerContextValue {
   flowSankeyData: FlowSankeyData;
   financialIndependence: PortfolioFinancialIndependence;
   housingPlanningPosition: HousingPlanningPosition | null;
+  taxMemberIds: string[];
   taxEstimate: HouseholdTaxEstimate;
   taxPosition?: TaxPositionData;
   soleTraderScenarios: HouseholdSoleTraderScenario[];
@@ -361,6 +363,7 @@ export interface AssetTrackerContextValue {
   ): Promise<void>;
   addHouseholdMember(displayName: string): Promise<void>;
   renameHouseholdMember(memberId: string, displayName: string): Promise<void>;
+  setHouseholdRelationship(input: RelationshipEdit): Promise<void>;
   setStatePension(input: SetStatePensionInput): Promise<void>;
   setBirthMonth(input: SetBirthMonthInput): Promise<void>;
   setActiveHouseholdScope(scope: HouseholdScope): Promise<void>;
@@ -596,7 +599,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     baseRepository,
     propertyEvidence.propertyValueHistories,
   );
-  const taxEstimate = getHouseholdTaxEstimate(data);
+  const { taxEstimate, taxMemberIds } = getHouseholdTaxOverview(data);
   const { summaries: accounts, details: accountDetails } =
     buildAccountReadModels(repository);
   const netWorthRepository = withPositions(repository, data);
@@ -744,6 +747,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
       financialIndependence,
       valuationDate,
     ),
+    taxMemberIds,
     taxEstimate,
     taxPosition: data.taxPosition,
     soleTraderScenarios: data.soleTraderScenarios ?? [],
@@ -805,6 +809,7 @@ function profileActions(
   AssetTrackerActions,
   | "addHouseholdMember"
   | "renameHouseholdMember"
+  | "setHouseholdRelationship"
   | "setStatePension"
   | "setBirthMonth"
 > {
@@ -816,6 +821,10 @@ function profileActions(
     renameHouseholdMember: (memberId, displayName) =>
       mutate("household member renamed", (api) =>
         api.renameHouseholdMember({ memberId, displayName }),
+      ),
+    setHouseholdRelationship: (input) =>
+      mutate("household relationship updated", (api) =>
+        api.setHouseholdRelationship(input),
       ),
     setStatePension: (input) =>
       mutate("State Pension forecast changed", (api) =>
