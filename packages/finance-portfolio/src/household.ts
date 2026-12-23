@@ -774,15 +774,27 @@ function drawOrder(order: PlanAccount[], balances: HouseholdMonth["balances"]) {
       );
 }
 
-// The signed balance already records this liability. Flag only the newly
-// overdrawn amount without creating a second loan for the same bill.
-function recordBookingGap(math: Arithmetic, row: HouseholdMonth, id: string, amount: number) {
-  if (amount >= 0) return;
+// Draw only from the nominated account. With borrowing enabled, finance
+// the remainder outside the account so it accrues interest exactly once.
+function bookingAmount(math: Arithmetic, row: HouseholdMonth, id: string, flow: PlanFlow) {
+  if (flow.amount >= 0) return flow.amount;
   const available = Math.max(0, row.balances[id] ?? 0);
-  const gap = math.sum(-amount, -available);
-  if (gap <= 0) return;
-  row.shortfall = math.sum(row.shortfall, gap);
+  const gap = math.sum(-flow.amount, -available);
+  if (gap <= 0) return flow.amount;
+  if (recordShortfall(math, row, gap) === 0) {
+    post(row, "payment", flow, -gap);
+    return -available;
+  }
+  // A cash calendar without a loan shows the deficit on its source account.
   row.ledger.bookingOverdraft = math.sum(row.ledger.bookingOverdraft ?? 0, gap);
+  return flow.amount;
+}
+
+function bookAccountFlow(math: Arithmetic, row: HouseholdMonth, id: string, flow: PlanFlow) {
+  const amount = bookingAmount(math, row, id, flow);
+  if (amount === 0) return;
+  post(row, "booking", flow, amount);
+  record(math, row, amount < 0 ? "withdrawals" : "deposits", id, Math.abs(amount), flow.date);
 }
 
 function applyBookings(
@@ -796,16 +808,7 @@ function applyBookings(
   for (const flow of period?.bookings ?? []) {
     const account = flow.accountId && accounts.get(flow.accountId);
     if (account && (flow.amount >= 0 || canDraw(account, flow.date))) {
-      recordBookingGap(math, row, account.id, flow.amount);
-      post(row, "booking", flow);
-      record(
-        math,
-        row,
-        flow.amount < 0 ? "withdrawals" : "deposits",
-        account.id,
-        Math.abs(flow.amount),
-        flow.date,
-      );
+      bookAccountFlow(math, row, account.id, flow);
     } else if (flow.amount < 0) {
       // A fixed bill is still due when its nominated account is locked.
       // Never silently reroute the debit or omit it from the funding test.

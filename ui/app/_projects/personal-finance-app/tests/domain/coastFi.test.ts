@@ -7,6 +7,8 @@ import {
   retirementDateFromAges,
 } from "@/app/_projects/personal-finance-app/domain/coastFi";
 
+import { buildFiProjection } from "../../domain/portfolioReconciliation";
+
 const valuationDate = "2026-01-01";
 const finance: CoastFiInputs = {
   target: 750_000,
@@ -94,19 +96,20 @@ describe("calculateCoastFi", () => {
   });
 
   it("projects beyond the first FI date when a negative return delays coasting", () => {
-    const opening = {
-      date: valuationDate,
+    const expectedRealReturn = -0.05;
+    const fiCapital = 900_000;
+    const { projection, projectedFiDate } = buildFiProjection({
+      startDate: valuationDate,
       target: 750_000,
-      projected: 900_000,
-    };
+      currentNetWorth: fiCapital,
+      annualSavings: 100_000,
+      expectedRealReturn,
+      mortgageReserve: 0,
+      payments: [],
+    });
+    expect(projectedFiDate).toBe(valuationDate);
     const result = calculateCoastFi(
-      {
-        ...finance,
-        expectedRealReturn: -0.05,
-        fiCapital: opening.projected,
-        fiAnnualSavings: 100_000,
-        projection: [opening],
-      },
+      { ...finance, expectedRealReturn, fiCapital, projection },
       valuationDate,
       "2046-01-01",
     );

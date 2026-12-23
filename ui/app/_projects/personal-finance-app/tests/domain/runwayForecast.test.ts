@@ -385,6 +385,42 @@ describe("buildRunwayForecast", () => {
     });
   });
 
+  it.each([0, 0.12])(
+    "finances only the gap on a planned payment at rate %s",
+    (rate) => {
+      const data = forecastData();
+      data.recurringFlows = [];
+      data.snapshots = [
+        { accountId: "current", date: "2026-01-01", balance: 5_000 },
+      ];
+      const rows = projectBalances({
+        repository: buildRepository(data),
+        annualExpenditure: 0,
+        startDate: "2026-01-01",
+        months: 13,
+        includePlannedExpenditures: true,
+        shortfallBorrowingRate: rate,
+      });
+
+      expect(rows[1]?.monthlyBreakdown.spendingDrawdown.unfunded).toBe(1_000);
+      expect(rows[1]?.balances.totalBalance).toBe(-1_000);
+      expect(rows[1]?.balances.shortfallDebt).toBe(1_000);
+      expect(rows[1]?.accountBalances.current).toBe(0);
+      expect(rows[1]?.monthlyBreakdown.cashMovement).toMatchObject({
+        spending: 0,
+        plannedCashFlows: -5_000,
+      });
+      expect(rows.at(-1)?.balances.shortfallDebt).toBeCloseTo(
+        1_000 * (1 + rate),
+        6,
+      );
+      expect(rows.at(-1)?.balances.totalBalance).toBeCloseTo(
+        -1_000 * (1 + rate),
+        6,
+      );
+    },
+  );
+
   it("compounds balances at their expected return after inflation", () => {
     const data = forecastData();
     const cash = data.accounts[0];

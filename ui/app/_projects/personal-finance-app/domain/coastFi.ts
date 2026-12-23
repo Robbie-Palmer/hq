@@ -6,7 +6,6 @@ import {
   parseISO,
 } from "date-fns";
 import {
-  buildFiProjection,
   FI_PROJECTION_MAX_YEARS,
   type PortfolioFinancialIndependence,
 } from "./portfolioReconciliation";
@@ -15,7 +14,6 @@ export type CoastFiInputs = Pick<
   PortfolioFinancialIndependence,
   | "expectedRealReturn"
   | "fiCapital"
-  | "fiAnnualSavings"
   | "mortgageCashFlow"
   | "mortgagePaymentsInTodaysMoney"
   | "mortgageReserve"
@@ -81,35 +79,6 @@ export function coastPlanAsOf<T extends CoastFiInputs>(
   };
 }
 
-function coastSavingsProjection(
-  finance: CoastFiInputs,
-  valuationDate: string,
-  throughDate: string,
-) {
-  const { expectedRealReturn, fiCapital, fiAnnualSavings, target } = finance;
-  // The FI chart stops after its target is reached. With a negative real return,
-  // the portfolio may need to keep growing after that to coast to a later date.
-  return expectedRealReturn != null &&
-    expectedRealReturn < 0 &&
-    fiCapital != null &&
-    target != null &&
-    fiAnnualSavings != null
-    ? buildFiProjection({
-        startDate: valuationDate,
-        currentNetWorth: fiCapital,
-        target,
-        annualSavings:
-          fiAnnualSavings +
-          (finance.mortgageCashFlow?.annualRequiredCashFlow ?? 0),
-        expectedRealReturn,
-        payments: finance.mortgagePaymentsInTodaysMoney ?? [],
-        mortgageReserve: finance.mortgageReserve ?? 0,
-        scheduled: finance.scheduledCashFlows,
-        throughDate,
-      }).projection
-    : finance.projection;
-}
-
 export function retirementFundsNeeded(
   finance: Pick<
     CoastFiInputs,
@@ -131,11 +100,7 @@ export function retirementFundsNeeded(
   return { retirementMortgageReserve, retirementTarget };
 }
 
-function prepareCoastFi(
-  finance: CoastFiInputs,
-  valuationDate: string,
-  throughDate: string,
-) {
+function prepareCoastFi(finance: CoastFiInputs, valuationDate: string) {
   const { expectedRealReturn, fiCapital, target } = finance;
   if (
     target == null ||
@@ -167,7 +132,7 @@ function prepareCoastFi(
   const reserveAfter = (date: string) =>
     payments.reduce((sum, p) => (p.date > date ? sum + p.value : sum), 0);
   const commitmentReserve = reserveAfter(valuationDate);
-  const candidates = coastSavingsProjection(finance, valuationDate, throughDate)
+  const candidates = finance.projection
     .filter(({ date }) => date > valuationDate)
     .map(({ date, projected }) => ({
       date,
@@ -238,7 +203,7 @@ export function calculateCoastFi(
   valuationDate: string,
   retirementDate: string,
 ) {
-  const calculate = prepareCoastFi(finance, valuationDate, retirementDate);
+  const calculate = prepareCoastFi(finance, valuationDate);
   return calculate?.forRetirement(retirementDate) ?? null;
 }
 
@@ -250,7 +215,7 @@ export function coastFiRetirementSchedule(
   if (!Number.isFinite(start.getTime())) return [];
   const months = FI_PROJECTION_MAX_YEARS * 12;
   const throughDate = format(addMonths(start, months), "yyyy-MM-dd");
-  const plan = prepareCoastFi(finance, valuationDate, throughDate);
+  const plan = prepareCoastFi(finance, valuationDate);
   if (!plan) return [];
 
   // Compare each savings balance and each retirement target in valuation-date

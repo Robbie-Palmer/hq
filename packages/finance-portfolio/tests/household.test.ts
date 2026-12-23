@@ -394,9 +394,20 @@ describe("monthly projections checked against historical accounting", () => {
         })),
     };
     const rows = projectHousehold(plan);
-    expect(rows[1]).toMatchObject({ balances: { bank: -50, other: 500 }, netWorth: 450, shortfall: 50 });
-    expect(rows[2]).toMatchObject({ balances: { bank: -60 }, netWorth: 440, shortfall: 10 });
-    expect(rows[3]).toMatchObject({ balances: { bank: 0 }, netWorth: 500, shortfall: 0 });
+    if (rate == null) {
+      expect(rows[1]).toMatchObject({ balances: { bank: -50, other: 500 }, netWorth: 450, shortfall: 50 });
+      expect(rows[2]).toMatchObject({ balances: { bank: -60 }, netWorth: 440, shortfall: 10 });
+      expect(rows[3]).toMatchObject({ balances: { bank: 0 }, netWorth: 500, shortfall: 0 });
+    } else {
+      const factor = (1 + rate) ** (1 / 12);
+      const debt = (50 * factor + 10) * factor;
+      expect(rows[1]).toMatchObject({ balances: { bank: 0, other: 500 }, netWorth: 450, shortfall: 50, shortfallDebt: 50 });
+      expect(rows[2]).toMatchObject({ balances: { bank: 0 }, shortfall: 10 });
+      expect(rows[2]?.shortfallDebt).toBeCloseTo(50 * factor + 10, 6);
+      expect(rows[3]).toMatchObject({ balances: { bank: 60 }, shortfall: 0 });
+      expect(rows[3]?.shortfallDebt).toBeCloseTo(debt, 6);
+      expect(rows[3]?.netWorth).toBeCloseTo(560 - debt, 6);
+    }
     expect(householdFundingTest(plan)({})).toBe(false);
     expect(fundingNeeds(plan, rows)).toMatchObject({ firstGap: { date: feb }, cash: 60 });
   });

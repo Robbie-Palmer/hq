@@ -12,6 +12,7 @@ import {
   representativeAnnualExpenditure,
   representativeAnnualSavings,
 } from "@/app/_projects/personal-finance-app/domain";
+import { calculateCoastFi } from "../../domain/coastFi";
 import { buildFiProjection } from "../../domain/portfolioReconciliation";
 
 import { retirementSpending } from "../../domain/retirementDefaults";
@@ -939,7 +940,7 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
     },
   ]);
 });
-it("releases mortgage reserves as payments come due and keeps projecting through payoff", () => {
+function mortgageHousehold() {
   const data = portfolioData();
   const asOf = "2026-01-01";
   data.settings.expectedAnnualInflation = 0;
@@ -1005,6 +1006,11 @@ it("releases mortgage reserves as payments come due and keeps projecting through
     },
   ];
 
+  return { data, asOf };
+}
+
+it("releases mortgage reserves as payments come due and keeps projecting through payoff", () => {
+  const { data, asOf } = mortgageHousehold();
   const result = getPortfolioFinancialIndependence(buildRepository(data), asOf);
 
   expect(result.target).toBe(301_200);
@@ -1019,6 +1025,53 @@ it("releases mortgage reserves as payments come due and keeps projecting through
     date: "2027-01-01",
     projected: 300_600,
     target: 300_000,
+  });
+});
+
+it("does not count a temporary FI crossing before a salary ends", () => {
+  const { data, asOf } = mortgageHousehold();
+  data.recurringFlows = data.recurringFlows.map((flow) => ({
+    ...flow,
+    endDate: "2027-01-01",
+  }));
+  const result = getPortfolioFinancialIndependence(buildRepository(data), asOf);
+  expect(result.projection[12]?.projected).toBe(300_600);
+  expect(result.projectedFiDate).toBeNull();
+  expect(result.yearsToFi).toBeNull();
+  expect(result.projection[13]?.projected).toBe(299_600);
+});
+
+it("keeps the later FI crossing after a break between salaries", () => {
+  const { data, asOf } = mortgageHousehold();
+  data.recurringFlows = data.recurringFlows.flatMap((flow) => [
+    { ...flow, endDate: "2027-01-01" },
+    { ...flow, id: "new-pay", startDate: "2027-03-01", amount: 1_200 },
+  ]);
+  const result = getPortfolioFinancialIndependence(buildRepository(data), asOf);
+  expect(result.projection[13]?.projected).toBe(299_600);
+  expect(result.projectedFiDate).toBe("2027-04-01");
+  expect(result.yearsToFi).toBe(1.25);
+  expect(result.projection.at(-1)).toEqual({
+    date: "2027-04-01",
+    projected: 300_000,
+    target: 300_000,
+  });
+});
+
+it("does not extend a fixed-term salary to reach Coast FI when real returns are negative", () => {
+  const { data, asOf } = mortgageHousehold();
+  data.settings.expectedAnnualInflation = 0.02;
+  data.recurringFlows = data.recurringFlows.map((flow) => ({
+    ...flow,
+    amount: 5_000,
+    endDate: "2026-03-01",
+  }));
+  const result = getPortfolioFinancialIndependence(buildRepository(data), asOf);
+  expect(result.expectedRealReturn).toBeLessThan(0);
+  expect(result.fiAnnualSavings).toBeGreaterThan(40_000);
+  expect(calculateCoastFi(result, asOf, "2036-01-01")).toMatchObject({
+    reached: false,
+    projectedCoastDate: null,
   });
 });
 

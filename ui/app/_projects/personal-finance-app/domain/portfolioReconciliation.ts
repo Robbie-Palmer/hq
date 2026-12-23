@@ -1173,14 +1173,6 @@ export function buildFiProjection(input: FiInput): {
   if (!balances.length)
     return { projection: [], projectedFiDate: null, yearsToFi: null };
   for (const [i, date] of dates.entries()) {
-    const previous = projection.at(-1);
-    if (
-      !input.throughDate &&
-      previous &&
-      previous.date >= lastPayment &&
-      previous.projected >= previous.target
-    )
-      break;
     const balance = balances[i + 1],
       target = targets[i];
     if (balance == null || target == null) break;
@@ -1190,11 +1182,20 @@ export function buildFiProjection(input: FiInput): {
       target,
     });
   }
-  // A temporary crossing before a committed payment is not a funded FI date.
+  // Income can end after a crossing. Check the entire path before trimming
+  // the chart, even when there are no more scheduled bills.
   const firstFunded =
     1 + projection.findLastIndex((p) => p.projected < p.target);
   const projectedFiDate = projection[firstFunded]?.date ?? null;
   const yearsToFi = projectedFiDate ? firstFunded / 12 : null;
+  // With negative returns, later savings may still be needed to coast to a
+  // chosen retirement date. Keep the actual account forecast for that search.
+  if (!input.throughDate && input.expectedRealReturn >= 0 && projectedFiDate) {
+    const end = projection.findIndex(
+      (p, i) => i >= firstFunded && p.date >= lastPayment,
+    );
+    if (end >= 0) projection.length = end + 1;
+  }
   return { projection, projectedFiDate, yearsToFi };
 }
 
