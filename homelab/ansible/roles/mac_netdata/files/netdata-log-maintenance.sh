@@ -6,6 +6,7 @@ max_bytes=67108864
 keep=7
 launchd_label=sh.brew.netdata
 launchctl_bin=${NETDATA_LAUNCHCTL_BIN:-/bin/launchctl}
+ps_bin=${NETDATA_PS_BIN:-/bin/ps}
 
 usage() {
   echo "usage: netdata-log-maintenance [--log-dir PATH] [--max-bytes BYTES] [--keep COUNT] [--launchd-label LABEL]" >&2
@@ -42,10 +43,29 @@ if [[ "$log_dir" != /* || "$log_dir" == "/" || ! "$max_bytes" =~ ^[1-9][0-9]*$ |
 fi
 
 lock_dir="${log_dir}/.homelab-netdata-log-maintenance.lock"
+lock_pid_file="${lock_dir}/pid"
 if ! /bin/mkdir "$lock_dir" 2>/dev/null; then
-  exit 0
+  lock_pid=$(/bin/cat "$lock_pid_file" 2>/dev/null || true)
+  if [[ "$lock_pid" =~ ^[1-9][0-9]*$ ]] \
+    && /bin/kill -0 "$lock_pid" 2>/dev/null \
+    && "$ps_bin" -p "$lock_pid" -o command= \
+      | /usr/bin/grep -F -q 'netdata-log-maintenance'; then
+    exit 0
+  fi
+  /bin/rm -f "$lock_pid_file"
+  /bin/rmdir "$lock_dir" 2>/dev/null || {
+    echo "cannot recover stale lock at ${lock_dir}" >&2
+    exit 1
+  }
+  /bin/mkdir "$lock_dir"
 fi
-trap '/bin/rmdir "$lock_dir" 2>/dev/null || true' EXIT
+/usr/bin/printf '%s\n' "$$" >"$lock_pid_file"
+
+cleanup_lock() {
+  /bin/rm -f "$lock_pid_file"
+  /bin/rmdir "$lock_dir" 2>/dev/null || true
+}
+trap cleanup_lock EXIT
 
 timestamp=$(/bin/date -u +%Y%m%dT%H%M%SZ)
 rotated_logs=()

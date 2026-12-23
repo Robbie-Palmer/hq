@@ -46,12 +46,14 @@ class T3WorktreeCleanupTest(unittest.TestCase):
                 CREATE TABLE orchestration_v2_projection_nodes (
                     node_id TEXT PRIMARY KEY,
                     thread_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
                     status TEXT NOT NULL
                 );
                 CREATE TABLE orchestration_v2_projection_provider_threads (
                     provider_thread_id TEXT PRIMARY KEY,
                     thread_id TEXT,
-                    status TEXT NOT NULL
+                    status TEXT NOT NULL,
+                    payload_json TEXT NOT NULL
                 );
                 CREATE TABLE orchestration_v2_projection_provider_sessions (
                     provider_session_id TEXT PRIMARY KEY,
@@ -82,6 +84,8 @@ class T3WorktreeCleanupTest(unittest.TestCase):
         session_status: str = "stopped",
         runtime_status: str = "stopped",
         node_status: str | None = None,
+        node_kind: str = "root_turn",
+        pending_background_tasks: bool = False,
         pinned: bool = False,
         dirty: bool = False,
     ) -> Path:
@@ -123,13 +127,33 @@ class T3WorktreeCleanupTest(unittest.TestCase):
                 (f"session-{thread_id}", thread_id, session_status),
             )
             connection.execute(
-                "INSERT INTO orchestration_v2_projection_provider_threads VALUES (?, ?, ?)",
-                (f"provider-{thread_id}", thread_id, runtime_status),
+                """
+                INSERT INTO orchestration_v2_projection_provider_threads (
+                    provider_thread_id,
+                    thread_id,
+                    status,
+                    payload_json
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (
+                    f"provider-{thread_id}",
+                    thread_id,
+                    runtime_status,
+                    json.dumps(
+                        {
+                            "pendingBackgroundTasks": (
+                                [{"taskId": "background-task"}]
+                                if pending_background_tasks
+                                else []
+                            )
+                        }
+                    ),
+                ),
             )
             if node_status is not None:
                 connection.execute(
-                    "INSERT INTO orchestration_v2_projection_nodes VALUES (?, ?, ?)",
-                    (f"node-{thread_id}", thread_id, node_status),
+                    "INSERT INTO orchestration_v2_projection_nodes VALUES (?, ?, ?, ?)",
+                    (f"node-{thread_id}", thread_id, node_kind, node_status),
                 )
 
         if dirty:
@@ -228,6 +252,30 @@ class T3WorktreeCleanupTest(unittest.TestCase):
         self.assertTrue(running.exists())
         self.assertTrue(waiting.exists())
         self.assertIn("candidates=0", result.stdout)
+
+    def test_apply_skips_thread_with_pending_background_tasks(self) -> None:
+        path = self.add_worktree(
+            "background-task",
+            runtime_status="idle",
+            pending_background_tasks=True,
+        )
+
+        result = self.run_cleanup("--apply")
+
+        self.assertTrue(path.exists())
+        self.assertIn("candidates=0", result.stdout)
+
+    def test_apply_ignores_stale_todo_list_nodes(self) -> None:
+        path = self.add_worktree(
+            "stale-todo-list",
+            node_kind="todo_list",
+            node_status="running",
+        )
+
+        result = self.run_cleanup("--apply")
+
+        self.assertFalse(path.exists())
+        self.assertIn("REMOVE stale-todo-list lifecycle=settled", result.stdout)
 
     def test_apply_archives_colon_thread_id_under_hashed_ref(self) -> None:
         path = self.add_worktree("mcp:launch:example", dirty=True)

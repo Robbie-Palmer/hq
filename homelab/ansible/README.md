@@ -60,13 +60,13 @@ another checked-in host configuration and the launchd jobs have been retired.
 
 The `t3_worktree_cleanup` role installs a daily 04:30 LaunchAgent. It reads
 T3's local SQLite projection and considers only worktrees for threads that
-were deleted for at least two days, archived for at least seven days, or
-settled for at least seven days. It skips pinned threads, active provider
-sessions, pending approvals, pending user input, Git index locks, and
-worktrees referenced by a running process. An unknown database schema stops
-the entire run. The Bash script handles orchestration only. Ansible installs
-its SQLite queries as separate `.sql` files under
-`~/.local/share/homelab/t3-worktree-cleanup/sql`.
+were deleted, archived, or settled for at least 21 days. It skips pinned
+threads, active provider sessions, provider threads with pending background
+work, pending approvals, pending user input, Git index locks, and worktrees
+referenced by a running process. Stale `todo_list` nodes do not block cleanup.
+An unknown database schema stops the entire run. The Bash script handles
+orchestration only. Ansible installs its SQLite queries as separate `.sql`
+files under `~/.local/share/homelab/t3-worktree-cleanup/sql`.
 
 Clean worktrees are removed with `git worktree remove`. Before removing a
 dirty worktree, the script stashes tracked and untracked files and copies the

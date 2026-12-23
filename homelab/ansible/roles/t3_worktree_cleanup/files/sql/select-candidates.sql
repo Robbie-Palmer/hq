@@ -33,6 +33,7 @@ WHERE t.worktree_path IS NOT NULL
     SELECT 1
     FROM orchestration_v2_projection_nodes AS n
     WHERE n.thread_id = t.thread_id
+      AND n.kind != 'todo_list'
       AND n.status IN (SELECT status FROM nonterminal_status)
   )
   AND NOT EXISTS (
@@ -42,6 +43,7 @@ WHERE t.worktree_path IS NOT NULL
       AND (
         p.status = 'active'
         OR p.status IN (SELECT status FROM nonterminal_status)
+        OR json_array_length(p.payload_json, '$.pendingBackgroundTasks') > 0
       )
   )
   AND NOT EXISTS (
