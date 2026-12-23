@@ -14,6 +14,7 @@ import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { HousingValueDisclosure } from "./housing-value-disclosure";
 
 import { NetWorthHistory } from "./net-worth-history";
+import { NextSaving } from "./next-saving";
 import { WealthAttribution } from "./wealth-attribution";
 
 function staleObservationMessage(
@@ -197,6 +198,7 @@ export function AssetTrackerDashboard() {
       <NetWorthHistory />
       <PropertyValuesInNetWorth />
       <WealthAttribution />
+      <NextSaving />
       <div className="grid gap-8 lg:grid-cols-2">
         <AssetAllocationChart data={assetAllocation} currency={baseCurrency} />
         <AccountBalanceChart accounts={accountDetails} />
