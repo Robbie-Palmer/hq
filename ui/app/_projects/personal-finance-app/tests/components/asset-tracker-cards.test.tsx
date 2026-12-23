@@ -1126,6 +1126,33 @@ describe("PortfolioGoal", () => {
     expect(coast.queryByText("Estimated gross salary to coast")).toBeNull();
   });
 
+  it("keeps car loan principal in the Coast salary alongside scheduled mortgage payments", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T12:00:00Z"));
+    // £24,000 spending plus £7,200 mortgage and £3,276 car loan principal.
+    mockAssetTracker({
+      financialIndependence: {
+        ...EMPTY_FI,
+        representativeAnnualExpenditure: 24_000,
+        representativeAnnualCurrentExpenditure: 34_476,
+        mortgageCashFlow: {
+          annualRequiredCashFlow: 14_400,
+          annualEconomicCost: 7_200,
+          annualPrincipal: 7_200,
+          payoffDate: "2045-12-01",
+        },
+        annualCashFlowWhileMortgage: 31_200,
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    expect(
+      coast.getByText(/£34,476 a year, including scheduled mortgage payments/),
+    ).toBeVisible();
+    expect(coast.getByText("£42,995 a year")).toBeVisible();
+    expect(screen.getByText("£34,476/yr")).toBeVisible();
+  });
+
   it("separates mortgage cash flow, principal, and post-payoff spending", () => {
     mockAssetTracker({
       financialIndependence: {

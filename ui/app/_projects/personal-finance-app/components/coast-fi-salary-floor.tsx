@@ -15,7 +15,6 @@ import {
 } from "@/app/_projects/personal-finance-app/lib";
 import { Input } from "@/components/ui/input";
 import type { Currency } from "../domain/currency";
-import type { PortfolioFinancialIndependence } from "../domain/portfolioReconciliation";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
@@ -259,17 +258,14 @@ function CoastFiSalaryFloor({
 }
 
 export function CoastSalary({
-  finance,
+  annual,
+  hasMortgage,
   currency,
-}: Readonly<{ finance: PortfolioFinancialIndependence; currency: Currency }>) {
-  const {
-    mortgageCashFlow,
-    annualCashFlowWhileMortgage,
-    representativeAnnualCurrentExpenditure,
-  } = finance;
-  const annual = mortgageCashFlow
-    ? annualCashFlowWhileMortgage
-    : (representativeAnnualCurrentExpenditure ?? annualCashFlowWhileMortgage);
+}: Readonly<{
+  annual: number | null;
+  hasMortgage: boolean;
+  currency: Currency;
+}>) {
   if (annual == null || !Number.isFinite(annual) || annual < 0) return null;
   return (
     <section aria-label="Coast FI" className="space-y-3 rounded-md border p-4">
@@ -277,8 +273,8 @@ export function CoastSalary({
       <p className="text-sm">
         Take-home income to cover current spending is{" "}
         {formatCurrency(annual, currency)} a year
-        {mortgageCashFlow ? ", including scheduled mortgage payments" : ""}. Use
-        the retirement planner to find when you could stop saving and earn just
+        {hasMortgage ? ", including scheduled mortgage payments" : ""}. Use the
+        retirement planner to find when you could stop saving and earn just
         enough to cover these costs.
       </p>
       {currency === "GBP" && <CoastFiSalaryFloor annualSpending={annual} />}

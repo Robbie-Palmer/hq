@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { agesAtFi } from "../domain/profileAge";
+import { currentCashRequirement } from "../domain/retirementDefaults";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { CoastSalary } from "./coast-fi-salary-floor";
 import { EmergencyFundPlanner } from "./emergency-fund-planner";
@@ -200,6 +201,9 @@ export function PortfolioGoal({
     yearsToFi,
   } = financialIndependence;
 
+  const cashNeeded = mortgageCashFlow
+    ? currentCashRequirement(financialIndependence)
+    : (representativeAnnualCurrentExpenditure ?? annualCashFlowWhileMortgage);
   const yearsToFiLabel = getYearsToFiLabel(yearsToFi, projection.length > 0);
   const projectedFiDescription = getProjectedFiDescription({
     household,
@@ -349,7 +353,7 @@ export function PortfolioGoal({
                 Cash needed while mortgaged
               </p>
               <p className="font-semibold">
-                {optionalCurrency(annualCashFlowWhileMortgage, baseCurrency)}
+                {optionalCurrency(cashNeeded, baseCurrency)}
                 /yr
               </p>
             </div>
@@ -397,7 +401,11 @@ export function PortfolioGoal({
         />
       )}
 
-      <CoastSalary finance={financialIndependence} currency={baseCurrency} />
+      <CoastSalary
+        annual={cashNeeded}
+        hasMortgage={mortgageCashFlow != null}
+        currency={baseCurrency}
+      />
 
       <FinancialRunwayChart runway={runway} currency={baseCurrency} />
 

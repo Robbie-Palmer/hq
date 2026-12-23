@@ -39,21 +39,28 @@ export function retirementReceipts(source: PlannerSource) {
   );
 }
 
+type CurrentSpending = Pick<
+  PortfolioFinancialIndependence,
+  "annualCashFlowWhileMortgage" | "representativeAnnualCurrentExpenditure"
+>;
+
+export function currentCashRequirement(spending: CurrentSpending) {
+  // The mortgage schedule omits other debt principal. Current cash spending
+  // can already include the mortgage, so adding the two would count it twice.
+  const scheduled = spending.annualCashFlowWhileMortgage;
+  const current = spending.representativeAnnualCurrentExpenditure;
+  if (scheduled == null) return current;
+  return current == null ? scheduled : Math.max(current, scheduled);
+}
+
 export function retirementSpending(
-  spending: Pick<
-    PortfolioFinancialIndependence,
-    | "annualCashFlowWhileMortgage"
-    | "representativeAnnualCurrentExpenditure"
-    | "reconciledAnnualCurrentExpenditure"
-  >,
+  spending: CurrentSpending &
+    Pick<PortfolioFinancialIndependence, "reconciledAnnualCurrentExpenditure">,
 ) {
-  // The mortgage schedule starts from economic spending, which omits other
-  // debt principal. Current cash spending can already include mortgage payments.
-  const current = Math.max(
-    spending.annualCashFlowWhileMortgage ?? 0,
-    spending.representativeAnnualCurrentExpenditure ?? 0,
-  );
-  return current > 0 ? current : spending.reconciledAnnualCurrentExpenditure;
+  const current = currentCashRequirement(spending);
+  return current != null && current > 0
+    ? current
+    : spending.reconciledAnnualCurrentExpenditure;
 }
 
 function activeOn(flow: RecurringFlow, date: string) {
