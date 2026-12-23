@@ -84,62 +84,69 @@ it("compares the household plan with extra monthly saving and clears results on 
   click("Compare monthly savings");
   await screen.findByText(/ISA allowance exceeded/);
 });
-it("refreshes stale allowances, keeps the original revision through a save failure and confirms removal", async () => {
-  const previous = { ...savingsInput().scenario, allowanceDate: "2025-12-01" };
-  changes = {
-    savingScenarios: [previous],
-    taxPosition: {
-      profiles: [],
-      contributions: [
-        {
-          memberId: "p1",
-          date: "2026-11-30",
-          kind: "pension",
-          amountPence: 10500,
-        },
-      ],
-    },
-  };
-  open();
-  await screen.findByText(/Refresh this year/);
-  expect(screen.getByText("Compare monthly savings")).toBeDisabled();
-  click("Refresh from records");
-  expect(screen.getByLabelText(/Pension to date/)).toHaveValue(105);
-  change(/Pension to date/, "");
-  change(/Pension to date/, 400);
-  change(/Scenario name/, "Updated");
-  save.mockRejectedValueOnce(new Error("Storage unavailable"));
-  click("Save scenario");
-  await screen.findByText("Storage unavailable");
-  click("Save scenario");
-  await screen.findByText("Scenario saved.");
-  const scenario = {
-    ...previous,
-    name: "Updated",
-    pensionPaid: 400,
-    isaUsed: 200,
-    allowanceDate: "2026-12-05",
-  };
-  expect(save).toHaveBeenLastCalledWith({
-    localDatasetId: "local",
-    previous,
-    scenario,
-  });
-  vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
-  click("Remove scenario");
-  expect(save).toHaveBeenCalledTimes(2);
-  click("Remove scenario");
-  await screen.findByText("Scenario removed.");
-  expect(save).toHaveBeenLastCalledWith({
-    localDatasetId: "local",
-    previous: scenario,
-    scenario: undefined,
-  });
-  change(/Saved contribution/, "trial");
-  expect(screen.getByLabelText("Scenario name")).toHaveValue("Save");
-  change(/Saved contribution/, "");
-  expect(screen.getByLabelText("Scenario name")).toHaveValue("Monthly savings");
-});
+it.each(["2025-12-01", "2026-12-01"])(
+  "refreshes allowances from %s and keeps the original revision through a save failure and removal",
+  async (allowanceDate) => {
+    const previous = { ...savingsInput().scenario, allowanceDate };
+    changes = {
+      savingScenarios: [previous],
+      taxPosition: {
+        profiles: [],
+        contributions: [
+          {
+            memberId: "p1",
+            date: "2026-11-30",
+            kind: "pension",
+            amountPence: 10500,
+          },
+        ],
+      },
+    };
+    open();
+    await screen.findByText(/Refresh this year/);
+    expect(screen.getByText("Compare monthly savings")).toBeDisabled();
+    click("Refresh from records");
+    expect(screen.getByLabelText(/Pension to date/)).toHaveValue(105);
+    change(/Pension to date/, "");
+    change(/Pension to date/, 400);
+    change(/Scenario name/, "Updated");
+    save.mockRejectedValueOnce(new Error("Storage unavailable"));
+    click("Save scenario");
+    await screen.findByText("Storage unavailable");
+    click("Save scenario");
+    await screen.findByText("Scenario saved.");
+    const scenario = {
+      ...previous,
+      name: "Updated",
+      pensionPaid: 400,
+      isaUsed: 200,
+      allowanceDate: "2026-12-05",
+    };
+    expect(save).toHaveBeenLastCalledWith({
+      localDatasetId: "local",
+      previous,
+      scenario,
+    });
+    vi.spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValue(true);
+    click("Remove scenario");
+    expect(save).toHaveBeenCalledTimes(2);
+    click("Remove scenario");
+    await screen.findByText("Scenario removed.");
+    expect(save).toHaveBeenLastCalledWith({
+      localDatasetId: "local",
+      previous: scenario,
+      scenario: undefined,
+    });
+    change(/Saved contribution/, "trial");
+    expect(screen.getByLabelText("Scenario name")).toHaveValue("Save");
+    change(/Saved contribution/, "");
+    expect(screen.getByLabelText("Scenario name")).toHaveValue(
+      "Monthly savings",
+    );
+  },
+);
 it("shows equal-cash alternatives and resets when the salary or person changes", async () => {
   changes = {
     employmentPayReferences: [pay, { ...pay, id: "p2", displayName: "Sam" }],

@@ -103,14 +103,11 @@ function quoteYear(input: PathInput, year: string, dates: string[]) {
     isaUsed: current ? s.isaUsed : 0,
   };
   const pension = roundMoney((full.pension * count) / 12);
-  const pensionIds = input.accounts
-    .filter((a) => a.kind === "pension")
-    .map((a) => a.id);
   const plannedPension = plannedDeposits(
     input.plan,
     year,
     s.allowanceDate,
-    pensionIds,
+    input.plan.ownedPensionIds,
   );
   const plannedIsa = plannedDeposits(
     input.plan,
@@ -143,9 +140,22 @@ function quoteYear(input: PathInput, year: string, dates: string[]) {
   };
 }
 
+export function staleAllowances(
+  allowanceDate: string,
+  opening: string,
+  today: string,
+) {
+  // Future valuations can only refresh from records available today.
+  const through = opening < today ? opening : today;
+  return (
+    allowanceDate < through ||
+    ukTaxYearForDate(allowanceDate) !== ukTaxYearForDate(today)
+  );
+}
+
 export function savingYears(input: PathInput) {
   const { plan, scenario: s, offer } = input;
-  if (ukTaxYearForDate(s.allowanceDate) !== ukTaxYearForDate(offer.date))
+  if (staleAllowances(s.allowanceDate, plan.startDate, offer.date))
     throw new Error("Refresh the allowance figures for this tax year.");
   if (
     month(s.retirementDate) <= month(s.startDate) ||

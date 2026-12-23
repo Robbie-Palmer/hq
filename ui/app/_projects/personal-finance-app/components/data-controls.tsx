@@ -232,7 +232,9 @@ function RestoreCompatibility({
   return (
     <p className="text-sm text-muted-foreground">
       This backup includes {features.join(" and ")}. Restoring it upgrades the
-      whole workspace. Older versions of Asset Tracker cannot open it.
+      whole workspace. Older versions of Asset Tracker cannot open it. Close
+      older tabs before restoring. Changes in those tabs, including clears and
+      resets, will be ignored.
     </p>
   );
 }

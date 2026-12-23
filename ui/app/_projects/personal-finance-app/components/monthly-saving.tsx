@@ -10,7 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { salaryMemberId } from "../domain/household";
 import { allowanceRecovery } from "../domain/nextSaving";
-import type { compareSavingPaths, PathInput } from "../domain/savingPaths";
+import {
+  type compareSavingPaths,
+  type PathInput,
+  staleAllowances,
+} from "../domain/savingPaths";
 import type { SacrificeOffer } from "../domain/savingTradeoffs";
 import { monthAt } from "../domain/workSpending";
 import { todayIsoDate } from "../lib";
@@ -270,8 +274,11 @@ function useMonthlyEditor({
       .filter((a) => a.mortgageTerms?.overpaymentAllowance?.chargeRate)
       .map((a) => a.id),
   );
-  const outdated =
-    ukTaxYearForDate(draft.allowanceDate) !== ukTaxYearForDate(offer.date);
+  const outdated = staleAllowances(
+    draft.allowanceDate,
+    plan.startDate,
+    offer.date,
+  );
   async function save(remove = false) {
     setBusy(true);
     try {
@@ -305,6 +312,7 @@ function useMonthlyEditor({
   }
   return {
     saved,
+    opening: plan.startDate,
     existing,
     s: draft,
     update,
@@ -352,6 +360,10 @@ function MonthlyEditor(
         <AllowanceFields model={model} />
         <ScenarioActions model={model} />
       </fieldset>
+      <p className="text-xs text-muted-foreground">
+        Close older Asset Tracker tabs before saving. Older versions cannot
+        read, clear or replace a workspace with saved scenarios.
+      </p>
       <output className="block">
         {comparison.status ||
           status ||
@@ -501,7 +513,7 @@ function TaxEstimates({ result }: Readonly<{ result: Result }>) {
       </summary>
       <p className="my-2 text-xs text-muted-foreground">
         Remaining room after each alternative, including planned receipts into
-        these accounts.{" "}
+        the member’s ISAs and pensions.{" "}
         {first?.dated ? "First year uses dated salary." : "Uses annual salary."}{" "}
         Regular pay is estimated from the start of the tax year through the last
         statement before retirement. National Insurance savings apply only to
@@ -598,7 +610,7 @@ function MonthlyFields({ model }: Readonly<{ model: Editor }>) {
 
 function AllowanceFields({ model }: Readonly<{ model: Editor }>) {
   const id = useId();
-  const { outdated, offer, recordedPension, s, update } = model;
+  const { outdated, offer, recordedPension, s, update, opening } = model;
   return (
     <details open={outdated} className="space-y-3">
       <summary className="cursor-pointer font-medium">
@@ -644,8 +656,9 @@ function AllowanceFields({ model }: Readonly<{ model: Editor }>) {
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Figures as of {s.allowanceDate}. Check all subscriptions before
-        comparing. Include payments made through the date shown.
+        Figures as of {s.allowanceDate}. Include payments through that date.
+        {opening > offer.date &&
+          ` Include expected payments up to the opening valuation on ${opening}.`}
       </p>
     </details>
   );

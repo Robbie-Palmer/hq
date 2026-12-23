@@ -310,6 +310,13 @@ function workspaceKey(version: number) {
 }
 
 function storedWorkspace(storage: Storage) {
+  // Called under the shared lock even for replacements that skip parsing.
+  // Later builds leave a marker in each retired slot, including the next one.
+  if (storage.getItem(workspaceKey(latestStorageVersion + 1)) !== null) {
+    throw new AssetTrackerStorageError(
+      "A newer version of Asset Tracker owns this workspace. Reload before making changes.",
+    );
+  }
   for (let version = latestStorageVersion; version > 1; version--) {
     const raw = storage.getItem(workspaceKey(version));
     if (raw !== null) return { version, raw };
@@ -507,6 +514,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
         };
       }
     } catch (cause) {
+      if (cause instanceof AssetTrackerStorageError) throw cause;
       throw new AssetTrackerStorageError("Browser storage could not be read", {
         cause,
       });
@@ -524,7 +532,11 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
       writeWorkspace(storage, storageCompatibleData(parsed), version);
     } catch (cause) {
-      if (cause instanceof AssetTrackerCommandError) throw cause;
+      if (
+        cause instanceof AssetTrackerCommandError ||
+        cause instanceof AssetTrackerStorageError
+      )
+        throw cause;
       throw new AssetTrackerStorageError(
         "Browser storage could not be written",
         {

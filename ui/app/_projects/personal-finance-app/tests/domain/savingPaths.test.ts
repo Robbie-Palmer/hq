@@ -10,7 +10,7 @@ import {
 import { atTarget, firstSavingDate, savingPlan } from "../../domain/savingPlan";
 import { sacrificeQuote } from "../../domain/savingTradeoffs";
 import { stopInput } from "../fixtures/retirementStop";
-import { loan, savingsInput } from "../fixtures/saving";
+import { loan, savingsForecast, savingsInput } from "../fixtures/saving";
 
 function account(input: PathInput, kind: PlanAccount["kind"]) {
   const target = input.accounts.find((a) => a.kind === kind);
@@ -45,6 +45,34 @@ it("groups the actual statement paydays around 6 April and stops before retireme
   const first = savingYears(input)[0];
   expect(first?.isaRoom).toBeCloseTo(20000 - 500 - 450 - (first?.cost ?? 0), 2);
   expect(first?.pensionRoom).toBeCloseTo(60000 - 1000 - 5000 / 3 - 400, 2);
+});
+
+it("counts receipts into personal pensions outside the trial destinations", () => {
+  const forecast = savingsForecast();
+  const pensions = ["old", "partner"].map(
+    (id) =>
+      ({
+        id,
+        name: id,
+        provider: "Fund",
+        assetType: "stocks",
+        taxWrapper: "pension",
+        expectedAnnualReturn: 0,
+        balance: 0,
+        liquidity: "illiquid",
+      }) as const,
+  );
+  forecast.facts.accounts = [...forecast.facts.accounts, ...pensions];
+  forecast.facts.plannedFlows = pensions.map(({ id }) => ({
+    accountId: id,
+    date: "2027-02-01",
+    amount: 500,
+    label: "Pension top-up",
+  }));
+  const input = savingsInput();
+  input.plan = savingPlan(forecast, new Set(["p", "old"]));
+  expect(input.plan.pensionIds).toEqual(["p"]);
+  expect(savingYears(input)[0]?.pensionRoom).toBe(54100);
 });
 
 it("matches only the extra tier and redirects the cost once, to the penny", () => {
@@ -115,6 +143,7 @@ it("guards stale allowances, invalid dates, impossible sacrifices and missing pa
   const input = savingsInput();
   const check = (patch: Partial<PathInput["scenario"]>) => () =>
     savingYears({ ...input, scenario: { ...input.scenario, ...patch } });
+  expect(check({ allowanceDate: "2026-12-04" })).toThrow(/Refresh/);
   expect(check({ allowanceDate: "2025-12-05" })).toThrow(/Refresh/);
   expect(check({ retirementDate: "2028-02-01" })).toThrow(/retirement month/);
   expect(check({ startDate: "2027-05-06" })).toThrow(/future pay/);

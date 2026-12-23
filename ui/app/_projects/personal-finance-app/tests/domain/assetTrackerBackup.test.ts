@@ -21,7 +21,7 @@ describe("Asset Tracker household backups", () => {
 
     expect(restored).toEqual(backup);
     expect(restored.format).toBe(ASSET_TRACKER_BACKUP_FORMAT);
-    expect(restored.schemaVersion).toBe(ASSET_TRACKER_BACKUP_VERSION);
+    expect(restored.schemaVersion).toBe(7);
     expect(restored.data.household).toEqual(data.household);
     expect(restored.data.ownership).toEqual(data.ownership);
     expect(restored.data.jobMoveScenarios).toEqual(data.jobMoveScenarios);
@@ -38,6 +38,14 @@ describe("Asset Tracker household backups", () => {
     );
   });
 
+  it("keeps a download compatible with v7 after the last saving scenario is removed", () => {
+    const demo = getDemoAssetTrackerData();
+    const backup = createAssetTrackerBackup({ ...demo, savingScenarios: [] });
+    expect(backup.schemaVersion).toBe(7);
+    expect(previewAssetTrackerBackup(demo, backup).migrated).toBe(false);
+    expect(parseAssetTrackerBackup(backup)).toEqual(backup);
+  });
+
   it("requires a profile-aware reader for backups with birth months", () => {
     const demo = getDemoAssetTrackerData();
     const data = {
@@ -51,7 +59,7 @@ describe("Asset Tracker household backups", () => {
       },
     };
     const backup = createAssetTrackerBackup(data, createdAt);
-    expect(backup.schemaVersion).toBe(ASSET_TRACKER_BACKUP_VERSION);
+    expect(backup.schemaVersion).toBe(7);
     expect(
       parseAssetTrackerBackup(JSON.parse(JSON.stringify(backup))).data
         .household,
@@ -69,7 +77,7 @@ describe("Asset Tracker household backups", () => {
       const preview = previewAssetTrackerBackup(demo, backup);
       expect(preview.sourceVersion).toBe(schemaVersion);
       expect(preview.migrated).toBe(true);
-      expect(preview.backup.schemaVersion).toBe(ASSET_TRACKER_BACKUP_VERSION);
+      expect(preview.backup.schemaVersion).toBe(7);
       expect(preview.backup.createdAt).toBe(createdAt);
       expect(preview.backup.data.household).toEqual(demo.household);
       expect(() =>

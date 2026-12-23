@@ -18,6 +18,7 @@ export type SavingPlan = HouseholdPlan & {
   working: StatementPeriod[];
   pensionIds: string[];
   isaIds: string[];
+  ownedPensionIds: string[];
 };
 
 export function savingPlan(
@@ -27,18 +28,20 @@ export function savingPlan(
   const scenarios = retirementStopScenarios(input);
   const retired = retirementStatementPlan(scenarios.retired);
   const working = retirementStatementPlan(scenarios.working);
+  const personal = input.facts.accounts.filter(
+    (a) => !personalIds || personalIds.has(a.id),
+  );
   return {
     ...retired,
     retirementDate: input.facts.plannedRetirementDate,
     working: working.periods,
     // Cash and Lifetime ISAs also use the member's allowance, even when
     // they are not eligible destinations for this trial.
-    isaIds: input.facts.accounts
-      .filter(
-        (a) =>
-          (a.taxWrapper === "isa" || a.taxWrapper === "lifetime-isa") &&
-          (!personalIds || personalIds.has(a.id)),
-      )
+    isaIds: personal
+      .filter((a) => a.taxWrapper === "isa" || a.taxWrapper === "lifetime-isa")
+      .map((a) => a.id),
+    ownedPensionIds: personal
+      .filter((a) => a.taxWrapper === "pension")
       .map((a) => a.id),
     pensionIds: (input.facts.contributionPlans ?? []).map((p) => p.accountId),
   };

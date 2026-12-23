@@ -67,7 +67,9 @@ describe("createLocalAssetTrackerApi", () => {
         savingScenarios: [{ ...other, memberId: "absent" }],
       }),
     ).toThrow(/member/);
-    const restored = await api.restoreBackup(createAssetTrackerBackup(saved));
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(8);
+    const restored = await api.restoreBackup(backup);
     expect(restored.savingScenarios).toEqual([other, updated]);
     await expect(api.saveSavingScenario({ previous: updated })).rejects.toThrow(
       /changed/,
@@ -86,6 +88,29 @@ describe("createLocalAssetTrackerApi", () => {
       localDatasetId,
     });
     expect(removed.savingScenarios).toEqual([other]);
+  });
+
+  it("refuses queued replacements when a newer build owns the workspace", async () => {
+    mockLocks();
+    const api = createApi();
+    const backup = createAssetTrackerBackup((await api.load()).data);
+    const clear = api.clear();
+    const reset = api.reset();
+    const restore = api.restoreBackup(backup);
+    window.localStorage.setItem("assettracker:data:v7", "newer workspace");
+    for (const operation of [
+      clear,
+      reset,
+      restore,
+      api.importData(backup.data),
+      api.load(),
+    ]) {
+      await expect(operation).rejects.toThrow(/newer version/);
+    }
+    expect(window.localStorage.getItem("assettracker:data:v7")).toBe(
+      "newer workspace",
+    );
+    expect(window.localStorage.length).toBe(1);
   });
 
   it("round-trips a property and separate pension dates while rejecting stale saves", async () => {
@@ -112,7 +137,7 @@ describe("createLocalAssetTrackerApi", () => {
     };
     const saved = await api.saveRetirementDraft(edit);
     const backup = createAssetTrackerBackup(saved);
-    expect(backup.schemaVersion).toBe(8);
+    expect(backup.schemaVersion).toBe(7);
     expect(backup.summary.storedRecords).toBe(
       createAssetTrackerBackup(data).summary.storedRecords + 1,
     );
@@ -1736,7 +1761,7 @@ describe("createLocalAssetTrackerApi", () => {
       imported.incomeHistory,
     );
     const backup = createAssetTrackerBackup(imported);
-    expect(backup.schemaVersion).toBe(8);
+    expect(backup.schemaVersion).toBe(7);
     window.localStorage.clear();
     await createApi().restoreBackup(JSON.parse(JSON.stringify(backup)));
     window.localStorage.removeItem(ASSET_TRACKER_STORAGE_KEY);

@@ -29,7 +29,7 @@ export type AssetTrackerBackupSummary = z.infer<
 
 export const AssetTrackerBackupSchema = z.object({
   format: z.literal(ASSET_TRACKER_BACKUP_FORMAT),
-  schemaVersion: z.literal(ASSET_TRACKER_BACKUP_VERSION),
+  schemaVersion: z.literal([7, ASSET_TRACKER_BACKUP_VERSION]),
   createdAt: z.iso.datetime({ offset: true }),
   summary: AssetTrackerBackupSummarySchema,
   data: z.unknown(),
@@ -42,7 +42,7 @@ const SummarizedBackupSchema = AssetTrackerBackupSchema.extend({
 
 export interface AssetTrackerBackup {
   format: typeof ASSET_TRACKER_BACKUP_FORMAT;
-  schemaVersion: typeof ASSET_TRACKER_BACKUP_VERSION;
+  schemaVersion: 7 | typeof ASSET_TRACKER_BACKUP_VERSION;
   createdAt: string;
   summary: AssetTrackerBackupSummary;
   data: AssetTrackerData;
@@ -163,6 +163,11 @@ function parseBackupData(raw: unknown): AssetTrackerData {
   return parsed.data;
 }
 
+// Version 7 can represent the entire workspace until the first scenario is saved.
+function backupVersion(data: AssetTrackerData) {
+  return data.savingScenarios?.length ? ASSET_TRACKER_BACKUP_VERSION : 7;
+}
+
 export function createAssetTrackerBackup(
   data: AssetTrackerData,
   createdAt = new Date().toISOString(),
@@ -170,7 +175,7 @@ export function createAssetTrackerBackup(
   const { localDatasetId: _localDatasetId, ...parsed } = parseBackupData(data);
   return {
     format: ASSET_TRACKER_BACKUP_FORMAT,
-    schemaVersion: ASSET_TRACKER_BACKUP_VERSION,
+    schemaVersion: backupVersion(parsed),
     createdAt,
     summary: summarizeAssetTrackerData(parsed),
     data: parsed,
@@ -212,7 +217,7 @@ function readBackup(raw: unknown): {
       sourceVersion: current.data.schemaVersion,
       backup: {
         ...current.data,
-        schemaVersion: ASSET_TRACKER_BACKUP_VERSION,
+        schemaVersion: backupVersion(data),
         data,
       },
     };
@@ -256,7 +261,7 @@ export function previewAssetTrackerBackup(
   return {
     backup,
     sourceVersion,
-    migrated: sourceVersion < ASSET_TRACKER_BACKUP_VERSION,
+    migrated: sourceVersion < backup.schemaVersion,
     current: summarizeAssetTrackerData(currentData),
     replacement: backup.summary,
   };
