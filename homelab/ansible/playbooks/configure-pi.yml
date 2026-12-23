@@ -1,0 +1,7 @@
+---
+- name: Configure permanent Raspberry Pi host services
+  hosts: raspberry-pi
+  gather_facts: true
+  any_errors_fatal: true
+  roles:
+    - vector_update_controller

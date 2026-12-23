@@ -4868,6 +4868,10 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
     new URL("../scripts/wake-vector-development.sh", import.meta.url),
     "utf8",
   );
+  const vectorNetwork = readFileSync(
+    new URL("../scripts/vector_network.py", import.meta.url),
+    "utf8",
+  );
   const shutdown = readFileSync(
     new URL("../scripts/shutdown-vector-development.sh", import.meta.url),
     "utf8",
@@ -4936,7 +4940,14 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   assert.ok(wake.includes("VECTOR_DEVELOPMENT_LUKS_REMOTE_KEY"));
   assert.ok(wake.includes("StrictHostKeyChecking=yes"));
   assert.ok(wake.includes("VECTOR_DEVELOPMENT_INITRD_HOST_PUBLIC_KEY"));
-  assert.ok(wake.includes("for port in (7, 9)"));
+  assert.ok(wake.includes("network_helper=${script_dir}/vector_network.py"));
+  assert.ok(wake.includes("vector_network send-magic-packet"));
+  assert.ok(vectorNetwork.includes("for port in (7, 9)"));
+  assert.ok(
+    vectorNetwork.includes(
+      'wake_socket.sendto(packet, ("255.255.255.255", port))',
+    ),
+  );
   assert.ok(wake.includes("wake_attempt % 5"));
   assert.ok(wake.includes("for health_attempt in $(seq 1 12)"));
   assert.ok(shutdown.includes('test "$(hostname)" = vector-development'));
