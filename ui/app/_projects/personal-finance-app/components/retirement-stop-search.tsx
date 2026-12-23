@@ -32,11 +32,11 @@ export function RetirementStopSearch({
         >
           {pending ? "Cancel" : "Find earliest funded stop"}
         </Button>
-        <span role="status">
+        <output aria-label="Earliest funded stop">
           {status}
           {date === null && "No funded stop within this horizon."}
           {date && <strong>{displayDate(date)}</strong>}
-        </span>
+        </output>
         {date && (
           <Button
             type="button"

@@ -44,14 +44,18 @@ it("terminates a stale projection and ignores late progress and results", async 
   const first = workers[0];
   expect(first?.postMessage).toHaveBeenCalledWith({ key: "stop", input: plan });
   act(() => first?.reply({ kind: "progress", done: 2, total: 5 }));
-  expect(screen.getByRole("status")).toHaveTextContent("40%");
+  expect(
+    screen.getByRole("status", { name: "Earliest funded stop" }),
+  ).toHaveTextContent("40%");
   rerender(<RetirementStopSearch input={stopInput()} onStop={vi.fn()} />);
   await waitFor(() => expect(first?.terminate).toHaveBeenCalledOnce());
   act(() => {
     first?.reply({ kind: "progress", done: 4, total: 5 });
     first?.reply({ kind: "result", value: { date: "2027-04-01" } });
   });
-  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(
+    screen.getByRole("status", { name: "Earliest funded stop" }),
+  ).toBeEmptyDOMElement();
   start();
   fireEvent.click(screen.getByText("Cancel"));
   await waitFor(() => expect(workers[1]?.terminate).toHaveBeenCalledOnce());
@@ -59,7 +63,9 @@ it("terminates a stale projection and ignores late progress and results", async 
   await act(async () =>
     workers[2]?.reply({ kind: "result", value: { date: null } }),
   );
-  expect(screen.getByRole("status")).toHaveTextContent("No funded stop");
+  expect(
+    screen.getByRole("status", { name: "Earliest funded stop" }),
+  ).toHaveTextContent("No funded stop");
   start();
   unmount();
   await waitFor(() => expect(workers[3]?.terminate).toHaveBeenCalledOnce());
