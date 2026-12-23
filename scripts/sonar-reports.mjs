@@ -10,14 +10,22 @@ import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { affectedProjects, changedPaths, taskProject, uiScope } from "./affected-projects.mjs";
 
-function dependencies(task) {
+function coverageDependencies() {
   const executable = process.env.SONAR_MISE_BIN;
   if (!executable || !isAbsolute(executable)) {
     throw new Error("Expected an absolute path to the running mise executable");
   }
-  return JSON.parse(
-    execFileSync(executable, ["tasks", "info", task, "--json"], { encoding: "utf8" }),
-  ).depends;
+  // All coverage groups live in the root config. Read them in one mise call
+  // so each job sees a consistent plan without starting mise for every shard.
+  const tasks = JSON.parse(
+    execFileSync(executable, ["tasks", "--json"], { encoding: "utf8" }),
+  );
+  const dependencies = new Map(tasks.map(({ name, depends }) => [name, depends]));
+  return (name) => {
+    const group = dependencies.get(name);
+    if (!group?.length) throw new Error(`Missing or empty coverage group: ${name}`);
+    return group;
+  };
 }
 
 // Derive the artifact contract from the same groups that run the tests.
@@ -48,7 +56,7 @@ function reportPaths(shard, tasks) {
   });
 }
 
-function coverageGroups(getDependencies = dependencies) {
+function coverageGroups(getDependencies = coverageDependencies()) {
   const groups = new Map();
   for (const group of getDependencies("//:sonar:coverage")) {
     const shard = group.split(":").at(-1);
@@ -60,7 +68,7 @@ function coverageGroups(getDependencies = dependencies) {
   return groups;
 }
 
-export function inventory(getDependencies = dependencies, selected) {
+export function inventory(getDependencies, selected) {
   const groups = coverageGroups(getDependencies);
   const seen = new Set();
   for (const [shard, tasks] of groups) {
@@ -187,7 +195,7 @@ export function runReports([action, shard], environment) {
     execFileSync(process.env.SONAR_MISE_BIN, ["run", "--jobs", "1", ...args], { stdio: "inherit" });
     return;
   }
-  const groups = inventory(dependencies, selected);
+  const groups = inventory(undefined, selected);
   const complete = COMPLETE !== "false";
   const staging = join(RUNNER_TEMP, "reports");
   if (action === "stage" && groups.has(shard)) {
