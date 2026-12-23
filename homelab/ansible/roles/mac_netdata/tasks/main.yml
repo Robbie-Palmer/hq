@@ -29,7 +29,7 @@
     regexp: '^\[plugins\]$'
     line: "[plugins]"
     insertafter: EOF
-    mode: "0644"
+    mode: "0640"
   notify: Restart Mac Netdata
 
 - name: Disable the noisy macOS process collector
@@ -38,14 +38,14 @@
     regexp: '^\s*#?\s*apps\s*='
     line: "    apps = no"
     insertafter: '^\[plugins\]$'
-    mode: "0644"
+    mode: "0640"
   notify: Restart Mac Netdata
 
 - name: Install the Mac disk-space alarm policy
   ansible.builtin.copy:
     src: disks.conf
     dest: "{{ netdata_disk_alarm_path }}"
-    mode: "0644"
+    mode: "0640"
   notify: Restart Mac Netdata
 
 - name: Restrict the Netdata notification secret
