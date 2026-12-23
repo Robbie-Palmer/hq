@@ -5,11 +5,8 @@ import { runComparison } from "../workers/runComparison";
 type Run<T> = { source: object; status: string; pending: boolean; result?: T };
 
 /** Drop stale trials whenever the plan or form changes. */
-export function useComparison<K extends Comparison>(
-  source: object | undefined,
-  key: K,
-) {
-  const [state, setState] = useState<Run<Output<K>>>();
+export function useComparison(source: object | undefined, key: Comparison) {
+  const [state, setState] = useState<Run<Output>>();
   const request = useRef<AbortController | null>(null);
   const reset = useCallback(() => {
     request.current?.abort();
@@ -21,7 +18,7 @@ export function useComparison<K extends Comparison>(
     return () => request.current?.abort();
   }, [source]);
   const run = useCallback(
-    async (input: Input<K>) => {
+    async (input: Input) => {
       if (!source) return;
       request.current?.abort();
       const task = new AbortController();

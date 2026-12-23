@@ -35,32 +35,22 @@ async function stopDates(
   return { date: null };
 }
 
-function tasks(signal: AbortSignal, progress: Progress) {
-  return {
-    stop: (input: RetirementStopSearchInput) =>
-      stopDates(input, signal, progress),
-  };
-}
-
-type Tasks = ReturnType<typeof tasks>;
-export type Comparison = keyof Tasks;
-export type Input<K extends Comparison> = Parameters<Tasks[K]>[0];
-export type Output<K extends Comparison> = Awaited<ReturnType<Tasks[K]>>;
-export type Reply<K extends Comparison> =
+export type Comparison = "stop";
+export type Input = RetirementStopSearchInput;
+export type Output = Awaited<ReturnType<typeof stopDates>>;
+export type Reply =
   | { kind: "ready" }
   | { kind: "progress"; done: number; total: number }
-  | { kind: "result"; value: Output<K> }
+  | { kind: "result"; value: Output }
   | { kind: "error"; message: string };
 
-export async function execute<K extends Comparison>(
-  key: K,
-  input: Input<K>,
+export async function execute(
+  key: unknown,
+  input: Input,
   signal: AbortSignal,
   progress: Progress,
-): Promise<Output<K>> {
+) {
   signal.throwIfAborted();
-  const task = tasks(signal, progress)[key] as (
-    input: Input<K>,
-  ) => ReturnType<Tasks[K]>;
-  return await task(input);
+  if (key !== "stop") throw new Error("Unknown comparison task.");
+  return stopDates(input, signal, progress);
 }

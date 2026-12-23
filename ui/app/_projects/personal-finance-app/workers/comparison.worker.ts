@@ -1,17 +1,12 @@
-import {
-  type Comparison,
-  execute,
-  type Input,
-  type Reply,
-} from "../domain/comparisonTasks";
+import { execute, type Input, type Reply } from "../domain/comparisonTasks";
 
-function send(message: Reply<Comparison>) {
+function send(message: Reply) {
   self.postMessage(message);
 }
 
 self.onmessage = async ({
   data,
-}: MessageEvent<{ key: Comparison; input: Input<Comparison> }>) => {
+}: MessageEvent<{ key: unknown; input: Input }>) => {
   try {
     const value = await execute(
       data.key,

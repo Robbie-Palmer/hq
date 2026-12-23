@@ -150,6 +150,13 @@ it("runs the worker handler with serializable inputs, progress and validation er
   try {
     await import("../../workers/comparison.worker");
     expect(scope.postMessage).toHaveBeenCalledWith({ kind: "ready" });
+    for (const key of ["unknown", "toString", ["stop"]]) {
+      await scope.onmessage({ data: { key, input: plan } });
+      expect(scope.postMessage).toHaveBeenLastCalledWith({
+        kind: "error",
+        message: "Unknown comparison task.",
+      });
+    }
     await scope.onmessage({
       data: { key: "stop", input: structuredClone(plan) },
     });

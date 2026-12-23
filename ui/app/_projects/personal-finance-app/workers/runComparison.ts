@@ -7,12 +7,12 @@ import type {
 } from "../domain/comparisonTasks";
 
 // A worker owns one run. Termination also interrupts synchronous date searches.
-export async function runComparison<K extends Comparison>(
-  key: K,
-  input: Input<K>,
+export async function runComparison(
+  key: Comparison,
+  input: Input,
   signal: AbortSignal,
   progress: Progress,
-): Promise<Output<K>> {
+): Promise<Output> {
   signal.throwIfAborted();
   if (typeof Worker === "undefined") {
     const { execute } = await import("../domain/comparisonTasks");
@@ -27,7 +27,7 @@ export async function runComparison<K extends Comparison>(
   let startup: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | undefined;
   try {
-    return await new Promise<Output<K>>((resolve, reject) => {
+    return await new Promise<Output>((resolve, reject) => {
       startup = setTimeout(
         () =>
           reject(
@@ -43,7 +43,7 @@ export async function runComparison<K extends Comparison>(
         );
       worker.onmessageerror = () =>
         reject(new Error("Could not read the comparison result."));
-      worker.onmessage = ({ data }: MessageEvent<Reply<K>>) => {
+      worker.onmessage = ({ data }: MessageEvent<Reply>) => {
         if (signal.aborted) return;
         if (data.kind === "ready") clearTimeout(startup);
         else if (data.kind === "progress") progress(data.done, data.total);
