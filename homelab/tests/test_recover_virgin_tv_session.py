@@ -37,6 +37,9 @@ class LoginHandler(BaseHTTPRequestHandler):
       <div id="password-step" hidden>
         <label>Password <input type="password" autocomplete="current-password"></label>
       </div>
+      <div id="otp-step" hidden>
+        <label>Code <input autocomplete="one-time-code"></label>
+      </div>
       <button type="submit" id="submit">Continue</button>
     </form>
     <script>
@@ -45,7 +48,9 @@ class LoginHandler(BaseHTTPRequestHandler):
       const skip = document.querySelector('#skip');
       const entry = document.querySelector('#entry');
       const passwordStep = document.querySelector('#password-step');
+      const otpStep = document.querySelector('#otp-step');
       const button = document.querySelector('#submit');
+      let step = 'username';
       accessibility.addEventListener('click', () => {{
         accessibility.remove();
         skip.hidden = false;
@@ -57,15 +62,27 @@ class LoginHandler(BaseHTTPRequestHandler):
       }});
       form.addEventListener('submit', event => {{
         event.preventDefault();
-        if (passwordStep.hidden) {{
+        if (step === 'username') {{
           passwordStep.hidden = false;
           button.disabled = true;
           button.textContent = 'Sign in';
           setTimeout(() => {{ button.disabled = false; }}, 100);
+          step = 'password';
           return;
         }}
-        if (document.querySelector('input[type=email]').value === 'viewer@example.com' &&
+        if (step === 'password' &&
+            document.querySelector('input[type=email]').value === 'viewer@example.com' &&
             document.querySelector('input[type=password]').value === 'correct horse') {{
+          passwordStep.hidden = true;
+          otpStep.hidden = false;
+          button.disabled = true;
+          button.textContent = 'Verify';
+          setTimeout(() => {{ button.disabled = false; }}, 100);
+          step = 'otp';
+          return;
+        }}
+        if (step === 'otp' &&
+            document.querySelector('input[autocomplete=one-time-code]').value === '123456') {{
           localStorage.setItem(
             'flutter._WEB_SECURE_STORAGE_refreshToken',
             '{TEST_TOKEN}'
@@ -227,6 +244,7 @@ def test_browser_flow_signs_in_and_reads_local_storage(login_server: str) -> Non
     settings = RecoverySettings(
         username="viewer@example.com",
         password="correct horse",
+        totp="123456",
         headless=True,
         timeout_seconds=30,
     )

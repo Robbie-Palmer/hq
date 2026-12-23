@@ -281,8 +281,7 @@ def recover_refresh_token(
                 )
             elif otp is not None and not submitted_totp and settings.totp is not None:
                 otp.fill(settings.totp.get_secret_value())
-                submitted_totp = True
-                click_button(
+                submitted_totp = click_button(
                     active_page,
                     re.compile(r"^\s*(verify|continue|submit)\s*$", re.IGNORECASE),
                 )
