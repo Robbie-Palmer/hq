@@ -143,8 +143,24 @@ def click_button(page: Page, pattern: re.Pattern[str]) -> bool:
     for index in range(min(candidates.count(), 10)):
         candidate = candidates.nth(index)
         if candidate.is_visible() and candidate.is_enabled():
-            candidate.click()
-            return True
+            try:
+                candidate.click(timeout=2_000)
+                return True
+            except Error:
+                continue
+    return False
+
+
+def click_text(page: Page, text: str) -> bool:
+    candidates = page.get_by_text(text, exact=True)
+    for index in range(min(candidates.count(), 10)):
+        candidate = candidates.nth(index)
+        if candidate.is_visible() and candidate.is_enabled():
+            try:
+                candidate.click(timeout=2_000)
+                return True
+            except Error:
+                continue
     return False
 
 
@@ -168,6 +184,13 @@ def allowed_credential_page(
     return allowed_host and (
         parsed.scheme == "https" or hostname in (allow_insecure_hosts or set())
     )
+
+
+def safe_page_origin(page: Page) -> str:
+    parsed = urlsplit(page.url)
+    hostname = parsed.hostname or "unknown-host"
+    port = f":{parsed.port}" if parsed.port is not None else ""
+    return f"{parsed.scheme or 'unknown'}://{hostname}{port}"
 
 
 def read_refresh_token(pages: Sequence[Page], origin: str) -> str | None:
@@ -201,15 +224,27 @@ def recover_refresh_token(
     context = browser.new_context()
     page = context.new_page()
     page.goto(tv_url, wait_until="domcontentloaded", timeout=60_000)
+    page.wait_for_timeout(3_000)
 
     target = urlsplit(tv_url)
     origin = f"{target.scheme}://{target.netloc}"
-    credential_hosts = allowed_hosts or {"virginmedia.com"}
+    credential_hosts = allowed_hosts or {
+        "virginmedia.com",
+        "virginmediao2.co.uk",
+    }
     deadline = time.monotonic() + settings.timeout_seconds
     clicked_entry = False
     submitted_username = False
+    username_format_valid: bool | None = None
+    username_action_clicked = False
+    password_method_seen = False
+    password_method_clicked = False
+    password_seen = False
+    password_filled = False
     submitted_password = False
     submitted_totp = False
+    captcha_present = False
+    last_origin = safe_page_origin(page)
 
     try:
         while time.monotonic() < deadline:
@@ -218,6 +253,7 @@ def recover_refresh_token(
                 return validate_refresh_token(token)
 
             active_page = context.pages[-1]
+            last_origin = safe_page_origin(active_page)
             if not allowed_credential_page(
                 active_page,
                 credential_hosts,
@@ -262,28 +298,64 @@ def recover_refresh_token(
                     'input[name*="code" i]',
                 ),
             )
+            captcha_present = (
+                visible_locator(
+                    active_page,
+                    (
+                        'iframe[src*="captcha" i]',
+                        '[id*="captcha" i]',
+                        '[class*="captcha" i]',
+                    ),
+                )
+                is not None
+            )
+            password_method = active_page.get_by_text("Use your password", exact=True)
+            password_method_seen = password_method_seen or any(
+                password_method.nth(index).is_visible()
+                for index in range(min(password_method.count(), 10))
+            )
+            password_seen = password_seen or password is not None
 
             if username is not None and not submitted_username:
                 username.fill(settings.username)
+                username.press("Tab")
+                username_format_valid = bool(
+                    username.evaluate("element => element.checkValidity()")
+                )
                 submitted_username = True
-            if password is not None and not submitted_password:
+            elif (
+                submitted_username
+                and username_action_clicked
+                and password is None
+                and not password_method_clicked
+            ):
+                password_method_clicked = click_text(active_page, "Use your password")
+            elif password is not None and not password_filled:
                 password.fill(settings.password.get_secret_value())
+                password.press("Tab")
+                password_filled = True
+            elif password is not None and not submitted_password:
                 submitted_password = click_button(
                     active_page,
                     re.compile(
-                        r"^\s*(sign in|log in|continue|next)\s*$", re.IGNORECASE
+                        r"^[^\w]*(sign in|log in|continue|next|submit)\s*$",
+                        re.IGNORECASE,
                     ),
                 )
-            elif submitted_username and not submitted_password:
-                click_button(
+            elif (
+                submitted_username
+                and not username_action_clicked
+                and not submitted_password
+            ):
+                username_action_clicked = click_button(
                     active_page,
-                    re.compile(r"^\s*(continue|next|sign in)\s*$", re.IGNORECASE),
+                    re.compile(r"^[^\w]*(continue|next)\s*$", re.IGNORECASE),
                 )
             elif otp is not None and not submitted_totp and settings.totp is not None:
                 otp.fill(settings.totp.get_secret_value())
                 submitted_totp = click_button(
                     active_page,
-                    re.compile(r"^\s*(verify|continue|submit)\s*$", re.IGNORECASE),
+                    re.compile(r"^[^\w]*(verify|continue|submit)\s*$", re.IGNORECASE),
                 )
             elif not clicked_entry and username is None:
                 clicked_entry = click_button(
@@ -297,6 +369,18 @@ def recover_refresh_token(
 
     raise TimeoutError(
         "Virgin TV Go did not complete sign-in before the timeout; "
+        f"stopped at {last_origin} "
+        f"(entry_clicked={clicked_entry}, "
+        f"username_submitted={submitted_username}, "
+        f"username_format_valid={username_format_valid}, "
+        f"username_action_clicked={username_action_clicked}, "
+        f"password_method_seen={password_method_seen}, "
+        f"password_method_clicked={password_method_clicked}, "
+        f"password_seen={password_seen}, "
+        f"password_filled={password_filled}, "
+        f"password_submitted={submitted_password}, "
+        f"totp_submitted={submitted_totp}, "
+        f"captcha_present={captcha_present}); "
         "retry with a headed browser to handle any verification prompt"
     )
 

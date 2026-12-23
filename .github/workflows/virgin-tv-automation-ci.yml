@@ -14,6 +14,7 @@ on:
       - "homelab/scripts/load-home-virgin-tv-image.sh"
       - "homelab/scripts/recover-home-virgin-tv-session.sh"
       - "homelab/scripts/recover_virgin_tv_session.py"
+      - "homelab/scripts/store-home-virgin-tv-credentials.sh"
       - "homelab/tests/home-virgin-tv-*.test.sh"
       - "homelab/tests/coverage-recovery.ini"
       - "homelab/tests/test_recover_virgin_tv_session.py"

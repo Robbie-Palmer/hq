@@ -137,10 +137,12 @@ case "${action}" in
       scripts/install-home-virgin-tv-secret.sh \
       scripts/load-home-virgin-tv-image.sh \
       scripts/recover-home-virgin-tv-session.sh \
+      scripts/store-home-virgin-tv-credentials.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/port-forward.sh \
       services/virgin-tv-remote/run-tests.sh \
       tests/home-virgin-tv-session-recovery.test.sh \
+      tests/home-virgin-tv-credentials.test.sh \
       tests/home-virgin-tv-script.test.sh; do
       bash -n "${script}"
     done
@@ -149,6 +151,7 @@ case "${action}" in
         hosts/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
     fi
     bash tests/home-virgin-tv-secret.test.sh
+    bash tests/home-virgin-tv-credentials.test.sh
     bash tests/home-virgin-tv-session-recovery.test.sh
     bash tests/home-virgin-tv-script.test.sh
     if [[ $(uname -s) == Darwin ]]; then

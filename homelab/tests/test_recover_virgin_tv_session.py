@@ -18,6 +18,7 @@ from recover_virgin_tv_session import (
     read_refresh_token,
     recover_refresh_token,
     resolve_browser_executable,
+    safe_page_origin,
     validate_refresh_token,
 )
 
@@ -32,6 +33,8 @@ class LoginHandler(BaseHTTPRequestHandler):
     <div role="button" aria-label="Enable accessibility" id="accessibility"></div>
     <button id="skip" hidden>Skip Sign in</button>
     <button id="entry" hidden>Sign in</button>
+    <button id="continue-without-signing-in">No I'll continue</button>
+    <button id="password-method" hidden>Use your password</button>
     <form id="login" hidden>
       <label>Email <input type="email" autocomplete="username"></label>
       <div id="password-step" hidden>
@@ -47,27 +50,40 @@ class LoginHandler(BaseHTTPRequestHandler):
       const accessibility = document.querySelector('#accessibility');
       const skip = document.querySelector('#skip');
       const entry = document.querySelector('#entry');
+      const passwordMethod = document.querySelector('#password-method');
       const passwordStep = document.querySelector('#password-step');
       const otpStep = document.querySelector('#otp-step');
       const button = document.querySelector('#submit');
       let step = 'username';
+      button.textContent = '🔒 Next';
       accessibility.addEventListener('click', () => {{
         accessibility.remove();
         skip.hidden = false;
         entry.hidden = false;
       }});
       entry.addEventListener('click', () => {{
+        skip.hidden = true;
         entry.hidden = true;
         form.hidden = false;
+      }});
+      passwordMethod.addEventListener('click', () => {{
+        passwordMethod.hidden = true;
+        form.hidden = false;
+        passwordStep.hidden = false;
+        button.disabled = true;
+        button.textContent = '🔒 Submit';
+        setTimeout(() => {{ button.disabled = false; }}, 100);
+        step = 'password';
       }});
       form.addEventListener('submit', event => {{
         event.preventDefault();
         if (step === 'username') {{
-          passwordStep.hidden = false;
-          button.disabled = true;
-          button.textContent = 'Sign in';
-          setTimeout(() => {{ button.disabled = false; }}, 100);
-          step = 'password';
+          if (form.dataset.usernameSubmitted === 'true') {{
+            throw new Error('username submitted more than once');
+          }}
+          form.dataset.usernameSubmitted = 'true';
+          form.hidden = true;
+          passwordMethod.hidden = false;
           return;
         }}
         if (step === 'password' &&
@@ -76,7 +92,7 @@ class LoginHandler(BaseHTTPRequestHandler):
           passwordStep.hidden = true;
           otpStep.hidden = false;
           button.disabled = true;
-          button.textContent = 'Verify';
+          button.textContent = '🔒 Verify';
           setTimeout(() => {{ button.disabled = false; }}, 100);
           step = 'otp';
           return;
@@ -186,12 +202,22 @@ def test_credentials_and_storage_are_restricted_to_expected_origins() -> None:
             return self.token
 
     identity_page = FakePage("https://signin.virginmedia.com/login")
+    combined_identity_page = FakePage(
+        "https://oauth.virginmediao2.co.uk/as/authorization.oauth2"
+    )
     insecure_identity_page = FakePage("http://signin.virginmedia.com/login")
     local_page = FakePage("http://127.0.0.1/login")
     malicious_page = FakePage("https://virginmedia.com.example.test/login", TEST_TOKEN)
     tv_page = FakePage("https://virgintvgo.virginmedia.com/en/home", TEST_TOKEN)
 
     assert allowed_credential_page(identity_page, {"virginmedia.com"}) is True  # type: ignore[arg-type]
+    assert (
+        allowed_credential_page(  # type: ignore[arg-type]
+            combined_identity_page,
+            {"virginmedia.com", "virginmediao2.co.uk"},
+        )
+        is True
+    )
     assert (
         allowed_credential_page(insecure_identity_page, {"virginmedia.com"})  # type: ignore[arg-type]
         is False
@@ -210,6 +236,12 @@ def test_credentials_and_storage_are_restricted_to_expected_origins() -> None:
             [malicious_page, tv_page], "https://virgintvgo.virginmedia.com"
         )
         == TEST_TOKEN
+    )
+    assert (
+        safe_page_origin(  # type: ignore[arg-type]
+            FakePage("https://viewer:secret@example.test:8443/login?token=hidden")
+        )
+        == "https://example.test:8443"
     )
 
 
