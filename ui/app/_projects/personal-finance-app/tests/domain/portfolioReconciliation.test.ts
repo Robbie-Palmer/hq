@@ -643,6 +643,59 @@ function mortgageHistory() {
   return data;
 }
 
+it.each([
+  { ledger: "loan", scheduled: 7200 },
+  { ledger: "home", scheduled: 4800 },
+])(
+  "replaces principal recorded on $ledger with £$scheduled of scheduled mortgage payments and keeps the car loan",
+  ({ ledger, scheduled }) => {
+    const data = mortgageHistory();
+    const loan = data.accounts.find((account) => account.id === "loan");
+    if (!loan) throw new Error("Missing mortgage");
+    loan.expectedAnnualReturn = 0;
+    loan.mortgageTerms = {
+      firstPaymentDate: "2024-03-31",
+      remainingTermMonths: 12,
+      fees: [],
+      overpayments: [],
+      termChanges: [],
+    };
+    data.accounts.push({
+      ...loan,
+      id: "car",
+      assetType: "debt",
+      linkedAccountId: undefined,
+      mortgageTerms: undefined,
+    });
+    const date = "2024-02-29";
+    data.snapshots = [
+      { accountId: "loan", date: "2024-01-31", balance: -scheduled - 500 },
+      { accountId: "loan", date, balance: -scheduled },
+      { accountId: "car", date: "2024-01-31", balance: -5000 },
+      { accountId: "car", date, balance: -4727 },
+    ];
+    data.capitalFlows = [
+      { accountId: ledger, date, amount: 500, kind: "debtPrincipal" },
+      { accountId: "car", date, amount: 273, kind: "debtPrincipal" },
+    ];
+    data.incomeHistory = [{ date, amount: 2773, currency: "GBP" }];
+    const summary = getPortfolioFinancialIndependence(
+      buildRepository(data),
+      date,
+    );
+    const annualize = 365.2425 / 29;
+    expect(summary.representativeAnnualCurrentExpenditure).toBeCloseTo(
+      2773 * annualize,
+    );
+    expect(summary.annualExpenditureAfterMortgage).toBeCloseTo(
+      2000 * annualize,
+    );
+    const required = 2273 * annualize + scheduled;
+    expect(summary.annualCashFlowWhileMortgage).toBeCloseTo(required);
+    expect(retirementSpending(summary)).toBeCloseTo(required);
+  },
+);
+
 it("keeps individual repayments when a statement spans multiple dated entries", () => {
   const data = mortgageHistory();
   data.capitalFlows = [

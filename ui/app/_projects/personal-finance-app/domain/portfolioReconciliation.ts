@@ -61,6 +61,7 @@ export type PortfolioReconciliationPeriod = ReturnType<
     date: string;
     amount: number;
   }[];
+  principalPayments?: CapitalFlow[];
   propertyFunding?: number;
   propertyTransfers?: HomeTransfer[];
   partialPayPeriod?: boolean;
@@ -157,6 +158,7 @@ export type PortfolioFiProjectionPoint = {
 function mortgageAdjustedExpenditure(
   annualExpenditure: number | null,
   mortgage: MortgageCashFlowSummary | null,
+  annualOtherPrincipal: number,
 ): {
   annualCashFlowWhileMortgage: number | null;
   annualExpenditureAfterMortgage: number | null;
@@ -172,8 +174,11 @@ function mortgageAdjustedExpenditure(
     0,
   );
   return {
-    annualCashFlowWhileMortgage:
-      annualExpenditureAfterMortgage + (mortgage?.annualRequiredCashFlow ?? 0),
+    annualCashFlowWhileMortgage: sumAmounts(
+      annualExpenditureAfterMortgage,
+      mortgage?.annualRequiredCashFlow ?? 0,
+      annualOtherPrincipal,
+    ),
     annualExpenditureAfterMortgage,
   };
 }
@@ -181,12 +186,17 @@ function mortgageAdjustedExpenditure(
 function selectedMortgageAdjustedExpenditure(
   spending: SelectedSpending,
   mortgage: MortgageCashFlowSummary | null,
+  annualOtherPrincipal: number,
 ): {
   annualCashFlowWhileMortgage: number | null;
   annualExpenditureAfterMortgage: number | null;
 } {
   if (spending.baseline == null) {
-    return mortgageAdjustedExpenditure(spending.annualExpenditure, mortgage);
+    return mortgageAdjustedExpenditure(
+      spending.annualExpenditure,
+      mortgage,
+      annualOtherPrincipal,
+    );
   }
   return {
     annualCashFlowWhileMortgage: spending.annualCurrentExpenditure,
@@ -687,6 +697,9 @@ function reconcileIncomePeriod(
     retainedIncome.source,
   );
   const { expenditure, currentExpenditure } = period;
+  const principalPayments = retainedIncome.flows.filter(
+    (flow) => capitalFlowKind(flow) === "debtPrincipal",
+  );
   return {
     startDate,
     endDate,
@@ -695,6 +708,7 @@ function reconcileIncomePeriod(
       ? { partialPayPeriod: true }
       : {}),
     ...period,
+    ...(principalPayments.length ? { principalPayments } : {}),
     propertyFunding: funding.unmatched,
     propertyTransfers: funding.payments,
     days,
@@ -748,6 +762,24 @@ function medianAnnualizedRecentPeriods(
     recent.map(
       (period) => (selectAmount(period) * DAYS_PER_YEAR) / period.days,
     ),
+  );
+}
+
+// Use the same converted, pay-period flows as current spending. Only replace
+// principal for loans actually covered by the mortgage cash-flow summary.
+function annualUnscheduledPrincipal(
+  periods: readonly PortfolioReconciliationPeriod[],
+  scheduledAccounts: ReadonlySet<string>,
+) {
+  if (!scheduledAccounts.size) return 0;
+  return (
+    medianAnnualizedRecentPeriods(periods, ({ principalPayments = [] }) =>
+      sumAmounts(
+        ...principalPayments
+          .filter((flow) => !scheduledAccounts.has(flow.accountId))
+          .map((flow) => flow.amount),
+      ),
+    ) ?? 0
   );
 }
 
@@ -989,12 +1021,14 @@ export function getPortfolioFinancialIndependence(
     reconciledAnnualCurrentExpenditure,
   );
   const { annualExpenditure, annualCurrentExpenditure } = selectedSpending;
-  const { mortgages, mortgageCashFlow } = portfolioMortgagePlan(
-    repository,
-    asOfDate,
-  );
+  const { mortgages, mortgageCashFlow, scheduledPrincipalAccounts } =
+    portfolioMortgagePlan(repository, asOfDate);
   const { annualCashFlowWhileMortgage, annualExpenditureAfterMortgage } =
-    selectedMortgageAdjustedExpenditure(selectedSpending, mortgageCashFlow);
+    selectedMortgageAdjustedExpenditure(
+      selectedSpending,
+      mortgageCashFlow,
+      annualUnscheduledPrincipal(periods, scheduledPrincipalAccounts),
+    );
   const historicalAnnualSavings = representativeAnnualSavings(periods);
   const totalIncome = periods.reduce((sum, period) => sum + period.income, 0);
   const totalSavings = periods.reduce(

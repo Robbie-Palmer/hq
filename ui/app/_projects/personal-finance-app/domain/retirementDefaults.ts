@@ -41,16 +41,20 @@ export function retirementReceipts(source: PlannerSource) {
 
 type CurrentSpending = Pick<
   PortfolioFinancialIndependence,
-  "annualCashFlowWhileMortgage" | "representativeAnnualCurrentExpenditure"
+  | "annualCashFlowWhileMortgage"
+  | "representativeAnnualCurrentExpenditure"
+  | "mortgageCashFlow"
 >;
 
 export function currentCashRequirement(spending: CurrentSpending) {
-  // The mortgage schedule omits other debt principal. Current cash spending
-  // can already include the mortgage, so adding the two would count it twice.
+  // The reconciled schedule already includes other loans. A smaller new
+  // instalment replaces the historical mortgage payment just as a larger one does.
   const scheduled = spending.annualCashFlowWhileMortgage;
   const current = spending.representativeAnnualCurrentExpenditure;
   if (scheduled == null) return current;
-  return current == null ? scheduled : Math.max(current, scheduled);
+  return spending.mortgageCashFlow || current == null
+    ? scheduled
+    : Math.max(current, scheduled);
 }
 
 export function retirementSpending(

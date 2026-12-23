@@ -1134,14 +1134,14 @@ describe("PortfolioGoal", () => {
       financialIndependence: {
         ...EMPTY_FI,
         representativeAnnualExpenditure: 24_000,
-        representativeAnnualCurrentExpenditure: 34_476,
+        representativeAnnualCurrentExpenditure: 33_276,
         mortgageCashFlow: {
           annualRequiredCashFlow: 14_400,
           annualEconomicCost: 7_200,
           annualPrincipal: 7_200,
           payoffDate: "2045-12-01",
         },
-        annualCashFlowWhileMortgage: 31_200,
+        annualCashFlowWhileMortgage: 34_476,
       },
     });
     render(<PortfolioGoal />);

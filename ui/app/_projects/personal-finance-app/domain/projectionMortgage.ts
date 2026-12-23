@@ -81,6 +81,7 @@ export function portfolioMortgagePlan(
 ) {
   const mortgages: TrackedMortgage[] = [];
   const summaries: MortgageCashFlowSummary[] = [];
+  const scheduledPrincipalAccounts = new Set<string>();
   for (const account of repository.accounts.values()) {
     if (
       account.assetType !== "mortgage" ||
@@ -102,20 +103,24 @@ export function portfolioMortgagePlan(
     const summary = summarizeMortgageCashFlow(schedule, asOfDate);
     // The portfolio summary includes converted loans. The retirement planner
     // only holds balances in the plan currency, so it cannot service those loans.
-    if (account.currency !== repository.settings.baseCurrency) {
-      const converted = convertedSummary(
-        repository,
-        account.id,
-        asOfDate,
-        summary,
-      );
-      if (converted) summaries.push(converted);
-      continue;
-    }
-    if (summary) summaries.push(summary);
-    mortgages.push(trackedMortgage(account.id, schedule, summary));
+    const domestic = account.currency === repository.settings.baseCurrency;
+    if (domestic)
+      mortgages.push(trackedMortgage(account.id, schedule, summary));
+    const cashFlow = domestic
+      ? summary
+      : convertedSummary(repository, account.id, asOfDate, summary);
+    if (!cashFlow) continue;
+    summaries.push(cashFlow);
+    // Principal may be recorded against the loan or as equity in its home.
+    scheduledPrincipalAccounts.add(account.id);
+    if (account.linkedAccountId)
+      scheduledPrincipalAccounts.add(account.linkedAccountId);
   }
-  return { mortgages, mortgageCashFlow: combinedCashFlow(summaries) };
+  return {
+    mortgages,
+    mortgageCashFlow: combinedCashFlow(summaries),
+    scheduledPrincipalAccounts,
+  };
 }
 
 function combinedCashFlow(
