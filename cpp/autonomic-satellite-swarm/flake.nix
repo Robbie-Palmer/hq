@@ -57,6 +57,7 @@
             install -Dm644 libsatellite_swarm.a "$out/lib/libsatellite_swarm.a"
             install -Dm644 libsatellite_swarm_simulation.a \
               "$out/lib/libsatellite_swarm_simulation.a"
+            install -Dm644 libsgp4_reference.a "$out/lib/libsgp4_reference.a"
             mkdir -p "$out/include/satellite_swarm"
             cp -R "$src/src/satellite_swarm/." "$out/include/satellite_swarm"
             cp -R "$src/simulation/include/satellite_swarm/." \
@@ -100,6 +101,14 @@
               touch "$out"
             '';
           package = self.packages.${system}.default;
+          package-linkage =
+            pkgs.runCommand "satellite-swarm-package-linkage"
+              {
+                nativeBuildInputs = [ pkgs.stdenv.cc ];
+              }
+              "bash ${./scripts/check-installed-package.sh} ${
+                self.packages.${system}.default
+              } ${./tests/installed-package-smoke.cpp} $out";
         }
       );
 

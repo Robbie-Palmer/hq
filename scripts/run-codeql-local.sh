@@ -152,6 +152,11 @@ install_bundle() (
     wait_seconds=$((wait_seconds + 1))
   done
 
+  if bundle_is_valid; then
+    rmdir "$lock_directory"
+    exit 0
+  fi
+
   temporary_directory="$(mktemp -d "${bundle_parent}/.codeql-install.XXXXXX")"
   archive="${temporary_directory}/${codeql_asset}"
   extract_directory="${temporary_directory}/extract"
