@@ -425,6 +425,7 @@ describe("RetirementStressPlanner", () => {
         },
         {
           ...flow,
+          endDate: "2026-02-28",
           compensationKind: "employeePension",
           amount: 100,
           toAccountId: "pension",
@@ -439,7 +440,7 @@ describe("RetirementStressPlanner", () => {
     expect(pay).toHaveValue(0);
     expect(pension).toHaveValue(0);
     expect(screen.getByText(/Estimated payroll ends/)).toHaveTextContent(
-      "2026-04-30",
+      "2026-02-28, 2026-04-30",
     );
     fireEvent.click(
       screen.getByRole("button", {

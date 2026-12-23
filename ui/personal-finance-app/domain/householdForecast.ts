@@ -24,7 +24,11 @@ import {
   type PensionContribution,
   type SalaryHistoryRecord,
 } from "./salaryHistory";
-import { EMPTY_TAX_POSITION, taxYearDates } from "./taxPosition";
+import {
+  dateWithinRange,
+  EMPTY_TAX_POSITION,
+  taxYearDates,
+} from "./taxPosition";
 
 function contribution(term: PensionContribution | undefined, gross: number) {
   if (!term || term.arrangement === "none") return 0;
@@ -96,7 +100,7 @@ function payPeriods(
     .filter(
       (day) => (!gap.from || day >= gap.from) && (!gap.to || day <= gap.to),
     )
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
   const periods: PayPeriod[] = [];
   let previous: PayPeriod | undefined;
   for (const [index, startDate] of dates.entries()) {
@@ -113,7 +117,7 @@ function payPeriods(
     const next = dates[index + 1];
     const endDate = next ? adjacentDay(next, -1) : gap.to;
     const anchor: string =
-      previous && previous.role.employmentId === role.employmentId
+      previous?.role.employmentId === role.employmentId
         ? previous.anchor
         : startDate;
     previous = { role, startDate, endDate, anchor };
@@ -162,8 +166,7 @@ function estimatePay(
   asOf: string,
   { role, startDate, endDate, anchor }: PayPeriod,
 ) {
-  const date =
-    asOf < startDate ? startDate : endDate && asOf > endDate ? endDate : asOf;
+  const date = dateWithinRange(asOf, startDate, endDate);
   const gross = annualisedGrossPay(role);
   const jurisdiction =
     data.taxPosition?.profiles.find((p) => p.memberId === id)?.jurisdiction ??

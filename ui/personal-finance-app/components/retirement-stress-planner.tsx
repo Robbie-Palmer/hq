@@ -98,7 +98,7 @@ function trackedInputs(tracker: PlannerTracker) {
   const defaults = retirementDefaults(date, spending, ongoing);
   const continuation = ends.size
     ? {
-        dates: [...ends].sort().join(", "),
+        dates: [...ends].sort((a, b) => a.localeCompare(b)).join(", "),
         amounts: retirementDefaults(date, spending, inputs.recurringFlows),
       }
     : null;

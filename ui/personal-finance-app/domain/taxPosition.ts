@@ -117,9 +117,13 @@ function inRange(date: string, from: string, to: string): boolean {
   return date >= from && date <= to;
 }
 
-function dateWithinRange(date: string, from: string, to: string): string {
+export function dateWithinRange(
+  date: string,
+  from: string,
+  to?: string,
+): string {
   if (date < from) return from;
-  if (date > to) return to;
+  if (to && date > to) return to;
   return date;
 }
 
