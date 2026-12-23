@@ -88,6 +88,28 @@ describe("RetirementStressPlanner", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
+  it("inspects a funded date in the draft only and clears the previous search", async () => {
+    const saveRetirementDraft = vi.fn();
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      saveRetirementDraft,
+      accountDetails: [
+        account({ id: "isa", name: "ISA", latestBalance: 2_000_000 }),
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    const date = screen.getByLabelText("Planned retirement date");
+    fireEvent.change(date, { target: { value: "2033-01-01" } });
+    fireEvent.click(screen.getByText("Find earliest funded stop"));
+    const inspect = await screen.findByText("Inspect this date");
+    expect(date).toHaveValue("2033-01-01");
+    fireEvent.click(inspect);
+    expect(date).toHaveValue("2026-01-01");
+    expect(screen.queryByText("Inspect this date")).toBeNull();
+    expect(saveRetirementDraft).not.toHaveBeenCalled();
+  });
+
   it("shows the household target even when a locked pension cannot cover the first bill", () => {
     mockUseAssetTracker.mockReturnValue({
       ...tracked,

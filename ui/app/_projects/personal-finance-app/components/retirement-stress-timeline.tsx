@@ -155,7 +155,7 @@ function TimelineChart({
 
 type TimelineComparison = Omit<
   RetirementProjectionRangeComparison,
-  "centralForecast"
+  "centralForecast" | "stopSearch"
 >;
 
 function timelineGroups(comparison: TimelineComparison) {

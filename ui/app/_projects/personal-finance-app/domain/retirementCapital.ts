@@ -863,12 +863,15 @@ function householdPlan(
   } satisfies HouseholdPlan;
 }
 
+export function retirementStatementPlan(scenario: RetirementCapitalScenario) {
+  return householdPlan(scenario, validateScenario(scenario).selectedAccountIds);
+}
+
 export function projectRetirementReserve(
   scenario: RetirementCapitalScenario,
   annualInflation: number,
 ) {
-  const { selectedAccountIds } = validateScenario(scenario);
-  const plan = householdPlan(scenario, selectedAccountIds);
+  const plan = retirementStatementPlan(scenario);
   // Settle missed principal on time so it cannot inflate a later instalment
   // or a home sale settlement. Only the new gaps are drawn from the reserve.
   const rows = projectHousehold({ ...plan, shortfallBorrowingRate: 0 });

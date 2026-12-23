@@ -113,7 +113,14 @@ export type RetirementPathComparison = {
   timeline: RetirementStressPoint[];
 };
 
+export type RetirementStopSearchInput = {
+  facts: RetirementProjectionFacts;
+  assumption: RetirementAssumptionSet;
+  endDate: string;
+};
+
 export type RetirementProjectionRangeComparison = {
+  stopSearch: RetirementStopSearchInput;
   centralForecast: {
     assumption: RetirementAssumptionSet;
     forecast: RetirementCapitalForecast;
@@ -558,6 +565,23 @@ function buildScenario(input: {
   };
 }
 
+// Only the statement income and pension contributions vary with the stop date.
+export function retirementStopScenarios(input: RetirementStopSearchInput) {
+  const path: RetirementProjectionPath = {
+    id: "stop-work",
+    name: "Stop work",
+    annualNetEmploymentIncome: 0,
+    retirementDate: input.facts.startDate,
+  };
+  return {
+    retired: buildScenario({ ...input, path }),
+    working: buildScenario({
+      ...input,
+      path: { ...path, retirementDate: null },
+    }),
+  };
+}
+
 function runForecast(input: {
   facts: RetirementProjectionFacts;
   assumption: RetirementAssumptionSet;
@@ -839,6 +863,11 @@ export function compareRetirementProjectionRanges(input: {
   });
   return {
     centralForecast: chosen,
+    stopSearch: {
+      facts: input.facts,
+      assumption: central,
+      endDate: chosen.scenario.endDate,
+    },
     workChangeDate: input.facts.plannedRetirementDate,
     assumptionComparisons,
     pathComparisons,
