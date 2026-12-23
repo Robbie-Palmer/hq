@@ -58,9 +58,14 @@ function reportPaths(shard, tasks) {
 
 function coverageGroups(getDependencies = coverageDependencies()) {
   const groups = new Map();
-  for (const group of getDependencies("//:sonar:coverage")) {
+  // Keep the local Node aggregate, but give each child its own CI workspace
+  // so concurrent pnpm installs cannot modify another suite's dependencies.
+  const shards = getDependencies("//:sonar:coverage").flatMap((group) =>
+    group === "//:sonar:coverage:node" ? getDependencies(group) : [group],
+  );
+  for (const group of shards) {
     const shard = group.split(":").at(-1);
-    if (!["native", "node", "ui", "finance"].includes(shard) || groups.has(shard)) {
+    if (!["native", "node-unit", "node-db", "ui", "finance"].includes(shard) || groups.has(shard)) {
       throw new Error(`Invalid coverage group ${group}`);
     }
     groups.set(shard, getDependencies(group));

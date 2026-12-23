@@ -777,6 +777,19 @@ depends = ["//ui:finance:coverage"]
 
 [tasks."sonar:coverage:node"]
 description = "Generate package, Worker and pipeline Node.js coverage"
+depends = ["//:sonar:coverage:node-unit", "//:sonar:coverage:node-db"]
+
+[tasks."sonar:coverage:node-db"]
+description = "Generate Node.js coverage for suites that start PostgreSQL"
+depends = [
+    "//packages/personal-finance-data:test:coverage",
+    "//packages/work-graph-db:test:coverage",
+    "//packages/wedding-planner-data:test:integration:coverage",
+    "//workers/recipe-api:test:integration:coverage",
+]
+
+[tasks."sonar:coverage:node-unit"]
+description = "Generate Node.js coverage for suites without PostgreSQL"
 depends = [
     "//ai-review:test:coverage",
     "//packages/agent-auth:test:coverage",
@@ -800,7 +813,6 @@ depends = [
     "//packages/object-storage:test:coverage",
     "//packages/observability:test:coverage",
     "//packages/personal-finance-contracts:test:coverage",
-    "//packages/personal-finance-data:test:coverage",
     "//packages/planning-case-domain:test:coverage",
     "//packages/platform-contracts:test:coverage",
     "//packages/project-economics-domain:test:coverage",
@@ -810,17 +822,14 @@ depends = [
     "//packages/ts-base:test:coverage",
     "//packages/ui:test:coverage",
     "//packages/work-graph-cli:test:coverage",
-    "//packages/work-graph-db:test:coverage",
     "//packages/work-graph-domain:test:coverage",
     "//packages/writing-editor-domain:test:coverage",
-    "//packages/wedding-planner-data:test:integration:coverage",
     "//packages/wedding-planner-domain:test:coverage",
     "//ml-pipelines/recipe-parsing:test:coverage",
     "//ml-pipelines/recipe-dataset:test:coverage",
     "//ml-pipelines/ai-review-evaluation:test:coverage",
     "//ml-pipelines/writing-editor-evaluation:test:coverage",
     "//workers/recipe-api:test:coverage",
-    "//workers/recipe-api:test:integration:coverage",
     "//workers/recipe-ingest:test:coverage",
     "//workers/finance-tax-monitor:test:coverage",
     "//workers/personal-finance-api:test:coverage",

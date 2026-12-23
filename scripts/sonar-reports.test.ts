@@ -84,8 +84,33 @@ it("runs two native tasks at a time without expanding the affected task list", (
   const node = "//workers/recipe-api:test:coverage";
   const selected = [cpp, python, node, "//:install"];
   expect(coverageCommand("native", selected)).toEqual(["run", "--jobs", "2", cpp, ":::", python]);
-  expect(coverageCommand("node", selected)).toEqual(["run", "--jobs", "1", node]);
+  expect(coverageCommand("node-unit", selected)).toEqual(["run", "--jobs", "1", node]);
   expect(() => coverageCommand("native", [node])).toThrow("No coverage tasks selected");
+});
+
+it("isolates PostgreSQL coverage and stages both recipe reports on different runners", () => {
+  const { shards, tasks } = plan(["workers/recipe-api/src/index.ts"], "pull_request");
+  expect(shards).toEqual(["node-unit", "node-db"]);
+  const root = temporaryDirectory();
+  const environment = {
+    RUNNER_TEMP: root,
+    COVERAGE_TASKS: JSON.stringify(tasks),
+    GITHUB_OUTPUT: join(root, "outputs"),
+  };
+  const unit = "workers/recipe-api/coverage/lcov.info";
+  const integration = "workers/recipe-api/coverage-integration/lcov.info";
+  for (const [shard, task, path] of [
+    ["node-unit", "//workers/recipe-api:test:coverage", unit],
+    ["node-db", "//workers/recipe-api:test:integration:coverage", integration],
+  ]) {
+    expect(coverageCommand(shard, tasks)).toEqual(["run", "--jobs", "1", task]);
+    const workspace = join(root, shard);
+    mkdirSync(dirname(join(workspace, path)), { recursive: true });
+    writeFileSync(join(workspace, path), path);
+    runReports(["stage", shard], { ...environment, GITHUB_WORKSPACE: workspace });
+  }
+  runReports(["restore"], { ...environment, GITHUB_WORKSPACE: join(root, "scan") });
+  expect(readFileSync(environment.GITHUB_OUTPUT, "utf8")).toContain(`lcov=${unit},${integration}\n`);
 });
 
 it("starts shared site and finance browser checks independently of the verifier", () => {
@@ -117,7 +142,7 @@ it("gates both personal-site steps in pnpm compatibility without skipping the fr
 
 it("includes transitive consumers, both recipe reports and local Python dependencies", () => {
   const finance = plan(["packages/finance-money/src/index.ts"], "pull_request");
-  expect(finance).toMatchObject({ finance: true, site: false, shards: ["finance", "node"] });
+  expect(finance).toMatchObject({ finance: true, site: false, shards: ["finance", "node-unit", "node-db"] });
   expect(finance.tasks).toEqual(expect.arrayContaining([
     "//packages/finance-money:test:coverage", "//packages/finance-portfolio:test:coverage",
     "//workers/personal-finance-api:test:coverage", "//ui:finance:coverage",
@@ -151,7 +176,7 @@ it("covers packages that read platform contracts and project profiles from site 
 
 it("runs only the finance projects that use a changed test helper", () => {
   const result = plan(["scripts/testing/financeProperties.ts"], "pull_request");
-  expect(result).toMatchObject({ site: false, finance: false, shards: ["node"] });
+  expect(result).toMatchObject({ site: false, finance: false, shards: ["node-unit"] });
   expect(result.tasks.toSorted()).toEqual([
     "//packages/finance-imports:test:coverage",
     "//packages/finance-portfolio:test:coverage",
@@ -190,7 +215,7 @@ it("retains the scanner inputs and separate integration coverage", () => {
 it("rejects overlapping producers before artifacts can overwrite each other", () => {
   const overlapping = (task: string) =>
     task === "//:sonar:coverage"
-      ? ["//:sonar:coverage:ui", "//:sonar:coverage:node"]
+      ? ["//:sonar:coverage:ui", "//:sonar:coverage:node-unit"]
       : ["//ui:test:coverage"];
   expect(() => inventory(overlapping)).toThrow("Duplicate report producer");
 });
