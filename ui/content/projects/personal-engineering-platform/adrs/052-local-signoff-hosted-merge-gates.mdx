@@ -27,10 +27,11 @@ the hosted merge gate therefore provide related but different evidence.
 
 Accept a verified full run on Vector as the merge evidence for Personal Finance application
 changes. The GitHub App publishes `local-signoff/personal-finance` on the exact commit. A passing
-check from that App replaces the duplicate finance UI and model PR jobs. Keep the shared-site
-build and integration job for changes affecting the mounted app or its runtime packages.
-Keep the hosted route
-available when Vector sleeps, GitHub cannot verify the evidence or the change spans projects.
+check from that App replaces the hosted finance unit, type, market and model checks.
+Select affected projects in parallel with verification. The shared site build and the finance
+browser tests can start as soon as project selection finishes. GitHub keeps the UI conventions
+and Chromium checks because the offline runner does not exercise them. Run the full hosted
+checks when Vector sleeps, GitHub cannot verify the evidence or the change spans projects.
 
 Limit this to same-repository PRs against main that contain only supported finance source and
 test files. Require an up-to-date branch. Changes to dependencies, build scripts, workflows,

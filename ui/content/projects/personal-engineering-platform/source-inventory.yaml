@@ -194,7 +194,7 @@ components:
 
   - id: "component:personal-finance-app/web"
     project: "project:personal-finance-app"
-    paths: [ "ui/app/_projects/personal-finance-app", "ui/app/assettracker", "ui/finance-site" ]
+    paths: [ "ui/personal-finance-app" ]
     toolchains: [ "typescript" ]
     profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "web" }
     receipt: { path: ".copier/projects/personal-finance-app.yml" }
@@ -573,6 +573,14 @@ components:
   - id: "component:personal-engineering-platform/ts-base"
     project: "project:personal-engineering-platform"
     paths: [ "packages/ts-base" ]
+    toolchains: [ "typescript" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "01-platform" }
+
+  - id: "component:personal-engineering-platform/ui"
+    project: "project:personal-engineering-platform"
+    paths: [ "packages/ui" ]
     toolchains: [ "typescript" ]
     profile: null
     receipt: null

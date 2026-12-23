@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import test from 'node:test'
 import { appManifest, repository } from './github.mjs'
-import { accepted, checkName, current, eligible, inspect, publish, repo, requested, seal, subject, validate } from './policy.mjs'
+import { accepted, checkName, current, eligible, publish, repo, requested, seal, subject, validate } from './policy.mjs'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const head = 'a'.repeat(40)
@@ -40,9 +40,12 @@ await test('private check publisher registers without a webhook configuration', 
 })
 
 await test('accepts only bounded first-party application paths', () => {
-  for (const path of [source, 'ui/app/assettracker/page.tsx', 'workers/personal-finance-api/tests/a.test.ts'])
+  for (const path of [source, 'ui/personal-finance-app/app/assettracker/page.tsx',
+    'ui/personal-finance-app/tests/components/example.test.tsx', 'workers/personal-finance-api/tests/a.test.ts'])
     assert.ok(eligible(path))
-  for (const path of ['ui/app/assettracker2/a.ts', 'ui/app/assettracker/../a.ts', 'ui/mise.toml',
+  for (const path of ['ui/app/assettracker/page.tsx', 'ui/app/_projects/personal-finance-app/components/example.tsx',
+    'ui/finance-site/app/page.tsx', 'ui/tests/finance-site.test.tsx', 'ui/personal-finance-app/playwright.config.ts',
+    'ui/personal-finance-app/scripts/check.ts', 'ui/personal-finance-app/domain/../a.ts', 'ui/mise.toml',
     'packages/finance-money/package.json', 'packages/finance-money/vitest.config.ts', 'scripts/run-finance-signoff.sh'])
     assert.ok(!eligible(path))
 })
@@ -91,7 +94,8 @@ await test('a same-name check from another App or for another base cannot suppre
   assert.ok(!await check([good, good]))
   for (const change of [{ app: { id: 43 } }, { name: 'local-signoff/other-project' },
     { status: 'in_progress' }, { conclusion: 'skipped' },
-    { head_sha: base }, { external_id: subject(21, head, '3'.repeat(40)) }, { conclusion: 'failure' }])
+    { head_sha: base }, { external_id: record.subject.replace('finance-full-v2', 'finance-full-v1') },
+    { external_id: subject(21, head, '3'.repeat(40)) }, { conclusion: 'failure' }])
     assert.ok(!await check([{ ...good, ...change }]))
 })
 
@@ -102,12 +106,12 @@ await test('rejects revisions that move before the runner fetch or publication',
   assert.throws(() => requested({ number: 21 }, head, base))
 })
 
-await test('keeps the shared site check for runtime files and renames from the shared mount', async () => {
-  const standalone = 'ui/finance-site/app/page.tsx'
-  for (const file of [{ filename: source }, { filename: 'ui/app/assettracker/page.tsx' },
-    { filename: standalone, previous_filename: 'ui/app/assettracker/a.tsx' }])
-    assert.equal((await inspect(github(pr, [file]), 21)).shared, true)
-  assert.equal((await inspect(github(pr, [{ filename: standalone }]), 21)).shared, false)
+await test('only accepts renames within the current finance source and test roots', async () => {
+  const filename = 'ui/personal-finance-app/domain/money.ts'
+  const rename = previous_filename => current(github(pr, [{ filename, previous_filename }]), 21)
+  assert.equal(await rename(source), record.subject)
+  await assert.rejects(rename('ui/app/assettracker/page.tsx'))
+  await assert.rejects(rename('packages/ui/src/button.tsx'))
 })
 
 await test('rejects untrusted GitHub API path segments before sending requests', () => {

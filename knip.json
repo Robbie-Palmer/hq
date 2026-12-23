@@ -77,7 +77,7 @@
     "packages/writing-editor-domain": {},
     "packages/wedding-planner-domain": {},
     "ui": {
-      "entry": ["finance-site/app/layout.tsx", "finance-site/next.config.mjs"],
+      "entry": ["personal-finance-app/app/**/*.tsx", "personal-finance-app/postcss.config.mjs"],
       "ignore": [
         "content/**",
         "app/_projects/wedding-planner/application/browser-node-module.ts",

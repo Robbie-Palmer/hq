@@ -2,19 +2,17 @@ import { sign, verify } from 'node:crypto'
 
 export const repo = 'Robbie-Palmer/hq'
 export const checkName = 'local-signoff/personal-finance'
-const policy = 'finance-full-v1'
+const policy = 'finance-full-v2'
 const sha = /^[a-f0-9]{40}$/
 const roots = [
-  'ui/app/_projects/personal-finance-app/',
-  'ui/app/assettracker/',
-  'ui/finance-site/app/',
+  ...['api', 'app', 'components', 'content', 'domain', 'e2e', 'lib', 'routes', 'state', 'tests', 'workers']
+    .map(name => 'ui/personal-finance-app/' + name + '/'),
   ...['finance-money', 'finance-portfolio', 'finance-tax-rules', 'finance-imports',
     'personal-finance-contracts', 'personal-finance-data'].map(name => 'packages/' + name + '/'),
   'workers/personal-finance-api/',
 ]
 
 export function eligible(path) {
-  if (path === 'ui/tests/finance-site.test.tsx') return true
   if (!/^[\w./@()[\]-]+\.(tsx?|css)$/.test(path) || path.includes('..')) return false
   return roots.some(root => path.startsWith(root) &&
     (root.startsWith('ui/') || /^(src|tests)\//.test(path.slice(root.length))))
@@ -34,12 +32,7 @@ export function requested(input, head, base) {
   return id
 }
 
-function sharedMount(path) {
-  return path.startsWith('ui/app/') ||
-    (path.startsWith('packages/') && path.includes('/src/') && !path.startsWith('packages/personal-finance-data/'))
-}
-
-export async function inspect(api, number) {
+export async function current(api, number) {
   const pr = await api.pull(number)
   if (pr.state !== 'open' || pr.number !== number || pr.base.ref !== 'main' ||
       pr.base.repo.full_name !== repo || pr.head.repo?.full_name !== repo ||
@@ -48,13 +41,7 @@ export async function inspect(api, number) {
   if (files.length !== pr.changed_files || !files.every(file =>
     eligible(file.filename) && (!file.previous_filename || eligible(file.previous_filename))))
     throw new Error('Outside finance scope')
-  const shared = files.some(file => sharedMount(file.filename) ||
-    (file.previous_filename && sharedMount(file.previous_filename)))
-  return { id: subject(number, pr.head.sha, pr.base.sha), shared }
-}
-
-export async function current(api, number) {
-  return (await inspect(api, number)).id
+  return subject(number, pr.head.sha, pr.base.sha)
 }
 
 export function seal(key, record) {

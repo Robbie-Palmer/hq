@@ -104,8 +104,9 @@ or updating its head when the repository variable `HQ_SIGNOFF_APP_ID`
 is enabled. Run `mise //:finance:signoff:verify -- NUMBER` before marking it
 ready and again before handoff. Only successful verification of the current
 head and base replaces the wait for duplicate finance jobs in both phases.
-Keep the shared-site check for changes affecting the shared mount. For
-verified finance PRs, report the actual SonarQube state at both phases.
+Keep the hosted UI conventions and Chromium checks, plus the shared-site
+job when selected by the affected projects workflow. For verified finance
+PRs, report the actual SonarQube state at both phases.
 An outstanding scan remains pending and may finish asynchronously. Never
 describe it as passing. Investigate any reported failure or finding. Continue
 review and preview QA. Respect

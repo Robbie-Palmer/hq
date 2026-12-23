@@ -1,16 +1,16 @@
 "use client";
 
-import type { EmblaOptionsType } from "embla-carousel";
-import Link from "next/link";
-import { formatDate } from "ts-base/dates";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@hq/ui/badge";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@hq/ui/card";
+import type { EmblaOptionsType } from "embla-carousel";
+import Link from "next/link";
+import { formatDate } from "ts-base/dates";
 import { ContentCarousel } from "@/components/ui/content-carousel";
 import type { BlogPost } from "@/lib/api/blog";
 import { defaultCarouselConfig } from "@/lib/config/carousel-config";

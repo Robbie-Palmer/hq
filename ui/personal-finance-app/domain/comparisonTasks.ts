@@ -1,0 +1,82 @@
+import type { RiskMix } from "personal-finance-contracts/planner-drafts";
+import { checkpoint, type Progress } from "./comparisonProgress";
+import { type Grid, type GridRequest, retirementGrid } from "./retirementGrid";
+import { type StopRequest, stopDates } from "./retirementMilestones";
+import {
+  type Experiment,
+  type RiskPlan,
+  type RiskStudy,
+  runRiskStudy,
+} from "./retirementRisk";
+import { type Allocation, compareAllocations } from "./savingAllocation";
+import { compareSavingPaths, type PathInput } from "./savingPaths";
+import { compareWithdrawals, type DrawRequest } from "./withdrawalComparison";
+import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
+
+type Requests = {
+  saving: Allocation;
+  monthly: PathInput;
+  withdrawals: DrawRequest;
+  grid: GridRequest;
+  risk: { plan: RiskPlan; mix: RiskMix; experiment: Experiment };
+  stop: StopRequest;
+  work: WorkRequest;
+};
+type Results = {
+  saving: Awaited<ReturnType<typeof compareAllocations>>;
+  monthly: Awaited<ReturnType<typeof compareSavingPaths>>;
+  withdrawals: ReturnType<typeof compareWithdrawals>;
+  grid: Grid;
+  risk: RiskStudy;
+  stop: Awaited<ReturnType<typeof stopDates>>;
+  work: Awaited<ReturnType<typeof workSpendingAnalysis>>;
+};
+export type Comparison = keyof Requests;
+export type Input<K extends Comparison = Comparison> = Requests[K];
+export type Output<K extends Comparison = Comparison> = Results[K];
+export type Reply<K extends Comparison = Comparison> =
+  | { kind: "ready" }
+  | { kind: "progress"; done: number; total: number }
+  | { kind: "result"; value: Output<K> }
+  | { kind: "error"; message: string };
+
+export function execute<K extends Comparison>(
+  key: K,
+  input: Input<K>,
+  signal: AbortSignal,
+  progress: Progress,
+): Promise<Output<K>>;
+export function execute(
+  key: unknown,
+  input: Input,
+  signal: AbortSignal,
+  progress: Progress,
+): Promise<Output>;
+export async function execute(
+  key: unknown,
+  input: Input,
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  signal.throwIfAborted();
+  if (key === "saving" && "choices" in input)
+    return compareAllocations(input, checkpoint(signal, progress));
+  if (key === "monthly" && "cappedLoans" in input)
+    return compareSavingPaths(input, signal, progress);
+  if (key === "withdrawals" && "alt" in input) return compareWithdrawals(input);
+  if (key === "grid" && "settings" in input)
+    return retirementGrid(input, signal, progress);
+  if (key === "risk" && "experiment" in input)
+    return runRiskStudy(
+      input.plan,
+      input.mix,
+      input.experiment,
+      signal,
+      progress,
+    );
+  if (key === "work" && "role" in input)
+    return workSpendingAnalysis(input, signal, progress);
+  if (key !== "stop" || !("facts" in input))
+    throw new Error("Unknown comparison task.");
+  return stopDates(input, signal, progress);
+}

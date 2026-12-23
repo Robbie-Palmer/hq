@@ -29,7 +29,11 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    uses: ./.github/workflows/affected-projects.yml # zizmor: ignore[self-repository]
+
   check:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -71,11 +75,15 @@ jobs:
           mise run //packages/recipe-db:check
           mise run //packages/recipe-parsing:check
           mise run //ml-pipelines/recipe-parsing:test
-          mise run //ui:check
           mise run //workers/recipe-api:check
           mise run //workers/recipe-ingest:check
 
+      - name: Verify personal-site checks
+        if: needs.scope.outputs.site == 'true'
+        run: mise run //ui:check
+
       - name: Verify production build
+        if: needs.scope.outputs.site == 'true'
         run: mise run //ui:build
         env:
           NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH: placeholder

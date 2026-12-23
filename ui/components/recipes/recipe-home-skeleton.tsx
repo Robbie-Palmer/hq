@@ -1,5 +1,5 @@
+import { Skeleton } from "@hq/ui/skeleton";
 import { CardGridSkeleton } from "@/components/ui/card-grid-skeleton";
-import { Skeleton } from "@/components/ui/skeleton";
 
 export function RecipeHomeSkeleton() {
   return (

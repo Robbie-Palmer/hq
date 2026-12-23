@@ -14,10 +14,17 @@ Forks, mixed PRs, scripts, manifest changes, mode changes, unavailable hosts
 and stale receipts use hosted CI. The workflow reads the policy from the PR
 base. It allows four minutes for evidence on eligible changes. Only the
 expected App's successful check for this PR, head, base and policy skips
-duplicate finance jobs. The shared-site job still runs for the mounted app
-and its runtime packages. SonarQube and CodeQL continue independently.
+the duplicate finance unit, type, market and model checks. The affected
+projects workflow selects the shared site and finance browser jobs in
+parallel with verification. Neither waits for the App. GitHub still checks
+UI conventions and runs the finance export in Chromium. SonarQube and
+CodeQL continue independently.
 The submitter sends the checked revisions to Vector. If either ref moves
 before fetch or publication, submit again against the updated checkout.
+
+The standalone app uses policy `finance-full-v2`. Rebuild the image for
+the new workspace and update the policy on both hosts before activation.
+The verifier rejects receipts from the previous layout.
 
 ## Provision the hosts
 

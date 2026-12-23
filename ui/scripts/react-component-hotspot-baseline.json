@@ -96,7 +96,7 @@
     "maximums": {
       "lines": 121
     },
-    "path": "app/_projects/personal-finance-app/components/account-balance-chart.tsx",
+    "path": "personal-finance-app/components/account-balance-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -105,7 +105,7 @@
       "lines": 107,
       "renderComplexity": 13
     },
-    "path": "app/_projects/personal-finance-app/components/account-detail-sheet.tsx",
+    "path": "personal-finance-app/components/account-detail-sheet.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -113,7 +113,7 @@
     "maximums": {
       "lines": 62
     },
-    "path": "app/_projects/personal-finance-app/components/account-detail-sheet.tsx",
+    "path": "personal-finance-app/components/account-detail-sheet.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -121,7 +121,7 @@
     "maximums": {
       "lines": 68
     },
-    "path": "app/_projects/personal-finance-app/components/account-detail-sheet.tsx",
+    "path": "personal-finance-app/components/account-detail-sheet.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -129,7 +129,7 @@
     "maximums": {
       "lines": 60
     },
-    "path": "app/_projects/personal-finance-app/components/account-flows.tsx",
+    "path": "personal-finance-app/components/account-flows.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -139,7 +139,7 @@
       "renderComplexity": 15,
       "responsibility": 42
     },
-    "path": "app/_projects/personal-finance-app/components/account-flows.tsx",
+    "path": "personal-finance-app/components/account-flows.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -149,7 +149,7 @@
       "renderComplexity": 16,
       "responsibility": 39.5
     },
-    "path": "app/_projects/personal-finance-app/components/account-history-import-drawer.tsx",
+    "path": "personal-finance-app/components/account-history-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -157,7 +157,7 @@
     "maximums": {
       "lines": 88
     },
-    "path": "app/_projects/personal-finance-app/components/account-history-import-drawer.tsx",
+    "path": "personal-finance-app/components/account-history-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -165,7 +165,7 @@
     "maximums": {
       "lines": 146
     },
-    "path": "app/_projects/personal-finance-app/components/account-projection.tsx",
+    "path": "personal-finance-app/components/account-projection.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -175,7 +175,7 @@
       "nesting": 5,
       "renderComplexity": 11
     },
-    "path": "app/_projects/personal-finance-app/components/account-trajectory-chart.tsx",
+    "path": "personal-finance-app/components/account-trajectory-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -183,7 +183,7 @@
     "maximums": {
       "lines": 75
     },
-    "path": "app/_projects/personal-finance-app/components/accounts-table.tsx",
+    "path": "personal-finance-app/components/accounts-table.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -193,7 +193,7 @@
       "renderComplexity": 13,
       "responsibility": 62
     },
-    "path": "app/_projects/personal-finance-app/components/add-account-drawer.tsx",
+    "path": "personal-finance-app/components/add-account-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -201,7 +201,7 @@
     "maximums": {
       "lines": 102
     },
-    "path": "app/_projects/personal-finance-app/components/asset-allocation-chart.tsx",
+    "path": "personal-finance-app/components/asset-allocation-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -210,7 +210,7 @@
       "lines": 170,
       "renderComplexity": 10
     },
-    "path": "app/_projects/personal-finance-app/components/asset-tracker-dashboard.tsx",
+    "path": "personal-finance-app/components/asset-tracker-dashboard.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -218,7 +218,7 @@
     "maximums": {
       "lines": 260
     },
-    "path": "app/_projects/personal-finance-app/components/asset-tracker-provider.tsx",
+    "path": "personal-finance-app/components/asset-tracker-provider.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -226,7 +226,7 @@
     "maximums": {
       "lines": 67
     },
-    "path": "app/_projects/personal-finance-app/components/clear-account-history-button.tsx",
+    "path": "personal-finance-app/components/clear-account-history-button.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -234,7 +234,7 @@
     "maximums": {
       "lines": 72
     },
-    "path": "app/_projects/personal-finance-app/components/close-account-controls.tsx",
+    "path": "personal-finance-app/components/close-account-controls.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -243,7 +243,7 @@
       "lines": 90,
       "renderComplexity": 12
     },
-    "path": "app/_projects/personal-finance-app/components/data-controls.tsx",
+    "path": "personal-finance-app/components/data-controls.tsx",
     "reason": "Backup and restore work split the controls into focused child components and lowered the existing hotspot ceiling."
   },
   {
@@ -251,7 +251,7 @@
     "maximums": {
       "lines": 123
     },
-    "path": "app/_projects/personal-finance-app/components/equity-projection.tsx",
+    "path": "personal-finance-app/components/equity-projection.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -259,7 +259,7 @@
     "maximums": {
       "lines": 99
     },
-    "path": "app/_projects/personal-finance-app/components/expected-return-editor.tsx",
+    "path": "personal-finance-app/components/expected-return-editor.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -267,7 +267,7 @@
     "maximums": {
       "lines": 77
     },
-    "path": "app/_projects/personal-finance-app/components/financial-runway-chart.tsx",
+    "path": "personal-finance-app/components/financial-runway-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -275,7 +275,7 @@
     "maximums": {
       "lines": 171
     },
-    "path": "app/_projects/personal-finance-app/components/flow-sankey-chart.tsx",
+    "path": "personal-finance-app/components/flow-sankey-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -283,7 +283,7 @@
     "maximums": {
       "lines": 64
     },
-    "path": "app/_projects/personal-finance-app/components/flow-sankey-chart.tsx",
+    "path": "personal-finance-app/components/flow-sankey-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -291,7 +291,7 @@
     "maximums": {
       "lines": 78
     },
-    "path": "app/_projects/personal-finance-app/components/historical-currency-disclosure.tsx",
+    "path": "personal-finance-app/components/historical-currency-disclosure.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -300,7 +300,7 @@
       "lines": 204,
       "renderComplexity": 12
     },
-    "path": "app/_projects/personal-finance-app/components/household-scope-control.tsx",
+    "path": "personal-finance-app/components/household-scope-control.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -308,7 +308,7 @@
     "maximums": {
       "lines": 88
     },
-    "path": "app/_projects/personal-finance-app/components/housing-strategy-assumptions.tsx",
+    "path": "personal-finance-app/components/housing-strategy-assumptions.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -316,7 +316,7 @@
     "maximums": {
       "lines": 85
     },
-    "path": "app/_projects/personal-finance-app/components/housing-strategy-planner.tsx",
+    "path": "personal-finance-app/components/housing-strategy-planner.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -324,7 +324,7 @@
     "maximums": {
       "lines": 71
     },
-    "path": "app/_projects/personal-finance-app/components/housing-strategy-results.tsx",
+    "path": "personal-finance-app/components/housing-strategy-results.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -333,7 +333,7 @@
       "lines": 217,
       "renderComplexity": 16
     },
-    "path": "app/_projects/personal-finance-app/components/income-expenditure-chart.tsx",
+    "path": "personal-finance-app/components/income-expenditure-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -342,7 +342,7 @@
       "lines": 141,
       "renderComplexity": 11
     },
-    "path": "app/_projects/personal-finance-app/components/income-history-import-drawer.tsx",
+    "path": "personal-finance-app/components/income-history-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -351,7 +351,7 @@
       "lines": 158,
       "responsibility": 30.5
     },
-    "path": "app/_projects/personal-finance-app/components/log-balance-drawer.tsx",
+    "path": "personal-finance-app/components/log-balance-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -359,7 +359,7 @@
     "maximums": {
       "lines": 94
     },
-    "path": "app/_projects/personal-finance-app/components/mortgage-calculator-controls.tsx",
+    "path": "personal-finance-app/components/mortgage-calculator-controls.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -367,7 +367,7 @@
     "maximums": {
       "lines": 171
     },
-    "path": "app/_projects/personal-finance-app/components/mortgage-calculator.tsx",
+    "path": "personal-finance-app/components/mortgage-calculator.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -375,7 +375,7 @@
     "maximums": {
       "lines": 86
     },
-    "path": "app/_projects/personal-finance-app/components/mortgage-investment-comparison.tsx",
+    "path": "personal-finance-app/components/mortgage-investment-comparison.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -383,7 +383,7 @@
     "maximums": {
       "lines": 71
     },
-    "path": "app/_projects/personal-finance-app/components/mortgage-investment-sensitivity.tsx",
+    "path": "personal-finance-app/components/mortgage-investment-sensitivity.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -391,7 +391,7 @@
     "maximums": {
       "lines": 62
     },
-    "path": "app/_projects/personal-finance-app/components/net-worth-chart.tsx",
+    "path": "personal-finance-app/components/net-worth-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -400,7 +400,7 @@
       "lines": 250,
       "nesting": 4
     },
-    "path": "app/_projects/personal-finance-app/components/net-worth-chart.tsx",
+    "path": "personal-finance-app/components/net-worth-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -408,7 +408,7 @@
     "maximums": {
       "lines": 90
     },
-    "path": "app/_projects/personal-finance-app/components/net-worth-chart.tsx",
+    "path": "personal-finance-app/components/net-worth-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -416,7 +416,7 @@
     "maximums": {
       "lines": 63
     },
-    "path": "app/_projects/personal-finance-app/components/net-worth-chart.tsx",
+    "path": "personal-finance-app/components/net-worth-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -424,7 +424,7 @@
     "maximums": {
       "lines": 62
     },
-    "path": "app/_projects/personal-finance-app/components/net-worth-chart.tsx",
+    "path": "personal-finance-app/components/net-worth-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -434,7 +434,7 @@
       "renderComplexity": 16,
       "responsibility": 56
     },
-    "path": "app/_projects/personal-finance-app/components/portfolio-goal.tsx",
+    "path": "personal-finance-app/components/portfolio-goal.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -443,7 +443,7 @@
       "lines": 122,
       "renderComplexity": 12
     },
-    "path": "app/_projects/personal-finance-app/components/real-income-history-chart.tsx",
+    "path": "personal-finance-app/components/real-income-history-chart.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -453,7 +453,7 @@
       "renderComplexity": 12,
       "responsibility": 49
     },
-    "path": "app/_projects/personal-finance-app/components/record-transfer-drawer.tsx",
+    "path": "personal-finance-app/components/record-transfer-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -461,7 +461,7 @@
     "maximums": {
       "lines": 66
     },
-    "path": "app/_projects/personal-finance-app/components/recurring-flows-manager.tsx",
+    "path": "personal-finance-app/components/recurring-flows-manager.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -469,7 +469,7 @@
     "maximums": {
       "lines": 64
     },
-    "path": "app/_projects/personal-finance-app/components/runway-forecast.tsx",
+    "path": "personal-finance-app/components/runway-forecast.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -479,7 +479,7 @@
       "renderComplexity": 15,
       "responsibility": 51.5
     },
-    "path": "app/_projects/personal-finance-app/components/runway-forecast.tsx",
+    "path": "personal-finance-app/components/runway-forecast.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -489,7 +489,7 @@
       "renderComplexity": 17,
       "responsibility": 41
     },
-    "path": "app/_projects/personal-finance-app/components/salary-history-import-drawer.tsx",
+    "path": "personal-finance-app/components/salary-history-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -499,7 +499,7 @@
       "renderComplexity": 19,
       "responsibility": 33
     },
-    "path": "app/_projects/personal-finance-app/components/salary-history-manager.tsx",
+    "path": "personal-finance-app/components/salary-history-manager.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -508,7 +508,7 @@
       "lines": 241,
       "responsibility": 32.5
     },
-    "path": "app/_projects/personal-finance-app/components/salary-record-drawer.tsx",
+    "path": "personal-finance-app/components/salary-record-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -518,7 +518,7 @@
       "renderComplexity": 12,
       "responsibility": 47
     },
-    "path": "app/_projects/personal-finance-app/components/spreadsheet-import-drawer.tsx",
+    "path": "personal-finance-app/components/spreadsheet-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -526,7 +526,7 @@
     "maximums": {
       "lines": 68
     },
-    "path": "app/_projects/personal-finance-app/components/spreadsheet-import-drawer.tsx",
+    "path": "personal-finance-app/components/spreadsheet-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
@@ -534,7 +534,7 @@
     "maximums": {
       "lines": 94
     },
-    "path": "app/_projects/personal-finance-app/components/upcoming-flows.tsx",
+    "path": "personal-finance-app/components/upcoming-flows.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
