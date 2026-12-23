@@ -761,6 +761,37 @@ describe("Asset Tracker project routes", () => {
     expect(screen.queryByText("No total shown")).not.toBeInTheDocument();
   });
 
+  it("keeps edits visible when another tab has already configured a member", async () => {
+    const tracker = mockUseAssetTracker();
+    const saveTaxSetup = vi.fn().mockRejectedValue(new Error("Changed"));
+    const localDatasetId = crypto.randomUUID();
+    mockUseAssetTracker.mockReturnValue({
+      ...tracker,
+      localDatasetId,
+      saveTaxSetup,
+      taxSetupIncomeSuggestions: { alex: 0 },
+    });
+    render(<TaxPositionRoute />);
+    fireEvent.change(screen.getByLabelText("Tax jurisdiction"), {
+      target: { value: "wales" },
+    });
+    fireEvent.click(screen.getByText("Save tax assumptions"));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByLabelText("Tax jurisdiction")).toHaveValue("wales");
+    expect(saveTaxSetup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialSetup: { localDatasetId },
+        people: [
+          expect.objectContaining({
+            memberId: "alex",
+            jurisdiction: "wales",
+            annualTaxableIncomePence: 0,
+          }),
+        ],
+      }),
+    );
+  });
+
   it("refreshes tax setup when household membership changes", () => {
     const current = mockUseAssetTracker();
     const saveTaxSetup = vi.fn().mockResolvedValue(undefined);
@@ -792,6 +823,151 @@ describe("Asset Tracker project routes", () => {
     rerender(<TaxPositionRoute />);
 
     expect(screen.getByRole("group", { name: "Alex" })).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Person to set up"), {
+      target: { value: "sam" },
+    });
     expect(screen.getByRole("group", { name: "Sam" })).toBeVisible();
+    fireEvent.click(screen.getByText("Save tax assumptions"));
+    expect(saveTaxSetup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        people: [
+          expect.objectContaining({
+            memberId: "sam",
+            annualTaxableIncomePence: 4000000,
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("scopes the total and export, and resets the chosen couple after a household switch", () => {
+    const tracker = mockUseAssetTracker();
+    const household = {
+      ...tracker.household,
+      relationships: [
+        {
+          memberId: "alex",
+          otherMemberId: "sam",
+          kind: "cohabiting" as const,
+          plannedChange: { kind: "married" as const, when: "2030-06" },
+        },
+      ],
+    };
+    mockUseAssetTracker.mockReturnValue({ ...tracker, household });
+    const { rerender } = render(<TaxPositionRoute />);
+    const selector = screen.getByLabelText("Tax view");
+    fireEvent.change(selector, {
+      target: { value: JSON.stringify(["alex", "sam"]) },
+    });
+    expect(screen.getByText("Alex and Sam projected estimate")).toBeVisible();
+    expect(screen.getByText("£21,206.21")).toBeVisible();
+    expect(screen.queryByText("Export calculation")).toBeNull();
+    expect(screen.queryByText("Imported records")).toBeNull();
+    expect(screen.getByText(/June 2030/)).toBeVisible();
+    mockUseAssetTracker.mockReturnValue({
+      ...tracker,
+      household: {
+        ...household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+    });
+    rerender(<TaxPositionRoute />);
+    expect(screen.getByLabelText("Tax view")).toHaveValue("person:sam");
+    expect(screen.queryByRole("heading", { name: "Alex" })).toBeNull();
+    expect(screen.queryByText(/June 2030/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Alex: Freelance design" }),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("Tax view"), {
+      target: { value: "household" },
+    });
+    expect(screen.getByText("Export calculation")).toBeVisible();
+  });
+
+  it("offers individual tax setup and derives couple views only from saved relationships", () => {
+    const current = mockUseAssetTracker();
+    const saveTaxSetup = vi.fn().mockResolvedValue(undefined);
+    const tracker = {
+      ...current,
+      household: {
+        id: "household",
+        members: [{ id: "alex", displayName: "Alex" }],
+        activeScope: { kind: "household" as const },
+      },
+      taxPosition: undefined,
+      taxMemberIds: ["alex"],
+      taxSetupIncomeSuggestions: { alex: 6_000_000, sam: 4_000_000 },
+      saveTaxSetup,
+    } as ReturnType<typeof useAssetTracker>;
+    mockUseAssetTracker.mockReturnValue(tracker);
+    const { rerender } = render(<TaxPositionRoute />);
+    expect(screen.getByRole("group", { name: "Alex" })).toBeVisible();
+    expect(screen.queryByLabelText("Tax view")).not.toBeInTheDocument();
+
+    mockUseAssetTracker.mockReturnValue({
+      ...tracker,
+      household: {
+        ...tracker.household,
+        members: [
+          { id: "alex", displayName: "Alex" },
+          { id: "sam", displayName: "Sam" },
+        ],
+      },
+    });
+    rerender(<TaxPositionRoute />);
+
+    expect(screen.getByRole("group", { name: "Alex" })).toBeVisible();
+    expect(screen.queryByLabelText("Tax view")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Person to set up")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Sam" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "Alex and Sam" }),
+    ).not.toBeInTheDocument();
+    const active = mockUseAssetTracker();
+    mockUseAssetTracker.mockReturnValue({
+      ...active,
+      taxMemberIds: ["alex", "sam"],
+    });
+    rerender(<TaxPositionRoute />);
+    expect(
+      within(screen.getByLabelText("Tax view"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Whole household", "Self", "Sam"]);
+    expect(screen.getByRole("heading", { name: "Sam" })).toBeVisible();
+
+    mockUseAssetTracker.mockReturnValue({
+      ...active,
+      taxMemberIds: ["alex"],
+      household: {
+        ...active.household,
+        relationships: [
+          { memberId: "alex", otherMemberId: "sam", kind: "married" },
+        ],
+      },
+    });
+    rerender(<TaxPositionRoute />);
+    const taxView = screen.getByLabelText("Tax view");
+    const couple = screen.getByRole("option", { name: "Alex and Sam" });
+    expect(
+      within(taxView).queryByRole("option", { name: "Sam" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(taxView, {
+      target: { value: couple.getAttribute("value") },
+    });
+    expect(
+      screen.getByText(
+        "Add tax inputs for both people to see a combined estimate.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Marriage Allowance eligibility" }),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Alex" })).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Sam" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -649,6 +649,7 @@ export const SetMortgageTermsInputSchema = z
 export type SetMortgageTermsInput = z.infer<typeof SetMortgageTermsInputSchema>;
 
 export const SaveTaxSetupInputSchema = z.object({
+  initialSetup: z.object({ localDatasetId: z.uuid().optional() }).optional(),
   taxYear: z.string().regex(/^\d{4}-\d{2}$/),
   people: z.array(
     TaxProfileSetupSchema.extend({
@@ -2499,6 +2500,16 @@ export function applySaveTaxSetup(
     taxYear: parsed.taxYear,
   };
   const configuredIds = new Set(parsed.people.map(({ memberId }) => memberId));
+  if (
+    parsed.initialSetup &&
+    (parsed.initialSetup.localDatasetId !== data.localDatasetId ||
+      existing.taxYear !== parsed.taxYear ||
+      existing.profiles.some(({ memberId }) => configuredIds.has(memberId)))
+  ) {
+    throw new AssetTrackerDataError(
+      "Tax assumptions changed. Reload before setting up this person.",
+    );
+  }
   const yearEnd = `${Number(parsed.taxYear.slice(0, 4)) + 1}-04-05`;
   const profiles = [
     ...existing.profiles.filter(({ memberId }) => !configuredIds.has(memberId)),

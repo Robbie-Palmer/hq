@@ -2,6 +2,7 @@ const privateFields = new Set([
   "birthMonth",
   "positions",
   "statePension",
+  "relationships",
   "savingScenarios",
   "retirementDraft",
 ]);

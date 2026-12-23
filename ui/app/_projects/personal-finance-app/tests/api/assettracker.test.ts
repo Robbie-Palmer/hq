@@ -26,6 +26,90 @@ describe("createLocalAssetTrackerApi", () => {
     vi.unstubAllGlobals();
   });
 
+  const pair = {
+    memberId: "alex",
+    otherMemberId: "sam",
+    kind: "cohabiting",
+  } as const;
+  it("protects relationships across tabs, restores and plan changes", async () => {
+    mockLocks();
+    const api = createApi();
+    const previous = {
+      ...pair,
+      plannedChange: { kind: "married" as const, when: "2031-02" },
+    };
+    const initial = await api.setHouseholdRelationship({
+      relationship: previous,
+    });
+    expect(window.localStorage.getItem("assettracker:data:v7")).toBeTruthy();
+    const backup = createAssetTrackerBackup(initial);
+    expect(backup.schemaVersion).toBe(9);
+    expect(backup.summary.storedRecords).toBe(
+      createAssetTrackerBackup(getDemoAssetTrackerData()).summary
+        .storedRecords + 1,
+    );
+    await expect(
+      api.setHouseholdRelationship({
+        relationship: { ...pair, memberId: "sam", otherMemberId: "alex" },
+      }),
+    ).rejects.toThrow(/changed/);
+    const kept = await api.setHouseholdRelationship({
+      previous,
+      relationship: pair,
+    });
+    expect(kept.household.relationships).toEqual([previous]);
+    const cleared = await api.setHouseholdRelationship({
+      previous,
+      relationship: { ...pair, plannedChange: null },
+    });
+    expect(cleared.household.relationships).toEqual([pair]);
+    await expect(
+      api.setHouseholdRelationship({ previous, relationship: pair }),
+    ).rejects.toThrow(/changed/);
+    const restored = await api.restoreBackup(backup);
+    expect(restored.household.relationships).toEqual([previous]);
+    const remove = { previous, relationship: { ...pair, kind: null } };
+    await expect(api.setHouseholdRelationship(remove)).rejects.toThrow(
+      /changed/,
+    );
+    const removed = await api.setHouseholdRelationship({
+      ...remove,
+      localDatasetId: restored.localDatasetId,
+    });
+    expect(removed.household.relationships).toEqual([]);
+    expect(createAssetTrackerBackup(removed).schemaVersion).toBe(7);
+    expect(window.localStorage.getItem("assettracker:data:v7")).toBeTruthy();
+  });
+
+  it("requires locks and validates household pairs in edits and backups", async () => {
+    vi.stubGlobal("navigator", {});
+    const api = createApi();
+    await expect(
+      api.setHouseholdRelationship({ relationship: pair }),
+    ).rejects.toThrow(/Web Locks/);
+    mockLocks();
+    const data = getDemoAssetTrackerData();
+    for (const otherMemberId of ["alex", "absent"]) {
+      const relationship = { ...pair, otherMemberId };
+      await expect(
+        api.setHouseholdRelationship({ relationship }),
+      ).rejects.toThrow(/different household/);
+      expect(() =>
+        AssetTrackerDataSchema.parse({
+          ...data,
+          household: { ...data.household, relationships: [relationship] },
+        }),
+      ).toThrow(/unique pair/);
+    }
+    const reversed = { ...pair, memberId: "sam", otherMemberId: "alex" };
+    expect(() =>
+      AssetTrackerDataSchema.parse({
+        ...data,
+        household: { ...data.household, relationships: [pair, reversed] },
+      }),
+    ).toThrow(/unique pair/);
+  });
+
   it("keeps other members’ saving scenarios and rejects stale saves and deletes", async () => {
     mockLocks();
     const api = createApi();
@@ -97,7 +181,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v7", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v8", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -107,7 +191,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v7")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);

@@ -48,6 +48,7 @@ describe("HouseholdScopeControl", () => {
   const setActiveHouseholdScope = vi.fn().mockResolvedValue(undefined);
   const addHouseholdMember = vi.fn().mockResolvedValue(undefined);
   const renameHouseholdMember = vi.fn().mockResolvedValue(undefined);
+  const setHouseholdRelationship = vi.fn().mockResolvedValue(undefined);
   const setAccountOwnership = vi.fn().mockResolvedValue(undefined);
 
   beforeEach(() => {
@@ -71,6 +72,7 @@ describe("HouseholdScopeControl", () => {
       setActiveHouseholdScope,
       addHouseholdMember,
       renameHouseholdMember,
+      setHouseholdRelationship,
       setAccountOwnership,
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
@@ -89,6 +91,28 @@ describe("HouseholdScopeControl", () => {
     expect(setActiveHouseholdScope).toHaveBeenCalledWith({
       kind: "household",
     });
+  });
+
+  it("saves an explicitly selected household relationship", async () => {
+    const user = userEvent.setup();
+    render(<HouseholdScopeControl />);
+    await user.click(screen.getByRole("button", { name: "Viewing Alex" }));
+    await user.click(screen.getByRole("button", { name: "Add relationship" }));
+    await user.selectOptions(screen.getByLabelText("First person"), "alex");
+    await user.selectOptions(screen.getByLabelText("Second person"), "sam");
+    await user.selectOptions(
+      screen.getByLabelText("Relationship"),
+      "civil-partnership",
+    );
+    await user.click(screen.getByRole("button", { name: "Save relationship" }));
+    expect(setHouseholdRelationship).toHaveBeenCalledWith({
+      relationship: {
+        memberId: "alex",
+        otherMemberId: "sam",
+        kind: "civil-partnership",
+      },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Relationship saved.");
   });
 
   it("edits the local roster and assigns an account to equal shared ownership", async () => {

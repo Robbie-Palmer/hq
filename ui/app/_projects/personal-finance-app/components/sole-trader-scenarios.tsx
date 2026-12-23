@@ -408,19 +408,16 @@ function ScenarioPanel({
   );
 }
 
-export function SoleTraderScenarios() {
-  const { household, soleTraderScenarios = [] } = useAssetTracker(
-    ({ household, soleTraderScenarios }) => ({
-      household,
+export function SoleTraderScenarios({
+  memberIds,
+}: Readonly<{ memberIds?: readonly string[] }>) {
+  const { soleTraderScenarios = [] } = useAssetTracker(
+    ({ soleTraderScenarios }) => ({
       soleTraderScenarios,
     }),
   );
   const visibleScenarios = soleTraderScenarios
-    .filter(
-      ({ memberId }) =>
-        household.activeScope.kind === "household" ||
-        memberId === household.activeScope.memberId,
-    )
+    .filter(({ memberId }) => memberIds == null || memberIds.includes(memberId))
     .map(evaluateHouseholdSoleTraderScenario);
   const [activeId, setActiveId] = useState(() => visibleScenarios[0]?.id ?? "");
   const selected =
