@@ -10,7 +10,7 @@ import {
   formatCurrency,
   formatCurrencyAxisTick,
 } from "../lib";
-import { LifetimeFunding } from "./lifetime-funding";
+import { LifetimeFunding, LifetimeFundingOptions } from "./lifetime-funding";
 import { LifetimeStatement } from "./lifetime-statement";
 import {
   type CalendarRange,
@@ -153,6 +153,7 @@ function LifetimeExplorer({ comparison, currency }: LifetimeProps) {
         {stop < 0 && <p>The planned stop falls after the last statement.</p>}
       </div>
       <LifetimeFunding timeline={timeline} currency={currency} jump={jump} />
+      <LifetimeFundingOptions timeline={timeline} currency={currency} />
       <BalanceChart
         timeline={timeline}
         values={values}

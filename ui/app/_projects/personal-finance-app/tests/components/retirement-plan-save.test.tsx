@@ -69,6 +69,7 @@ function enableLocks() {
 
 const api = createLocalAssetTrackerApi(window.localStorage);
 const savedMessage = /This plan is saved/;
+const conflictMessage = /saved plan changed since/;
 const override = /Pension access date override/;
 
 describe("household retirement plan", () => {
@@ -110,8 +111,8 @@ describe("household retirement plan", () => {
     expect(spending()).toHaveValue(30000);
     view.unmount();
     await openPlanner();
+    expect(await screen.findByText(conflictMessage)).toBeVisible();
     expect(spending()).toHaveValue(30000);
-    expect(screen.getByText(/saved plan changed since/)).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Save household plan" }),
     ).toBeDisabled();
@@ -159,6 +160,7 @@ describe("household retirement plan", () => {
     });
     await api.setBaseCurrency({ currency: "GBP" });
     await openPlanner();
+    expect(await screen.findByText(conflictMessage)).toBeVisible();
     expect(spending()).toHaveValue(27000);
     const replace = screen.getByRole("button", {
       name: "Replace USD plan with GBP plan",
@@ -238,13 +240,13 @@ describe("household retirement plan", () => {
     const view = await openPlanner();
     expect(spending()).toHaveValue(0);
     fireEvent.click(
-      screen.getByRole("button", { name: "Load earlier browser edits" }),
+      await screen.findByRole("button", { name: "Load earlier browser edits" }),
     );
     expect(spending()).toHaveValue(12345);
     edit(spending(), "23456");
     view.unmount();
     await openPlanner();
-    expect(spending()).toHaveValue(23456);
+    await waitFor(() => expect(spending()).toHaveValue(23456));
     save();
     await screen.findByText(savedMessage);
     expect(window.localStorage.getItem(oldKey)).toBe(oldDraft);

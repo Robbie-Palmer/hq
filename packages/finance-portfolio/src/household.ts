@@ -894,6 +894,11 @@ function settleSurplusIncome(
   row.incomeRemaining = 0;
 }
 
+function recordEarlyShortfall(math: Arithmetic, row: HouseholdMonth, statementDate: string, previousGap: number) {
+  if (row.date < statementDate && row.shortfall > previousGap)
+    row.ledger.earlyShortfall = math.sum(row.ledger.earlyShortfall ?? 0, row.shortfall, -previousGap);
+}
+
 function settlePeriod(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -921,7 +926,9 @@ function settlePeriod(
     }
     row.date = flow.date;
     const payment = mortgagePayment(flow, row, work.saving);
+    const previousGap = row.shortfall;
     applyFlow(math, row, payment, draws, surplus, work.coverInstalments, tax);
+    recordEarlyShortfall(math, row, date, previousGap);
   }
   row.date = date;
   if (statementIncome) netIncome(math, row, undefined, statementIncome);
