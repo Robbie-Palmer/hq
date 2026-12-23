@@ -21,40 +21,40 @@ run = "pnpm dev:qr"
 description = "Append complete UK annual market observations with source checksums"
 tools = { python = "3.12.14" }
 env = { REFRESH_UK_MARKETS = "1" }
-run = "python3 scripts/refresh_uk_markets.py"
+run = "python3 personal-finance-app/scripts/refresh_uk_markets.py"
 
 [tasks."markets:check"]
 description = "Validate the pinned UK market archive offline and flag overdue years"
 tools = { python = "3.12.14" }
 env = { REFRESH_UK_MARKETS = "0" }
-run = "python3 scripts/refresh_uk_markets.py"
+run = "python3 personal-finance-app/scripts/refresh_uk_markets.py"
 
 [tasks."markets:test"]
 description = "Test the UK annual market refresh offline"
 tools = { python = "3.12.14" }
-env = { PYTHONPATH = "scripts" }
-run = "python3 -B -m unittest discover -s scripts/tests -p test_uk_markets.py"
+env = { PYTHONPATH = "personal-finance-app/scripts" }
+run = "python3 -B -m unittest discover -s personal-finance-app/scripts/tests -p test_uk_markets.py"
 
 [tasks."markets:coverage"]
 description = "Measure UK market archive test coverage for Sonar and Codecov"
 dir = "{{config_root}}/.."
 tools = { python = "3.12.14", uv = "0.12.22" }
-env = { PYTHONDONTWRITEBYTECODE = "1", PYTHONPATH = "ui/scripts", COVERAGE_FILE = "ui/tests/coverage/uk-markets/.coverage" }
+env = { PYTHONDONTWRITEBYTECODE = "1", PYTHONPATH = "ui/personal-finance-app/scripts", COVERAGE_FILE = "ui/tests/coverage/uk-markets/.coverage" }
 run = [
   "mkdir -p ui/tests/coverage/uk-markets",
-  'uvx --python "$(command -v python3)" --from coverage==7.17.2 coverage run --branch --include=ui/scripts/refresh_uk_markets.py -m unittest discover -s ui/scripts/tests -p test_uk_markets.py',
+  'uvx --python "$(command -v python3)" --from coverage==7.17.2 coverage run --branch --include=ui/personal-finance-app/scripts/refresh_uk_markets.py -m unittest discover -s ui/personal-finance-app/scripts/tests -p test_uk_markets.py',
   'uvx --python "$(command -v python3)" --from coverage==7.17.2 coverage xml --fail-under=80 -o ui/tests/coverage/uk-markets/coverage.xml',
 ]
 
 [tasks.build]
 description = "Build Next.js application for production"
-depends = ["//ui:markets:check", "//ui:install", "//cpp/autonomic-satellite-swarm:browser:build"]
+depends = ["//ui:install", "//cpp/autonomic-satellite-swarm:browser:build"]
 run = "pnpm exec tsx ../scripts/shared-task-cache.ts run --task ui-build --cwd ui --output ui/out --env CF_PAGES_URL --env CODECOV_BUNDLE_ANALYSIS --env CODECOV_BUNDLE_DRY_RUN --env CODECOV_USE_OIDC --env NEXT_PUBLIC_ANNOTATION_WORKBENCH_SERVICE_URL --env NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH --env NEXT_PUBLIC_POSTHOG_HOST --env NEXT_PUBLIC_POSTHOG_KEY --env NEXT_PUBLIC_PREVIEW_BACKEND --env NODE_ENV -- pnpm build"
-sources = ["app/**/*", "components/**/*", "content/**/*", "lib/**/*", "public/**/*", "scripts/**/*", "../packages/mdx-rendering/package.json", "../packages/mdx-rendering/src/**/*", "../packages/wedding-planner-domain/src/**/*", "*.ts", "*.tsx", "*.json"]
+sources = ["app/**/*", "components/**/*", "content/**/*", "lib/**/*", "public/**/*", "scripts/**/*", "../packages/ui/package.json", "../packages/ui/src/**/*", "../packages/browser-base/src/**/*", "../packages/mdx-rendering/package.json", "../packages/mdx-rendering/src/**/*", "../packages/wedding-planner-domain/src/**/*", "*.ts", "*.tsx", "*.json"]
 outputs = ["out/**/*"]
 
 [tasks.test]
-description = "Run all tests"
+description = "Run personal site unit tests"
 depends = ["//ui:install"]
 run = "pnpm exec tsx ../scripts/shared-task-cache.ts run --task ui-test --cwd ui --env NODE_ENV -- pnpm test"
 
@@ -148,7 +148,7 @@ run = "pnpm test:watch"
 [tasks.lint]
 description = "Lint with Biome and the frontend design-system rules"
 depends = ["//ui:install"]
-run = "pnpm lint"
+run = 'pnpm lint "{{ config_root | dirname }}/packages/ui/src"'
 
 [tasks."audit:react-components"]
 description = "Reject new or worsened React component hotspots with tsmetrics"
@@ -201,7 +201,7 @@ rm -rf out
 
 [tasks.check]
 description = "Run all checks (lint, format, typecheck, test)"
-depends = ["//ui:markets:test", "//ui:lint", "//ui:lint:duplicate-jsx", "//ui:audit:react-components", "//ui:format:check", "//ui:typecheck", "//ui:test"]
+depends = ["//ui:lint", "//ui:lint:duplicate-jsx", "//ui:audit:react-components", "//ui:format:check", "//ui:typecheck", "//ui:test"]
 
 [tasks."check:static"]
 description = "Static checks the production build relies on (type-check + lint + component audits), without the slower test suite — gates deploy/preview workflows that skip the in-build type-check"
@@ -266,21 +266,59 @@ kill $SERVER_PID 2>/dev/null || true
 exit ${EXIT_CODE:-0}
 """
 
-[tasks."finance:test"]
-description = "Test the shared Asset Tracker app and standalone finance layout"
+[tasks."finance:assets"]
+description = "Copy shared employer logos into The Long Sum"
+run = [
+  "rm -rf personal-finance-app/public/company-logos",
+  "cp -R public/company-logos personal-finance-app/public/",
+]
+
+[tasks."finance:dev"]
+description = "Start The Long Sum at /assettracker"
+depends = ["//ui:install", "//ui:finance:assets"]
+run = "pnpm exec next dev personal-finance-app"
+
+[tasks."finance:clean"]
+description = "Clean generated finance site files"
+run = "rm -rf personal-finance-app/.next personal-finance-app/out personal-finance-app/public/company-logos"
+
+[tasks."finance:typecheck"]
 depends = ["//ui:install"]
-run = "pnpm exec vitest run --project 'unit-*' --maxWorkers=4 app/_projects/personal-finance-app/tests tests/finance-site.test.tsx"
+run = "pnpm exec tsc --project personal-finance-app/tsconfig.tests.json"
+
+[tasks."finance:test"]
+description = "Test The Long Sum and its market archive"
+depends = ["//ui:finance:unit", "//ui:markets:test", "//ui:finance:typecheck"]
+
+[tasks."finance:unit"]
+description = "Run The Long Sum unit tests"
+depends = ["//ui:install"]
+run = "pnpm exec vitest run --project 'unit-finance-*' --maxWorkers=4"
+
+[tasks."finance:coverage"]
+description = "Run The Long Sum unit tests with LCOV coverage"
+depends = ["//:install"]
+env = { UI_COVERAGE = "true", FINANCE_COVERAGE = "true" }
+run = "pnpm exec vitest run --coverage --project 'unit-finance-*' --maxWorkers=4"
+
+[tasks."finance:integration"]
+description = "Exercise the standalone finance export in Chromium"
+depends = ["//ui:finance:build", "//ui:test:e2e:install"]
+run = [
+  "pnpm exec vitest run --project finance-integration",
+  "pnpm exec playwright test --config personal-finance-app/playwright.config.ts",
+]
 
 [tasks."finance:build"]
 description = "Export the standalone personal finance app"
-depends = ["//ui:install", "//ui:markets:check"]
-run = "bash scripts/build-finance-site.sh"
+depends = ["//ui:install", "//ui:markets:check", "//ui:finance:assets"]
+run = "bash personal-finance-app/scripts/build-finance-site.sh"
 
 [tasks."finance:deploy"]
 description = "Publish the static finance export to its own Pages project"
 depends = ["finance:build"]
-run = 'pnpm exec wrangler pages deploy out --cwd .finance-build --project-name=thelongsum --branch=main'
+run = 'pnpm exec wrangler pages deploy out --cwd personal-finance-app --project-name=thelongsum --branch=main'
 
 [tasks."finance:smoke"]
 description = "Check the public finance app, redirects and isolation"
-run = "bash scripts/smoke-finance-site.sh"
+run = "bash personal-finance-app/scripts/smoke-finance-site.sh"

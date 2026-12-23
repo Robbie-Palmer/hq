@@ -28,7 +28,7 @@ ownership:
 rollout:
   operational_checks:
     - id: "browser-export-recovery"
-      command: "mise //ui:test -- app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts app/_projects/personal-finance-app/tests/api/assettracker.test.ts"
+      command: "mise //ui:finance:unit -- personal-finance-app/tests/domain/assetTrackerBackup.test.ts personal-finance-app/tests/api/assettracker.test.ts"
     - id: "compiled-provider-boundary"
       command: "mise //infra/project-modules:check"
     - id: "copier-profile-conformance"
@@ -36,10 +36,10 @@ rollout:
   migration_checkpoints:
     - id: "export-browser-state-before-import"
       status: "pending"
-      verification: "mise //ui:test -- app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts"
+      verification: "mise //ui:finance:unit -- personal-finance-app/tests/domain/assetTrackerBackup.test.ts"
     - id: "preserve-browser-recovery-during-dual-read"
       status: "pending"
-      verification: "mise //ui:test -- app/_projects/personal-finance-app/tests/api/assettracker.test.ts app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts"
+      verification: "mise //ui:finance:unit -- personal-finance-app/tests/api/assettracker.test.ts personal-finance-app/tests/domain/assetTrackerBackup.test.ts"
     - id: "prove-relational-restore-before-cutover"
       status: "pending"
       verification: "mise //infra/personal-finance:test"

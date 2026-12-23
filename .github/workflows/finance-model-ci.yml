@@ -19,7 +19,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "scripts/testing/financeProperties.ts"
-      - "ui/app/_projects/personal-finance-app/domain/**"
+      - "ui/personal-finance-app/domain/**"
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:

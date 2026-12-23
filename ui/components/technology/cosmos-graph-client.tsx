@@ -1,6 +1,15 @@
 "use client";
 
 import { Graph } from "@cosmos.gl/graph";
+import { Button } from "@hq/ui/button";
+import { Card } from "@hq/ui/card";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@hq/ui/sheet";
 import {
   ExternalLink,
   Filter,
@@ -21,15 +30,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import {
   type GraphData,
   type GraphEdge,

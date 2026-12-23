@@ -8,23 +8,31 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { affectedProjects, changedPaths, taskProject, uiScope } from "./affected-projects.mjs";
 
-function dependencies(task) {
+function coverageDependencies() {
   const executable = process.env.SONAR_MISE_BIN;
   if (!executable || !isAbsolute(executable)) {
     throw new Error("Expected an absolute path to the running mise executable");
   }
-  return JSON.parse(
-    execFileSync(executable, ["tasks", "info", task, "--json"], { encoding: "utf8" }),
-  ).depends;
+  // All coverage groups live in the root config. Read them in one mise call
+  // so each job sees a consistent plan without starting mise for every shard.
+  const tasks = JSON.parse(
+    execFileSync(executable, ["tasks", "--json"], { encoding: "utf8" }),
+  );
+  const dependencies = new Map(tasks.map(({ name, depends }) => [name, depends]));
+  return (name) => {
+    const group = dependencies.get(name);
+    if (!group?.length) throw new Error(`Missing or empty coverage group: ${name}`);
+    return group;
+  };
 }
 
 // Derive the artifact contract from the same groups that run the tests.
 // Each entry is relative to the checkout, including the compiler's headers.
 function reportPaths(shard, tasks) {
   return tasks.flatMap((task) => {
-    const project = task.match(/^\/\/([a-z0-9/-]+):/)?.[1];
-    if (!project) throw new Error(`Invalid task ${task}`);
+    const project = taskProject(task);
     if (task === "//cpp/autonomic-satellite-swarm:coverage") {
       return [
         "coverage/cobertura.xml",
@@ -39,7 +47,7 @@ function reportPaths(shard, tasks) {
     }
     const junit = `${project}/test-results/codecov.junit.xml`;
     if (shard === "native") return [`${project}/coverage.xml`, junit];
-    if (shard === "ui") return [`${project}/coverage/lcov.info`, junit];
+    if (shard === "ui" || shard === "finance") return [`${project}/coverage/lcov.info`, junit];
     const directory =
       task === "//workers/recipe-api:test:integration:coverage"
         ? "coverage-integration"
@@ -48,15 +56,23 @@ function reportPaths(shard, tasks) {
   });
 }
 
-export function inventory(getDependencies = dependencies) {
+function coverageGroups(getDependencies = coverageDependencies()) {
   const groups = new Map();
-  const seen = new Set();
   for (const group of getDependencies("//:sonar:coverage")) {
     const shard = group.split(":").at(-1);
-    if (!["native", "node", "ui"].includes(shard) || groups.has(shard)) {
+    if (!["native", "node", "ui", "finance"].includes(shard) || groups.has(shard)) {
       throw new Error(`Invalid coverage group ${group}`);
     }
-    const paths = reportPaths(shard, getDependencies(group));
+    groups.set(shard, getDependencies(group));
+  }
+  return groups;
+}
+
+export function inventory(getDependencies, selected) {
+  const groups = coverageGroups(getDependencies);
+  const seen = new Set();
+  for (const [shard, tasks] of groups) {
+    const paths = reportPaths(shard, selected ? tasks.filter((task) => selected.includes(task)) : tasks);
     for (const path of paths) {
       if (seen.has(path)) throw new Error(`Duplicate report producer for ${path}`);
       seen.add(path);
@@ -64,6 +80,41 @@ export function inventory(getDependencies = dependencies) {
     groups.set(shard, paths);
   }
   return groups;
+}
+
+export function plan(paths, event, groups = coverageGroups()) {
+  const affected = affectedProjects(paths);
+  // Main and manual scans retain the complete coverage baseline. The bundle
+  // job always follows the site inputs, even on a finance-only push.
+  const coverageInputs = new Set([
+    "sonar-project.properties",
+    "codecov.yml",
+    ".github/workflows/sonarqube-ci.yml",
+    "scripts/sonar-reports.mjs",
+    "scripts/sonar-reports.test.ts",
+  ]);
+  const full = !affected || event !== "pull_request" ||
+    paths.some((path) => coverageInputs.has(path));
+  const tasks = [];
+  const shards = [];
+  for (const [shard, candidates] of groups) {
+    const selected = candidates.filter((task) => full || affected.has(taskProject(task)));
+    if (selected.length) shards.push(shard);
+    tasks.push(...selected);
+  }
+  return {
+    ...uiScope(affected),
+    tasks,
+    shards,
+    cpp: tasks.includes("//cpp/autonomic-satellite-swarm:coverage"),
+    homelab: full || paths.some((path) => path.startsWith("homelab/")),
+  };
+}
+
+function writeOutputs(file, fields) {
+  for (const [key, value] of Object.entries(fields)) {
+    appendFileSync(file, `${key}=${JSON.stringify(value)}\n`);
+  }
 }
 
 function hasOutput(path) {
@@ -102,9 +153,49 @@ export function codecovInputs(reports) {
   return `junit=${junit.join(",")}\ncoverage=${coverage.join(",")}\n`;
 }
 
+export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, GITHUB_WORKSPACE }) {
+  const args = [];
+  if (LCOV) args.push(`-Dsonar.javascript.lcov.reportPaths=${LCOV}`);
+  if (CPP === "true") {
+    args.push(
+      `-Dsonar.cfamily.compile-commands=${GITHUB_WORKSPACE}/cpp/autonomic-satellite-swarm/build/coverage/compile_commands.json`,
+      "-Dsonar.coverageReportPaths=cpp/autonomic-satellite-swarm/coverage/sonarqube.xml",
+    );
+  } else {
+    args.push("-Dsonar.c.file.suffixes=-", "-Dsonar.cpp.file.suffixes=-", "-Dsonar.objc.file.suffixes=-");
+  }
+  if (PROJECT_VERSION) args.push(`-Dsonar.projectVersion=${PROJECT_VERSION}`);
+  if (PROFILE_JASMIN === "true") {
+    args.push(
+      "-Dsonar.jasmin.internal.js.ts.disabled=false",
+      "-Dsonar.jasmin.internal.enable.metrics=true",
+      "-Dsonar.jasmin.internal.enable.stacktracing=true",
+      "-Dsonar.verbose=true",
+    );
+  }
+  return args.join(" ");
+}
+
 export function runReports([action, shard], environment) {
   const { RUNNER_TEMP, GITHUB_OUTPUT, GITHUB_WORKSPACE = ".", COMPLETE } = environment;
-  const groups = inventory();
+  if (action === "scanner") {
+    appendFileSync(GITHUB_OUTPUT, `args=${scannerArguments(environment)}\n`);
+    return;
+  }
+  if (action === "plan") {
+    writeOutputs(GITHUB_OUTPUT, plan(changedPaths(environment), environment.GITHUB_EVENT_NAME));
+    return;
+  }
+  const selected = environment.COVERAGE_TASKS && JSON.parse(environment.COVERAGE_TASKS);
+  if (action === "generate") {
+    const tasks = coverageGroups().get(shard)?.filter((task) => selected.includes(task));
+    if (!tasks?.length) throw new Error(`No coverage tasks selected for ${shard}`);
+    // Only execute task names from the checked-in mise groups.
+    const args = tasks.flatMap((task, index) => index ? [":::", task] : [task]);
+    execFileSync(process.env.SONAR_MISE_BIN, ["run", "--jobs", "1", ...args], { stdio: "inherit" });
+    return;
+  }
+  const groups = inventory(undefined, selected);
   const complete = COMPLETE !== "false";
   const staging = join(RUNNER_TEMP, "reports");
   if (action === "stage" && groups.has(shard)) {
@@ -116,6 +207,8 @@ export function runReports([action, shard], environment) {
   const paths = [...groups.values()].flat();
   const restored = transfer(paths, staging, GITHUB_WORKSPACE, complete);
   appendFileSync(GITHUB_OUTPUT, codecovInputs(restored));
+  const lcov = restored.filter((path) => path.endsWith("/lcov.info"));
+  appendFileSync(GITHUB_OUTPUT, `lcov=${lcov.join(",")}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -1,12 +1,12 @@
 "use client";
 
+import { Card, CardContent, CardHeader, CardTitle } from "@hq/ui/card";
+import { Input } from "@hq/ui/input";
 import { useState } from "react";
 import type {
   StayRequirements,
   WeddingPlanDraft,
 } from "@/app/_projects/wedding-planner/application/types";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
   type AccommodationUpdate,
   emptyStayRequirements,

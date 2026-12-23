@@ -1,12 +1,12 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useState } from "react";
 import type {
   CookingAudience,
   CookingOutcome,
   LeftoverStorageLocation,
 } from "recipe-domain/cook-log";
-import { Button } from "@/components/ui/button";
 
 function dateAfter(days: number): string {
   const date = new Date();

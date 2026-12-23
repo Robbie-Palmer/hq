@@ -6,7 +6,11 @@ const coverageEnabled = process.env.UI_COVERAGE === "true";
 const codecovTestResultsEnabled = process.env.CODECOV_TEST_RESULTS === "true";
 
 const prefix = coverageEnabled ? "ui/" : "";
-const financeDomain = `${prefix}app/_projects/personal-finance-app/tests/domain/**/*.test.ts`;
+const financeCoverage = process.env.FINANCE_COVERAGE === "true";
+const reportRoot = financeCoverage ? "personal-finance-app" : ".";
+const financeTests = `${prefix}personal-finance-app/tests/**/*.{test,spec}.{ts,tsx}`;
+const financeIntegration = `${prefix}personal-finance-app/tests/integration/**/*.test.ts`;
+const financeDomain = `${prefix}personal-finance-app/tests/domain/**/*.test.ts`;
 const integration = `${prefix}tests/integration/**/*.{test,spec}.{ts,tsx}`;
 const browser = {
   environment: "jsdom",
@@ -28,9 +32,12 @@ export default defineConfig({
                 classnameTemplate: "{filepath}",
                 outputFile: path.resolve(
                   __dirname,
+                  reportRoot,
                   "test-results/codecov.junit.xml",
                 ),
-                suiteName: "UI unit tests",
+                suiteName: financeCoverage
+                  ? "The Long Sum unit tests"
+                  : "UI unit tests",
               },
             ],
           ],
@@ -39,7 +46,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", ["lcovonly", { projectRoot: ".." }]],
-      reportsDirectory: path.resolve(__dirname, "coverage"),
+      reportsDirectory: path.resolve(__dirname, reportRoot, "coverage"),
     },
     projects: [
       {
@@ -54,8 +61,17 @@ export default defineConfig({
         extends: true,
         test: {
           ...browser,
+          name: "unit-finance-browser",
+          include: [financeTests],
+          exclude: [financeDomain, financeIntegration],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          ...browser,
           name: "unit-browser",
-          exclude: [financeDomain, integration],
+          exclude: ["personal-finance-app/**", integration, "e2e/**"],
           ...(coverageEnabled
             ? {
                 include: [
@@ -68,7 +84,19 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { ...browser, name: "integration", include: [integration] },
+        test: {
+          ...browser,
+          name: "integration",
+          include: [integration],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          ...browser,
+          name: "finance-integration",
+          include: [financeIntegration],
+        },
       },
     ],
     globals: true,

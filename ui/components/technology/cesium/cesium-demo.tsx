@@ -1,9 +1,9 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Card } from "@hq/ui/card";
 import { Globe2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { CESIUM_REFERENCE_POINTS } from "./cesium-demo-data";
 import { LazyCesiumDemoCanvas } from "./lazy-cesium-demo-canvas";
 
