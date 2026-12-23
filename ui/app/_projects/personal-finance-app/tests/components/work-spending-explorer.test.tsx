@@ -163,11 +163,14 @@ it("shows invalid payroll, budget and funding feedback", async () => {
   change(/Higher spending/, "1500");
   change(/Employee pension \(/, "5000");
   compare();
-  expect(await screen.findByText(/Check pension contributions/)).toBeVisible();
+  const status = screen.getByRole("status", { name: "Work comparison status" });
+  expect(await screen.findByText(/Check pension contributions/)).toBe(status);
+  expect(status.tagName).toBe("OUTPUT");
   change(/Employee pension \(/, "0");
   compare();
   expect(await screen.findByText(/No funded retirement after/)).toBeVisible();
   expect(screen.getByText(/Choose a target after/)).toBeVisible();
+  expect(status).toBeEmptyDOMElement();
 });
 
 it("lets the user choose a pension destination, honours fractional work weeks and plots longer plans", async () => {

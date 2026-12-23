@@ -280,8 +280,8 @@ function TrialWithdrawals({ trial }: Readonly<{ trial: HouseholdPlan }>) {
 }
 
 export function WorkResults(results: Omit<ResultProps, "open">) {
-  const [trial, open] = useState<HouseholdPlan>();
-  const props = { ...results, open };
+  const [trial, setTrial] = useState<HouseholdPlan>();
+  const props = { ...results, open: setTrial };
   const {
     analysis: { grid },
     budgets,

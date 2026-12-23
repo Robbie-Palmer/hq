@@ -288,7 +288,7 @@ function WorkAssumptions({ model }: Readonly<{ model: WorkModel }>) {
 const selectPay = selectAssetTrackerFields("employmentPayReferences");
 function HouseholdTrial({ plan }: Props) {
   const { employmentPayReferences: people = [] } = useAssetTracker(selectPay);
-  const [id, choose] = useState("");
+  const [id, setId] = useState("");
   const pay = people.find((person) => person.id === id) ?? people[0];
   return (
     <div className="space-y-3 pt-3">
@@ -297,7 +297,7 @@ function HouseholdTrial({ plan }: Props) {
           aria-label="Whose job changes?"
           className={selection}
           value={pay?.id}
-          onChange={(event) => choose(event.target.value)}
+          onChange={(event) => setId(event.target.value)}
         >
           {people.map((person) => (
             <option key={person.id} value={person.id}>
@@ -321,11 +321,11 @@ function HouseholdTrial({ plan }: Props) {
   );
 }
 export function WorkSpendingExplorer({ plan }: Props) {
-  const [expanded, set] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   return (
     <details
       className="space-y-3 rounded-lg border p-4 text-sm"
-      onToggle={(event) => set(event.currentTarget.open)}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">
         Compare work, career breaks and spending
@@ -385,13 +385,11 @@ function TrialForm({ plan, pay }: TradeoffProps) {
         <PayrollFields model={model} />
         <WorkAssumptions model={model} />
       </form>
-      <span role="status">{status}</span>
-      {result === null && (
-        <p role="status">
-          Check pension contributions against salary and confirm the tax year is
-          supported.
-        </p>
-      )}
+      <output aria-label="Work comparison status">
+        {result === null
+          ? "Check pension contributions against salary and confirm the tax year is supported."
+          : status}
+      </output>
       {result && (
         <WorkResults
           plan={plan}
