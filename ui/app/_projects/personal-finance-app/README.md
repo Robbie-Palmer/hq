@@ -8,6 +8,29 @@ The `routes` modules are the project's public entry points. Files under
 delegate rendering here. Product components, domain logic, browser persistence,
 demo data, and unit tests stay inside this directory.
 
+## Local sign-off
+
+Run the fast project-owned checks while developing:
+
+```sh
+mise //:finance:signoff:quick
+```
+
+Run the complete sign-off before requesting review:
+
+```sh
+mise //:finance:signoff
+```
+
+The complete sign-off includes the data and API integration suites, so it
+needs a Docker-compatible daemon or an isolated `TEST_DATABASE_URL` with
+`ALLOW_INTEGRATION_DATABASE=1`. Top-level tasks run in parallel, bounded by
+the machine's available CPU and memory. Set `FINANCE_SIGNOFF_JOBS` to a
+positive integer to override that limit on a larger machine such as Vector.
+
+Local sign-off supplies pre-push feedback. GitHub independently reruns the
+checked-in tasks for the pull-request commit and remains the merge gate.
+
 The browser reads existing workspaces from `assettracker:data:v1`. Saving or
 restoring income with member IDs moves the workspace to `assettracker:data:v2`.
 Saving or restoring loans and shared equity upgrades storage to

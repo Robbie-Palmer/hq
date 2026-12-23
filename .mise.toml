@@ -875,6 +875,14 @@ depends = [
     "//packages/finance-imports:check",
 ]
 
+[tasks."finance:signoff:quick"]
+description = "Run the fast Personal Finance UI, domain, contract and API sign-off"
+run = "bash scripts/run-finance-signoff.sh quick"
+
+[tasks."finance:signoff"]
+description = "Run the complete Personal Finance sign-off in parallel"
+run = "bash scripts/run-finance-signoff.sh full"
+
 [tasks."finance:benchmark"]
 depends = ["//:install"]
 run = "pnpm exec tsx packages/finance-portfolio/tests/money.benchmark.ts"
