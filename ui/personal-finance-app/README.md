@@ -129,3 +129,5 @@ storage intact. Deploy the last working v7-capable build on the same origin.
 Reopen Asset Tracker in the same browser profile, verify the latest balances,
 forecasts, relationships, saved plan and saving scenarios, then download a
 new backup. Do not copy v7 data into an older key or clear the site to dismiss a load error.
+
+<!-- Temporary deployment check for a change outside the finance source policy. -->
