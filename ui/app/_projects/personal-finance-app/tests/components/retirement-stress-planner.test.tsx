@@ -48,6 +48,7 @@ function account(
 }
 
 const tracked = {
+  withdrawalRate: 0.04,
   household: {
     id: "household",
     activeScope: { kind: "household" },
@@ -85,6 +86,49 @@ describe("RetirementStressPlanner", () => {
       baseCurrency: "GBP",
       ...tracked,
     } as unknown as ReturnType<typeof useAssetTracker>);
+  });
+
+  it("shows the household target even when a locked pension cannot cover the first bill", () => {
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      withdrawalRate: 0.0325,
+      baseCurrency: "GBP",
+      accountDetails: [
+        account({
+          id: "pot",
+          name: "Pension",
+          taxWrapper: "pension",
+          latestBalance: 800000,
+        }),
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    const target = screen.getByRole("region", {
+      name: "Financial independence at retirement",
+    });
+    expect(target).toHaveTextContent(
+      "Target reached · £800,000.00 of £738,461.54 in today’s money",
+    );
+    expect(target).toHaveTextContent(
+      "£24,000.00 a year in living costs at a 3.25% withdrawal rate",
+    );
+    expect(
+      screen.getByText(/Central · First shortfall on the 1 Feb 2026 statement/),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Annual household spending"), {
+      target: { value: "32500" },
+    });
+    expect(target).toHaveTextContent(
+      "Below target · £800,000.00 of £1,000,000.00",
+    );
+    fireEvent.change(screen.getByLabelText("Planned retirement date"), {
+      target: { value: "2064-01-01" },
+    });
+    expect(
+      screen.queryByRole("region", {
+        name: "Financial independence at retirement",
+      }),
+    ).toBeNull();
   });
 
   it("includes a large one-off bill in the first statement without changing the annual budget", () => {
@@ -1226,6 +1270,13 @@ it("explains the mortgage portion and blocks a spending figure below it", () => 
   );
   const spending = screen.getByLabelText("Annual household spending");
   expect(spending).toHaveValue(1760);
+  const target = screen.getByRole("region", {
+    name: "Financial independence at retirement",
+  });
+  expect(target).toHaveTextContent("£300,000.00 of £30,558.85");
+  expect(target).toHaveTextContent(
+    "£1,200.00 a year in living costs at a 4% withdrawal rate plus £558.85 in remaining mortgage payments",
+  );
   fireEvent.change(spending, { target: { value: "559" } });
   expect(screen.getByRole("alert")).toHaveTextContent(/spending.*mortgage/i);
   fireEvent.change(spending, { target: { value: "1760" } });

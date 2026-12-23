@@ -56,6 +56,7 @@ import { RetirementStressResults } from "./retirement-stress-results";
 
 const selectRetirementStressPlanner = selectAssetTrackerFields(
   "financialIndependence",
+  "withdrawalRate",
   "valuationDate",
   "accountDetails",
   "recurringFlows",
@@ -373,12 +374,12 @@ function HouseholdAccountSummary({
 }
 
 function PlannerResults({
+  tracker: { baseCurrency, withdrawalRate },
   comparison,
-  currency,
   error,
 }: Readonly<{
+  tracker: Pick<PlannerTracker, "baseCurrency" | "withdrawalRate">;
   comparison: RetirementProjectionRangeComparison | null;
-  currency: Currency;
   error: string | null;
 }>) {
   if (error != null) {
@@ -389,7 +390,11 @@ function PlannerResults({
     );
   }
   return comparison == null ? null : (
-    <RetirementStressResults comparison={comparison} currency={currency} />
+    <RetirementStressResults
+      withdrawalRate={withdrawalRate}
+      comparison={comparison}
+      currency={baseCurrency}
+    />
   );
 }
 
@@ -527,8 +532,8 @@ function RetirementPlan(
         )}
         <RetirementStressAssumptions {...assumptions} />
         <PlannerResults
+          tracker={tracker}
           comparison={plan.comparison}
-          currency={tracker.baseCurrency}
           error={plan.error}
         />
         <p className="text-xs text-muted-foreground">

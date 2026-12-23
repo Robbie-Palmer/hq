@@ -5,6 +5,7 @@ import type {
 import { formatCurrency } from "@/app/_projects/personal-finance-app/lib";
 import { LifetimeTimeline } from "./lifetime-timeline";
 import { RetirementStressTimeline } from "./retirement-stress-timeline";
+import { RetirementTarget } from "./retirement-target";
 
 type AssumptionComparison =
   RetirementProjectionRangeComparison["assumptionComparisons"][number];
@@ -322,12 +323,19 @@ function Restrictions({ items }: Readonly<{ items: string[] }>) {
 export function RetirementStressResults({
   comparison,
   currency,
+  withdrawalRate,
 }: Readonly<{
+  withdrawalRate: number;
   comparison: RetirementProjectionRangeComparison;
   currency: Currency;
 }>) {
   return (
     <div className="space-y-6">
+      <RetirementTarget
+        comparison={comparison}
+        withdrawalRate={withdrawalRate}
+        currency={currency}
+      />
       <LifetimeTimeline
         key={comparison.centralForecast.forecast.points[0]?.date}
         comparison={comparison}
