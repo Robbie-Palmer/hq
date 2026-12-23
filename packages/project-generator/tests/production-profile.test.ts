@@ -9,6 +9,7 @@ import {
 import {
   parseProjectProfile,
   parseProjectProfileContracts,
+  projectProfileSchema,
   resolveProjectProfile,
   serializeResolvedBlueprint,
 } from "../src/profile.js";
@@ -49,6 +50,20 @@ async function productionBlueprint() {
 }
 
 describe("Personal Finance production profile", () => {
+  it("requires a task namespace only for standalone UI components", async () => {
+    const profile = parseProjectProfile(await readFile(profileUrl, "utf8"));
+    const { components } = profile;
+    for (const kind of ["standalone-ui", "typescript-package"]) {
+      const invalid = components.map((component) =>
+        component.kind === kind
+          ? { ...component, task_namespace: kind === "standalone-ui" ? undefined : "finance" }
+          : component,
+      );
+      expect(() => projectProfileSchema.parse({ ...profile, components: invalid }))
+        .toThrow("task_namespace");
+    }
+  });
+
   it("resolves the current project boundary deterministically", async () => {
     const first = await productionBlueprint();
     const second = await productionBlueprint();
