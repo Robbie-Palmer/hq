@@ -6,6 +6,7 @@ on:
       - ".github/actions/setup-mise/**"
       - ".github/workflows/pnpm-compatibility.yml"
       - ".mise.toml"
+      - "mise.lock"
       - "**/mise.toml"
       - "package.json"
       - "**/package.json"

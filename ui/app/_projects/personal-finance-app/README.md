@@ -27,6 +27,8 @@ needs a Docker-compatible daemon or an isolated `TEST_DATABASE_URL` with
 `ALLOW_INTEGRATION_DATABASE=1`. Top-level tasks run in parallel, bounded by
 the machine's available CPU and memory. Set `FINANCE_SIGNOFF_JOBS` to a
 positive integer to override that limit on a larger machine such as Vector.
+When `TEST_DATABASE_URL` is supplied, the destructive integration suites run
+sequentially against that database.
 
 Local sign-off supplies pre-push feedback. GitHub independently reruns the
 checked-in tasks for the pull-request commit and remains the merge gate.

@@ -62,13 +62,23 @@ tasks=(
   "//packages/personal-finance-contracts:check"
   "//workers/personal-finance-api:check"
 )
+sequential_tasks=()
 
 if [[ "$mode" = "full" ]]; then
-  tasks+=(
-    "//packages/personal-finance-data:check"
-    "//workers/personal-finance-api:test:integration"
-    "//:finance:test:fuzz"
-  )
+  tasks+=("//:finance:test:fuzz")
+  if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
+    # Both integration suites clean shared tables. Keep them isolated in time
+    # when the caller opts into one externally managed test database.
+    sequential_tasks=(
+      "//packages/personal-finance-data:check"
+      "//workers/personal-finance-api:test:integration"
+    )
+  else
+    tasks+=(
+      "//packages/personal-finance-data:check"
+      "//workers/personal-finance-api:test:integration"
+    )
+  fi
 fi
 
 mise_arguments=(run --jobs "$parallel_jobs")
@@ -80,4 +90,12 @@ for task_index in "${!tasks[@]}"; do
 done
 
 echo "Running ${mode} Personal Finance sign-off with ${parallel_jobs} parallel mise jobs"
-exec mise "${mise_arguments[@]}"
+if [[ "${#sequential_tasks[@]}" -eq 0 ]]; then
+  exec mise "${mise_arguments[@]}"
+fi
+
+mise "${mise_arguments[@]}"
+for task in "${sequential_tasks[@]}"; do
+  echo "Running ${task} sequentially against TEST_DATABASE_URL"
+  mise run "$task"
+done
