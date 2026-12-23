@@ -883,8 +883,9 @@ run = "bash scripts/run-finance-signoff.sh quick"
 description = "Run the complete Personal Finance sign-off in parallel"
 run = "bash scripts/run-finance-signoff.sh full"
 
-[tasks."finance:signoff:register"]
-description = "Register the private check publisher on the Pi via GitHub's App manifest"
+[tasks."signoff:register"]
+alias = "finance:signoff:register"
+description = "Register the shared HQ sign-off GitHub App on the Pi"
 run = "bash homelab/finance-signoff/register.sh"
 
 [tasks."finance:signoff:submit"]

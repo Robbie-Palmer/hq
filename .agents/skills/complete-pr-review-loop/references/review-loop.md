@@ -100,7 +100,7 @@ ingestion, add `preview:backend` and comment exactly `/preview-backend`.
 
 For a PR confined to Personal Finance application source or tests, submit
 `mise //:finance:signoff:submit -- NUMBER` immediately after pushing the draft
-or updating its head when the repository variable `FINANCE_SIGNOFF_APP_ID`
+or updating its head when the repository variable `HQ_SIGNOFF_APP_ID`
 is enabled. Run `mise //:finance:signoff:verify -- NUMBER` before marking it
 ready and again before handoff. Only successful verification of the current
 head and base replaces the wait for duplicate finance jobs in both phases.

@@ -30,6 +30,7 @@ function github(details = pr, files = [{ filename: source }], posted = []) {
 await test('private check publisher registers without a webhook configuration', () => {
   const callback = 'http://127.0.0.1:19342/registered'
   const manifest = appManifest(callback)
+  assert.equal(manifest.name, 'robbie-palmer-hq-signoff')
   assert.equal(manifest.url, 'https://github.com/Robbie-Palmer/hq')
   assert.equal(manifest.redirect_url, callback)
   assert.equal(manifest.public, false)
@@ -88,7 +89,8 @@ await test('a same-name check from another App or for another base cannot suppre
   assert.ok(await check([good]))
   assert.ok(!await check([]))
   assert.ok(!await check([good, good]))
-  for (const change of [{ app: { id: 43 } }, { status: 'in_progress' }, { conclusion: 'skipped' },
+  for (const change of [{ app: { id: 43 } }, { name: 'local-signoff/other-project' },
+    { status: 'in_progress' }, { conclusion: 'skipped' },
     { head_sha: base }, { external_id: subject(21, head, '3'.repeat(40)) }, { conclusion: 'failure' }])
     assert.ok(!await check([{ ...good, ...change }]))
 })

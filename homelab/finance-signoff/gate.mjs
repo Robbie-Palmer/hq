@@ -7,7 +7,7 @@ import { accepted, current, inspect, subject } from './policy.mjs'
 // A slow or unavailable signer costs time only on eligible PRs.
 const { pull_request: pr } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
 const api = repository(process.env.GITHUB_TOKEN)
-const app = process.env.FINANCE_SIGNOFF_APP_ID
+const app = process.env.HQ_SIGNOFF_APP_ID
 const expected = subject(pr.number, pr.head.sha, pr.base.sha)
 try {
   if (await current(api, pr.number) === expected) {

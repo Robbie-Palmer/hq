@@ -27,7 +27,7 @@ const server = createServer(async (req, res) => {
     return res.end('<form method="POST" action="https://github.com/settings/apps/new?state=' + state +
       '"><input type="hidden" name="manifest" value="' +
       JSON.stringify(manifest).replaceAll('"', '&quot;') +
-      '"><button>Create private Personal Finance sign-off App</button></form>')
+      '"><button>Create private HQ sign-off App</button></form>')
   }
   const url = new URL(origin + req.url)
   const code = url.searchParams.get('code')

@@ -56,7 +56,13 @@ the task or gate goes through hosted review.
 
 ## Register and activate
 
-1. Run `mise //:finance:signoff:register` on the operator Mac. Open the
+Register `robbie-palmer-hq-signoff` once for the monorepo. The Pi holds
+the shared App key. Each project needs its own check name, signed policy
+and file scope. Personal Finance is the first consumer and accepts only
+`local-signoff/personal-finance`. Reuse the installation for future projects
+and enable each workflow only after testing its own policy.
+
+1. Run `mise //:signoff:register` on the operator Mac. Open the
    single-use local address within one hour. The SSH tunnel carries the
    manifest callback to the Pi, which exchanges it for the private key.
    Confirm creation as Robbie-Palmer. Install only on `Robbie-Palmer/hq`.
@@ -65,14 +71,14 @@ the task or gate goes through hosted review.
 2. Once the policy is on main, submit an eligible draft with hosted checks
    still enabled. Compare the App ID in GitHub with `app.id` on the Pi,
    inspect the completed check and confirm a fresh push invalidates it.
-3. Set the repository Actions variable `FINANCE_SIGNOFF_APP_ID` to that
+3. Set the repository Actions variable `HQ_SIGNOFF_APP_ID` to that
    numeric ID. Verify the new head. Confirm the next eligible PR skips
    duplicate jobs and a mixed PR still runs them. The review loop consumes
    this result. A repository-wide required check would block unrelated PRs.
 
 ## Recovery
 
-Remove the repository variable and rerun hosted CI to disable the shortcut.
+Remove `HQ_SIGNOFF_APP_ID` and rerun hosted CI to disable all local sign-offs.
 If the App key is compromised, revoke it in GitHub and replace the Pi's
 `app.pem` with a fresh key owned by root with mode 0600. For a compromised
 Vector, rotate the Ed25519 key pair and reinstall the public pin on the Pi.

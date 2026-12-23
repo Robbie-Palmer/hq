@@ -17,7 +17,7 @@ check() {
 }
 check
 if [[ "$mode" = verify ]]; then
-  [[ "$status" = accepted && "$app" == "$(gh variable get FINANCE_SIGNOFF_APP_ID --repo Robbie-Palmer/hq)" ]]
+  [[ "$status" = accepted && "$app" == "$(gh variable get HQ_SIGNOFF_APP_ID --repo Robbie-Palmer/hq)" ]]
   exit 0
 fi
 if [[ "$status" = accepted ]]; then exit 0; fi

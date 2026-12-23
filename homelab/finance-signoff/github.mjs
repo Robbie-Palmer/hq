@@ -5,7 +5,7 @@ export function appManifest(redirectUrl) {
   // GitHub requires a webhook URL even for an explicitly inactive hook.
   // This App publishes checks on demand and has no webhook endpoint.
   return {
-    name: 'robbie-palmer-finance-signoff',
+    name: 'robbie-palmer-hq-signoff',
     url: `https://github.com/${repo}`,
     redirect_url: redirectUrl,
     public: false,
