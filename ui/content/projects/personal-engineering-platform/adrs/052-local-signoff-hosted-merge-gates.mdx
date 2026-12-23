@@ -1,0 +1,103 @@
+---
+title: "ADR 052: Local sign-off with hosted merge gates"
+date: "2026-12-23"
+status: "Accepted"
+---
+
+## Context
+
+[ADR 006](/projects/personal-engineering-platform/adrs/006-repository-delivery-baseline) makes
+GitHub Actions the repository's CI system and requires workflows to call mise tasks rather than
+reimplement checks. Hosted runners provide an independent merge signal, but their availability and
+fixed resource profiles can make feedback slower than running the same work on Vector. Agentic
+development makes that delay more visible because an agent needs to execute and repair checks
+repeatedly before a change is ready for review.
+
+Vector has more CPU, memory, and GPU capacity than the default hosted runner, but it is also a
+personal development machine that sleeps. Registering it as a persistent self-hosted GitHub Actions
+runner would mix repository job execution with an interactive workstation and make merge progress
+depend on the machine's power, network, runner service, and maintenance state.
+
+CodeQL does not require GitHub Actions to perform analysis. Its CLI can create databases and run
+query suites locally, then emit SARIF. GitHub code scanning still owns repository-side alert
+display, baseline comparison, and the merge policy applied to uploaded results. Local analysis and
+the hosted merge gate therefore provide related but different evidence.
+
+## Decision
+
+Keep GitHub-hosted Actions as the canonical merge gate. Make expensive checks reproducible as mise
+tasks that people and agents can run on the best available trusted machine before pushing. Vector
+is the preferred high-capacity local sign-off host when it is awake, but no merge or release may
+depend on its availability.
+
+Run CodeQL locally through a repository-owned script that pins the CodeQL bundle, verifies its
+archive checksum, selects the bundled query packs, creates disposable databases, and retains SARIF
+under the ignored build tree. Expose the four hosted language lanes through mise. Allow the native
+C++ host, Uno, and ESP32 paths to run independently when the changed surface is known, while the
+full C++ sign-off runs both firmware targets concurrently.
+
+A successful local CodeQL run proves that analysis completed and produced SARIF. GitHub's
+new-alert policy is a separate repository-side check, and the hosted workflow remains responsible
+for the canonical result. Keep other local sign-off tasks aligned in the same way: the workflow
+should orchestrate the same checked-in commands rather than maintaining a second implementation.
+
+Do not register Vector, the Raspberry Pi, or the Mac mini as a persistent self-hosted runner. If a
+future workload genuinely requires owned GPU hardware or a hosted runner cannot execute it, use an
+ephemeral, single-job runner with an isolated workspace, minimal credentials, externally retained
+logs, and an explicit trusted-event policy. Prefer on-demand local execution until that automation
+has a measured benefit.
+
+## Alternatives
+
+### Replace hosted CI with local human or agent sign-off
+
+This gives the shortest feedback loop and avoids waiting for GitHub before declaring a local change
+ready. It provides no independent merge evidence, can be skipped accidentally, and ties confidence
+to the state and identity of the workstation. Local sign-off should move failures earlier, not
+remove the repository gate.
+
+### Register Vector as a persistent self-hosted GitHub Actions runner
+
+This would expose its cores, memory, and GPU directly to workflow jobs. It also makes a personal
+workstation execute code selected by repository events, preserves state between jobs, and needs to
+remain awake and maintained. Fork approval settings narrow one entry path but do not make every
+branch, dependency update, or agent-authored change trustworthy. GitHub recommends ephemeral
+runners for autoscaling rather than persistent runners that may receive later jobs after a
+compromise.
+
+### Operate ephemeral runners on K3s
+
+Actions Runner Controller can create isolated Kubernetes runner scale sets and handles spiky
+demand better than a persistent machine. It is appropriate when a queue of owned-hardware jobs
+justifies a control plane. For one sleeping development machine, runner images, registration,
+autoscaling, log retention, secrets, and cleanup would add more operational work than the current
+checks save.
+
+### Move pipeline execution to Dagger
+
+Dagger could give local and hosted execution one typed, cached graph. The repository already gets
+provider-neutral entry points by keeping logic in mise tasks and project-native tools. Adding an
+engine and pipeline SDK would not remove GitHub's merge dependency or the need to pin CodeQL. It
+should be reconsidered if measured pipeline duplication or cross-provider migration becomes a
+larger cost than maintaining the additional layer.
+
+## Consequences
+
+Agents get fast repair loops on Vector and can use its capacity without turning the machine into
+shared CI infrastructure. Hosted CI will often be a confirmation run rather than the first time an
+expensive check executes. GitHub availability can still delay merging, but it no longer has to
+block local diagnosis and sign-off.
+
+The repository must maintain pinned local analyzers and keep their tasks aligned with workflow
+configuration. SARIF generation can succeed even when findings exist, so local callers must not
+interpret process exit alone as a clean security result. Hosted and local timing will also differ
+because their caches and hardware differ.
+
+Owned GPU CI remains a future capability with a higher isolation and operations bar. The Nix flake
+and binary cache make local execution reproducible and reusable; they do not by themselves turn a
+stateful workstation into a safe ephemeral runner.
+
+## References
+
+* [GitHub CodeQL CLI](https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-cli)
+* [GitHub self-hosted runners reference](https://docs.github.com/en/actions/reference/runners/self-hosted-runners)
