@@ -52,6 +52,7 @@ import { lifetimeIsaAccessDate } from "./profileAge";
 import type { PropertyComparableSearchDefinition } from "./propertyComparables";
 import type { PropertyIndexHistoryDefinition } from "./propertyIndexHistory";
 import type { RecurringFlow } from "./recurringFlow";
+import type { RetirementPlan } from "./retirementPlan";
 import { compareAcceptedAt, type SalaryHistoryRecord } from "./salaryHistory";
 import type { SpendingBaseline } from "./spendingBaseline";
 import type { Transfer } from "./transfer";
@@ -68,7 +69,7 @@ export interface AssetTrackerRepository {
   capitalFlows: CapitalFlow[];
   incomeHistory: IncomeRecord[];
   household?: AssetTrackerData["household"];
-  retirementDraft?: AssetTrackerData["retirementDraft"];
+  retirementDraft?: RetirementPlan;
   incomeContext?: {
     receipts: IncomeRecord[];
     ownership: AssetTrackerData["ownership"]["accounts"];

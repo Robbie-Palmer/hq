@@ -1921,8 +1921,9 @@ function useComparisonModel(scenario: JobMoveScenario) {
     () => scenarioAtTransitionDate(scenario, primaryDate),
     [primaryDate, scenario],
   );
-  const [shortfallBorrowingRate, setBorrowingRate] = useState<number>();
-  const [retirementOverride, setRetirementDate] = useState<string>();
+  const [shortfallBorrowingRate, setShortfallBorrowingRate] =
+    useState<number>();
+  const [retirementOverride, setRetirementOverride] = useState<string>();
   const savedRetirementDate = tracker.retirementDraft?.plannedRetirementDate;
   const comparisonStartDate =
     primaryDate > valuationDate ? primaryDate : valuationDate;
@@ -1952,8 +1953,8 @@ function useComparisonModel(scenario: JobMoveScenario) {
     comparison,
     comparisonStartDate,
     retirementDate,
-    setRetirementDate,
-    setBorrowingRate,
+    setRetirementOverride,
+    setShortfallBorrowingRate,
     horizonYears,
     primaryDate,
     scenarioAtDate,
@@ -1993,11 +1994,11 @@ function JobComparisonForecast({
         currency={tracker.baseCurrency}
         retirementDate={model.retirementDate}
         comparisonStartDate={model.comparisonStartDate}
-        onRetirementDateChange={model.setRetirementDate}
+        onRetirementDateChange={model.setRetirementOverride}
       />
       <JobMoveScenarioCharts
         key={`${scenarioId}-${primaryDate}-${model.retirementDate}`}
-        onBorrowingRateChange={model.setBorrowingRate}
+        onBorrowingRateChange={model.setShortfallBorrowingRate}
         comparison={comparison}
         currency={tracker.baseCurrency}
       />

@@ -807,7 +807,7 @@ function BorrowingSummary({
       </p>
       {onBorrowingRateChange && (
         <label className="flex flex-wrap items-center gap-2 py-1">
-          Annual borrowing rate
+          <span>Annual borrowing rate</span>
           <input
             type="range"
             aria-label="Annual borrowing rate"
@@ -833,6 +833,17 @@ function BorrowingSummary({
   );
 }
 
+function fiPathDescription(
+  comparison: JobMoveScenarioComparison,
+  currency: Currency,
+) {
+  if (comparison.financialIndependenceTarget == null)
+    return "Shows net financial assets over time. Set an FI target to add the target line.";
+  if (comparison.mortgageFreeTarget == null)
+    return "Net financial assets compared with the FI target in today’s money.";
+  return `The FI target falls as each mortgage payment drops out. After payoff it stays at ${formatCurrency(Math.round(comparison.mortgageFreeTarget), currency)} in today’s money.`;
+}
+
 export function JobMoveScenarioCharts({
   comparison,
   currency,
@@ -841,12 +852,6 @@ export function JobMoveScenarioCharts({
   const [choice, setChoice] = useState<ChartWindow>("retirement");
   const window = jobWindow(comparison, choice);
   const visibleComparison = window.visible;
-  const fiDescription =
-    comparison.financialIndependenceTarget == null
-      ? "Shows net financial assets over time. Set an FI target to add the target line."
-      : comparison.mortgageFreeTarget != null
-        ? `The FI target falls as each mortgage payment drops out. After payoff it stays at ${formatCurrency(Math.round(comparison.mortgageFreeTarget), currency)} in today’s money.`
-        : "Net financial assets compared with the FI target in today’s money.";
   return (
     <div className="space-y-5">
       <JobRange window={window} choice={choice} setChoice={setChoice} />
@@ -857,7 +862,7 @@ export function JobMoveScenarioCharts({
         />
         <ForecastPanel
           title="FI path over time"
-          description={fiDescription}
+          description={fiPathDescription(comparison, currency)}
           legend={[
             ["Current path", BASELINE_COLOR],
             [comparison.scenarioLabel ?? "Job scenario", SCENARIO_COLOR],

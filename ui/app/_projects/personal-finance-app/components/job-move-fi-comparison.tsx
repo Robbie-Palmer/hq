@@ -23,21 +23,22 @@ type JobMoveFiViewProps = Readonly<{
 
 type FiComparison = NonNullable<JobMoveScenarioComparison["fiComparison"]>;
 
+function milestoneChange(from: string | null, to: string | null) {
+  if (!from || !to) return null;
+  const diff = differenceInCalendarMonths(parseISO(to), parseISO(from));
+  if (!diff) return "Unchanged";
+  return `${Math.abs(diff)} mo ${diff < 0 ? "earlier" : "later"}`;
+}
+
 function milestoneRows(fiComparison: FiComparison) {
   const { currentPath, jobScenario } = fiComparison;
   const showCoast = fiComparison.retirementDate != null;
-  function change(from: string | null, to: string | null) {
-    if (!from || !to) return null;
-    const diff = differenceInCalendarMonths(parseISO(to), parseISO(from));
-    if (!diff) return "Unchanged";
-    return `${Math.abs(diff)} mo ${diff < 0 ? "earlier" : "later"}`;
-  }
   const rows: Array<[string, string, string, (string | null)?]> = [
     [
       "Full FI",
       month(currentPath.fullFiDate),
       month(jobScenario.fullFiDate),
-      change(currentPath.fullFiDate, jobScenario.fullFiDate),
+      milestoneChange(currentPath.fullFiDate, jobScenario.fullFiDate),
     ],
   ];
   if (showCoast) {
@@ -45,7 +46,7 @@ function milestoneRows(fiComparison: FiComparison) {
       "Coast FI",
       month(currentPath.coastFiDate),
       month(jobScenario.coastFiDate),
-      change(currentPath.coastFiDate, jobScenario.coastFiDate),
+      milestoneChange(currentPath.coastFiDate, jobScenario.coastFiDate),
     ]);
   }
   if (currentPath.fundingGapDate || jobScenario.fundingGapDate) {

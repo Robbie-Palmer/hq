@@ -50,12 +50,12 @@ function CoastComparison({
   start,
   retirementDate,
   birthMonth,
-}: {
+}: Readonly<{
   recorded?: Snapshot;
   start: string;
   retirementDate?: string | null;
   birthMonth: string;
-}) {
+}>) {
   const prior = useMemo(
     () =>
       recorded && recorded.valuationDate < start

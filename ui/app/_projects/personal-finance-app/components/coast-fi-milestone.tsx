@@ -192,12 +192,12 @@ function CoastHistory({
   recorded,
   retirementDate,
   today,
-}: {
+}: Readonly<{
   reached: boolean;
   recorded?: RecordedPlan;
   retirementDate: string;
   today?: string;
-}) {
+}>) {
   if (!reached || !recorded || !today) return null;
   const prior = calculateCoastFi(
     recorded.finance,
@@ -246,14 +246,15 @@ function useCoastDate({
 }: CoastTargetProps) {
   const [dateOverride, setDateOverride] = useState<string>();
   const [byAge, setByAge] = useState(false);
-  const [override, setCurrentAge] = useState<string>();
-  const currentAge = override ?? profileAge;
+  const [currentAgeOverride, setCurrentAgeOverride] = useState<string>();
+  const currentAge = currentAgeOverride ?? profileAge;
   const [retirementAge, setRetirementAge] = useState("");
   const latestRetirementDate = retirementLimit(valuationDate);
   const dateAllowed = (date: string) =>
     withinRetirementRange(date, valuationDate, latestRetirementDate);
   const savedDate = savedRetirementDate(plannedRetirementDate, dateAllowed);
-  const savedBirthMonth = override === undefined ? birthMonth : undefined;
+  const savedBirthMonth =
+    currentAgeOverride === undefined ? birthMonth : undefined;
   const ageDate = byAge
     ? retirementDateFromAges(
         todayIsoDate(),
@@ -273,7 +274,7 @@ function useCoastDate({
     latestRetirementDate,
     currentAge,
     retirementAge,
-    setCurrentAge,
+    setCurrentAge: setCurrentAgeOverride,
     setRetirementAge,
     ageDate,
     dateOutOfRange,
@@ -283,7 +284,7 @@ function useCoastDate({
 function CoastTargetMode({
   byAge,
   setByAge,
-}: Pick<ReturnType<typeof useCoastDate>, "byAge" | "setByAge">) {
+}: Readonly<Pick<ReturnType<typeof useCoastDate>, "byAge" | "setByAge">>) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <h4 className="mr-2 text-sm font-medium">Your retirement target</h4>
