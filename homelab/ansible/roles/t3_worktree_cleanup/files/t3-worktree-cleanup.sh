@@ -3,13 +3,13 @@
 set -euo pipefail
 
 mode="dry-run"
-database="${HOME}/.t3/userdata/state.sqlite"
+database="${HOME}/.t3/userdata/statev2.sqlite"
 worktree_root="${HOME}/.t3/worktrees"
 state_dir="${HOME}/Library/Application Support/homelab/t3-worktree-cleanup"
 sql_dir="${HOME}/.local/share/homelab/t3-worktree-cleanup/sql"
-deleted_days=2
-archived_days=7
-settled_days=7
+deleted_days=21
+archived_days=21
+settled_days=21
 
 usage() {
   cat <<'EOF'
@@ -24,9 +24,9 @@ Options:
   --worktree-root PATH     Allowed parent directory for removable worktrees.
   --state-dir PATH         Directory used for the single-instance lock.
   --sql-dir PATH           Directory containing the cleanup SQL files.
-  --deleted-days DAYS      Retention after explicit deletion. Default: 2.
-  --archived-days DAYS     Retention after archival. Default: 7.
-  --settled-days DAYS      Retention after settlement. Default: 7.
+  --deleted-days DAYS      Retention after explicit deletion. Default: 21.
+  --archived-days DAYS     Retention after archival. Default: 21.
+  --settled-days DAYS      Retention after settlement. Default: 21.
   -h, --help               Show this help.
 EOF
 }
@@ -117,10 +117,12 @@ run_sql() {
 }
 
 git_binary=/usr/bin/git
+shasum_binary=/usr/bin/shasum
 sqlite_binary=/usr/bin/sqlite3
 ps_binary=/bin/ps
 
 [[ -x "$git_binary" ]] || die "Git is unavailable at $git_binary"
+[[ -x "$shasum_binary" ]] || die "shasum is unavailable at $shasum_binary"
 [[ -x "$sqlite_binary" ]] || die "SQLite is unavailable at $sqlite_binary"
 [[ -x "$ps_binary" ]] || die "ps is unavailable at $ps_binary"
 [[ -f "$database" ]] || die "T3 state database does not exist: $database"
@@ -159,20 +161,17 @@ trap 'exit 143' TERM
 
 worktree_root_physical=$(cd "$worktree_root" && pwd -P)
 
-required_columns='projection_threads:thread_id
-projection_threads:worktree_path
-projection_threads:deleted_at
-projection_threads:archived_at
-projection_threads:settled_at
-projection_threads:updated_at
-projection_threads:pinned_at
-projection_threads:pending_approval_count
-projection_threads:pending_user_input_count
-projection_thread_sessions:thread_id
-projection_thread_sessions:status
-projection_thread_sessions:active_turn_id
-provider_session_runtime:thread_id
-provider_session_runtime:status'
+required_columns='orchestration_v2_projection_threads:thread_id
+orchestration_v2_projection_threads:updated_at
+orchestration_v2_projection_threads:deleted_at
+orchestration_v2_projection_threads:archived_at
+orchestration_v2_projection_threads:payload_json
+orchestration_v2_projection_nodes:thread_id
+orchestration_v2_projection_nodes:status
+orchestration_v2_projection_provider_threads:thread_id
+orchestration_v2_projection_provider_threads:status
+orchestration_v2_projection_provider_sessions:thread_id
+orchestration_v2_projection_provider_sessions:status'
 
 while IFS=: read -r table_name column_name; do
   present=$(run_sql check-column.sql table_name "$table_name" column_name "$column_name")
@@ -196,12 +195,20 @@ while IFS=$'\t' read -r thread_id worktree_path lifecycle lifecycle_at; do
   [[ -n "$thread_id" ]] || continue
 
   case "$thread_id" in
-    *[!A-Za-z0-9._-]*)
+    *[!A-Za-z0-9._:-]*)
       log "SKIP thread has an unsafe identifier: $thread_id"
       skipped_count=$((skipped_count + 1))
       continue
       ;;
     *) ;;
+  esac
+
+  archive_id=$thread_id
+  case "$archive_id" in
+    *:*)
+      archive_digest=$(printf '%s' "$thread_id" | "$shasum_binary" -a 256 | /usr/bin/awk '{print $1}')
+      archive_id="sha256-${archive_digest}"
+      ;;
   esac
 
   if [[ ! -d "$worktree_path" ]]; then
@@ -278,7 +285,7 @@ while IFS=$'\t' read -r thread_id worktree_path lifecycle lifecycle_at; do
 
   timestamp=$(date -u '+%Y%m%dT%H%M%SZ')
   if ! "$git_binary" -C "$worktree_physical" symbolic-ref -q HEAD >/dev/null 2>&1; then
-    head_ref="refs/t3-worktree-archive/${thread_id}/head-${timestamp}"
+    head_ref="refs/t3-worktree-archive/${archive_id}/head-${timestamp}"
     head_oid=$("$git_binary" -C "$worktree_physical" rev-parse HEAD)
     "$git_binary" -C "$worktree_physical" update-ref "$head_ref" "$head_oid"
     "$git_binary" -C "$worktree_physical" cat-file -e "${head_ref}^{commit}"
@@ -293,7 +300,7 @@ while IFS=$'\t' read -r thread_id worktree_path lifecycle lifecycle_at; do
     if [[ -z "$stash_oid" ]] || [[ "$stash_oid" = "$stash_before" ]]; then
       die "failed to create a recovery stash for ${thread_id}"
     fi
-    archive_ref="refs/t3-worktree-archive/${thread_id}/stash-${timestamp}"
+    archive_ref="refs/t3-worktree-archive/${archive_id}/stash-${timestamp}"
     "$git_binary" -C "$worktree_physical" update-ref "$archive_ref" "$stash_oid"
     "$git_binary" -C "$worktree_physical" cat-file -e "${archive_ref}^{commit}"
     if [[ -n "$("$git_binary" -C "$worktree_physical" status --porcelain=v1 --untracked-files=all)" ]]; then

@@ -83,7 +83,20 @@ ente_export_success_marker: >-
   {{ ente_export_state_dir }}/last-success
 ente_export_max_age_hours: 48
 ente_export_max_runtime_seconds: 1800
-netdata_launchd_label: homebrew.mxcl.netdata
+netdata_launchd_label: sh.brew.netdata
+netdata_config_path: /opt/homebrew/etc/netdata/netdata.conf
+netdata_disk_alarm_path: /opt/homebrew/etc/netdata/health.d/disks.conf
+netdata_notifier_path: /opt/homebrew/etc/netdata/health_alarm_notify.conf
+netdata_log_dir: /opt/homebrew/var/log/netdata
+netdata_log_maintenance_label: homelab.netdata-log-maintenance
+netdata_log_maintenance_path: >-
+  {{ ansible_facts.env.HOME }}/.local/bin/netdata-log-maintenance
+netdata_log_maintenance_log_path: >-
+  {{ ansible_facts.env.HOME }}/Library/Logs/homelab/netdata-log-maintenance.log
+netdata_log_max_bytes: 67108864
+netdata_log_archives: 7
+netdata_log_maintenance_hour: 3
+netdata_log_maintenance_minute: 15
 
 t3_worktree_cleanup_launchd_label: homelab.t3-worktree-cleanup
 t3_worktree_cleanup_script_path: "{{ ansible_facts.env.HOME }}/.local/bin/t3-worktree-cleanup"
@@ -92,14 +105,14 @@ t3_worktree_cleanup_sql_dir: >-
 t3_worktree_cleanup_sql_files:
   - check-column.sql
   - select-candidates.sql
-t3_worktree_cleanup_database_path: "{{ ansible_facts.env.HOME }}/.t3/userdata/state.sqlite"
+t3_worktree_cleanup_database_path: "{{ ansible_facts.env.HOME }}/.t3/userdata/statev2.sqlite"
 t3_worktree_cleanup_root: "{{ ansible_facts.env.HOME }}/.t3/worktrees"
 t3_worktree_cleanup_state_dir: >-
   {{ ansible_facts.env.HOME }}/Library/Application Support/homelab/t3-worktree-cleanup
 t3_worktree_cleanup_log_path: >-
   {{ ansible_facts.env.HOME }}/Library/Logs/homelab/t3-worktree-cleanup.log
-t3_worktree_cleanup_deleted_days: 2
-t3_worktree_cleanup_archived_days: 7
-t3_worktree_cleanup_settled_days: 7
+t3_worktree_cleanup_deleted_days: 21
+t3_worktree_cleanup_archived_days: 21
+t3_worktree_cleanup_settled_days: 21
 t3_worktree_cleanup_hour: 4
 t3_worktree_cleanup_minute: 30

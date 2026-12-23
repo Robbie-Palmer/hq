@@ -1,4 +1,16 @@
 .mode tabs
+WITH thread_state AS (
+  SELECT
+    t.thread_id,
+    t.updated_at,
+    t.deleted_at,
+    t.archived_at,
+    t.payload_json,
+    json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
+    json_extract(t.payload_json, '$.settledAt') AS settled_at,
+    json_extract(t.payload_json, '$.pinnedAt') AS pinned_at
+  FROM orchestration_v2_projection_threads AS t
+)
 SELECT
   t.thread_id,
   t.worktree_path,
@@ -8,17 +20,30 @@ SELECT
     ELSE 'settled'
   END,
   COALESCE(t.deleted_at, t.archived_at, t.settled_at)
-FROM projection_threads AS t
-LEFT JOIN projection_thread_sessions AS s ON s.thread_id = t.thread_id
-LEFT JOIN provider_session_runtime AS r ON r.thread_id = t.thread_id
+FROM thread_state AS t
 WHERE t.worktree_path IS NOT NULL
   AND (@thread_id IS NULL OR t.thread_id = @thread_id)
   AND t.pinned_at IS NULL
-  AND t.pending_approval_count = 0
-  AND t.pending_user_input_count = 0
-  AND COALESCE(s.status, 'stopped') NOT IN ('running', 'starting')
-  AND s.active_turn_id IS NULL
-  AND COALESCE(r.status, 'stopped') NOT IN ('running', 'starting')
+  AND COALESCE(json_extract(t.payload_json, '$.pendingApprovalCount'), 0) = 0
+  AND COALESCE(json_extract(t.payload_json, '$.pendingUserInputCount'), 0) = 0
+  AND NOT EXISTS (
+    SELECT 1
+    FROM orchestration_v2_projection_nodes AS n
+    WHERE n.thread_id = t.thread_id
+      AND n.status IN ('pending', 'starting', 'running', 'waiting')
+  )
+  AND NOT EXISTS (
+    SELECT 1
+    FROM orchestration_v2_projection_provider_threads AS p
+    WHERE p.thread_id = t.thread_id
+      AND p.status IN ('active', 'pending', 'starting', 'running', 'waiting')
+  )
+  AND NOT EXISTS (
+    SELECT 1
+    FROM orchestration_v2_projection_provider_sessions AS s
+    WHERE s.thread_id = t.thread_id
+      AND s.status IN ('active', 'pending', 'starting', 'running', 'waiting')
+  )
   AND (
     (t.deleted_at IS NOT NULL AND julianday('now') - julianday(t.deleted_at) >= @deleted_days)
     OR (

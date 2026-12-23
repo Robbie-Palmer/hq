@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import subprocess
 import tempfile
@@ -22,7 +23,7 @@ class T3WorktreeCleanupTest(unittest.TestCase):
         self.repository = self.base / "repository"
         self.worktree_root = self.base / "home" / ".t3" / "worktrees"
         self.state_directory = self.base / "state"
-        self.database = self.base / "state.sqlite"
+        self.database = self.base / "statev2.sqlite"
         self.worktree_root.mkdir(parents=True)
 
         self.git("init", "--initial-branch=main", str(self.repository), cwd=self.base)
@@ -35,24 +36,26 @@ class T3WorktreeCleanupTest(unittest.TestCase):
         with sqlite3.connect(self.database) as connection:
             connection.executescript(
                 """
-                CREATE TABLE projection_threads (
+                CREATE TABLE orchestration_v2_projection_threads (
                     thread_id TEXT PRIMARY KEY,
-                    worktree_path TEXT,
+                    updated_at TEXT NOT NULL,
                     deleted_at TEXT,
                     archived_at TEXT,
-                    settled_at TEXT,
-                    updated_at TEXT NOT NULL,
-                    pinned_at TEXT,
-                    pending_approval_count INTEGER NOT NULL DEFAULT 0,
-                    pending_user_input_count INTEGER NOT NULL DEFAULT 0
+                    payload_json TEXT NOT NULL
                 );
-                CREATE TABLE projection_thread_sessions (
-                    thread_id TEXT PRIMARY KEY,
-                    status TEXT NOT NULL,
-                    active_turn_id TEXT
+                CREATE TABLE orchestration_v2_projection_nodes (
+                    node_id TEXT PRIMARY KEY,
+                    thread_id TEXT NOT NULL,
+                    status TEXT NOT NULL
                 );
-                CREATE TABLE provider_session_runtime (
-                    thread_id TEXT PRIMARY KEY,
+                CREATE TABLE orchestration_v2_projection_provider_threads (
+                    provider_thread_id TEXT PRIMARY KEY,
+                    thread_id TEXT,
+                    status TEXT NOT NULL
+                );
+                CREATE TABLE orchestration_v2_projection_provider_sessions (
+                    provider_session_id TEXT PRIMARY KEY,
+                    thread_id TEXT,
                     status TEXT NOT NULL
                 );
                 """
@@ -78,46 +81,56 @@ class T3WorktreeCleanupTest(unittest.TestCase):
         lifecycle_at: str = "2020-01-01T00:00:00Z",
         session_status: str = "stopped",
         runtime_status: str = "stopped",
+        node_status: str | None = None,
         pinned: bool = False,
         dirty: bool = False,
     ) -> Path:
-        path = self.worktree_root / "project" / f"t3code-{thread_id}"
+        filesystem_id = thread_id.replace(":", "-")
+        path = self.worktree_root / "project" / f"t3code-{filesystem_id}"
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.git("worktree", "add", "-b", f"t3code/{thread_id}", str(path))
+        self.git("worktree", "add", "-b", f"t3code/{filesystem_id}", str(path))
 
         lifecycle_values = {"deleted": None, "archived": None, "settled": None}
         lifecycle_values[lifecycle] = lifecycle_at
         with sqlite3.connect(self.database) as connection:
+            payload = {
+                "worktreePath": str(path),
+                "settledAt": lifecycle_values["settled"],
+                "pinnedAt": lifecycle_at if pinned else None,
+                "pendingApprovalCount": 0,
+                "pendingUserInputCount": 0,
+            }
             connection.execute(
                 """
-                INSERT INTO projection_threads (
+                INSERT INTO orchestration_v2_projection_threads (
                     thread_id,
-                    worktree_path,
+                    updated_at,
                     deleted_at,
                     archived_at,
-                    settled_at,
-                    updated_at,
-                    pinned_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    payload_json
+                ) VALUES (?, ?, ?, ?, ?)
                 """,
                 (
                     thread_id,
-                    str(path),
+                    lifecycle_at,
                     lifecycle_values["deleted"],
                     lifecycle_values["archived"],
-                    lifecycle_values["settled"],
-                    lifecycle_at,
-                    lifecycle_at if pinned else None,
+                    json.dumps(payload),
                 ),
             )
             connection.execute(
-                "INSERT INTO projection_thread_sessions VALUES (?, ?, NULL)",
-                (thread_id, session_status),
+                "INSERT INTO orchestration_v2_projection_provider_sessions VALUES (?, ?, ?)",
+                (f"session-{thread_id}", thread_id, session_status),
             )
             connection.execute(
-                "INSERT INTO provider_session_runtime VALUES (?, ?)",
-                (thread_id, runtime_status),
+                "INSERT INTO orchestration_v2_projection_provider_threads VALUES (?, ?, ?)",
+                (f"provider-{thread_id}", thread_id, runtime_status),
             )
+            if node_status is not None:
+                connection.execute(
+                    "INSERT INTO orchestration_v2_projection_nodes VALUES (?, ?, ?)",
+                    (f"node-{thread_id}", thread_id, node_status),
+                )
 
         if dirty:
             (path / "tracked.txt").write_text("changed\n")
@@ -144,11 +157,11 @@ class T3WorktreeCleanupTest(unittest.TestCase):
                 "--sql-dir",
                 str(SQL_DIRECTORY),
                 "--deleted-days",
-                "2",
+                "21",
                 "--archived-days",
-                "7",
+                "21",
                 "--settled-days",
-                "7",
+                "21",
             ],
             check=check,
             text=True,
@@ -206,13 +219,30 @@ class T3WorktreeCleanupTest(unittest.TestCase):
         )
         pinned = self.add_worktree("pinned", pinned=True)
         running = self.add_worktree("running", session_status="running")
+        waiting = self.add_worktree("waiting", node_status="waiting")
 
         result = self.run_cleanup("--apply")
 
         self.assertTrue(recent.exists())
         self.assertTrue(pinned.exists())
         self.assertTrue(running.exists())
+        self.assertTrue(waiting.exists())
         self.assertIn("candidates=0", result.stdout)
+
+    def test_apply_archives_colon_thread_id_under_hashed_ref(self) -> None:
+        path = self.add_worktree("mcp:launch:example", dirty=True)
+
+        result = self.run_cleanup("--apply")
+
+        self.assertFalse(path.exists())
+        self.assertIn("REMOVE mcp:launch:example lifecycle=settled", result.stdout)
+        refs = self.git(
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/t3-worktree-archive",
+        ).stdout.splitlines()
+        self.assertEqual(1, len(refs))
+        self.assertIn("/sha256-", refs[0])
 
     def test_stale_lock_is_recovered(self) -> None:
         path = self.add_worktree("stale-lock")
