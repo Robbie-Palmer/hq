@@ -1036,6 +1036,7 @@ task, then run recovery:
 
 ```bash
 mise //homelab:virgin-tv-credentials-store
+mise //homelab:virgin-tv-session-profile-trust
 mise //homelab:virgin-tv-session-recover
 ```
 
@@ -1061,6 +1062,12 @@ sensitive Virgin session cookies and must not be committed, shared, or copied
 into unencrypted backups. Override `VIRGIN_TV_BROWSER_PROFILE_DIR` only with a
 similarly restricted, dedicated directory. Do not point it at a normal Chrome
 profile.
+
+After an account-protection pause has cleared, run the profile-trust task once.
+It opens the dedicated profile in ordinary Chrome without Playwright and
+without injecting the Doppler credentials. Sign in manually, confirm TV Go has
+loaded, and close that dedicated browser before running recovery. Later
+recoveries reuse its device identity and session cookies.
 
 The browser is headed by default so the dedicated profile can be trusted once
 and an unexpected verification, MFA prompt, or CAPTCHA can be completed before

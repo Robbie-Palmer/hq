@@ -17,6 +17,7 @@ from recover_virgin_tv_session import (
     allowed_credential_page,
     install_token_and_restart,
     launch_browser_context,
+    open_profile_for_trust,
     prepare_browser_profile,
     read_refresh_token,
     recover_refresh_token,
@@ -210,6 +211,51 @@ def test_browser_profile_is_private_and_dedicated(tmp_path: Path) -> None:
     symlink.symlink_to(profile, target_is_directory=True)
     with pytest.raises(ValueError, match="must not be a symlink"):
         prepare_browser_profile(symlink, home)
+
+
+def test_trust_profile_uses_normal_browser_without_credentials(tmp_path: Path) -> None:
+    browser = tmp_path / "browser"
+    browser.write_text("browser", encoding="utf-8")
+    browser.chmod(0o700)
+    profile = tmp_path / "trusted-profile"
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def runner(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((command, kwargs))
+        return subprocess.CompletedProcess(command, 0)
+
+    open_profile_for_trust(
+        {
+            "PATH": os.environ["PATH"],
+            "VIRGIN_TV_BROWSER_EXECUTABLE": str(browser),
+            "VIRGIN_TV_BROWSER_PROFILE_DIR": str(profile),
+            "VIRGIN_TV_USERNAME": "viewer@example.com",
+            "VIRGIN_TV_PASSWORD": "correct horse",
+            "VIRGIN_TV_TOTP": "123456",
+        },
+        runner=runner,
+    )
+
+    assert calls == [
+        (
+            [
+                str(browser),
+                f"--user-data-dir={profile}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "https://virgintvgo.virginmedia.com/en/home",
+            ],
+            {
+                "check": True,
+                "env": {
+                    "PATH": os.environ["PATH"],
+                    "VIRGIN_TV_BROWSER_EXECUTABLE": str(browser),
+                    "VIRGIN_TV_BROWSER_PROFILE_DIR": str(profile),
+                },
+            },
+        )
+    ]
+    assert profile.stat().st_mode & 0o077 == 0
 
 
 def test_account_protection_screen_is_detected() -> None:

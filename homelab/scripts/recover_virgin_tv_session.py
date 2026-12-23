@@ -472,6 +472,56 @@ def launch_browser_context(
         ) from error
 
 
+def open_profile_for_trust(
+    environment: Mapping[str, str],
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> None:
+    executable = resolve_browser_executable(
+        Path(environment["VIRGIN_TV_BROWSER_EXECUTABLE"])
+        if environment.get("VIRGIN_TV_BROWSER_EXECUTABLE")
+        else None,
+        Path.home(),
+    )
+    if executable is None:
+        raise RuntimeError(
+            "Chromium is unavailable; run "
+            "`mise //homelab:virgin-tv-session-browser-install` first"
+        )
+
+    profile_dir = prepare_browser_profile(
+        Path(
+            environment.get(
+                "VIRGIN_TV_BROWSER_PROFILE_DIR", str(DEFAULT_BROWSER_PROFILE)
+            )
+        ),
+        Path.home(),
+    )
+    clean_environment = dict(environment)
+    for key in SECRET_ENVIRONMENT_KEYS:
+        clean_environment.pop(key, None)
+
+    runner(
+        [
+            str(executable),
+            f"--user-data-dir={profile_dir}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            TV_GO_URL,
+        ],
+        check=True,
+        env=clean_environment,
+    )
+
+
+def trust_profile() -> None:
+    print(
+        "Sign in to Virgin TV Go manually in the dedicated browser, then close "
+        "that browser window."
+    )
+    open_profile_for_trust(os.environ)
+
+
 def recover() -> None:
     settings = RecoverySettings.from_environment(os.environ)
     for key in SECRET_ENVIRONMENT_KEYS:
@@ -498,4 +548,10 @@ def install_browser() -> None:
 
 
 if __name__ == "__main__":
-    fire.Fire({"recover": recover, "install-browser": install_browser})
+    fire.Fire(
+        {
+            "recover": recover,
+            "install-browser": install_browser,
+            "trust-profile": trust_profile,
+        }
+    )

@@ -616,6 +616,10 @@ run = "bash scripts/install-home-virgin-tv-secret.sh"
 description = "Install the isolated Chromium runtime used for Virgin TV session recovery"
 run = "uv run --no-build --script scripts/recover_virgin_tv_session.py install-browser"
 
+[tasks.virgin-tv-session-profile-trust]
+description = "Open the dedicated Virgin TV browser profile for one-time manual trust"
+run = "uv run --no-build --script scripts/recover_virgin_tv_session.py trust-profile"
+
 [tasks.virgin-tv-credentials-store]
 description = "Store the Virgin TV account login in its isolated Doppler config"
 run = "bash scripts/store-home-virgin-tv-credentials.sh"
