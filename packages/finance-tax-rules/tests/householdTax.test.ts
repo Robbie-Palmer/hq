@@ -96,6 +96,20 @@ describe("household UK tax position", () => {
     expect(result.people[0]?.allowances.dividendAllowancePence).toBe(50_000);
   });
 
+  it("uses NI earnings independently of income tax pay for net-pay pensions", () => {
+    const base = request();
+    const salary = base.incomes[0];
+    if (!salary) throw Error("missing salary");
+    const gross = calculateHouseholdTaxPosition(base).people[0];
+    salary.nationalInsurancePayPence = salary.amountPence;
+    salary.amountPence -= 150_000;
+    const netPay = calculateHouseholdTaxPosition(base).people[0];
+    expect(netPay?.nationalInsurance.amountPence).toBe(
+      gross?.nationalInsurance.amountPence,
+    );
+    expect(netPay?.incomeTax.amountPence).toBe(310_000);
+  });
+
   it("switches dividend rates at the tax-year boundary", () => {
     const oldYear = calculateHouseholdTaxPosition(
       request({ taxYear: "2025-26" }),

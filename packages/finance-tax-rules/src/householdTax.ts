@@ -35,6 +35,8 @@ export type HouseholdTaxIncome = {
   memberId: string;
   accountId?: string;
   employmentId?: string;
+  /** Earnings before net-pay pension deductions. Defaults to taxable pay. */
+  nationalInsurancePayPence?: number;
   kind: "employment" | "savings-interest" | "dividend";
   amountPence: number;
   evidence: TaxEvidence;
@@ -634,7 +636,8 @@ function employmentNationalInsurance(
     const employmentId = record.employmentId ?? record.id;
     employmentByJob.set(
       employmentId,
-      (employmentByJob.get(employmentId) ?? 0) + record.amountPence,
+      (employmentByJob.get(employmentId) ?? 0) +
+        (record.nationalInsurancePayPence ?? record.amountPence),
     );
   }
   return sum(

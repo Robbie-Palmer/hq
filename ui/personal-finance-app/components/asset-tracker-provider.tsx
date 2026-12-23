@@ -676,12 +676,16 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     assetAllocationHistory: getAssetAllocationTimeSeries(netWorthRepository),
     transfers: repository.transfers,
     forecastFlows: forecast.recurringFlows,
-    estimatedPayIds: planning.recurringFlows.flatMap((f: RecurringFlow) =>
-      f.projection?.kind === "payroll" &&
-      f.compensationKind === "takeHomeIncome"
-        ? [f.projection.memberId]
-        : [],
-    ),
+    estimatedPayIds: [
+      ...new Set(
+        planning.recurringFlows.flatMap((f: RecurringFlow) =>
+          f.projection?.kind === "payroll" &&
+          f.compensationKind === "takeHomeIncome"
+            ? [f.projection.memberId]
+            : [],
+        ),
+      ),
+    ],
     cashAccountsByMember: Object.fromEntries(
       data.household.members.map((m) => [
         m.id,

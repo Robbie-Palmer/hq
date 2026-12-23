@@ -9,7 +9,10 @@ import {
   mortgageFunding,
 } from "../../domain/householdForecast";
 import type { RecurringFlow } from "../../domain/recurringFlow";
-import { getHouseholdTaxOverview } from "../../domain/taxPosition";
+import {
+  buildHouseholdTaxRequest,
+  getHouseholdTaxOverview,
+} from "../../domain/taxPosition";
 import { buildFlowSankeyData } from "../../lib/flowSankeyData";
 
 const date = "2026-12-01";
@@ -190,6 +193,127 @@ it("allocates household mortgage amounts once and keeps the terms and rate uncha
   expect(loan.mortgageTerms.recordedPayments?.[0]?.amount).toBe(701.01);
 });
 
+it("keeps net-pay pensions in NI earnings but excludes salary sacrifice", () => {
+  const data = example();
+  const role = data.salaryHistory[0];
+  if (!role?.employeePension) throw Error("missing pension");
+  function estimate() {
+    return getHouseholdTaxOverview(
+      householdForecast(data, date),
+      date,
+    ).taxEstimate.people.find((person) => person.memberId === "b");
+  }
+  role.employeePension.arrangement = "netPay";
+  const net = estimate();
+  role.employeePension.arrangement = "salarySacrifice";
+  const sacrifice = estimate();
+  role.employeePension = undefined;
+  const gross = estimate();
+  expect(net?.nationalInsurance.amountPence).toEqual(
+    gross?.nationalInsurance.amountPence,
+  );
+  expect(net?.nationalInsurance.amountPence).toBeGreaterThan(
+    sacrifice?.nationalInsurance.amountPence ?? 0,
+  );
+  expect(net?.incomeTax.amountPence).toEqual(sacrifice?.incomeTax.amountPence);
+});
+
+it.each(["2026-08-01", date])(
+  "uses pension dates for the whole tax year when opened on %s",
+  (asOf) => {
+    const data = example();
+    const role = data.salaryHistory[0];
+    if (!role?.employeePension || !role.employerPension)
+      throw Error("missing pension");
+    role.employeePension.effectiveStart = "2026-10-15";
+    role.employeePension.effectiveEnd = "2027-01-01";
+    role.employerPension.effectiveStart = "2026-12-01";
+    const forecast = householdForecast(data, asOf);
+    const request = buildHouseholdTaxRequest(forecast, asOf);
+    const pay = forecast.recurringFlows.filter(
+      (f) => f.compensationKind === "takeHomeIncome",
+    );
+    expect(pay[0]?.amount).toBeGreaterThan(pay[1]?.amount ?? 0);
+    expect(pay.at(-1)?.amount).toEqual(pay[0]?.amount);
+    // Pay falls on the first. Only November, December and January deduct £125.
+    expect(
+      request.incomes.map((i) => i.amountPence).reduce((a, b) => a + b, 0),
+    ).toBe(2_962_500);
+    expect(
+      request.contributions
+        .map((c) => c.amountPence)
+        .reduce((a, b) => a + b, 0),
+    ).toBe(3 * 12500 + 5 * 7500);
+    expect(householdForecast(forecast, asOf)).toEqual(forecast);
+  },
+);
+
+it("retains earlier earnings for tax after a raise while using the new monthly salary", () => {
+  const data = example();
+  const role = data.salaryHistory[0];
+  if (!role) throw Error("missing job");
+  role.employeePension = undefined;
+  role.employerPension = undefined;
+  role.effectiveEnd = "2026-11-30";
+  data.salaryHistory.push({
+    ...role,
+    id: "raise",
+    effectiveStart: date,
+    effectiveEnd: undefined,
+    grossPay: 36000,
+  });
+  const forecast = householdForecast(data, date);
+  expect(forecast.recurringFlows).toMatchObject([
+    { grossAmount: 2500, endDate: "2026-11-30" },
+    { grossAmount: 3000, startDate: date },
+  ]);
+  expect(
+    buildHouseholdTaxRequest(forecast, date).incomes.map((i) => i.amountPence),
+  ).toEqual([2_050_000, 1_200_000]);
+});
+
+it("skips old tax years and overlapping jobs, then resumes after the overlap", () => {
+  const data = example();
+  const role = data.salaryHistory[0];
+  if (!role) throw Error("missing job");
+  data.salaryHistory.push(
+    {
+      ...role,
+      id: "old",
+      effectiveStart: "2023-01-01",
+      effectiveEnd: "2024-01-01",
+    },
+    {
+      ...role,
+      id: "overlap",
+      employmentId: "second",
+      effectiveStart: "2026-08-01",
+      effectiveEnd: "2026-08-31",
+    },
+  );
+  const pay = householdForecast(data, date).recurringFlows.filter(
+    (f) => f.compensationKind === "takeHomeIncome",
+  );
+  expect(pay).toMatchObject([
+    { startDate: "2026-04-01", endDate: "2026-07-31" },
+    { startDate: "2026-09-01" },
+  ]);
+});
+
+it("applies an explicit employer policy only within the saved pension dates", () => {
+  const data = example();
+  const role = data.salaryHistory[0];
+  if (!role?.employerPension) throw Error("missing employer pension");
+  role.employerPensionPolicy = { kind: "explicit-amount", amountPence: 180000 };
+  role.employerPension.effectiveStart = date;
+  role.employerPension.effectiveEnd = "2027-03-31";
+  expect(
+    householdForecast(data, date).recurringFlows.filter(
+      (f) => f.compensationKind === "employerPension",
+    ),
+  ).toMatchObject([{ startDate: date, endDate: "2027-03-31", amount: 150 }]);
+});
+
 it("estimates only the missing pay period between recorded contracts", () => {
   const data = example();
   const pay = {
@@ -283,7 +407,9 @@ it("leaves unsupported payroll and ambiguous pension destinations out of project
   };
   role.employerPension = undefined;
   expect(householdForecast(data, date).recurringFlows).toMatchObject([
-    { compensationKind: "takeHomeIncome" },
+    { compensationKind: "takeHomeIncome", endDate: "2026-11-30" },
+    { compensationKind: "employeePension", endDate: "2026-11-30" },
+    { compensationKind: "takeHomeIncome", startDate: date },
   ]);
   role.currency = "USD";
   expect(householdForecast(data, date).recurringFlows).toEqual([]);

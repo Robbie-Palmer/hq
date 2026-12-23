@@ -105,6 +105,7 @@ export type RecurringFlow = z.infer<typeof RecurringFlowSchema> & {
   projection?:
     | {
         kind: "payroll";
+        payAnchor?: string;
         memberId: string;
         method: "net-pay" | "salary-sacrifice";
       }
@@ -191,13 +192,15 @@ export function flowOccurrenceDates(
   afterDateExclusive?: string,
 ): string[] {
   const dates: string[] = [];
-  let cursor = parseISO(flow.startDate);
+  const anchor =
+    flow.projection?.kind === "payroll" ? flow.projection.payAnchor : undefined;
+  let cursor = parseISO(anchor ?? flow.startDate);
   for (let i = 0; i < MAX_OCCURRENCES; i++) {
     const iso = format(cursor, "yyyy-MM-dd");
     if (iso > throughDate) break;
     const withinEnd = flow.endDate == null || iso <= flow.endDate;
     const afterFrom = afterDateExclusive == null || iso > afterDateExclusive;
-    if (withinEnd && afterFrom) dates.push(iso);
+    if (iso >= flow.startDate && withinEnd && afterFrom) dates.push(iso);
     cursor = nextOccurrence(cursor, flow.frequency);
   }
   return dates;

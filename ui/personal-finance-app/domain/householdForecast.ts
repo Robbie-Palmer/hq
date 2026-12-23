@@ -13,25 +13,21 @@ import {
 import { taxJurisdiction } from "./jobMoveScenario";
 import { policyEmployer } from "./projectedPayroll";
 import type { RecurringFlow } from "./recurringFlow";
-import { isOneOffPay, salaryForecastAmounts } from "./salaryCalculation";
+import {
+  activeContribution,
+  isOneOffPay,
+  salaryForecastAmounts,
+} from "./salaryCalculation";
 import {
   annualisedGrossPay,
   currentSalaryHistory,
   type PensionContribution,
+  type SalaryHistoryRecord,
 } from "./salaryHistory";
+import { EMPTY_TAX_POSITION, taxYearDates } from "./taxPosition";
 
-function contribution(
-  term: PensionContribution | undefined,
-  gross: number,
-  date: string,
-) {
-  if (
-    !term ||
-    term.arrangement === "none" ||
-    (term.effectiveStart && term.effectiveStart > date) ||
-    (term.effectiveEnd && term.effectiveEnd < date)
-  )
-    return 0;
+function contribution(term: PensionContribution | undefined, gross: number) {
+  if (!term || term.arrangement === "none") return 0;
   if (
     term.amount != null ||
     (term.basis !== "grossPay" && term.basis !== "unknown")
@@ -59,53 +55,124 @@ function payAccount(data: AssetTrackerData, id: string) {
   return cash.find((a) => /\bcurrent\b/i.test(a.name)) ?? cash[0];
 }
 
-function activeRole(data: AssetTrackerData, id: string, date: string) {
-  const jobs = currentSalaryHistory(data.salaryHistory ?? []).filter(
-    (r) =>
-      !isOneOffPay(r) &&
-      salaryMemberId(r, data.household.members) === id &&
-      r.effectiveStart <= date &&
-      (!r.effectiveEnd || r.effectiveEnd >= date),
+type PayWindow = { from?: string; to?: string };
+type PayPeriod = {
+  role: SalaryHistoryRecord;
+  startDate: string;
+  endDate?: string;
+  anchor: string;
+};
+
+function roleBoundaries(role: SalaryHistoryRecord) {
+  const dates = [role.effectiveStart];
+  const until = role.effectiveEnd && adjacentDay(role.effectiveEnd, 1);
+  if (until) dates.push(until);
+  for (const term of [role.employeePension, role.employerPension]) {
+    if (term?.effectiveStart) dates.push(term.effectiveStart);
+    if (term?.effectiveEnd) dates.push(adjacentDay(term.effectiveEnd, 1));
+  }
+  return dates.filter(
+    (day) => day >= role.effectiveStart && (!until || day <= until),
   );
-  const role = jobs[0];
-  return jobs.length === 1 && role?.currency === "GBP" ? role : null;
+}
+
+// Keep one monthly payday across pension changes and consecutive salary records.
+// Only infer pay where the member has a single unambiguous role.
+function payPeriods(
+  data: AssetTrackerData,
+  id: string,
+  gap: PayWindow,
+  asOf: string,
+) {
+  const { from } = taxYearDates(
+    (data.taxPosition ?? EMPTY_TAX_POSITION).taxYear,
+  );
+  const jobs = currentSalaryHistory(data.salaryHistory ?? []).filter(
+    (r) => !isOneOffPay(r) && salaryMemberId(r, data.household.members) === id,
+  );
+  const cuts = new Set(jobs.flatMap(roleBoundaries));
+  if (gap.from) cuts.add(gap.from);
+  const dates = [...cuts]
+    .filter(
+      (day) => (!gap.from || day >= gap.from) && (!gap.to || day <= gap.to),
+    )
+    .sort();
+  const periods: PayPeriod[] = [];
+  let previous: PayPeriod | undefined;
+  for (const [index, startDate] of dates.entries()) {
+    const active = jobs.filter(
+      (r) =>
+        r.effectiveStart <= startDate &&
+        (!r.effectiveEnd || r.effectiveEnd >= startDate),
+    );
+    const role = active[0];
+    if (active.length !== 1 || role?.currency !== "GBP") {
+      previous = undefined;
+      continue;
+    }
+    const next = dates[index + 1];
+    const endDate = next ? adjacentDay(next, -1) : gap.to;
+    const anchor: string =
+      previous && previous.role.employmentId === role.employmentId
+        ? previous.anchor
+        : startDate;
+    previous = { role, startDate, endDate, anchor };
+    if (!endDate || endDate >= from || endDate >= asOf) periods.push(previous);
+  }
+  return periods;
+}
+
+function estimatedPension(
+  role: SalaryHistoryRecord,
+  gross: number,
+  date: string,
+) {
+  const employeeTerm = activeContribution(role.employeePension, date);
+  const arrangement = employeeTerm?.arrangement;
+  const employee = contribution(employeeTerm, gross);
+  if (
+    employee == null ||
+    arrangement === "reliefAtSource" ||
+    arrangement === "other"
+  )
+    return null;
+  const employerTerm = activeContribution(role.employerPension, date);
+  const policy = role.employerPensionPolicy;
+  const usePolicy =
+    policy &&
+    policy.kind !== "unknown" &&
+    (!role.employerPension || employerTerm);
+  const employer = usePolicy
+    ? policyEmployer(
+        date,
+        gross,
+        employee,
+        policy,
+        salaryForecastAmounts(role, date) ?? {},
+      )
+    : contribution(employerTerm, gross);
+  if (employer == null) return null;
+  return { employee, employer, arrangement };
 }
 
 function estimatePay(
   data: AssetTrackerData,
   id: string,
   displayName: string,
-  date: string,
-  gap: { from?: string; to?: string },
+  asOf: string,
+  { role, startDate, endDate, anchor }: PayPeriod,
 ) {
-  const role = activeRole(data, id, date);
-  if (!role) return [];
+  const date =
+    asOf < startDate ? startDate : endDate && asOf > endDate ? endDate : asOf;
   const gross = annualisedGrossPay(role);
   const jurisdiction =
     data.taxPosition?.profiles.find((p) => p.memberId === id)?.jurisdiction ??
     taxJurisdiction(role.jurisdiction);
   const cash = payAccount(data, id);
   if (!gross || !cash || !jurisdiction) return [];
-  const employee = contribution(role.employeePension, gross, date);
-  const policy = role.employerPensionPolicy;
-  const employer =
-    policy && policy.kind !== "unknown" && employee != null
-      ? policyEmployer(
-          date,
-          gross,
-          employee,
-          policy,
-          salaryForecastAmounts(role, date) ?? {},
-        )
-      : contribution(role.employerPension, gross, date);
-  const arrangement = role.employeePension?.arrangement;
-  if (
-    employee == null ||
-    employer == null ||
-    arrangement === "reliefAtSource" ||
-    arrangement === "other"
-  )
-    return [];
+  const pension = estimatedPension(role, gross, date);
+  if (!pension) return [];
+  const { employee, employer, arrangement } = pension;
   const pensions = personalAccounts(data, id).filter(
     (a) =>
       a.taxWrapper === "pension" ||
@@ -120,6 +187,7 @@ function estimatePay(
     pensionMethod,
   })?.(gross);
   if (!net) return [];
+  const suffix = date === asOf ? "" : `:${startDate}`;
   const flows: RecurringFlow[] = [];
   const add = (
     kind: NonNullable<RecurringFlow["compensationKind"]>,
@@ -129,19 +197,18 @@ function estimatePay(
   ) => {
     if (annual <= 0) return;
     flows.push({
-      id: `estimated-pay:${id}:${kind}`,
-      projection: { kind: "payroll", memberId: id, method: pensionMethod },
+      id: `estimated-pay:${id}:${kind}${suffix}`,
+      projection: {
+        kind: "payroll",
+        memberId: id,
+        method: pensionMethod,
+        payAnchor: anchor,
+      },
       name: `${displayName} · ${name} (estimate)`,
       currency: "GBP",
       frequency: "monthly",
-      startDate:
-        gap.from && gap.from > role.effectiveStart
-          ? gap.from
-          : role.effectiveStart,
-      endDate:
-        gap.to && (!role.effectiveEnd || gap.to < role.effectiveEnd)
-          ? gap.to
-          : role.effectiveEnd,
+      startDate,
+      endDate,
       compensationKind: kind,
       amount: annual / 12,
       toAccountId,
@@ -190,7 +257,9 @@ export function householdForecast(data: AssetTrackerData, date: string) {
   const estimates = data.household.members.flatMap(({ id, displayName }) => {
     const gap = payrollWindow(data, id, date);
     if (!gap) return [];
-    const flows = estimatePay(data, id, displayName, date, gap);
+    const flows = payPeriods(data, id, gap, date).flatMap((period) =>
+      estimatePay(data, id, displayName, date, period),
+    );
     if (flows.some((flow) => stored.has(flow.id))) return [];
     for (const flow of flows) recurringFlows[flow.id] = personalOwnership(id);
     return flows;
