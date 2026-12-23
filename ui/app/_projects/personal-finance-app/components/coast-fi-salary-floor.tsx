@@ -137,7 +137,7 @@ function useSalaryAssumptions() {
   const { employmentPayReferences: payReferences } = useAssetTracker(selectPay);
   const savedRegion =
     payReferences?.length === 1 ? payReferences[0]?.jurisdiction : null;
-  const [regionOverride, setRegion] = useState<Jurisdiction>();
+  const [regionOverride, setRegionOverride] = useState<Jurisdiction>();
   const [pensionMethod, setPensionMethod] =
     useState<PensionContributionMethod>("salary-sacrifice");
   const [pension, setPension] = useState(0);
@@ -147,7 +147,7 @@ function useSalaryAssumptions() {
     regionOverride ?? savedRegion ?? "england-and-northern-ireland";
   return {
     region,
-    setRegion,
+    setRegionOverride,
     pension,
     setPension,
     pensionMethod,
@@ -161,7 +161,7 @@ function useSalaryAssumptions() {
 
 function SalaryAssumptions({
   region,
-  setRegion,
+  setRegionOverride,
   pension,
   setPension,
   pensionMethod,
@@ -179,7 +179,7 @@ function SalaryAssumptions({
           label="UK tax region"
           value={region}
           options={TAX_REGIONS}
-          onChange={setRegion}
+          onChange={setRegionOverride}
         />
         <AnnualAmountField
           label="Other take-home income (£/yr)"
