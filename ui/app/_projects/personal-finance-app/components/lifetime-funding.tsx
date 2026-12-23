@@ -75,14 +75,12 @@ export function LifetimeFundingOptions({
             {reserve.monthly !== null && firstDeposit ? (
               <>
                 {" "}
-                or <strong>{money(reserve.monthly)} a month</strong> from{" "}
-                {dateLabel(firstDeposit)} through the final statement.
+                or <strong>{money(reserve.monthly)} a month</strong> in today’s
+                money from {dateLabel(firstDeposit)} through the final
+                statement.
               </>
             ) : (
-              <>
-                . Monthly deposits alone would start too late for the first
-                bill.
-              </>
+              ". Monthly deposits alone would start too late to cover every bill."
             )}
           </p>
           <p className="text-xs text-muted-foreground">
@@ -95,8 +93,8 @@ export function LifetimeFundingOptions({
       )}
       {unallocated > 0 && (
         <p className="text-muted-foreground">
-          {money(unallocated)} of surplus income has no destination across the
-          forecast. It cannot cover later bills.
+          Across the forecast, surplus income with no destination totals{" "}
+          {money(unallocated)} in today’s money. It cannot cover later bills.
         </p>
       )}
     </>

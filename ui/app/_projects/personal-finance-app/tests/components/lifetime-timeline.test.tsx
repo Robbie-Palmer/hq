@@ -289,8 +289,10 @@ describe("Lifetime balances", () => {
     fireEvent.click(screen.getByText(/How the month was funded/));
     expect(screen.queryByText("Covering projected shortfalls")).toBeNull();
     expect(
-      screen.getByText(/of surplus income has no destination/),
-    ).toHaveTextContent("It cannot cover later bills.");
+      screen.getByText(/surplus income with no destination/),
+    ).toHaveTextContent(
+      "£2,280.10 in today’s money. It cannot cover later bills.",
+    );
     expect(screen.getByText(/Surplus without a destination/)).toHaveTextContent(
       "£200.00",
     );
@@ -502,7 +504,7 @@ describe("Retirement reserve estimates", () => {
     expect(
       screen.getByText("Covering projected shortfalls").nextElementSibling,
     ).toHaveTextContent(
-      "£180.00 on 31 Jan 2026 or £150.00 a month from 28 Feb 2026 through the final statement",
+      "£180.00 on 31 Jan 2026 or £150.00 a month in today’s money from 28 Feb 2026 through the final statement",
     );
   });
 
@@ -521,10 +523,12 @@ describe("Retirement reserve estimates", () => {
     });
   });
 
-  it("discounts each draw at the last available statement and omits deposits that would arrive too late", () => {
+  it("discounts each draw and flags a second bill due before the first deposit", () => {
     const model = comparison({
       ...empty,
+      accounts: [{ ...cash, balance: 50 }],
       plannedFlows: [
+        { ...bill, date: "2026-02-01", amount: -50 },
         { ...bill, date: "2026-02-08", amount: -100 },
         { ...bill, date: "2026-02-28", amount: -100 },
       ],
@@ -536,7 +540,7 @@ describe("Retirement reserve estimates", () => {
     ).nextElementSibling;
     expect(estimate).toHaveTextContent("$199.21 on 31 Jan 2026");
     expect(estimate).toHaveTextContent(
-      "Monthly deposits alone would start too late",
+      "Monthly deposits alone would start too late to cover every bill.",
     );
   });
 
