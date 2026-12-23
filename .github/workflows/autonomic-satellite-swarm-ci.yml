@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-mise
+      - uses: $/.github/actions/setup-mise
 
       - name: Build and test the locked package
         run: mise run //cpp/autonomic-satellite-swarm:nix-flake-check
