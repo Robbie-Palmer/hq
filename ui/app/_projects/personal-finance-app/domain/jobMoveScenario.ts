@@ -1352,15 +1352,12 @@ export function compareJobMoveScenario(
   const baselineWindow = baseline.slice(0, window.projectionMonths + 1);
   const scenarioWindow = projected.slice(0, window.projectionMonths + 1);
   const target = input.financialIndependenceTarget;
-  const fiTargetAt = (date: string) =>
-    target == null || input.fiPlanning == null
-      ? target
-      : retirementFundsNeeded(
-          input.fiPlanning,
-          date,
-          target,
-          date > input.startDate ? date : undefined,
-        ).retirementTarget;
+  const fiTargetAt = (date: string) => {
+    if (target == null || input.fiPlanning == null) return target;
+    const paidThrough = date > input.startDate ? date : undefined;
+    return retirementFundsNeeded(input.fiPlanning, date, target, paidThrough)
+      .retirementTarget;
+  };
   const timeline = comparisonTimeline({
     baseline,
     projected,
