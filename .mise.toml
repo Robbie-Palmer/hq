@@ -752,14 +752,6 @@ exit "$STATUS"
 description = "Install all dependencies (root and workspaces)"
 run = "pnpm install"
 
-[tasks."ci:timings"]
-description = "Compare finance app PR checks with the pre-split baseline"
-run = "node scripts/ci-timings.mjs"
-
-[tasks."ci:timings:test"]
-description = "Check CI timing samples and elapsed time calculations"
-run = "node --test scripts/ci-timings.test.mjs"
-
 [tasks."sonar:reports"]
 description = "Plan, generate and transfer affected CI coverage reports"
 env = { SONAR_MISE_BIN = "{{mise_bin}}" }

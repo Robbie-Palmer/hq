@@ -71,28 +71,6 @@ the shared inputs in `scripts/affected-projects.mjs`. Main, manual runs,
 global tooling changes and unavailable Git comparisons retain full coverage.
 Run `mise //:sonar:coverage` locally for the complete suite.
 
-### Finance CI timings
-
-The [Finance CI timings workflow](.github/workflows/ci-timings.yml) runs daily
-and on demand, outside the PR checks. Open its job summary for the comparison
-or download the JSON artifact for individual PRs. To query GitHub locally,
-sign in with the GitHub CLI and run `mise //:ci:timings`.
-
-The [baseline](scripts/ci-timings-baseline.json) covers 22–23 December 2026,
-after the standalone deployment in #2315 and before the build split. Each
-report checks the 50 most recently updated PRs merged into main. A sample
-must touch the finance app and may also change finance packages. The app
-directory moved from `ui/app/_projects/personal-finance-app` to
-`ui/personal-finance-app`. Only complete, successful first runs on each
-PR's final revision count. Reruns, mixed changes and truncated results
-would make the comparison less reliable.
-
-Elapsed time runs from the first PR workflow's creation to the last job's
-completion, including queues. The report shows the median and nearest-rank
-90th percentile. Combined job time adds up parallel work in UI CI, SonarQube,
-pnpm compatibility and preview. It measures runner use in seconds before
-billing adjustments. Small samples and cache conditions can affect both.
-
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Coding agents should also read [AGENTS.md](AGENTS.md).
