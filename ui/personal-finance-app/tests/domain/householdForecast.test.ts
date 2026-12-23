@@ -8,10 +8,14 @@ import {
   householdForecast,
   mortgageFunding,
 } from "../../domain/householdForecast";
-import type { RecurringFlow } from "../../domain/recurringFlow";
+import {
+  flowOccurrenceDates,
+  type RecurringFlow,
+} from "../../domain/recurringFlow";
 import {
   buildHouseholdTaxRequest,
   getHouseholdTaxOverview,
+  suggestedAnnualEmploymentIncomePence,
 } from "../../domain/taxPosition";
 import { buildFlowSankeyData } from "../../lib/flowSankeyData";
 
@@ -204,6 +208,13 @@ it("keeps net-pay pensions in NI earnings but excludes salary sacrifice", () => 
     ).taxEstimate.people.find((person) => person.memberId === "b");
   }
   role.employeePension.arrangement = "netPay";
+  expect(
+    suggestedAnnualEmploymentIncomePence(
+      householdForecast(data, date),
+      "b",
+      "2026-27",
+    ),
+  ).toEqual({ taxable: 2_850_000, ni: 3_000_000 });
   const net = estimate();
   role.employeePension.arrangement = "salarySacrifice";
   const sacrifice = estimate();
@@ -312,6 +323,47 @@ it("applies an explicit employer policy only within the saved pension dates", ()
       (f) => f.compensationKind === "employerPension",
     ),
   ).toMatchObject([{ startDate: date, endDate: "2027-03-31", amount: 150 }]);
+});
+
+it("keeps the role payday across a mid-month gap in recorded pay", () => {
+  const data = example();
+  data.recurringFlows = [
+    {
+      ...payment,
+      fromAccountId: undefined,
+      toAccountId: "current",
+      startDate: "2026-04-01",
+      endDate: "2026-11-14",
+      compensationKind: "takeHomeIncome",
+    },
+  ];
+  data.ownership.recurringFlows.monthly = personalOwnership("b");
+  const estimates = householdForecast(data, date).recurringFlows.slice(1);
+  expect(estimates).toHaveLength(3);
+  for (const flow of estimates) {
+    expect(flow.startDate).toBe("2026-11-15");
+    expect(flowOccurrenceDates(flow, "2026-12-31")).toEqual([date]);
+  }
+});
+
+it("returns to the original payroll day after a short month", () => {
+  const data = example();
+  const role = data.salaryHistory[0];
+  if (!role) throw Error("Missing role");
+  role.effectiveStart = "2026-01-31";
+  const [pay] = householdForecast(data, date).recurringFlows;
+  if (!pay) throw Error("Missing pay");
+  expect(flowOccurrenceDates(pay, "2026-03-31")).toEqual([
+    "2026-01-31",
+    "2026-02-28",
+    "2026-03-31",
+  ]);
+  expect(
+    flowOccurrenceDates(
+      { ...payment, startDate: role.effectiveStart },
+      "2026-03-31",
+    ),
+  ).toEqual(["2026-01-31", "2026-02-28", "2026-03-28"]);
 });
 
 it("estimates only the missing pay period between recorded contracts", () => {
@@ -503,6 +555,22 @@ it("splits two pennies once across four equal owners", () => {
   expect(parts).toMatchObject([
     { id: "monthly:share:a", amount: 0.01 },
     { id: "monthly:share:c", amount: 0.01 },
+  ]);
+  data.recurringFlows = [{ ...payment, amount: 0.02, frequency: "weekly" }];
+  const weekly = mortgageFunding(data).recurringFlows;
+  expect(weekly.map((f) => f.amount)).toEqual([0.01, 0, 0.01, 0]);
+  const accounts = data.accounts.map((a) => ({
+    ...a,
+    isOpen: true,
+    latestBalance: 0,
+  }));
+  const chart = buildFlowSankeyData(accounts, weekly, {}, date);
+  expect(chart.links.map((l) => l.value)).toEqual([0.09]);
+  expect(chart.breakdown?.map((row) => row.value)).toEqual([
+    0.02, 0.03, 0.02, 0.02,
+  ]);
+  expect(data.recurringFlows).toEqual([
+    { ...payment, amount: 0.02, frequency: "weekly" },
   ]);
 });
 

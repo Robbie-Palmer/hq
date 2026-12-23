@@ -80,6 +80,24 @@ function roleBoundaries(role: SalaryHistoryRecord) {
   );
 }
 
+function solePayrollRole(jobs: SalaryHistoryRecord[], date: string) {
+  const active = jobs.filter(
+    (r) =>
+      r.effectiveStart <= date && (!r.effectiveEnd || r.effectiveEnd >= date),
+  );
+  return active.length === 1 && active[0]?.currency === "GBP"
+    ? active[0]
+    : undefined;
+}
+
+function payrollBoundaries(jobs: SalaryHistoryRecord[], gap: PayWindow) {
+  const cuts = new Set(jobs.flatMap(roleBoundaries));
+  if (gap.from) cuts.add(gap.from);
+  return [...cuts]
+    .filter((day) => !gap.to || day <= gap.to)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 // Keep one monthly payday across pension changes and consecutive salary records.
 // Only infer pay where the member has a single unambiguous role.
 function payPeriods(
@@ -94,23 +112,12 @@ function payPeriods(
   const jobs = currentSalaryHistory(data.salaryHistory ?? []).filter(
     (r) => !isOneOffPay(r) && salaryMemberId(r, data.household.members) === id,
   );
-  const cuts = new Set(jobs.flatMap(roleBoundaries));
-  if (gap.from) cuts.add(gap.from);
-  const dates = [...cuts]
-    .filter(
-      (day) => (!gap.from || day >= gap.from) && (!gap.to || day <= gap.to),
-    )
-    .sort((a, b) => a.localeCompare(b));
+  const dates = payrollBoundaries(jobs, gap);
   const periods: PayPeriod[] = [];
   let previous: PayPeriod | undefined;
   for (const [index, startDate] of dates.entries()) {
-    const active = jobs.filter(
-      (r) =>
-        r.effectiveStart <= startDate &&
-        (!r.effectiveEnd || r.effectiveEnd >= startDate),
-    );
-    const role = active[0];
-    if (active.length !== 1 || role?.currency !== "GBP") {
+    const role = solePayrollRole(jobs, startDate);
+    if (!role) {
       previous = undefined;
       continue;
     }
@@ -121,6 +128,8 @@ function payPeriods(
         ? previous.anchor
         : startDate;
     previous = { role, startDate, endDate, anchor };
+    // Earlier boundaries establish the payday even when recorded pay covers them.
+    if (gap.from && startDate < gap.from) continue;
     if (!endDate || endDate >= from || endDate >= asOf) periods.push(previous);
   }
   return periods;
@@ -287,7 +296,9 @@ function mortgageShares(
   return owner.shares.flatMap(({ memberId }) => {
     const allocate = memberAmount(owner, memberId);
     const amount = allocate(payment);
-    if (amount <= 0) return [];
+    const monthlyShare = allocate(monthlyAmount(flow));
+    // A share below a penny per debit can still fund part of the monthly map.
+    if (amount <= 0 && monthlyShare <= 0) return [];
     const name = data.household.members.find(
       (m) => m.id === memberId,
     )?.displayName;
@@ -304,7 +315,7 @@ function mortgageShares(
         amount,
         projection: {
           kind: "mortgage-share" as const,
-          monthlyShare: allocate(monthlyAmount(flow)),
+          monthlyShare,
         },
         name: `${name} · mortgage share`,
       },

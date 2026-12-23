@@ -449,11 +449,19 @@ describe("RetirementStressPlanner", () => {
     );
     expect(pay).toHaveValue(30000);
     expect(pension).toHaveValue(1200);
+    expect(
+      JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
+        .continueEstimatedPayroll,
+    ).toBe(true);
     fireEvent.click(
       screen.getByRole("button", { name: "Use tracked amounts" }),
     );
     expect(pay).toHaveValue(0);
     expect(pension).toHaveValue(0);
+    expect(
+      JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
+        .continueEstimatedPayroll,
+    ).toBeUndefined();
   });
 
   it("refreshes amounts on request without replacing dates, delayed income or a missing spending estimate", () => {

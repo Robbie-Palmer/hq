@@ -71,6 +71,10 @@ function activeOn(flow: RecurringFlow, date: string) {
   return flow.startDate <= date && (!flow.endDate || date <= flow.endDate);
 }
 
+export function isOngoingPayment(flow: RecurringFlow) {
+  return flow.projection?.kind !== "payroll" || !flow.endDate;
+}
+
 export function retirementPayments(
   accounts: readonly Pick<
     AccountDetailView,

@@ -29,6 +29,7 @@ import {
 } from "../domain/forecastAccess";
 import { plannedMovements } from "../domain/plannedMovements";
 import {
+  isOngoingPayment,
   type RetirementDefaults,
   retirementDefaults,
   retirementPayments,
@@ -89,12 +90,12 @@ function trackedInputs(tracker: PlannerTracker) {
   const date = tracker.valuationDate ?? todayIsoDate();
   const inputs = plannerInputs(tracker, date);
   const spending = retirementSpending(tracker.financialIndependence);
-  const ends = new Set<string>();
-  const ongoing = inputs.recurringFlows.filter((flow) => {
-    if (flow.projection?.kind !== "payroll" || !flow.endDate) return true;
-    ends.add(flow.endDate);
-    return false;
-  });
+  const ends = new Set(
+    inputs.recurringFlows.flatMap((flow) =>
+      !isOngoingPayment(flow) && flow.endDate ? [flow.endDate] : [],
+    ),
+  );
+  const ongoing = inputs.recurringFlows.filter(isOngoingPayment);
   const defaults = retirementDefaults(date, spending, ongoing);
   const continuation = ends.size
     ? {
@@ -170,6 +171,7 @@ function PayrollContinuation({
         onClick={() =>
           editor.setDraft({
             ...editor.draft,
+            continueEstimatedPayroll: true,
             annualNetEmploymentIncome,
             annualEmployeePensionContribution,
             annualEmployerPensionContribution,
@@ -199,6 +201,7 @@ function StartingAmounts({
 }>) {
   const { startDate, ...amounts } = defaults;
   const available = {
+    continueEstimatedPayroll: undefined,
     ...amounts,
     annualSpending: amounts.annualSpending || draft.annualSpending,
   };
@@ -367,7 +370,7 @@ function PrivatePensionAccess({
         <p key={account.id}>
           <strong className="block">Private pension · {account.name}</strong>
           {account.inferredPension &&
-            "Treated as a pension because of recorded pension contributions. "}
+            "Treated as a pension because of pension contributions. "}
           {pensionAccessMessage(account, override)}
         </p>
       ))}

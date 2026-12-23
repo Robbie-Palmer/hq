@@ -9,20 +9,23 @@ export type PensionContributionPlan = {
 // The draft sets the totals. Recurring payments only determine their split.
 export function allocatePensions(
   totals: Omit<PensionContributionPlan, "accountId">,
-  pensions: readonly string[],
+  pensions: readonly { id: string; estimatedOnlyPension?: boolean }[],
   flows: readonly RecurringFlow[],
   date: string,
 ): PensionContributionPlan[] {
   if (totals.annualEmployeeGross === 0 && totals.annualEmployer === 0)
     return [];
-  const plans = pensions.map((accountId) => ({
+  const plans = pensions.map(({ id: accountId }) => ({
     accountId,
     annualEmployeeGross: 0,
     annualEmployer: 0,
   }));
-  const [first] = plans;
-  if (!first)
+  if (!plans.length)
     throw new Error("Pension contributions need a tracked pension account");
+  // A forecast can identify locked capital without changing the sole
+  // recorded destination for a contribution with no payment weights.
+  const recorded = plans.filter((_, i) => !pensions[i]?.estimatedOnlyPension);
+  const fallback = recorded.length === 1 ? recorded[0] : undefined;
   for (const [kind, field, source] of [
     ["employeePension", "annualEmployeeGross", "employee"],
     ["employerPension", "annualEmployer", "employer"],
@@ -34,8 +37,8 @@ export function allocatePensions(
         f.startDate <= date &&
         (!f.endDate || f.endDate >= date),
     );
-    if (!active.length && plans.length === 1) {
-      first[field] = totals[field];
+    if (!active.length && fallback) {
+      fallback[field] = totals[field];
       continue;
     }
     const sum = setPaymentWeights(plans, active, field);

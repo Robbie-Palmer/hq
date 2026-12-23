@@ -92,6 +92,7 @@ import {
   type DeleteSnapshotInput,
   getEmptyData,
   type HouseholdScope,
+  hasPayrollSettings,
   type ImportAccountHistoryInput,
   type ImportIncomeHistoryInput,
   type ImportSalaryHistoryInput,
@@ -337,8 +338,7 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
-  if (data.household.members.some((m) => m.defaultCashAccountId))
-    return latestStorageVersion;
+  if (hasPayrollSettings(data)) return latestStorageVersion;
   if (data.household.relationships?.length) return relationshipStorageVersion;
   if (data.savingScenarios?.length) return savingStorageVersion;
   if (data.retirementDraft) return retirementStorageVersion;

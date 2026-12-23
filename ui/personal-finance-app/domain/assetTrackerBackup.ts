@@ -3,6 +3,7 @@ import {
   type AssetTrackerData,
   AssetTrackerDataError,
   AssetTrackerDataSchema,
+  hasPayrollSettings,
 } from "./assetTrackerData";
 import { buildRepository } from "./assetTrackerRepository";
 import { CurrencySchema } from "./currency";
@@ -178,8 +179,7 @@ function parseBackupData(raw: unknown): AssetTrackerData {
 
 // Write the oldest compatible format for builds that predate these features.
 function backupVersion(data: AssetTrackerData) {
-  if (data.household.members.some((m) => m.defaultCashAccountId))
-    return ASSET_TRACKER_BACKUP_VERSION;
+  if (hasPayrollSettings(data)) return ASSET_TRACKER_BACKUP_VERSION;
   if (data.household.relationships?.length) return 9;
   return data.savingScenarios?.length ? 8 : 7;
 }

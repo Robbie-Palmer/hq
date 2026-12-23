@@ -194,14 +194,17 @@ export function flowOccurrenceDates(
   const dates: string[] = [];
   const anchor =
     flow.projection?.kind === "payroll" ? flow.projection.payAnchor : undefined;
-  let cursor = parseISO(anchor ?? flow.startDate);
+  const first = parseISO(anchor ?? flow.startDate);
+  let cursor = first;
   for (let i = 0; i < MAX_OCCURRENCES; i++) {
     const iso = format(cursor, "yyyy-MM-dd");
     if (iso > throughDate) break;
     const withinEnd = flow.endDate == null || iso <= flow.endDate;
     const afterFrom = afterDateExclusive == null || iso > afterDateExclusive;
     if (iso >= flow.startDate && withinEnd && afterFrom) dates.push(iso);
-    cursor = nextOccurrence(cursor, flow.frequency);
+    cursor = anchor
+      ? addMonths(first, i + 1)
+      : nextOccurrence(cursor, flow.frequency);
   }
   return dates;
 }

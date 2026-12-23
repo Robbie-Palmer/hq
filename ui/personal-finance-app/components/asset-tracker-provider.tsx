@@ -254,7 +254,10 @@ export interface AssetTrackerContextValue {
   taxEstimate: HouseholdTaxEstimate;
   taxPosition?: TaxPositionData;
   soleTraderScenarios: HouseholdSoleTraderScenario[];
-  taxSetupIncomeSuggestions: Record<string, number | null>;
+  taxSetupIncomeSuggestions: Record<
+    string,
+    ReturnType<typeof suggestedAnnualEmploymentIncomePence>
+  >;
   /** Annualised portfolio growth, excluding recorded external money in/out */
   portfolioReturn: number | null;
   positionSummary: PortfolioPositionSummary | null;

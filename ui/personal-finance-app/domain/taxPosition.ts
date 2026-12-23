@@ -44,17 +44,25 @@ export function defaultTaxProfile(memberId: string): TaxProfileSetup {
   };
 }
 
-const TaxIncomeSchema = z.object({
-  id: z.string().trim().min(1),
-  memberId: z.string().trim().min(1),
-  date: z.iso.date(),
-  accountId: z.string().trim().min(1).optional(),
-  employmentId: z.string().trim().min(1).optional(),
-  kind: z.enum(["employment", "savings-interest", "dividend"]),
-  amountPence: z.number().int().nonnegative(),
-  evidence: EvidenceSchema,
-  correctsId: z.string().trim().min(1).optional(),
-});
+const TaxIncomeSchema = z
+  .object({
+    id: z.string().trim().min(1),
+    memberId: z.string().trim().min(1),
+    date: z.iso.date(),
+    accountId: z.string().trim().min(1).optional(),
+    employmentId: z.string().trim().min(1).optional(),
+    kind: z.enum(["employment", "savings-interest", "dividend"]),
+    amountPence: z.number().int().nonnegative(),
+    nationalInsurancePayPence: z.number().int().nonnegative().optional(),
+    evidence: EvidenceSchema,
+    correctsId: z.string().trim().min(1).optional(),
+  })
+  .refine(
+    (row) => row.kind === "employment" || row.nationalInsurancePayPence == null,
+    {
+      message: "Only employment income can specify National Insurance pay",
+    },
+  );
 
 const TaxDisposalSchema = z.object({
   id: z.string().trim().min(1),
@@ -207,10 +215,10 @@ export function suggestedAnnualEmploymentIncomePence(
   data: AssetTrackerData,
   memberId: string,
   taxYear: string,
-): number | null {
+) {
   const { from, to } = taxYearDates(taxYear);
-  const { taxable: amount } = recurringEmploymentPay(data, memberId, from, to);
-  return amount > 0 ? amount : null;
+  const pay = recurringEmploymentPay(data, memberId, from, to);
+  return pay.ni > 0 ? pay : null;
 }
 
 function inferredEmploymentIncome(
@@ -218,9 +226,7 @@ function inferredEmploymentIncome(
   taxYear: string,
   memberId: string,
   asOfDate: string,
-): (TaxPositionData["income"][number] & {
-  nationalInsurancePayPence?: number;
-})[] {
+): TaxPositionData["income"] {
   const { from, to } = taxYearDates(taxYear);
   const throughDate = dateWithinRange(asOfDate, from, to);
   const projected = recurringEmploymentPay(data, memberId, from, to);

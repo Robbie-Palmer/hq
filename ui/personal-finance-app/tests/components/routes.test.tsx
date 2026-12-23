@@ -724,7 +724,7 @@ describe("Asset Tracker project routes", () => {
     );
   });
 
-  it("offers demo-backed defaults when tax setup is missing", () => {
+  it("offers demo-backed defaults when tax setup is missing", async () => {
     const current = mockUseAssetTracker();
     const data = AssetTrackerDataSchema.parse({ accounts: [], snapshots: [] });
     const saveTaxSetup = vi.fn().mockResolvedValue(undefined);
@@ -750,7 +750,9 @@ describe("Asset Tracker project routes", () => {
           acceptedAt: "2026-10-08T12:00:00.000Z",
         },
       ],
-      taxSetupIncomeSuggestions: { primary: 9_600_000 },
+      taxSetupIncomeSuggestions: {
+        primary: { taxable: 9_600_000, ni: 10_000_000 },
+      },
       saveTaxSetup,
     } as ReturnType<typeof useAssetTracker>);
 
@@ -764,6 +766,27 @@ describe("Asset Tracker project routes", () => {
     expect(
       screen.getByLabelText("Projected taxable employment income (£)"),
     ).toHaveValue(96_000);
+    const ni = screen.getByLabelText(
+      /Projected annual pay for National Insurance/,
+    );
+    expect(ni).toHaveValue(100_000);
+    fireEvent.change(ni, { target: { value: "-1" } });
+    expect(screen.getByText("Save tax assumptions")).toBeDisabled();
+    fireEvent.change(ni, { target: { value: "99500.25" } });
+    fireEvent.click(screen.getByText("Save tax assumptions"));
+    await waitFor(() =>
+      expect(screen.getByText("Save tax assumptions")).toBeEnabled(),
+    );
+    expect(saveTaxSetup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        people: [
+          expect.objectContaining({
+            annualTaxableIncomePence: 9_600_000,
+            nationalInsurancePayPence: 9_950_025,
+          }),
+        ],
+      }),
+    );
     expect(screen.queryByText("No total shown")).not.toBeInTheDocument();
   });
 
@@ -775,7 +798,7 @@ describe("Asset Tracker project routes", () => {
       ...tracker,
       localDatasetId,
       saveTaxSetup,
-      taxSetupIncomeSuggestions: { alex: 0 },
+      taxSetupIncomeSuggestions: { alex: { taxable: 0, ni: 0 } },
     });
     render(<TaxPositionRoute />);
     fireEvent.change(screen.getByLabelText("Tax jurisdiction"), {
@@ -809,7 +832,10 @@ describe("Asset Tracker project routes", () => {
         activeScope: { kind: "household" as const },
       },
       taxPosition: undefined,
-      taxSetupIncomeSuggestions: { alex: 6_000_000, sam: 4_000_000 },
+      taxSetupIncomeSuggestions: {
+        alex: { taxable: 6_000_000, ni: 6_000_000 },
+        sam: { taxable: 4_000_000, ni: 4_000_000 },
+      },
       saveTaxSetup,
     } as ReturnType<typeof useAssetTracker>;
     mockUseAssetTracker.mockReturnValue(tracker);
@@ -970,7 +996,10 @@ describe("Asset Tracker project routes", () => {
       },
       taxPosition: undefined,
       taxMemberIds: ["alex"],
-      taxSetupIncomeSuggestions: { alex: 6_000_000, sam: 4_000_000 },
+      taxSetupIncomeSuggestions: {
+        alex: { taxable: 6_000_000, ni: 6_000_000 },
+        sam: { taxable: 4_000_000, ni: 4_000_000 },
+      },
       saveTaxSetup,
     } as ReturnType<typeof useAssetTracker>;
     mockUseAssetTracker.mockReturnValue(tracker);

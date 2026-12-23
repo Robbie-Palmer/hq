@@ -17,7 +17,8 @@ Saving or restoring loans and shared equity upgrades storage to
 to `assettracker:data:v4`. A saved household retirement plan upgrades storage
 to `assettracker:data:v5`. Saving or restoring a monthly saving scenario moves
 it to `assettracker:data:v6`. Saving or restoring a household relationship
-moves it to `assettracker:data:v7`. Choosing or restoring a default cash account
+moves it to `assettracker:data:v7`. Saving or restoring a default cash account,
+a separate National Insurance pay figure or a plan that continues dated payroll
 uses `assettracker:data:v8`. The newest version takes precedence even after a
 clear or reset. Close older tabs before editing. Their writes go to retired
 storage keys and will be ignored by the current build.
@@ -25,7 +26,7 @@ State Pension edits, loan and equity edits, income imports and clears require
 Web Locks and share the original v1 lock with other workspace changes.
 All writes from v4 onwards, including imports, backup restores, clears and resets, require
 Web Locks. Reads and backup downloads remain available without them.
-Downloads use version 10 for default cash accounts, version 9 for relationships, version 8 for saving scenarios
+Downloads use version 10 for these payroll settings, version 9 for relationships, version 8 for saving scenarios
 without relationships and version 7 otherwise. All four include any saved
 retirement plan. Earlier backups, including
 version 6 with State Pension forecasts, can still be restored.

@@ -8,6 +8,7 @@ import {
   AssetTrackerDataSchema,
   balanceReviewKey,
   createAssetTrackerBackup,
+  defaultTaxProfile,
 } from "@/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/personal-finance-app/lib/demoData";
 import { balanceImportSource } from "../../domain/balanceImport";
@@ -62,6 +63,47 @@ describe("createLocalAssetTrackerApi", () => {
     });
     expect(createAssetTrackerBackup(cleared).schemaVersion).toBe(7);
     expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+  });
+
+  it("keeps separate NI pay through browser storage and backup restore", async () => {
+    mockLocks();
+    const api = createApi();
+    const saved = await api.saveTaxSetup({
+      taxYear: "2026-27",
+      people: [
+        {
+          ...defaultTaxProfile("alex"),
+          annualTaxableIncomePence: 2_850_000,
+          nationalInsurancePayPence: 3_000_000,
+        },
+      ],
+    });
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(10);
+    const restored = await api.restoreBackup(
+      JSON.parse(JSON.stringify(backup)),
+    );
+    expect(restored.taxPosition?.income.at(-1)).toMatchObject({
+      amountPence: 2_850_000,
+      nationalInsurancePayPence: 3_000_000,
+    });
+  });
+
+  it("preserves the payroll continuation choice on restored plans", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const plan = { ...householdPlan(), continueEstimatedPayroll: true };
+    const saved = await api.saveRetirementDraft({
+      localDatasetId: data.localDatasetId,
+      previous: data.retirementDraft,
+      plan,
+    });
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(10);
+    expect((await api.restoreBackup(backup)).retirementDraft).toEqual(plan);
   });
 
   it("protects relationships across tabs, restores and plan changes", async () => {
