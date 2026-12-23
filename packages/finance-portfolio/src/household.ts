@@ -379,9 +379,13 @@ function grossDraw(
   const proceeds = net(available);
   if (proceeds <= 0) return 0;
   if (proceeds <= needed) return available;
+  // Use the exact flat-rate draw when the quote agrees. Rounding every
+  // monthly draw up to a search bound can exhaust a fully funded plan.
+  const flat = math.grossBeforeCharges(needed, account);
+  if (flat > 0 && flat <= available && net(flat) === needed) return flat;
   let low = 0,
     high = available;
-  while (high - low > 0.0001) {
+  while (high - low > 1e-8) {
     const mid = low + (high - low) / 2;
     if (mid === low || mid === high) break;
     if (net(mid) >= needed) high = mid;
@@ -920,6 +924,26 @@ function instalmentIncome(coveredByWork: boolean, date: string, until?: string) 
   return undefined;
 }
 
+// Dated statements can contain bills on both sides of the stop date.
+// Month-only plans use the same boundary as their employment income.
+function withdrawalOrderAt(plan: HouseholdPlan, input: ReturnType<typeof prepare>, date: string) {
+  const beforeStop = plan.periods
+    ? date < plan.retirementDate
+    : month(date) < month(plan.retirementDate);
+  return beforeStop ? input.preOrder : input.order;
+}
+
+function statementDraws(plan: HouseholdPlan, input: ReturnType<typeof prepare>, row: HouseholdMonth) {
+  const order = withdrawalOrderAt(plan, input, row.date);
+  const draws = drawOrder(order, row.balances);
+  function forPayment(date: string) {
+    if (!plan.periods) return draws;
+    const paymentOrder = withdrawalOrderAt(plan, input, date);
+    return paymentOrder === order ? draws : drawOrder(paymentOrder, row.balances);
+  }
+  return { draws, forPayment };
+}
+
 function settlePeriod(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -930,11 +954,9 @@ function settlePeriod(
   { rentals, tax }: { rentals?: RentalMonth[]; tax?: WithdrawalTax },
 ) {
   const { flows, surplus } = input;
-  const { date, balances } = row;
+  const { date } = row;
   const period = plan.periods?.[i];
-  const order =
-    month(date) < month(plan.retirementDate) ? input.preOrder : input.order;
-  const draws = drawOrder(order, balances);
+  const { draws, forPayment } = statementDraws(plan, input, row);
   // Credit rent before settling the existing scheduled mortgage.
   if(rentals)incomingRent(math,row,rentals,surplus);
   let statementIncome = period?.netIncome ?? 0;
@@ -949,7 +971,7 @@ function settlePeriod(
     const payment = mortgagePayment(flow, row, work.saving);
     const previousGap = row.shortfall;
     const income = instalmentIncome(work.coverInstalments, flow.date, period?.coverInstalmentsUntil);
-    applyFlow(math, row, payment, draws, surplus, income, tax);
+    applyFlow(math, row, payment, forPayment(flow.date), surplus, income, tax);
     recordEarlyShortfall(math, row, date, previousGap);
   }
   row.date = date;
@@ -960,7 +982,8 @@ function settlePeriod(
   applyBookings(math, row, input.accounts, period, "before-spending");
   row.spending = period?.spending ?? spendingAt(math, plan, i);
   spend(math, row, draws, row.spending, tax);
-  settleSurplusIncome(math, row, order, period?.surplusIncome);
+  // Comparing draw orders should not change where spare income is saved.
+  settleSurplusIncome(math, row, input.preOrder, period?.surplusIncome);
   applyBookings(math, row, input.accounts, period, "after-spending");
 }
 
@@ -1050,7 +1073,7 @@ function fundSettlements(
         spend(
           math,
           row,
-          input.order.filter((a) => !a.fundTax),
+          withdrawalOrderAt(plan, input, row.date).filter((a) => !a.fundTax),
           unpaid,
           tax,
         );

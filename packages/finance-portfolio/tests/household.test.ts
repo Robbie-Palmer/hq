@@ -939,3 +939,36 @@ it("matches only actual instalments before the earnings cutoff within a statemen
     earnings: 0, ledger: { netIncome: 90 }, instalments: 115, spending: 100, shortfall: 0, balances: { bank: 65, loan: 0 },
   });
 });
+
+it("changes withdrawal order on the stop date without redirecting surplus income", () => {
+  const plan = {
+    ...base, retirementDate: "2026-03-15", annualSpending: 0,
+    accounts: [account("bank", 500), account("isa", 500, "isa")],
+    preRetirementOrder: ["bank", "isa"], withdrawalOrder: ["isa", "bank"],
+    periods: [
+      { date: "2026-03-10", flows: [], spending: 20 },
+      { date: "2026-04-10", flows: [
+        { date: "2026-03-14", amount: -50, label: "Before" },
+        { date: "2026-03-15", amount: -30, label: "At retirement" },
+      ], netIncome: 80, surplusIncome: "save" as const },
+    ],
+  };
+  const rows = projectHousehold(plan);
+  expect(rows[1]?.withdrawals).toEqual({ bank: 20 });
+  expect(rows[2]?.withdrawals).toEqual({ bank: 50, isa: 30 });
+  expect(rows[2]?.balances).toEqual({ bank: 510, isa: 470 });
+});
+
+it("uses an exact flat quote or solves the quoted tax before committing a draw", () => {
+  const plan = { ...base, endDate: feb, accounts: [account("bank", 1000)] };
+  const flat = projectHousehold(plan, () => 0);
+  expect(flat[1]?.withdrawals.bank).toBe(100);
+  const committed: number[] = [];
+  const adjusted = projectHousehold(plan, (_account, _date, gross, commit) => {
+    if (commit) committed.push(gross);
+    return Math.max(0, gross - 40) * 0.2;
+  });
+  expect(committed).toHaveLength(1);
+  expect(committed[0]).toBeCloseTo(115, 7);
+  expect(adjusted[1]?.balances.bank).toBeCloseTo(885, 7);
+});
