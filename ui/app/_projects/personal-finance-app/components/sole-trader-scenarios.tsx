@@ -23,6 +23,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+
+const selectScenarios = selectAssetTrackerFields("soleTraderScenarios");
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -411,11 +414,7 @@ function ScenarioPanel({
 export function SoleTraderScenarios({
   memberIds,
 }: Readonly<{ memberIds?: readonly string[] }>) {
-  const { soleTraderScenarios = [] } = useAssetTracker(
-    ({ soleTraderScenarios }) => ({
-      soleTraderScenarios,
-    }),
-  );
+  const { soleTraderScenarios = [] } = useAssetTracker(selectScenarios);
   const visibleScenarios = soleTraderScenarios
     .filter(({ memberId }) => memberIds == null || memberIds.includes(memberId))
     .map(evaluateHouseholdSoleTraderScenario);

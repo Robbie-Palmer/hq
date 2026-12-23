@@ -377,7 +377,7 @@ function TaxSetupForm({
       <CardContent className="space-y-4">
         {missingMembers.length > 1 && (
           <label className="grid w-full max-w-xs gap-1 text-xs font-medium">
-            Person to set up
+            <span>Person to set up</span>
             <select
               value={member.id}
               onChange={(event) => setSelectedMemberId(event.target.value)}
@@ -796,8 +796,7 @@ function taxViewResult(
   if (householdView && visiblePeople.length > 0) {
     scopedTotalPence = taxEstimate.totalTaxPence;
   } else if (
-    memberIds &&
-    visiblePeople.length === memberIds.length &&
+    visiblePeople.length === memberIds?.length &&
     visiblePeople.every(
       ({ available, totalTaxPence }) => available && totalTaxPence != null,
     )
@@ -901,7 +900,7 @@ function TaxViewPicker({
 }>) {
   return (
     <label className="grid w-full max-w-xs gap-1 text-xs font-medium">
-      Tax view
+      <span>Tax view</span>
       <select
         aria-label="Tax view"
         value={view.id}

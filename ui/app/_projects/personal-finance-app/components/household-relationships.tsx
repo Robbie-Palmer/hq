@@ -139,7 +139,7 @@ function PlanDate({
             });
           }}
         />
-        I know the day
+        <span>I know the day</span>
       </label>
       <p className="text-xs text-muted-foreground sm:col-span-2">
         Compare this plan in UK tax. Your current relationship stays the same

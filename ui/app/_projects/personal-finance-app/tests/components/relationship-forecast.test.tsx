@@ -126,6 +126,21 @@ it("keeps a failed exact-day edit available and lets the user remove the relatio
     relationship: { ...relationship, kind: null, plannedChange: null },
   });
 });
+it("requires a second member before offering a relationship", () => {
+  render(
+    <HouseholdRelationships
+      household={{
+        ...home,
+        members: home.members.slice(0, 1),
+        relationships: [],
+      }}
+      onSave={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/Add a second household member/)).toBeVisible();
+  expect(screen.queryByText("Add relationship")).toBeNull();
+});
+
 it("blocks a reversed duplicate pair and cancels without saving", () => {
   const save = vi.fn();
   render(<HouseholdRelationships household={home} onSave={save} />);

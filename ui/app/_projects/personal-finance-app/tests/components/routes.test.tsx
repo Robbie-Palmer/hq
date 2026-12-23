@@ -840,6 +840,74 @@ describe("Asset Tracker project routes", () => {
     );
   });
 
+  it("offers setup for the active person without treating missing income as zero", () => {
+    const tracker = mockUseAssetTracker();
+    mockUseAssetTracker.mockReturnValue({
+      ...tracker,
+      taxMemberIds: ["alex"],
+      household: {
+        ...tracker.household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+    });
+    render(<TaxPositionRoute />);
+    expect(screen.getByLabelText("Tax view")).toHaveValue("person:sam");
+    expect(
+      screen.getByText("Add tax inputs to see this person's estimate."),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Unavailable", { selector: '[data-slot="card-title"]' }),
+    ).toBeVisible();
+    expect(screen.getByRole("group", { name: "Sam" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Alex" })).toBeNull();
+  });
+
+  it("withholds a combined total when a partner has unsupported tax inputs", () => {
+    const tracker = mockUseAssetTracker();
+    const people = tracker.taxEstimate.people.map((person) =>
+      person.memberId === "sam"
+        ? {
+            ...person,
+            available: false,
+            totalTaxPence: null,
+            unsupported: [
+              { code: "unsupported", detail: "Unsupported tax residence" },
+            ],
+          }
+        : person,
+    );
+    mockUseAssetTracker.mockReturnValue({
+      ...tracker,
+      taxEstimate: {
+        ...tracker.taxEstimate,
+        people,
+        available: false,
+        totalTaxPence: null,
+      },
+      household: {
+        ...tracker.household,
+        relationships: [
+          { memberId: "alex", otherMemberId: "sam", kind: "married" },
+        ],
+      },
+    });
+    render(<TaxPositionRoute />);
+    fireEvent.change(screen.getByLabelText("Tax view"), {
+      target: { value: JSON.stringify(["alex", "sam"]) },
+    });
+    expect(
+      screen.getByRole("heading", { name: "No total shown" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Unavailable", { selector: '[data-slot="card-title"]' }),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Tax view"), {
+      target: { value: "person:alex" },
+    });
+    expect(screen.queryByText("No total shown")).toBeNull();
+    expect(screen.queryByText("Unavailable")).toBeNull();
+  });
+
   it("scopes the total and export, and resets the chosen couple after a household switch", () => {
     const tracker = mockUseAssetTracker();
     const household = {

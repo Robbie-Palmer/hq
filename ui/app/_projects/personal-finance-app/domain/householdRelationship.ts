@@ -17,7 +17,12 @@ export function pairKey({
   memberId,
   otherMemberId,
 }: Pick<HouseholdRelationship, "memberId" | "otherMemberId">) {
-  return JSON.stringify([memberId, otherMemberId].sort());
+  // IDs need a stable ordering across locales, even for equivalent display text.
+  return JSON.stringify(
+    memberId < otherMemberId
+      ? [memberId, otherMemberId]
+      : [otherMemberId, memberId],
+  );
 }
 
 export function applyRelationship(

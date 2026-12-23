@@ -93,6 +93,24 @@ describe("HouseholdScopeControl", () => {
     });
   });
 
+  it("can choose an individual from the whole household view", async () => {
+    const tracker = mockUseAssetTracker();
+    mockUseAssetTracker.mockReturnValue({
+      ...tracker,
+      household: { ...tracker.household, activeScope: { kind: "household" } },
+    });
+    const user = userEvent.setup();
+    render(<HouseholdScopeControl />);
+    await user.click(screen.getByRole("button", { name: "Viewing Household" }));
+    const scope = screen.getByLabelText("Active household view");
+    expect(scope).toHaveValue("household");
+    await user.selectOptions(scope, "member:sam");
+    expect(setActiveHouseholdScope).toHaveBeenCalledWith({
+      kind: "member",
+      memberId: "sam",
+    });
+  });
+
   it("saves an explicitly selected household relationship", async () => {
     const user = userEvent.setup();
     render(<HouseholdScopeControl />);
