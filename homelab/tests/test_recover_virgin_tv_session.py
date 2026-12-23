@@ -1,0 +1,236 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+from playwright.sync_api import sync_playwright
+from pydantic import ValidationError
+from recover_virgin_tv_session import (
+    RecoverySettings,
+    allowed_credential_page,
+    install_token_and_restart,
+    launch_browser,
+    read_refresh_token,
+    recover_refresh_token,
+    resolve_browser_executable,
+    validate_refresh_token,
+)
+
+TEST_TOKEN = "header.payload.signature-with-enough-characters-for-validation"
+
+
+class LoginHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        body = f"""<!doctype html>
+<html>
+  <body>
+    <div role="button" aria-label="Enable accessibility" id="accessibility"></div>
+    <button id="skip" hidden>Skip Sign in</button>
+    <button id="entry" hidden>Sign in</button>
+    <form id="login" hidden>
+      <label>Email <input type="email" autocomplete="username"></label>
+      <div id="password-step" hidden>
+        <label>Password <input type="password" autocomplete="current-password"></label>
+      </div>
+      <button type="submit" id="submit">Continue</button>
+    </form>
+    <script>
+      const form = document.querySelector('#login');
+      const accessibility = document.querySelector('#accessibility');
+      const skip = document.querySelector('#skip');
+      const entry = document.querySelector('#entry');
+      const passwordStep = document.querySelector('#password-step');
+      const button = document.querySelector('#submit');
+      accessibility.addEventListener('click', () => {{
+        accessibility.remove();
+        skip.hidden = false;
+        entry.hidden = false;
+      }});
+      entry.addEventListener('click', () => {{
+        entry.hidden = true;
+        form.hidden = false;
+      }});
+      form.addEventListener('submit', event => {{
+        event.preventDefault();
+        if (passwordStep.hidden) {{
+          passwordStep.hidden = false;
+          button.textContent = 'Sign in';
+          return;
+        }}
+        if (document.querySelector('input[type=email]').value === 'viewer@example.com' &&
+            document.querySelector('input[type=password]').value === 'correct horse') {{
+          localStorage.setItem(
+            'flutter._WEB_SECURE_STORAGE_refreshToken',
+            '{TEST_TOKEN}'
+          );
+        }}
+      }});
+    </script>
+  </body>
+</html>"""
+        payload = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+
+@pytest.fixture
+def login_server() -> str:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LoginHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    try:
+        yield f"http://{host}:{port}/"
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def test_settings_load_secrets_without_revealing_them() -> None:
+    settings = RecoverySettings.from_environment(
+        {
+            "VIRGIN_TV_USERNAME": "viewer@example.com",
+            "VIRGIN_TV_PASSWORD": "correct horse",
+            "VIRGIN_TV_TOTP": "123456",
+            "VIRGIN_TV_BROWSER_HEADLESS": "true",
+            "VIRGIN_TV_LOGIN_TIMEOUT_SECONDS": "60",
+        }
+    )
+
+    assert settings.headless is True
+    assert settings.timeout_seconds == 60
+    assert settings.password.get_secret_value() == "correct horse"
+    assert settings.totp is not None
+    assert settings.totp.get_secret_value() == "123456"
+    assert "correct horse" not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"VIRGIN_TV_USERNAME": "", "VIRGIN_TV_PASSWORD": "password"},
+        {"VIRGIN_TV_USERNAME": "viewer", "VIRGIN_TV_PASSWORD": ""},
+        {"VIRGIN_TV_USERNAME": "viewer\nname", "VIRGIN_TV_PASSWORD": "password"},
+        {"VIRGIN_TV_USERNAME": "viewer", "VIRGIN_TV_PASSWORD": "pass\nword"},
+        {
+            "VIRGIN_TV_USERNAME": "viewer",
+            "VIRGIN_TV_PASSWORD": "password",
+            "VIRGIN_TV_TOTP": "not-a-code",
+        },
+    ],
+)
+def test_settings_reject_missing_or_multiline_credentials(
+    environment: dict[str, str],
+) -> None:
+    with pytest.raises(ValidationError):
+        RecoverySettings.from_environment(environment)
+
+
+def test_explicit_browser_must_be_executable(tmp_path: Path) -> None:
+    browser = tmp_path / "browser"
+    browser.write_text("not executable", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="not executable"):
+        resolve_browser_executable(browser, tmp_path)
+
+    browser.chmod(0o700)
+    assert resolve_browser_executable(browser, tmp_path) == browser
+
+
+def test_refresh_token_validation_rejects_short_or_multiline_values() -> None:
+    assert validate_refresh_token(TEST_TOKEN) == TEST_TOKEN
+    with pytest.raises(ValueError, match="invalid refresh token"):
+        validate_refresh_token("short")
+    with pytest.raises(ValueError, match="invalid refresh token"):
+        validate_refresh_token(f"{TEST_TOKEN}\nother")
+
+
+def test_credentials_and_storage_are_restricted_to_expected_origins() -> None:
+    class FakePage:
+        def __init__(self, url: str, token: str | None = None) -> None:
+            self.url = url
+            self.token = token
+
+        def evaluate(self, _expression: str, _key: str) -> str | None:
+            return self.token
+
+    identity_page = FakePage("https://signin.virginmedia.com/login")
+    malicious_page = FakePage("https://virginmedia.com.example.test/login", TEST_TOKEN)
+    tv_page = FakePage("https://virgintvgo.virginmedia.com/en/home", TEST_TOKEN)
+
+    assert allowed_credential_page(identity_page, {"virginmedia.com"}) is True  # type: ignore[arg-type]
+    assert allowed_credential_page(malicious_page, {"virginmedia.com"}) is False  # type: ignore[arg-type]
+    assert (
+        read_refresh_token(  # type: ignore[arg-type]
+            [malicious_page, tv_page], "https://virgintvgo.virginmedia.com"
+        )
+        == TEST_TOKEN
+    )
+
+
+def test_install_uses_stdin_and_removes_account_credentials(tmp_path: Path) -> None:
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def runner(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((command, kwargs))
+        return subprocess.CompletedProcess(command, 0)
+
+    install_token_and_restart(
+        TEST_TOKEN,
+        tmp_path,
+        environment={
+            "PATH": os.environ["PATH"],
+            "VIRGIN_TV_USERNAME": "viewer@example.com",
+            "VIRGIN_TV_PASSWORD": "correct horse",
+            "VIRGIN_TV_TOTP": "123456",
+        },
+        runner=runner,
+    )
+
+    assert calls[0][0] == [str(tmp_path / "scripts/install-home-virgin-tv-secret.sh")]
+    assert calls[0][1]["input"] == f"{TEST_TOKEN}\n"
+    assert calls[1][0] == [str(tmp_path / "scripts/home-virgin-tv.sh"), "restart"]
+    for _, arguments in calls:
+        assert arguments["check"] is True
+        assert arguments["env"] == {"PATH": os.environ["PATH"]}
+
+
+def test_browser_flow_signs_in_and_reads_local_storage(login_server: str) -> None:
+    executable = resolve_browser_executable(None, Path.home())
+    if executable is None:
+        pytest.skip(
+            "No Chromium executable is available for the browser integration test"
+        )
+
+    settings = RecoverySettings(
+        username="viewer@example.com",
+        password="correct horse",
+        headless=True,
+        timeout_seconds=30,
+        browser_executable=executable,
+    )
+    with sync_playwright() as playwright:
+        browser = launch_browser(playwright, settings)
+        try:
+            token = recover_refresh_token(
+                browser,
+                settings,
+                tv_url=login_server,
+                allowed_hosts={"127.0.0.1"},
+            )
+        finally:
+            browser.close()
+
+    assert token == TEST_TOKEN

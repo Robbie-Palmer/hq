@@ -1028,6 +1028,41 @@ new refresh token, then run `mise //homelab:virgin-tv-restart`. Falling back to
 that replacement seed is valid recovery; the separate volume-credential check
 should fail until the client rotates and persists a new token.
 
+The host can recover that seed without copying credentials or tokens by hand.
+Create a Proton Pass login item containing the Virgin Media username and
+password. The default item reference is `pass://Personal/Virgin Media`; prefer
+a share ID and item ID for an unambiguous, faster lookup, then run:
+
+```bash
+VIRGIN_TV_PASS_URI='pass://SHARE_ID/ITEM_ID' \
+  mise //homelab:virgin-tv-session-recover
+```
+
+The command asks `pass-cli` to resolve the login only for an isolated browser
+child process. It signs in at the canonical Virgin TV Go origin, accepts
+credential fields only on `virginmedia.com`, reads the refresh token from that
+origin's local storage, pipes it to the existing Kubernetes Secret installer,
+and verifies the restarted controller. It does not print the account password
+or refresh token, retain a browser profile, or place the account password in
+Kubernetes. The browser is headed by default so an unexpected verification or
+CAPTCHA can be completed before the three-minute timeout. Set
+`VIRGIN_TV_BROWSER_HEADLESS=true` only after confirming the account does not
+need interaction.
+
+If the Proton Pass item contains a TOTP field, pass its exact secret reference:
+
+```bash
+VIRGIN_TV_PASS_URI='pass://SHARE_ID/ITEM_ID' \
+VIRGIN_TV_PASS_TOTP_URI='pass://SHARE_ID/ITEM_ID/totp' \
+  mise //homelab:virgin-tv-session-recover
+```
+
+Run `mise //homelab:virgin-tv-session-browser-install` once if neither a local
+Chrome/Chromium executable nor an existing Playwright Chromium is available.
+`pass-cli info` must succeed first; for unattended recovery, give a Proton Pass
+personal access token read-only access to this one login item and secure that
+token with the Mac's normal secret-storage boundary.
+
 ## SilverBullet on the Mac mini
 
 SilverBullet (ADR 014) runs on the hub as the human-facing notes application.

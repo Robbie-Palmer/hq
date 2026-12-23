@@ -607,6 +607,14 @@ run = "bash scripts/home-virgin-tv.sh dry-run"
 description = "Install or replace the encrypted K3s Virgin TV runtime secret"
 run = "bash scripts/install-home-virgin-tv-secret.sh"
 
+[tasks.virgin-tv-session-browser-install]
+description = "Install the isolated Chromium runtime used for Virgin TV session recovery"
+run = "uv run --no-build --script scripts/recover_virgin_tv_session.py install-browser"
+
+[tasks.virgin-tv-session-recover]
+description = "Recover and install a Virgin TV refresh token using Proton Pass"
+run = "bash scripts/recover-home-virgin-tv-session.sh"
+
 [tasks.k3s-deploy-home-virgin-tv]
 description = "Deploy and verify the home Virgin TV automation controller"
 depends = ["//homelab:virgin-tv-schedule-check"]

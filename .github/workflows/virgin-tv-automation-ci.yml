@@ -1,0 +1,43 @@
+name: Virgin TV automation
+
+on:
+  pull_request:
+    paths:
+      - ".github/actions/setup-mise/**"
+      - ".github/workflows/virgin-tv-automation-ci.yml"
+      - "homelab/hosts/mac-mini/virgin-tv-remote/**"
+      - "homelab/k3s/base/virgin-tv-remote/**"
+      - "homelab/k3s/overlays/home-virgin-tv-remote/**"
+      - "homelab/services/virgin-tv-remote/**"
+      - "homelab/scripts/home-virgin-tv.sh"
+      - "homelab/scripts/install-home-virgin-tv-secret.sh"
+      - "homelab/scripts/load-home-virgin-tv-image.sh"
+      - "homelab/scripts/recover-home-virgin-tv-session.sh"
+      - "homelab/scripts/recover_virgin_tv_session.py"
+      - "homelab/tests/home-virgin-tv-*.test.sh"
+      - "homelab/tests/test_recover_virgin_tv_session.py"
+      - "homelab/mise.toml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virgin-tv-automation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-mise
+
+      - name: Install isolated browser
+        run: mise run //homelab:virgin-tv-session-browser-install
+
+      - name: Lint and test Virgin TV automation
+        run: mise run //homelab:virgin-tv-lint
