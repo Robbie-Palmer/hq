@@ -5,6 +5,7 @@ import type {
 import { formatCurrency } from "@/app/_projects/personal-finance-app/lib";
 import { LifetimeTimeline } from "./lifetime-timeline";
 import { RetirementMilestones } from "./retirement-milestones";
+import { RetirementRiskPanel } from "./retirement-risk-explorer";
 import { RetirementStressTimeline } from "./retirement-stress-timeline";
 import { RetirementTarget } from "./retirement-target";
 import { WorkSpendingExplorer } from "./work-spending-explorer";
@@ -354,6 +355,7 @@ export function RetirementStressResults({
       {currency === "GBP" && (
         <WorkSpendingExplorer plan={comparison.stopSearch} />
       )}
+      <RetirementRiskPanel comparison={comparison} currency={currency} />
       <RetirementStressTimeline comparison={comparison} currency={currency} />
       <RangeTable comparison={comparison} currency={currency} />
       <EffectsTable comparison={comparison} currency={currency} />

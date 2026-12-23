@@ -1,9 +1,24 @@
+import type { RiskMix } from "personal-finance-contracts/planner-drafts";
 import type { Progress } from "./comparisonProgress";
+import { type Grid, type GridRequest, retirementGrid } from "./retirementGrid";
 import { type StopRequest, stopDates } from "./retirementMilestones";
+import {
+  type Experiment,
+  type RiskPlan,
+  type RiskStudy,
+  runRiskStudy,
+} from "./retirementRisk";
 import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
 
-type Requests = { stop: StopRequest; work: WorkRequest };
+type Requests = {
+  grid: GridRequest;
+  risk: { plan: RiskPlan; mix: RiskMix; experiment: Experiment };
+  stop: StopRequest;
+  work: WorkRequest;
+};
 type Results = {
+  grid: Grid;
+  risk: RiskStudy;
   stop: Awaited<ReturnType<typeof stopDates>>;
   work: Awaited<ReturnType<typeof workSpendingAnalysis>>;
 };
@@ -35,6 +50,16 @@ export async function execute(
   progress: Progress,
 ) {
   signal.throwIfAborted();
+  if (key === "grid" && "settings" in input)
+    return retirementGrid(input, signal, progress);
+  if (key === "risk" && "experiment" in input)
+    return runRiskStudy(
+      input.plan,
+      input.mix,
+      input.experiment,
+      signal,
+      progress,
+    );
   if (key === "work" && "role" in input)
     return workSpendingAnalysis(input, signal, progress);
   if (key !== "stop" || !("facts" in input))
