@@ -43,6 +43,20 @@ Restoring a backup starts a fresh workspace and opens its saved plan when
 the currency matches. Edits from older builds have no workspace ID. Use
 **Load earlier browser edits** to review them before saving.
 
+## Exploring lifetime balances
+
+Choose **Explore monthly balances** to see the stop-work forecast under the
+central assumptions. The chart uses prices at the projection start. Available
+capital accounts for withdrawal tax and fees. Locked pensions and property
+are shown at their gross values, and debt is negative.
+
+Drag the date range to zoom in or jump to the first statement on or after
+a milestone. Expand a statement to see projected prices for that month.
+The account table starts with the previous closing balance, adds deposits,
+returns, transfers and principal repayments, then subtracts gross withdrawals.
+A shortfall stays on the statement even if a later receipt restores the balance.
+Exploring the forecast does not change the saved plan.
+
 ## Recovering a workspace after a rollback
 
 After a workspace upgrades to v5, keep the v5 workspace reader and the

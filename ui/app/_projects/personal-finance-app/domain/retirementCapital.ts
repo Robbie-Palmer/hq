@@ -123,6 +123,18 @@ export type AppliedRetirementContribution = RetirementCapitalContribution & {
 };
 
 export type RetirementCapitalForecastPoint = {
+  statement: Pick<
+    HouseholdMonth,
+    | "balances"
+    | "withdrawals"
+    | "deposits"
+    | "returns"
+    | "principal"
+    | "transfers"
+    | "unallocated"
+  > & {
+    movements: HouseholdMonth["ledger"]["movements"];
+  };
   openingSnapshot?: boolean;
   date: string;
   spendingRequired: number;
@@ -154,6 +166,10 @@ export type RetirementWithdrawalOrderItem = {
 };
 
 export type RetirementCapitalForecast = {
+  accounts: readonly Pick<
+    PlanAccount,
+    "id" | "name" | "kind" | "balance" | "accessibleFrom"
+  >[];
   scenarioId: string;
   label: string;
   openingNetWorth: number;
@@ -824,16 +840,17 @@ function forecastPoints(
   scenario: RetirementCapitalScenario,
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
   selected: ReadonlySet<string>,
-): RetirementCapitalForecastPoint[] {
+) {
   const { firstInstalments, byDate } = eventSchedule(scenario);
   const periods = stressPeriods(scenario, byDate);
+  const accounts = scenario.accounts.map((a) =>
+    planAccount(a, scenario.startDate, selected, firstInstalments.get(a.id)),
+  );
   const rows = projectHousehold({
     startDate: scenario.startDate,
     endDate: scenario.endDate,
     retirementDate: scenario.startDate,
-    accounts: scenario.accounts.map((a) =>
-      planAccount(a, scenario.startDate, selected, firstInstalments.get(a.id)),
-    ),
+    accounts,
     withdrawalOrder: scenario.withdrawalOrder,
     work: [],
     flows: [],
@@ -843,7 +860,7 @@ function forecastPoints(
     annualInflation: 0,
     withdrawalRate: 0,
   });
-  return rows.map((row, index) => {
+  const points = rows.map((row, index) => {
     const period = periods[index - (scenario.openingSnapshot ? 1 : 0)];
     const retirementIncome =
       period?.retirementIncome ??
@@ -867,6 +884,16 @@ function forecastPoints(
     return {
       date: row.date,
       openingSnapshot: row.openingSnapshot,
+      statement: {
+        balances: row.balances,
+        deposits: row.deposits,
+        withdrawals: row.withdrawals,
+        returns: row.returns,
+        principal: row.principal,
+        transfers: row.transfers,
+        unallocated: row.unallocated,
+        movements: row.ledger.movements,
+      },
       spendingRequired: roundMoney(spending),
       retirementIncome,
       portfolioSpendingRequired,
@@ -887,6 +914,7 @@ function forecastPoints(
       contributions: period?.contributions ?? [],
     };
   });
+  return { accounts, points };
 }
 
 export function projectRetirementCapital(
@@ -903,11 +931,16 @@ export function projectRetirementCapital(
     scenario.startDate,
     scenario.startDate,
   );
-  const points = forecastPoints(scenario, accountsById, selectedAccountIds);
+  const { accounts, points } = forecastPoints(
+    scenario,
+    accountsById,
+    selectedAccountIds,
+  );
   const accessibleCapitalExhaustionDate =
     points.find((point) => point.spendingShortfall > 0)?.date ?? null;
 
   return {
+    accounts,
     scenarioId: scenario.id,
     label: scenario.label,
     openingNetWorth: opening.totalNetWorth,

@@ -153,7 +153,12 @@ function TimelineChart({
   );
 }
 
-function timelineGroups(comparison: RetirementProjectionRangeComparison) {
+type TimelineComparison = Omit<
+  RetirementProjectionRangeComparison,
+  "centralForecast"
+>;
+
+function timelineGroups(comparison: TimelineComparison) {
   const assumptions = comparison.assumptionComparisons.map(
     ({ assumption, timeline }) => ({
       label: assumption.name,
@@ -206,7 +211,7 @@ export function RetirementStressTimeline({
   comparison,
   currency,
 }: Readonly<{
-  comparison: RetirementProjectionRangeComparison;
+  comparison: TimelineComparison;
   currency: Currency;
 }>) {
   const [month, setMonth] = useState<number | null>(null);

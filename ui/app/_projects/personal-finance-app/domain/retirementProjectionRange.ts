@@ -114,6 +114,10 @@ export type RetirementPathComparison = {
 };
 
 export type RetirementProjectionRangeComparison = {
+  centralForecast: {
+    assumption: RetirementAssumptionSet;
+    forecast: RetirementCapitalForecast;
+  };
   workChangeDate: string;
   assumptionComparisons: RetirementAssumptionComparison[];
   pathComparisons: RetirementPathComparison[];
@@ -295,9 +299,6 @@ function validateInput(input: {
 }): void {
   const { facts, assumptionSets, pathOptions } = input;
   validateFacts(facts);
-  if (assumptionSets.length === 0) {
-    throw new Error("At least one retirement assumption set is required");
-  }
   if (
     new Set(assumptionSets.map(({ id }) => id)).size !== assumptionSets.length
   ) {
@@ -795,6 +796,9 @@ export function compareRetirementProjectionRanges(input: {
       horizonYears: assumption.longevityYears,
     }),
   }));
+  const first = forecasts[0];
+  if (!first)
+    throw new Error("At least one retirement assumption set is required");
   const assumptionComparisons = forecasts.map(({ assumption, forecast }) => ({
     assumption,
     path: plannedPath,
@@ -808,16 +812,12 @@ export function compareRetirementProjectionRanges(input: {
       forecast,
     }),
   }));
-  const central =
-    input.assumptionSets.find(({ id }) => id === "central") ??
-    input.assumptionSets[0];
-  if (central == null) throw new Error("A central assumption set is required");
-  const centralForecast = forecasts.find(
-    ({ assumption }) => assumption.id === central.id,
-  )?.forecast;
+  const chosen =
+    forecasts.find(({ assumption }) => assumption.id === "central") ?? first;
+  const { assumption: central, forecast: centralForecast } = chosen;
   const pathComparisons = paths.map((path) => {
     const forecast =
-      path.id === "stop-work" && centralForecast != null
+      path.id === "stop-work"
         ? centralForecast
         : runForecast({
             facts: input.facts,
@@ -835,17 +835,10 @@ export function compareRetirementProjectionRanges(input: {
     };
   });
   return {
+    centralForecast: chosen,
     workChangeDate: input.facts.plannedRetirementDate,
     assumptionComparisons,
     pathComparisons,
-    restrictions: forecastRestrictions(
-      forecasts[0]?.forecast ??
-        runForecast({
-          facts: input.facts,
-          assumption: central,
-          path: plannedPath,
-          horizonYears: 30,
-        }),
-    ),
+    restrictions: forecastRestrictions(first.forecast),
   };
 }
