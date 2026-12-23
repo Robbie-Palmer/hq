@@ -64,9 +64,11 @@ function useWorkTrial({ plan, pay }: TradeoffProps) {
   const pensions = plan.facts.accounts.filter(
     (a) => a.taxWrapper === "pension",
   );
-  const [pensionAccountId, setPensionAccountId] = useState(
-    pensions.length === 1 ? (pensions[0]?.id ?? "") : "",
-  );
+  const [selectedPensionId, setSelectedPensionId] = useState("");
+  const pension =
+    pensions.length === 1
+      ? pensions[0]
+      : pensions.find((account) => account.id === selectedPensionId);
   const active = activeSpendingBaseline(baselines, plan.facts.startDate);
   const [draft, setDraft] = useState(() =>
     initialTrial(
@@ -87,7 +89,7 @@ function useWorkTrial({ plan, pay }: TradeoffProps) {
     onChange: (value: number) => setDraft({ ...draft, [key]: value }),
   });
   const role: TrialRole = {
-    pensionAccountId,
+    pensionAccountId: pension?.id ?? "",
     gross: normal > 0 ? Math.round((gross * days) / normal) : 0,
     annualEmployeePension: draft.employee,
     annualEmployerPension: draft.employer,
@@ -124,7 +126,7 @@ function useWorkTrial({ plan, pay }: TradeoffProps) {
     budgets,
     jobMoves,
     pensions,
-    setPensionAccountId,
+    setSelectedPensionId,
     comparison,
   };
 }
@@ -184,7 +186,7 @@ function PayrollFields({ model }: Readonly<{ model: WorkModel }>) {
             className={selection}
             aria-label="Trial pension account"
             value={role.pensionAccountId}
-            onChange={(e) => model.setPensionAccountId(e.target.value)}
+            onChange={(e) => model.setSelectedPensionId(e.target.value)}
           >
             <option value="">Choose trial pension…</option>
             {model.pensions.map((a) => (
@@ -232,6 +234,8 @@ function WorkAssumptions({ model }: Readonly<{ model: WorkModel }>) {
     role,
     draft: { gross, normal, days, essential, higher },
   } = model;
+  const spending = plan.facts.annualSpending;
+  const invalidBudgets = essential > spending || higher < spending;
   return (
     <>
       <p className="text-xs text-muted-foreground">
@@ -252,6 +256,7 @@ function WorkAssumptions({ model }: Readonly<{ model: WorkModel }>) {
       </p>
       {model.comparison.pending ? (
         <Button
+          key="cancel"
           size="sm"
           type="button"
           variant="outline"
@@ -261,24 +266,17 @@ function WorkAssumptions({ model }: Readonly<{ model: WorkModel }>) {
         </Button>
       ) : (
         <Button
+          key="submit"
           size="sm"
           type="submit"
-          disabled={
-            !role.gross ||
-            !days ||
-            !normal ||
-            higher < plan.facts.annualSpending ||
-            essential > plan.facts.annualSpending
-          }
+          disabled={!role.gross || !days || !normal || invalidBudgets}
         >
           Compare retirement dates
         </Button>
       )}
-      {(essential > plan.facts.annualSpending ||
-        higher < plan.facts.annualSpending) && (
+      {invalidBudgets && (
         <p>
-          Keep current spending ({gbp(plan.facts.annualSpending)}) between the
-          two trial budgets.
+          Keep current spending ({gbp(spending)}) between the two trial budgets.
         </p>
       )}
     </>

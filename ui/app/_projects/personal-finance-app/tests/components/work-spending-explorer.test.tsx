@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAssetTracker } from "../../components/asset-tracker-provider";
 import { WorkSpendingExplorer } from "../../components/work-spending-explorer";
@@ -173,7 +173,7 @@ it("shows invalid payroll, budget and funding feedback", async () => {
   expect(status).toBeEmptyDOMElement();
 });
 
-it("lets the user choose a pension destination, honours fractional work weeks and plots longer plans", async () => {
+function pensionPlan() {
   const plan = stopInput();
   plan.endDate = "2029-04-30";
   plan.facts.plannedRetirementDate = "2028-03-15";
@@ -200,7 +200,11 @@ it("lets the user choose a pension destination, honours fractional work weeks an
   plan.facts.contributionPlans = [
     { accountId: "One", annualEmployeeGross: 120, annualEmployer: 0 },
   ];
-  await show({}, plan);
+  return plan;
+}
+
+it("lets the user choose a pension destination, honours fractional work weeks and plots longer plans", async () => {
+  await show({}, pensionPlan());
   change(/Full-time gross/, "4800");
   change(/Full-time days/, "0.5");
   change(/Trial days/, "0.25");
@@ -210,4 +214,64 @@ it("lets the user choose a pension destination, honours fractional work weeks an
   expect(screen.getByText(/Trial payroll/)).toHaveTextContent("£2,400");
   compare();
   expect(await screen.findByText(/Maximum annual spending/)).toBeVisible();
+});
+
+function captureWorker() {
+  const terminate = vi.fn();
+  const postMessage = vi.fn();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      terminate = terminate;
+      postMessage = postMessage;
+    },
+  );
+  return { terminate, postMessage };
+}
+
+it("cancels the active comparison without submitting a replacement", async () => {
+  await show();
+  const { terminate, postMessage } = captureWorker();
+  change(/Full-time gross/, "32000");
+  compare();
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  fireEvent.click(cancel);
+  // The clicked element must not become a submit button during native activation.
+  expect(cancel).toHaveAttribute("type", "button");
+  await waitFor(() => expect(terminate).toHaveBeenCalledOnce());
+  expect(postMessage).toHaveBeenCalledOnce();
+  expect(
+    screen.getByRole("button", { name: "Compare retirement dates" }),
+  ).toBeEnabled();
+  expect(
+    screen.getByRole("status", { name: "Work comparison status" }),
+  ).toBeEmptyDOMElement();
+});
+
+it("routes contributions to the sole remaining pension without losing the trial inputs", async () => {
+  const plan = pensionPlan();
+  const { rerender } = await show({}, plan);
+  const { postMessage } = captureWorker();
+  change(/Full-time gross/, "32000");
+  change(/Employee pension \(/, "120");
+  change(/Trial pension account/, "Two");
+  const updated = structuredClone(plan);
+  updated.facts.accounts = updated.facts.accounts.filter((a) => a.id !== "Two");
+  updated.facts.withdrawalOrder = updated.facts.withdrawalOrder.filter(
+    (id) => id !== "Two",
+  );
+  rerender(<WorkSpendingExplorer plan={updated} />);
+  expect(screen.queryByLabelText(/Trial pension account/)).toBeNull();
+  compare();
+  expect(postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({
+        role: expect.objectContaining({
+          pensionAccountId: "One",
+          annualEmployeePension: 120,
+          gross: 32000,
+        }),
+      }),
+    }),
+  );
 });
