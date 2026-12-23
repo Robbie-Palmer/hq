@@ -100,6 +100,10 @@ peerDependencyRules:
 # cover the remaining Dependabot alerts after a normal compatible lock refresh.
 # Zod and KaTeX require a major or pre-1 minor jump; both are development-only
 # on the overridden paths, and the repository checks exercise their consumers.
+# parse5 has no patched 7.x release. Cheerio still requests 7.3.0, while jsdom
+# and hast-util-from-html accept 8.x; keep every HTML parser path on the first
+# release that fixes GHSA-wp8c-jm64-5g84. The UI and recipe parsing checks
+# exercise the affected parser consumers.
 overrides:
   '@electric-sql/pglite': '^0.5.0'
   '@esbuild-kit/core-utils>esbuild': '^0.28.0'
@@ -114,6 +118,7 @@ overrides:
   js-yaml: '^5.0.0'
   'miniflare>ws': '8.23.0'
   'minimatch@<11.0.8': '11.0.8'
+  'parse5@<8.1.1': '8.1.1'
   postcss: '^8.5.10'
   'postcss-selector-parser@<6.1.5': '6.1.5'
   'qs@<6.16.1': '6.17.1'
