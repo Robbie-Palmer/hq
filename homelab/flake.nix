@@ -35,10 +35,18 @@
       pkgsFor = system: import nixpkgs { inherit system; };
       configurationRevision =
         let
+          stagedRevisionPath = ./configuration-revision;
+          stagedRevision =
+            if builtins.pathExists stagedRevisionPath then
+              nixpkgs.lib.strings.removeSuffix "\n" (builtins.readFile stagedRevisionPath)
+            else
+              null;
           cleanRevision = self.rev or null;
           dirtyRevision = self.dirtyRev or null;
         in
-        if cleanRevision != null then
+        if stagedRevision != null && stagedRevision != "" then
+          stagedRevision
+        else if cleanRevision != null then
           cleanRevision
         else if dirtyRevision != null then
           dirtyRevision

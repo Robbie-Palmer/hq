@@ -54,4 +54,11 @@ if host_lifecycle_prepare_ssh operator@first.example "${known_hosts}" "${trusted
   exit 1
 fi
 
+source "${script_dir}/../scripts/vector-development-ssh.sh"
+VECTOR_DEVELOPMENT_KNOWN_HOSTS_FILE=${known_hosts}
+VECTOR_DEVELOPMENT_SSH_HOST_KEY_ALIAS=alias.example
+vector_development_prepare_ssh root@192.0.2.10
+printf '%s\n' "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" \
+  | grep -Fxq 'HostKeyAlias=alias.example'
+
 echo "host SSH verification tests passed"

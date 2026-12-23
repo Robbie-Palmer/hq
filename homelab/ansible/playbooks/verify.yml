@@ -69,16 +69,96 @@
       failed_when: false
       register: pi_netdata_status
 
+    - name: Inspect the Vector update timer
+      become: true
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - is-enabled
+          - --quiet
+          - vector-update-controller.timer
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      register: vector_update_timer_enabled
+
+    - name: Inspect the active Vector update schedule
+      become: true
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - is-active
+          - --quiet
+          - vector-update-controller.timer
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      register: vector_update_timer_active
+
+    - name: Inspect Vector update controller file permissions
+      become: true
+      ansible.builtin.command:
+        argv:
+          - stat
+          - --format=%a
+          - "{{ item }}"
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      loop:
+        - /etc/vector-update-controller/doppler-token
+        - /var/lib/vector-update-controller/id_ed25519
+        - /var/lib/vector-update-controller/state.json
+      loop_control:
+        label: "{{ item }}"
+      register: vector_update_file_modes
+
+    - name: Inspect Vector update controller state
+      become: true
+      ansible.builtin.command:
+        argv:
+          - jq
+          - --exit-status
+          - >-
+            .schemaVersion == 1
+            and (.status == "inactive" or .status == "current")
+          - /var/lib/vector-update-controller/state.json
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      register: vector_update_state
+
+    - name: Record Vector update controller health
+      ansible.builtin.set_fact:
+        vector_update_controller_healthy: >-
+          {{
+            vector_update_timer_enabled.rc == 0
+            and vector_update_timer_active.rc == 0
+            and vector_update_state.rc == 0
+            and vector_update_file_modes.results | length == 3
+            and vector_update_file_modes.results
+              | selectattr('rc', 'equalto', 0)
+              | selectattr('stdout', 'equalto', '600')
+              | list
+              | length == 3
+          }}
+
     - name: Report Raspberry Pi service health
       ansible.builtin.debug:
         msg:
           CUPS: "{{ 'OK' if cups_status.rc == 0 else 'FAILED' }}"
           Netdata: "{{ 'OK' if pi_netdata_status.status | default(0) == 200 else 'FAILED' }}"
+          Vector update controller: >-
+            {{ 'OK' if vector_update_controller_healthy else 'FAILED' }}
 
     - name: Record Raspberry Pi service health
       ansible.builtin.set_fact:
         pi_services_healthy: >-
-          {{ cups_status.rc == 0 and pi_netdata_status.status | default(0) == 200 }}
+          {{
+            cups_status.rc == 0
+            and pi_netdata_status.status | default(0) == 200
+            and vector_update_controller_healthy
+          }}
 
 - name: Verify Mac mini services
   hosts: mac-mini

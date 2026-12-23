@@ -37,6 +37,7 @@ let
   operatorKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM10tppAS+3nlXzecNqk+YUuzwN2KtT5//gwoUqhDt36 robbiepalmer@live.co.uk"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAwRKUaFCrEcxEHKGRK2w9WcOhZ7+mHyXdIn+zKLFOyt vector-update-controller@raspberrypi"
   ];
   powerControllerKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInJUnyoIv+ERl1/xpFb0qZC7E09qr8otnowZ+hvw1Cy vector-power-controller@raspberrypi";
   initrdUnlockKeys = map (key: ''restrict,command="/bin/vector-remote-unlock" ${key}'') (

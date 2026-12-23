@@ -1,0 +1,37 @@
+[Unit]
+Description=Reconcile Vector NixOS updates from the reviewed main branch
+After=network-online.target tailscaled.service
+Wants=network-online.target
+ConditionPathExists={{ vector_update_controller_config_directory }}/doppler-token
+
+[Service]
+Type=oneshot
+TimeoutStartSec=2h
+Environment=HOME={{ vector_update_controller_state_directory }}
+Environment=VECTOR_UPDATE_REPOSITORY_URL={{ vector_update_controller_repository_url }}
+Environment=VECTOR_UPDATE_BRANCH={{ vector_update_controller_branch }}
+Environment=VECTOR_UPDATE_STATE_DIRECTORY={{ vector_update_controller_state_directory }}
+Environment=VECTOR_UPDATE_DOPPLER_TOKEN_FILE={{ vector_update_controller_config_directory }}/doppler-token
+Environment=VECTOR_UPDATE_IDENTITY_FILE={{ vector_update_controller_state_directory }}/id_ed25519
+Environment=VECTOR_UPDATE_KNOWN_HOSTS_FILE={{ vector_update_controller_state_directory }}/known_hosts
+ExecStart={{ vector_update_controller_runtime_directory }}/reconcile-vector-development-update
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHome=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectSystem=strict
+ReadWritePaths={{ vector_update_controller_state_directory }}
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

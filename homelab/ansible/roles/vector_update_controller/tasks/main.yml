@@ -1,0 +1,128 @@
+---
+- name: Confirm the Vector update controller is running on the Raspberry Pi
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == "Linux"
+      - ansible_facts.distribution == "Debian"
+      - ansible_facts.architecture == "aarch64"
+    fail_msg: The Vector update controller supports the Debian AArch64 Raspberry Pi only.
+
+- name: Install Vector update controller packages
+  become: true
+  ansible.builtin.apt:
+    name:
+      - git
+      - jq
+    state: present
+    update_cache: false
+
+- name: Create Vector update controller directories
+  become: true
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ vector_update_controller_config_directory }}"
+      mode: "0700"
+    - path: "{{ vector_update_controller_runtime_directory }}"
+      mode: "0755"
+    - path: "{{ vector_update_controller_state_directory }}"
+      mode: "0700"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Generate the Raspberry Pi Vector controller identity
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -q
+      - -t
+      - ed25519
+      - -N
+      - ""
+      - -C
+      - vector-update-controller@raspberrypi
+      - -f
+      - "{{ vector_update_controller_state_directory }}/id_ed25519"
+    creates: "{{ vector_update_controller_state_directory }}/id_ed25519"
+
+- name: Restrict the Vector controller private key
+  become: true
+  ansible.builtin.file:
+    path: "{{ vector_update_controller_state_directory }}/id_ed25519"
+    state: file
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode
+
+- name: Read the Vector controller public key
+  become: true
+  ansible.builtin.slurp:
+    src: "{{ vector_update_controller_state_directory }}/id_ed25519.pub"
+  register: vector_update_controller_public_key_file
+  when: not ansible_check_mode
+
+- name: Verify the pinned Vector controller public key
+  ansible.builtin.assert:
+    that:
+      - >-
+        (vector_update_controller_public_key_file.content | b64decode | trim)
+        == vector_update_controller_public_key
+    fail_msg: The Raspberry Pi Vector controller identity differs from the key pinned in NixOS.
+  when:
+    - not ansible_check_mode
+
+- name: Seed the verified Vector SSH host key
+  become: true
+  ansible.builtin.copy:
+    content: |
+      {{ vector_update_controller_vector_host }} {{ vector_update_controller_vector_host_public_key }}
+    dest: "{{ vector_update_controller_state_directory }}/known_hosts"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install Vector update controller programs
+  become: true
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ vector_update_controller_runtime_directory }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/bin/bash -n %s
+  loop:
+    - src: reconcile-vector-development-update.sh
+      dest: reconcile-vector-development-update
+    - src: apply-vector-development-update.sh
+      dest: apply-vector-development-update
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart Vector update timer
+
+- name: Install Vector update controller systemd units
+  become: true
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - vector-update-controller.service
+    - vector-update-controller.timer
+  notify: Restart Vector update timer
+
+- name: Enable the Vector update controller timer
+  become: true
+  ansible.builtin.systemd_service:
+    name: vector-update-controller.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
