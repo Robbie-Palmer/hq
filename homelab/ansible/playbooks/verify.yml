@@ -107,11 +107,31 @@
       failed_when: false
       loop:
         - /etc/vector-update-controller/doppler-token
+        - /etc/systemd/system/vector-update-controller.service
+        - /etc/systemd/system/vector-update-controller.timer
         - /var/lib/vector-update-controller/id_ed25519
         - /var/lib/vector-update-controller/state.json
       loop_control:
         label: "{{ item }}"
       register: vector_update_file_modes
+
+    - name: Inspect Vector update controller executable permissions
+      become: true
+      ansible.builtin.command:
+        argv:
+          - stat
+          - --format=%a
+          - "{{ item }}"
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      loop:
+        - /usr/local/lib/vector-update-controller
+        - /usr/local/lib/vector-update-controller/apply-vector-development-update
+        - /usr/local/lib/vector-update-controller/reconcile-vector-development-update
+      loop_control:
+        label: "{{ item }}"
+      register: vector_update_executable_modes
 
     - name: Inspect Vector update controller state
       become: true
@@ -135,10 +155,16 @@
             vector_update_timer_enabled.rc == 0
             and vector_update_timer_active.rc == 0
             and vector_update_state.rc == 0
-            and vector_update_file_modes.results | length == 3
+            and vector_update_file_modes.results | length == 5
             and vector_update_file_modes.results
               | selectattr('rc', 'equalto', 0)
               | selectattr('stdout', 'equalto', '600')
+              | list
+              | length == 5
+            and vector_update_executable_modes.results | length == 3
+            and vector_update_executable_modes.results
+              | selectattr('rc', 'equalto', 0)
+              | selectattr('stdout', 'equalto', '700')
               | list
               | length == 3
           }}

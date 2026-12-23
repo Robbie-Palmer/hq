@@ -28,7 +28,7 @@
     - path: "{{ vector_update_controller_config_directory }}"
       mode: "0700"
     - path: "{{ vector_update_controller_runtime_directory }}"
-      mode: "0755"
+      mode: "0700"
     - path: "{{ vector_update_controller_state_directory }}"
       mode: "0700"
   loop_control:
@@ -94,7 +94,7 @@
     dest: "{{ vector_update_controller_runtime_directory }}/{{ item.dest }}"
     owner: root
     group: root
-    mode: "0755"
+    mode: "0700"
     validate: /usr/bin/bash -n %s
   loop:
     - src: reconcile-vector-development-update.sh
@@ -112,7 +112,7 @@
     dest: "/etc/systemd/system/{{ item }}"
     owner: root
     group: root
-    mode: "0644"
+    mode: "0600"
   loop:
     - vector-update-controller.service
     - vector-update-controller.timer
