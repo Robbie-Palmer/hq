@@ -140,6 +140,7 @@ import {
   type RetirementPlanEdit,
   saveRetirementPlan,
 } from "../domain/retirementPlan";
+import { type SavingEdit, saveSavingScenario } from "../domain/savingScenario";
 
 /**
  * The Asset Tracker API boundary. Every method is async and mirrors the
@@ -150,6 +151,7 @@ import {
  * storage.
  */
 export interface AssetTrackerApi {
+  saveSavingScenario(edit: SavingEdit): Promise<AssetTrackerData>;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<AssetTrackerData>;
   load(): Promise<AssetTrackerLoadResult>;
   createAccount(input: CreateAccountInput): Promise<AssetTrackerData>;
@@ -301,13 +303,20 @@ export const ASSET_TRACKER_STORAGE_KEY = workspaceKey(1);
 
 const forecastStorageVersion = 4;
 const retirementStorageVersion = 5;
-const latestStorageVersion = retirementStorageVersion;
+const latestStorageVersion = 6;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
 }
 
 function storedWorkspace(storage: Storage) {
+  // Called under the shared lock even for replacements that skip parsing.
+  // Later builds leave a marker in each retired slot, including the next one.
+  if (storage.getItem(workspaceKey(latestStorageVersion + 1)) !== null) {
+    throw new AssetTrackerStorageError(
+      "A newer version of Asset Tracker owns this workspace. Reload before making changes.",
+    );
+  }
   for (let version = latestStorageVersion; version > 1; version--) {
     const raw = storage.getItem(workspaceKey(version));
     if (raw !== null) return { version, raw };
@@ -316,6 +325,7 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
+  if (data.savingScenarios?.length) return latestStorageVersion;
   if (data.retirementDraft) return retirementStorageVersion;
   if (data.household.members.some((member) => member.statePension))
     return forecastStorageVersion;
@@ -483,7 +493,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans or consultancy comparisons requires a browser with Web Locks.",
+        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans, saving scenarios or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -504,6 +514,7 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
         };
       }
     } catch (cause) {
+      if (cause instanceof AssetTrackerStorageError) throw cause;
       throw new AssetTrackerStorageError("Browser storage could not be read", {
         cause,
       });
@@ -521,7 +532,11 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
       );
       writeWorkspace(storage, storageCompatibleData(parsed), version);
     } catch (cause) {
-      if (cause instanceof AssetTrackerCommandError) throw cause;
+      if (
+        cause instanceof AssetTrackerCommandError ||
+        cause instanceof AssetTrackerStorageError
+      )
+        throw cause;
       throw new AssetTrackerStorageError(
         "Browser storage could not be written",
         {
@@ -545,6 +560,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   return {
     load() {
       return promiseFromSync(readLocalData);
+    },
+    saveSavingScenario(edit) {
+      return commit(() => write(saveSavingScenario(current(), edit)), true);
     },
     saveRetirementDraft(edit) {
       return commit(() => write(saveRetirementPlan(current(), edit)), true);

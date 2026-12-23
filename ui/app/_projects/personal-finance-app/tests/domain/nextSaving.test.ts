@@ -173,6 +173,11 @@ describe("Pension timing", () => {
     effectiveStart: "2026-10-16",
     grossPay: 127460,
   };
+  it("ignores pay rises after the last working statement", () => {
+    expect(taxYearSalary(raised, [latest, salary], "2026-10-15")?.gross).toBe(
+      120000,
+    );
+  });
   it("prorates overlapping open-ended salaries without double counting", () => {
     expect(taxYearSalary(raised, [latest, salary])).toMatchObject({
       gross: 123515.4,

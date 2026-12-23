@@ -26,6 +26,93 @@ describe("createLocalAssetTrackerApi", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps other members’ saving scenarios and rejects stale saves and deletes", async () => {
+    mockLocks();
+    const api = createApi();
+    const scenario = {
+      id: "s",
+      name: "School years",
+      memberId: "alex",
+      allowanceDate: "2026-12-01",
+      startDate: "2027-01-01",
+      retirementDate: "2036-10-01",
+      annualExtra: 1200,
+      isaUsed: 0,
+      shockPercent: 20,
+      tiers: [],
+    };
+    const initial = await api.saveSavingScenario({ scenario });
+    const previous = initial.savingScenarios?.[0];
+    const other = { ...scenario, id: "other", memberId: "sam" };
+    await api.saveSavingScenario({ scenario: other });
+    const updated = { ...scenario, annualExtra: 2400 };
+    const saved = await api.saveSavingScenario({ previous, scenario: updated });
+    expect(saved.savingScenarios).toEqual([other, updated]);
+    expect(window.localStorage.getItem("assettracker:data:v6")).toBeTruthy();
+    await expect(api.saveSavingScenario({ previous })).rejects.toThrow(
+      /changed/,
+    );
+    await expect(
+      api.saveSavingScenario({ previous, scenario }),
+    ).rejects.toThrow(/changed/);
+    expect(() =>
+      AssetTrackerDataSchema.parse({
+        ...saved,
+        savingScenarios: [other, other],
+      }),
+    ).toThrow(/unique IDs/);
+    expect(() =>
+      AssetTrackerDataSchema.parse({
+        ...saved,
+        savingScenarios: [{ ...other, memberId: "absent" }],
+      }),
+    ).toThrow(/member/);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(8);
+    const restored = await api.restoreBackup(backup);
+    expect(restored.savingScenarios).toEqual([other, updated]);
+    await expect(api.saveSavingScenario({ previous: updated })).rejects.toThrow(
+      /changed/,
+    );
+    const localDatasetId = restored.localDatasetId;
+    const scoped = await api.setActiveHouseholdScope({
+      kind: "member",
+      memberId: "alex",
+    });
+    expect(scopeAssetTrackerData(scoped).savingScenarios).toEqual([updated]);
+    await expect(
+      api.saveSavingScenario({ previous: other, localDatasetId }),
+    ).rejects.toThrow(/changed/);
+    const removed = await api.saveSavingScenario({
+      previous: updated,
+      localDatasetId,
+    });
+    expect(removed.savingScenarios).toEqual([other]);
+  });
+
+  it("refuses queued replacements when a newer build owns the workspace", async () => {
+    mockLocks();
+    const api = createApi();
+    const backup = createAssetTrackerBackup((await api.load()).data);
+    const clear = api.clear();
+    const reset = api.reset();
+    const restore = api.restoreBackup(backup);
+    window.localStorage.setItem("assettracker:data:v7", "newer workspace");
+    for (const operation of [
+      clear,
+      reset,
+      restore,
+      api.importData(backup.data),
+      api.load(),
+    ]) {
+      await expect(operation).rejects.toThrow(/newer version/);
+    }
+    expect(window.localStorage.getItem("assettracker:data:v7")).toBe(
+      "newer workspace",
+    );
+    expect(window.localStorage).toHaveLength(1);
+  });
+
   it("round-trips a property and separate pension dates while rejecting stale saves", async () => {
     mockLocks();
     const api = createApi();

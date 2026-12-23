@@ -9,7 +9,7 @@ import type { WorkplacePensionEmployerPolicy } from "finance-tax-rules/workplace
 import { roundMoney } from "./mortgageInvestmentSimulation";
 import {
   type PensionTerms,
-  payrollTakeHome,
+  payrollBreakdown,
   policyEmployer,
 } from "./projectedPayroll";
 
@@ -26,7 +26,11 @@ export type SacrificeOffer = PensionTerms & {
   isaUsed: number;
 };
 
-export function sacrificeQuote(offer: SacrificeOffer, extra: number) {
+export function sacrificeQuote(
+  offer: SacrificeOffer,
+  extra: number,
+  annualPensionInputs?: number,
+) {
   const taxYear = ukTaxYearForDate(offer.date);
   const isaRule = ruleDataset.householdTax.find(
     (rule) => rule.taxYear === taxYear && rule.legalStatus === "enacted",
@@ -45,14 +49,14 @@ export function sacrificeQuote(offer: SacrificeOffer, extra: number) {
     base != null && next != null ? next - base : matched * offer.employerMatch,
   );
   const employer = offer.employer + employerExtra;
-  const current = payrollTakeHome(
+  const current = payrollBreakdown(
     offer.date,
     offer.jurisdiction,
     offer.gross,
     offer.employee,
     offer.employer,
   );
-  const proposed = payrollTakeHome(
+  const proposed = payrollBreakdown(
     offer.date,
     offer.jurisdiction,
     offer.gross,
@@ -60,7 +64,7 @@ export function sacrificeQuote(offer: SacrificeOffer, extra: number) {
     employer,
   );
   if (current == null || proposed == null) return null;
-  const pensionInputs = employee + employer;
+  const pensionInputs = annualPensionInputs ?? employee + employer;
   const allowance = calculatePensionAnnualAllowanceIncome(
     taxYear,
     {
@@ -84,7 +88,12 @@ export function sacrificeQuote(offer: SacrificeOffer, extra: number) {
   );
   if (!allowance.available) return null;
   return {
-    cost: roundMoney(current - proposed),
+    date: offer.date,
+    cost: (current.takeHomePayPence - proposed.takeHomePayPence) / 100,
+    taxSavingPence: current.incomeTaxPence - proposed.incomeTaxPence,
+    niSavingPence:
+      current.employeeNationalInsurancePence -
+      proposed.employeeNationalInsurancePence,
     employerExtra,
     pension: roundMoney(employee + employer - offer.employee - offer.employer),
     taxYear,

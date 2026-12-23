@@ -24,11 +24,12 @@ function incomeRule(offer: SacrificeOffer) {
 export function taxYearSalary(
   offer: SacrificeOffer,
   history: readonly SalaryHistoryRecord[],
+  through?: string,
 ) {
   const rule = incomeRule(offer);
   if (!rule || offer.gross <= 0) return null;
   const from = rule.effectiveFrom,
-    to = rule.effectiveTo;
+    to = through && through < rule.effectiveTo ? through : rule.effectiveTo;
   const dated = datedSalary(history, from, to, offer.employee / offer.gross);
   if (!dated) return null;
   const { gross, employee } = dated;

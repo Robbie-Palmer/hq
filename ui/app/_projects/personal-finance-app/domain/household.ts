@@ -1063,6 +1063,9 @@ export function scopeAssetTrackerData(
     incomeHistory,
     transfers,
     recurringFlows,
+    savingScenarios: data.savingScenarios?.filter(
+      (s) => s.memberId === scope.memberId,
+    ),
     retirementDraft: undefined,
     jobMoveScenarios,
     plannedExpenditures,
