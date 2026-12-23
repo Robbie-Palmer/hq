@@ -125,6 +125,7 @@ case "${action}" in
       --with pytest-cov==7.0.0 \
       pytest tests/test_recover_virgin_tv_session.py \
       --cov=recover_virgin_tv_session \
+      --cov-config=tests/coverage-recovery.ini \
       --cov-report=term-missing \
       --cov-fail-under=80
     rm -f -- "${recovery_coverage_file}"
