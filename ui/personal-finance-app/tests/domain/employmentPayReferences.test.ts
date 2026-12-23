@@ -358,7 +358,7 @@ describe("employment pay references", () => {
     delete data.ownership.recurringFlows.salary;
     expect(pay(data)[0]).toMatchObject({
       annualRecordedGrossPay: null,
-      annualTakeHome: 48000,
+      recordedTakeHome: 48000,
     });
     salary.currency = "USD";
     salary.toAccountId = "us-brokerage";

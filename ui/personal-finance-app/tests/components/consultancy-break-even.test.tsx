@@ -175,7 +175,8 @@ it("prefers newer salary history when a take-home flow has no gross value", () =
       references={[
         {
           ...manual,
-          annualTakeHome: 32000,
+          annualTakeHome: 43000,
+          recordedTakeHome: 32000,
           annualGrossSalary: 60000,
           salaryNewerThanTakeHome: true,
           jurisdiction: "wales",
@@ -185,4 +186,5 @@ it("prefers newer salary history when a take-home flow has no gross value", () =
     />,
   );
   expect(screen.getByLabelText("Take-home pay to match")).toHaveValue("latest");
+  expect(screen.getByText(/£32,000 recorded take-home/)).toBeVisible();
 });
