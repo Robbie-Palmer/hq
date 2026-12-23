@@ -118,8 +118,8 @@ it("requires the last mortgage to clear before stopping, including mid-month pay
   expect((await search(input))?.mortgageFree).toBe("2027-04-01");
 });
 
-it("uses an early sale settlement even when the statement also has a later scheduled payment", async () => {
-  const input = withLoan("2027-02-28");
+function withSale(paymentDate: string) {
+  const input = withLoan(paymentDate);
   input.facts.accounts.push({
     id: "home",
     name: "Home",
@@ -142,7 +142,25 @@ it("uses an early sale settlement even when the statement also has a later sched
       liabilitySettlements: [{ accountId: "loan", amount: 100 }],
     },
   ];
-  expect((await search(input))?.mortgageFree).toBe("2027-02-11");
+  return input;
+}
+
+it("uses an early sale settlement even when the statement also has a later scheduled payment", async () => {
+  expect((await search(withSale("2027-02-28")))?.mortgageFree).toBe(
+    "2027-02-11",
+  );
+});
+
+it("uses the last actual payoff when a sale and another loan's instalment share a statement", async () => {
+  const input = withSale("2027-02-28");
+  addLoan(input, "second", "2027-02-20");
+  expect((await search(input))?.mortgageFree).toBe("2027-02-21");
+});
+
+it("ignores a later sale when the mortgage was already repaid", async () => {
+  expect((await search(withSale("2027-02-05")))?.mortgageFree).toBe(
+    "2027-02-06",
+  );
 });
 
 it("requires a funded retirement as well as repayment", async () => {

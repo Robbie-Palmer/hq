@@ -49,7 +49,8 @@ function mortgagePayoff(plan: Plan) {
     )
       dates.push(sale.date);
   }
-  return dayAfter(dates.toSorted().at(-1) ?? cleared.date);
+  const latest = dates.toSorted((a, b) => a.localeCompare(b)).at(-1);
+  return dayAfter(latest ?? cleared.date);
 }
 
 function withBudget(plan: Plan, annualSpending: number): StatementPeriod[] {
