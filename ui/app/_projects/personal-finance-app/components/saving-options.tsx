@@ -66,7 +66,7 @@ function useSavingTrial({ plan, pay }: SavingProps) {
   const cash = plan.accounts.filter(
     (a) => a.kind === "cash" && owned(a.id, true),
   );
-  const [selected, setSource] = useState("");
+  const [selected, setSelected] = useState("");
   const source = cash.find((a) => a.id === selected)?.id ?? cash[0]?.id ?? "";
   const comparison = useComparison(plan, "saving");
   if (!pay.jurisdiction)
@@ -156,7 +156,7 @@ function useSavingTrial({ plan, pay }: SavingProps) {
     isaUsed,
     setIsaUsed,
     source,
-    setSource,
+    setSelected,
     cash,
     gross,
     setGross,
@@ -172,7 +172,7 @@ type SavingModel = Exclude<
   ReturnType<typeof useSavingTrial>,
   { error: string }
 >;
-function SavingInputs({ model }: { model: SavingModel }) {
+function SavingInputs({ model }: Readonly<{ model: SavingModel }>) {
   const {
     extra,
     setExtra,
@@ -181,7 +181,7 @@ function SavingInputs({ model }: { model: SavingModel }) {
     isaUsed,
     setIsaUsed,
     source,
-    setSource,
+    setSelected,
     cash,
   } = model;
   return (
@@ -219,7 +219,7 @@ function SavingInputs({ model }: { model: SavingModel }) {
         aria-label="Cash used for comparison"
         className={selection}
         value={source}
-        onChange={(e) => setSource(e.target.value)}
+        onChange={(e) => setSelected(e.target.value)}
       >
         {cash.map((a) => (
           <option key={a.id} value={a.id}>
@@ -230,7 +230,7 @@ function SavingInputs({ model }: { model: SavingModel }) {
     </div>
   );
 }
-function SavingPayroll({ model }: { model: SavingModel }) {
+function SavingPayroll({ model }: Readonly<{ model: SavingModel }>) {
   const { pay, gross, setGross, employee, setEmployee, employer, setEmployer } =
     model;
   return (
@@ -254,7 +254,7 @@ function SavingPayroll({ model }: { model: SavingModel }) {
     </details>
   );
 }
-function SavingChart({ model }: { model: SavingModel }) {
+function SavingChart({ model }: Readonly<{ model: SavingModel }>) {
   const { series, extra, quote } = model;
   if (!quote || extra <= 0) return null;
   return (
@@ -289,7 +289,7 @@ function SavingChart({ model }: { model: SavingModel }) {
     </>
   );
 }
-function SavingQuote({ model }: { model: SavingModel }) {
+function SavingQuote({ model }: Readonly<{ model: SavingModel }>) {
   const { quote, date } = model;
   if (!quote)
     return (
@@ -372,7 +372,7 @@ export function SavingOptions({ plan, pay }: SavingProps) {
   );
 }
 
-function SavingResults({ rows }: { rows?: SavingRow[] }) {
+function SavingResults({ rows }: Readonly<{ rows?: SavingRow[] }>) {
   if (!rows) return null;
   return (
     <div className="grid gap-2 sm:grid-cols-2" aria-live="polite">

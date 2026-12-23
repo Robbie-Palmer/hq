@@ -17,6 +17,7 @@ import {
 } from "@/app/_projects/personal-finance-app/state/asset-tracker-store";
 import { sanitizeDiagnostic } from "../../state/asset-tracker-diagnostics";
 import { householdPlan } from "../fixtures/retirementPlan";
+import { savingsInput } from "../fixtures/saving";
 
 function euroDemoData() {
   const data = getDemoAssetTrackerData();
@@ -453,4 +454,20 @@ describe("Asset Tracker failure diagnostics", () => {
     expect(replayed).toEqual(store.getState());
     errorOutput.mockRestore();
   });
+});
+
+it("keeps other members' saved scenarios out of the active member's view", () => {
+  const data = getDemoAssetTrackerData();
+  const { scenario } = savingsInput();
+  const alex = { ...scenario, memberId: "alex" };
+  const sam = { ...scenario, id: "second", memberId: "sam" };
+  data.savingScenarios = [alex, sam];
+  expect(selectAssetTrackerViews.resultFunc(data).savingScenarios).toEqual([
+    alex,
+    sam,
+  ]);
+  data.household.activeScope = { kind: "member", memberId: "alex" };
+  expect(selectAssetTrackerViews.resultFunc(data).savingScenarios).toEqual([
+    alex,
+  ]);
 });

@@ -225,3 +225,98 @@ it("opens the planning link, overrides a match and does not recast a shared loan
     history.replaceState(null, "", previous);
   }
 });
+
+it("keeps the surviving tier's input and saves only its rates", async () => {
+  const original = {
+    ...savingsInput().scenario,
+    tiers: [
+      { employeeRateUpToBasisPoints: 500, matchRatioBasisPoints: 10000 },
+      { employeeRateUpToBasisPoints: 1000, matchRatioBasisPoints: 5000 },
+    ],
+  };
+  changes = { savingScenarios: [original] };
+  open();
+  await screen.findByLabelText("Scenario name");
+  expect(screen.getByText("Save scenario")).toBeDisabled();
+  const [, second] = screen.getAllByLabelText(/Up to/);
+  const [firstRemove] = screen.getAllByText("Remove");
+  if (!second || !firstRemove) throw new Error("Expected two match tiers");
+  fireEvent.change(second, { target: { value: "12" } });
+  fireEvent.click(firstRemove);
+  expect(screen.getByLabelText(/Up to/)).toBe(second);
+  expect(screen.getByLabelText(/Match \(%/)).toHaveValue(50);
+  click("Save scenario");
+  await screen.findByText("Scenario saved.");
+  expect(screen.getByLabelText(/Up to/)).toBe(second);
+  expect(save).toHaveBeenCalledWith({
+    previous: original,
+    localDatasetId: "local",
+    scenario: {
+      ...original,
+      tiers: [
+        { employeeRateUpToBasisPoints: 1200, matchRatioBasisPoints: 5000 },
+      ],
+    },
+  });
+});
+
+it("uses dated pay and checks shared loan limits against scheduled payments", async () => {
+  const shared = {
+    kind: "shared",
+    shares: [
+      { memberId: "p2", share: 0.4 },
+      { memberId: "p1", share: 0.6 },
+    ],
+  };
+  const mortgageTerms = {
+    ...loan.mortgageTerms,
+    overpaymentAllowance: { amount: 100, chargeRate: 0.05 },
+  };
+  changes = {
+    householdAccounts: initial.householdAccounts.map((a) =>
+      a.id === "home" || a.id === "cash" ? { ...a, ownership: shared } : a,
+    ),
+    accountDetails: [{ ...initial.accountDetails[0], mortgageTerms }],
+    currentSalaryHistory: [
+      {
+        id: "salary",
+        person: "p1",
+        employmentId: "role",
+        currency: "GBP",
+        effectiveStart: "2026-01-01",
+        payFrequency: "annual",
+        amountKind: "annualSalary",
+        grossPay: 60000,
+      },
+    ],
+  };
+  open();
+  await screen.findByLabelText("Scenario name");
+  change(/Market fall/, 0);
+  change(/Target retirement/, "2027-03");
+  click("Compare monthly savings");
+  await screen.findByText(/Check early repayment charges/);
+  expect(screen.getByText(/First year uses dated salary/)).toBeInTheDocument();
+  click("Compare a one-off deposit from available cash");
+  click("Compare at Jun 2027");
+  await screen.findByText("Above penalty-free allowance");
+});
+
+it("lets a member supply missing salary details and shows when spending first falls short", async () => {
+  changes = {
+    employmentPayReferences: [
+      { ...pay, annualGrossSalary: null, annualRecordedGrossPay: 0 },
+    ],
+    taxEstimate: undefined,
+  };
+  const input = savingsForecast();
+  input.facts.annualSpending = 120000;
+  render(<SavingPanel input={input} />);
+  click("Compare monthly savings and one-off deposits");
+  await screen.findByText(/Monthly comparisons need/);
+  click("Compare a one-off deposit from available cash");
+  expect(screen.getByText(/Compare at/)).toBeDisabled();
+  change(/Gross salary/, 60000);
+  click("Compare at Jun 2027");
+  expect((await screen.findAllByText(/First gap/)).length).toBeGreaterThan(0);
+});

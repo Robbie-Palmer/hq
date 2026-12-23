@@ -39,15 +39,22 @@ const select = selectAssetTrackerFields(
 );
 type Tracker = ReturnType<typeof select>;
 type Result = Awaited<ReturnType<typeof compareSavingPaths>>;
-type Update = (patch: Partial<SavingScenario>) => void;
+// A tier keeps its identity through edits and deletions. The scenario schema
+// strips these UI-only keys before saving or sending a trial to the worker.
+function editorDraft(scenario: SavingScenario) {
+  return {
+    ...scenario,
+    tiers: scenario.tiers.map((tier) => ({
+      ...tier,
+      rowId: crypto.randomUUID(),
+    })),
+  };
+}
+type Draft = ReturnType<typeof editorDraft>;
+type Update = (patch: Partial<Draft>) => void;
+type TierProps = Readonly<{ tiers: Draft["tiers"]; update: Update }>;
 
-function EmployerTiers({
-  tiers,
-  update,
-}: {
-  tiers: SavingScenario["tiers"];
-  update: Update;
-}) {
+function EmployerTiers({ tiers, update }: TierProps) {
   return (
     <details className="space-y-2">
       <summary className="cursor-pointer font-medium">
@@ -59,14 +66,14 @@ function EmployerTiers({
         replace the match on extra contributions only. Existing employer pay
         stays in the plan.
       </p>
-      {tiers.map((tier, i) => {
+      {tiers.map((tier) => {
         const change = (patch: Partial<typeof tier>) =>
           update({
-            tiers: tiers.map((v, j) => (i === j ? { ...v, ...patch } : v)),
+            tiers: tiers.map((v) => (v === tier ? { ...v, ...patch } : v)),
           });
         return (
           <div
-            key={i}
+            key={tier.rowId}
             className="grid grid-cols-[1fr_1fr_auto] items-end gap-2"
           >
             <Amount
@@ -88,7 +95,7 @@ function EmployerTiers({
             <Button
               variant="ghost"
               type="button"
-              onClick={() => update({ tiers: tiers.filter((_, j) => j !== i) })}
+              onClick={() => update({ tiers: tiers.filter((v) => v !== tier) })}
             >
               Remove
             </Button>
@@ -103,10 +110,10 @@ function EmployerTiers({
 function PathResults({
   result,
   scenario: s,
-}: {
+}: Readonly<{
   result: Result;
   scenario: SavingScenario;
-}) {
+}>) {
   const [first, normal] = result.years;
   const baseline = result.rows.find((r) => !r.id);
   const bridge = baseline?.bridge.bridgeEnd;
@@ -144,11 +151,11 @@ function Metric({
   label,
   value,
   detail,
-}: {
+}: Readonly<{
   label: string;
   value: string;
   detail?: string;
-}) {
+}>) {
   return (
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -179,12 +186,12 @@ function useMonthlyEditor({
   pay,
   t,
   offer,
-}: {
+}: Readonly<{
   plan: PathInput["plan"];
   pay: NonNullable<SavingProps["pay"]>;
   t: Tracker;
   offer: SacrificeOffer;
-}) {
+}>) {
   const saved = t.savingScenarios.filter((s) => s.memberId === pay.id);
   const recordedPension = pensionToDate(t, pay.id, offer.date);
   const fresh = (): SavingScenario => {
@@ -211,27 +218,30 @@ function useMonthlyEditor({
       tiers: [],
     };
   };
-  const [s, set] = useState(() => saved[0] ?? fresh());
+  const [draft, setDraft] = useState(() => editorDraft(saved[0] ?? fresh()));
   const [previous, setPrevious] = useState<SavingScenario | undefined>(
     saved[0],
   );
   const [generation] = useState(t.localDatasetId);
-  const [status, report] = useState("");
+  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const comparison = useComparison(plan, "monthly");
   const existing = previous;
-  const parsed = SavingScenarioSchema.safeParse(s);
-  const dirty = JSON.stringify(existing) !== JSON.stringify(parsed.data);
+  const parsed = SavingScenarioSchema.safeParse(draft);
+  const dirty =
+    !existing ||
+    JSON.stringify(SavingScenarioSchema.parse(existing)) !==
+      JSON.stringify(parsed.data);
   const update: Update = (patch) => {
     comparison.reset();
-    report("");
-    set({ ...s, ...patch });
+    setStatus("");
+    setDraft({ ...draft, ...patch });
   };
   const selectDraft = (next: SavingScenario) => {
     comparison.reset();
-    report("");
+    setStatus("");
     setPrevious(saved.find((v) => v.id === next.id));
-    set(next);
+    setDraft(editorDraft(next));
   };
   const owned = plan.accounts.filter((a) => {
     const owner = t.householdAccounts.find((x) => x.id === a.id)?.ownership;
@@ -261,11 +271,11 @@ function useMonthlyEditor({
       .map((a) => a.id),
   );
   const outdated =
-    ukTaxYearForDate(s.allowanceDate) !== ukTaxYearForDate(offer.date);
+    ukTaxYearForDate(draft.allowanceDate) !== ukTaxYearForDate(offer.date);
   async function save(remove = false) {
     setBusy(true);
     try {
-      const scenario = remove ? undefined : SavingScenarioSchema.parse(s);
+      const scenario = remove ? undefined : SavingScenarioSchema.parse(draft);
       await t.saveSavingScenario({
         localDatasetId: generation,
         previous,
@@ -273,20 +283,20 @@ function useMonthlyEditor({
       });
       if (scenario) {
         setPrevious(scenario);
-        set(scenario);
+        setDraft({ ...draft, name: scenario.name });
       } else selectDraft(fresh());
-      report(remove ? "Scenario removed." : "Scenario saved.");
+      setStatus(remove ? "Scenario removed." : "Scenario saved.");
     } catch (e) {
-      report(e instanceof Error ? e.message : "Could not save scenario.");
+      setStatus(e instanceof Error ? e.message : "Could not save scenario.");
     } finally {
       setBusy(false);
     }
   }
   function compare() {
-    report("");
+    setStatus("");
     void comparison.run({
       plan,
-      scenario: s,
+      scenario: SavingScenarioSchema.parse(draft),
       accounts,
       cappedLoans,
       offer,
@@ -296,7 +306,7 @@ function useMonthlyEditor({
   return {
     saved,
     existing,
-    s,
+    s: draft,
     update,
     selectDraft,
     fresh,
@@ -314,7 +324,9 @@ function useMonthlyEditor({
   };
 }
 type Editor = ReturnType<typeof useMonthlyEditor>;
-function MonthlyEditor(props: Parameters<typeof useMonthlyEditor>[0]) {
+function MonthlyEditor(
+  props: Readonly<Parameters<typeof useMonthlyEditor>[0]>,
+) {
   const { plan, pay, offer } = props;
   const model = useMonthlyEditor(props);
   const { accounts, busy, comparison, s, update, status, outdated, parsed } =
@@ -407,13 +419,7 @@ export function MonthlySaving({ plan, pay }: SavingProps) {
   return <MonthlyEditor t={t} pay={pay} plan={plan} offer={offer} />;
 }
 
-function AddTier({
-  tiers,
-  update,
-}: {
-  tiers: SavingScenario["tiers"];
-  update: Update;
-}) {
+function AddTier({ tiers, update }: TierProps) {
   return (
     <Button
       variant="outline"
@@ -425,6 +431,7 @@ function AddTier({
           tiers: [
             ...tiers,
             {
+              rowId: crypto.randomUUID(),
               employeeRateUpToBasisPoints: Math.min(
                 10000,
                 (tiers.at(-1)?.employeeRateUpToBasisPoints ?? 0) + 500,
@@ -443,13 +450,12 @@ function AddTier({
 function PathTable({
   result,
   bridge,
-}: {
+}: Readonly<{
   result: Result;
   bridge: string | null | undefined;
-}) {
+}>) {
   return (
     <>
-      {" "}
       <div className="divide-y rounded-lg border">
         {result.rows.map((r) => (
           <div
@@ -486,7 +492,7 @@ function PathTable({
   );
 }
 
-function TaxEstimates({ result }: { result: Result }) {
+function TaxEstimates({ result }: Readonly<{ result: Result }>) {
   const [first] = result.years;
   return (
     <details>
@@ -518,12 +524,11 @@ function TaxEstimates({ result }: { result: Result }) {
   );
 }
 
-function ScenarioName({ model }: { model: Editor }) {
+function ScenarioName({ model }: Readonly<{ model: Editor }>) {
   const id = useId();
   const { existing, selectDraft, saved, fresh, s, update } = model;
   return (
     <>
-      {" "}
       <select
         aria-label="Saved contribution scenario"
         className={selection}
@@ -551,7 +556,7 @@ function ScenarioName({ model }: { model: Editor }) {
   );
 }
 
-function MonthlyFields({ model }: { model: Editor }) {
+function MonthlyFields({ model }: Readonly<{ model: Editor }>) {
   const id = useId();
   const { s, update } = model;
   return (
@@ -590,7 +595,7 @@ function MonthlyFields({ model }: { model: Editor }) {
   );
 }
 
-function AllowanceFields({ model }: { model: Editor }) {
+function AllowanceFields({ model }: Readonly<{ model: Editor }>) {
   const id = useId();
   const { outdated, offer, recordedPension, s, update } = model;
   return (
@@ -645,7 +650,7 @@ function AllowanceFields({ model }: { model: Editor }) {
   );
 }
 
-function ScenarioActions({ model }: { model: Editor }) {
+function ScenarioActions({ model }: Readonly<{ model: Editor }>) {
   const {
     accounts,
     parsed,

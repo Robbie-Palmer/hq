@@ -22,7 +22,7 @@ export function SavingPanel({
   input,
 }: Readonly<{ input: RetirementStopSearchInput }>) {
   const [open, setOpen] = useState(false);
-  const [person, choose] = useState("");
+  const [person, setPerson] = useState("");
   const { employmentPayReferences: people = [], localDatasetId } =
     useAssetTracker(selectPay);
   const pay = people.find((p) => p.id === person) ?? people[0];
@@ -54,7 +54,7 @@ export function SavingPanel({
                 aria-label="Whose pay to change"
                 className={selection}
                 value={pay.id}
-                onChange={(e) => choose(e.target.value)}
+                onChange={(e) => setPerson(e.target.value)}
               >
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>
