@@ -153,9 +153,9 @@ function TimelineChart({
   );
 }
 
-type TimelineComparison = Omit<
+type TimelineComparison = Pick<
   RetirementProjectionRangeComparison,
-  "centralForecast" | "stopSearch"
+  "assumptionComparisons" | "pathComparisons" | "workChangeDate"
 >;
 
 function timelineGroups(comparison: TimelineComparison) {

@@ -878,6 +878,15 @@ export function projectRetirementReserve(
   return reserveForShortfalls(rows, annualInflation);
 }
 
+export class HousingReleaseDeficitError extends Error {
+  constructor(id: string) {
+    super(
+      `Housing release "${id}" has invalid amounts. Sale proceeds cannot cover the outstanding debt, costs and retained home value.`,
+    );
+    this.name = "HousingReleaseDeficitError";
+  }
+}
+
 function forecastPoints(
   scenario: RetirementCapitalScenario,
   accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
@@ -905,8 +914,7 @@ function forecastPoints(
     );
     // The actual payoff can be smaller than the original settlement limit.
     const deficit = row.releases?.find((r) => r.netReleasedCapital < 0);
-    if (deficit)
-      throw new Error(`Housing release "${deficit.id}" has invalid amounts`);
+    if (deficit) throw new HousingReleaseDeficitError(deficit.id);
     return {
       date: row.date,
       openingSnapshot: row.openingSnapshot,

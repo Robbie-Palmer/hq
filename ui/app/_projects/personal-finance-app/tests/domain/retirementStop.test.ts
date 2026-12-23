@@ -93,3 +93,25 @@ it("changes both pension contributions with the stop and respects pension access
   accessPolicy.accessibleFromDate = "2027-04-01";
   expect(await search(input)).toEqual({ date: null });
 });
+
+it("still reports invalid receipts that only fall inside a longer stress forecast", () => {
+  const { facts, assumption } = stopInput();
+  facts.plannedFlows = [
+    {
+      date: "2060-01-01",
+      accountId: "missing",
+      label: "Inheritance",
+      amount: 1000,
+    },
+  ];
+  expect(() =>
+    compareRetirementProjectionRanges({
+      facts,
+      assumptionSets: [
+        assumption,
+        { ...assumption, id: "longer", longevityYears: 35 },
+      ],
+      pathOptions: { lowerIncomeRate: 0.5 },
+    }),
+  ).toThrow(/opening balance.*Inheritance/);
+});

@@ -331,6 +331,13 @@ export function RetirementStressResults({
 }>) {
   return (
     <div className="space-y-6">
+      {comparison.unavailableHousingScenarios.length > 0 && (
+        <p role="alert" className="text-sm text-destructive">
+          Unable to show {comparison.unavailableHousingScenarios.join(", ")}.
+          The sale proceeds fall short of the remaining mortgage, costs and
+          retained home value.
+        </p>
+      )}
       <RetirementTarget
         comparison={comparison}
         withdrawalRate={withdrawalRate}
