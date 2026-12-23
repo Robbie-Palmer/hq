@@ -162,10 +162,11 @@ function differenceText({
   pensionDifference: number;
   rateDifferencePoints: number;
 }>) {
+  const direction = amount > 0 ? "ahead" : "behind";
   const difference =
     amount === 0
       ? "Same value"
-      : `Pension ${gbp(Math.abs(amount))} ${amount > 0 ? "ahead" : "behind"}`;
+      : `Pension ${gbp(Math.abs(amount))} ${direction}`;
   if (Math.abs(points) < 0.005) return difference;
   return `${difference} · ${points > 0 ? "+" : "−"}${Math.abs(points).toFixed(2)} percentage points/yr`;
 }
@@ -272,10 +273,10 @@ function PensionReturn({
           />
         </>
       ) : (
-        <p role="status">
+        <output className="block">
           Reduce the growth rate or withdrawal period to calculate this
           estimate.
-        </p>
+        </output>
       )}
     </div>
   );
@@ -361,12 +362,14 @@ function SavingBars({
 }: Readonly<{ model: Trial; confirmed: boolean }>) {
   if (!model)
     return (
-      <p role="status">
+      <output className="block">
         Check the trial amounts, tax year and rates. Sacrifice must leave
         positive pay.
-      </p>
+      </output>
     );
   const { quote, preferred: best } = model;
+  const isaNote =
+    quote.isaRoom < quote.cost ? " · too little for the full amount" : "";
   return (
     <div className="min-w-0 space-y-2">
       <p className="font-medium">
@@ -403,7 +406,7 @@ function SavingBars({
       <p>
         {quote.taxYear} ·{" "}
         {confirmed
-          ? `${gbp(Math.max(0, quote.isaRoom))} ISA room${quote.isaRoom < quote.cost ? " · too little for the full amount" : ""}`
+          ? `${gbp(Math.max(0, quote.isaRoom))} ISA room${isaNote}`
           : "Confirm subscriptions to include your ISA"}{" "}
         · {gbp(quote.pensionRoom)} pension room after increase
       </p>
@@ -515,7 +518,9 @@ function EmployerFields({ trial }: TrialProps) {
           checked={checked}
           onChange={(e) => setChecked(e.target.checked)}
         />
-        I’ve checked my employer’s match and want to enter it manually
+        <span>
+          I’ve checked my employer’s match and want to enter it manually
+        </span>
       </label>
       {checked && (
         <div className="grid grid-cols-2 gap-3">
@@ -553,7 +558,7 @@ function GiftFields({ trial }: TrialProps) {
     <>
       {recipients.length > 1 && (
         <label className="grid gap-1">
-          Gift recipient
+          <span>Gift recipient</span>
           <select
             className={selection}
             value={partner.id}
@@ -632,7 +637,7 @@ function ContributionFields({ trial }: TrialProps) {
             setRoom(0);
           }}
         />
-        I’ve checked ISA payments across all providers
+        <span>I’ve checked ISA payments across all providers</span>
       </label>
       <GiftFields trial={trial} />
     </>
@@ -707,7 +712,7 @@ function SavingTrial(props: Parameters<typeof useSavingTrial>[0]) {
             checked={accessible}
             onChange={(e) => setAccessible(e.target.checked)}
           />
-          Prioritise investments I can access before pension age
+          <span>Prioritise investments I can access before pension age</span>
         </label>
         <div className="mt-3 grid gap-4 lg:grid-cols-2">
           <div className="min-w-0 space-y-3">

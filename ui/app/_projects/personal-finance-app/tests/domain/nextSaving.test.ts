@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import * as funds from "finance-tax-rules/taxable-fund";
+import { describe, expect, it, vi } from "vitest";
 import {
   allowanceRecovery,
   annualisedPensionOutcome,
@@ -242,6 +243,24 @@ describe("Pension timing", () => {
 });
 
 describe("Saving assumptions", () => {
+  it("only treats unsupported projections as unavailable and propagates unexpected errors", () => {
+    const projection = vi.spyOn(funds, "projectEquityFund");
+    try {
+      projection.mockReturnValueOnce([]);
+      expect(
+        nextSaving(input)?.choices.some(
+          (c) => c.label === "Taxable investment",
+        ),
+      ).toBe(false);
+      const error = new Error("Unexpected fund calculation failure");
+      projection.mockImplementationOnce(() => {
+        throw error;
+      });
+      expect(() => nextSaving(input)).toThrow(error);
+    } finally {
+      projection.mockRestore();
+    }
+  });
   it("uses the scheme basis and tier cap, keeping annual allowance taper separate", () => {
     const policy = {
       kind: "matching",

@@ -78,6 +78,9 @@ describe("Next saving opportunity", () => {
     expect(screen.getByText("Overpay Home")).toBeVisible();
     fireEvent.click(screen.getByLabelText(/checked my employer/));
     expect(screen.getByText(/Compare restoring/)).toBeVisible();
+    set(/Pension exit tax/, 62);
+    expect(screen.getByText("Same value")).toBeVisible();
+    set(/Pension exit tax/, 20);
     set(/Match on extra/, 100);
     set(/remaining matchable/, 500);
     expect(screen.getByText(/£1,000 into your pension/)).toBeVisible();
@@ -216,7 +219,9 @@ describe("Next saving opportunity", () => {
     await openTrial();
     fireEvent.click(screen.getByLabelText(/checked my employer/));
     set(/Extra salary sacrifice/, 110000);
-    expect(screen.getByText(/Check the trial amounts/)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Check the trial amounts/,
+    );
     fireEvent.click(screen.getByText("Reset suggested amount"));
     set(/Pension exit tax/, 90);
     set(/Dividend yield/, 3);
@@ -226,7 +231,9 @@ describe("Next saving opportunity", () => {
     expect(screen.getAllByText(/Pension .* behind/)).toHaveLength(2);
     set(/Growth after fees/, 100);
     set(/Years until withdrawal/, 60);
-    expect(screen.getByText(/Reduce the growth rate/)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Reduce the growth rate/,
+    );
     set(/Years until withdrawal/, 1);
     expect(screen.getByText("ISA")).toBeVisible();
     set(/Extra salary sacrifice/, 55000);
@@ -234,6 +241,40 @@ describe("Next saving opportunity", () => {
       screen.getByText(/exceeds the modelled pension allowance/),
     ).toBeVisible();
   });
+  it.each([
+    [100000, "At the taper threshold"],
+    [99000, "£1,000 below the taper"],
+  ] as const)(
+    "labels dated pay of £%i against the taper",
+    (grossPay, label) => {
+      changes = {
+        employmentPayReferences: [{ ...pay, annualEmployeePension: 0 }],
+        currentSalaryHistory: [
+          {
+            person: "Pat",
+            employmentId: "job",
+            amountKind: "annualSalary",
+            currency: "GBP",
+            effectiveStart: "2025-05-01",
+            grossPay,
+          },
+        ],
+        taxPosition: {
+          profiles: [
+            {
+              memberId: "p",
+              residence: "full-year-uk",
+              nationalInsuranceCategory: "A",
+              isCompanyDirector: false,
+              hasTaxableBenefits: false,
+            },
+          ],
+        },
+      };
+      render(<NextSaving />);
+      expect(screen.getByText(label)).toBeVisible();
+    },
+  );
   it("excludes unavailable regional estimates and prompts for unsupported pay", async () => {
     changes = {
       employmentPayReferences: [
