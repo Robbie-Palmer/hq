@@ -34,38 +34,41 @@
   loop_control:
     label: "{{ item.path }}"
 
-- name: Generate the Raspberry Pi Vector controller identity
+- name: Inspect the bootstrapped Vector controller identity
   become: true
-  ansible.builtin.command:
-    argv:
-      - ssh-keygen
-      - -q
-      - -t
-      - ed25519
-      - -N
-      - ""
-      - -C
-      - vector-update-controller@raspberrypi
-      - -f
-      - "{{ vector_update_controller_state_directory }}/id_ed25519"
-    creates: "{{ vector_update_controller_state_directory }}/id_ed25519"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ vector_update_controller_state_directory }}/id_ed25519"
+    - "{{ vector_update_controller_state_directory }}/id_ed25519.pub"
+  register: vector_update_controller_identity_files
 
-- name: Restrict the Vector controller private key
+- name: Require a bootstrapped Vector controller identity
+  ansible.builtin.assert:
+    that:
+      - vector_update_controller_identity_files.results | length == 2
+      - vector_update_controller_identity_files.results | map(attribute='stat.exists') | min
+    fail_msg: >-
+      Bootstrap the identity, pin its public key in Ansible and NixOS, deploy
+      Vector, then run this role again.
+
+- name: Restrict the Vector controller identity files
   become: true
   ansible.builtin.file:
-    path: "{{ vector_update_controller_state_directory }}/id_ed25519"
+    path: "{{ item }}"
     state: file
     owner: root
     group: root
     mode: "0600"
-  when: not ansible_check_mode
+  loop:
+    - "{{ vector_update_controller_state_directory }}/id_ed25519"
+    - "{{ vector_update_controller_state_directory }}/id_ed25519.pub"
 
 - name: Read the Vector controller public key
   become: true
   ansible.builtin.slurp:
     src: "{{ vector_update_controller_state_directory }}/id_ed25519.pub"
   register: vector_update_controller_public_key_file
-  when: not ansible_check_mode
 
 - name: Verify the pinned Vector controller public key
   ansible.builtin.assert:
@@ -74,8 +77,6 @@
         (vector_update_controller_public_key_file.content | b64decode | trim)
         == vector_update_controller_public_key
     fail_msg: The Raspberry Pi Vector controller identity differs from the key pinned in NixOS.
-  when:
-    - not ansible_check_mode
 
 - name: Seed the verified Vector SSH host key
   become: true

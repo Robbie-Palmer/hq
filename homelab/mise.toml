@@ -78,6 +78,11 @@ description = "Preview Raspberry Pi Vector update controller changes"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-pi.yml --check --diff"
 
+[tasks.ansible-bootstrap-vector-controller-identity]
+description = "Generate or display the Raspberry Pi Vector controller public key"
+dir = "ansible"
+run = "ansible-playbook playbooks/bootstrap-vector-update-controller-identity.yml --diff"
+
 [tasks.ansible-configure-pi]
 description = "Install or update the Raspberry Pi Vector update controller"
 dir = "ansible"

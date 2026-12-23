@@ -89,6 +89,12 @@ file use mode `0600`. The unit's filesystem is read-only except for its state
 directory, and systemd disables privilege gain, writable executable memory,
 kernel access, and home-directory access.
 
+Create a new identity with
+`mise run //homelab:ansible-bootstrap-vector-controller-identity`. The command
+prints the public key, which must be pinned in the Ansible role and Vector
+NixOS configuration before the controller timer can be installed. The
+bootstrap playbook never enables the timer.
+
 The controller uses Wake-on-LAN and LAN SSH for Vector. Tailscale remains the
 operator path to the Pi, but no GitHub-hosted process or self-hosted runner is
 placed on the tailnet by this design.

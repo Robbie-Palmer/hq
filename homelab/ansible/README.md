@@ -17,6 +17,7 @@ mise run //homelab:ansible-test
 mise run //homelab:ansible-facts
 mise run //homelab:ansible-discover-pi
 mise run //homelab:ansible-verify
+mise run //homelab:ansible-bootstrap-vector-controller-identity
 mise run //homelab:ansible-check-pi
 mise run //homelab:ansible-configure-pi
 mise run //homelab:ansible-check-mac
@@ -67,8 +68,21 @@ Renovate's Nix manager and lock-file maintenance own routine package revision
 updates. The controller deploys the committed lock after it reaches `main`; it
 does not create an unreviewed lock during deployment.
 
-Preview and apply the host configuration, then create the config-scoped,
-read-only Doppler token through the authenticated workstation:
+For a first installation or replacement Pi, bootstrap the identity before
+configuring the controller:
+
+```bash
+mise run //homelab:ansible-bootstrap-vector-controller-identity
+```
+
+The playbook prints only the public key. Pin that exact key in
+`vector_update_controller_public_key` and Vector's `operatorKeys`, deploy the
+updated NixOS configuration to Vector, then continue. The controller role
+refuses to install or enable the timer until the bootstrapped key matches both
+checked-in pins.
+
+Preview and apply the controller, then create the config-scoped, read-only
+Doppler token through the authenticated workstation:
 
 ```bash
 mise run //homelab:ansible-check-pi

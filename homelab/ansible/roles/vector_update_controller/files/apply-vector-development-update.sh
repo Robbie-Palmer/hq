@@ -70,8 +70,17 @@ lan_address=$(doppler secrets get VECTOR_DEVELOPMENT_LAN_ADDRESS \
   --project "${VECTOR_DEVELOPMENT_DOPPLER_PROJECT}" \
   --config "${VECTOR_DEVELOPMENT_DOPPLER_CONFIG}" \
   --plain)
+initrd_ssh_port=$(doppler secrets get VECTOR_DEVELOPMENT_INITRD_SSH_PORT \
+  --project "${VECTOR_DEVELOPMENT_DOPPLER_PROJECT}" \
+  --config "${VECTOR_DEVELOPMENT_DOPPLER_CONFIG}" \
+  --plain)
 if [[ ! ${lan_address} =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "the configured Vector LAN address is invalid" >&2
+  exit 1
+fi
+if [[ ! ${initrd_ssh_port} =~ ^[1-9][0-9]{0,4}$ ]] \
+  || ((initrd_ssh_port > 65535)); then
+  echo "the configured Vector initrd SSH port is invalid" >&2
   exit 1
 fi
 if [[ -z ${target} ]]; then
@@ -94,12 +103,26 @@ except OSError:
 PY
 }
 
+vector_reachable() {
+  port_open 22 || port_open "${initrd_ssh_port}"
+}
+
 restore_powered_off=0
 if [[ -e ${restore_powered_off_file} ]]; then
   restore_powered_off=1
-elif ! port_open 22; then
-  restore_powered_off=1
-  install -m 0600 /dev/null "${restore_powered_off_file}"
+else
+  initially_reachable=0
+  for _ in $(seq 1 30); do
+    if vector_reachable; then
+      initially_reachable=1
+      break
+    fi
+    sleep 2
+  done
+  if [[ ${initially_reachable} == 0 ]]; then
+    restore_powered_off=1
+    install -m 0600 /dev/null "${restore_powered_off_file}"
+  fi
 fi
 
 power_off_vector() {

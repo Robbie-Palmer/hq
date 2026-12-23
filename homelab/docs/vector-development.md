@@ -724,11 +724,18 @@ Install or update the Pi role and its scoped Doppler credential from the
 controlling workstation:
 
 ```bash
+mise run //homelab:ansible-bootstrap-vector-controller-identity
 mise run //homelab:ansible-check-pi
 mise run //homelab:ansible-configure-pi
 mise run //homelab:vector-update-controller-credentials
 mise run //homelab:ansible-verify -- --limit raspberry-pi
 ```
+
+Run the bootstrap task only to create or display the Pi identity. Before the
+first controller installation or after replacing the Pi, pin its printed
+public key in the Ansible role default and Vector's `operatorKeys`, then deploy
+that NixOS change to Vector. `ansible-configure-pi` refuses to enable the timer
+when the on-disk identity differs from either checked-in pin.
 
 The Pi holds a dedicated SSH private key and a read-only service token for the
 existing controller-only Doppler config. Both are root-only files. The same

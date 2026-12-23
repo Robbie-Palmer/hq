@@ -194,6 +194,7 @@ class VectorUpdateApplyTest(unittest.TestCase):
         self.state.mkdir()
         self.power_state = self.base / "power-state"
         self.power_state.write_text("closed\n")
+        self.probe_count = self.base / "probe-count"
         self.shutdown_log = self.base / "shutdown.log"
         self.credential = self.base / "doppler-token"
         self.identity = self.base / "id_ed25519"
@@ -212,6 +213,10 @@ if [[ $* == *VECTOR_DEVELOPMENT_LAN_ADDRESS* ]]; then
   printf '%s\n' 192.0.2.10
   exit 0
 fi
+if [[ $* == *VECTOR_DEVELOPMENT_INITRD_SSH_PORT* ]]; then
+  printf '%s\n' 2222
+  exit 0
+fi
 exit 1
 """,
         )
@@ -219,7 +224,39 @@ exit 1
             self.bin_directory / "python3",
             """#!/usr/bin/env bash
 set -euo pipefail
-[[ $(<"${POWER_STATE}") == open ]]
+port=${3:?port is required}
+state=$(<"${POWER_STATE}")
+case ${state} in
+  open)
+    [[ ${port} == 22 ]]
+    ;;
+  initrd)
+    [[ ${port} == 2222 ]]
+    ;;
+  booting)
+    count=0
+    if [[ -e ${PROBE_COUNT} ]]; then
+      count=$(<"${PROBE_COUNT}")
+    fi
+    count=$((count + 1))
+    printf '%s\n' "${count}" >"${PROBE_COUNT}"
+    if ((count >= 3)); then
+      printf '%s\n' open >"${POWER_STATE}"
+      [[ ${port} == 22 ]]
+    else
+      exit 1
+    fi
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+""",
+        )
+        self.write_program(
+            self.bin_directory / "sleep",
+            """#!/usr/bin/env bash
+exit 0
 """,
         )
         self.write_program(
@@ -302,6 +339,7 @@ vector_development_prepare_ssh() {
             {
                 "PATH": f"{self.bin_directory}:{environment['PATH']}",
                 "POWER_STATE": str(self.power_state),
+                "PROBE_COUNT": str(self.probe_count),
                 "SHUTDOWN_LOG": str(self.shutdown_log),
                 "SOURCE_REVISION": self.source_revision,
                 "VECTOR_UPDATE_STATE_DIRECTORY": str(self.state),
@@ -353,6 +391,26 @@ vector_development_prepare_ssh() {
 
     def test_awake_vector_remains_awake(self) -> None:
         self.power_state.write_text("open\n")
+
+        result = self.apply()
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("open", self.power_state.read_text().strip())
+        self.assertFalse((self.state / "restore-powered-off").exists())
+        self.assertFalse(self.shutdown_log.exists())
+
+    def test_initrd_vector_remains_awake(self) -> None:
+        self.power_state.write_text("initrd\n")
+
+        result = self.apply()
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("open", self.power_state.read_text().strip())
+        self.assertFalse((self.state / "restore-powered-off").exists())
+        self.assertFalse(self.shutdown_log.exists())
+
+    def test_booting_vector_remains_awake(self) -> None:
+        self.power_state.write_text("booting\n")
 
         result = self.apply()
 

@@ -110,6 +110,7 @@
         - /etc/systemd/system/vector-update-controller.service
         - /etc/systemd/system/vector-update-controller.timer
         - /var/lib/vector-update-controller/id_ed25519
+        - /var/lib/vector-update-controller/id_ed25519.pub
         - /var/lib/vector-update-controller/state.json
       loop_control:
         label: "{{ item }}"
@@ -142,11 +143,26 @@
           - >-
             .schemaVersion == 1
             and (.status == "inactive" or .status == "current")
+            and ((.reconciledAt | fromdateiso8601) >= (now - 3600))
           - /var/lib/vector-update-controller/state.json
       check_mode: false
       changed_when: false
       failed_when: false
       register: vector_update_state
+
+    - name: Inspect the last Vector update controller service result
+      become: true
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - --property=Result
+          - --value
+          - vector-update-controller.service
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      register: vector_update_service_result
 
     - name: Record Vector update controller health
       ansible.builtin.set_fact:
@@ -155,12 +171,14 @@
             vector_update_timer_enabled.rc == 0
             and vector_update_timer_active.rc == 0
             and vector_update_state.rc == 0
-            and vector_update_file_modes.results | length == 5
+            and vector_update_service_result.rc == 0
+            and vector_update_service_result.stdout == "success"
+            and vector_update_file_modes.results | length == 6
             and vector_update_file_modes.results
               | selectattr('rc', 'equalto', 0)
               | selectattr('stdout', 'equalto', '600')
               | list
-              | length == 5
+              | length == 6
             and vector_update_executable_modes.results | length == 3
             and vector_update_executable_modes.results
               | selectattr('rc', 'equalto', 0)
@@ -185,6 +203,13 @@
             and pi_netdata_status.status | default(0) == 200
             and vector_update_controller_healthy
           }}
+
+    - name: Require healthy Raspberry Pi services
+      ansible.builtin.assert:
+        that:
+          - tailscale_healthy
+          - pi_services_healthy
+        fail_msg: One or more Raspberry Pi checks failed.
 
 - name: Verify Mac mini services
   hosts: mac-mini

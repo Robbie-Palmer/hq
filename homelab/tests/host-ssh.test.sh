@@ -61,4 +61,31 @@ vector_development_prepare_ssh root@192.0.2.10
 printf '%s\n' "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" \
   | grep -Fxq 'HostKeyAlias=alias.example'
 
+docker_log=${test_dir}/docker.log
+identity_file=${test_dir}/id_ed25519
+printf '%s\n' test-identity >"${identity_file}"
+chmod 600 "${identity_file}"
+cat >"${test_dir}/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ ${1:-} == info ]]; then
+  exit 0
+fi
+printf '%s\n' "$@" >"${DOCKER_LOG}"
+EOF
+chmod +x "${test_dir}/bin/docker"
+export DOCKER_LOG=${docker_log}
+VECTOR_DEVELOPMENT_IDENTITY_FILE=${identity_file} \
+  VECTOR_DEVELOPMENT_KNOWN_HOSTS_FILE=${known_hosts} \
+  VECTOR_DEVELOPMENT_SSH_HOST_KEY_ALIAS=alias.example \
+  VECTOR_DEVELOPMENT_TAILNET_TARGET=root@192.0.2.10 \
+  VECTOR_DEVELOPMENT_SKIP_HEALTH=1 \
+  "${script_dir}/../scripts/rebuild-vector-development.sh"
+grep -F 'StrictHostKeyChecking=yes' "${docker_log}" >/dev/null
+grep -F 'HostKeyAlias=alias.example' "${docker_log}" >/dev/null
+if grep -F 'StrictHostKeyChecking=accept-new' "${docker_log}" >/dev/null; then
+  echo "the Docker rebuild accepted an unpinned Vector host key" >&2
+  exit 1
+fi
+
 echo "host SSH verification tests passed"

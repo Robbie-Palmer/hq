@@ -106,14 +106,21 @@ rebuild_on_vector() {
 stage_homelab
 
 if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+  container_ssh_options="-i /run/vector-development-identity"
+  container_ssh_options+=" -o IdentitiesOnly=yes"
+  container_ssh_options+=" -o UserKnownHostsFile=/run/vector-development-known-hosts"
+  container_ssh_options+=" -o StrictHostKeyChecking=yes"
+  if [[ -n ${VECTOR_DEVELOPMENT_SSH_HOST_KEY_ALIAS:-} ]]; then
+    container_ssh_options+=" -o HostKeyAlias=${VECTOR_DEVELOPMENT_SSH_HOST_KEY_ALIAS}"
+  fi
   docker run --rm \
     --network host \
     -e "NIX_CONFIG=experimental-features = nix-command flakes" \
-    -e "NIX_SSHOPTS=-i /run/vector-development-identity -o UserKnownHostsFile=/run/vector-development-known-hosts -o StrictHostKeyChecking=accept-new" \
+    -e "NIX_SSHOPTS=${container_ssh_options}" \
     -v personal-site-nix-store:/nix \
     -v "${staging_dir}:/workspace" \
     -v "${identity_file}:/run/vector-development-identity:ro" \
-    -v "${VECTOR_DEVELOPMENT_KNOWN_HOSTS_FILE}:/run/vector-development-known-hosts" \
+    -v "${VECTOR_DEVELOPMENT_KNOWN_HOSTS_FILE}:/run/vector-development-known-hosts:ro" \
     -w /workspace \
     "${nix_image}" \
     nix run .#nixosConfigurations.vector-development.config.system.build.nixos-rebuild -- \
