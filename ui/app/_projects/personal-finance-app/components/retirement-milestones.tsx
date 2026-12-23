@@ -143,7 +143,7 @@ export function RetirementMilestones({ input, currency }: Props) {
   const { annualSpending, startDate } = input.facts;
   const baseline = activeSpendingBaseline(spendingBaselines ?? [], startDate);
   const example =
-    baseline?.currency === currency && baseline.annualEssentialSpending > 0
+    baseline?.currency === currency
       ? baseline.annualEssentialSpending
       : annualSpending * 0.8;
   const maximum = new Decimal(annualSpending)

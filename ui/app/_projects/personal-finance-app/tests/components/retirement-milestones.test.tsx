@@ -66,6 +66,18 @@ it("uses current essentials, compares editable budgets and clears stale dates", 
   expect(screen.queryByText("Full FI")).toBeNull();
 });
 
+it("uses recorded zero essentials for Lean FI without changing the full budget", async () => {
+  const { lean } = show(0);
+  expect(lean).toHaveValue(0);
+  start();
+  expect((await screen.findByText("Lean FI")).parentElement).toHaveTextContent(
+    "31 Jan 2027",
+  );
+  expect(screen.getByText("Full FI").parentElement).toHaveTextContent(
+    "1 Mar 2027",
+  );
+});
+
 it("uses the 80% example for a different currency and enforces the full budget bounds", () => {
   const { lean, fat } = show(400, "EUR");
   expect(lean).toHaveValue(960);
