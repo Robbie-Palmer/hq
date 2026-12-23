@@ -362,3 +362,24 @@ describe("Coast FI planning today", () => {
     ).toBe(true);
   });
 });
+
+it("reserves instalments at opening but not on a completed coast row", () => {
+  const date = "2026-02-01";
+  const plan = {
+    ...finance,
+    target: 110,
+    fiCapital: 100,
+    expectedRealReturn: 0,
+    mortgageReserve: 10,
+    mortgagePaymentsInTodaysMoney: [{ date, amount: 10 }],
+    projection: [{ date, projected: 100, target: 100 }],
+  };
+  const rolled = coastPlanAsOf(plan, valuationDate, date);
+  expect(calculateCoastFi(rolled.finance, date, date)?.retirementTarget).toBe(
+    100,
+  );
+  expect(coastFiRetirementSchedule(plan, valuationDate)).toEqual([
+    { coastDate: valuationDate, retirementDate: "2026-03-01" },
+    { coastDate: date, retirementDate: date },
+  ]);
+});

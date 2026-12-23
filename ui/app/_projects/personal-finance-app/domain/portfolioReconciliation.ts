@@ -70,6 +70,7 @@ export type PortfolioReconciliationPeriod = ReturnType<
     amount: number;
   }[];
   principalPayments?: CapitalFlow[];
+  inferredFinancialSaving?: number;
   propertyFunding?: number;
   propertyTransfers?: HomeTransfer[];
   partialPayPeriod?: boolean;
@@ -650,6 +651,29 @@ function convertReceipts(
   return payments;
 }
 
+// A balance-only pay window reconciles total wealth. For FI, infer saving
+// only from observed cash and unsecured debt, plus explicit contributions.
+function inferredFinancialSaving(
+  repository: AssetTrackerRepository,
+  window: PayWindow,
+  retained: readonly CapitalFlow[],
+) {
+  const flows = retained.length
+    ? retained
+    : monthlyRetention(repository, window, [], [])?.flows;
+  const financial = flows?.filter((flow) => {
+    const account = repository.accounts.get(flow.accountId);
+    return (
+      account &&
+      countsTowardsFi(account) &&
+      capitalFlowKind(flow) === "personalSaving"
+    );
+  });
+  return financial?.length
+    ? sumAmounts(...financial.map((flow) => flow.amount))
+    : undefined;
+}
+
 function reconcileIncomePeriod(
   repository: AssetTrackerRepository,
   window: PayWindow,
@@ -726,6 +750,15 @@ function reconcileIncomePeriod(
       ? { partialPayPeriod: true }
       : {}),
     ...period,
+    ...(period.retainedIncomeSource === "recorded-flows"
+      ? {}
+      : {
+          inferredFinancialSaving: inferredFinancialSaving(
+            repository,
+            window,
+            retainedIncome.flows,
+          ),
+        }),
     ...(principalPayments.length ? { principalPayments } : {}),
     propertyFunding: funding.unmatched,
     propertyTransfers: funding.payments,
@@ -1027,17 +1060,17 @@ function fiAnnualSaving(
       compensation.annualEmployerPensionContribution
     );
   }
-  return median(
-    periods
-      .filter(
-        ({ retainedIncomeSource }) => retainedIncomeSource === "recorded-flows",
-      )
-      .slice(-RECENT_PERIOD_COUNT)
-      .map(
-        (period) =>
-          (savingAfterRepayments(period) * DAYS_PER_YEAR) / period.days,
-      ),
+  const recorded = periods.filter(
+    (p) => p.retainedIncomeSource === "recorded-flows",
   );
+  const annual = recorded.length
+    ? recorded.map((p) => (savingAfterRepayments(p) * DAYS_PER_YEAR) / p.days)
+    : periods.flatMap((p) =>
+        p.inferredFinancialSaving == null
+          ? []
+          : [(p.inferredFinancialSaving * DAYS_PER_YEAR) / p.days],
+      );
+  return median(annual.slice(-RECENT_PERIOD_COUNT));
 }
 
 type FiInput = {

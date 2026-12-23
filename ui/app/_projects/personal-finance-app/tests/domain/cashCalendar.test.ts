@@ -338,6 +338,38 @@ describe("available cash", () => {
     return schedule;
   }
 
+  it("shows an unfunded bill without debiting or refunding locked cash", () => {
+    const data = cashAccounts();
+    data.accounts = data.accounts.map((a) =>
+      a.id === "a"
+        ? {
+            ...a,
+            accessPolicy: {
+              accessibleFromDate: "2018-03-01",
+              accessDelayMonths: 0,
+              withdrawalFeeRate: 0,
+              canFundOrdinarySpending: true,
+            },
+          }
+        : a,
+    );
+    data.snapshots = ["a", "b"].map((accountId) => ({
+      accountId,
+      date: start,
+      balance: 500,
+    }));
+    data.futureCashFlows = [record];
+    const schedule = scheduleFor(data);
+    const result = projectCashCalendar(schedule, 0, start);
+    expect(result?.days.map((d) => d.balances.get("a"))).toEqual([
+      500, 500, 500,
+    ]);
+    expect(result?.firstBreach?.date).toBe(middle);
+    expect(result?.available).toBe(0);
+    expect(result?.days[1]?.items.every((item) => item.unfunded)).toBe(true);
+    expect(result?.days[2]?.cash).toBe(990);
+  });
+
   it("uses remaining cash then liquid assets for spending after a recorded payment", () => {
     const data = cashAccounts({ assetType: "stocks" });
     data.snapshots = ["a", "b"].map((accountId) => ({

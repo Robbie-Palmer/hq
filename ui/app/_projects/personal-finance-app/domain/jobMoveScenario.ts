@@ -571,10 +571,19 @@ function scenarioFlows(
   scenario: JobMoveScenario,
   compensation: JobMoveCompensation,
   valuationDate: string,
-): { flows: RecurringFlow[]; warnings: string[] } {
+): { flows: RecurringFlow[] | null; warnings: string[] } {
   const flows = withoutReplacedFlows(repository.recurringFlows, scenario);
   if (scenario.employmentStatus === "unemployed")
     return { flows, warnings: [] };
+  if (
+    !scenario.destinationAccountId ||
+    !repository.accounts.has(scenario.destinationAccountId) ||
+    repository.accounts.get(scenario.destinationAccountId)?.closedAt != null
+  )
+    return {
+      flows: null,
+      warnings: ["Select a destination account for the new role’s pay."],
+    };
   const startDate = scenario.roleStartDate ?? scenario.transitionDate;
   const convertAnnual = (amount: number) =>
     convertMoneyAtDate(
@@ -596,11 +605,10 @@ function scenarioFlows(
     gross == null ||
     takeHome == null ||
     employeePension == null ||
-    employerPension == null ||
-    scenario.destinationAccountId == null
+    employerPension == null
   ) {
     return {
-      flows,
+      flows: null,
       warnings: [
         `The ${scenario.currency} offer could not be converted to ${repository.settings.baseCurrency} from accepted exchange-rate observations.`,
       ],
@@ -1034,6 +1042,8 @@ function jobMoveFiMilestones(
           {
             ...assumptions,
             target,
+            mortgagePaidThrough:
+              first.date === points[0]?.date ? undefined : first.date,
             fiCapital: first.projected,
             projection,
           },
@@ -1295,7 +1305,7 @@ export function compareJobMoveScenario(
   );
   const scenarioRepository = {
     ...repositories.scenario,
-    recurringFlows: scenarioFlowResult.flows,
+    recurringFlows: scenarioFlowResult.flows ?? [],
   };
   const scenarioSelection = {
     decisionIds: selectedDecisionIds(
@@ -1305,23 +1315,27 @@ export function compareJobMoveScenario(
     amount: "expected",
     timing: "expected",
   } as const;
-  const projected = buildRunwayScenarioProjection({
-    shortfallBorrowingRate,
-    repository: scenarioRepository,
-    annualExpenditure: input.annualExpenditure,
-    annualCurrentExpenditure: input.annualCurrentExpenditure,
-    expenditureChange:
-      input.scenario.annualSpendingOverride == null
-        ? undefined
-        : {
-            startDate: input.scenario.transitionDate,
-            annualExpenditure: input.scenario.annualSpendingOverride,
-            annualCurrentExpenditure: input.scenario.annualSpendingOverride,
-          },
-    startDate: input.startDate,
-    months: projectionMonths,
-    decisionSelection: scenarioSelection,
-  });
+  const projected =
+    scenarioFlowResult.flows == null
+      ? []
+      : buildRunwayScenarioProjection({
+          shortfallBorrowingRate,
+          repository: scenarioRepository,
+          annualExpenditure: input.annualExpenditure,
+          annualCurrentExpenditure: input.annualCurrentExpenditure,
+          expenditureChange:
+            input.scenario.annualSpendingOverride == null
+              ? undefined
+              : {
+                  startDate: input.scenario.transitionDate,
+                  annualExpenditure: input.scenario.annualSpendingOverride,
+                  annualCurrentExpenditure:
+                    input.scenario.annualSpendingOverride,
+                },
+          startDate: input.startDate,
+          months: projectionMonths,
+          decisionSelection: scenarioSelection,
+        });
   const openingFiAccounts = financialIndependenceAccountIds(
     repositories.baseline,
     input.startDate,
@@ -1341,7 +1355,12 @@ export function compareJobMoveScenario(
   const fiTargetAt = (date: string) =>
     target == null || input.fiPlanning == null
       ? target
-      : retirementFundsNeeded(input.fiPlanning, date, target).retirementTarget;
+      : retirementFundsNeeded(
+          input.fiPlanning,
+          date,
+          target,
+          date > input.startDate ? date : undefined,
+        ).retirementTarget;
   const timeline = comparisonTimeline({
     baseline,
     projected,

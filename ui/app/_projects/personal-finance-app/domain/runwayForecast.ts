@@ -219,6 +219,24 @@ function runwayAccounts(
     });
 }
 
+// Use the same dated access decision as the household ledger, including
+// for daily calendar entries beyond the last monthly checkpoint.
+export function calendarPaymentAccess(
+  repository: AssetTrackerRepository,
+  start: string,
+) {
+  const plans = new Map(
+    runwayAccounts(repository, new Map(), start).map(({ plan }) => [
+      plan.id,
+      plan,
+    ]),
+  );
+  return (id: string, date: string) => {
+    const plan = plans.get(id);
+    return plan != null && canDraw(plan, date);
+  };
+}
+
 type AccountMovement = { accountId: string; date: string; amount: number };
 
 export function accountMovementsBetween(
@@ -824,8 +842,16 @@ function forecastPeriods(
           (mortgage.mortgageCashFlow?.annualEconomicCost ?? 0) / 12 +
           changes.explicitExpenditureChange.expected,
       ),
-      flows: [...recurring, ...income, ...instalments],
-      bookings: [...calendar, ...outgoings, ...bookings],
+      // Transfers can use this period's income, regardless of storage order.
+      flows: [
+        ...recurring.filter((f) => !f.fromAccountId),
+        ...income,
+        ...recurring.filter((f) => f.fromAccountId),
+        ...instalments,
+      ],
+      bookings: [...calendar, ...outgoings, ...bookings].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      ),
       bookingsBeforeSpending: calendar.length > 0,
     };
   });

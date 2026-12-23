@@ -668,6 +668,21 @@ describe("buildRunwayForecast", () => {
       committedCashFlows: 0,
       possibleDecisions: { expected: 0 },
     });
+
+    // The £500 income change can fund only £500 of an £800 transfer.
+    data.snapshots = data.snapshots.map((s) => ({ ...s, balance: 0 }));
+    data.recurringFlows = data.recurringFlows
+      .filter((f) => f.id === "isa-saving")
+      .map((f) => ({ ...f, amount: 800 }));
+    const rows = projectBalances({
+      repository: buildRepository(data),
+      startDate: "2026-01-01",
+      months: 1,
+      annualExpenditure: 0,
+      includePlannedExpenditures: false,
+    });
+    // £200 of additional spending then comes from the ISA.
+    expect(rows[1]?.accountBalances).toMatchObject({ current: 0, isa: 300 });
   });
 });
 
@@ -693,3 +708,38 @@ it("charges a recurring bill to its source only when spending has no baseline", 
   expect(explicit[1]?.balances.cashBalance).toBe(11_700);
   expect(budget[1]?.balances.cashBalance).toBe(11_700);
 });
+
+it("books earlier calendar receipts before later bills regardless of record order", () => {
+  const data = forecastData();
+  data.snapshots = [{ accountId: "current", date: "2026-01-01", balance: 20 }];
+  data.recurringFlows = [];
+  const rows = projectBalances({
+    repository: buildRepository(data),
+    startDate: "2026-01-01",
+    months: 1,
+    annualExpenditure: 120,
+    includePlannedExpenditures: false,
+    calendarMovements: [
+      { accountId: "current", date: "2026-01-20", amount: -100 },
+      { accountId: "current", date: "2026-01-10", amount: 100 },
+    ],
+  });
+  expect(rows[1]?.accountBalances.current).toBe(10);
+  expect(rows[1]?.monthlyBreakdown.spendingDrawdown.unfunded).toBe(0);
+});
+it.each([true, false])(
+  "funds ISA saving from salary with transfer first = %s",
+  (reverse) => {
+    const data = forecastData();
+    data.snapshots = data.snapshots.map((s) => ({ ...s, balance: 0 }));
+    if (reverse) data.recurringFlows.reverse();
+    const rows = projectBalances({
+      repository: buildRepository(data),
+      startDate: "2026-01-01",
+      months: 1,
+      annualExpenditure: 0,
+      includePlannedExpenditures: false,
+    });
+    expect(rows[1]?.accountBalances).toMatchObject({ current: 2500, isa: 500 });
+  },
+);

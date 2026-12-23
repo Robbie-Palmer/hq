@@ -2014,8 +2014,8 @@ function Comparison({ scenario }: Readonly<{ scenario: JobMoveScenario }>) {
   if (horizon == null) {
     return (
       <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-        Add reconciled spending and current account values to compare this
-        scenario.
+        {comparison.warnings[0] ??
+          "Add reconciled spending and current account values to compare this scenario."}
       </p>
     );
   }

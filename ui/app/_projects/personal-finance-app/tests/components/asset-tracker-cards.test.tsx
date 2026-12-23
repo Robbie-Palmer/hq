@@ -902,6 +902,7 @@ describe("PortfolioGoal", () => {
     expect(
       coast.getByText(/If you’d stopped saving at the Jan 2026 valuation/),
     ).toBeVisible();
+    fireEvent.change(date, { target: { value: "2036-01-01" } });
     fireEvent.change(coast.getByLabelText(/Show ages for/), {
       target: { value: "sam" },
     });
@@ -914,7 +915,7 @@ describe("PortfolioGoal", () => {
     );
     expect(coast.getByRole("slider", { name: "Coast FI end" })).toBeVisible();
 
-    fireEvent.change(targetDate(), { target: { value: "2036-01-01" } });
+    expect(targetDate()).toHaveValue("2036-01-01");
     expect(coast.getByText("Estimated coast date: Jan 2028")).toBeVisible();
     expect(coast.getByText(/more needed to start coasting/)).toBeVisible();
     expect(coast.getByText(/£36,000 a year/)).toBeVisible();

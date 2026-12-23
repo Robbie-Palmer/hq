@@ -229,6 +229,8 @@ function retirementLimit(date?: string) {
     : undefined;
 }
 type CoastTargetProps = Readonly<{
+  dateOverride?: string;
+  setDateOverride: (date: string) => void;
   profileAge: string;
   birthMonth?: string;
   recorded?: RecordedPlan;
@@ -243,8 +245,9 @@ function useCoastDate({
   birthMonth,
   valuationDate,
   plannedRetirementDate,
+  dateOverride,
+  setDateOverride,
 }: CoastTargetProps) {
-  const [dateOverride, setDateOverride] = useState<string>();
   const [byAge, setByAge] = useState(false);
   const [currentAgeOverride, setCurrentAgeOverride] = useState<string>();
   const currentAge = currentAgeOverride ?? profileAge;
@@ -487,6 +490,7 @@ export function CoastFiMilestone({
   household?: Household;
 }>) {
   const { person, picker, age } = usePlanningPerson(household);
+  const [dateOverride, setDateOverride] = useState<string>();
   const recorded = useMemo(
     () => (valuationDate ? { finance, valuationDate } : undefined),
     [finance, valuationDate],
@@ -514,6 +518,8 @@ export function CoastFiMilestone({
       )}
       <CoastFiTarget
         key={person?.id}
+        dateOverride={dateOverride}
+        setDateOverride={setDateOverride}
         profileAge={age}
         birthMonth={person?.birthMonth}
         finance={plan?.finance ?? finance}

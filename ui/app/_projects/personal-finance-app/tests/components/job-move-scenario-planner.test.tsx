@@ -425,6 +425,20 @@ describe("JobMoveScenarioPlanner", () => {
     ).toBeVisible();
   });
 
+  it("explains why an unvalued offer has no forecast", () => {
+    const tracker = trackerValue();
+    const comparison = tracker.compareJobMoveScenario("offer", 60);
+    vi.mocked(tracker.compareJobMoveScenario).mockReturnValue({
+      ...comparison,
+      timeline: [],
+      warnings: ["The USD offer could not be converted to GBP."],
+    });
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<JobMoveScenarioPlanner />);
+    expect(screen.getByText(/USD offer could not be converted/)).toBeVisible();
+    expect(screen.queryByText(/Add reconciled spending/)).toBeNull();
+  });
+
   it("asks for inputs when the comparison has no FI forecast", () => {
     const tracker = trackerValue();
     const comparison = tracker.compareJobMoveScenario("offer", 60);

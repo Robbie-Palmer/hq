@@ -172,59 +172,66 @@ describe("JobMoveScenarioCharts", () => {
     );
   });
 
-  it("zooms beyond the summary through retirement or the first non-positive balances", () => {
-    const job = comparison();
-    job.jobLoss = true;
-    job.fiComparison = {
-      throughDate: "2032-01-01",
-      retirementDate: "2028-01-01",
-      currentPath: {
-        fullFiDate: null,
-        coastFiDate: null,
-        fundingGapDate: null,
-      },
-      jobScenario: {
-        fullFiDate: null,
-        coastFiDate: null,
-        fundingGapDate: null,
-      },
-    };
-    job.forecast = {
-      milestones: job.milestones,
-      timeline: [100, 10, 0, -20, 2, -5].map((value, index) => ({
-        date: `${2027 + index}-01-01`,
-        baseline: balance(100),
-        scenario: {
-          ...balance(value + 10),
-          fiCapital: value,
-          liquidBalance: 0,
+  it.each(["2027-01-15", "2028-01-01"])(
+    "zooms through retirement on %s or the first non-positive balances",
+    (retirementDate) => {
+      const job = comparison();
+      job.jobLoss = true;
+      job.fiComparison = {
+        throughDate: "2032-01-01",
+        retirementDate,
+        currentPath: {
+          fullFiDate: null,
+          coastFiDate: null,
+          fundingGapDate: null,
         },
-      })),
-    };
-    render(<JobMoveScenarioCharts comparison={job} currency="GBP" />);
-    const end = screen.getByLabelText("Job forecast end");
-    expect(end).toHaveAttribute("aria-valuetext", "Jan 2028");
-    fireEvent.click(
-      screen.getByRole("button", { name: /Zero financial assets/ }),
-    );
-    expect(end).toHaveAttribute("aria-valuetext", "Jan 2029");
-    fireEvent.click(screen.getByRole("button", { name: /Zero net worth/ }));
-    expect(end).toHaveAttribute("aria-valuetext", "Jan 2030");
-    expect(screen.getByText("Job loss net worth")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /Retirement/ }));
-    expect(end).toHaveAttribute("aria-valuetext", "Jan 2028");
-    expect(screen.queryByText("Job loss net worth")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Full range" }));
-    expect(end).toHaveAttribute("aria-valuetext", "Jan 2032");
-    fireEvent.keyDown(screen.getByLabelText("Job forecast start"), {
-      key: "ArrowRight",
-    });
-    expect(screen.getByLabelText("Job forecast start")).toHaveAttribute(
-      "aria-valuetext",
-      "Jan 2028",
-    );
-    expect(screen.queryByText("1, 2")).toBeNull();
-  });
+        jobScenario: {
+          fullFiDate: null,
+          coastFiDate: null,
+          fundingGapDate: null,
+        },
+      };
+      job.forecast = {
+        milestones: job.milestones,
+        timeline: [100, 10, 0, -20, 2, -5].map((value, index) => ({
+          date: `${2027 + index}-01-01`,
+          baseline: balance(100),
+          scenario: {
+            ...balance(value + 10),
+            fiCapital: value,
+            liquidBalance: 0,
+          },
+        })),
+      };
+      render(<JobMoveScenarioCharts comparison={job} currency="GBP" />);
+      const end = screen.getByLabelText("Job forecast end");
+      expect(end).toHaveAttribute("aria-valuetext", "Jan 2028");
+      fireEvent.click(
+        screen.getByRole("button", { name: /Zero financial assets/ }),
+      );
+      expect(end).toHaveAttribute("aria-valuetext", "Jan 2029");
+      fireEvent.click(screen.getByRole("button", { name: /Zero net worth/ }));
+      expect(end).toHaveAttribute("aria-valuetext", "Jan 2030");
+      expect(screen.getByText("Job loss net worth")).toBeVisible();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: `Retirement · Jan ${retirementDate.slice(0, 4)}`,
+        }),
+      );
+      expect(end).toHaveAttribute("aria-valuetext", "Jan 2028");
+      expect(screen.queryByText("Job loss net worth")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Full range" }));
+      expect(end).toHaveAttribute("aria-valuetext", "Jan 2032");
+      fireEvent.keyDown(screen.getByLabelText("Job forecast start"), {
+        key: "ArrowRight",
+      });
+      expect(screen.getByLabelText("Job forecast start")).toHaveAttribute(
+        "aria-valuetext",
+        "Jan 2028",
+      );
+      expect(screen.queryByText("1, 2")).toBeNull();
+    },
+  );
 
   it("shows the end of the search when neither threshold is crossed", () => {
     render(

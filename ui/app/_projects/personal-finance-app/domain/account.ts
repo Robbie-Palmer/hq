@@ -181,6 +181,10 @@ type LiquidityAccount = Pick<
   "assetType" | "liquidity" | "name" | "provider" | "taxWrapper"
 >;
 
+function hasPensionName(account: LiquidityAccount) {
+  return /\b(pension|sipp)\b/i.test(`${account.name} ${account.provider}`);
+}
+
 /**
  * Resolve liquidity for new and previously stored accounts. Older data did
  * not have an explicit tier, so pension accounts need a small name-based
@@ -193,8 +197,7 @@ export function accountLiquidity(account: LiquidityAccount): LiquidityTier {
   if (account.assetType === "property" || account.assetType === "mortgage") {
     return "illiquid";
   }
-  const searchableName = `${account.name} ${account.provider}`.toLowerCase();
-  if (/\b(pension|sipp)\b/.test(searchableName)) return "illiquid";
+  if (hasPensionName(account)) return "illiquid";
   return "liquid";
 }
 
@@ -210,6 +213,7 @@ export function countsTowardsFi(
     account.taxWrapper === "pension" ||
     account.taxWrapper === "lifetime-isa" ||
     payrollPension ||
+    (account.taxWrapper == null && hasPensionName(account)) ||
     account.assetType === "debt"
   );
 }

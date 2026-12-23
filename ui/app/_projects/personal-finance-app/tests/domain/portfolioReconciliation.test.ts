@@ -13,7 +13,10 @@ import {
   representativeAnnualSavings,
 } from "@/app/_projects/personal-finance-app/domain";
 import { calculateCoastFi } from "../../domain/coastFi";
-import { buildFiProjection } from "../../domain/portfolioReconciliation";
+import {
+  buildFiProjection,
+  financialIndependenceAccountIds,
+} from "../../domain/portfolioReconciliation";
 
 import { retirementSpending } from "../../domain/retirementDefaults";
 
@@ -434,6 +437,10 @@ describe("reconcilePortfolio", () => {
     expect(result.runway.cash.balance).toBe(12_000);
     expect(result.runway.liquid.balance).toBe(125_000);
     expect(result.runway.total.balance).toBe(145_000);
+    expect(result.fiCapital).toBe(145_000);
+    expect(
+      financialIndependenceAccountIds(buildRepository(data), "2026-01-01"),
+    ).toContain("pension");
     expect(result.runway.liquid.months).toBeLessThan(
       result.runway.total.months ?? 0,
     );
@@ -1119,4 +1126,40 @@ it("reuses forecast rows within one valuation and isolates later valuations", ()
   expect(current.runwayForecast).toBe(current.runwayForecast);
   expect(next.runwayForecast).not.toBe(current.runwayForecast);
   expect(next.projection).not.toBe(current.projection);
+});
+
+it("infers financial saving from cash changes without counting house price gains", () => {
+  const data = portfolioData();
+  data.capitalFlows = [];
+  data.accounts = data.accounts.map((a) => ({ ...a, assetType: "property" }));
+  const result = () =>
+    getPortfolioFinancialIndependence(buildRepository(data), "2024-03-31");
+  expect(result().fiAnnualSavings).toBeNull();
+  data.accounts.push({
+    id: "cash",
+    name: "Bank",
+    provider: "Bank",
+    assetType: "cash",
+    currency: "GBP",
+    createdAt: "2024-01-01",
+    expectedAnnualReturn: 0.04,
+  });
+  data.snapshots.push(
+    ...data.snapshots.map(({ date }, index) => ({
+      date,
+      accountId: "cash",
+      balance: 1000 + index * 500,
+    })),
+  );
+  const fi = result();
+  expect(fi.fiAnnualSavings).toBeCloseTo(
+    (500 * 365.2425 * (1 / 29 + 1 / 31)) / 2,
+  );
+  expect(fi.projectedFiDate).not.toBeNull();
+  data.capitalFlows.push({
+    accountId: "cash",
+    date: "2024-02-15",
+    amount: 250,
+  });
+  expect(result().fiAnnualSavings).toBeCloseTo((250 * 365.2425) / 29);
 });

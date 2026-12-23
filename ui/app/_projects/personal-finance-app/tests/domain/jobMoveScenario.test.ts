@@ -959,3 +959,69 @@ describe("job-move scenarios", () => {
     expect(failure).toMatchObject({ code: "FUTURE_CASH_FLOW_NOT_FOUND" });
   });
 });
+
+it("does not forecast pay into a missing destination", () => {
+  const result = comparison({
+    ...employedScenario(),
+    destinationAccountId: "removed",
+  });
+  expect(result.warnings[0]).toMatch(/destination account/);
+  expect(result.timeline).toEqual([]);
+});
+
+it("does not project job loss when an offer cannot be valued", () => {
+  const offer = { ...employedScenario(), currency: "USD" as const };
+  const result = comparison(offer, null, data(), {
+    expectedRealReturn: 0,
+    mortgageCashFlow: null,
+  });
+  expect(result.warnings.join(" ")).toMatch(/USD offer could not be converted/);
+  expect(result.forecast?.timeline).toEqual([]);
+  expect(result.forecast?.milestones).toEqual([]);
+  expect(result.financialIndependenceDates.scenario).toBeNull();
+  expect(result.fiComparison).toBeUndefined();
+});
+
+it("reduces the job FI target on the instalment date only for completed rows", () => {
+  const scenario = { ...employedScenario(), transitionDate: "2026-01-01" };
+  const records = data();
+  records.accounts.push({
+    id: "mortgage",
+    name: "Mortgage",
+    provider: "Bank",
+    currency: "GBP",
+    assetType: "mortgage",
+    createdAt: "2025-01-01",
+    expectedAnnualReturn: 0,
+    mortgageTerms: {
+      firstPaymentDate: "2026-01-01",
+      remainingTermMonths: 2,
+      fees: [],
+      overpayments: [],
+      termChanges: [],
+    },
+  });
+  records.snapshots.push({
+    accountId: "mortgage",
+    date: "2026-01-01",
+    balance: -2000,
+  });
+  const result = comparison(scenario, null, records, {
+    expectedRealReturn: 0,
+    mortgageCashFlow: null,
+    mortgageReserve: 2000,
+    mortgagePaymentsInTodaysMoney: [
+      { date: "2026-01-01", amount: 1000 },
+      { date: "2026-02-01", amount: 1000 },
+    ],
+  });
+  expect(result.timeline[0]).toMatchObject({
+    date: "2026-01-01",
+    fiTarget: 60000,
+  });
+  expect(result.timeline[1]).toMatchObject({
+    date: "2026-02-01",
+    fiTarget: 58000,
+    scenario: { fiCapital: 29000 },
+  });
+});

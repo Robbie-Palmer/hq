@@ -638,7 +638,7 @@ function jobWindow(comparison: JobMoveScenarioComparison, choice: ChartWindow) {
     : -1;
   const stops = {
     retirement:
-      retirementIndex > 0
+      retirementIndex >= 0
         ? retirementIndex
         : Math.min(JOB_FORECAST_DEFAULT_MONTHS, dates.length - 1),
     financial: timeline.findIndex(
@@ -661,7 +661,7 @@ function jobWindow(comparison: JobMoveScenarioComparison, choice: ChartWindow) {
     dates,
     range,
     stops,
-    retirement: retirementIndex > 0,
+    retirement: retirementIndex >= 0,
     showNetWorth: choice === "wealth" && stops.wealth >= 0,
     visible: {
       ...comparison,

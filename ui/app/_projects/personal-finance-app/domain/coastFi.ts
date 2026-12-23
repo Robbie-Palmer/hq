@@ -20,7 +20,7 @@ export type CoastFiInputs = Pick<
   | "scheduledCashFlows"
   | "projection"
   | "target"
->;
+> & { mortgagePaidThrough?: string };
 
 const DAYS_PER_YEAR = 365.2425;
 
@@ -73,6 +73,7 @@ export function coastPlanAsOf<T extends CoastFiInputs>(
     balanceDate,
     finance: {
       ...finance,
+      mortgagePaidThrough: latest?.date ?? finance.mortgagePaidThrough,
       fiCapital: opening == null ? null : opening + payments,
       projection: finance.projection.filter((p) => p.date > today),
     },
@@ -86,11 +87,15 @@ export function retirementFundsNeeded(
   >,
   retirementDate: string,
   target: number,
+  paidThrough?: string,
 ) {
   const retirementMortgageReserve =
     finance.mortgagePaymentsInTodaysMoney?.reduce(
       (total, payment) =>
-        payment.date >= retirementDate ? total + payment.amount : total,
+        payment.date >= retirementDate &&
+        (!paidThrough || payment.date > paidThrough)
+          ? total + payment.amount
+          : total,
       0,
     ) ??
     finance.mortgageReserve ??
@@ -140,12 +145,15 @@ function prepareCoastFi(finance: CoastFiInputs, valuationDate: string) {
         projected / growthFactor(yearsFromValuation(date)) - reserveAfter(date),
     }));
 
-  const retirementThreshold = (retirementDate: string) => {
+  const retirementThreshold = (
+    retirementDate: string,
+    paidThrough = finance.mortgagePaidThrough,
+  ) => {
     const years = yearsFromValuation(retirementDate);
     if (!Number.isFinite(years) || years < 0) return null;
 
     const { retirementMortgageReserve, retirementTarget } =
-      retirementFundsNeeded(finance, retirementDate, target);
+      retirementFundsNeeded(finance, retirementDate, target, paidThrough);
     const required = retirementTarget / growthFactor(years);
     const projectedAtRetirement =
       (fiCapital - commitmentReserve) * growthFactor(years);
@@ -230,11 +238,18 @@ export function coastFiRetirementSchedule(
   const schedule = [];
   for (const { date: coastDate, openingEquivalent } of plan.candidates) {
     if (coastDate > throughDate) break;
+    // A completed row has paid that day's instalment. An opening balance
+    // or a candidate for a later retirement still needs the full reserve.
     const retirementDate =
-      targets.find(
-        ({ date, required }) =>
-          date >= coastDate && openingEquivalent >= required,
-      )?.date ?? null;
+      targets.find(({ date, required }) => {
+        if (date < coastDate) return false;
+        if (date === coastDate && coastDate > valuationDate)
+          return (
+            openingEquivalent >=
+            (plan.retirementThreshold(date, coastDate)?.required ?? Infinity)
+          );
+        return openingEquivalent >= required;
+      })?.date ?? null;
     schedule.push({ coastDate, retirementDate });
     // Once the portfolio is sufficient there is no coasting period left.
     if (retirementDate === coastDate) break;
