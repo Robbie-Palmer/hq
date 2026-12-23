@@ -8,25 +8,19 @@ fail() {
 }
 
 detect_parallel_jobs() {
-  local cpu_count memory_mb cpu_jobs memory_jobs cgroup_limit_bytes cgroup_limit_mb
+  local cpu_count memory_mb cpu_jobs memory_jobs cgroup_mb
 
-  cpu_count="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)"
+  cpu_count="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)"
   memory_mb=""
   if [[ "$(uname -s)" = "Darwin" ]]; then
     memory_mb="$(($(sysctl -n hw.memsize) / 1024 / 1024))"
   elif [[ -r /proc/meminfo ]]; then
     memory_mb="$(awk '/MemAvailable:/ { print int($2 / 1024); exit }' /proc/meminfo)"
-    if [[ -r /sys/fs/cgroup/memory.max ]]; then
-      cgroup_limit_bytes="$(< /sys/fs/cgroup/memory.max)"
-      case "$cgroup_limit_bytes" in
-        '' | *[!0-9]*) ;;
-        *)
-          cgroup_limit_mb=$((cgroup_limit_bytes / 1024 / 1024))
-          if [[ "$cgroup_limit_mb" -gt 0 && "$cgroup_limit_mb" -lt "$memory_mb" ]]; then
-            memory_mb="$cgroup_limit_mb"
-          fi
-          ;;
-      esac
+    if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
+      cgroup_mb="$(remaining_memory_mb "$(< /sys/fs/cgroup/memory.max)" "$(< /sys/fs/cgroup/memory.current)")"
+      if [[ -n "$cgroup_mb" && ( -z "$memory_mb" || "$cgroup_mb" -lt "$memory_mb" ) ]]; then
+        memory_mb="$cgroup_mb"
+      fi
     fi
   fi
 
@@ -51,6 +45,15 @@ detect_parallel_jobs() {
     echo "$cpu_jobs"
   fi
 }
+
+remaining_memory_mb() {
+  local limit="$1" used="$2"
+  if [[ "$limit" =~ ^[0-9]+$ && "$used" =~ ^[0-9]+$ ]]; then
+    echo "$((limit > used ? (limit - used) / 1048576 : 0))"
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
 
 mode="${1:-}"
 case "$mode" in
@@ -109,5 +112,5 @@ fi
 mise "${mise_arguments[@]}"
 for task in "${sequential_tasks[@]}"; do
   echo "Running ${task} sequentially against TEST_DATABASE_URL"
-  mise run "$task"
+  mise run --jobs "$parallel_jobs" "$task"
 done

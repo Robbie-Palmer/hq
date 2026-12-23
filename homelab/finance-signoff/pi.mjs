@@ -10,9 +10,10 @@ if (Number.isSafeInteger(input) && input > 0) {
   const id = await current(api, input)
   const [, , , head, base] = id.split(':')
   const status = await accepted(api, input, head, base, app) ? 'accepted' : 'run'
-  console.log(status, app, head, base)
+  process.stdout.write(JSON.stringify({ status, app: Number(app), head, base }) + '\n')
 } else {
   const record = validate(config('vector.pub'), config('image.id'), input, Date.now())
-  console.log(await publish(api, record))
+  await publish(api, record)
+  console.log(record.passed ? 'Published finance success' : 'Published finance failure')
   if (!record.passed) process.exitCode = 1
 }

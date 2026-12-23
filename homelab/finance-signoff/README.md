@@ -5,7 +5,7 @@ For a same-repository draft against current main, push first and run
 a clean run or reuses a verified success. Check the result with
 `mise //:finance:signoff:verify -- NUMBER`. The latter also checks the enabled
 repository App ID and local HEAD. Both commands need Tailnet access. The
-operator must authenticate SSH on the Pi and Vector. No GitHub credentials
+operator needs jq and SSH access to the Pi and Vector. No GitHub credentials
 enter the container.
 
 Only the application paths in [policy.mjs](policy.mjs) qualify. The supported
@@ -13,8 +13,11 @@ diff contains up to 100 regular files. Rebase or merge current main first.
 Forks, mixed PRs, scripts, manifest changes, mode changes, unavailable hosts
 and stale receipts use hosted CI. The workflow reads the policy from the PR
 base. It allows four minutes for evidence on eligible changes. Only the
-expected App's successful check for this PR, head, base and policy skips UI
-and finance model jobs. SonarQube and CodeQL continue independently.
+expected App's successful check for this PR, head, base and policy skips
+duplicate finance jobs. The shared-site job still runs for the mounted app
+and its runtime packages. SonarQube and CodeQL continue independently.
+The submitter sends the checked revisions to Vector. If either ref moves
+before fetch or publication, submit again against the updated checkout.
 
 ## Provision the hosts
 
@@ -27,7 +30,11 @@ On Vector use the homelab flake, Docker and the enforced K3s container
 AppArmor profile. Run these commands from a trusted repository root on main.
 The dependency build needs registry access. Only trusted manifests and
 patches enter that step. The smoke test runs offline with the same CPU,
-memory and process limits as a submission.
+memory and process limits as a submission. The root filesystem is read-only.
+A single 10 GiB tmpfs under `/tmp` contains the dependency copy, working
+tree, caches and database. This memory counts towards the 24 GiB limit.
+The host caps log size separately. The installer needs root to create
+`/opt/finance-signoff` and protect the private key.
 
 ```bash
 base=$(git rev-parse HEAD)
@@ -36,7 +43,7 @@ tools=$(docker load -i "$image" | sed -n 's/^Loaded image: //p')
 digest=$(bash homelab/finance-signoff/dependencies.sh "$PWD" "$base" "$tools")
 bash homelab/finance-signoff/run.sh "$PWD" "$base" "$digest"
 node_path=$(nix build --no-link --print-out-paths ./homelab#finance-signoff-node)
-bash homelab/finance-signoff/install-vector.sh "$PWD" "$base" "$digest" "$node_path" > public-pins
+sudo bash homelab/finance-signoff/install-vector.sh "$PWD" "$base" "$digest" "$node_path" > public-pins
 ```
 
 Transfer only `public-pins` to the Pi over authenticated SSH. Check the

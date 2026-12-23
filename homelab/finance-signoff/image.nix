@@ -34,6 +34,7 @@ pkgs.dockerTools.buildLayeredImage {
     pkgs.dockerTools.binSh
   ];
   extraCommands = "bash ${./filesystem.sh} ${pkgs.glibc}";
+  fakeRootCommands = "chown 1000:1000 tmp work";
   config = {
     User = "1000:1000";
     WorkingDir = "/work";
@@ -45,7 +46,7 @@ pkgs.dockerTools.buildLayeredImage {
       "NEXT_TELEMETRY_DISABLED=1"
       "MISE_EXPERIMENTAL=1"
       "MISE_AUTO_INSTALL=0"
-      "MISE_TRUSTED_CONFIG_PATHS=/work"
+      "MISE_TRUSTED_CONFIG_PATHS=/tmp/work"
       "MISE_DISABLE_TOOLS=node,github:pnpm/pnpm"
       "LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath libraries}"
       "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"

@@ -10,7 +10,8 @@ pi() {
 check() {
   local result
   result="$(echo "$number" | pi)"
-  read -r status app head base <<< "$result"
+  read -r status app head base <<< "$(jq -er '[.status,.app,.head,.base] | @tsv' <<< "$result")"
+  [[ "$head" =~ ^[0-9a-f]{40}$ && "$base" =~ ^[0-9a-f]{40}$ ]] || exit 1
   [[ "$head" == "$(git rev-parse HEAD)" ]] || { echo "PR head differs from HEAD" >&2; exit 1; }
   echo "App $app on $head against $base returned $status"
 }
@@ -22,10 +23,11 @@ fi
 if [[ "$status" = accepted ]]; then exit 0; fi
 [[ "$status" = run ]]
 echo "Requesting full sign-off on Vector for PR #$number" >&2
+request="$(printf '{"number":%s,"head":"%s","base":"%s"}' "$number" "$head" "$base")"
 if [[ "$(hostname -s)" == vector-development ]]; then
-  echo "$number" | sudo -n /opt/finance-signoff/entry.sh | pi
+  echo "$request" | sudo -n /opt/finance-signoff/entry.sh | pi
 else
-  echo "$number" | ssh -T -o StrictHostKeyChecking=yes root@vector-development.tailaa0e46.ts.net \
+  echo "$request" | ssh -T -o StrictHostKeyChecking=yes root@vector-development.tailaa0e46.ts.net \
     /opt/finance-signoff/entry.sh | pi
 fi
 check

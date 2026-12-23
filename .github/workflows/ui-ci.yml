@@ -55,7 +55,7 @@ jobs:
 
   ci:
     needs: signoff
-    if: ${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.signoff.outputs.standalone != 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: production-site-ui

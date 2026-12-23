@@ -7,6 +7,7 @@ on:
       - ".github/workflows/finance-model-ci.yml"
       - ".github/workflows/finance-signoff.yml"
       - "homelab/finance-signoff/**"
+      - "scripts/run-finance-signoff.sh"
       - ".mise.toml"
       - "package.json"
       - "packages/finance-imports/**"

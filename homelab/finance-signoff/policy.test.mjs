@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import test from 'node:test'
-import { accepted, checkName, current, eligible, publish, repo, seal, subject, validate } from './policy.mjs'
+import { repository } from './github.mjs'
+import { accepted, checkName, current, eligible, inspect, publish, repo, requested, seal, subject, validate } from './policy.mjs'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const head = 'a'.repeat(40)
@@ -19,16 +20,14 @@ const pr = {
   head: { repo: origin, sha: head }, base: { repo: origin, sha: base, ref: 'main' },
 }
 function github(details = pr, files = [{ filename: source }], posted = []) {
-  return async (path, body) => {
-    if (path === '/pulls/21') return details
-    if (path === '/pulls/21/files?per_page=100') return files
-    assert.equal(path, '/check-runs')
-    posted.push(body)
-    return { html_url: 'check' }
+  return {
+    pull: () => details,
+    files: () => files,
+    create: body => posted.push(body),
   }
 }
 
-test('accepts only bounded first-party application paths', () => {
+await test('accepts only bounded first-party application paths', () => {
   for (const path of [source, 'ui/app/assettracker/page.tsx', 'workers/personal-finance-api/tests/a.test.ts'])
     assert.ok(eligible(path))
   for (const path of ['ui/app/assettracker2/a.ts', 'ui/app/assettracker/../a.ts', 'ui/mise.toml',
@@ -36,7 +35,7 @@ test('accepts only bounded first-party application paths', () => {
     assert.ok(!eligible(path))
 })
 
-test('rejects fork, missing files, changes outside scope and renames crossing the boundary', async () => {
+await test('rejects fork, missing files, changes outside scope and renames crossing the boundary', async () => {
   for (const api of [
     github({ ...pr, head: { sha: head, repo: null } }),
     github({ ...pr, head: { sha: head, repo: { full_name: 'fork/hq' } } }),
@@ -46,7 +45,7 @@ test('rejects fork, missing files, changes outside scope and renames crossing th
   ]) await assert.rejects(current(api, 21))
 })
 
-test('a signature covers result, subject, expiry and the pinned image', () => {
+await test('a signature covers result, subject, expiry and the pinned image', () => {
   const receipt = seal(privateKey, record)
   assert.deepEqual(validate(publicKey, image, receipt, now), record)
   assert.throws(() => validate(publicKey, image, { ...receipt, body: receipt.body.replace('true', 'false') }, now))
@@ -57,7 +56,7 @@ test('a signature covers result, subject, expiry and the pinned image', () => {
     assert.throws(() => validate(publicKey, image, seal(privateKey, { ...record, ...change }), now))
 })
 
-test('publishes full success or failure, refusing stale heads and bases', async () => {
+await test('publishes full success or failure, refusing stale heads and bases', async () => {
   const posted = []
   const api = github(pr, undefined, posted)
   for (const key of ['head', 'base']) {
@@ -71,14 +70,39 @@ test('publishes full success or failure, refusing stale heads and bases', async 
   assert.equal(posted[0].external_id, record.subject)
 })
 
-test('a same-name check from another App or for another base cannot suppress jobs', async () => {
+await test('a same-name check from another App or for another base cannot suppress jobs', async () => {
   const good = { name: checkName, app: { id: 42 }, status: 'completed', conclusion: 'success',
     head_sha: head, external_id: record.subject }
-  const check = runs => accepted(async () => ({ check_runs: runs }), 21, head, base, '42')
+  const check = runs => accepted({ runs: () => ({ check_runs: runs }) }, 21, head, base, '42')
   assert.ok(await check([good]))
   assert.ok(!await check([]))
   assert.ok(!await check([good, good]))
   for (const change of [{ app: { id: 43 } }, { status: 'in_progress' }, { conclusion: 'skipped' },
     { head_sha: base }, { external_id: subject(21, head, '3'.repeat(40)) }, { conclusion: 'failure' }])
     assert.ok(!await check([{ ...good, ...change }]))
+})
+
+await test('rejects revisions that move before the runner fetch or publication', () => {
+  assert.equal(requested(record, head, base), record.subject)
+  assert.throws(() => requested(record, '1'.repeat(40), base))
+  assert.throws(() => requested(record, head, '1'.repeat(40)))
+  assert.throws(() => requested({ number: 21 }, head, base))
+})
+
+await test('keeps the shared site check for runtime files and renames from the shared mount', async () => {
+  const standalone = 'ui/finance-site/app/page.tsx'
+  for (const file of [{ filename: source }, { filename: 'ui/app/assettracker/page.tsx' },
+    { filename: standalone, previous_filename: 'ui/app/assettracker/a.tsx' }])
+    assert.equal((await inspect(github(pr, [file]), 21)).shared, true)
+  assert.equal((await inspect(github(pr, [{ filename: standalone }]), 21)).shared, false)
+})
+
+await test('rejects untrusted GitHub API path segments before sending requests', () => {
+  const api = repository('unused')
+  for (const bad of ['../issues', '1?query', -2, 1.5, '21', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => api.pull(bad))
+    assert.throws(() => api.files(bad))
+  }
+  assert.throws(() => api.runs(head + '/..', '42'))
+  assert.throws(() => api.runs(head, '42&unexpected'))
 })

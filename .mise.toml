@@ -897,7 +897,7 @@ run = "bash homelab/finance-signoff/submit.sh verify"
 
 [tasks."finance:signoff:test"]
 description = "Test signed finance merge evidence and scope handling"
-run = "node --test homelab/finance-signoff/*.test.mjs"
+run = ["node --test homelab/finance-signoff/*.test.mjs", "bash homelab/finance-signoff/budget.test.sh"]
 
 [tasks."finance:benchmark"]
 depends = ["//:install"]

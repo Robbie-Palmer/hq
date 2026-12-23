@@ -27,7 +27,9 @@ the hosted merge gate therefore provide related but different evidence.
 
 Accept a verified full run on Vector as the merge evidence for Personal Finance application
 changes. The GitHub App publishes `local-signoff/personal-finance` on the exact commit. A passing
-check from that App replaces the duplicate UI and finance model PR jobs. Keep the hosted route
+check from that App replaces the duplicate finance UI and model PR jobs. Keep the shared-site
+build and integration job for changes affecting the mounted app or its runtime packages.
+Keep the hosted route
 available when Vector sleeps, GitHub cannot verify the evidence or the change spans projects.
 
 Limit this to same-repository PRs against main that contain only supported finance source and
@@ -37,7 +39,8 @@ working directory and the quick test task can help diagnose failures, but neithe
 
 Build the tools with the homelab Nix lock and seed a disposable container image from trusted
 workspace manifests and the frozen pnpm lock. Pin the final image digest on both machines.
-Vector fetches the PR ref itself and runs the full mise task in a fresh container with its own
+Vector checks the fetched refs against the submitted head and base. It runs the full mise task
+in a fresh container with a read-only root, bounded temporary storage and its own
 PostgreSQL instance, no external network, no credentials and no host socket. The host signs the
 result, repository, PR number, head and base commits, policy version, image digest, log digest and
 completion time. Only the Raspberry Pi holds the GitHub App key. It verifies the signature, scope,
@@ -47,7 +50,8 @@ so consumers must also match the App ID, PR number, policy and base revision.
 Enable the shortcut only after the App can publish and both consumers can verify a trial result.
 The review workflow accepts that result without waiting for unrelated hosted jobs. Continue
 review, preview QA and investigation of actual findings. Keep SonarQube and security analysis
-running independently. Preserve the hosted release, deployment and code scanning policies.
+running independently. Report outstanding analysis as pending at handoff. The App only attests
+to the finance tasks. Preserve the hosted release, deployment and code scanning policies.
 
 Keep local CodeQL available through mise with a checksum-pinned CLI bundle and bundled query
 packs. Retain SARIF in the ignored build tree. Run native C++, Uno and ESP32 lanes separately

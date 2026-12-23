@@ -13,6 +13,7 @@
         "homelab/services/virgin-tv-remote/app.js",
         "homelab/services/virgin-tv-remote/tests/test_app_js.mjs",
         "homelab/scripts/codex-add-provider.mjs",
+        "homelab/finance-signoff/{gate,key,pi,register,vector,*.test}.mjs",
         "homelab/tests/**/*.test.ts",
         "infra/project-modules/examples/minimal-bootstrap/scripts/*.ts",
         "scripts/launch-work-graph-agent.ts",

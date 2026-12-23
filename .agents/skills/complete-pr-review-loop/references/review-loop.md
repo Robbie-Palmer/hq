@@ -103,8 +103,12 @@ For a PR confined to Personal Finance application source or tests, submit
 or updating its head when the repository variable `FINANCE_SIGNOFF_APP_ID`
 is enabled. Run `mise //:finance:signoff:verify -- NUMBER` before marking it
 ready and again before handoff. Only successful verification of the current
-head and base replaces the CI and SonarQube wait in both phases. Continue
-review, preview QA and investigation of actual failures and findings. Respect
+head and base replaces the wait for duplicate finance jobs in both phases.
+Keep the shared-site check for changes affecting the shared mount. For
+verified finance PRs, report the actual SonarQube state at both phases.
+An outstanding scan remains pending and may finish asynchronously. Never
+describe it as passing. Investigate any reported failure or finding. Continue
+review and preview QA. Respect
 any separately required repository checks. If verification is unavailable,
 stale or outside scope, follow the normal hosted path below. Fix any failed
 App result before handoff.
@@ -127,7 +131,8 @@ remain. If a run lacks model coverage or credits, report the limitation.
 
 Finish when the PR is ready for review and:
 
-- CI and SonarQube pass or the verified Personal Finance exception applies;
+- CI and SonarQube pass or the verified Personal Finance exception applies
+  with outstanding asynchronous analysis explicitly identified;
 - no true SonarQube, reviewer, or custom-review finding remains;
 - any justified preview QA is complete;
 - remaining nits and false positives have explicit dispositions; and

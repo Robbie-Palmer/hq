@@ -5,8 +5,9 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { repo } from './policy.mjs'
 
-const address = '127.0.0.1:19342'
-const origin = 'http://' + address
+// IPv4 loopback only. The Mac and Pi endpoints are joined by encrypted SSH.
+const origin = 'http://127.0.0.1:19342'
+const address = new URL(origin).host
 const manifest = {
   name: 'robbie-palmer-finance-signoff',
   url: 'https://github.com/' + repo,
@@ -18,7 +19,7 @@ const manifest = {
 }
 
 process.chdir('/opt/finance-signoff')
-if (existsSync('app.pem') || existsSync('app.id')) throw Error('App already provisioned')
+if (existsSync('app.pem') || existsSync('app.id')) throw new Error('App already provisioned')
 const start = '/' + randomBytes(24).toString('hex')
 const state = randomBytes(32).toString('hex')
 let busy = false
@@ -43,10 +44,10 @@ const server = createServer(async (req, res) => {
   try {
     const response = await fetch('https://api.github.com/app-manifests/' + code + '/conversions',
       { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000) })
-    if (!response.ok) throw Error()
+    if (!response.ok) throw new Error('GitHub declined the manifest exchange')
     const app = await response.json()
     if (app.owner.login !== 'Robbie-Palmer' || !Number.isSafeInteger(app.id) ||
-        !/^[a-z0-9-]+$/.test(app.slug) || !app.pem) throw Error()
+        !/^[a-z0-9-]+$/.test(app.slug) || !app.pem) throw new Error('Unexpected App identity')
     const options = { flag: 'wx', mode: 0o600 }
     writeFileSync('app.pem', app.pem, options)
     writeFileSync('app.id', String(app.id), options)
