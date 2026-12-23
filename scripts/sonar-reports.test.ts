@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
-import { codecovInputs, inventory, plan, runReports, scannerArguments, transfer } from "./sonar-reports.mjs";
+import { codecovInputs, coverageCommand, inventory, plan, runReports, scannerArguments, transfer } from "./sonar-reports.mjs";
 
 function temporaryDirectory() {
   const root = mkdtempSync(join(tmpdir(), "sonar-reports-"));
@@ -37,14 +38,21 @@ it("runs every coverage group once and waits for both publishers", () => {
   expect(jobs.analysis.needs.toSorted()).toEqual(["bundle", "coverage", "scan", "scope"]);
 });
 
-it("prunes pnpm dependency trees from both repository-wide scanner walks", () => {
+it("prunes only untracked dependency and output trees from both scanner walks", () => {
+  const generated = [
+    "**/node_modules/**", "**/.venv/**", "**/__pycache__/**", "**/.pytest_cache/**",
+    "cpp/autonomic-satellite-swarm/build/**", "**/coverage/**", "**/test-results/**",
+    "**/.next/**", "**/.next-dev/**", "**/.terraform/**",
+  ];
   const properties = readFileSync("sonar-project.properties", "utf8").split(/\r?\n/);
   expect(properties).toContain("sonar.sources=.");
   expect(properties).toContain("sonar.tests=.");
   for (const key of ["sonar.exclusions", "sonar.test.exclusions"]) {
     const line = properties.find((entry) => entry.startsWith(`${key}=`));
-    expect(line?.slice(key.length + 1).split(","), key).toContain("**/node_modules/**");
+    expect(line?.slice(key.length + 1).split(","), key).toEqual(expect.arrayContaining(generated));
   }
+  const patterns = generated.map((pattern) => `:(glob)${pattern}`);
+  expect(execFileSync("/usr/bin/git", ["ls-files", "--", ...patterns], { encoding: "utf8" })).toBe("");
 });
 
 it("separates the two applications and keeps shared components covered", () => {
@@ -68,6 +76,16 @@ it("separates the two applications and keeps shared components covered", () => {
     site: false, finance: true, cpp: false,
     tasks: ["//ui:finance:coverage", "//ui:markets:coverage"],
   });
+});
+
+it("runs two native tasks at a time without expanding the affected task list", () => {
+  const cpp = "//cpp/autonomic-satellite-swarm:coverage";
+  const python = "//packages/data-artifacts:test:coverage";
+  const node = "//workers/recipe-api:test:coverage";
+  const selected = [cpp, python, node, "//:install"];
+  expect(coverageCommand("native", selected)).toEqual(["run", "--jobs", "2", cpp, ":::", python]);
+  expect(coverageCommand("node", selected)).toEqual(["run", "--jobs", "1", node]);
+  expect(() => coverageCommand("native", [node])).toThrow("No coverage tasks selected");
 });
 
 it("starts shared site and finance browser checks independently of the verifier", () => {

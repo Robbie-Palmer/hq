@@ -128,7 +128,7 @@ jobs:
 
       - name: Generate coverage reports
         id: generate
-        # Each runner owns its workspace. Keep installs and CPU-heavy suites serial within it.
+        # Only the native shard overlaps tasks. The JS suites share a pnpm install.
         env:
           SHARD: ${{ matrix.shard }}
           CODECOV_TEST_RESULTS: "true"

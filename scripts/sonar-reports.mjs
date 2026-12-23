@@ -176,6 +176,15 @@ export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, G
   return args.join(" ");
 }
 
+export function coverageCommand(shard, selected) {
+  // Only run checked-in tasks. Native projects have separate environments and
+  // output paths. Keep shared prerequisites in one mise dependency graph.
+  const tasks = coverageGroups().get(shard)?.filter((task) => selected.includes(task));
+  if (!tasks?.length) throw new Error(`No coverage tasks selected for ${shard}`);
+  const args = tasks.flatMap((task, index) => index ? [":::", task] : [task]);
+  return ["run", "--jobs", shard === "native" ? "2" : "1", ...args];
+}
+
 export function runReports([action, shard], environment) {
   const { RUNNER_TEMP, GITHUB_OUTPUT, GITHUB_WORKSPACE = ".", COMPLETE } = environment;
   if (action === "scanner") {
@@ -188,11 +197,7 @@ export function runReports([action, shard], environment) {
   }
   const selected = environment.COVERAGE_TASKS && JSON.parse(environment.COVERAGE_TASKS);
   if (action === "generate") {
-    const tasks = coverageGroups().get(shard)?.filter((task) => selected.includes(task));
-    if (!tasks?.length) throw new Error(`No coverage tasks selected for ${shard}`);
-    // Only execute task names from the checked-in mise groups.
-    const args = tasks.flatMap((task, index) => index ? [":::", task] : [task]);
-    execFileSync(process.env.SONAR_MISE_BIN, ["run", "--jobs", "1", ...args], { stdio: "inherit" });
+    execFileSync(process.env.SONAR_MISE_BIN, coverageCommand(shard, selected), { stdio: "inherit" });
     return;
   }
   const groups = inventory(undefined, selected);
