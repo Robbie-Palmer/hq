@@ -225,6 +225,7 @@ export interface AssetTrackerContextValue {
   compareJobMoveScenario(
     scenario: string | JobMoveScenario,
     horizonMonths: number,
+    fiOptions?: { retirementDate?: string; shortfallBorrowingRate?: number },
   ): JobMoveScenarioComparison;
   solveReplacementIncomeThresholds(
     input: ReplacementIncomeThresholdRequest,
@@ -519,7 +520,11 @@ function jobMoveComparison(
   emergencyFundAnalysis: EmergencyFundAnalysis | null,
   valuationDate: string,
 ) {
-  return (scenarioInput: string | JobMoveScenario, horizonMonths: number) => {
+  return (
+    scenarioInput: string | JobMoveScenario,
+    horizonMonths: number,
+    fiOptions?: { retirementDate?: string; shortfallBorrowingRate?: number },
+  ) => {
     const scenario =
       typeof scenarioInput === "string"
         ? repository.jobMoveScenarios.find(
@@ -536,6 +541,15 @@ function jobMoveComparison(
       annualCurrentExpenditure:
         financialIndependence.representativeAnnualCurrentExpenditure,
       financialIndependenceTarget: financialIndependence.target,
+      shortfallBorrowingRate: fiOptions?.shortfallBorrowingRate,
+      fiPlanning: fiOptions && {
+        retirementDate: fiOptions.retirementDate,
+        expectedRealReturn: financialIndependence.expectedRealReturn,
+        mortgageCashFlow: financialIndependence.mortgageCashFlow,
+        mortgagePaymentsInTodaysMoney:
+          financialIndependence.mortgagePaymentsInTodaysMoney,
+        mortgageReserve: financialIndependence.mortgageReserve,
+      },
       baselineCompensation: financialIndependence.currentCompensation,
       emergencyFundAnalysis,
     });

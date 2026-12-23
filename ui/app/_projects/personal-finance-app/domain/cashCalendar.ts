@@ -20,6 +20,7 @@ import { convertMoneyAtDate } from "./portfolioValuation";
 import {
   accountMovementsBetween,
   buildRunwayScenarioProjection,
+  calendarPaymentAccess,
   type RunwayScenarioPoint,
 } from "./runwayForecast";
 import { effectiveObservations } from "./valuation";
@@ -29,6 +30,7 @@ type CashEvent = {
   name: string;
   amount: number;
   accountId?: string;
+  unfunded?: boolean;
   kind: "Actual" | "Committed" | "Estimate" | "Optional" | "Monthly forecast";
 };
 type Checkpoint = Pick<RunwayScenarioPoint, "date" | "accountBalances">;
@@ -203,6 +205,7 @@ function isBaselineMovement(
   event: CashEvent,
 ): event is CashEvent & { accountId: string } {
   return (
+    !event.unfunded &&
     event.accountId != null &&
     (event.kind === "Actual" || event.kind === "Committed")
   );
@@ -249,7 +252,18 @@ export function buildCashSchedule(
       amount: "expected",
     },
   }).filter((p) => p.date <= end);
-  return { accounts, ids, start, end, timeline, ...items };
+  // Keep an inaccessible payment in the funding test and on its due date,
+  // but do not fabricate a debit followed by a refund at the checkpoint.
+  const canPay = calendarPaymentAccess(repository, start);
+  const events = items.events.map((event) =>
+    isBaselineMovement(event) &&
+    event.date > start &&
+    event.amount < 0 &&
+    !canPay(event.accountId, event.date)
+      ? { ...event, unfunded: true }
+      : event,
+  );
+  return { accounts, ids, start, end, timeline, ...items, events };
 }
 
 // Keep full precision between dates. A balance displayed as zero should
@@ -350,6 +364,7 @@ export function projectCashCalendar(
   let unassigned = 0;
   const history = byDay.map(([date, items]) => {
     for (const item of items) {
+      if (item.unfunded) continue;
       if (item.date <= opening.date && isBaselineMovement(item)) continue;
       if (item.accountId)
         balances.set(
@@ -394,7 +409,9 @@ export function projectCashCalendar(
   });
   const firstBreach = days.find(
     (day) =>
-      day.headroom < 0 || [...day.balances.values()].some((value) => value < 0),
+      day.items.some((item) => item.unfunded) ||
+      day.headroom < 0 ||
+      [...day.balances.values()].some((value) => value < 0),
   );
   const available = firstBreach
     ? 0

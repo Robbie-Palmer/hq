@@ -116,9 +116,11 @@ function comparison(
   scenario: JobMoveScenario,
   emergencyFundAnalysis: EmergencyFundAnalysis | null = null,
   records = data(),
+  fiPlanning?: Parameters<typeof compareJobMoveScenario>[0]["fiPlanning"],
 ) {
   return compareJobMoveScenario({
     repository: buildRepository(records),
+    fiPlanning,
     scenario,
     horizonMonths: 12,
     startDate: "2026-01-01",
@@ -351,6 +353,170 @@ describe("job-move scenarios", () => {
     });
     expect(horizon?.scenario.accessibleRetirementCapital).toBeGreaterThan(0);
     expect(horizon?.scenario.pensionCapital).toBeGreaterThan(20_000);
+  });
+
+  it("compares FI beyond the selected chart horizon using each job path", () => {
+    const scenario = {
+      ...employedScenario(),
+      annualTakeHomeOverride: 18_000,
+      employeePensionRate: 0,
+      employerPensionRate: 0,
+    };
+    const short = comparison(scenario);
+    const result = comparison(scenario, null, data(), {
+      expectedRealReturn: 0,
+      mortgageCashFlow: null,
+      retirementDate: "2038-01-01",
+    });
+
+    expect(result.timeline).toEqual(short.timeline);
+    expect(result.forecast?.timeline.at(-1)?.date).toBe("2056-02-01");
+    expect(result.forecast?.timeline.slice(0, result.timeline.length)).toEqual(
+      result.timeline,
+    );
+    expect(result.fiComparison).toEqual({
+      throughDate: "2056-02-01",
+      retirementDate: "2038-01-01",
+      currentPath: {
+        fullFiDate: "2027-03-01",
+        coastFiDate: "2027-03-01",
+        fundingGapDate: null,
+      },
+      jobScenario: {
+        fullFiDate: "2030-12-01",
+        coastFiDate: "2030-12-01",
+        fundingGapDate: null,
+      },
+    });
+  });
+
+  it("reserves an unpaid job-specific cost only on the path that incurs it", () => {
+    const repository = buildRepository(
+      AssetTrackerDataSchema.parse({
+        ...data(),
+        futureCashFlows: [
+          {
+            id: "relocation",
+            name: "Moving",
+            kind: "commitment",
+            status: "active",
+            changeability: "fixed",
+            refundable: false,
+            labels: [],
+            currency: "GBP",
+            stages: [
+              {
+                id: "move",
+                direction: "payment",
+                fromAccountId: "current",
+                dueDate: "2028-02-01",
+                amount: 8_000,
+                actuals: [],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const result = compareJobMoveScenario({
+      repository,
+      scenario: {
+        ...employedScenario(),
+        includedFutureCashFlowIds: ["relocation"],
+      },
+      startDate: "2026-01-01",
+      horizonMonths: 12,
+      annualExpenditure: 12_000,
+      annualCurrentExpenditure: 12_000,
+      financialIndependenceTarget: 60_000,
+      emergencyFundAnalysis: null,
+      baselineCompensation: null,
+      fiPlanning: {
+        expectedRealReturn: 0,
+        mortgageCashFlow: null,
+        retirementDate: "2038-01-01",
+      },
+    });
+    expect(result.fiComparison?.currentPath.coastFiDate).toBe("2027-03-01");
+    // The move is due after both dates, but £8k takes two extra months to save.
+    expect(result.fiComparison?.jobScenario.coastFiDate).toBe("2026-11-01");
+  });
+
+  function jobLoss() {
+    const unemployed: JobMoveScenario = {
+      ...employedScenario(),
+      id: "unemployed",
+      name: "Leave work",
+      employmentStatus: "unemployed",
+      roleStartDate: undefined,
+      employer: undefined,
+      baseGrossPay: 0,
+      variableGrossPay: 0,
+      employeePensionRate: 0,
+      employerPensionRate: 0,
+      annualTakeHomeOverride: undefined,
+      destinationAccountId: undefined,
+      pensionAccountId: undefined,
+    };
+    return unemployed;
+  }
+
+  it("records the loss of FI before borrowing starts after a job loss", () => {
+    const records = data();
+    records.snapshots = [
+      { accountId: "current", date: "2026-01-01", balance: 61_000 },
+    ];
+    const result = comparison(jobLoss(), null, records, {
+      expectedRealReturn: 0,
+      mortgageCashFlow: null,
+    });
+    expect(result.fiComparison?.currentPath.fullFiDate).toBe("2026-02-01");
+    expect(result.fiComparison?.jobScenario.fullFiDate).toBeNull();
+    expect(result.fiComparison?.jobScenario.fundingGapDate).toBe("2031-03-01");
+    expect(result.forecast?.milestones).toContainEqual(
+      expect.objectContaining({ kind: "fi-target-lost", date: "2026-03-01" }),
+    );
+  });
+
+  it("keeps pension access assumptions separate between new households", () => {
+    const [member] = data().household.members;
+    assert.isDefined(member);
+    member.birthMonth = "1966-03";
+    expect(data().household.members[0]?.birthMonth).toBeUndefined();
+  });
+
+  it("deducts each uncovered month from FI capital while leaving the locked pension intact", () => {
+    const locked = data();
+    const pension = locked.accounts.find((a) => a.id === "pension");
+    if (!pension) throw Error("Missing pension");
+    pension.accessPolicy = undefined;
+    const forecast = compareJobMoveScenario({
+      repository: buildRepository(locked),
+      scenario: jobLoss(),
+      emergencyFundAnalysis: null,
+      horizonMonths: 36,
+      startDate: "2026-01-01",
+      annualExpenditure: 12_000,
+      annualCurrentExpenditure: 12_000,
+      financialIndependenceTarget: 60_000,
+      baselineCompensation: {
+        annualTakeHomeIncome: 36_000,
+        annualEmployeePensionContribution: 0,
+        annualEmployerPensionContribution: 0,
+      },
+    });
+    const end = forecast.timeline.at(-1);
+
+    expect(end?.scenario).toMatchObject({
+      liquidBalance: 0,
+      pensionCapital: 20_000,
+    });
+    expect(end?.baseline.shortfallDebt).toBe(0);
+    const monthlyRate = 1.07 ** (1 / 12) - 1;
+    const debt = (1000 * ((1 + monthlyRate) ** 25 - 1)) / monthlyRate;
+    expect(end?.scenario.shortfallDebt).toBeCloseTo(debt, 2);
+    expect(end?.scenario.fiCapital).toBeCloseTo(20_000 - debt, 2);
+    expect(end?.scenario.totalBalance).toBeCloseTo(20_000 - debt, 2);
   });
 
   it("keeps a manual net redundancy receipt inside its selected path", () => {
@@ -791,5 +957,71 @@ describe("job-move scenarios", () => {
 
     expect(failure).toBeInstanceOf(AssetTrackerCommandError);
     expect(failure).toMatchObject({ code: "FUTURE_CASH_FLOW_NOT_FOUND" });
+  });
+});
+
+it("does not forecast pay into a missing destination", () => {
+  const result = comparison({
+    ...employedScenario(),
+    destinationAccountId: "removed",
+  });
+  expect(result.warnings[0]).toMatch(/destination account/);
+  expect(result.timeline).toEqual([]);
+});
+
+it("does not project job loss when an offer cannot be valued", () => {
+  const offer = { ...employedScenario(), currency: "USD" as const };
+  const result = comparison(offer, null, data(), {
+    expectedRealReturn: 0,
+    mortgageCashFlow: null,
+  });
+  expect(result.warnings.join(" ")).toMatch(/USD offer could not be converted/);
+  expect(result.forecast?.timeline).toEqual([]);
+  expect(result.forecast?.milestones).toEqual([]);
+  expect(result.financialIndependenceDates.scenario).toBeNull();
+  expect(result.fiComparison).toBeUndefined();
+});
+
+it("reduces the job FI target on the instalment date only for completed rows", () => {
+  const scenario = { ...employedScenario(), transitionDate: "2026-01-01" };
+  const records = data();
+  records.accounts.push({
+    id: "mortgage",
+    name: "Mortgage",
+    provider: "Bank",
+    currency: "GBP",
+    assetType: "mortgage",
+    createdAt: "2025-01-01",
+    expectedAnnualReturn: 0,
+    mortgageTerms: {
+      firstPaymentDate: "2026-01-01",
+      remainingTermMonths: 2,
+      fees: [],
+      overpayments: [],
+      termChanges: [],
+    },
+  });
+  records.snapshots.push({
+    accountId: "mortgage",
+    date: "2026-01-01",
+    balance: -2000,
+  });
+  const result = comparison(scenario, null, records, {
+    expectedRealReturn: 0,
+    mortgageCashFlow: null,
+    mortgageReserve: 2000,
+    mortgagePaymentsInTodaysMoney: [
+      { date: "2026-01-01", amount: 1000 },
+      { date: "2026-02-01", amount: 1000 },
+    ],
+  });
+  expect(result.timeline[0]).toMatchObject({
+    date: "2026-01-01",
+    fiTarget: 60000,
+  });
+  expect(result.timeline[1]).toMatchObject({
+    date: "2026-02-01",
+    fiTarget: 58000,
+    scenario: { fiCapital: 29000 },
   });
 });

@@ -67,6 +67,27 @@ function setup(value: unknown, policy?: unknown, annual: number | null = 1200) {
   return cashSchedule;
 }
 describe("cash calendar", () => {
+  it("labels unpaid commitments when an account is locked", () => {
+    setup({
+      ...schedule,
+      events: [
+        {
+          date: "2026-01-10",
+          amount: -100,
+          accountId: "a",
+          name: "Ticket",
+          kind: "Committed",
+          unfunded: true,
+        },
+      ],
+    });
+    expect(
+      screen.getByText(/First funding gap · 10 Jan 2026 · Ticket/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Ticket · Current · Unfunded, account locked/),
+    ).toBeInTheDocument();
+  });
   it("leaves the schedule clear without cash accounts", () => {
     setup(null);
     expect(screen.queryByLabelText("Cash calendar")).toBeNull();

@@ -842,6 +842,188 @@ describe("SpendingBaselineManager", () => {
 describe("PortfolioGoal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    return stubResizeObserver();
+  });
+
+  it("compares Coast FI from today with an editable retirement date", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+    mockAssetTracker({
+      household: {
+        id: "test",
+        members: [
+          { id: "alex", displayName: "Alex" },
+          { id: "sam", displayName: "Sam", birthMonth: "1995-02" },
+        ],
+        activeScope: { kind: "household" },
+      },
+      valuationDate: "2026-01-01",
+      financialIndependence: {
+        ...EMPTY_FI,
+        fiCapital: 400_000,
+        expectedRealReturn: 0.05,
+        target: 750_000,
+        annualCashFlowWhileMortgage: 36_000,
+        projection: [
+          { date: "2027-01-01", target: 750_000, projected: 455_000 },
+          { date: "2028-01-01", target: 750_000, projected: 525_000 },
+        ],
+      },
+    });
+
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    expect(
+      coast.getByRole("link", {
+        name: "Compare job offers and part-time work",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "/assettracker/decisions?tab=jobs#job-move-heading",
+    );
+    const targetDate = () => coast.getByLabelText("Target retirement date");
+    const date = targetDate();
+    const chart = coast.getByRole("img", {
+      name: "Earliest retirement date by coast start date",
+    });
+    expect(chart).toBeVisible();
+    const chartData = JSON.parse(
+      within(chart).getByTestId("line-chart").getAttribute("data-chart-data") ??
+        "[]",
+    );
+    expect(
+      chartData.map((point: { coastDate: number }) => point.coastDate),
+    ).toEqual([
+      new Date(2026, 11, 14).getTime(),
+      new Date(2027, 0, 1).getTime(),
+      new Date(2028, 0, 1).getTime(),
+    ]);
+    expect(date).toHaveAttribute("min", "2026-12-14");
+    expect(
+      coast.getByText(/If you’d stopped saving at the Jan 2026 valuation/),
+    ).toBeVisible();
+    fireEvent.change(date, { target: { value: "2036-01-01" } });
+    fireEvent.change(coast.getByLabelText(/Show ages for/), {
+      target: { value: "sam" },
+    });
+    expect(coast.getAllByText(/· age /).length).toBeGreaterThan(0);
+    expect(chartData[0].retirementDate).toBeGreaterThan(
+      chartData[2].retirementDate,
+    );
+    expect(chartData[2].retirementDate).toBeLessThanOrEqual(
+      new Date(2036, 0, 1).getTime(),
+    );
+    expect(coast.getByRole("slider", { name: "Coast FI end" })).toBeVisible();
+
+    expect(targetDate()).toHaveValue("2036-01-01");
+    expect(coast.getByText("Estimated coast date: Jan 2028")).toBeVisible();
+    expect(coast.getByText(/more needed to start coasting/)).toBeVisible();
+    expect(coast.getByText(/£36,000 a year/)).toBeVisible();
+    expect(
+      coast.getByRole("progressbar", { name: "Coast FI progress" }),
+    ).toBeVisible();
+
+    fireEvent.change(targetDate(), { target: { value: "2046-01-01" } });
+    expect(
+      coast.getByText("Estimated to meet this Coast FI target"),
+    ).toBeVisible();
+    expect(
+      coast.getByText("Retirement target £750,000 in today's money."),
+    ).toBeVisible();
+  });
+
+  it("distinguishes an estimated crossing since the last statement from a confirmed balance", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+    mockAssetTracker({
+      valuationDate: "2026-01-01",
+      financialIndependence: {
+        ...EMPTY_FI,
+        fiCapital: 100_000,
+        expectedRealReturn: 0,
+        target: 150_000,
+        scheduledCashFlows: [{ date: "2028-02-01", amount: -5000 }],
+        projection: [
+          { date: "2026-10-01", target: 150_000, projected: 156_000 },
+        ],
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    const date = coast.getByLabelText("Target retirement date");
+    fireEvent.change(date, { target: { value: "2036-01-01" } });
+    expect(coast.getByText(/Estimated crossing in Oct 2026/)).toBeVisible();
+    expect(coast.getByText(/£5,000 set aside/)).toBeVisible();
+    fireEvent.change(date, { target: { value: "2026-12-01" } });
+    expect(
+      coast.getByText(/Choose a retirement date from today/),
+    ).toBeVisible();
+  });
+
+  it("keeps unpaid mortgage costs in an unreachable target when switching planning modes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    mockAssetTracker({
+      valuationDate: "2026-01-01",
+      financialIndependence: {
+        ...EMPTY_FI,
+        fiCapital: 400_000,
+        expectedRealReturn: 0,
+        target: 751_000,
+        mortgageReserve: 1000,
+        mortgagePaymentsInTodaysMoney: [{ date: "2031-01-01", amount: 1000 }],
+        projection: [
+          { date: "2027-01-01", projected: 410_000, target: 751_000 },
+        ],
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    fireEvent.change(coast.getByLabelText("Target retirement date"), {
+      target: { value: "2030-01-01" },
+    });
+    expect(coast.getByText(/No coast date before retirement/)).toBeVisible();
+    expect(
+      coast.getByText(/including £1,000 for mortgage payments still due/),
+    ).toBeVisible();
+    fireEvent.click(coast.getByRole("button", { name: "By age" }));
+    fireEvent.change(coast.getByLabelText("Current age"), {
+      target: { value: "65" },
+    });
+    fireEvent.change(coast.getByLabelText("Retirement age"), {
+      target: { value: "55" },
+    });
+    expect(coast.getByText(/Enter whole ages/)).toBeVisible();
+    fireEvent.click(coast.getByRole("button", { name: "By date" }));
+    expect(coast.getByLabelText("Target retirement date")).toHaveValue(
+      "2030-01-01",
+    );
+  });
+
+  it("estimates Coast FI from current and target ages", async () => {
+    mockAssetTracker({
+      valuationDate: "2026-01-01",
+      financialIndependence: {
+        ...EMPTY_FI,
+        fiCapital: 400_000,
+        expectedRealReturn: 0.05,
+        target: 750_000,
+      },
+    });
+
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    await userEvent.click(coast.getByRole("button", { name: "By age" }));
+    fireEvent.change(coast.getByLabelText("Current age"), {
+      target: { value: "35" },
+    });
+    fireEvent.change(coast.getByLabelText("Retirement age"), {
+      target: { value: "65" },
+    });
+    expect(coast.getByText(/Approximate retirement date/)).toBeVisible();
+    expect(
+      coast.getByText("Estimated to meet this Coast FI target"),
+    ).toBeVisible();
   });
 
   it("updates the withdrawal rate used to derive the FI target", async () => {
@@ -960,11 +1142,7 @@ describe("PortfolioGoal", () => {
 
     render(<PortfolioGoal />);
 
-    expect(
-      screen.getByText(
-        "£10,000 total net worth, including all pension assets and home equity",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText(/Total net worth is £10,000/)).toBeVisible();
   });
 
   it("plots current and long-term spending and switches to retained income", async () => {
@@ -1277,11 +1455,13 @@ describe("PortfolioGoal", () => {
           },
         ],
         target: 600_000,
+        fiAnnualSavings: 12000,
+        fiCapital: 150000,
         progress: 0.25,
         expectedRealReturn: 0.04,
         projection: [
-          { date: "2026-07-03", projected: 150_000 },
-          { date: "2038-07-03", projected: 600_100 },
+          { date: "2026-07-03", projected: 150_000, target: 600000 },
+          { date: "2038-07-03", projected: 600_100, target: 600000 },
         ],
         projectedFiDate: "2038-07-03",
         yearsToFi: 12,
@@ -1321,12 +1501,12 @@ describe("PortfolioGoal", () => {
     expect(screen.getByText("Simple FI projection")).toBeVisible();
     expect(
       screen.getByText(
-        /Around Jul 2038 · Alex age 47 · Sam age 47.*dated future plans appear in Expected runway and Decision outlook/,
+        /Around Jul 2038 · Alex age 47 · Sam age 47.*projected saving and dated commitments/,
       ),
     ).toBeVisible();
     expect(
       screen.getByRole("img", {
-        name: "Projected portfolio net worth against the financial independence target",
+        name: "Projected financial assets against the financial independence target",
       }),
     ).toBeVisible();
   });

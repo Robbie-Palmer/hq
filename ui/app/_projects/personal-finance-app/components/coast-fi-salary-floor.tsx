@@ -268,8 +268,7 @@ export function CoastSalary({
 }>) {
   if (annual == null || !Number.isFinite(annual) || annual < 0) return null;
   return (
-    <section aria-label="Coast FI" className="space-y-3 rounded-md border p-4">
-      <h3 className="text-sm font-medium">Coast FI</h3>
+    <div className="space-y-3 border-t pt-3">
       <p className="text-sm">
         Take-home income to cover current spending is{" "}
         {formatCurrency(annual, currency)} a year
@@ -278,6 +277,6 @@ export function CoastSalary({
         enough to cover these costs.
       </p>
       {currency === "GBP" && <CoastFiSalaryFloor annualSpending={annual} />}
-    </section>
+    </div>
   );
 }
