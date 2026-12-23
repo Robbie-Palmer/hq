@@ -548,6 +548,54 @@ run = "bash scripts/rotate-preview-access-token.sh"
 description = "Audit GitHub Actions workflows for security issues with zizmor"
 run = "zizmor ."
 
+[tasks."security:codeql:info"]
+description = "Show the pinned local CodeQL bundle and query-pack source"
+run = "bash scripts/run-codeql-local.sh info"
+
+[tasks."security:codeql:install"]
+description = "Install and verify the pinned local CodeQL bundle"
+run = "bash scripts/run-codeql-local.sh install"
+
+[tasks."security:codeql:actions"]
+description = "Run local CodeQL security-extended analysis for GitHub Actions"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze actions"
+
+[tasks."security:codeql:cpp"]
+description = "Run local CodeQL analysis for native C++ and both firmware targets"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:cpp:host"]
+description = "Run local CodeQL analysis for native C++ only"
+depends = ["//:security:codeql:install"]
+run = "CODEQL_CPP_FIRMWARE_TARGETS=none bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:cpp:uno"]
+description = "Run local CodeQL analysis for native C++ and Uno firmware"
+depends = ["//:security:codeql:install"]
+run = "CODEQL_CPP_FIRMWARE_TARGETS=uno bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:cpp:esp32"]
+description = "Run local CodeQL analysis for native C++ and ESP32 firmware"
+depends = ["//:security:codeql:install"]
+run = "CODEQL_CPP_FIRMWARE_TARGETS=esp32 bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:javascript-typescript"]
+description = "Run local CodeQL security-extended analysis for JavaScript and TypeScript"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze javascript-typescript"
+
+[tasks."security:codeql:python"]
+description = "Run local CodeQL security-extended analysis for Python"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze python"
+
+[tasks."security:codeql"]
+description = "Run every pinned local CodeQL security-extended analysis"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh all"
+
 [tasks."security:secrets"]
 description = "Scan staged changes for secrets with gitleaks"
 run = "gitleaks git --pre-commit --staged --redact --verbose"

@@ -8,6 +8,9 @@
     - role: dvd_import_receiver
       tags:
         - dvd_import_receiver
+    - role: mac_netdata
+      tags:
+        - mac_netdata
     - ente_export
     - colima_k3s
     - role: t3_worktree_cleanup

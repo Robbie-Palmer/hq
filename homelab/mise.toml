@@ -68,6 +68,11 @@ description = "Apply Mac host and isolated K3s pilot configuration"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-mac.yml --diff"
 
+[tasks.ansible-configure-netdata]
+description = "Install or update the Mac Netdata policy and log maintenance job"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags mac_netdata"
+
 [tasks.ansible-configure-t3-worktree-cleanup]
 description = "Install or update only the Mac T3 worktree cleanup job"
 dir = "ansible"
