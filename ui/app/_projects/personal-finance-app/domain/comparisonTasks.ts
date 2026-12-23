@@ -1,5 +1,5 @@
 import type { RiskMix } from "personal-finance-contracts/planner-drafts";
-import type { Progress } from "./comparisonProgress";
+import { checkpoint, type Progress } from "./comparisonProgress";
 import { type Grid, type GridRequest, retirementGrid } from "./retirementGrid";
 import { type StopRequest, stopDates } from "./retirementMilestones";
 import {
@@ -8,10 +8,14 @@ import {
   type RiskStudy,
   runRiskStudy,
 } from "./retirementRisk";
+import { type Allocation, compareAllocations } from "./savingAllocation";
+import { compareSavingPaths, type PathInput } from "./savingPaths";
 import { compareWithdrawals, type DrawRequest } from "./withdrawalComparison";
 import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
 
 type Requests = {
+  saving: Allocation;
+  monthly: PathInput;
   withdrawals: DrawRequest;
   grid: GridRequest;
   risk: { plan: RiskPlan; mix: RiskMix; experiment: Experiment };
@@ -19,6 +23,8 @@ type Requests = {
   work: WorkRequest;
 };
 type Results = {
+  saving: Awaited<ReturnType<typeof compareAllocations>>;
+  monthly: Awaited<ReturnType<typeof compareSavingPaths>>;
   withdrawals: ReturnType<typeof compareWithdrawals>;
   grid: Grid;
   risk: RiskStudy;
@@ -53,6 +59,10 @@ export async function execute(
   progress: Progress,
 ) {
   signal.throwIfAborted();
+  if (key === "saving" && "choices" in input)
+    return compareAllocations(input, checkpoint(signal, progress));
+  if (key === "monthly" && "cappedLoans" in input)
+    return compareSavingPaths(input, signal, progress);
   if (key === "withdrawals" && "alt" in input) return compareWithdrawals(input);
   if (key === "grid" && "settings" in input)
     return retirementGrid(input, signal, progress);

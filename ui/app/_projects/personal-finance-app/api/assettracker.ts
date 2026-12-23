@@ -140,6 +140,7 @@ import {
   type RetirementPlanEdit,
   saveRetirementPlan,
 } from "../domain/retirementPlan";
+import { type SavingEdit, saveSavingScenario } from "../domain/savingScenario";
 
 /**
  * The Asset Tracker API boundary. Every method is async and mirrors the
@@ -150,6 +151,7 @@ import {
  * storage.
  */
 export interface AssetTrackerApi {
+  saveSavingScenario(edit: SavingEdit): Promise<AssetTrackerData>;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<AssetTrackerData>;
   load(): Promise<AssetTrackerLoadResult>;
   createAccount(input: CreateAccountInput): Promise<AssetTrackerData>;
@@ -301,7 +303,7 @@ export const ASSET_TRACKER_STORAGE_KEY = workspaceKey(1);
 
 const forecastStorageVersion = 4;
 const retirementStorageVersion = 5;
-const latestStorageVersion = retirementStorageVersion;
+const latestStorageVersion = 6;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -316,6 +318,7 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
+  if (data.savingScenarios?.length) return latestStorageVersion;
   if (data.retirementDraft) return retirementStorageVersion;
   if (data.household.members.some((member) => member.statePension))
     return forecastStorageVersion;
@@ -483,7 +486,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans or consultancy comparisons requires a browser with Web Locks.",
+        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans, saving scenarios or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -545,6 +548,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   return {
     load() {
       return promiseFromSync(readLocalData);
+    },
+    saveSavingScenario(edit) {
+      return commit(() => write(saveSavingScenario(current(), edit)), true);
     },
     saveRetirementDraft(edit) {
       return commit(() => write(saveRetirementPlan(current(), edit)), true);

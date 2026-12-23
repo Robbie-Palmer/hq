@@ -26,7 +26,11 @@ export type SacrificeOffer = PensionTerms & {
   isaUsed: number;
 };
 
-export function sacrificeQuote(offer: SacrificeOffer, extra: number) {
+export function sacrificeQuote(
+  offer: SacrificeOffer,
+  extra: number,
+  annualPensionInputs?: number,
+) {
   const taxYear = ukTaxYearForDate(offer.date);
   const isaRule = ruleDataset.householdTax.find(
     (rule) => rule.taxYear === taxYear && rule.legalStatus === "enacted",
@@ -60,7 +64,7 @@ export function sacrificeQuote(offer: SacrificeOffer, extra: number) {
     employer,
   );
   if (current == null || proposed == null) return null;
-  const pensionInputs = employee + employer;
+  const pensionInputs = annualPensionInputs ?? employee + employer;
   const allowance = calculatePensionAnnualAllowanceIncome(
     taxYear,
     {

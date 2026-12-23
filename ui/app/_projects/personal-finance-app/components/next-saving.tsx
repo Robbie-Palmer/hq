@@ -703,6 +703,12 @@ function SavingTrial(props: Parameters<typeof useSavingTrial>[0]) {
         checked={checked}
         extra={extra}
       />
+      <Link
+        className="block underline"
+        href="/assettracker/planning#monthly-saving"
+      >
+        Compare monthly savings and pension bridging
+      </Link>
       <details onToggle={(e) => e.currentTarget.open && setOpened(true)}>
         <summary className="w-fit cursor-pointer rounded-md border px-3 py-1.5 font-medium">
           Compare the next contribution

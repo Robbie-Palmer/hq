@@ -1,0 +1,227 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SavingPanel } from "../../components/saving-panel";
+import { loan, savingsForecast, savingsInput } from "../fixtures/saving";
+
+vi.mock("../../components/asset-tracker-provider", () => ({
+  useAssetTracker: (select: (state: unknown) => unknown) =>
+    select({ ...initial, ...changes }),
+}));
+vi.mock("../../components/planning-series-chart", () => ({
+  PlanningSeriesChart: ({ label }: { label: string }) => <span>{label}</span>,
+  planningSeriesColor: () => "blue",
+}));
+const pay = {
+  id: "p1",
+  displayName: "Pat",
+  annualGrossSalary: 60000,
+  annualEmployeePension: 3000,
+  annualEmployerPension: 2000,
+  jurisdiction: "england-and-northern-ireland",
+  pensionMethod: "salarySacrifice",
+};
+const save = vi.fn();
+const initial = {
+  localDatasetId: "local",
+  household: { activeScope: { kind: "household" }, members: [pay] },
+  householdAccounts: ["cash", "isa", "fund", "p", "home"].map((id) => ({
+    id,
+    ownership: { kind: "personal", memberId: "p1" },
+  })),
+  accountDetails: [{ id: "home", assetType: "mortgage", ...loan }],
+  taxPosition: { profiles: [], contributions: [] },
+  currentSalaryHistory: [],
+  savingScenarios: [],
+  saveSavingScenario: save,
+  employmentPayReferences: [pay],
+  taxEstimate: {
+    taxYear: "2026-27",
+    people: [{ memberId: "p1", allowances: { isaContributionsPence: 20000 } }],
+  },
+};
+let changes: Record<string, unknown>;
+const change = (label: RegExp, value: string | number) =>
+  fireEvent.change(screen.getByLabelText(label), {
+    target: { value: String(value) },
+  });
+const click = (text: string) => fireEvent.click(screen.getByText(text));
+function open() {
+  const view = render(<SavingPanel input={savingsForecast()} />);
+  click("Compare monthly savings and one-off deposits");
+  return view;
+}
+beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-05T12:00:00Z"));
+  changes = {};
+  save.mockReset();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+it("compares the household plan with extra monthly saving and clears results on an edit", async () => {
+  open();
+  await screen.findByLabelText("Scenario name");
+  change(/Extra gross pension/, 1500);
+  change(/First contribution/, "2027-02");
+  change(/Target retirement/, "2027-07");
+  change(/Market fall/, 25);
+  click("Add match tier");
+  change(/Up to/, 10);
+  change(/Match \(%/, 50);
+  click("Add match tier");
+  const [, remove] = screen.getAllByText("Remove");
+  if (!remove) throw new Error("Missing second tier");
+  fireEvent.click(remove);
+  click("Compare monthly savings");
+  await screen.findByText("Current plan");
+  expect(screen.getByText(/25% market fall/)).toBeInTheDocument();
+  expect(screen.getByText(/2026-27 · 3 pays/)).toBeInTheDocument();
+  expect(screen.getByText("Work")).toBeInTheDocument();
+  expect(screen.getByText("Loan")).toBeInTheDocument();
+  change(/ISA paid/, 20000);
+  expect(screen.queryByText("Current plan")).toBeNull();
+  click("Compare monthly savings");
+  await screen.findByText(/ISA allowance exceeded/);
+});
+it("refreshes stale allowances, keeps the original revision through a save failure and confirms removal", async () => {
+  const previous = { ...savingsInput().scenario, allowanceDate: "2025-12-01" };
+  changes = {
+    savingScenarios: [previous],
+    taxPosition: {
+      profiles: [],
+      contributions: [
+        {
+          memberId: "p1",
+          date: "2026-11-30",
+          kind: "pension",
+          amountPence: 10500,
+        },
+      ],
+    },
+  };
+  open();
+  await screen.findByText(/Refresh this year/);
+  expect(screen.getByText("Compare monthly savings")).toBeDisabled();
+  click("Refresh from records");
+  expect(screen.getByLabelText(/Pension to date/)).toHaveValue(105);
+  change(/Pension to date/, "");
+  change(/Pension to date/, 400);
+  change(/Scenario name/, "Updated");
+  save.mockRejectedValueOnce(new Error("Storage unavailable"));
+  click("Save scenario");
+  await screen.findByText("Storage unavailable");
+  click("Save scenario");
+  await screen.findByText("Scenario saved.");
+  const scenario = {
+    ...previous,
+    name: "Updated",
+    pensionPaid: 400,
+    isaUsed: 200,
+    allowanceDate: "2026-12-05",
+  };
+  expect(save).toHaveBeenLastCalledWith({
+    localDatasetId: "local",
+    previous,
+    scenario,
+  });
+  vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+  click("Remove scenario");
+  expect(save).toHaveBeenCalledTimes(2);
+  click("Remove scenario");
+  await screen.findByText("Scenario removed.");
+  expect(save).toHaveBeenLastCalledWith({
+    localDatasetId: "local",
+    previous: scenario,
+    scenario: undefined,
+  });
+  change(/Saved contribution/, "trial");
+  expect(screen.getByLabelText("Scenario name")).toHaveValue("Save");
+  change(/Saved contribution/, "");
+  expect(screen.getByLabelText("Scenario name")).toHaveValue("Monthly savings");
+});
+it("shows equal-cash alternatives and resets when the salary or person changes", async () => {
+  changes = {
+    employmentPayReferences: [pay, { ...pay, id: "p2", displayName: "Sam" }],
+  };
+  open();
+  await screen.findByLabelText("Scenario name");
+  click("Compare a one-off deposit from available cash");
+  change(/Extra gross sacrifice/, 60000);
+  expect(screen.getByText(/Compare at/)).toBeDisabled();
+  change(/Extra gross sacrifice/, 800);
+  change(/Employer match on extra/, 50);
+  change(/Other ISA subscriptions/, 0);
+  change(/Gross salary/, "1e20");
+  expect(screen.getByText(/Compare at/)).toBeDisabled();
+  change(/Gross salary/, 65000);
+  change(/Current salary sacrifice/, 3500);
+  change(/Employer pension/, 2500);
+  change(/Cash used/, "cash");
+  click("Compare at Jun 2027");
+  await screen.findByText("Mortgage · Loan");
+  expect(screen.getByText(/£1,200 added/)).toBeInTheDocument();
+  expect(screen.getAllByText(/after-tax wealth$/)).toHaveLength(4);
+  change(/Extra gross sacrifice/, 750);
+  expect(screen.queryByText("Mortgage · Loan")).toBeNull();
+  change(/Whose pay/, "p2");
+  expect(screen.getByText(/Add a cash account/)).toBeInTheDocument();
+  expect(screen.getByText(/Assign an investment/)).toHaveTextContent("Sam");
+});
+it("explains missing or unsuitable pay and flexible access", async () => {
+  changes = { employmentPayReferences: [] };
+  const view = open();
+  await screen.findByText(/Add current pay/);
+  changes = { employmentPayReferences: [{ ...pay, jurisdiction: undefined }] };
+  view.rerender(<SavingPanel input={savingsForecast()} />);
+  expect(screen.getByText(/Monthly comparisons need/)).toBeInTheDocument();
+  expect(screen.getByText(/UK tax region/)).toBeInTheDocument();
+  changes = {
+    taxPosition: {
+      profiles: [{ memberId: "p1", flexiblyAccessedPension: true }],
+      contributions: [],
+    },
+  };
+  view.rerender(<SavingPanel input={savingsForecast()} />);
+  expect(screen.getAllByText(/separate .*allowance check/)).toHaveLength(2);
+});
+
+it("opens the planning link, overrides a match and does not recast a shared loan from a member's share", async () => {
+  const employerPolicy = {
+    kind: "matching",
+    basis: "gross-pay",
+    schemeMinimumRateBasisPoints: 0,
+    tiers: [
+      { employeeRateUpToBasisPoints: 1000, matchRatioBasisPoints: 10000 },
+    ],
+  };
+  changes = {
+    household: {
+      ...initial.household,
+      activeScope: { kind: "member", memberId: "p1" },
+    },
+    householdAccounts: [
+      ...initial.householdAccounts.filter((a) => a.id !== "home"),
+      {
+        id: "home",
+        ownership: { kind: "shared", shares: [{ memberId: "p1", share: 0.5 }] },
+      },
+    ],
+    employmentPayReferences: [{ ...pay, employerPolicy }],
+  };
+  const previous = location.href;
+  try {
+    history.replaceState(null, "", "#monthly-saving");
+    render(<SavingPanel input={savingsForecast()} />);
+    await screen.findByText(/Using the salary’s employer/);
+    click("Compare a one-off deposit from available cash");
+    click("Override salary match policy");
+    change(/Employer match on extra/, 25);
+    click("Compare at Jun 2027");
+    await screen.findByText("No matching account");
+    expect(screen.getByText(/£1,250 added/)).toBeInTheDocument();
+    expect(screen.queryByText("Mortgage · Loan")).toBeNull();
+  } finally {
+    history.replaceState(null, "", previous);
+  }
+});

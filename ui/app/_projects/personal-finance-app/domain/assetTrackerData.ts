@@ -1,3 +1,4 @@
+import { SavingScenarioSchema } from "personal-finance-contracts/planner-drafts";
 import { PositionSchema } from "personal-finance-contracts/positions";
 import { z } from "zod";
 import { AccountContentSchema } from "./account";
@@ -118,6 +119,7 @@ const WorkspaceSchema = z
       .optional(),
     hmrcEmploymentLabels: z.array(HmrcEmploymentLabelSchema).optional(),
     jobMoveScenarios: z.array(JobMoveScenarioSchema).optional(),
+    savingScenarios: z.array(SavingScenarioSchema).max(100).optional(),
     retirementDraft: RetirementPlanSchema.optional(),
     transfers: z.array(TransferSchema).default([]),
     recurringFlows: z.array(StoredRecurringFlowSchema).default([]),
@@ -210,6 +212,19 @@ export const AssetTrackerDataSchema = WorkspaceSchema.superRefine(
   (data, ctx) => {
     const message = positionLinkError(data);
     if (message) ctx.addIssue({ code: "custom", path: ["positions"], message });
+    const ids = new Set<string>();
+    for (const scenario of data.savingScenarios ?? []) {
+      if (
+        ids.has(scenario.id) ||
+        !data.household.members.some((m) => m.id === scenario.memberId)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["savingScenarios"],
+          message: "Saving scenarios need unique IDs and a household member.",
+        });
+      ids.add(scenario.id);
+    }
     if (!validRetirementProperty(data))
       ctx.addIssue({
         code: "custom",

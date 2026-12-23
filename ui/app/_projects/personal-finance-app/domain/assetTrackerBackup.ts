@@ -9,7 +9,7 @@ import { CurrencySchema } from "./currency";
 
 export const ASSET_TRACKER_BACKUP_FORMAT =
   "assettracker-household-backup" as const;
-export const ASSET_TRACKER_BACKUP_VERSION = 7 as const;
+export const ASSET_TRACKER_BACKUP_VERSION = 8 as const;
 
 const AssetTrackerBackupBalanceSchema = z.object({
   currency: CurrencySchema,
@@ -37,7 +37,7 @@ export const AssetTrackerBackupSchema = z.object({
 
 // Earlier summarized backups must still match their contents before upgrading.
 const SummarizedBackupSchema = AssetTrackerBackupSchema.extend({
-  schemaVersion: z.literal([2, 3, 4, 5, 6, ASSET_TRACKER_BACKUP_VERSION]),
+  schemaVersion: z.literal([2, 3, 4, 5, 6, 7, ASSET_TRACKER_BACKUP_VERSION]),
 });
 
 export interface AssetTrackerBackup {
@@ -67,7 +67,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function dataCollections(data: AssetTrackerData): readonly unknown[][] {
+function dataCollections({
+  savingScenarios = [],
+  ...data
+}: AssetTrackerData): readonly unknown[][] {
   return [
     data.accounts,
     data.snapshots,
@@ -79,6 +82,7 @@ function dataCollections(data: AssetTrackerData): readonly unknown[][] {
     data.hmrcEmploymentObservations ?? [],
     data.hmrcEmploymentLabels ?? [],
     data.jobMoveScenarios ?? [],
+    savingScenarios,
     data.retirementDraft ? [data.retirementDraft] : [],
     data.transfers,
     data.recurringFlows,

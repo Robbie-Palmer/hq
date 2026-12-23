@@ -2,6 +2,7 @@
 
 import { createSelector } from "@reduxjs/toolkit";
 import type { HouseholdTaxEstimate } from "finance-tax-rules/household-tax";
+import type { SavingScenario } from "personal-finance-contracts/planner-drafts";
 import {
   createContext,
   type ReactNode,
@@ -166,6 +167,7 @@ import type {
   RetirementPlan,
   RetirementPlanEdit,
 } from "../domain/retirementPlan";
+import type { SavingEdit } from "../domain/savingScenario";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
@@ -220,6 +222,8 @@ export interface AssetTrackerContextValue {
   currentSalaryHistory: SalaryHistoryRecord[];
   employmentPayReferences: ReturnType<typeof employmentPayReferences>;
   jobMoveScenarios: JobMoveScenario[];
+  savingScenarios: SavingScenario[];
+  saveSavingScenario(edit: SavingEdit): Promise<void>;
   retirementDraft?: RetirementPlan;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<void>;
   compareJobMoveScenario(
@@ -707,6 +711,11 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
       todayIsoDate(),
     ),
     jobMoveScenarios: repository.jobMoveScenarios,
+    savingScenarios: (data.savingScenarios ?? []).filter(
+      (s) =>
+        data.household.activeScope.kind === "household" ||
+        data.household.activeScope.memberId === s.memberId,
+    ),
     retirementDraft:
       data.household.activeScope.kind === "household"
         ? data.retirementDraft
@@ -1025,6 +1034,10 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         ),
       savePosition: (input) =>
         mutate("loan or equity updated", (api) => api.savePosition(input)),
+      saveSavingScenario: (edit) =>
+        mutate("saving scenarios updated", (api) =>
+          api.saveSavingScenario(edit),
+        ),
       saveRetirementDraft: (edit) =>
         mutate("retirement plan saved", (api) => api.saveRetirementDraft(edit)),
       saveEmergencyFundPlan: (input) =>
