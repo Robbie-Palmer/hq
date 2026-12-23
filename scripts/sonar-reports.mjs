@@ -86,15 +86,15 @@ export function plan(paths, event, groups = coverageGroups()) {
   const affected = affectedProjects(paths);
   // Main and manual scans retain the complete coverage baseline. The bundle
   // job always follows the site inputs, even on a finance-only push.
-  const coverageInputs = [
+  const coverageInputs = new Set([
     "sonar-project.properties",
     "codecov.yml",
     ".github/workflows/sonarqube-ci.yml",
     "scripts/sonar-reports.mjs",
     "scripts/sonar-reports.test.ts",
-  ];
+  ]);
   const full = !affected || event !== "pull_request" ||
-    paths.some((path) => coverageInputs.includes(path));
+    paths.some((path) => coverageInputs.has(path));
   const tasks = [];
   const shards = [];
   for (const [shard, candidates] of groups) {

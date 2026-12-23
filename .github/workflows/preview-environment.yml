@@ -77,10 +77,10 @@ jobs:
           files=$(gh api --paginate \
             "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
             --jq '.[].filename')
-          # Finance and Work Graph packages do not feed the Recipe Workers.
+          # The Recipe Workers do not consume frontend packages or project scaffolding.
           package_files=$(echo "$files" | grep -E '^packages/' || true)
           backend_package_files=$(echo "$package_files" \
-            | grep -vE '^packages/(work-graph-(cli|db|domain)|finance-[^/]+|personal-finance-[^/]+|iso-codes|planning-case-domain)/' || true)
+            | grep -vE '^packages/(ui|browser-base|project-generator|work-graph-(cli|db|domain)|finance-[^/]+|personal-finance-[^/]+|iso-codes|planning-case-domain)/' || true)
           if echo "$files" | grep -qE '^(workers/recipe-(api|ingest)/|functions/)' \
             || [[ -n "$backend_package_files" ]]; then
             echo "Backend-affecting paths changed; provisioning a backend preview."

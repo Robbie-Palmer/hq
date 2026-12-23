@@ -83,7 +83,7 @@ function workspaceConsumers(project, name) {
 function linkPythonProjects(link) {
   for (const path of globSync(["{packages,ml-pipelines,data-pipelines}/*/pyproject.toml", "data-products/*/*/pyproject.toml"])) {
     const project = dirname(path);
-    for (const [, dependency] of readFileSync(path, "utf8").matchAll(/\bpath\s*=\s*"([.][.][/][^"]+)"/g)) {
+    for (const [, dependency] of readFileSync(path, "utf8").matchAll(/\bpath\s*=\s*"(\.\.\/[^"]+)"/g)) {
       link(join(project, dependency), project);
     }
   }
@@ -96,7 +96,8 @@ export function changedPaths({ BASE_SHA, HEAD_SHA, GITHUB_EVENT_NAME }) {
   if (!valid(BASE_SHA) || !valid(HEAD_SHA)) return null;
   const separator = GITHUB_EVENT_NAME === "pull_request" ? "..." : "..";
   try {
-    return execFileSync("git", [
+    // Use the system Git on the Ubuntu runner even when a tool prepends to PATH.
+    return execFileSync("/usr/bin/git", [
       "diff", "--name-only", "-z", "--no-renames", `${BASE_SHA}${separator}${HEAD_SHA}`, "--",
     ], { encoding: "utf8" }).split("\0").filter(Boolean);
   } catch {
