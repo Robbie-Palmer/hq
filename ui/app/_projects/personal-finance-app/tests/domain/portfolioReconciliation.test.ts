@@ -1038,6 +1038,26 @@ it("waits for savings to cover a scheduled cost even if the opening portfolio ex
   expect(result.yearsToFi).toBe(1.25);
 });
 
+it("leaves FI undated if the last savings payment falls outside the forecast", () => {
+  const result = buildFiProjection({
+    startDate: "2026-01-01",
+    throughDate: "2026-02-01",
+    target: 100,
+    currentNetWorth: 80,
+    annualSavings: 120,
+    expectedRealReturn: 0,
+    mortgageReserve: 0,
+    payments: [],
+  });
+  expect(result.projection.at(-1)).toEqual({
+    date: "2026-02-01",
+    projected: 90,
+    target: 100,
+  });
+  expect(result.projectedFiDate).toBeNull();
+  expect(result.yearsToFi).toBeNull();
+});
+
 it("reuses forecast rows within one valuation and isolates later valuations", () => {
   const repo = buildRepository(portfolioData());
   const current = getPortfolioFinancialIndependence(repo, "2026-01-01");

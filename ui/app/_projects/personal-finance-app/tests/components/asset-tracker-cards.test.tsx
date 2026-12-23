@@ -959,6 +959,46 @@ describe("PortfolioGoal", () => {
     ).toBeVisible();
   });
 
+  it("keeps unpaid mortgage costs in an unreachable target when switching planning modes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    mockAssetTracker({
+      valuationDate: "2026-01-01",
+      financialIndependence: {
+        ...EMPTY_FI,
+        fiCapital: 400_000,
+        expectedRealReturn: 0,
+        target: 751_000,
+        mortgageReserve: 1000,
+        mortgagePaymentsInTodaysMoney: [{ date: "2031-01-01", amount: 1000 }],
+        projection: [
+          { date: "2027-01-01", projected: 410_000, target: 751_000 },
+        ],
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    fireEvent.change(coast.getByLabelText("Target retirement date"), {
+      target: { value: "2030-01-01" },
+    });
+    expect(coast.getByText(/No coast date before retirement/)).toBeVisible();
+    expect(
+      coast.getByText(/including £1,000 for mortgage payments still due/),
+    ).toBeVisible();
+    fireEvent.click(coast.getByRole("button", { name: "By age" }));
+    fireEvent.change(coast.getByLabelText("Current age"), {
+      target: { value: "65" },
+    });
+    fireEvent.change(coast.getByLabelText("Retirement age"), {
+      target: { value: "55" },
+    });
+    expect(coast.getByText(/Enter whole ages/)).toBeVisible();
+    fireEvent.click(coast.getByRole("button", { name: "By date" }));
+    expect(coast.getByLabelText("Target retirement date")).toHaveValue(
+      "2030-01-01",
+    );
+  });
+
   it("estimates Coast FI from current and target ages", async () => {
     mockAssetTracker({
       valuationDate: "2026-01-01",

@@ -461,6 +461,23 @@ describe("job-move scenarios", () => {
     return unemployed;
   }
 
+  it("records the loss of FI before borrowing starts after a job loss", () => {
+    const records = data();
+    records.snapshots = [
+      { accountId: "current", date: "2026-01-01", balance: 61_000 },
+    ];
+    const result = comparison(jobLoss(), null, records, {
+      expectedRealReturn: 0,
+      mortgageCashFlow: null,
+    });
+    expect(result.fiComparison?.currentPath.fullFiDate).toBe("2026-02-01");
+    expect(result.fiComparison?.jobScenario.fullFiDate).toBeNull();
+    expect(result.fiComparison?.jobScenario.fundingGapDate).toBe("2031-03-01");
+    expect(result.forecast?.milestones).toContainEqual(
+      expect.objectContaining({ kind: "fi-target-lost", date: "2026-03-01" }),
+    );
+  });
+
   it("keeps pension access assumptions separate between new households", () => {
     const [member] = data().household.members;
     assert.isDefined(member);

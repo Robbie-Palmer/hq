@@ -391,6 +391,54 @@ describe("JobMoveScenarioPlanner", () => {
     expect(fi.queryByRole("row", { name: /Coast FI/ })).toBeNull();
   });
 
+  it("compares a later Coast FI date against a current path that needs borrowing", () => {
+    const tracker = trackerValue();
+    const comparison = tracker.compareJobMoveScenario("offer", 60);
+    vi.mocked(tracker.compareJobMoveScenario).mockReturnValue({
+      ...comparison,
+      fiComparison: {
+        throughDate: "2056-01-01",
+        retirementDate: "2046-01-01",
+        currentPath: {
+          fullFiDate: null,
+          coastFiDate: "2032-08-01",
+          fundingGapDate: "2040-05-01",
+        },
+        jobScenario: {
+          fullFiDate: "2037-08-01",
+          coastFiDate: "2033-08-01",
+          fundingGapDate: null,
+        },
+      },
+    });
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<JobMoveScenarioPlanner />);
+    expect(
+      screen.getByRole("row", {
+        name: "Coast FI Aug 2032 Aug 2033 12 mo later",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("row", {
+        name: "First borrowing needed May 2040 None in forecast",
+      }),
+    ).toBeVisible();
+  });
+
+  it("asks for inputs when the comparison has no FI forecast", () => {
+    const tracker = trackerValue();
+    const comparison = tracker.compareJobMoveScenario("offer", 60);
+    vi.mocked(tracker.compareJobMoveScenario).mockReturnValue({
+      ...comparison,
+      fiComparison: undefined,
+    });
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<JobMoveScenarioPlanner />);
+    expect(
+      screen.getByText(/Add spending and account balances to compare FI dates/),
+    ).toBeVisible();
+  });
+
   it("saves unemployment as an indefinite income stop", async () => {
     const user = userEvent.setup();
     render(<JobMoveScenarioPlanner />);

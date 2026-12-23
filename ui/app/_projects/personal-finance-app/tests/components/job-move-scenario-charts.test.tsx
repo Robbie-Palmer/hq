@@ -211,6 +211,9 @@ describe("JobMoveScenarioCharts", () => {
     fireEvent.click(screen.getByRole("button", { name: /Zero net worth/ }));
     expect(end).toHaveAttribute("aria-valuetext", "Jan 2030");
     expect(screen.getByText("Job loss net worth")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Retirement/ }));
+    expect(end).toHaveAttribute("aria-valuetext", "Jan 2028");
+    expect(screen.queryByText("Job loss net worth")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Full range" }));
     expect(end).toHaveAttribute("aria-valuetext", "Jan 2032");
     fireEvent.keyDown(screen.getByLabelText("Job forecast start"), {

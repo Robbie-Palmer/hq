@@ -272,6 +272,9 @@ describe("coastFiRetirementSchedule", () => {
 
 describe("retirementDateFromAges", () => {
   it.each([
+    ["35", "", null],
+    ["-1", "65", null],
+    ["35", "121", null],
     ["35", "65", "2056-12-08"],
     ["65", "65", "2026-12-08"],
     ["", "65", null],
@@ -285,6 +288,29 @@ describe("retirementDateFromAges", () => {
       ).toBe(expected);
     },
   );
+});
+
+it("uses the birthday month for a future retirement but keeps today for immediate retirement", () => {
+  expect(retirementDateFromAges(valuationDate, "30", "60", "1995-06")).toBe(
+    "2055-06-01",
+  );
+  expect(retirementDateFromAges(valuationDate, "30", "30", "1995-06")).toBe(
+    valuationDate,
+  );
+});
+
+it("keeps missing balances unknown even when a payment falls due", () => {
+  const plan = coastPlanAsOf(
+    {
+      ...finance,
+      fiCapital: null,
+      scheduledCashFlows: [{ date: "2026-01-03", amount: -500 }],
+    },
+    valuationDate,
+    "2026-01-07",
+  );
+  expect(plan.finance.fiCapital).toBeNull();
+  expect(coastFiRetirementSchedule(plan.finance, plan.start)).toEqual([]);
 });
 
 describe("Coast FI planning today", () => {
