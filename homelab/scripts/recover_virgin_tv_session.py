@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.13"
+# requires-python = ">=3.12,<3.14"
 # dependencies = [
 #   "fire==0.7.1",
 #   "playwright==1.62.0",
