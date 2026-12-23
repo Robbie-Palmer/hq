@@ -46,4 +46,8 @@ case "${firmware_targets}" in
     ;;
   none)
     ;;
+  *)
+    echo "Unexpected firmware target after validation: ${firmware_targets}" >&2
+    exit 2
+    ;;
 esac

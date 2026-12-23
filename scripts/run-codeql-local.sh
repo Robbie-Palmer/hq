@@ -54,11 +54,12 @@ resolve_platform() {
 resolve_ram_budget() {
   local detected_memory detected_memory_kb cgroup_limit_bytes cgroup_limit_kb
 
-  if [ -n "${CODEQL_RAM_MB:-}" ]; then
+  if [[ -n "${CODEQL_RAM_MB:-}" ]]; then
     case "$CODEQL_RAM_MB" in
       *[!0-9]* | '') fail "CODEQL_RAM_MB must be a positive integer" ;;
+      *) ;;
     esac
-    [ "$CODEQL_RAM_MB" -gt 0 ] || fail "CODEQL_RAM_MB must be a positive integer"
+    [[ "$CODEQL_RAM_MB" -gt 0 ]] || fail "CODEQL_RAM_MB must be a positive integer"
     codeql_ram_mb="$CODEQL_RAM_MB"
     return
   fi
@@ -69,32 +70,34 @@ resolve_ram_budget() {
       detected_memory="$(sysctl -n hw.memsize 2>/dev/null || true)"
       case "$detected_memory" in
         '' | *[!0-9]*) return ;;
+        *) ;;
       esac
       codeql_ram_mb=$((detected_memory / 1024 / 1024 / 2))
       ;;
     Linux)
       while read -r memory_name memory_kb _; do
-        if [ "$memory_name" = "MemAvailable:" ]; then
+        if [[ "$memory_name" = "MemAvailable:" ]]; then
           detected_memory_kb="$memory_kb"
           break
         fi
       done < /proc/meminfo
-      if [ -r /sys/fs/cgroup/memory.max ]; then
+      if [[ -r /sys/fs/cgroup/memory.max ]]; then
         cgroup_limit_bytes="$(cat /sys/fs/cgroup/memory.max)"
         case "$cgroup_limit_bytes" in
           '' | *[!0-9]*) ;;
           *)
             cgroup_limit_kb=$((cgroup_limit_bytes / 1024))
-            if [ -z "$detected_memory_kb" ] || [ "$cgroup_limit_kb" -lt "$detected_memory_kb" ]; then
+            if [[ -z "$detected_memory_kb" || "$cgroup_limit_kb" -lt "$detected_memory_kb" ]]; then
               detected_memory_kb="$cgroup_limit_kb"
             fi
             ;;
         esac
       fi
-      if [ -n "$detected_memory_kb" ]; then
+      if [[ -n "$detected_memory_kb" ]]; then
         codeql_ram_mb=$((detected_memory_kb / 1024 / 2))
       fi
       ;;
+    *) ;;
   esac
 }
 
@@ -110,18 +113,18 @@ verify_sha256() {
     fail "sha256sum or shasum is required to verify the CodeQL bundle"
   fi
 
-  if [ "$actual_sha256" != "$codeql_sha256" ]; then
+  if [[ "$actual_sha256" != "$codeql_sha256" ]]; then
     fail "bundle checksum mismatch for ${codeql_asset}"
   fi
 }
 
 bundle_is_valid() {
-  [ -x "$codeql_binary" ] &&
+  [[ -x "$codeql_binary" ]] &&
     "$codeql_binary" version 2>/dev/null | grep -F "release ${codeql_version}." >/dev/null &&
-    [ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/actions-queries/${codeql_actions_queries_version}/codeql-suites/actions-security-extended.qls" ] &&
-    [ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/cpp-queries/${codeql_cpp_queries_version}/codeql-suites/cpp-security-extended.qls" ] &&
-    [ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/javascript-queries/${codeql_javascript_queries_version}/codeql-suites/javascript-security-extended.qls" ] &&
-    [ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/python-queries/${codeql_python_queries_version}/codeql-suites/python-security-extended.qls" ]
+    [[ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/actions-queries/${codeql_actions_queries_version}/codeql-suites/actions-security-extended.qls" ]] &&
+    [[ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/cpp-queries/${codeql_cpp_queries_version}/codeql-suites/cpp-security-extended.qls" ]] &&
+    [[ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/javascript-queries/${codeql_javascript_queries_version}/codeql-suites/javascript-security-extended.qls" ]] &&
+    [[ -f "${codeql_bundle_root}/codeql/qlpacks/codeql/python-queries/${codeql_python_queries_version}/codeql-suites/python-security-extended.qls" ]]
 }
 
 install_bundle() (
@@ -142,7 +145,7 @@ install_bundle() (
     if bundle_is_valid; then
       exit 0
     fi
-    if [ "$wait_seconds" -ge 300 ]; then
+    if [[ "$wait_seconds" -ge 300 ]]; then
       fail "timed out waiting for bundle installation lock ${lock_directory}"
     fi
     sleep 1
@@ -159,7 +162,7 @@ install_bundle() (
   }
   trap cleanup_installation EXIT HUP INT TERM
 
-  if [ -e "$codeql_bundle_root" ]; then
+  if [[ -e "$codeql_bundle_root" ]]; then
     fail "invalid bundle already exists at ${codeql_bundle_root}; remove that versioned directory and retry"
   fi
 
@@ -178,7 +181,7 @@ install_bundle() (
 
   mkdir -p "$extract_directory"
   tar -xzf "$archive" -C "$extract_directory"
-  [ -x "${extract_directory}/codeql/codeql" ] || fail "downloaded bundle does not contain the CodeQL CLI"
+  [[ -x "${extract_directory}/codeql/codeql" ]] || fail "downloaded bundle does not contain the CodeQL CLI"
   "${extract_directory}/codeql/codeql" version | grep -F "release ${codeql_version}." >/dev/null ||
     fail "downloaded bundle does not contain CodeQL ${codeql_version}"
 
@@ -229,7 +232,7 @@ analyze_language() (
   install_bundle
 
   suite_path="${codeql_bundle_root}/codeql/${suite_relative_path}"
-  [ -f "$suite_path" ] || fail "pinned query suite is missing: ${suite_path}"
+  [[ -f "$suite_path" ]] || fail "pinned query suite is missing: ${suite_path}"
 
   working_directory="$(mktemp -d "${TMPDIR:-/tmp}/hq-codeql-${output_name}.XXXXXX")"
   database_directory="${working_directory}/database"
@@ -246,11 +249,11 @@ analyze_language() (
     "--threads=${codeql_threads}"
     "--common-caches=${codeql_common_cache}"
   )
-  if [ -n "$codeql_ram_mb" ]; then
+  if [[ -n "$codeql_ram_mb" ]]; then
     create_arguments+=("--ram=${codeql_ram_mb}")
   fi
 
-  if [ "$database_language" = "c-cpp" ]; then
+  if [[ "$database_language" = "c-cpp" ]]; then
     create_arguments+=("--command=mise run //cpp/autonomic-satellite-swarm:codeql:build")
   else
     create_arguments+=("--build-mode=none")
@@ -267,7 +270,7 @@ analyze_language() (
     "--threads=${codeql_threads}"
     "--common-caches=${codeql_common_cache}"
   )
-  if [ -n "$codeql_ram_mb" ]; then
+  if [[ -n "$codeql_ram_mb" ]]; then
     analyze_arguments+=("--ram=${codeql_ram_mb}")
   fi
 
@@ -285,7 +288,7 @@ print_info() {
   echo "Bundle path: ${codeql_bundle_root}"
   echo "SARIF output: ${codeql_output_root}"
   echo "Threads: ${codeql_threads}"
-  if [ -n "$codeql_ram_mb" ]; then
+  if [[ -n "$codeql_ram_mb" ]]; then
     echo "RAM budget: ${codeql_ram_mb} MB"
   else
     echo "RAM budget: CodeQL automatic detection"
@@ -307,19 +310,19 @@ resolve_ram_budget
 
 case "${1:-}" in
   install)
-    [ "$#" -eq 1 ] || usage
+    [[ "$#" -eq 1 ]] || usage
     install_bundle
     ;;
   info)
-    [ "$#" -eq 1 ] || usage
+    [[ "$#" -eq 1 ]] || usage
     print_info
     ;;
   analyze)
-    [ "$#" -eq 2 ] || usage
+    [[ "$#" -eq 2 ]] || usage
     analyze_language "$2"
     ;;
   all)
-    [ "$#" -eq 1 ] || usage
+    [[ "$#" -eq 1 ]] || usage
     install_bundle
     for language in actions c-cpp javascript-typescript python; do
       analyze_language "$language"
