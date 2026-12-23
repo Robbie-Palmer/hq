@@ -558,6 +558,21 @@ function addTaxEstimateLinks(
   }
 }
 
+// Use the household's allocated monthly pennies before converting currency.
+// Scheduled debits elsewhere retain their original frequency and amount.
+function monthlyMortgageShare(flow: RecurringFlow): RecurringFlow {
+  if (
+    flow.projection?.kind !== "mortgage-share" ||
+    flow.frequency === "monthly"
+  )
+    return flow;
+  return {
+    ...flow,
+    frequency: "monthly",
+    amount: flow.projection.monthlyShare,
+  };
+}
+
 function activeOn(flow: RecurringFlow, date: string) {
   return flow.startDate <= date && (!flow.endDate || flow.endDate >= date);
 }
@@ -571,12 +586,15 @@ export function buildFlowSankeyData(
 ): FlowSankeyData {
   const openAccounts = accounts.filter((account) => account.isOpen);
   const openAccountIds = new Set(openAccounts.map((account) => account.id));
-  const activeFlows = flows.filter(
-    (flow) =>
-      activeOn(flow, asOfDate) &&
-      (flow.fromAccountId == null || openAccountIds.has(flow.fromAccountId)) &&
-      (flow.toAccountId == null || openAccountIds.has(flow.toAccountId)),
-  );
+  const activeFlows = flows
+    .map(monthlyMortgageShare)
+    .filter(
+      (flow) =>
+        activeOn(flow, asOfDate) &&
+        (flow.fromAccountId == null ||
+          openAccountIds.has(flow.fromAccountId)) &&
+        (flow.toAccountId == null || openAccountIds.has(flow.toAccountId)),
+    );
   const accountById = new Map(
     openAccounts.map((account) => [account.id, account]),
   );
@@ -851,6 +869,7 @@ export function buildBaseCurrencyFlowSankeyData(
   }));
   const resolved = repository.recurringFlows
     .filter((f) => activeOn(f, date))
+    .map(monthlyMortgageShare)
     .map((flow) => resolveFlowInBaseCurrency(repository, flow, date));
   if (resolved.some((item) => item == null)) return { nodes: [], links: [] };
   const conversionAccounts = resolved.flatMap((item) => item?.accounts ?? []);

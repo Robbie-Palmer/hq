@@ -12,7 +12,7 @@ import {
 } from "./household";
 import { taxJurisdiction } from "./jobMoveScenario";
 import { policyEmployer } from "./projectedPayroll";
-import type { RecurringFlow } from "./recurringFlow";
+import { monthlyAmount, type RecurringFlow } from "./recurringFlow";
 import {
   activeContribution,
   isOneOffPay,
@@ -278,9 +278,12 @@ function mortgageShares(
   payment: number,
 ) {
   const source =
-    flow.fromAccountId && data.ownership.accounts[flow.fromAccountId];
+    flow.fromAccountId &&
+    data.accounts.some((a) => a.id === flow.fromAccountId && !a.closedAt) &&
+    data.ownership.accounts[flow.fromAccountId];
   return owner.shares.flatMap(({ memberId }) => {
-    const amount = memberAmount(owner, memberId)(payment);
+    const allocate = memberAmount(owner, memberId);
+    const amount = allocate(payment);
     if (amount <= 0) return [];
     const name = data.household.members.find(
       (m) => m.id === memberId,
@@ -296,7 +299,10 @@ function mortgageShares(
         id: `${flow.id}:share:${memberId}`,
         fromAccountId,
         amount,
-        projection: { kind: "mortgage-share" as const },
+        projection: {
+          kind: "mortgage-share" as const,
+          monthlyShare: allocate(monthlyAmount(flow)),
+        },
         name: `${name} · mortgage share`,
       },
     ];

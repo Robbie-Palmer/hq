@@ -88,12 +88,21 @@ function plannerInputs(tracker: PlannerTracker, date: string) {
 function trackedInputs(tracker: PlannerTracker) {
   const date = tracker.valuationDate ?? todayIsoDate();
   const inputs = plannerInputs(tracker, date);
-  const defaults = retirementDefaults(
-    date,
-    retirementSpending(tracker.financialIndependence),
-    inputs.recurringFlows,
-  );
-  return { inputs, defaults };
+  const spending = retirementSpending(tracker.financialIndependence);
+  const ends = new Set<string>();
+  const ongoing = inputs.recurringFlows.filter((flow) => {
+    if (flow.projection?.kind !== "payroll" || !flow.endDate) return true;
+    ends.add(flow.endDate);
+    return false;
+  });
+  const defaults = retirementDefaults(date, spending, ongoing);
+  const continuation = ends.size
+    ? {
+        dates: [...ends].sort().join(", "),
+        amounts: retirementDefaults(date, spending, inputs.recurringFlows),
+      }
+    : null;
+  return { inputs, defaults, continuation };
 }
 
 function SpendingAssumptions({
@@ -131,6 +140,44 @@ function SpendingAssumptions({
           catch-up payments.
         </p>
       )}
+    </div>
+  );
+}
+
+function PayrollContinuation({
+  plan,
+}: Readonly<{ plan: ReturnType<typeof useRetirementPlan> }>) {
+  const { continuation, editor } = plan;
+  if (!continuation) return null;
+  const {
+    annualNetEmploymentIncome,
+    annualEmployeePensionContribution,
+    annualEmployerPensionContribution,
+  } = continuation.amounts;
+  return (
+    <div className="space-y-2">
+      <p>
+        Estimated payroll ends or changes on {continuation.dates}. Tracked
+        annual amounts exclude these payments. To model the same pay and pension
+        contributions until you change or stop work, replace the annual pay and
+        pension fields with the current totals. Staying in work keeps those
+        amounts for the full projection.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          editor.setDraft({
+            ...editor.draft,
+            annualNetEmploymentIncome,
+            annualEmployeePensionContribution,
+            annualEmployerPensionContribution,
+          })
+        }
+      >
+        Assume estimated payroll continues
+      </Button>
     </div>
   );
 }
@@ -431,7 +478,10 @@ function useRetirementPlan({
   tracker,
   storageKey,
 }: Readonly<{ tracker: PlannerTracker; storageKey: string }>) {
-  const { inputs, defaults } = useMemo(() => trackedInputs(tracker), [tracker]);
+  const { inputs, defaults, continuation } = useMemo(
+    () => trackedInputs(tracker),
+    [tracker],
+  );
   const editor = useStoredRetirementStressDraft(defaults, storageKey, tracker);
   const { draft } = editor;
   const { accounts, recurringFlows } = useMemo(
@@ -489,6 +539,7 @@ function useRetirementPlan({
 
   return {
     defaults,
+    continuation,
     mortgage: schedule.mortgage?.includedSpending ?? null,
     editor,
     accounts,
@@ -534,6 +585,7 @@ function RetirementPlan(
           apply={setDraft}
           currency={tracker.baseCurrency}
         />
+        <PayrollContinuation plan={plan} />
         {!plan.valued && (
           <p role="alert">
             Add a balance to an open account in {tracker.baseCurrency} to see a

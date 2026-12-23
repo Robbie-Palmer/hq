@@ -109,7 +109,7 @@ export type RecurringFlow = z.infer<typeof RecurringFlowSchema> & {
         memberId: string;
         method: "net-pay" | "salary-sacrifice";
       }
-    | { kind: "mortgage-share" };
+    | { kind: "mortgage-share"; monthlyShare: number };
 };
 
 export function recurringFlowMoney(flow: RecurringFlow): Money | null {

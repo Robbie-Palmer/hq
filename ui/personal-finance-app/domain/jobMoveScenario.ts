@@ -971,6 +971,7 @@ export type CompareJobMoveScenarioInput = {
   annualCurrentExpenditure: number | null;
   financialIndependenceTarget: number | null;
   fiPlanning?: JobMoveFiAssumptions;
+  compensationDate?: string;
   baselineCompensation: BaselineCompensation;
   emergencyFundAnalysis: EmergencyFundAnalysis | null;
 };
@@ -1204,7 +1205,7 @@ function explicitReplacedCompensation(
     convertMoneyAtDate(
       input.repository,
       { amount, currency: role.currency },
-      input.startDate,
+      input.compensationDate ?? input.startDate,
     ),
   );
   const [takeHome, employeePension, employerPension] = converted;
@@ -1229,7 +1230,7 @@ function comparisonCompensation(
   const inferred = replacedCompensation(
     input.repository,
     input.scenario,
-    input.startDate,
+    input.compensationDate ?? input.startDate,
   );
   const replaced = input.scenario.currentRole == null ? inferred : explicit;
   const baselineTakeHome =

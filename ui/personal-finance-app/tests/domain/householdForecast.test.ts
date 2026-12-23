@@ -433,6 +433,56 @@ it("keeps shared payments intact when funding is missing or a generated id is in
   );
 });
 
+it("keeps supported pay outside a temporary unsupported pension arrangement", () => {
+  const data = example();
+  const role = data.salaryHistory[0];
+  if (!role) throw Error("missing job");
+  role.employeePension = {
+    basis: "grossPay",
+    rate: 0.05,
+    arrangement: "reliefAtSource",
+    effectiveStart: "2026-10-01",
+    effectiveEnd: "2026-11-30",
+  };
+  role.employerPension = undefined;
+  expect(householdForecast(data, date).recurringFlows).toMatchObject([
+    { startDate: "2026-04-01", endDate: "2026-09-30" },
+    { startDate: date },
+  ]);
+});
+
+it("moves a closed mortgage source to the owner's open cash account", () => {
+  const data = example();
+  const first = data.accounts[0];
+  if (!first) throw Error("missing account");
+  data.accounts.push({ ...first, id: "replacement" });
+  data.ownership.accounts.replacement = personalOwnership("a");
+  first.closedAt = "2026-10-01";
+  data.recurringFlows = [payment];
+  data.ownership.recurringFlows.monthly = shared;
+  expect(mortgageFunding(data).recurringFlows).toMatchObject([
+    { fromAccountId: "replacement", amount: 350.51 },
+    { fromAccountId: "current", amount: 350.5 },
+  ]);
+  expect(data.recurringFlows[0]?.fromAccountId).toBe("first");
+});
+
+it("allocates the rounded monthly mortgage total once for links and breakdown", () => {
+  const data = example();
+  data.recurringFlows = [{ ...payment, amount: 8400.4, frequency: "yearly" }];
+  data.ownership.recurringFlows.monthly = shared;
+  const flows = mortgageFunding(data).recurringFlows;
+  expect(flows.map((f) => f.amount)).toEqual([4200.2, 4200.2]);
+  const accounts = data.accounts.map((a) => ({
+    ...a,
+    isOpen: true,
+    latestBalance: 0,
+  }));
+  const chart = buildFlowSankeyData(accounts, flows, {}, date);
+  expect(chart.links.map((l) => l.value)).toEqual([350.02, 350.01]);
+  expect(chart.breakdown?.map((row) => row.value)).toEqual([350.02, 350.01]);
+});
+
 it("splits two pennies once across four equal owners", () => {
   const data = example();
   data.household.members.push(

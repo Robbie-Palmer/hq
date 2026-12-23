@@ -90,6 +90,7 @@ export type ReplacementIncomeThresholdInput = {
   horizonMonths: number;
   annualCurrentExpenditure: number | null;
   financialIndependenceTarget: number | null;
+  compensationDate?: string;
   baselineCompensation: {
     annualTakeHomeIncome: number;
     annualEmployeePensionContribution: number;
@@ -332,6 +333,7 @@ function evaluate(input: {
     annualCurrentExpenditure:
       input.base.annualCurrentExpenditure ?? input.assumption.annualSpending,
     financialIndependenceTarget: input.base.financialIndependenceTarget,
+    compensationDate: input.base.compensationDate,
     baselineCompensation: input.base.baselineCompensation,
     emergencyFundAnalysis: input.base.emergencyFundAnalysis,
   });

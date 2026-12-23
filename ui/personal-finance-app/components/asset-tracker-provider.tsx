@@ -481,12 +481,13 @@ function decisionComparison(
 
 function householdDecisionComparison(
   repository: ReturnType<typeof buildRepository>,
+  today: string,
 ) {
-  const valuationDate =
-    getLatestPortfolioValuation(repository)?.date ?? todayIsoDate();
+  const valuationDate = getLatestPortfolioValuation(repository)?.date ?? today;
   const financialIndependence = getPortfolioFinancialIndependence(
     repository,
     valuationDate,
+    today,
   );
   const emergencyFund = resolveEmergencyFundViews(
     repository,
@@ -524,8 +525,14 @@ export function buildHouseholdAdoptedDecisionForecast(
     baseRepository,
     propertyEvidence.propertyValueHistories,
   );
-  const comparison = householdDecisionComparison(repository)(input);
-  return buildAdoptDecisionForecastInput(repository, comparison, {
+  const today = todayIsoDate();
+  const forecast = {
+    ...repository,
+    recurringFlows: mortgageFunding(householdForecast(data, today))
+      .recurringFlows,
+  };
+  const comparison = householdDecisionComparison(forecast, today)(input);
+  return buildAdoptDecisionForecastInput(forecast, comparison, {
     title:
       input.title ??
       `${comparison.judgments.map(({ name }) => name).join(" + ")} live forecast`,
@@ -570,6 +577,7 @@ function jobMoveComparison(
           financialIndependence.mortgagePaymentsInTodaysMoney,
         mortgageReserve: financialIndependence.mortgageReserve,
       },
+      compensationDate: financialIndependence.compensationDate,
       baselineCompensation: financialIndependence.currentCompensation,
       emergencyFundAnalysis,
     });
@@ -598,6 +606,7 @@ function replacementIncomeThresholdSolver(
       annualCurrentExpenditure:
         financialIndependence.representativeAnnualCurrentExpenditure,
       financialIndependenceTarget: financialIndependence.target,
+      compensationDate: financialIndependence.compensationDate,
       baselineCompensation: financialIndependence.currentCompensation,
       emergencyFundAnalysis,
       maximumAnnualIncome: request.maximumAnnualIncome,
@@ -656,7 +665,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
           valuationDate,
         );
   const compareDecisions = decisionComparison(
-    repository,
+    forecast,
     financialIndependence,
     emergencyFundAnalysis,
     valuationDate,
