@@ -1,0 +1,169 @@
+import { expect, it, vi } from "vitest";
+import { execute } from "../../domain/comparisonTasks";
+import { stopInput } from "../fixtures/retirementStop";
+
+async function search(input = stopInput(), budgets = { lean: 360, fat: 1800 }) {
+  const result = await execute(
+    "stop",
+    { ...input, budgets },
+    new AbortController().signal,
+    vi.fn(),
+  );
+  return result.milestones;
+}
+
+it("changes only the retired budget, leaving statement pay and working costs intact", async () => {
+  const input = stopInput();
+  const ordinary = await execute(
+    "stop",
+    input,
+    new AbortController().signal,
+    vi.fn(),
+  );
+  expect(await search(input)).toEqual({
+    lean: "2027-01-31",
+    full: "2027-03-01",
+    fat: "2027-04-01",
+    mortgageFree: null,
+    hasMortgage: false,
+  });
+  expect(ordinary).toEqual({ date: "2027-03-01" });
+  expect(input).toEqual(stopInput());
+});
+
+it("grows alternative budgets from valuation and keeps a retired statement in the horizon", async () => {
+  const input = stopInput();
+  input.assumption.annualSpendingChange = 0.12;
+  expect(await search(input, { lean: 400, fat: 3600 })).toMatchObject({
+    lean: "2027-03-01",
+    fat: null,
+  });
+  input.facts.annualSpending = 0;
+  expect(await search(input, { lean: 0, fat: 1200 })).toMatchObject({
+    lean: "2027-01-31",
+    full: "2027-01-31",
+    fat: "2027-03-01",
+  });
+});
+
+it("can defer higher spending even without earnings", async () => {
+  const input = stopInput();
+  input.facts.annualNetEmploymentIncome = 0;
+  for (const account of input.facts.accounts) account.balance = 350;
+  expect(await search(input)).toMatchObject({
+    full: "2027-01-31",
+    fat: "2027-04-01",
+  });
+});
+
+it("never funds a bill before payday by changing the retirement budget", async () => {
+  const input = stopInput();
+  input.facts.plannedFlows = [
+    { date: "2027-02-27", accountId: "cash", label: "Bill", amount: -101 },
+  ];
+  expect(await search(input)).toMatchObject({
+    lean: null,
+    full: null,
+    fat: null,
+  });
+});
+
+it.each([
+  [-1, 1200],
+  [1201, 1800],
+  [0, 1199],
+  [Number.NaN, 1200],
+  [0, Infinity],
+])("rejects invalid budgets %s and %s", async (lean, fat) => {
+  await expect(search(stopInput(), { lean, fat })).rejects.toThrow(
+    /annual budgets/,
+  );
+});
+
+function withLoan(date = "2027-02-10", savings = 500) {
+  const input = stopInput();
+  for (const account of input.facts.accounts) account.balance = savings;
+  addLoan(input, "loan", date);
+  return input;
+}
+
+function addLoan(
+  input: ReturnType<typeof stopInput>,
+  id: string,
+  date: string,
+) {
+  input.facts.accounts.push({
+    id,
+    name: id,
+    provider: "Bank",
+    assetType: "mortgage",
+    liquidity: "illiquid",
+    balance: -100,
+    expectedAnnualReturn: 0,
+  });
+  input.facts.mortgagePayments = [
+    ...(input.facts.mortgagePayments ?? []),
+    { accountId: id, date, principal: 100, interest: 0, fees: 0 },
+  ];
+}
+
+it("requires the last mortgage to clear before stopping, including mid-month payoffs", async () => {
+  const input = withLoan();
+  expect(await search(input)).toMatchObject({
+    full: "2027-01-31",
+    hasMortgage: true,
+    mortgageFree: "2027-02-11",
+  });
+  addLoan(input, "second", "2027-03-31");
+  expect((await search(input))?.mortgageFree).toBe("2027-04-01");
+});
+
+it("uses an early sale settlement even when the statement also has a later scheduled payment", async () => {
+  const input = withLoan("2027-02-28");
+  input.facts.accounts.push({
+    id: "home",
+    name: "Home",
+    provider: "Bank",
+    assetType: "property",
+    liquidity: "illiquid",
+    balance: 1000,
+    expectedAnnualReturn: 0,
+  });
+  input.facts.housingReleases = [
+    {
+      id: "sale",
+      date: "2027-02-10",
+      grossProceeds: 1000,
+      retainedHousingValue: 900,
+      fees: 0,
+      tax: 0,
+      sourcePropertyAccountId: "home",
+      destinationAccountId: "cash",
+      liabilitySettlements: [{ accountId: "loan", amount: 100 }],
+    },
+  ];
+  expect((await search(input))?.mortgageFree).toBe("2027-02-11");
+});
+
+it("requires a funded retirement as well as repayment", async () => {
+  expect(await search(withLoan("2027-02-28", 100))).toMatchObject({
+    full: "2027-04-01",
+    mortgageFree: "2027-04-01",
+  });
+  expect((await search(withLoan("2027-04-30")))?.mortgageFree).toBeNull();
+});
+
+it("distinguishes an outstanding mortgage from a plan without debt", async () => {
+  const input = withLoan();
+  input.facts.mortgagePayments = [];
+  expect(await search(input)).toMatchObject({
+    hasMortgage: true,
+    full: "2027-01-31",
+    mortgageFree: null,
+  });
+  expect(await search(withLoan("2027-02-10", 50))).toMatchObject({
+    hasMortgage: true,
+    full: null,
+    mortgageFree: null,
+  });
+});
