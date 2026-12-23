@@ -687,3 +687,64 @@ Mac mini, Doppler, DHCP, Ethernet, or initrd SSH is unavailable. To revoke the
 remote path, remove its LUKS keyslot before deleting or rotating the Doppler
 secret. Test the replacement key with `cryptsetup open --test-passphrase`
 before removing the old slot.
+
+## Reviewed NixOS update polling
+
+The Raspberry Pi polls the public repository `main` branch every 15 minutes,
+with a randomized delay of up to two minutes. This avoids coupling a merge to
+an immediately available home network: a push or merge succeeds normally, and
+the Pi catches up on its next run. There is no repository webhook, self-hosted
+GitHub Actions runner, GitHub credential, or inbound port for this path.
+
+`vector-development-update-paths.txt` is both the activation manifest and the
+reviewed list of paths that can trigger a rebuild. The timer remains inert
+until that manifest reaches `main`. Commits outside the list are ignored. A
+failed update does not advance the successful revision, so it is retried on a
+later poll.
+
+The reconciler is typed Python rather than a shell state machine. Pydantic
+validates and atomically serializes its JSON state. The remaining shell apply
+program sequences system commands only. A separate checked-in Python helper
+owns TCP probing and Wake-on-LAN packet construction, with direct unit tests.
+
+For a relevant commit, the Pi checks whether Vector is reachable, wakes and
+unlocks it if necessary, stages the checked-out revision as the next boot
+generation, reboots, unlocks it again, and runs the full Vector health check.
+Staging avoids activating a new NVIDIA userspace against the old running kernel
+module. The controller then verifies that
+`nixos-version --configuration-revision` exactly matches the polled commit.
+TCP probes cannot distinguish a powered-off machine from one that is booting,
+so an unreachable initial state remains unknown. The controller leaves Vector
+awake after the update rather than shut down a machine that may already have
+been running.
+
+Renovate owns routine package revision updates. Its Nix manager and automatic
+lock-file maintenance update the committed `flake.lock` after the configured
+release-age delay and repository checks. The Pi never rewrites the lock during
+deployment. It applies the reviewed lock after the change reaches `main`, so
+the running configuration remains reproducible. For a local candidate, run
+`mise run //homelab:nix-update-nixpkgs` in a disposable checkout before passing
+that clean checkout to the reconciler.
+
+Install or update the Pi role and its scoped Doppler credential from the
+controlling workstation:
+
+```bash
+mise run //homelab:ansible-bootstrap-vector-controller-identity
+mise run //homelab:ansible-check-pi
+mise run //homelab:ansible-configure-pi
+mise run //homelab:vector-update-controller-credentials
+mise run //homelab:ansible-verify -- --limit raspberry-pi
+```
+
+Run the bootstrap task only to create or display the Pi identity. Before the
+first controller installation or after replacing the Pi, pin its printed
+public key in the Ansible role default and Vector's `operatorKeys`, then deploy
+that NixOS change to Vector. `ansible-configure-pi` refuses to enable the timer
+when the on-disk identity differs from either checked-in pin.
+
+The Pi holds a dedicated SSH private key and a read-only service token for the
+existing controller-only Doppler config. Both are root-only files. The same
+public key is accepted by normal SSH and by the initrd's forced unlock command;
+it cannot obtain an initrd shell or port forwarding. The controller connects
+to Vector on the home LAN and keeps strict host-key verification enabled.

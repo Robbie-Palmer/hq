@@ -1,0 +1,18 @@
+# Paths are relative to the repository root. Changing this file activates the
+# Raspberry Pi Vector update reconciler after the change reaches main.
+homelab/vector-development-update-paths.txt
+homelab/flake.nix
+homelab/flake.lock
+homelab/modules
+homelab/hosts/vector-development
+homelab/packages
+homelab/packages/msi-ec.nix
+homelab/packages/t3-code-desktop.nix
+homelab/scripts/host-ssh.sh
+homelab/scripts/rebuild-vector-development.sh
+homelab/scripts/shutdown-vector-development.sh
+homelab/scripts/vector-development-health.sh
+homelab/scripts/vector_network.py
+homelab/scripts/vector-development-ssh.sh
+homelab/scripts/vector-gpu-benchmark.sh
+homelab/scripts/wake-vector-development.sh

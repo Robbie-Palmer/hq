@@ -23,14 +23,43 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ui-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scope:
     uses: ./.github/workflows/affected-projects.yml # zizmor: ignore[self-repository]
 
+  signoff:
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    uses: ./.github/workflows/finance-signoff.yml # zizmor: ignore[self-repository]
+
+  # Only duplicate tests wait for Vector. Site and browser checks start after scope.
+  finance-tests:
+    needs: [scope, signoff]
+    if: >-
+      !cancelled() && needs.scope.outputs.finance == 'true' &&
+      needs.signoff.outputs.verified != 'true'
+    name: Test The Long Sum
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+      - name: Test the finance app and standalone layout
+        run: mise run //ui:finance:test
+
   finance:
     needs: scope
     if: needs.scope.outputs.finance == 'true'
-    name: Test and build The Long Sum
+    name: Build and verify The Long Sum in Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,9 +72,6 @@ jobs:
       - name: Check shared UI conventions on a finance-only change
         if: needs.scope.outputs.site != 'true'
         run: "mise run //ui:lint ::: //ui:lint:duplicate-jsx ::: //ui:audit:react-components"
-
-      - name: Test the finance app and standalone layout
-        run: mise run //ui:finance:test
 
       - name: Build and verify the finance routes
         run: mise run //ui:finance:integration
