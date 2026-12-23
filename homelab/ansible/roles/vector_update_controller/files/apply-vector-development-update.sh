@@ -80,7 +80,9 @@ fi
 export VECTOR_DEVELOPMENT_TAILNET_TARGET=${target}
 
 port_open() {
-  python3 - "${lan_address}" "$1" <<'PY'
+  local port=${1:?port is required}
+
+  python3 - "${lan_address}" "${port}" <<'PY'
 import socket
 import sys
 
