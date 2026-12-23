@@ -7,6 +7,7 @@ import {
 import { settle as roundMoney, sumAmounts } from "finance-money";
 import {
   type HouseholdMonth,
+  type HouseholdPlan,
   type HousingRelease,
   type PlanAccount,
   type PlanFlow,
@@ -33,6 +34,7 @@ import {
   type RetirementIncomeStream,
   RetirementIncomeStreamSchema,
 } from "./retirementIncome";
+import { reserveForShortfalls } from "./retirementReserve";
 
 export type RetirementCapitalAccount = Pick<
   Account,
@@ -836,9 +838,8 @@ function stressPeriods(
   return periods;
 }
 
-function forecastPoints(
+function householdPlan(
   scenario: RetirementCapitalScenario,
-  accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
   selected: ReadonlySet<string>,
 ) {
   const { firstInstalments, byDate } = eventSchedule(scenario);
@@ -846,7 +847,7 @@ function forecastPoints(
   const accounts = scenario.accounts.map((a) =>
     planAccount(a, scenario.startDate, selected, firstInstalments.get(a.id)),
   );
-  const rows = projectHousehold({
+  return {
     startDate: scenario.startDate,
     endDate: scenario.endDate,
     retirementDate: scenario.startDate,
@@ -859,7 +860,29 @@ function forecastPoints(
     annualSpendingGrowth: scenario.annualSpendingGrowthRate,
     annualInflation: 0,
     withdrawalRate: 0,
-  });
+  } satisfies HouseholdPlan;
+}
+
+export function projectRetirementReserve(
+  scenario: RetirementCapitalScenario,
+  annualInflation: number,
+) {
+  const { selectedAccountIds } = validateScenario(scenario);
+  const plan = householdPlan(scenario, selectedAccountIds);
+  // Settle missed principal on time so it cannot inflate a later instalment
+  // or a home sale settlement. Only the new gaps are drawn from the reserve.
+  const rows = projectHousehold({ ...plan, shortfallBorrowingRate: 0 });
+  return reserveForShortfalls(rows, annualInflation);
+}
+
+function forecastPoints(
+  scenario: RetirementCapitalScenario,
+  accountsById: ReadonlyMap<string, RetirementCapitalAccount>,
+  selected: ReadonlySet<string>,
+) {
+  const plan = householdPlan(scenario, selected);
+  const { accounts, periods } = plan;
+  const rows = projectHousehold(plan);
   const points = rows.map((row, index) => {
     const period = periods[index - (scenario.openingSnapshot ? 1 : 0)];
     const retirementIncome =

@@ -1,5 +1,8 @@
 import { nextPensionAccess } from "finance-portfolio";
-import type { RetirementCapitalForecast } from "./retirementCapital";
+import {
+  projectRetirementReserve,
+  type RetirementCapitalForecast,
+} from "./retirementCapital";
 import type { RetirementProjectionRangeComparison } from "./retirementProjectionRange";
 
 function milestones(
@@ -84,7 +87,7 @@ export function lifetimeTimeline({
   RetirementProjectionRangeComparison,
   "centralForecast" | "workChangeDate"
 >) {
-  const { forecast, assumption } = centralForecast;
+  const { forecast, assumption, scenario } = centralForecast;
   const { points } = forecast;
   const dates = points.map((p) => p.date);
   // Work and access can change between statements, including after a short February.
@@ -95,6 +98,7 @@ export function lifetimeTimeline({
       date: p.date,
       openingSnapshot: p.openingSnapshot,
       shortfall: p.spendingShortfall / price,
+      unallocated: p.statement.unallocated / price,
       balances: {
         time,
         accessible: p.accessibleCapital / price,
@@ -105,11 +109,17 @@ export function lifetimeTimeline({
       },
     };
   });
+  const funding = fundingSummary(statements, forecast.accounts, workChangeDate);
   return {
     dates,
+    startDate: scenario.startDate,
     data: statements.map((row) => row.balances),
     stop,
     events: milestones(forecast, stop),
-    funding: fundingSummary(statements, forecast.accounts, workChangeDate),
+    funding,
+    reserve: funding.firstGap
+      ? projectRetirementReserve(scenario, assumption.annualInflation)
+      : null,
+    unallocated: statements.reduce((sum, row) => sum + row.unallocated, 0),
   };
 }

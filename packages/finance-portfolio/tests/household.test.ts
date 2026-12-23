@@ -534,8 +534,23 @@ it("credits statement income once before same-day bills and after earlier bills"
     withdrawals: { bank: 200 },
     shortfall: 50,
     accessible: 25,
-    ledger: { netIncome: 200 },
+    ledger: { netIncome: 200, earlyShortfall: 50 },
   });
+});
+
+it("keeps multiple early gaps separate from bills due on the statement", () => {
+  const [, month] = projectHousehold({
+    ...base,
+    periods: [{
+      date: feb,
+      flows: [
+        { date: "2026-01-17", label: "Repair", amount: -210 },
+        { date: "2026-01-20", label: "Fees", amount: -20 },
+        { date: feb, label: "Insurance", amount: -50 },
+      ],
+    }],
+  });
+  expect(month).toMatchObject({ shortfall: 180, ledger: { earlyShortfall: 30 } });
 });
 
 it("lets a forecast apply income to spending without automatically investing the excess", () => {

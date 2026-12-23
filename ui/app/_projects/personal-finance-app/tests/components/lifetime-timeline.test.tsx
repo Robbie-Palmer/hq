@@ -70,7 +70,7 @@ function comparison(
   overrides: Partial<RetirementCapitalScenario> = {},
   workChangeDate = "2026-03-01",
 ) {
-  const forecast = projectRetirementCapital({
+  const scenario: RetirementCapitalScenario = {
     id: "plan",
     label: "Central",
     startDate: "2026-01-31",
@@ -89,10 +89,11 @@ function comparison(
       },
     ],
     ...overrides,
-  });
+  };
   return {
     centralForecast: {
-      forecast,
+      scenario,
+      forecast: projectRetirementCapital(scenario),
       assumption,
     },
     workChangeDate,
@@ -286,6 +287,10 @@ describe("Lifetime balances", () => {
     ).toBeVisible();
     explore();
     fireEvent.click(screen.getByText(/How the month was funded/));
+    expect(screen.queryByText("Covering projected shortfalls")).toBeNull();
+    expect(
+      screen.getByText(/of surplus income has no destination/),
+    ).toHaveTextContent("It cannot cover later bills.");
     expect(screen.getByText(/Surplus without a destination/)).toHaveTextContent(
       "£200.00",
     );
@@ -436,5 +441,109 @@ describe("Lifetime funding summary", () => {
       ).nextElementSibling,
     ).toHaveTextContent("28 Feb 2026");
     expect(screen.queryByText("Lowest available across all months")).toBeNull();
+  });
+});
+
+describe("Retirement reserve estimates", () => {
+  const empty = {
+    accounts: [{ ...cash, balance: 0 }],
+    annualSpending: 0,
+    withdrawalOrder: ["cash"],
+    mortgagePayments: [],
+    endDate: "2026-04-30",
+  };
+  const bill = { accountId: "cash", label: "Bill" };
+
+  it("saves unused deposits but cannot use the March deposit for a mid-March bill", () => {
+    const model = comparison({
+      ...empty,
+      plannedFlows: [
+        { ...bill, date: "2026-02-28", amount: -50 },
+        { ...bill, date: "2026-03-15", amount: -100 },
+        { ...bill, date: "2026-04-30", amount: -30 },
+      ],
+    });
+    model.centralForecast.assumption = { ...assumption, annualInflation: 0 };
+    render(<LifetimeTimeline comparison={model} currency="GBP" />);
+    expect(screen.queryByText("Covering projected shortfalls")).toBeNull();
+    explore();
+    expect(
+      screen.getByText("Covering projected shortfalls").nextElementSibling,
+    ).toHaveTextContent(
+      "£180.00 on 31 Jan 2026 or £150.00 a month from 28 Feb 2026 through the final statement",
+    );
+  });
+
+  it("compares every deadline and rounds up a recurring deposit to the penny", () => {
+    const model = comparison({
+      ...empty,
+      plannedFlows: [
+        { ...bill, date: "2026-02-28", amount: -10 },
+        { ...bill, date: "2026-04-30", amount: -90 },
+      ],
+    });
+    model.centralForecast.assumption = { ...assumption, annualInflation: 0 };
+    expect(lifetime.lifetimeTimeline(model).reserve).toEqual({
+      cash: 100,
+      monthly: 33.34,
+    });
+  });
+
+  it("discounts each draw at the last available statement and omits deposits that would arrive too late", () => {
+    const model = comparison({
+      ...empty,
+      plannedFlows: [
+        { ...bill, date: "2026-02-08", amount: -100 },
+        { ...bill, date: "2026-02-28", amount: -100 },
+      ],
+    });
+    render(<LifetimeTimeline comparison={model} currency="USD" />);
+    explore();
+    const estimate = screen.getByText(
+      "Covering projected shortfalls",
+    ).nextElementSibling;
+    expect(estimate).toHaveTextContent("$199.21 on 31 Jan 2026");
+    expect(estimate).toHaveTextContent(
+      "Monthly deposits alone would start too late",
+    );
+  });
+
+  it("pays missing principal once even if a sale later settles the outstanding mortgage", () => {
+    const model = comparison({
+      ...empty,
+      accounts: [...empty.accounts, home, loan],
+      mortgagePayments: [
+        {
+          date: "2026-02-08",
+          accountId: "loan",
+          principal: 100,
+          interest: 0,
+          fees: 0,
+        },
+      ],
+      housingReleases: [
+        {
+          id: "sale",
+          date: "2026-03-05",
+          sourcePropertyAccountId: "home",
+          destinationAccountId: "cash",
+          grossProceeds: 10000,
+          retainedHousingValue: 0,
+          tax: 0,
+          fees: 0,
+          liabilitySettlements: [{ accountId: "loan", amount: 100 }],
+        },
+      ],
+      plannedFlows: [{ ...bill, date: "2026-03-12", amount: -10000 }],
+    });
+    expect(lifetime.lifetimeTimeline(model).reserve).toEqual({
+      cash: 100,
+      monthly: null,
+    });
+    expect(
+      model.centralForecast.forecast.points.map(
+        (point) => point.spendingShortfall,
+      ),
+    ).toEqual([0, 100, 100, 0]);
   });
 });

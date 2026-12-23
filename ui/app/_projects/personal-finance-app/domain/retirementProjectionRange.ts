@@ -117,6 +117,7 @@ export type RetirementProjectionRangeComparison = {
   centralForecast: {
     assumption: RetirementAssumptionSet;
     forecast: RetirementCapitalForecast;
+    scenario: RetirementCapitalScenario;
   };
   workChangeDate: string;
   assumptionComparisons: RetirementAssumptionComparison[];
@@ -562,15 +563,18 @@ function runForecast(input: {
   assumption: RetirementAssumptionSet;
   path: RetirementProjectionPath;
   horizonYears: number;
-}): RetirementCapitalForecast {
-  return projectRetirementCapital(
-    buildScenario({
-      ...input,
-      endDate: isoDate(
-        addYears(parseISO(input.facts.startDate), input.horizonYears),
-      ),
-    }),
-  );
+}) {
+  const scenario = buildScenario({
+    ...input,
+    endDate: isoDate(
+      addYears(parseISO(input.facts.startDate), input.horizonYears),
+    ),
+  });
+  return {
+    assumption: input.assumption,
+    scenario,
+    forecast: projectRetirementCapital(scenario),
+  };
 }
 
 function pointAtHorizon(
@@ -787,15 +791,14 @@ export function compareRetirementProjectionRanges(input: {
   }
   const paths = retirementProjectionPaths(input.facts, input.pathOptions);
   const plannedPath = paths[0] as RetirementProjectionPath;
-  const forecasts = input.assumptionSets.map((assumption) => ({
-    assumption,
-    forecast: runForecast({
+  const forecasts = input.assumptionSets.map((assumption) =>
+    runForecast({
       facts: input.facts,
       assumption,
       path: plannedPath,
       horizonYears: assumption.longevityYears,
     }),
-  }));
+  );
   const first = forecasts[0];
   if (!first)
     throw new Error("At least one retirement assumption set is required");
@@ -824,7 +827,7 @@ export function compareRetirementProjectionRanges(input: {
             assumption: central,
             path,
             horizonYears: central.longevityYears,
-          });
+          }).forecast;
     return {
       path,
       assumption: central,

@@ -16,6 +16,8 @@ export type PostedFlow = {
 
 export type MonthlyLedger = {
   movements: PostedFlow[];
+  /** Part of the month's shortfall due before statement-day income arrives. */
+  earlyShortfall?: number;
   /** New funding gaps already reflected in negative account balances. */
   bookingOverdraft?: number;
   pensionTransfers?: {from:string; to:string; sent:number; fee:number}[];

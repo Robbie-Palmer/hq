@@ -58,6 +58,51 @@ function FundingFigure({
   );
 }
 
+export function LifetimeFundingOptions({
+  timeline: { reserve, unallocated, dates, startDate },
+  currency,
+}: Pick<FundingProps, "timeline" | "currency">) {
+  const money = (n: number) => formatAccountCurrency(n, currency);
+  const firstDeposit = dates[1];
+  return (
+    <>
+      {reserve && (
+        <div className="space-y-1 rounded-md border p-3">
+          <h4 className="font-medium">Covering projected shortfalls</h4>
+          <p>
+            The estimated reserve is <strong>{money(reserve.cash)}</strong> on{" "}
+            {dateLabel(startDate)}
+            {reserve.monthly !== null && firstDeposit ? (
+              <>
+                {" "}
+                or <strong>{money(reserve.monthly)} a month</strong> from{" "}
+                {dateLabel(firstDeposit)} through the final statement.
+              </>
+            ) : (
+              <>
+                . Monthly deposits alone would start too late for the first
+                bill.
+              </>
+            )}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            The reserve keeps pace with inflation. Any monthly deposits adjust
+            for inflation and arrive on statement dates. The reserve pays only
+            what other accounts cannot cover, including mortgage payments when
+            due.
+          </p>
+        </div>
+      )}
+      {unallocated > 0 && (
+        <p className="text-muted-foreground">
+          {money(unallocated)} of surplus income has no destination across the
+          forecast. It cannot cover later bills.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function LifetimeFunding({ timeline, ...props }: FundingProps) {
   const { beforeStop, nextAccess, bridgeLow, firstGap, lowest } =
     timeline.funding;
