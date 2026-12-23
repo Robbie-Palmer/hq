@@ -1,5 +1,8 @@
 .mode tabs
-WITH thread_state AS (
+WITH nonterminal_status(status) AS (
+  VALUES ('pending'), ('starting'), ('running'), ('waiting')
+),
+thread_state AS (
   SELECT
     t.thread_id,
     t.updated_at,
@@ -30,19 +33,25 @@ WHERE t.worktree_path IS NOT NULL
     SELECT 1
     FROM orchestration_v2_projection_nodes AS n
     WHERE n.thread_id = t.thread_id
-      AND n.status IN ('pending', 'starting', 'running', 'waiting')
+      AND n.status IN (SELECT status FROM nonterminal_status)
   )
   AND NOT EXISTS (
     SELECT 1
     FROM orchestration_v2_projection_provider_threads AS p
     WHERE p.thread_id = t.thread_id
-      AND p.status IN ('active', 'pending', 'starting', 'running', 'waiting')
+      AND (
+        p.status = 'active'
+        OR p.status IN (SELECT status FROM nonterminal_status)
+      )
   )
   AND NOT EXISTS (
     SELECT 1
     FROM orchestration_v2_projection_provider_sessions AS s
     WHERE s.thread_id = t.thread_id
-      AND s.status IN ('active', 'pending', 'starting', 'running', 'waiting')
+      AND (
+        s.status = 'active'
+        OR s.status IN (SELECT status FROM nonterminal_status)
+      )
   )
   AND (
     (t.deleted_at IS NOT NULL AND julianday('now') - julianday(t.deleted_at) >= @deleted_days)

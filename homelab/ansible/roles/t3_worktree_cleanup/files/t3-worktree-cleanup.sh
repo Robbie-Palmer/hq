@@ -209,6 +209,7 @@ while IFS=$'\t' read -r thread_id worktree_path lifecycle lifecycle_at; do
       archive_digest=$(printf '%s' "$thread_id" | "$shasum_binary" -a 256 | /usr/bin/awk '{print $1}')
       archive_id="sha256-${archive_digest}"
       ;;
+    *) ;;
   esac
 
   if [[ ! -d "$worktree_path" ]]; then
