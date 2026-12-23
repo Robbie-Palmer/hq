@@ -23,6 +23,9 @@ import {
   type HouseholdSoleTraderScenarioView,
 } from "@/personal-finance-app/domain";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+
+const selectScenarios = selectAssetTrackerFields("soleTraderScenarios");
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -408,19 +411,12 @@ function ScenarioPanel({
   );
 }
 
-export function SoleTraderScenarios() {
-  const { household, soleTraderScenarios = [] } = useAssetTracker(
-    ({ household, soleTraderScenarios }) => ({
-      household,
-      soleTraderScenarios,
-    }),
-  );
+export function SoleTraderScenarios({
+  memberIds,
+}: Readonly<{ memberIds?: readonly string[] }>) {
+  const { soleTraderScenarios = [] } = useAssetTracker(selectScenarios);
   const visibleScenarios = soleTraderScenarios
-    .filter(
-      ({ memberId }) =>
-        household.activeScope.kind === "household" ||
-        memberId === household.activeScope.memberId,
-    )
+    .filter(({ memberId }) => memberIds == null || memberIds.includes(memberId))
     .map(evaluateHouseholdSoleTraderScenario);
   const [activeId, setActiveId] = useState(() => visibleScenarios[0]?.id ?? "");
   const selected =

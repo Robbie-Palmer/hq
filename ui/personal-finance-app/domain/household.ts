@@ -1,5 +1,6 @@
 import { minorUnits } from "finance-money";
 import { memberAmount } from "finance-portfolio/ledger";
+import { HouseholdRelationshipSchema } from "personal-finance-contracts/household-relationships";
 import { SavedStatePensionSchema } from "personal-finance-contracts/state-pension";
 import { normalizeSlug } from "ts-base/strings";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import {
   type FutureCashFlow,
   futureCashFlowStageAccountId,
 } from "./futureCashFlow";
+import { pairKey } from "./householdRelationship";
 import type { Money } from "./money";
 import type { MortgageTerms } from "./mortgage";
 import { retainKnownAssetTrackerChecklistLinks } from "./planningChecklist";
@@ -74,11 +76,35 @@ export const HouseholdScopeSchema = z.discriminatedUnion("kind", [
 ]);
 export type HouseholdScope = z.infer<typeof HouseholdScopeSchema>;
 
-export const HouseholdSchema = z.object({
-  id: z.string().trim().min(1).default("household"),
-  members: z.array(HouseholdMemberSchema).min(1),
-  activeScope: HouseholdScopeSchema,
-});
+export const HouseholdSchema = z
+  .object({
+    id: z.string().trim().min(1).default("household"),
+    members: z.array(HouseholdMemberSchema).min(1),
+    activeScope: HouseholdScopeSchema,
+    relationships: z.array(HouseholdRelationshipSchema).optional(),
+  })
+  .superRefine(({ members, relationships }, ctx) => {
+    const ids = new Set(members.map((m) => m.id));
+    const pairs = new Set<string>();
+    for (const pair of relationships ?? []) {
+      const { memberId, otherMemberId } = pair;
+      const key = pairKey(pair);
+      if (
+        memberId === otherMemberId ||
+        !ids.has(memberId) ||
+        !ids.has(otherMemberId) ||
+        pairs.has(key)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["relationships"],
+          message:
+            "Relationships must each name a unique pair of household members.",
+        });
+      }
+      pairs.add(key);
+    }
+  });
 export type Household = z.infer<typeof HouseholdSchema>;
 
 export const DEFAULT_HOUSEHOLD: Household = {

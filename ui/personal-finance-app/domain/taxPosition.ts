@@ -594,3 +594,21 @@ export function getHouseholdTaxEstimate(
     buildHouseholdTaxRequest(data, asOfDate),
   );
 }
+
+export function getHouseholdTaxOverview(
+  data: AssetTrackerData,
+  asOfDate = currentIsoDate(),
+) {
+  const request = buildHouseholdTaxRequest(data, asOfDate);
+  const taxMemberIds = [
+    ...new Set(
+      [
+        ...(data.taxPosition?.profiles ?? []),
+        ...request.incomes,
+        ...request.disposals,
+        ...request.contributions,
+      ].map(({ memberId }) => memberId),
+    ),
+  ];
+  return { taxEstimate: calculateHouseholdTaxPosition(request), taxMemberIds };
+}

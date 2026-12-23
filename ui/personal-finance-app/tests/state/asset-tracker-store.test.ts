@@ -366,6 +366,9 @@ describe("Asset Tracker failure diagnostics", () => {
       ...demo,
       household: {
         ...demo.household,
+        relationships: [
+          { kind: "married" as const, memberId: "alex", otherMemberId: "sam" },
+        ],
         members: demo.household.members.map((member) => ({
           ...member,
           birthMonth: "1981-08",
@@ -400,6 +403,10 @@ describe("Asset Tracker failure diagnostics", () => {
       ).rejects.toThrow("Rejected 1981-08");
       const output = String(log.mock.calls[0]?.[0]);
       expect(output).not.toContain("1981-08");
+      expect(output).not.toContain("relationships");
+      expect(
+        sanitizeDiagnostic(state).assetData.value.household.relationships,
+      ).toBeUndefined();
       expect(output).not.toContain("retirementDraft");
       expect(output).not.toContain("32123");
       expect(output).not.toContain("birthMonth");

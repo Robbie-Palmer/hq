@@ -16,21 +16,36 @@ Saving or restoring loans and shared equity upgrades storage to
 `assettracker:data:v3`. Saving or restoring a State Pension forecast moves it
 to `assettracker:data:v4`. A saved household retirement plan upgrades storage
 to `assettracker:data:v5`. Saving or restoring a monthly saving scenario moves
-it to `assettracker:data:v6`. The newest version takes precedence even after a
+it to `assettracker:data:v6`. Saving or restoring a household relationship
+moves it to `assettracker:data:v7`. The newest version takes precedence even after a
 clear or reset. Close older tabs before editing. Their writes go to retired
 storage keys and will be ignored by the current build.
 State Pension edits, loan and equity edits, income imports and clears require
 Web Locks and share the original v1 lock with other workspace changes.
 All writes from v4 onwards, including imports, backup restores, clears and resets, require
 Web Locks. Reads and backup downloads remain available without them.
-Downloads use version 8 when they contain saving scenarios and version 7
-otherwise. Both include the saved retirement plan. Earlier backups, including
+Downloads use version 9 for relationships, version 8 for saving scenarios
+without relationships and version 7 otherwise. All three include any saved
+retirement plan. Earlier backups, including
 version 6 with State Pension forecasts, can still be restored.
 
 Close older tabs before saving or restoring scenarios. A tab running the v5
 build can report a clear, reset or restore as complete while the v6 workspace
 remains unchanged. Reopen the current build before repeating the operation.
 The v6 reader checks for newer storage before allowing these operations.
+
+## Comparing tax estimates
+
+Open **Household view** to record a relationship between two members. In
+**UK tax position**, choose their names together to see the sum of both
+estimates. If either person has no tax inputs, set up their assumptions
+first. The export always covers the whole household and is available only
+in that view.
+
+A planned change can specify a month or a day. The inheritance trial shows
+both possibilities within an uncertain month. It never updates the confirmed
+relationship or either income tax estimate. Close older tabs before saving
+relationships and keep backups private.
 
 ## Saving a retirement plan
 
@@ -68,12 +83,12 @@ Exploring the forecast does not change the saved plan.
 
 ## Recovering a workspace after a rollback
 
-After a workspace upgrades to v6, keep the v6 workspace reader and the
-version 8 backup reader even if the planner changes are reverted. An older
+After a workspace upgrades to v7, keep the v7 workspace reader and the
+version 9 backup reader even if the planner changes are reverted. An older
 build can show stale data or a load error.
 
 If an older build has already been deployed, stop editing and leave browser
-storage intact. Deploy the last working v6-capable build on the same origin.
+storage intact. Deploy the last working v7-capable build on the same origin.
 Reopen Asset Tracker in the same browser profile, verify the latest balances,
-forecasts, saved plan and saving scenarios, then download a new backup. Do not copy v6 data into
-an older key or clear the site to dismiss a load error.
+forecasts, relationships, saved plan and saving scenarios, then download a
+new backup. Do not copy v7 data into an older key or clear the site to dismiss a load error.
