@@ -1,6 +1,19 @@
 import { sign } from 'node:crypto'
 import { checkName, repo } from './policy.mjs'
 
+export function appManifest(redirectUrl) {
+  // GitHub requires a webhook URL even for an explicitly inactive hook.
+  // This App publishes checks on demand and has no webhook endpoint.
+  return {
+    name: 'robbie-palmer-finance-signoff',
+    url: `https://github.com/${repo}`,
+    redirect_url: redirectUrl,
+    public: false,
+    default_permissions: { checks: 'write', contents: 'read', pull_requests: 'read' },
+    default_events: [],
+  }
+}
+
 function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url')
 }

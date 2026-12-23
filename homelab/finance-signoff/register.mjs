@@ -3,20 +3,13 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { appManifest } from './github.mjs'
 import { repo } from './policy.mjs'
 
 // IPv4 loopback only. The Mac and Pi endpoints are joined by encrypted SSH.
 const origin = 'http://127.0.0.1:19342'
 const address = new URL(origin).host
-const manifest = {
-  name: 'robbie-palmer-finance-signoff',
-  url: 'https://github.com/' + repo,
-  redirect_url: origin + '/registered',
-  public: false,
-  hook_attributes: { active: false },
-  default_permissions: { checks: 'write', contents: 'read', pull_requests: 'read' },
-  default_events: [],
-}
+const manifest = appManifest(origin + '/registered')
 
 process.chdir('/opt/finance-signoff')
 if (existsSync('app.pem') || existsSync('app.id')) throw new Error('App already provisioned')

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import test from 'node:test'
-import { repository } from './github.mjs'
+import { appManifest, repository } from './github.mjs'
 import { accepted, checkName, current, eligible, inspect, publish, repo, requested, seal, subject, validate } from './policy.mjs'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -26,6 +26,17 @@ function github(details = pr, files = [{ filename: source }], posted = []) {
     create: body => posted.push(body),
   }
 }
+
+await test('private check publisher registers without a webhook configuration', () => {
+  const callback = 'http://127.0.0.1:19342/registered'
+  const manifest = appManifest(callback)
+  assert.equal(manifest.url, 'https://github.com/Robbie-Palmer/hq')
+  assert.equal(manifest.redirect_url, callback)
+  assert.equal(manifest.public, false)
+  assert.equal(Object.hasOwn(manifest, 'hook_attributes'), false)
+  assert.deepEqual(manifest.default_events, [])
+  assert.deepEqual(manifest.default_permissions, { checks: 'write', contents: 'read', pull_requests: 'read' })
+})
 
 await test('accepts only bounded first-party application paths', () => {
   for (const path of [source, 'ui/app/assettracker/page.tsx', 'workers/personal-finance-api/tests/a.test.ts'])
