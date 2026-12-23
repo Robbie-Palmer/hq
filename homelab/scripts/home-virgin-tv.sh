@@ -143,12 +143,16 @@ case "${action}" in
       tests/home-virgin-tv-script.test.sh; do
       bash -n "${script}"
     done
-    plutil -lint \
-      hosts/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
+    if [[ $(uname -s) == Darwin ]]; then
+      plutil -lint \
+        hosts/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
+    fi
     bash tests/home-virgin-tv-secret.test.sh
     bash tests/home-virgin-tv-session-recovery.test.sh
     bash tests/home-virgin-tv-script.test.sh
-    bash tests/home-virgin-tv-tunnel.test.sh
+    if [[ $(uname -s) == Darwin ]]; then
+      bash tests/home-virgin-tv-tunnel.test.sh
+    fi
     ;;
   validate-schedule)
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=services/virgin-tv-remote \
