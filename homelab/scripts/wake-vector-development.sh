@@ -78,7 +78,10 @@ vector_network() {
 }
 
 port_open() {
-  vector_network port-open --host "$1" --port "$2" --timeout-seconds 2
+  local host=$1
+  local port=$2
+
+  vector_network port-open --host "${host}" --port "${port}" --timeout-seconds 2
 }
 
 send_magic_packet() {

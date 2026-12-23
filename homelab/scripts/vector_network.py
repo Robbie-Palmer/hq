@@ -44,7 +44,7 @@ def port_open(host: str, port: int, timeout_seconds: float = 2) -> None:
             (str(probe.host), probe.port),
             timeout=probe.timeout_seconds,
         ):
-            pass
+            return
     except OSError as error:
         raise SystemExit(1) from error
 
