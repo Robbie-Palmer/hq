@@ -91,7 +91,7 @@ case "${action}" in
   lint)
     uvx --no-build --from ruff==0.17.3 ruff check services/virgin-tv-remote
     uvx --no-build --from ruff==0.17.3 ruff format --check services/virgin-tv-remote
-    MYPYPATH=services/virgin-tv-remote uv run --no-build --no-project \
+    MYPYPATH=services/virgin-tv-remote uv run --python 3.13 --no-build --no-project \
       --with mypy==2.4.1 \
       --with lghorizon==0.12.8 \
       --with playwright==1.62.0 \
