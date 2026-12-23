@@ -154,10 +154,19 @@ def enable_flutter_accessibility(page: Page) -> None:
         placeholders.first.evaluate("element => element.click()")
 
 
-def allowed_credential_page(page: Page, allowed_hosts: set[str]) -> bool:
-    hostname = (urlsplit(page.url).hostname or "").lower()
-    return hostname in allowed_hosts or any(
+def allowed_credential_page(
+    page: Page,
+    allowed_hosts: set[str],
+    *,
+    allow_insecure_hosts: set[str] | None = None,
+) -> bool:
+    parsed = urlsplit(page.url)
+    hostname = (parsed.hostname or "").lower()
+    allowed_host = hostname in allowed_hosts or any(
         hostname.endswith(f".{allowed_host}") for allowed_host in allowed_hosts
+    )
+    return allowed_host and (
+        parsed.scheme == "https" or hostname in (allow_insecure_hosts or set())
     )
 
 
@@ -187,6 +196,7 @@ def recover_refresh_token(
     *,
     tv_url: str = TV_GO_URL,
     allowed_hosts: set[str] | None = None,
+    allow_insecure_hosts: set[str] | None = None,
 ) -> str:
     context = browser.new_context()
     page = context.new_page()
@@ -208,7 +218,11 @@ def recover_refresh_token(
                 return validate_refresh_token(token)
 
             active_page = context.pages[-1]
-            if not allowed_credential_page(active_page, credential_hosts):
+            if not allowed_credential_page(
+                active_page,
+                credential_hosts,
+                allow_insecure_hosts=allow_insecure_hosts,
+            ):
                 active_page.wait_for_timeout(250)
                 continue
 
@@ -254,8 +268,7 @@ def recover_refresh_token(
                 submitted_username = True
             if password is not None and not submitted_password:
                 password.fill(settings.password.get_secret_value())
-                submitted_password = True
-                click_button(
+                submitted_password = click_button(
                     active_page,
                     re.compile(
                         r"^\s*(sign in|log in|continue|next)\s*$", re.IGNORECASE

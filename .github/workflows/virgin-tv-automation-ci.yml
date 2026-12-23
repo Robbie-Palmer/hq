@@ -15,6 +15,7 @@ on:
       - "homelab/scripts/recover-home-virgin-tv-session.sh"
       - "homelab/scripts/recover_virgin_tv_session.py"
       - "homelab/tests/home-virgin-tv-*.test.sh"
+      - "homelab/tests/coverage-recovery.ini"
       - "homelab/tests/test_recover_virgin_tv_session.py"
       - "homelab/mise.toml"
 

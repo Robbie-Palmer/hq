@@ -59,7 +59,9 @@ class LoginHandler(BaseHTTPRequestHandler):
         event.preventDefault();
         if (passwordStep.hidden) {{
           passwordStep.hidden = false;
+          button.disabled = true;
           button.textContent = 'Sign in';
+          setTimeout(() => {{ button.disabled = false; }}, 100);
           return;
         }}
         if (document.querySelector('input[type=email]').value === 'viewer@example.com' &&
@@ -167,10 +169,24 @@ def test_credentials_and_storage_are_restricted_to_expected_origins() -> None:
             return self.token
 
     identity_page = FakePage("https://signin.virginmedia.com/login")
+    insecure_identity_page = FakePage("http://signin.virginmedia.com/login")
+    local_page = FakePage("http://127.0.0.1/login")
     malicious_page = FakePage("https://virginmedia.com.example.test/login", TEST_TOKEN)
     tv_page = FakePage("https://virgintvgo.virginmedia.com/en/home", TEST_TOKEN)
 
     assert allowed_credential_page(identity_page, {"virginmedia.com"}) is True  # type: ignore[arg-type]
+    assert (
+        allowed_credential_page(insecure_identity_page, {"virginmedia.com"})  # type: ignore[arg-type]
+        is False
+    )
+    assert (
+        allowed_credential_page(  # type: ignore[arg-type]
+            local_page,
+            {"127.0.0.1"},
+            allow_insecure_hosts={"127.0.0.1"},
+        )
+        is True
+    )
     assert allowed_credential_page(malicious_page, {"virginmedia.com"}) is False  # type: ignore[arg-type]
     assert (
         read_refresh_token(  # type: ignore[arg-type]
@@ -229,6 +245,7 @@ def test_browser_flow_signs_in_and_reads_local_storage(login_server: str) -> Non
                 settings,
                 tv_url=login_server,
                 allowed_hosts={"127.0.0.1"},
+                allow_insecure_hosts={"127.0.0.1"},
             )
         finally:
             browser.close()
