@@ -8,7 +8,7 @@ fail() {
 }
 
 detect_parallel_jobs() {
-  local cpu_count memory_mb cpu_jobs memory_jobs
+  local cpu_count memory_mb cpu_jobs memory_jobs cgroup_limit_bytes cgroup_limit_mb
 
   cpu_count="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)"
   memory_mb=""
@@ -16,6 +16,18 @@ detect_parallel_jobs() {
     memory_mb="$(($(sysctl -n hw.memsize) / 1024 / 1024))"
   elif [[ -r /proc/meminfo ]]; then
     memory_mb="$(awk '/MemAvailable:/ { print int($2 / 1024); exit }' /proc/meminfo)"
+    if [[ -r /sys/fs/cgroup/memory.max ]]; then
+      cgroup_limit_bytes="$(< /sys/fs/cgroup/memory.max)"
+      case "$cgroup_limit_bytes" in
+        '' | *[!0-9]*) ;;
+        *)
+          cgroup_limit_mb=$((cgroup_limit_bytes / 1024 / 1024))
+          if [[ "$cgroup_limit_mb" -gt 0 && "$cgroup_limit_mb" -lt "$memory_mb" ]]; then
+            memory_mb="$cgroup_limit_mb"
+          fi
+          ;;
+      esac
+    fi
   fi
 
   cpu_jobs="$cpu_count"
