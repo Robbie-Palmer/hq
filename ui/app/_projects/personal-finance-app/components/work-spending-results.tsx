@@ -18,6 +18,7 @@ import {
   monthLabel,
   type TradeoffProps,
 } from "./tradeoff-fields";
+import { WithdrawalPanel } from "./withdrawal-options";
 
 type Props = Pick<TradeoffProps, "plan">;
 type Analysis = NonNullable<Awaited<ReturnType<typeof workSpendingAnalysis>>>;
@@ -314,7 +315,12 @@ export function WorkResults(results: Omit<ResultProps, "open">) {
           ))}
         </tbody>
       </table>
-      {trial && <TrialWithdrawals trial={trial} />}
+      {trial && (
+        <>
+          <TrialWithdrawals trial={trial} />
+          <WithdrawalPanel trial={trial} />
+        </>
+      )}
     </div>
   );
 }

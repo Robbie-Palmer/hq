@@ -8,6 +8,7 @@ import { RetirementMilestones } from "./retirement-milestones";
 import { RetirementRiskPanel } from "./retirement-risk-explorer";
 import { RetirementStressTimeline } from "./retirement-stress-timeline";
 import { RetirementTarget } from "./retirement-target";
+import { WithdrawalPanel } from "./withdrawal-options";
 import { WorkSpendingExplorer } from "./work-spending-explorer";
 
 type AssumptionComparison =
@@ -355,6 +356,7 @@ export function RetirementStressResults({
       {currency === "GBP" && (
         <WorkSpendingExplorer plan={comparison.stopSearch} />
       )}
+      {currency === "GBP" && <WithdrawalPanel comparison={comparison} />}
       <RetirementRiskPanel comparison={comparison} currency={currency} />
       <RetirementStressTimeline comparison={comparison} currency={currency} />
       <RangeTable comparison={comparison} currency={currency} />

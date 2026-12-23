@@ -8,15 +8,18 @@ import {
   type RiskStudy,
   runRiskStudy,
 } from "./retirementRisk";
+import { compareWithdrawals, type DrawRequest } from "./withdrawalComparison";
 import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
 
 type Requests = {
+  withdrawals: DrawRequest;
   grid: GridRequest;
   risk: { plan: RiskPlan; mix: RiskMix; experiment: Experiment };
   stop: StopRequest;
   work: WorkRequest;
 };
 type Results = {
+  withdrawals: ReturnType<typeof compareWithdrawals>;
   grid: Grid;
   risk: RiskStudy;
   stop: Awaited<ReturnType<typeof stopDates>>;
@@ -50,6 +53,7 @@ export async function execute(
   progress: Progress,
 ) {
   signal.throwIfAborted();
+  if (key === "withdrawals" && "alt" in input) return compareWithdrawals(input);
   if (key === "grid" && "settings" in input)
     return retirementGrid(input, signal, progress);
   if (key === "risk" && "experiment" in input)
