@@ -1,6 +1,4 @@
-import { currentCashRequirement } from "../domain/retirementDefaults";
-
-("use client");
+"use client";
 
 import { addYears, format, parseISO } from "date-fns";
 import { useMemo, useState } from "react";
@@ -22,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Household } from "../domain/household";
+import { currentCashRequirement } from "../domain/retirementDefaults";
 import { CoastFiDateChart } from "./coast-fi-date-chart";
 import { CoastSalary } from "./coast-fi-salary-floor";
 import { usePlanningPerson } from "./profile-ages";
