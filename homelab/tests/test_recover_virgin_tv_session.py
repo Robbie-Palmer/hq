@@ -208,21 +208,21 @@ def test_install_uses_stdin_and_removes_account_credentials(tmp_path: Path) -> N
 
 
 def test_browser_flow_signs_in_and_reads_local_storage(login_server: str) -> None:
-    executable = resolve_browser_executable(None, Path.home())
-    if executable is None:
-        pytest.skip(
-            "No Chromium executable is available for the browser integration test"
-        )
-
     settings = RecoverySettings(
         username="viewer@example.com",
         password="correct horse",
         headless=True,
         timeout_seconds=30,
-        browser_executable=executable,
     )
     with sync_playwright() as playwright:
-        browser = launch_browser(playwright, settings)
+        try:
+            browser = launch_browser(playwright, settings)
+        except RuntimeError:
+            if os.environ.get("VIRGIN_TV_REQUIRE_BROWSER_TEST") == "1":
+                raise
+            pytest.skip(
+                "No Chromium executable is available for the browser integration test"
+            )
         try:
             token = recover_refresh_token(
                 browser,

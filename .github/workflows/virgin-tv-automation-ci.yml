@@ -40,4 +40,6 @@ jobs:
         run: mise run //homelab:virgin-tv-session-browser-install
 
       - name: Lint and test Virgin TV automation
+        env:
+          VIRGIN_TV_REQUIRE_BROWSER_TEST: "1"
         run: mise run //homelab:virgin-tv-lint
