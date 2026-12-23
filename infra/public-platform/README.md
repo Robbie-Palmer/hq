@@ -126,21 +126,23 @@ This root imports the existing `thelongsum.com` zone and manages the
 and the redirect from `www` to the apex. Cloudflare Registrar handles renewal.
 The redirect preserves the path and query string.
 
-Both sites build the same routes from `ui/app/assettracker`. The personal site
-builds the full Next.js app into `ui/out` and deploys it to `personal-site`.
-For The Long Sum, `ui/scripts/build-finance-site.sh` copies just the finance
-routes into `ui/.finance-build` with the layout and configuration from
-`ui/finance-site`. Those routes import the same components and domain logic
-from `ui/app/_projects/personal-finance-app` in both builds.
+The two Next.js apps share the `ui` pnpm workspace. The personal site builds
+`ui/app` into `ui/out` and redirects `/finance`, `/assettracker` and their
+deep links to The Long Sum. The finance app owns its root layout, routes,
+configuration and tests in `ui/personal-finance-app`. Its Pages project
+receives only `ui/personal-finance-app/out`. The personal site's Pages
+Functions, including the `/api/finance` proxy, stay on the personal site.
 
-Wrangler uploads `ui/.finance-build/out` to `thelongsum` from that separate
-working directory. The personal site's Pages Functions, including the
-`/api/finance` proxy, are outside this deployment.
+Use `mise //ui:finance:dev` and open `/assettracker` to work on the app.
+Browser storage is specific to each origin. Users with data on the old
+origin need to export a backup before cutover and restore it on The Long Sum.
 
-The finance job in UI CI runs `mise //ui:finance:test` and
-`mise //ui:finance:build` independently of the full site. On `main`, the
-finance job in UI CD repeats those checks, uploads that build with
-`mise run --skip-deps //ui:finance:deploy` and runs
+UI CI and CD select each site independently. Changes to shared components or
+workspace dependencies can select both. The finance CI job runs
+`mise //ui:finance:test` and `mise //ui:finance:integration`. The latter
+builds the static export and tests it in Chromium. On `main`, UI CD runs
+the unit tests and `mise //ui:finance:build`, publishes the verified export
+with `mise run --skip-deps //ui:finance:deploy` and runs
 `mise run //ui:finance:smoke -- --verify-build`. Only the upload step
 receives Cloudflare credentials. Both sites use the `production-site-ui`
 environment and have separate deployment queues.

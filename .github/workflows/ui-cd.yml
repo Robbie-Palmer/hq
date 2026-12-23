@@ -6,6 +6,11 @@ on:
       - main
     paths:
       - "ui/**"
+      - "scripts/affected-projects.mjs"
+      - "scripts/sonar-reports.mjs"
+      - ".github/workflows/affected-projects.yml"
+      - "mise.lock"
+      - "patches/**"
       - "cpp/autonomic-satellite-swarm/**"
       - "cpp/mise.toml"
       - "functions/**"
@@ -16,6 +21,10 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
   workflow_call:
+    inputs:
+      deploy_site:
+        type: boolean
+        default: true
     secrets:
       CLOUDFLARE_ACCOUNT_ID:
         required: true
@@ -27,7 +36,12 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    uses: ./.github/workflows/affected-projects.yml # zizmor: ignore[self-repository]
+
   deploy:
+    needs: scope
+    if: needs.scope.outputs.site == 'true' || inputs.deploy_site
     concurrency:
       group: production-site-ui
       cancel-in-progress: true
@@ -69,7 +83,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ui/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**') }}
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**', 'packages/ui/src/**', 'packages/browser-base/src/**') }}
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             nextjs-${{ runner.os }}-
@@ -98,7 +112,8 @@ jobs:
 
   deploy-finance:
     name: Deploy The Long Sum
-    if: github.ref == 'refs/heads/main'
+    needs: scope
+    if: github.ref == 'refs/heads/main' && needs.scope.outputs.finance == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
