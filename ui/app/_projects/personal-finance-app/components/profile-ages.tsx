@@ -5,8 +5,8 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AssetTrackerCommandError } from "../domain/assetTrackerCommands";
-import type { HouseholdMember } from "../domain/household";
-import { validBirthMonth } from "../domain/profileAge";
+import type { Household, HouseholdMember } from "../domain/household";
+import { ageInMonth, validBirthMonth } from "../domain/profileAge";
 import { todayIsoDate } from "../lib";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
@@ -188,4 +188,45 @@ export function ProfileAges() {
       ))}
     </section>
   );
+}
+
+export function usePlanningPerson(household?: Household) {
+  const [id, setId] = useState("");
+  const scope = household?.activeScope;
+  const members = household?.members ?? [];
+  const person =
+    members.find(
+      (m) => m.id === (scope?.kind === "member" ? scope.memberId : id),
+    ) ?? members[0];
+  const birth = person?.birthMonth;
+  const age = String(ageInMonth(birth, todayIsoDate()) ?? "");
+  const picker = (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      {scope?.kind === "household" && members.length > 1 && (
+        <label>
+          Show ages for{" "}
+          <select
+            className="rounded-md border bg-background px-2 py-1"
+            value={person?.id}
+            onChange={(e) => setId(e.target.value)}
+          >
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.displayName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <a
+        className="text-xs underline"
+        href="/assettracker/settings#profile-ages"
+      >
+        {birth
+          ? "Edit birth month in Settings"
+          : "Add birth month and year in Settings to show ages"}
+      </a>
+    </div>
+  );
+  return { person, age, picker };
 }

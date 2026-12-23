@@ -5,6 +5,7 @@ import {
   applyRecordTransfer,
   buildRepository,
   equalSharedOwnership,
+  getPortfolioFinancialIndependence,
   personalOwnership,
   reconcilePortfolio,
   scopeAssetTrackerData,
@@ -89,6 +90,12 @@ it("combines recorded flows and untracked cash without counting either twice", (
     valuationGain: 100,
     retainedIncomeSource: "mixed",
   });
+  const fi = getPortfolioFinancialIndependence(
+    buildRepository(data),
+    "2024-02-29",
+  );
+  expect(fi.fiAnnualSavings).toBeCloseTo((850 * 365.2425) / 29);
+  expect(fi.projection.length).toBeGreaterThan(0);
 });
 it("uses the prior payday for pre-pay observations and leaves later pay pending", () => {
   const data = household();

@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { agesAtFi } from "../domain/profileAge";
 import { currentCashRequirement } from "../domain/retirementDefaults";
 import { useAssetTracker } from "./asset-tracker-provider";
-import { CoastSalary } from "./coast-fi-salary-floor";
+import { CoastFiMilestone } from "./coast-fi-milestone";
 import { EmergencyFundPlanner } from "./emergency-fund-planner";
 import { FinancialRunwayChart } from "./financial-runway-chart";
 import { IncomeExpenditureChart } from "./income-expenditure-chart";
@@ -83,7 +83,7 @@ function getProjectedFiDescription({
   yearsToFi: number | null;
 }): string {
   if (projectedFiDate != null) {
-    if (yearsToFi === 0) return "Current net worth already meets the target";
+    if (yearsToFi === 0) return "Financial assets already meet the target";
     return [
       `Around ${format(parseISO(projectedFiDate), "MMM yyyy")}`,
       agesAtFi(household, projectedFiDate),
@@ -138,25 +138,16 @@ function expenditureDescription(kind: "manual" | "reconciled"): string {
     : "Median of the latest 12 periods, annualised. Excludes debt principal.";
 }
 
-export function PortfolioGoal({
-  showIncomeTools = true,
-}: Readonly<{ showIncomeTools?: boolean }>) {
-  const {
-    accounts,
-    netWorthData,
-    baseCurrency,
-    incomeHistory,
-    household,
-    financialIndependence,
-    withdrawalRate,
-    setWithdrawalRate,
-  } = useAssetTracker(
+function usePortfolioGoal() {
+  return useAssetTracker(
     ({
       accounts,
       netWorthData,
       baseCurrency,
       incomeHistory,
       household,
+      valuationDate,
+      retirementDraft,
       financialIndependence,
       withdrawalRate,
       setWithdrawalRate,
@@ -166,11 +157,30 @@ export function PortfolioGoal({
       baseCurrency,
       incomeHistory,
       household,
+      valuationDate,
+      retirementDraft,
       financialIndependence,
       withdrawalRate,
       setWithdrawalRate,
     }),
   );
+}
+
+export function PortfolioGoal({
+  showIncomeTools = true,
+}: Readonly<{ showIncomeTools?: boolean }>) {
+  const {
+    accounts,
+    netWorthData,
+    baseCurrency,
+    incomeHistory,
+    household,
+    valuationDate,
+    retirementDraft,
+    financialIndependence,
+    withdrawalRate,
+    setWithdrawalRate,
+  } = usePortfolioGoal();
   const [error, setError] = useState<string | null>(null);
   const [withdrawalRateDraft, setWithdrawalRateDraft] = useState(() =>
     String(withdrawalRate * 100),
@@ -186,7 +196,6 @@ export function PortfolioGoal({
     representativeAnnualExpenditure,
     representativeAnnualCurrentExpenditure,
     mortgageCashFlow,
-    annualCashFlowWhileMortgage,
     annualExpenditureAfterMortgage,
     representativeAnnualSavings,
     savingsRate,
@@ -194,6 +203,9 @@ export function PortfolioGoal({
     currentCompensation,
     runway,
     target,
+    fiCapital,
+    fiAnnualSavings,
+    mortgageReserve,
     progress,
     expectedRealReturn,
     projection,
@@ -201,9 +213,7 @@ export function PortfolioGoal({
     yearsToFi,
   } = financialIndependence;
 
-  const cashNeeded = mortgageCashFlow
-    ? currentCashRequirement(financialIndependence)
-    : (representativeAnnualCurrentExpenditure ?? annualCashFlowWhileMortgage);
+  const cashNeeded = currentCashRequirement(financialIndependence);
   const yearsToFiLabel = getYearsToFiLabel(yearsToFi, projection.length > 0);
   const projectedFiDescription = getProjectedFiDescription({
     household,
@@ -293,14 +303,18 @@ export function PortfolioGoal({
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             Post-mortgage spending ÷ withdrawal rate
+            {mortgageReserve
+              ? ` plus ${formatCurrency(mortgageReserve, baseCurrency)} for remaining mortgage payments`
+              : ""}
           </p>
         </div>
         <div className="rounded-md border p-3">
           <p className="text-xs text-muted-foreground">FI progress</p>
           <p className="mt-1 text-xl font-semibold">{percentage(progress)}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {formatCurrency(currentNetWorth, baseCurrency)} total net worth,
-            including all pension assets and home equity
+            {optionalCurrency(fiCapital ?? null, baseCurrency)} in financial
+            assets, including pensions and excluding home equity. Total net
+            worth is {formatCurrency(currentNetWorth, baseCurrency)}.
           </p>
         </div>
         <div className="rounded-md border p-3">
@@ -326,9 +340,9 @@ export function PortfolioGoal({
           <p className="text-xs text-muted-foreground">Simple FI projection</p>
           <p className="mt-1 text-xl font-semibold">{yearsToFiLabel}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {projectedFiDescription}. Uses current net worth, annual savings,
-            and the blended real return; dated future plans appear in Expected
-            runway and Decision outlook.
+            {projectedFiDescription}. Uses financial assets, projected saving
+            and dated commitments. The target falls as mortgage payments are
+            made.
           </p>
         </div>
       </div>
@@ -401,12 +415,13 @@ export function PortfolioGoal({
         />
       )}
 
-      <CoastSalary
-        annual={cashNeeded}
-        hasMortgage={mortgageCashFlow != null}
+      <CoastFiMilestone
+        household={household}
+        finance={financialIndependence}
+        valuationDate={valuationDate ?? netWorthData.at(-1)?.date}
+        plannedRetirementDate={retirementDraft?.plannedRetirementDate}
         currency={baseCurrency}
       />
-
       <FinancialRunwayChart runway={runway} currency={baseCurrency} />
 
       <EmergencyFundPlanner />
@@ -422,12 +437,12 @@ export function PortfolioGoal({
       )}
 
       {target != null &&
-        representativeAnnualSavings != null &&
+        fiAnnualSavings != null &&
         expectedRealReturn != null && (
           <PortfolioFiProjectionChart
             projection={projection}
-            target={target}
-            annualSavings={representativeAnnualSavings}
+            mortgagePayoffDate={mortgageCashFlow?.payoffDate}
+            annualSavings={fiAnnualSavings}
             expectedRealReturn={expectedRealReturn}
             currency={baseCurrency}
           />

@@ -1,17 +1,21 @@
 import { addMonths, format, parseISO } from "date-fns";
 import {
-  type Account,
-  accountLiquidity,
-  effectiveExpectedReturn,
-  isLiability,
-} from "./account";
+  canDraw,
+  type HouseholdMonth,
+  type PlanAccount,
+  type PlanFlow,
+  projectHousehold,
+} from "finance-portfolio";
+import { type Account, accountLiquidity, isLiability } from "./account";
 import { realRate } from "./assetTrackerAnalytics";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
+import { defaultWithdrawalOrder, plannerAccessPolicy } from "./forecastAccess";
 import type {
   ForecastAmountRange,
   ForecastAssumption,
 } from "./forecastAssumption";
 import {
+  baselineCashFlows,
   type DecisionForecastSelection,
   type DecisionStage,
   type ForecastCashFlow,
@@ -25,12 +29,15 @@ import {
   latestValuedBalances,
   valuationDates,
 } from "./portfolioValuation";
+import { ukPensionAccess } from "./profileAge";
+import { portfolioMortgagePlan } from "./projectionMortgage";
 import {
   monthlyAmount,
-  monthlyFeeAmount,
-  monthlyReceivedAmount,
+  pensionContributionAccounts,
   type RecurringFlow,
+  recurringPlanFlow,
 } from "./recurringFlow";
+import { retirementPlanAccount } from "./retirementCapital";
 
 export const RUNWAY_FORECAST_MAX_YEARS = 30;
 
@@ -49,10 +56,21 @@ export type RunwayForecastPoint = {
 };
 
 export type RunwayScenarioPoint = RunwayForecastPoint & {
+  shortfallDebt?: number;
   accountBalances: Record<string, number>;
 };
 
+export type CashForecastMovement = {
+  investmentReturn: number;
+  recurringIncome: number;
+  otherRecurringFlows: number;
+  incomeAssumptions: number;
+  spending: number;
+  plannedCashFlows: number;
+};
+
 export type MonthlyForecastBreakdown = {
+  cashMovement?: CashForecastMovement;
   baselineExpenditure: number;
   explicitIncomeChange: ForecastAmountRange;
   explicitExpenditureChange: ForecastAmountRange;
@@ -77,11 +95,13 @@ export type SpendingDrawdown = {
 };
 
 type ProjectedAccount = {
+  plan: PlanAccount;
   account: Account;
   balance: number;
 };
 
 type ForecastBalances = {
+  shortfallDebt?: number;
   cashBalance: number;
   liquidBalance: number;
   totalBalance: number;
@@ -111,17 +131,23 @@ function addRange(
   };
 }
 
-function balancesByAccess(accounts: ProjectedAccount[]): ForecastBalances {
+function balancesByAccess(
+  accounts: ProjectedAccount[],
+  date: string,
+): ForecastBalances {
   let cashBalance = 0;
   let liquidBalance = 0;
   let totalBalance = 0;
   for (const projected of accounts) {
     const { account, balance } = projected;
     totalBalance += balance;
-    if (isLiability(account.assetType)) continue;
-    const liquidity = accountLiquidity(account);
-    if (liquidity === "cash") cashBalance += balance;
-    if (liquidity !== "illiquid") liquidBalance += balance;
+    if (!canDraw(projected.plan, date)) continue;
+    if (
+      accountLiquidity(account) === "cash" &&
+      projected.plan.kind !== "pension"
+    )
+      cashBalance += balance;
+    liquidBalance += balance;
   }
   return {
     cashBalance: Math.max(cashBalance, 0),
@@ -136,136 +162,79 @@ function flowIsActive(flow: RecurringFlow, date: string): boolean {
   );
 }
 
-function capLiabilityPayment(
-  destination: ProjectedAccount | null,
-  receivedAmount: number,
-): number {
-  if (destination == null || !isLiability(destination.account.assetType)) {
-    return receivedAmount;
-  }
-  return Math.min(receivedAmount, Math.max(-destination.balance, 0));
-}
-
-function externalIncomeByLiquidity(
-  source: ProjectedAccount | null | undefined,
-  destination: ProjectedAccount | null,
-  amount: number,
-): SpendingDrawdown {
-  const income = { ...ZERO_SPENDING_DRAWDOWN };
-  if (
-    source == null &&
-    destination != null &&
-    !isLiability(destination.account.assetType)
-  ) {
-    income[accountLiquidity(destination.account)] = amount;
-  }
-  return income;
-}
-
-function applyExpectedFlow(
-  byId: Map<string, ProjectedAccount>,
-  flow: RecurringFlow,
-  date: string,
-): SpendingDrawdown {
-  const income = { ...ZERO_SPENDING_DRAWDOWN };
-  if (!flowIsActive(flow, date)) return income;
-  const source =
-    flow.fromAccountId == null ? null : byId.get(flow.fromAccountId);
-  const destination =
-    flow.toAccountId == null ? null : (byId.get(flow.toAccountId) ?? null);
-
-  if (flow.fromAccountId != null && source == null) return income;
-  if (flow.toAccountId != null && destination == null) return income;
-
-  // Historical spending already covers regular money leaving the portfolio.
-  // External income still enters here, and owned-account transfers move the
-  // appropriate liquidity pool without changing total net worth.
-  if (source != null && destination == null) return income;
-  const amount = monthlyAmount(flow, destination?.balance);
-  const uncappedReceivedAmount =
-    flow.conversion == null ? amount : monthlyReceivedAmount(flow);
-  const receivedAmount = capLiabilityPayment(
-    destination,
-    uncappedReceivedAmount,
+function runwayAccounts(
+  repository: AssetTrackerRepository,
+  latest: ReadonlyMap<string, number>,
+  startDate: string,
+) {
+  const pensions = pensionContributionAccounts(
+    repository.recurringFlows,
+    startDate,
   );
-  if (amount <= 0 || uncappedReceivedAmount <= 0) return income;
-  const receivedRatio = receivedAmount / uncappedReceivedAmount;
-  if (source) {
-    source.balance -= (amount + monthlyFeeAmount(flow)) * receivedRatio;
-  }
-  if (destination) destination.balance += receivedAmount;
-  return externalIncomeByLiquidity(source, destination, receivedAmount);
+  const { expectedAnnualInflation: inflation } = repository.settings;
+  const draft = repository.retirementDraft;
+  const assumptions = {
+    pensionAccessOverride: draft?.pensionAccessOverride ?? "",
+    taxableWithdrawalTaxRate: draft?.taxableWithdrawalTaxRate ?? 0.1,
+    pensionWithdrawalTaxRate: draft?.pensionWithdrawalTaxRate ?? 0.2,
+  };
+  return [...repository.accounts.values()]
+    .filter((a) => !a.closedAt)
+    .map((a) => {
+      const account =
+        pensions.has(a.id) &&
+        !a.taxWrapper &&
+        !isLiability(a.assetType) &&
+        a.assetType !== "property"
+          ? { ...a, taxWrapper: "pension" as const }
+          : a;
+      const estimatedAccess =
+        account.taxWrapper === "pension" && account.currency === "GBP"
+          ? ukPensionAccess(
+              repository.household,
+              repository.incomeContext?.ownership[a.id],
+            )
+          : undefined;
+      const balance = latest.get(a.id) ?? 0;
+      const capital = {
+        ...account,
+        balance,
+        accessPolicy: plannerAccessPolicy(
+          { ...account, estimatedAccess },
+          assumptions,
+        ),
+      };
+      const plan = retirementPlanAccount(
+        capital,
+        startDate,
+        new Set([a.id]),
+        undefined,
+      );
+      plan.annualRealReturn = realRate(plan.annualRealReturn, inflation);
+      plan.returnChanges = plan.returnChanges?.map((c) => ({
+        ...c,
+        annualRealReturn: realRate(c.annualRealReturn, inflation),
+      }));
+      return { account: capital, balance, plan };
+    });
 }
 
-function applyExpectedFlows(
-  accounts: ProjectedAccount[],
-  flows: RecurringFlow[],
-  date: string,
-): SpendingDrawdown {
-  const byId = new Map(
-    accounts.map((projected) => [projected.account.id, projected]),
+// Use the same dated access decision as the household ledger, including
+// for daily calendar entries beyond the last monthly checkpoint.
+export function calendarPaymentAccess(
+  repository: AssetTrackerRepository,
+  start: string,
+) {
+  const plans = new Map(
+    runwayAccounts(repository, new Map(), start).map(({ plan }) => [
+      plan.id,
+      plan,
+    ]),
   );
-  const income = { ...ZERO_SPENDING_DRAWDOWN };
-  for (const flow of flows) {
-    const applied = applyExpectedFlow(byId, flow, date);
-    income.cash += applied.cash;
-    income.liquid += applied.liquid;
-    income.illiquid += applied.illiquid;
-  }
-  return income;
-}
-
-function applySpending(
-  accounts: ProjectedAccount[],
-  amount: number,
-  income: SpendingDrawdown,
-): SpendingDrawdown {
-  const assets = accounts.filter(
-    ({ account }) => !isLiability(account.assetType),
-  );
-  const ranked = assets.toSorted((a, b) => {
-    const liquidityRank = (projected: ProjectedAccount) => {
-      const liquidity = accountLiquidity(projected.account);
-      if (liquidity === "cash") return 0;
-      if (liquidity === "liquid") return 1;
-      return 2;
-    };
-    return liquidityRank(a) - liquidityRank(b) || b.balance - a.balance;
-  });
-  const drawdown = { ...ZERO_SPENDING_DRAWDOWN };
-  const incomeRemaining = { ...income };
-  let remaining = amount;
-  for (const projected of ranked) {
-    if (remaining <= 0) return drawdown;
-    const available = Math.max(projected.balance, 0);
-    const withdrawn = Math.min(available, remaining);
-    projected.balance -= withdrawn;
-    remaining -= withdrawn;
-    const liquidity = accountLiquidity(projected.account);
-    const fundedByIncome = Math.min(incomeRemaining[liquidity], withdrawn);
-    incomeRemaining[liquidity] -= fundedByIncome;
-    drawdown[liquidity] += withdrawn - fundedByIncome;
-  }
-  if (remaining > 0 && ranked[0]) {
-    ranked[0].balance -= remaining;
-    drawdown.unfunded = remaining;
-  }
-  return drawdown;
-}
-
-function compoundAccounts(
-  accounts: ProjectedAccount[],
-  inflation: number,
-  date: string,
-): void {
-  for (const projected of accounts) {
-    if (projected.balance < 0 && !isLiability(projected.account.assetType)) {
-      continue;
-    }
-    const nominal = effectiveExpectedReturn(projected.account, date);
-    const annualRealReturn = realRate(nominal, inflation);
-    projected.balance *= (1 + annualRealReturn) ** (1 / 12);
-  }
+  return (id: string, date: string) => {
+    const plan = plans.get(id);
+    return plan != null && canDraw(plan, date);
+  };
 }
 
 type AccountMovement = { accountId: string; date: string; amount: number };
@@ -284,41 +253,12 @@ export function accountMovementsBetween(
   return totals;
 }
 
-function applyMovements(
-  accounts: ProjectedAccount[],
-  movements: readonly AccountMovement[],
-  afterDate: string,
-  throughDate: string,
-): void {
-  if (!movements.length) return;
-  const totals = accountMovementsBetween(movements, afterDate, throughDate);
-  for (const projected of accounts) {
-    projected.balance += totals.get(projected.account.id) ?? 0;
-  }
-}
-
-function applyIncomeAssumptions(
-  accounts: ProjectedAccount[],
-  assumptions: readonly ForecastAssumption[],
-): SpendingDrawdown {
-  const byId = new Map(
-    accounts.map((projected) => [projected.account.id, projected]),
-  );
-  const income = { ...ZERO_SPENDING_DRAWDOWN };
-  for (const assumption of assumptions) {
-    if (assumption.kind !== "income" || assumption.accountId == null) continue;
-    const destination = byId.get(assumption.accountId);
-    if (destination != null) {
-      destination.balance += assumption.monthlyChange.expected;
-      if (!isLiability(destination.account.assetType)) {
-        income[accountLiquidity(destination.account)] += Math.max(
-          assumption.monthlyChange.expected,
-          0,
-        );
-      }
-    }
-  }
-  return income;
+export function openingRunwayBalances(
+  repository: AssetTrackerRepository,
+  latest: ReadonlyMap<string, number>,
+  date: string,
+) {
+  return balancesByAccess(runwayAccounts(repository, latest, date), date);
 }
 
 function convertProjectionFlow(
@@ -403,7 +343,12 @@ function convertProjectionCashFlows(
 ): ForecastCashFlow[] | null {
   const converted: ForecastCashFlow[] = [];
   for (const cashFlow of futureCashFlowForecastItems(
-    repository.futureCashFlows,
+    decisionSelection
+      ? repository.futureCashFlows
+      : baselineCashFlows(
+          repository.futureCashFlows,
+          repository.jobMoveScenarios,
+        ),
     decisionSelection,
   )) {
     const amount = convertAccountAmountAtDate(
@@ -642,10 +587,72 @@ function assumptionBreakdown(
   return { explicitIncomeChange, explicitExpenditureChange };
 }
 
-function projectBalances(input: {
+export function convertedCommitments(
+  repository: AssetTrackerRepository,
+  valuationDate: string,
+  selection?: DecisionForecastSelection,
+) {
+  return convertProjectionCashFlows(repository, valuationDate, selection)?.map(
+    (f) => ({
+      date: f.date,
+      amount: f.direction === "payment" ? -f.amount : f.amount,
+    }),
+  );
+}
+
+function monthMovements(
+  accounts: ProjectedAccount[],
+  period: { recurring: PlanFlow[]; income: PlanFlow[] },
+  row: HouseholdMonth,
+) {
+  const { recurring, income } = period;
+  const spendingDrawdown = {
+    ...ZERO_SPENDING_DRAWDOWN,
+    unfunded: row.shortfall,
+  };
+  const cashMovement = {
+    investmentReturn: 0,
+    recurringIncome: 0,
+    otherRecurringFlows: 0,
+    incomeAssumptions: 0,
+    spending: 0,
+    plannedCashFlows: 0,
+  };
+  for (const projected of accounts) {
+    const { account } = projected;
+    const id = account.id;
+    const tier = accountLiquidity(account);
+    projected.balance = row.balances[id] ?? 0;
+    if (isLiability(account.assetType)) continue;
+    const draw = row.withdrawals[id] ?? 0;
+    const paid = row.ledger.movements
+      .filter((f) => f.kind === "booking" && f.accountId === id && f.amount < 0)
+      .reduce((n, f) => n - f.amount, 0);
+    const deposits = recurring
+      .filter((f) => !f.fromAccountId && f.accountId === id)
+      .reduce((n, f) => n + (f.received ?? f.amount), 0);
+    const assumed = income
+      .filter((f) => f.accountId === id)
+      .reduce((n, f) => n + f.amount, 0);
+    spendingDrawdown[tier] += draw - paid - deposits - Math.max(assumed, 0);
+    if (tier !== "cash") continue;
+    cashMovement.investmentReturn += row.returns[id] ?? 0;
+    cashMovement.recurringIncome += deposits;
+    cashMovement.otherRecurringFlows += row.transfers[id] ?? 0;
+    cashMovement.incomeAssumptions += assumed;
+    cashMovement.spending -= draw - paid + Math.min(assumed, 0);
+    cashMovement.plannedCashFlows +=
+      (row.deposits[id] ?? 0) - deposits - Math.max(0, assumed) - paid;
+  }
+  for (const tier of ["cash", "liquid", "illiquid"] as const)
+    spendingDrawdown[tier] = Math.max(0, spendingDrawdown[tier]);
+  return { cashMovement, spendingDrawdown };
+}
+type BalanceProjection = {
   calendarMovements?: readonly AccountMovement[];
+  shortfallBorrowingRate?: number;
   repository: AssetTrackerRepository;
-  annualExpenditure: number;
+  annualExpenditure: number | null;
   expenditureChange?: {
     startDate: string;
     annualExpenditure: number;
@@ -654,12 +661,203 @@ function projectBalances(input: {
   includePlannedExpenditures: boolean;
   startDate: string;
   decisionSelection?: DecisionForecastSelection;
-}): Array<{
+};
+function openingAccounts(
+  input: BalanceProjection,
+  latest: ReadonlyMap<string, number>,
+  mortgage: ReturnType<typeof portfolioMortgagePlan>,
+) {
+  const opening = new Map([...latest, ...mortgage.openingBalances]);
+  for (const [id, amount] of accountMovementsBetween(
+    input.calendarMovements ?? [],
+    "",
+    input.startDate,
+  )) {
+    opening.set(id, (opening.get(id) ?? 0) + amount);
+  }
+  return runwayAccounts(input.repository, opening, input.startDate);
+}
+
+type BalancePoint = {
   date: string;
   balances: ForecastBalances;
   accountBalances: Record<string, number>;
   monthlyBreakdown: MonthlyForecastBreakdown;
-}> {
+};
+
+function openingPoint(
+  accounts: ProjectedAccount[],
+  date: string,
+): BalancePoint {
+  return {
+    date,
+    balances: balancesByAccess(accounts, date),
+    accountBalances: Object.fromEntries(
+      accounts.map(({ account, balance }) => [account.id, balance]),
+    ),
+    monthlyBreakdown: {
+      cashMovement: undefined,
+      baselineExpenditure: 0,
+      explicitIncomeChange: ZERO_RANGE,
+      explicitExpenditureChange: ZERO_RANGE,
+      externalIncome: 0,
+      accountTransfers: 0,
+      debtPayments: 0,
+      ordinaryRecurringOutflowsCoveredByBaseline: 0,
+      committedCashFlows: 0,
+      committedReceipts: 0,
+      selectedDecisionCashFlows: 0,
+      selectedDecisionReceipts: 0,
+      possibleDecisions: ZERO_RANGE,
+      possibleDecisionReceipts: ZERO_RANGE,
+      spendingDrawdown: ZERO_SPENDING_DRAWDOWN,
+    },
+  };
+}
+
+// Payments arrive in date order. Include start-day payments in the first period only.
+function mortgagePeriods(
+  mortgage: ReturnType<typeof portfolioMortgagePlan>,
+  inflation: number,
+) {
+  let next = 0;
+  return (date: string, i: number) => {
+    const flows: PlanFlow[] = [];
+    const factor = (1 + inflation) ** (-(i + 1) / 12);
+    while (next < mortgage.mortgagePayments.length) {
+      const p = mortgage.mortgagePayments[next];
+      if (!p || p.date > date) break;
+      next++;
+      flows.push({
+        date: p.date,
+        label: "Mortgage",
+        amount: -(p.principal + p.interest + p.fees) * factor,
+        principal: p.principal * factor,
+        mortgageInterest: p.interest * factor,
+        fees: p.fees * factor,
+        debtId: p.accountId,
+      });
+    }
+    return flows;
+  };
+}
+
+function forecastPeriods(
+  input: BalanceProjection,
+  byId: ReadonlyMap<string, Account>,
+  mortgage: ReturnType<typeof portfolioMortgagePlan>,
+  available: RecurringFlow[],
+  planned: ForecastCashFlow[],
+  assumptions: ForecastAssumption[],
+) {
+  const { repository, startDate } = input;
+  const start = parseISO(startDate);
+  const loans = mortgage.openingBalances;
+  const mortgageFlows = mortgagePeriods(
+    mortgage,
+    repository.settings.expectedAnnualInflation,
+  );
+  const enabled = new Set(
+    repository.forecastAssumptionSets
+      .filter((s) => s.status === "active")
+      .flatMap((s) => s.assumptions.map((a) => a.id)),
+  );
+  const dates = Array.from({ length: input.months }, (_, i) =>
+    format(addMonths(start, i + 1), "yyyy-MM-dd"),
+  );
+  return dates.map((date, i) => {
+    const previous = dates[i - 1] ?? startDate;
+    const current = activeFlows(available, date);
+    const recurring = current.flatMap((f) => {
+      const dest = f.toAccountId && byId.get(f.toAccountId);
+      if (
+        !dest ||
+        loans.has(dest.id) ||
+        (f.fromAccountId && !byId.has(f.fromAccountId))
+      )
+        return [];
+      return [recurringPlanFlow(f, date, isLiability(dest.assetType))];
+    });
+    const active = assumptions.filter(
+      (a) =>
+        enabled.has(a.id) &&
+        a.startDate <= date &&
+        (!a.endDate || a.endDate > previous),
+    );
+    const income = active.flatMap((a) =>
+      a.kind === "income" && a.accountId && byId.has(a.accountId)
+        ? [
+            {
+              date,
+              label: a.name,
+              accountId: a.accountId,
+              amount: a.monthlyChange.expected,
+            },
+          ]
+        : [],
+    );
+    const changes = assumptionBreakdown(active);
+    const baselineExpenditure =
+      (input.expenditureChange && date >= input.expenditureChange.startDate
+        ? input.expenditureChange.annualExpenditure
+        : (input.annualExpenditure ?? 0)) / 12;
+    const instalments = mortgageFlows(date, i);
+    // Without a spending baseline, honour explicit outgoings at their source.
+    const outgoings =
+      input.annualExpenditure == null
+        ? current.flatMap((f) =>
+            f.fromAccountId && !f.toAccountId
+              ? [
+                  {
+                    date,
+                    label: f.name,
+                    accountId: f.fromAccountId,
+                    amount: -monthlyAmount(f),
+                  },
+                ]
+              : [],
+          )
+        : [];
+    const calendar = (input.calendarMovements ?? [])
+      .filter((f) => dateIsInForecastWindow(f.date, previous, date))
+      .map((f) => ({ ...f, label: "Cash calendar" }));
+    const bookings = planned
+      .filter((f) => dateIsInForecastWindow(f.date, previous, date))
+      .map((f) => ({
+        date: f.date,
+        label: f.name,
+        accountId: forecastCashFlowAccountId(f),
+        amount: f.direction === "payment" ? -f.amount : f.amount,
+      }));
+    return {
+      date,
+      previous,
+      recurring,
+      income,
+      changes,
+      baselineExpenditure,
+      spending: Math.max(
+        0,
+        baselineExpenditure -
+          (mortgage.mortgageCashFlow?.annualEconomicCost ?? 0) / 12 +
+          changes.explicitExpenditureChange.expected,
+      ),
+      // Transfers can use this period's income, regardless of storage order.
+      flows: [
+        ...recurring.filter((f) => !f.fromAccountId),
+        ...income,
+        ...recurring.filter((f) => f.fromAccountId),
+        ...instalments,
+      ],
+      bookings: [...calendar, ...outgoings, ...bookings].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      ),
+      bookingsBeforeSpending: calendar.length > 0,
+    };
+  });
+}
+
+export function projectBalances(input: BalanceProjection): BalancePoint[] {
   const latest = latestValuedBalances(input.repository);
   if (latest == null) return [];
   const valuationDate = valuationDates(input.repository).at(-1);
@@ -668,8 +866,6 @@ function projectBalances(input: {
     convertProjectionFlow(input.repository, flow, valuationDate),
   );
   if (flows.some((flow) => flow == null)) return [];
-  // The calendar has already reconciled recorded amounts and isolated
-  // commitments it cannot value. The standard runway still requires every rate.
   const cashFlows = input.calendarMovements
     ? []
     : convertProjectionCashFlows(
@@ -678,127 +874,77 @@ function projectBalances(input: {
         input.decisionSelection,
       );
   if (cashFlows == null) return [];
-  const planned = cashFlows.map((flow) => ({
-    accountId: forecastCashFlowAccountId(flow),
-    date: flow.date,
-    amount: flow.direction === "receipt" ? flow.amount : -flow.amount,
-  }));
-  const calendar = input.calendarMovements ?? [];
   const assumptions = convertForecastAssumptions(
     input.repository,
     valuationDate,
   );
   if (assumptions == null) return [];
-  const accounts = Array.from(input.repository.accounts.values())
-    .filter((account) => account.closedAt == null)
-    .map((account) => ({
-      account,
-      balance: latest.get(account.id) ?? 0,
-    }));
-  applyMovements(accounts, calendar, "", input.startDate);
-  const points = [
-    {
-      date: input.startDate,
-      balances: balancesByAccess(accounts),
-      accountBalances: Object.fromEntries(
-        accounts.map(({ account, balance }) => [account.id, balance]),
-      ),
-      monthlyBreakdown: {
-        baselineExpenditure: 0,
-        explicitIncomeChange: ZERO_RANGE,
-        explicitExpenditureChange: ZERO_RANGE,
-        externalIncome: 0,
-        accountTransfers: 0,
-        debtPayments: 0,
-        ordinaryRecurringOutflowsCoveredByBaseline: 0,
-        committedCashFlows: 0,
-        committedReceipts: 0,
-        selectedDecisionCashFlows: 0,
-        selectedDecisionReceipts: 0,
-        possibleDecisions: ZERO_RANGE,
-        possibleDecisionReceipts: ZERO_RANGE,
-        spendingDrawdown: ZERO_SPENDING_DRAWDOWN,
-      },
-    },
-  ];
-  const start = parseISO(input.startDate);
-  let previousDate = input.startDate;
-  for (let month = 1; month <= input.months; month++) {
-    const date = format(addMonths(start, month), "yyyy-MM-dd");
-    compoundAccounts(
+  const mortgage = portfolioMortgagePlan(input.repository, input.startDate);
+  const accounts = openingAccounts(input, latest, mortgage);
+  const points = [openingPoint(accounts, input.startDate)];
+  const { repository, startDate } = input;
+  const byId = new Map(accounts.map(({ account }) => [account.id, account]));
+  const plans = accounts.map(({ plan }) => plan);
+
+  const loans = mortgage.openingBalances;
+  for (const a of plans) a.accrueInterest = !loans.has(a.id);
+  const available = flows.filter((f) => f != null);
+  const planned = input.includePlannedExpenditures ? cashFlows : [];
+  const periods = forecastPeriods(
+    input,
+    byId,
+    mortgage,
+    available,
+    planned,
+    assumptions,
+  );
+  const rows = projectHousehold({
+    shortfallBorrowingRate: input.shortfallBorrowingRate,
+    accounts: plans,
+    startDate,
+    endDate: periods.at(-1)?.date ?? startDate,
+    retirementDate: startDate,
+    work: [],
+    flows: [],
+    periods,
+    annualInflation: repository.settings.expectedAnnualInflation,
+    annualSpending: 0,
+    withdrawalRate: 0,
+    withdrawalOrder: defaultWithdrawalOrder(
+      accounts.map(({ account }) => account),
+    ),
+  });
+  for (const [i, period] of periods.entries()) {
+    const row = rows[i + 1];
+    if (!row) break;
+    const { date, previous, changes, baselineExpenditure } = period;
+    const { spendingDrawdown, cashMovement } = monthMovements(
       accounts,
-      input.repository.settings.expectedAnnualInflation,
-      date,
+      period,
+      row,
     );
-    const recurringIncome = applyExpectedFlows(
-      accounts,
-      flows.filter((flow) => flow != null),
-      date,
-    );
-    const activeSetAssumptionIds = new Set(
-      input.repository.forecastAssumptionSets
-        .filter(({ status }) => status === "active")
-        .flatMap(({ assumptions: setAssumptions }) =>
-          setAssumptions.map(({ id }) => id),
-        ),
-    );
-    const activeAssumptions = assumptions.filter(
-      (assumption) =>
-        activeSetAssumptionIds.has(assumption.id) &&
-        assumption.startDate <= date &&
-        (assumption.endDate == null || assumption.endDate > previousDate),
-    );
-    const assumedIncome = applyIncomeAssumptions(accounts, activeAssumptions);
-    const changes = assumptionBreakdown(activeAssumptions);
-    const baselineExpenditure =
-      (input.expenditureChange != null &&
-      date >= input.expenditureChange.startDate
-        ? input.expenditureChange.annualExpenditure
-        : input.annualExpenditure) / 12;
-    // Dated payments have already used their funding accounts by the
-    // time the calendar allocates ordinary spending at this checkpoint.
-    applyMovements(accounts, calendar, previousDate, date);
-    const spendingDrawdown = applySpending(
-      accounts,
-      Math.max(
-        baselineExpenditure + changes.explicitExpenditureChange.expected,
-        0,
-      ),
-      {
-        cash: recurringIncome.cash + assumedIncome.cash,
-        liquid: recurringIncome.liquid + assumedIncome.liquid,
-        illiquid: recurringIncome.illiquid + assumedIncome.illiquid,
-        unfunded: 0,
-      },
-    );
-    if (input.includePlannedExpenditures) {
-      applyMovements(accounts, planned, previousDate, date);
-    }
+    const balances = balancesByAccess(accounts, date);
+    balances.totalBalance = row.netWorth;
+    if (row.shortfallDebt != null) balances.shortfallDebt = row.shortfallDebt;
     points.push({
       date,
-      balances: balancesByAccess(accounts),
-      accountBalances: Object.fromEntries(
-        accounts.map(({ account, balance }) => [account.id, balance]),
-      ),
+      balances,
+      accountBalances: row.balances,
       monthlyBreakdown: {
         baselineExpenditure,
         ...changes,
-        ...recurringFlowBreakdown(
-          input.repository,
-          flows.filter((flow) => flow != null),
-          date,
-        ),
+        ...recurringFlowBreakdown(repository, available, date),
         ...futureCashFlowBreakdown(
-          input.repository,
-          input.includePlannedExpenditures ? cashFlows : [],
-          previousDate,
+          repository,
+          planned,
+          previous,
           date,
           valuationDate,
         ),
         spendingDrawdown,
+        cashMovement,
       },
     });
-    previousDate = date;
   }
   return points;
 }
@@ -832,10 +978,13 @@ export function buildRunwayForecast(input: {
     ...shared,
     includePlannedExpenditures: true,
   });
-  const baseline = projectBalances({
-    ...shared,
-    includePlannedExpenditures: false,
-  });
+  const baseline =
+    input.repository.futureCashFlows.length === 0
+      ? planned
+      : projectBalances({
+          ...shared,
+          includePlannedExpenditures: false,
+        });
   return planned.map((point, index) => {
     const withoutPlanned = baseline[index]?.balances ?? point.balances;
     return {
@@ -872,6 +1021,7 @@ export function buildRunwayForecast(input: {
 
 export function buildRunwayScenarioProjection(input: {
   calendarMovements?: readonly AccountMovement[];
+  shortfallBorrowingRate?: number;
   repository: AssetTrackerRepository;
   annualExpenditure: number | null;
   annualCurrentExpenditure: number | null;
@@ -892,8 +1042,9 @@ export function buildRunwayScenarioProjection(input: {
     return [];
   }
   return projectBalances({
-    repository: input.repository,
+    shortfallBorrowingRate: input.shortfallBorrowingRate,
     calendarMovements: input.calendarMovements,
+    repository: input.repository,
     annualExpenditure: input.annualExpenditure,
     expenditureChange: input.expenditureChange,
     months: input.months,

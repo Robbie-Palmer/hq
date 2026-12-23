@@ -260,6 +260,7 @@ function DailyChanges({ calendar }: Readonly<{ calendar: Calendar }>) {
                 <span>
                   {e.kind} · {e.name} ·{" "}
                   {e.accountId ? name(e.accountId) : "Unassigned"}
+                  {e.unfunded && " · Unfunded, account locked"}
                   {e.date < start &&
                     ` · ${e.kind === "Actual" ? "recorded" : "due"} ${date(e.date)}`}
                 </span>

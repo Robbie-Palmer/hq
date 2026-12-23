@@ -7,6 +7,7 @@ import { LifetimeTimeline } from "./lifetime-timeline";
 import { RetirementMilestones } from "./retirement-milestones";
 import { RetirementStressTimeline } from "./retirement-stress-timeline";
 import { RetirementTarget } from "./retirement-target";
+import { WorkSpendingExplorer } from "./work-spending-explorer";
 
 type AssumptionComparison =
   RetirementProjectionRangeComparison["assumptionComparisons"][number];
@@ -350,6 +351,9 @@ export function RetirementStressResults({
         currency={currency}
       />
       <RetirementMilestones input={comparison.stopSearch} currency={currency} />
+      {currency === "GBP" && (
+        <WorkSpendingExplorer plan={comparison.stopSearch} />
+      )}
       <RetirementStressTimeline comparison={comparison} currency={currency} />
       <RangeTable comparison={comparison} currency={currency} />
       <EffectsTable comparison={comparison} currency={currency} />

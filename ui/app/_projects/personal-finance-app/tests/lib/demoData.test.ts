@@ -133,8 +133,11 @@ describe("Asset Tracker demo-data adapter", () => {
         "unfunded-gap",
       ]),
     );
-    expect(comparison.financialIndependenceDates.baseline).not.toBeNull();
+    expect(comparison.financialIndependenceDates.baseline).toBeNull();
     expect(comparison.financialIndependenceDates.scenario).toBeNull();
+    expect(comparison.timeline[0]?.baseline.fiCapital).toBeLessThan(
+      comparison.timeline[0]?.baseline.totalBalance ?? 0,
+    );
   });
 
   it("isolates the portfolio value caused by exchange-rate changes", () => {

@@ -5,6 +5,7 @@ import {
   buildRunwayForecast,
   defaultHouseholdFields,
 } from "@/app/_projects/personal-finance-app/domain";
+import { projectBalances } from "../../domain/runwayForecast";
 
 function forecastData(): AssetTrackerData {
   return {
@@ -23,6 +24,7 @@ function forecastData(): AssetTrackerData {
       {
         id: "isa",
         name: "Stocks ISA",
+        taxWrapper: "isa",
         provider: "Broker",
         currency: "GBP",
         assetType: "stocks",
@@ -318,7 +320,7 @@ describe("buildRunwayForecast", () => {
     ).toEqual([]);
   });
 
-  it("records when spending moves from cash to liquid and illiquid assets", () => {
+  it("reports unfunded spending when only restricted assets remain", () => {
     const data = forecastData();
     data.recurringFlows = [];
     data.plannedExpenditures = [];
@@ -346,8 +348,12 @@ describe("buildRunwayForecast", () => {
     expect(projection[31]?.monthlyBreakdown.spendingDrawdown).toEqual({
       cash: 0,
       liquid: 0,
-      illiquid: 1_000,
-      unfunded: 0,
+      illiquid: 0,
+      unfunded: 1_000,
+    });
+    expect(projection[31]).toMatchObject({
+      liquidBalance: 0,
+      totalBalance: 25_000,
     });
   });
 
@@ -378,6 +384,42 @@ describe("buildRunwayForecast", () => {
       totalBalance: 50_300,
     });
   });
+
+  it.each([0, 0.12])(
+    "finances only the gap on a planned payment at rate %s",
+    (rate) => {
+      const data = forecastData();
+      data.recurringFlows = [];
+      data.snapshots = [
+        { accountId: "current", date: "2026-01-01", balance: 5_000 },
+      ];
+      const rows = projectBalances({
+        repository: buildRepository(data),
+        annualExpenditure: 0,
+        startDate: "2026-01-01",
+        months: 13,
+        includePlannedExpenditures: true,
+        shortfallBorrowingRate: rate,
+      });
+
+      expect(rows[1]?.monthlyBreakdown.spendingDrawdown.unfunded).toBe(1_000);
+      expect(rows[1]?.balances.totalBalance).toBe(-1_000);
+      expect(rows[1]?.balances.shortfallDebt).toBe(1_000);
+      expect(rows[1]?.accountBalances.current).toBe(0);
+      expect(rows[1]?.monthlyBreakdown.cashMovement).toMatchObject({
+        spending: 0,
+        plannedCashFlows: -5_000,
+      });
+      expect(rows.at(-1)?.balances.shortfallDebt).toBeCloseTo(
+        1_000 * (1 + rate),
+        6,
+      );
+      expect(rows.at(-1)?.balances.totalBalance).toBeCloseTo(
+        -1_000 * (1 + rate),
+        6,
+      );
+    },
+  );
 
   it("compounds balances at their expected return after inflation", () => {
     const data = forecastData();
@@ -626,5 +668,78 @@ describe("buildRunwayForecast", () => {
       committedCashFlows: 0,
       possibleDecisions: { expected: 0 },
     });
+
+    // The £500 income change can fund only £500 of an £800 transfer.
+    data.snapshots = data.snapshots.map((s) => ({ ...s, balance: 0 }));
+    data.recurringFlows = data.recurringFlows
+      .filter((f) => f.id === "isa-saving")
+      .map((f) => ({ ...f, amount: 800 }));
+    const rows = projectBalances({
+      repository: buildRepository(data),
+      startDate: "2026-01-01",
+      months: 1,
+      annualExpenditure: 0,
+      includePlannedExpenditures: false,
+    });
+    // £200 of additional spending then comes from the ISA.
+    expect(rows[1]?.accountBalances).toMatchObject({ current: 0, isa: 300 });
   });
 });
+
+it("charges a recurring bill to its source only when spending has no baseline", () => {
+  const data = forecastData();
+  data.recurringFlows.push({
+    id: "rent",
+    name: "Rent",
+    amount: 800,
+    currency: "GBP",
+    frequency: "monthly",
+    startDate: "2025-01-01",
+    fromAccountId: "current",
+  });
+  const input = {
+    repository: buildRepository(data),
+    startDate: "2026-01-01",
+    months: 1,
+    includePlannedExpenditures: false,
+  };
+  const explicit = projectBalances({ ...input, annualExpenditure: null });
+  const budget = projectBalances({ ...input, annualExpenditure: 9_600 });
+  expect(explicit[1]?.balances.cashBalance).toBe(11_700);
+  expect(budget[1]?.balances.cashBalance).toBe(11_700);
+});
+
+it("books earlier calendar receipts before later bills regardless of record order", () => {
+  const data = forecastData();
+  data.snapshots = [{ accountId: "current", date: "2026-01-01", balance: 20 }];
+  data.recurringFlows = [];
+  const rows = projectBalances({
+    repository: buildRepository(data),
+    startDate: "2026-01-01",
+    months: 1,
+    annualExpenditure: 120,
+    includePlannedExpenditures: false,
+    calendarMovements: [
+      { accountId: "current", date: "2026-01-20", amount: -100 },
+      { accountId: "current", date: "2026-01-10", amount: 100 },
+    ],
+  });
+  expect(rows[1]?.accountBalances.current).toBe(10);
+  expect(rows[1]?.monthlyBreakdown.spendingDrawdown.unfunded).toBe(0);
+});
+it.each([true, false])(
+  "funds ISA saving from salary with transfer first = %s",
+  (reverse) => {
+    const data = forecastData();
+    data.snapshots = data.snapshots.map((s) => ({ ...s, balance: 0 }));
+    if (reverse) data.recurringFlows.reverse();
+    const rows = projectBalances({
+      repository: buildRepository(data),
+      startDate: "2026-01-01",
+      months: 1,
+      annualExpenditure: 0,
+      includePlannedExpenditures: false,
+    });
+    expect(rows[1]?.accountBalances).toMatchObject({ current: 2500, isa: 500 });
+  },
+);

@@ -25,8 +25,7 @@ import {
   HmrcEmploymentObservationSchema,
 } from "./hmrcStaticImport";
 import {
-  DEFAULT_HOUSEHOLD,
-  EMPTY_HOUSEHOLD_OWNERSHIP,
+  defaultHouseholdFields,
   HouseholdOwnershipIndexSchema,
   HouseholdSchema,
   migrateHouseholdOwnership,
@@ -142,8 +141,12 @@ const WorkspaceSchema = z
     propertyComparableSearches: z
       .array(PropertyComparableSearchDefinitionSchema)
       .optional(),
-    household: HouseholdSchema.default(DEFAULT_HOUSEHOLD),
-    ownership: HouseholdOwnershipIndexSchema.default(EMPTY_HOUSEHOLD_OWNERSHIP),
+    household: HouseholdSchema.default(
+      () => defaultHouseholdFields().household,
+    ),
+    ownership: HouseholdOwnershipIndexSchema.default(
+      () => defaultHouseholdFields().ownership,
+    ),
     financialEntities: z.array(FinancialEntityRecordSchema).default([]),
     accountOwnerships: z.array(AccountOwnershipRecordSchema).default([]),
     shareOwnershipInterests: z.array(ShareOwnershipInterestSchema).default([]),
