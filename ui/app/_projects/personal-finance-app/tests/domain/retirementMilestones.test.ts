@@ -171,6 +171,71 @@ it("requires a funded retirement as well as repayment", async () => {
   expect((await search(withLoan("2027-04-30")))?.mortgageFree).toBeNull();
 });
 
+it.each([
+  { lean: 1200, fat: 1200, savings: 100, total: 3 },
+  { lean: 1200, fat: 1800, savings: 100, total: 6 },
+  { lean: 360, fat: 1200, savings: 500, total: 9 },
+  { lean: 360, fat: 1800, savings: 500, total: 12 },
+])(
+  "counts only the milestone searches needed for $lean/$fat with $savings saved",
+  async ({ lean, fat, savings, total }) => {
+    const progress = vi.fn<(done: number, total: number) => void>();
+    let time = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+      time += 60;
+      return time;
+    });
+    try {
+      await execute(
+        "stop",
+        { ...withLoan("2027-02-28", savings), budgets: { lean, fat } },
+        new AbortController().signal,
+        progress,
+      );
+    } finally {
+      clock.mockRestore();
+    }
+    expect(progress).toHaveBeenLastCalledWith(total, total);
+    const fractions = progress.mock.calls.map(([done, count]) => done / count);
+    expect(fractions).toEqual(fractions.toSorted((a, b) => a - b));
+    expect(progress.mock.calls.map(([done]) => done)).toContain(total - 3);
+  },
+);
+
+it("avoids reporting a zero denominator for an opening snapshot with no statements", async () => {
+  const input = stopInput();
+  const progress = vi.fn();
+  await execute(
+    "stop",
+    {
+      ...input,
+      endDate: input.facts.startDate,
+      budgets: { lean: 0, fat: 1200 },
+    },
+    new AbortController().signal,
+    progress,
+  );
+  expect(progress).not.toHaveBeenCalled();
+});
+
+it("drops the payoff search when no full-budget stop is funded", async () => {
+  const input = withLoan("2027-02-28", 100);
+  input.facts.annualNetEmploymentIncome = 0;
+  const progress = vi.fn();
+  const result = await execute(
+    "stop",
+    { ...input, budgets: { lean: 1200, fat: 1200 } },
+    new AbortController().signal,
+    progress,
+  );
+  expect(result.milestones).toMatchObject({
+    full: null,
+    mortgageFree: null,
+    hasMortgage: true,
+  });
+  expect(progress).toHaveBeenLastCalledWith(3, 3);
+});
+
 it("distinguishes an outstanding mortgage from a plan without debt", async () => {
   const input = withLoan();
   input.facts.mortgagePayments = [];

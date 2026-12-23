@@ -29,6 +29,7 @@ function dayAfter(date: string) {
 
 // Up to the stop, every trial shares the same earnings and mortgage history.
 // Use actual balances so a scheduled payment alone cannot prove payoff.
+// Without a worker, cancellation must wait for this one synchronous projection.
 function mortgagePayoff(plan: Plan) {
   const loans = new Set(
     plan.accounts.filter((a) => a.isMortgage && a.balance < 0).map((a) => a.id),
@@ -82,9 +83,15 @@ function stopSearch(input: StopRequest, next: ReturnType<typeof checkpoint>) {
   const payChanges =
     input.facts.annualNetEmploymentIncome > 0 ||
     Boolean(scenarios.working.contributions?.length);
+  const budgets = new Set([retired.annualSpending]);
+  if (input.budgets) {
+    validateBudgets(retired, input.budgets);
+    budgets.add(input.budgets.lean);
+    budgets.add(input.budgets.fat);
+  }
   const payoff = input.budgets && mortgagePayoff(working);
-  const searches = input.budgets ? 3 : 1;
-  const total = working.periods.length * (searches + Number(Boolean(payoff)));
+  const total =
+    working.periods.length * (budgets.size + Number(Boolean(payoff)));
   return { working, retired, next, payoff, total, payChanges, offset: 0 };
 }
 
@@ -123,19 +130,18 @@ export async function stopDates(
   const search = stopSearch(input, checkpoint(signal, progress));
   const { payoff, retired } = search;
   if (!input.budgets) return { date: await firstStop(search) };
-  validateBudgets(retired, input.budgets);
   const full = await firstStop(search);
+  // Reserve a payoff search until the full-budget result rules it out.
+  const checkPayoff = payoff && full && full < payoff;
+  if (payoff && !checkPayoff) search.total -= retired.periods.length;
   const atBudget = (amount: number) =>
     amount === retired.annualSpending ? full : firstStop(search, amount);
   const lean = await atBudget(input.budgets.lean);
   const fat = await atBudget(input.budgets.fat);
-  let mortgageFree = null;
-  if (full && payoff) {
-    mortgageFree =
-      full >= payoff
-        ? full
-        : await firstStop(search, retired.annualSpending, payoff);
-  }
+  let mortgageFree = payoff ? full : null;
+  if (checkPayoff)
+    mortgageFree = await firstStop(search, retired.annualSpending, payoff);
+  if (search.total > 0) progress(search.total, search.total);
   return {
     date: full,
     milestones: {
