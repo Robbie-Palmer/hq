@@ -4,6 +4,7 @@ import {
   type RetirementCapitalForecast,
 } from "./retirementCapital";
 import type { RetirementProjectionRangeComparison } from "./retirementProjectionRange";
+import { lastStatementBeforeStop } from "./retirementTarget";
 
 function milestones(
   { accounts, points }: RetirementCapitalForecast,
@@ -64,13 +65,8 @@ function fundingSummary(
   const bridge = months.filter(
     ({ date }) => date >= retirementDate && (!nextAccess || date < nextAccess),
   );
-  // A statement on the stop date already includes that period's spending.
-  // Only an opening snapshot can represent the starting balance on that day.
-  const beforeStop = statements.findLast(
-    (row) =>
-      row.date < retirementDate ||
-      (row.openingSnapshot && row.date === retirementDate),
-  );
+  const beforeStop =
+    statements[lastStatementBeforeStop(statements, retirementDate)];
   return {
     beforeStop,
     nextAccess,

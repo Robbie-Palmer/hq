@@ -9,6 +9,7 @@ import {
   type RetirementCapitalAccount,
   type RetirementCapitalScenario,
 } from "../../domain/retirementCapital";
+import { targetAtStop } from "../../domain/retirementTarget";
 
 const cash: RetirementCapitalAccount = {
   id: "cash",
@@ -581,5 +582,176 @@ describe("Retirement reserve estimates", () => {
         (point) => point.spendingShortfall,
       ),
     ).toEqual([0, 100, 100, 0]);
+  });
+});
+
+describe("Financial independence at retirement", () => {
+  const start = "2026-01-31";
+  const debt = {
+    ...loan,
+    id: "card",
+    assetType: "debt" as const,
+    balance: -200,
+  };
+  const payment = { date: "2026-02-28", principal: 100, interest: 10, fees: 5 };
+
+  it("counts locked savings and subtracts debts without schedules, excluding the home", () => {
+    const model = comparison(
+      {
+        accounts: [cash, pension, loan, home, debt],
+        mortgagePayments: undefined,
+      },
+      start,
+    );
+    expect(targetAtStop(model, 0.04)).toEqual({
+      date: start,
+      capital: 5700,
+      mortgage: 0,
+      annual: 12000,
+      target: 300000,
+    });
+  });
+
+  it("keeps unscheduled debt when later instalments belong to another loan", () => {
+    const model = comparison(
+      {
+        accounts: [
+          cash,
+          pension,
+          loan,
+          { ...loan, id: "second", balance: -500 },
+          debt,
+        ],
+        mortgagePayments: [
+          { ...payment, accountId: "loan", date: "2026-02-01" },
+          { ...payment, accountId: "card", date: "2029-01-01" },
+          { ...payment, date: "2029-01-01" },
+        ],
+      },
+      start,
+    );
+    expect(targetAtStop(model, 0.04)).toMatchObject({
+      capital: 5300,
+      mortgage: 115,
+    });
+  });
+
+  it("uses the last balance before stopping, including real spending growth but excluding one-off bills from the budget", () => {
+    const model = comparison(
+      {
+        annualSpending: 1200,
+        annualSpendingGrowthRate: 0.155,
+        accounts: [{ ...cash, balance: 10000 }],
+        withdrawalOrder: ["cash"],
+        endDate: "2027-02-28",
+        mortgagePayments: [],
+        plannedFlows: [
+          {
+            accountId: "cash",
+            label: "Trip",
+            date: "2027-01-31",
+            amount: -1100,
+          },
+        ],
+      },
+      "2027-02-28",
+    );
+    model.centralForecast.assumption = {
+      ...assumption,
+      annualSpendingChange: 0.05,
+    };
+    expect(targetAtStop(model, 0.04)).toEqual({
+      date: "2027-01-31",
+      capital: 6924.52,
+      annual: 1260,
+      mortgage: 0,
+      target: 31500,
+    });
+    model.workChangeDate = "2027-02-01";
+    expect(targetAtStop(model, 0.04)?.date).toBe("2027-01-31");
+  });
+
+  it("keeps a valuation-day instalment but drops charges already reflected in the starting balance", () => {
+    const model = comparison(
+      {
+        annualSpending: 0,
+        mortgagePayments: [
+          { ...payment, date: start, principal: 10 },
+          { ...payment, principal: 50 },
+          { ...payment, date: "2026-03-15" },
+        ],
+      },
+      start,
+    );
+    model.centralForecast.assumption = { ...assumption, annualInflation: 0 };
+    expect(targetAtStop(model, 0.04)).toMatchObject({
+      capital: 6000,
+      mortgage: 145,
+    });
+    model.workChangeDate = "2026-03-15";
+    expect(targetAtStop(model, 0.04)).toMatchObject({
+      capital: 5910,
+      mortgage: 55,
+    });
+  });
+
+  it("prices later instalments at the last available statement and stops at payoff", () => {
+    const model = comparison(
+      {
+        endDate: "2026-02-28",
+        annualSpending: 0,
+        mortgagePayments: [
+          { ...payment, date: "2027-02-28" },
+          { ...payment, date: "2027-02-15", principal: 40 },
+          { ...payment, date: "2027-03-31" },
+        ],
+      },
+      start,
+    );
+    expect(targetAtStop(model, 0.04)?.mortgage).toBe(
+      Number((55 / 1.1 + 75 / 1.1 ** (13 / 12)).toFixed(2)),
+    );
+  });
+
+  it("removes payments cancelled by a sale inside and beyond the forecast", () => {
+    const model = comparison(
+      {
+        accounts: [cash, pension, home, loan],
+        mortgagePayments: [payment, { ...payment, date: "2029-01-31" }],
+        housingReleases: [
+          {
+            id: "sale",
+            date: "2026-02-01",
+            sourcePropertyAccountId: "home",
+            destinationAccountId: "cash",
+            grossProceeds: 10000,
+            retainedHousingValue: 0,
+            tax: 0,
+            fees: 0,
+            liabilitySettlements: [{ accountId: "loan", amount: 100 }],
+          },
+        ],
+      },
+      start,
+    );
+    expect(targetAtStop(model, 0.04)).toMatchObject({
+      capital: 6000,
+      mortgage: 0,
+    });
+    // Dropping a settled loan from the closing balances must also leave it paid off.
+    const last = model.centralForecast.forecast.points.at(-1);
+    if (!last) throw new Error("Missing closing statement");
+    delete last.statement.balances.loan;
+    expect(targetAtStop(model, 0.04)?.mortgage).toBe(0);
+  });
+
+  it("omits comparisons without a qualifying balance, a stop in range or a valid rate", () => {
+    const model = comparison();
+    expect(targetAtStop(model, 0)).toBeNull();
+    expect(targetAtStop(model, 1.1)).toBeNull();
+    model.workChangeDate = "2027-02-01";
+    expect(targetAtStop(model, 0.04)).toBeNull();
+    model.workChangeDate = "2025-12-31";
+    expect(targetAtStop(model, 0.04)).toBeNull();
   });
 });
