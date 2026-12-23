@@ -545,12 +545,30 @@ function dayBefore(date: string): string {
   return format(addDays(parseISO(date), -1), "yyyy-MM-dd");
 }
 
+// Estimated pay has no editable ID to select in a saved job change.
+export function replacedPayIds(
+  repository: AssetTrackerRepository,
+  scenario: JobMoveScenario,
+) {
+  const memberId =
+    scenario.householdMemberId ?? repository.household?.members[0]?.id;
+  const replaced = new Set(scenario.replacedRecurringFlowIds);
+  for (const flow of repository.recurringFlows) {
+    if (
+      flow.projection?.kind === "payroll" &&
+      flow.projection.memberId === memberId
+    )
+      replaced.add(flow.id);
+  }
+  return replaced;
+}
+
 function withoutReplacedFlows(
-  flows: readonly RecurringFlow[],
+  repository: AssetTrackerRepository,
   scenario: JobMoveScenario,
 ): RecurringFlow[] {
-  const replaced = new Set(scenario.replacedRecurringFlowIds);
-  return flows.flatMap((flow) => {
+  const replaced = replacedPayIds(repository, scenario);
+  return repository.recurringFlows.flatMap((flow) => {
     if (!replaced.has(flow.id)) return [flow];
     if (flow.startDate >= scenario.transitionDate) return [];
     const endDate = dayBefore(scenario.transitionDate);
@@ -572,7 +590,7 @@ function scenarioFlows(
   compensation: JobMoveCompensation,
   valuationDate: string,
 ): { flows: RecurringFlow[] | null; warnings: string[] } {
-  const flows = withoutReplacedFlows(repository.recurringFlows, scenario);
+  const flows = withoutReplacedFlows(repository, scenario);
   if (scenario.employmentStatus === "unemployed")
     return { flows, warnings: [] };
   if (
@@ -659,7 +677,7 @@ function replacedCompensation(
   scenario: JobMoveScenario,
   asOfDate: string,
 ): CompensationTotals | null {
-  const replaced = new Set(scenario.replacedRecurringFlowIds);
+  const replaced = replacedPayIds(repository, scenario);
   const totals: CompensationTotals = {
     annualTakeHomePay: 0,
     annualEmployeePensionContribution: 0,

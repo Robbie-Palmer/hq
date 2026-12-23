@@ -55,6 +55,12 @@ export type FlowSankeyLink = {
 export type FlowSankeyData = {
   nodes: FlowSankeyNode[];
   links: FlowSankeyLink[];
+  breakdown?: Array<{
+    kind: "payroll" | "mortgage-share";
+    id: string;
+    label: string;
+    value: number;
+  }>;
   taxYear?: string;
 };
 
@@ -552,6 +558,10 @@ function addTaxEstimateLinks(
   }
 }
 
+function activeOn(flow: RecurringFlow, date: string) {
+  return flow.startDate <= date && (!flow.endDate || flow.endDate >= date);
+}
+
 export function buildFlowSankeyData(
   accounts: FlowSankeyAccount[],
   flows: RecurringFlow[],
@@ -563,6 +573,7 @@ export function buildFlowSankeyData(
   const openAccountIds = new Set(openAccounts.map((account) => account.id));
   const activeFlows = flows.filter(
     (flow) =>
+      activeOn(flow, asOfDate) &&
       (flow.fromAccountId == null || openAccountIds.has(flow.fromAccountId)) &&
       (flow.toAccountId == null || openAccountIds.has(flow.toAccountId)),
   );
@@ -616,6 +627,18 @@ export function buildFlowSankeyData(
     },
   };
 
+  const breakdown = activeFlows.flatMap((flow) => {
+    if (!flow.projection) return [];
+    const { kind } = flow.projection;
+    return [
+      {
+        id: flow.id,
+        kind,
+        label: flow.name,
+        value: roundCurrencyValue(recurringFlowValue(flow, liabilityBalances)),
+      } as const,
+    ];
+  });
   const hasGrossPayFlow = addRecurringFlowLinks(
     activeFlows,
     liabilityBalances,
@@ -633,6 +656,7 @@ export function buildFlowSankeyData(
 
   return {
     nodes,
+    ...(breakdown.length ? { breakdown } : {}),
     links: Array.from(linkTotals.values()).map((link) => ({
       ...link,
       value: roundCurrencyValue(link.value),
@@ -825,9 +849,9 @@ export function buildBaseCurrencyFlowSankeyData(
     ...account,
     latestBalance: balances.get(account.id) ?? 0,
   }));
-  const resolved = repository.recurringFlows.map((flow) =>
-    resolveFlowInBaseCurrency(repository, flow, date),
-  );
+  const resolved = repository.recurringFlows
+    .filter((f) => activeOn(f, date))
+    .map((flow) => resolveFlowInBaseCurrency(repository, flow, date));
   if (resolved.some((item) => item == null)) return { nodes: [], links: [] };
   const conversionAccounts = resolved.flatMap((item) => item?.accounts ?? []);
   const flows = resolved.flatMap((item) => item?.flows ?? []);

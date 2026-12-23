@@ -2,6 +2,7 @@
 
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { CashAccountProfiles } from "./cash-account-profiles";
 import { DataControls } from "./data-controls";
 import { ProfileAges } from "./profile-ages";
 import { StatePensionProfile } from "./state-pension-profile";
@@ -71,6 +72,7 @@ export function SettingsRoute() {
         </p>
       </div>
       <ProfileAges />
+      <CashAccountProfiles />
       <StatePensionProfiles />
       <DataControls mode="settings" />
     </div>

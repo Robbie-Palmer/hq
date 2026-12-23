@@ -100,7 +100,16 @@ export const StoredRecurringFlowSchema = flowRecord.superRefine(
     validateRecurringFlowDefinition(flow, context),
 );
 
-export type RecurringFlow = z.infer<typeof RecurringFlowSchema>;
+// Forecast metadata is deliberately absent from the stored flow schema.
+export type RecurringFlow = z.infer<typeof RecurringFlowSchema> & {
+  projection?:
+    | {
+        kind: "payroll";
+        memberId: string;
+        method: "net-pay" | "salary-sacrifice";
+      }
+    | { kind: "mortgage-share" };
+};
 
 export function recurringFlowMoney(flow: RecurringFlow): Money | null {
   return flow.amount == null

@@ -31,6 +31,39 @@ describe("createLocalAssetTrackerApi", () => {
     otherMemberId: "sam",
     kind: "cohabiting",
   } as const;
+  it("validates cash ownership and keeps account preferences across backups and competing writes", async () => {
+    mockLocks();
+    const api = createApi();
+    const edit = {
+      memberId: "alex",
+      previous: null,
+      accountId: "nationwide-current",
+    };
+    for (const accountId of [
+      "marcus-savings",
+      "vanguard-global-all-cap",
+      "missing",
+    ]) {
+      await expect(
+        api.setDefaultCashAccount({ ...edit, accountId }),
+      ).rejects.toThrow(/open GBP/);
+    }
+    const result = await api.setDefaultCashAccount(edit);
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+    const backup = createAssetTrackerBackup(result);
+    expect(backup.schemaVersion).toBe(10);
+    await expect(api.setDefaultCashAccount(edit)).rejects.toThrow(/changed/);
+    const clear = { ...edit, accountId: null, previous: edit.accountId };
+    const restored = await api.restoreBackup(backup);
+    await expect(api.setDefaultCashAccount(clear)).rejects.toThrow(/changed/);
+    const cleared = await api.setDefaultCashAccount({
+      ...clear,
+      localDatasetId: restored.localDatasetId,
+    });
+    expect(createAssetTrackerBackup(cleared).schemaVersion).toBe(7);
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+  });
+
   it("protects relationships across tabs, restores and plan changes", async () => {
     mockLocks();
     const api = createApi();
@@ -181,7 +214,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v8", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v9", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -191,7 +224,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v8")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v9")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);

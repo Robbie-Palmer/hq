@@ -76,6 +76,11 @@ function renderProvider(children: ReactNode = <CaptureTracker />) {
 
 const commandMappings = [
   [
+    "setDefaultCashAccount",
+    "setDefaultCashAccount",
+    "default cash account updated",
+  ],
+  [
     "setHouseholdRelationship",
     "setHouseholdRelationship",
     "household relationship updated",

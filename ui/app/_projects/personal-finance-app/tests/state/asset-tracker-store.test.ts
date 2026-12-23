@@ -372,6 +372,7 @@ describe("Asset Tracker failure diagnostics", () => {
         members: demo.household.members.map((member) => ({
           ...member,
           birthMonth: "1981-08",
+          defaultCashAccountId: "nationwide-current",
           statePension: {
             startDate: "2050-05-01",
             asOfDate: "2025-09-10",
@@ -404,6 +405,7 @@ describe("Asset Tracker failure diagnostics", () => {
       const output = String(log.mock.calls[0]?.[0]);
       expect(output).not.toContain("1981-08");
       expect(output).not.toContain("relationships");
+      expect(output).not.toContain("defaultCashAccountId");
       expect(
         sanitizeDiagnostic(state).assetData.value.household.relationships,
       ).toBeUndefined();
@@ -477,4 +479,45 @@ it("keeps other members' saved scenarios out of the active member's view", () =>
   expect(selectAssetTrackerViews.resultFunc(data).savingScenarios).toEqual([
     alex,
   ]);
+});
+
+it("uses salary-only pay in planning without presenting it as a saved payment", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+    const data = getDemoAssetTrackerData();
+    const sam = data.household.members.find((m) => m.id === "sam");
+    const role = data.salaryHistory.find(
+      (r) => r.id === "sam-fieldwork-full-time",
+    );
+    if (!sam || !role) throw Error("Missing demo salary");
+    sam.defaultCashAccountId = "nationwide-current";
+    data.salaryHistory = [
+      {
+        ...role,
+        employeePension: undefined,
+        employerPension: undefined,
+        takeHomePay: undefined,
+      },
+    ];
+    data.jobMoveScenarios = [];
+    data.recurringFlows = [];
+    data.ownership.recurringFlows = {};
+    const views = selectAssetTrackerViews.resultFunc(data);
+    expect(views.estimatedPayIds).toEqual(["sam"]);
+    expect(views.forecastFlows).toMatchObject([
+      {
+        toAccountId: "nationwide-current",
+        projection: { kind: "payroll", memberId: "sam" },
+      },
+    ]);
+    expect(views.recurringFlows).toEqual([]);
+    expect(
+      views.employmentPayReferences.find((r) => r.id === "sam")
+        ?.annualRecordedGrossPay,
+    ).toBeNull();
+    expect(data.recurringFlows).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

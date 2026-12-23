@@ -15,15 +15,16 @@ Saving or restoring loans and shared equity upgrades storage to
 to `assettracker:data:v4`. A saved household retirement plan upgrades storage
 to `assettracker:data:v5`. Saving or restoring a monthly saving scenario moves
 it to `assettracker:data:v6`. Saving or restoring a household relationship
-moves it to `assettracker:data:v7`. The newest version takes precedence even after a
+moves it to `assettracker:data:v7`. Choosing or restoring a default cash account
+uses `assettracker:data:v8`. The newest version takes precedence even after a
 clear or reset. Close older tabs before editing. Their writes go to retired
 storage keys and will be ignored by the current build.
 State Pension edits, loan and equity edits, income imports and clears require
 Web Locks and share the original v1 lock with other workspace changes.
 All writes from v4 onwards, including imports, backup restores, clears and resets, require
 Web Locks. Reads and backup downloads remain available without them.
-Downloads use version 9 for relationships, version 8 for saving scenarios
-without relationships and version 7 otherwise. All three include any saved
+Downloads use version 10 for default cash accounts, version 9 for relationships, version 8 for saving scenarios
+without relationships and version 7 otherwise. All four include any saved
 retirement plan. Earlier backups, including
 version 6 with State Pension forecasts, can still be restored.
 
@@ -81,12 +82,12 @@ Exploring the forecast does not change the saved plan.
 
 ## Recovering a workspace after a rollback
 
-After a workspace upgrades to v7, keep the v7 workspace reader and the
-version 9 backup reader even if the planner changes are reverted. An older
+After a workspace upgrades to v8, keep the v8 workspace reader and the
+version 10 backup reader even if the planner changes are reverted. An older
 build can show stale data or a load error.
 
 If an older build has already been deployed, stop editing and leave browser
-storage intact. Deploy the last working v7-capable build on the same origin.
+storage intact. Deploy the last working v8-capable build on the same origin.
 Reopen Asset Tracker in the same browser profile, verify the latest balances,
-forecasts, relationships, saved plan and saving scenarios, then download a
-new backup. Do not copy v7 data into an older key or clear the site to dismiss a load error.
+forecasts, default cash accounts, relationships, saved plan and saving scenarios, then download a
+new backup. Do not copy v8 data into an older key or clear the site to dismiss a load error.

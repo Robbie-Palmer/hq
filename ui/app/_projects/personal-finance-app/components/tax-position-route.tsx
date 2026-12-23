@@ -52,6 +52,7 @@ const selectTaxPositionRoute = selectAssetTrackerFields(
   "exportTaxEstimate",
   "household",
   "taxEstimate",
+  "estimatedPayIds",
   "taxMemberIds",
 );
 
@@ -830,11 +831,11 @@ export function TaxPositionRoute() {
   );
 }
 
-function TaxPosition(
-  props: Readonly<ReturnType<typeof selectTaxPositionRoute>>,
-) {
-  const { exportTaxEstimate, household, taxEstimate, taxMemberIds } = props;
-  const [showExplanations, setShowExplanations] = useState(false);
+function useTaxView({
+  household,
+  taxMemberIds,
+  taxEstimate,
+}: ReturnType<typeof selectTaxPositionRoute>) {
   const [selection, setSelection] = useState<string>();
   const { views, householdMemberIds, selfMemberId, activeViewId } = taxViews(
     household,
@@ -844,6 +845,23 @@ function TaxPosition(
   const initial =
     views.find(({ id }) => id === activeViewId) ?? householdTaxView;
   const view = views.find(({ id }) => id === selection) ?? initial;
+  return {
+    view,
+    views,
+    showSelector,
+    selfMemberId,
+    householdMemberIds,
+    setSelection,
+  };
+}
+
+function TaxPosition(
+  props: Readonly<ReturnType<typeof selectTaxPositionRoute>>,
+) {
+  const { exportTaxEstimate, taxEstimate, taxMemberIds } = props;
+  const [showExplanations, setShowExplanations] = useState(false);
+  const picker = useTaxView(props);
+  const { view, showSelector, householdMemberIds, selfMemberId } = picker;
   const { memberIds } = view;
   const { householdView, visiblePeople, scopedUnsupported, scopedTotalPence } =
     taxViewResult(taxEstimate, taxMemberIds, memberIds);
@@ -856,7 +874,11 @@ function TaxPosition(
         showExplanations={showExplanations}
       />
       {showSelector && (
-        <TaxViewPicker views={views} view={view} setSelection={setSelection} />
+        <TaxViewPicker
+          views={picker.views}
+          view={view}
+          setSelection={picker.setSelection}
+        />
       )}
       {scopedUnsupported.length > 0 && (
         <UnsupportedNotice cases={scopedUnsupported} />
@@ -867,7 +889,11 @@ function TaxPosition(
         totalPence={scopedTotalPence}
         householdView={householdView}
       />
-      <TaxContext view={view} count={visiblePeople.length} />
+      <TaxContext
+        view={view}
+        count={visiblePeople.length}
+        estimatedPayIds={props.estimatedPayIds}
+      />
       <TaxSetupForm
         key={view.id}
         householdMemberIds={householdMemberIds}
@@ -920,11 +946,17 @@ function TaxViewPicker({
 function TaxContext({
   view,
   count,
-}: Readonly<{ view: TaxView; count: number }>) {
+  estimatedPayIds,
+}: Readonly<{ view: TaxView; count: number; estimatedPayIds: string[] }>) {
   const { memberIds } = view;
   return (
     <>
-      {" "}
+      {estimatedPayIds?.some((id) => !memberIds || memberIds.includes(id)) && (
+        <p className="text-sm text-muted-foreground">
+          Salary history supplies estimated payroll where tax records are
+          missing. Check the pay and pension assumptions against your payslips.
+        </p>
+      )}
       {view.relationship && (
         <CoupleTaxContext
           key={JSON.stringify(view.relationship)}

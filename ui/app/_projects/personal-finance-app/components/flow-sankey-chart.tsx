@@ -22,6 +22,7 @@ import {
   type FlowSankeyData,
   type FlowSankeyLink,
   type FlowSankeyNode,
+  formatAccountCurrency,
   formatCurrency,
 } from "@/app/_projects/personal-finance-app/lib";
 import {
@@ -238,6 +239,58 @@ function flowMapDescription(data: FlowSankeyData): string {
     : `${base}, and the ${data.taxYear.replace("-", "/")} UK tax estimate.`;
 }
 
+function FlowHeader({
+  data,
+  currency,
+}: Readonly<{ data: FlowSankeyData; currency: Currency }>) {
+  const shares =
+    data.breakdown?.filter((row) => row.kind === "mortgage-share") ?? [];
+  const payroll = data.breakdown?.filter((row) => row.kind === "payroll") ?? [];
+  return (
+    <CardHeader>
+      <CardTitle>Regular Flow Map</CardTitle>
+      <CardDescription>{flowMapDescription(data)}</CardDescription>
+      {shares.length > 0 && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {shares.length > 1 && (
+            <strong>
+              Mortgage payment{" "}
+              {formatAccountCurrency(
+                shares.reduce((sum, l) => sum + l.value, 0),
+                currency,
+              )}
+              /mo
+            </strong>
+          )}
+          {shares.map((l) => (
+            <span key={l.id}>
+              {l.label}{" "}
+              <strong>{formatAccountCurrency(l.value, currency)}</strong>
+            </span>
+          ))}
+        </div>
+      )}
+      {payroll.length > 0 && (
+        <>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {payroll.map((row) => (
+              <span key={row.id}>
+                {row.label}{" "}
+                <strong>{formatAccountCurrency(row.value, currency)}</strong>
+              </span>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Estimated payroll uses the latest salary. Where terms are unknown,
+            pension rates apply to full pay before income tax. Choose the
+            account for pay and bills in Settings.
+          </p>
+        </>
+      )}
+    </CardHeader>
+  );
+}
+
 export function FlowSankeyChart({
   data: flowData,
   currency,
@@ -315,10 +368,7 @@ export function FlowSankeyChart({
 
   return (
     <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>Regular Flow Map</CardTitle>
-        <CardDescription>{flowMapDescription(data)}</CardDescription>
-      </CardHeader>
+      <FlowHeader data={flowData} currency={currency} />
       <CardContent className="px-2 sm:px-6">
         {!hasFlows ? (
           <p className="px-2 text-sm text-muted-foreground">

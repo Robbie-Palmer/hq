@@ -59,6 +59,7 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "withdrawalRate",
   "valuationDate",
   "accountDetails",
+  "forecastFlows",
   "recurringFlows",
   "baselineCashFlows",
   "household",
@@ -73,7 +74,10 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
 type PlannerTracker = ReturnType<typeof selectRetirementStressPlanner>;
 
 function plannerInputs(tracker: PlannerTracker, date: string) {
-  const receipts = retirementReceipts(tracker);
+  const receipts = retirementReceipts({
+    ...tracker,
+    recurringFlows: tracker.forecastFlows ?? tracker.recurringFlows,
+  });
   const accounts = retirementAccounts(
     { ...tracker, recurringFlows: receipts },
     date,

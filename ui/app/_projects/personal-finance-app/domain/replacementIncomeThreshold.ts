@@ -14,6 +14,7 @@ import {
   type JobMoveCompensation,
   type JobMoveScenario,
   type JobMoveScenarioComparison,
+  replacedPayIds,
 } from "./jobMoveScenario";
 
 export type ReplacementIncomeGoal =
@@ -376,7 +377,7 @@ function otherIncome(
   repository: AssetTrackerRepository,
   scenario: JobMoveScenario,
 ): string[] {
-  const replaced = new Set(scenario.replacedRecurringFlowIds);
+  const replaced = replacedPayIds(repository, scenario);
   return repository.recurringFlows.flatMap((flow) =>
     !replaced.has(flow.id) &&
     flow.fromAccountId == null &&

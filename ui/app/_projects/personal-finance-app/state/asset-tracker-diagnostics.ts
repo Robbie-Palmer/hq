@@ -1,4 +1,5 @@
 const privateFields = new Set([
+  "defaultCashAccountId",
   "birthMonth",
   "positions",
   "statePension",

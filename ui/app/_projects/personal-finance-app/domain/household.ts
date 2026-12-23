@@ -25,6 +25,7 @@ import type { SpendingBaseline } from "./spendingBaseline";
 export const DEFAULT_HOUSEHOLD_MEMBER_ID = "primary";
 
 export const HouseholdMemberSchema = z.object({
+  defaultCashAccountId: z.string().min(1).optional(),
   birthMonth: BirthMonthSchema.optional(),
   statePension: SavedStatePensionSchema.optional(),
   id: z.string().trim().min(1),
@@ -692,10 +693,16 @@ function scaleDecisionGroup(group: DecisionStageGroup, share: number) {
   };
 }
 
-function memberMortgageTerms(terms: MortgageTerms, fraction: number) {
+function memberMortgageTerms(
+  terms: MortgageTerms,
+  owner: Ownership | undefined,
+  memberId: string,
+) {
+  if (!owner) return terms;
+  const allocate = memberAmount(owner, memberId);
   const portion = (entry: { date: string; amount: number }) => ({
     ...entry,
-    amount: scale(entry.amount, fraction),
+    amount: allocate(entry.amount),
   });
   const allowance = terms.overpaymentAllowance;
   return {
@@ -705,7 +712,7 @@ function memberMortgageTerms(terms: MortgageTerms, fraction: number) {
     recordedPayments: terms.recordedPayments?.map(portion),
     overpaymentAllowance: allowance && {
       ...allowance,
-      amount: scale(allowance.amount, fraction),
+      amount: allocate(allowance.amount),
     },
   };
 }
@@ -755,6 +762,26 @@ function memberFunding(
   return { capitalFlows, depositPayers };
 }
 
+export function memberCashAccounts(data: AssetTrackerData, memberId: string) {
+  return data.accounts.filter((account) => {
+    const owner = data.ownership.accounts[account.id];
+    return (
+      !account.closedAt &&
+      account.assetType === "cash" &&
+      account.currency === "GBP" &&
+      owner &&
+      ownershipShare(owner, memberId) > 0
+    );
+  });
+}
+
+export function preferredCashAccount(data: AssetTrackerData, memberId: string) {
+  const key = data.household.members.find(
+    (m) => m.id === memberId,
+  )?.defaultCashAccountId;
+  return memberCashAccounts(data, memberId).find((a) => a.id === key);
+}
+
 export function scopeAssetTrackerData(
   data: AssetTrackerData,
 ): AssetTrackerData {
@@ -775,7 +802,8 @@ export function scopeAssetTrackerData(
             ...account,
             mortgageTerms: memberMortgageTerms(
               account.mortgageTerms,
-              share(data.ownership.accounts[account.id]),
+              data.ownership.accounts[account.id],
+              scope.memberId,
             ),
           }
         : account,

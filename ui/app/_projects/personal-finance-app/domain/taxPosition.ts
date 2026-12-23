@@ -264,7 +264,7 @@ function inferredEmploymentIncome(
               timing: "to-date" as const,
               sourceRecordId: `recurring-taxable-pay-to-date-${memberId}-${taxYear}`,
               detail:
-                "Estimated from recurring gross pay less salary-sacrifice pension contributions to date.",
+                "Estimated from recurring gross pay less pre-tax pension contributions to date.",
             },
           },
         ]),
@@ -283,7 +283,7 @@ function inferredEmploymentIncome(
               timing: "year-end" as const,
               sourceRecordId: `recurring-taxable-pay-forecast-${memberId}-${taxYear}`,
               detail:
-                "Forecast from recurring gross pay less salary-sacrifice pension contributions for the rest of the tax year.",
+                "Forecast from recurring gross pay less pre-tax pension contributions for the rest of the tax year.",
             },
           },
         ]),
@@ -298,7 +298,7 @@ function inferredPensionContributions(
 ): TaxPositionData["contributions"] {
   const { from, to } = taxYearDates(taxYear);
   const throughDate = dateWithinRange(asOfDate, from, to);
-  return data.recurringFlows.flatMap((flow) => {
+  return data.recurringFlows.flatMap((flow: RecurringFlow) => {
     if (
       (flow.compensationKind !== "employeePension" &&
         flow.compensationKind !== "employerPension") ||
@@ -325,12 +325,18 @@ function inferredPensionContributions(
       to: throughDate,
     });
     const remainingPence = Math.max(projectedPence - toDatePence, 0);
+    const netPay =
+      flow.compensationKind === "employeePension" &&
+      flow.projection?.kind === "payroll" &&
+      flow.projection.method === "net-pay";
     const contribution = {
       memberId,
       accountId: flow.toAccountId,
       kind: "pension" as const,
-      pensionMethod: "salary-sacrifice" as const,
-      employerContribution: true,
+      pensionMethod: netPay
+        ? ("net-pay" as const)
+        : ("salary-sacrifice" as const),
+      employerContribution: !netPay,
     };
     return [
       ...(toDatePence <= 0

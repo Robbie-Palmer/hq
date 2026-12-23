@@ -21,6 +21,7 @@ import {
   getHouseholdTaxEstimate,
 } from "@/app/_projects/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/app/_projects/personal-finance-app/lib/demoData";
+import { CashAccountProfiles } from "../../components/cash-account-profiles";
 import { IncomeRoute } from "../../components/income-route";
 
 vi.mock(
@@ -229,6 +230,59 @@ describe("Asset Tracker project routes", () => {
       soleTraderScenarios: getDemoAssetTrackerData().soleTraderScenarios ?? [],
       exportTaxEstimate: vi.fn(),
     } as unknown as ReturnType<typeof useAssetTracker>);
+  });
+
+  it("lets a member replace a closed cash account or return to automatic selection", async () => {
+    const existing = mockUseAssetTracker();
+    const save = vi
+      .fn()
+      .mockRejectedValueOnce(Error("stale"))
+      .mockResolvedValueOnce(undefined);
+    mockUseAssetTracker.mockReturnValue({
+      ...existing,
+      household: {
+        ...existing.household,
+        members: [
+          { id: "alex", displayName: "Alex", defaultCashAccountId: "closed" },
+        ],
+      },
+      cashAccountsByMember: {
+        alex: [{ id: "new", name: "Bank", provider: "Example" }],
+      },
+      setDefaultCashAccount: save,
+    });
+    render(<CashAccountProfiles />);
+    const choice = screen.getByLabelText("Cash account for Alex");
+    const button = screen.getByRole("button", { name: "Save account" });
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/unavailable/);
+    fireEvent.change(choice, { target: { value: "new" } });
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong",
+    );
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        memberId: "alex",
+        accountId: "new",
+        previous: "closed",
+      }),
+    );
+    fireEvent.change(choice, { target: { value: "" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ accountId: null }),
+    );
+  });
+
+  it("identifies salary estimates in the tax view", () => {
+    mockUseAssetTracker.mockReturnValue({
+      ...mockUseAssetTracker(),
+      estimatedPayIds: ["alex"],
+    });
+    render(<TaxPositionRoute />);
+    expect(screen.getByText(/supplies estimated payroll/)).toBeVisible();
   });
 
   it("keeps contracting out of the default Income history view", async () => {

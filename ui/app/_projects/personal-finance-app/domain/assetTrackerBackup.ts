@@ -9,7 +9,7 @@ import { CurrencySchema } from "./currency";
 
 export const ASSET_TRACKER_BACKUP_FORMAT =
   "assettracker-household-backup" as const;
-export const ASSET_TRACKER_BACKUP_VERSION = 9 as const;
+export const ASSET_TRACKER_BACKUP_VERSION = 10 as const;
 
 const AssetTrackerBackupBalanceSchema = z.object({
   currency: CurrencySchema,
@@ -29,7 +29,7 @@ export type AssetTrackerBackupSummary = z.infer<
 
 export const AssetTrackerBackupSchema = z.object({
   format: z.literal(ASSET_TRACKER_BACKUP_FORMAT),
-  schemaVersion: z.literal([7, 8, ASSET_TRACKER_BACKUP_VERSION]),
+  schemaVersion: z.literal([7, 8, 9, ASSET_TRACKER_BACKUP_VERSION]),
   createdAt: z.iso.datetime({ offset: true }),
   summary: AssetTrackerBackupSummarySchema,
   data: z.unknown(),
@@ -37,12 +37,22 @@ export const AssetTrackerBackupSchema = z.object({
 
 // Earlier summarized backups must still match their contents before upgrading.
 const SummarizedBackupSchema = AssetTrackerBackupSchema.extend({
-  schemaVersion: z.literal([2, 3, 4, 5, 6, 7, 8, ASSET_TRACKER_BACKUP_VERSION]),
+  schemaVersion: z.literal([
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    ASSET_TRACKER_BACKUP_VERSION,
+  ]),
 });
 
 export interface AssetTrackerBackup {
   format: typeof ASSET_TRACKER_BACKUP_FORMAT;
-  schemaVersion: 7 | 8 | typeof ASSET_TRACKER_BACKUP_VERSION;
+  schemaVersion: 7 | 8 | 9 | typeof ASSET_TRACKER_BACKUP_VERSION;
   createdAt: string;
   summary: AssetTrackerBackupSummary;
   data: AssetTrackerData;
@@ -77,6 +87,7 @@ function dataCollections({
     data.snapshots,
     positions,
     data.household.members.filter((member) => member.statePension),
+    data.household.members.filter((member) => member.defaultCashAccountId),
     data.capitalFlows,
     data.incomeHistory,
     data.salaryHistory,
@@ -167,7 +178,9 @@ function parseBackupData(raw: unknown): AssetTrackerData {
 
 // Write the oldest compatible format for builds that predate these features.
 function backupVersion(data: AssetTrackerData) {
-  if (data.household.relationships?.length) return ASSET_TRACKER_BACKUP_VERSION;
+  if (data.household.members.some((m) => m.defaultCashAccountId))
+    return ASSET_TRACKER_BACKUP_VERSION;
+  if (data.household.relationships?.length) return 9;
   return data.savingScenarios?.length ? 8 : 7;
 }
 

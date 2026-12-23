@@ -226,6 +226,8 @@ function RestoreCompatibility({
   const features = [];
   if (data.household.members.some((member) => member.statePension))
     features.push("a State Pension forecast");
+  if (data.household.members.some((m) => m.defaultCashAccountId))
+    features.push("default cash accounts");
   if (data.household.relationships?.length)
     features.push("household relationships");
   if (data.savingScenarios?.length) features.push("saving scenarios");

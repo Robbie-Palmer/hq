@@ -3428,6 +3428,41 @@ describe("FlowSankeyChart", () => {
     vi.clearAllMocks();
   });
 
+  it("labels estimated pay and shows the total of all mortgage shares", () => {
+    render(
+      <FlowSankeyChart
+        data={{
+          nodes: [],
+          links: [],
+          breakdown: [
+            {
+              kind: "payroll",
+              id: "pay",
+              label: "Estimated salary",
+              value: 2500,
+            },
+            {
+              kind: "mortgage-share",
+              id: "first",
+              label: "First share",
+              value: 300,
+            },
+            {
+              kind: "mortgage-share",
+              id: "second",
+              label: "Second share",
+              value: 400,
+            },
+          ],
+        }}
+        currency="GBP"
+      />,
+    );
+    expect(screen.getByText(/Mortgage payment/)).toHaveTextContent(/700/);
+    expect(screen.getByText(/Estimated payroll uses/)).toBeVisible();
+    expect(screen.getByText(/First share/)).toHaveTextContent(/300/);
+  });
+
   it("preserves the calculated node order in the Sankey layout", async () => {
     const today = todayIsoDate();
     const tracker = mockAssetTracker({
@@ -3662,6 +3697,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       {},
+      "2026-07-03",
     );
 
     expect(data).toEqual({ nodes: [], links: [] });
@@ -3729,6 +3765,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       {},
+      "2026-07-03",
     );
 
     expect(data.nodes.map((node) => node.name)).toEqual([
@@ -3834,6 +3871,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       {},
+      "2026-07-03",
     );
 
     expect(
@@ -3906,6 +3944,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       {},
+      "2026-07-03",
     );
 
     expect(
@@ -3997,6 +4036,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       { card: -2000 },
+      "2026-07-03",
     );
 
     expect(data.nodes.map((node) => node.name)).toEqual([
@@ -4105,6 +4145,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       { mortgage: -212800 },
+      "2026-07-03",
     );
 
     expect(data.nodes.map((node) => node.name)).toEqual([
@@ -4168,6 +4209,7 @@ describe("buildFlowSankeyData", () => {
       ],
       [],
       {},
+      "2026-07-03",
     );
 
     expect(data.nodes.map((node) => node.name)).toEqual([
@@ -4204,6 +4246,7 @@ describe("buildFlowSankeyData", () => {
       ],
       [],
       {},
+      "2026-07-03",
     );
 
     expect(data).toEqual({ nodes: [], links: [] });
@@ -4250,6 +4293,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       {},
+      "2026-07-03",
     );
 
     expect(data).toEqual({ nodes: [], links: [] });
@@ -4306,6 +4350,7 @@ describe("buildFlowSankeyData", () => {
         },
       ],
       {},
+      "2026-07-03",
     );
 
     expect(data.links).toEqual([
