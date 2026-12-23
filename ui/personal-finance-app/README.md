@@ -34,6 +34,43 @@ build can report a clear, reset or restore as complete while the v6 workspace
 remains unchanged. Reopen the current build before repeating the operation.
 The v6 reader checks for newer storage before allowing these operations.
 
+## Local sign-off
+
+Run the fast project-owned checks while developing:
+
+```sh
+mise //:finance:signoff:quick
+```
+
+Run the complete sign-off before requesting review:
+
+```sh
+mise //:finance:signoff
+```
+
+The complete sign-off includes the data and API integration suites, so it
+needs a Docker-compatible daemon or an isolated `TEST_DATABASE_URL` with
+`ALLOW_INTEGRATION_DATABASE=1`. Top-level tasks run in parallel, bounded by
+the machine's available CPU and memory. Set `FINANCE_SIGNOFF_JOBS` to a
+positive integer to override that limit on a larger machine such as Vector.
+When `TEST_DATABASE_URL` is supplied, the destructive integration suites run
+sequentially against that database.
+
+For a finance-only PR, request merge evidence immediately after pushing.
+With the App enabled, substitute the PR number for `NUMBER` below.
+
+```bash
+mise //:finance:signoff:submit -- NUMBER
+mise //:finance:signoff:verify -- NUMBER
+```
+
+Vector tests a clean copy of the pushed commit. The Pi verifies its signature
+and publishes `local-signoff/personal-finance`. A matching result replaces
+the hosted finance unit, type, market and model checks. GitHub still runs
+the shared UI checks and Chromium tests alongside verification. An ordinary
+local run supplies feedback only. See the [operator guide](../../homelab/finance-signoff/README.md)
+for eligibility, activation and hosted fallback.
+
 ## Comparing tax estimates
 
 Open **Household view** to record a relationship between two members. In

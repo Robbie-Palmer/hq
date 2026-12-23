@@ -60,6 +60,22 @@ it("separates the two applications and keeps shared components covered", () => {
   });
 });
 
+it("starts shared site and finance browser checks independently of the verifier", () => {
+  const { jobs } = parse(readFileSync(".github/workflows/ui-ci.yml", "utf8"));
+  expect(jobs.scope.needs).toBeUndefined();
+  expect(jobs.signoff.needs).toBeUndefined();
+  expect(jobs.ci.needs).toBe("scope");
+  expect(jobs.ci.if).toBe("needs.scope.outputs.site == 'true'");
+  expect(jobs.finance.needs).toBe("scope");
+  expect(jobs.finance.if).toBe("needs.scope.outputs.finance == 'true'");
+  expect(jobs.finance.steps).toContainEqual(expect.objectContaining({ run: "mise run //ui:finance:integration" }));
+  const tests = jobs["finance-tests"];
+  expect(tests.needs).toEqual(["scope", "signoff"]);
+  expect(tests.if).toContain("!cancelled()");
+  expect(tests.if).toContain("needs.scope.outputs.finance == 'true'");
+  expect(tests.if).toContain("needs.signoff.outputs.verified != 'true'");
+});
+
 it("gates both personal-site steps in pnpm compatibility without skipping the frozen install", () => {
   const path = ".github/workflows/pnpm-compatibility.yml";
   const { jobs } = parse(readFileSync(path, "utf8"));

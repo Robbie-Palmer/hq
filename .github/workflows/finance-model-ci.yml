@@ -5,6 +5,9 @@ on:
     paths:
       - ".github/actions/setup-mise/**"
       - ".github/workflows/finance-model-ci.yml"
+      - ".github/workflows/finance-signoff.yml"
+      - "homelab/finance-signoff/**"
+      - "scripts/run-finance-signoff.sh"
       - ".mise.toml"
       - "package.json"
       - "packages/finance-imports/**"
@@ -27,8 +30,21 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: finance-model-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  signoff:
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    uses: ./.github/workflows/finance-signoff.yml # zizmor: ignore[self-repository]
+
   check:
+    needs: signoff
+    if: ${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,6 +53,9 @@ jobs:
           persist-credentials: false
 
       - uses: $/.github/actions/setup-mise
+
+      - name: Test finance merge evidence policy
+        run: mise run //:finance:signoff:test
 
       - name: Check domain packages and reference scenarios
         run: mise run //:finance:check

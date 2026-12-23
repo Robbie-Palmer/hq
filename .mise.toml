@@ -879,6 +879,31 @@ depends = [
     "//packages/finance-imports:check",
 ]
 
+[tasks."finance:signoff:quick"]
+description = "Run the fast Personal Finance UI, domain, contract and API sign-off"
+run = "bash scripts/run-finance-signoff.sh quick"
+
+[tasks."finance:signoff"]
+description = "Run the complete Personal Finance sign-off in parallel"
+run = "bash scripts/run-finance-signoff.sh full"
+
+[tasks."signoff:register"]
+alias = "finance:signoff:register"
+description = "Register the shared HQ sign-off GitHub App on the Pi"
+run = "bash homelab/finance-signoff/register.sh"
+
+[tasks."finance:signoff:submit"]
+description = "Request and publish verified evidence for a finance PR number"
+run = "bash homelab/finance-signoff/submit.sh submit"
+
+[tasks."finance:signoff:verify"]
+description = "Verify the enabled App's evidence for the checked-out PR head"
+run = "bash homelab/finance-signoff/submit.sh verify"
+
+[tasks."finance:signoff:test"]
+description = "Test signed finance merge evidence and scope handling"
+run = ["node --test homelab/finance-signoff/*.test.mjs", "bash homelab/finance-signoff/budget.test.sh"]
+
 [tasks."finance:benchmark"]
 depends = ["//:install"]
 run = "pnpm exec tsx packages/finance-portfolio/tests/money.benchmark.ts"
