@@ -54,6 +54,21 @@ describe("Markdown content negotiation middleware", () => {
     killProcessGroup(wranglerProcess);
   });
 
+  it.each(["assettracker", "finance"])(
+    "redirects /%s and its deep links to The Long Sum",
+    async (route) => {
+      for (const suffix of ["", "/accounts?tab=test"]) {
+        const response = await fetch(`${BASE_URL}/${route}${suffix}`, {
+          redirect: "manual",
+        });
+        expect(response.status).toBe(301);
+        expect(response.headers.get("location")).toBe(
+          `https://thelongsum.com/assettracker${suffix}`,
+        );
+      }
+    },
+  );
+
   it("serves markdown when the Accept header asks for it", async () => {
     const response = await fetch(`${BASE_URL}/building-philosophy`, {
       headers: { Accept: "text/markdown", "User-Agent": BROWSER_UA },
@@ -117,7 +132,7 @@ describe("Markdown content negotiation middleware", () => {
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("# Robbie Palmer");
 
-    const noTwin = await fetch(`${BASE_URL}/assettracker`, {
+    const noTwin = await fetch(`${BASE_URL}/wedding-planner`, {
       headers: { Accept: BROWSER_ACCEPT, "User-Agent": BROWSER_UA },
     });
     expect(noTwin.status).toBe(200);

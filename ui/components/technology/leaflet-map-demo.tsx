@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "leaflet-fullscreen";
 import "leaflet-fullscreen/dist/leaflet.fullscreen.css";
+import { Card } from "@hq/ui/card";
 import { useEffect, useState } from "react";
 import {
   AttributionControl,
@@ -13,7 +14,6 @@ import {
   TileLayer,
   useMap,
 } from "react-leaflet";
-import { Card } from "@/components/ui/card";
 
 type TileLayerDefinition = {
   name: string;

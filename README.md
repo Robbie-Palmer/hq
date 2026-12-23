@@ -14,7 +14,7 @@ writing, infrastructure, and homelab configuration.
 Things you can visit:
 
 - [Recipe Site](https://robbiepalmer.me/recipes), with its [project notes](https://robbiepalmer.me/projects/recipe-site)
-- [Asset Tracker](https://robbiepalmer.me/assettracker), with its [project notes](https://robbiepalmer.me/projects/personal-finance-app)
+- [Asset Tracker](https://thelongsum.com/assettracker), with its [project notes](https://robbiepalmer.me/projects/personal-finance-app)
 - [Agentic Code Review](https://robbiepalmer.me/projects/agentic-code-review) and its [GitHub App](https://github.com/apps/robbie-palmer-ai-review)
 - [Work Graph](https://robbiepalmer.me/projects/work-graph) and its [Access-protected API](https://work-graph.robbiepalmer.me)
 - [Autonomic Satellite Swarm](https://robbiepalmer.me/satellite-swarm), an interactive simulation with [project notes](https://robbiepalmer.me/projects/autonomic-satellite-swarm)
@@ -50,8 +50,48 @@ All build and development tasks run through [mise](https://mise.jdx.dev/). Task 
 ```bash
 mise //:install   # install dependencies
 mise //ui:dev     # site only, http://localhost:3000
+mise //ui:finance:dev  # The Long Sum, http://localhost:3000/assettracker
 mise run //:dev   # site + recipe-api Worker together (requires Doppler)
 ```
+
+The two sites share the `ui` workspace. Run `mise //ui:build` for the personal
+site or `mise //ui:finance:build` for [The Long Sum](ui/personal-finance-app/README.md).
+
+Both apps import React controls, theme defaults, Tailwind styles and the
+`cn` helper from [`@hq/ui`](packages/ui/package.json). Each app declares
+its own Tailwind sources and owns its Next.js layout and routing. Keep
+site-specific widgets in `ui/components` and finance features in
+`ui/personal-finance-app`. Use `browser-base/storage` for browser storage.
+Run `mise //packages/ui:check` and `mise //packages/browser-base:check`
+to test the shared packages independently.
+
+Pull requests collect SonarQube and Codecov reports for changed projects and
+their workspace dependants. CI uses the coverage tasks in `.mise.toml` and
+the shared inputs in `scripts/affected-projects.mjs`. Main, manual runs,
+global tooling changes and unavailable Git comparisons retain full coverage.
+Run `mise //:sonar:coverage` locally for the complete suite.
+
+### Finance CI timings
+
+The [Finance CI timings workflow](.github/workflows/ci-timings.yml) runs daily
+and on demand, outside the PR checks. Open its job summary for the comparison
+or download the JSON artifact for individual PRs. To query GitHub locally,
+sign in with the GitHub CLI and run `mise //:ci:timings`.
+
+The [baseline](scripts/ci-timings-baseline.json) covers 22–23 December 2026,
+after the standalone deployment in #2315 and before the build split. Each
+report checks the 50 most recently updated PRs merged into main. A sample
+must touch the finance app and may also change finance packages. The app
+directory moved from `ui/app/_projects/personal-finance-app` to
+`ui/personal-finance-app`. Only complete, successful first runs on each
+PR's final revision count. Reruns, mixed changes and truncated results
+would make the comparison less reliable.
+
+Elapsed time runs from the first PR workflow's creation to the last job's
+completion, including queues. The report shows the median and nearest-rank
+90th percentile. Combined job time adds up parallel work in UI CI, SonarQube,
+pnpm compatibility and preview. It measures runner use in seconds before
+billing adjustments. Small samples and cache conditions can affect both.
 
 ## Contributing
 

@@ -1,0 +1,33 @@
+name: Finance CI timings
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - run: mise run //:ci:timings:test
+      - name: Compare merged PRs with the pre-split baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise run //:ci:timings -- ci-timings.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finance-ci-timings
+          path: ci-timings.json
+          if-no-files-found: error
+          retention-days: 90

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { Toaster } from "@hq/ui/sonner";
 import { CommandPaletteProvider } from "@/components/command-palette-shell";
 import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
 import { siteConfig } from "@/lib/config/site-config";
 import {
   getAllBlogListItems,
@@ -89,12 +89,7 @@ export default function RootLayout({
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <body>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem={false}
-          disableTransitionOnChange
-        >
+        <ThemeProvider>
           <CommandPaletteProvider
             technologies={technologies}
             ideas={ideas}

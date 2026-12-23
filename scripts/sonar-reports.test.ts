@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
-import { codecovInputs, inventory, runReports, transfer } from "./sonar-reports.mjs";
+import { codecovInputs, inventory, plan, runReports, scannerArguments, transfer } from "./sonar-reports.mjs";
 
 function temporaryDirectory() {
   const root = mkdtempSync(join(tmpdir(), "sonar-reports-"));
@@ -27,27 +27,96 @@ it("runs every coverage group once and waits for both publishers", () => {
   const { jobs } = parse(
     readFileSync(".github/workflows/sonarqube-ci.yml", "utf8"),
   );
-  expect(jobs.shards.strategy.matrix.shard.toSorted()).toEqual(
-    [...inventory().keys()].sort(),
-  );
+  expect(jobs.shards.strategy.matrix.shard).toContain("needs.scope.outputs.shards");
+  expect(plan(null, "push").shards.toSorted()).toEqual([...inventory().keys()].sort());
   expect(jobs.shards.strategy["fail-fast"]).toBe(false);
-  expect(jobs.coverage.needs).toBe("shards");
-  expect(jobs.scan.needs).toBe("coverage");
-  expect(jobs.bundle.needs).toBe("coverage");
-  expect(jobs.analysis.needs.toSorted()).toEqual(["bundle", "scan"]);
+  expect(jobs.coverage.needs).toEqual(["scope", "shards", "homelab"]);
+  expect(jobs.scan.needs).toEqual(["scope", "coverage"]);
+  expect(jobs.bundle.needs).toEqual(["scope", "coverage"]);
+  expect(jobs.bundle.if).toContain("needs.scope.outputs.site");
+  expect(jobs.analysis.needs.toSorted()).toEqual(["bundle", "coverage", "scan", "scope"]);
+});
+
+it("separates the two applications and keeps shared components covered", () => {
+  const finance = "ui/personal-finance-app/app/assettracker/page.tsx";
+  expect(plan([finance], "pull_request")).toEqual({
+    finance: true, site: false, shards: ["finance"], tasks: ["//ui:finance:coverage"],
+    cpp: false, homelab: false,
+  });
+  expect(plan(["ui/app/layout.tsx", "ui/app/globals.css"], "pull_request")).toMatchObject({
+    finance: false, site: true, tasks: ["//ui:test:coverage"],
+  });
+  expect(plan(["packages/ui/src/button.tsx"], "pull_request").tasks).toEqual([
+    "//ui:test:coverage", "//ui:finance:coverage", "//packages/ui:test:coverage",
+  ]);
+  expect(plan(["packages/browser-base/src/storage.ts"], "pull_request").tasks).toEqual([
+    "//ui:test:coverage", "//ui:finance:coverage", "//packages/browser-base:test:coverage",
+  ]);
+  expect(plan(["ui/components/theme-provider.tsx", "ui/components/ui/filter-bar.tsx"], "pull_request"))
+    .toMatchObject({ site: true, finance: false, tasks: ["//ui:test:coverage"] });
+  expect(plan(["ui/personal-finance-app/scripts/refresh_uk_markets.py"], "pull_request")).toMatchObject({
+    site: false, finance: true, cpp: false,
+    tasks: ["//ui:finance:coverage", "//ui:markets:coverage"],
+  });
+});
+
+it("gates both personal-site steps in pnpm compatibility without skipping the frozen install", () => {
+  const path = ".github/workflows/pnpm-compatibility.yml";
+  const { jobs } = parse(readFileSync(path, "utf8"));
+  expect(plan([path], "pull_request").site).toBe(true);
+  expect(jobs.check.needs).toBe("scope");
+  const siteSteps = jobs.check.steps.filter((step) => step.run?.includes("//ui:"));
+  expect(siteSteps.map((step) => step.if)).toEqual(Array(2).fill("needs.scope.outputs.site == 'true'"));
+  const install = jobs.check.steps.find((step) => step.run?.includes("--frozen-lockfile"));
+  expect(install.if).toBeUndefined();
+});
+
+it("includes transitive consumers, both recipe reports and local Python dependencies", () => {
+  const finance = plan(["packages/finance-money/src/index.ts"], "pull_request");
+  expect(finance).toMatchObject({ finance: true, site: false, shards: ["finance", "node"] });
+  expect(finance.tasks).toEqual(expect.arrayContaining([
+    "//packages/finance-money:test:coverage", "//packages/finance-portfolio:test:coverage",
+    "//workers/personal-finance-api:test:coverage", "//ui:finance:coverage",
+  ]));
+  expect(plan(["workers/recipe-api/src/index.ts"], "pull_request").tasks).toEqual([
+    "//workers/recipe-api:test:coverage", "//workers/recipe-api:test:integration:coverage",
+  ]);
+  expect(plan(["ai-review/src/index.ts"], "pull_request").tasks).toContain("//ai-review:test:coverage");
+  const python = plan(["packages/pathologize-tiler/src/main.py"], "pull_request");
+  expect(python).toMatchObject({ shards: ["native"], cpp: false, site: false });
+  expect(python.tasks).toContain("//ml-pipelines/wsi-analysis:test:coverage");
+  expect(plan(["cpp/autonomic-satellite-swarm/src/app.cpp"], "pull_request"))
+    .toMatchObject({ cpp: true, site: true, finance: false });
+});
+
+it("runs only the finance projects that use a changed test helper", () => {
+  const result = plan(["scripts/testing/financeProperties.ts"], "pull_request");
+  expect(result).toMatchObject({ site: false, finance: false, shards: ["node"] });
+  expect(result.tasks.toSorted()).toEqual([
+    "//packages/finance-imports:test:coverage",
+    "//packages/finance-portfolio:test:coverage",
+    "//packages/finance-tax-rules:test:coverage",
+  ]);
+});
+
+it("skips unrelated suites on PRs and retains full baseline and fallback runs", () => {
+  expect(plan(["README.md"], "pull_request")).toMatchObject({
+    site: false, finance: false, shards: [], tasks: [], homelab: false,
+  });
+  const main = plan(["ui/personal-finance-app/domain/money.ts"], "push");
+  expect(main).toMatchObject({ site: false, finance: true, cpp: true, homelab: true });
+  for (const paths of [null, ["pnpm-lock.yaml"], ["sonar-project.properties"]]) {
+    expect(plan(paths, "pull_request").tasks).toEqual(main.tasks);
+  }
+  expect(plan([], "workflow_dispatch").tasks).toEqual(main.tasks);
 });
 
 it("retains the scanner inputs and separate integration coverage", () => {
   const reports = [...inventory().values()].flat();
-  const configured = readFileSync("sonar-project.properties", "utf8")
-    .split("\n")
-    .find((line) => line.startsWith("sonar.javascript.lcov.reportPaths="))
-    ?.split("=")[1].split(",");
-  const lcov = reports.filter((path) => path.endsWith("lcov.info"));
-  expect(configured).toEqual(expect.arrayContaining(lcov));
   expect(reports).toEqual(
     expect.arrayContaining([
       "ui/coverage/lcov.info",
+      "ui/personal-finance-app/coverage/lcov.info",
       "ui/tests/coverage/uk-markets/coverage.xml",
       "workers/recipe-api/coverage/lcov.info",
       "workers/recipe-api/coverage-integration/lcov.info",
@@ -73,6 +142,7 @@ it("restores a successful UI artifact when other shards fail", () => {
     GITHUB_WORKSPACE: join(root, "ui-job"),
     GITHUB_OUTPUT: join(root, "outputs"),
     COMPLETE: "true",
+    COVERAGE_TASKS: JSON.stringify(["//ui:test:coverage", "//workers/recipe-api:test:coverage"]),
   };
   const junit = "ui/test-results/codecov.junit.xml";
   const lcov = "ui/coverage/lcov.info";
@@ -90,8 +160,25 @@ it("restores a successful UI artifact when other shards fail", () => {
   });
   expect(readFileSync(join(checkout, junit), "utf8")).toBe(junit);
   expect(readFileSync(environment.GITHUB_OUTPUT, "utf8")).toBe(
-    `junit=${junit}\ncoverage=${lcov}\n`,
+    `junit=${junit}\ncoverage=${lcov}\nlcov=${lcov}\n`,
   );
+});
+
+it("only passes selected reports and compiler inputs to the scanner", () => {
+  const lcov = "ui/personal-finance-app/coverage/lcov.info";
+  const args = scannerArguments({ LCOV: lcov, CPP: "false" });
+  expect(args).toContain(`-Dsonar.javascript.lcov.reportPaths=${lcov}`);
+  expect(args).not.toContain("compile-commands");
+  expect(args).not.toContain("sonar.coverageReportPaths");
+  expect(args).toContain("-Dsonar.cpp.file.suffixes=-");
+  const full = scannerArguments({
+    CPP: "true", PROJECT_VERSION: "1.0.0", GITHUB_WORKSPACE: "/repo", PROFILE_JASMIN: "true",
+  });
+  expect(full).toContain("compile-commands=/repo/cpp/");
+  expect(full).toContain("sonar.coverageReportPaths=cpp/");
+  expect(full).toContain("sonar.projectVersion=1.0.0");
+  expect(full).toContain("sonar.verbose=true");
+  expect(full).not.toContain("lcov");
 });
 
 it("keeps JUnit, coverage and scanner inputs separate", () => {

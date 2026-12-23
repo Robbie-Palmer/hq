@@ -121,11 +121,17 @@ describe("Personal Finance production profile", () => {
       },
       {
         id: "web",
-        kind: "project-ui",
-        path: "ui/app/_projects/personal-finance-app",
-        mount_path: "/assettracker",
+        kind: "standalone-ui",
+        path: "ui/personal-finance-app",
       },
     ]);
+    expect(first.blueprint.components.find(({ id }) => id === "web")?.tasks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "build", target: "//ui:finance:build" }),
+        expect.objectContaining({ name: "test", target: "//ui:finance:test" }),
+        expect.objectContaining({ name: "install", target: "//ui:install" }),
+      ]),
+    );
     expect(first.blueprint.nix).toEqual({ enabled: false });
     expect(first.blueprint.opentelemetry).toMatchObject({
       enabled: true,
@@ -179,7 +185,7 @@ describe("Personal Finance production profile", () => {
         {
           id: "browser-export-recovery",
           command:
-            "mise //ui:test -- app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts app/_projects/personal-finance-app/tests/api/assettracker.test.ts",
+            "mise //ui:finance:unit -- personal-finance-app/tests/domain/assetTrackerBackup.test.ts personal-finance-app/tests/api/assettracker.test.ts",
         },
         {
           id: "compiled-provider-boundary",
@@ -271,13 +277,13 @@ describe("Personal Finance production profile", () => {
     );
 
     expect(blueprint.components.find(({ id }) => id === "web")?.path).toBe(
-      "ui/app/_projects/personal-finance-app",
+      "ui/personal-finance-app",
     );
     expect(target.components).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: "web",
-          path: "typescript/apps/site-ui/features/personal-finance-app",
+          path: "typescript/apps/site-ui/sites/personal-finance-app",
         }),
         expect.objectContaining({
           id: "personal-finance-api",
@@ -296,14 +302,14 @@ describe("Personal Finance production profile", () => {
       blueprint.components
         .find(({ id }) => id === "web")
         ?.tasks.find(({ name }) => name === "typecheck-or-compile"),
-    ).toMatchObject({ disposition: "delegated", target: "//ui:typecheck" });
+    ).toMatchObject({ disposition: "delegated", target: "//ui:finance:typecheck" });
     expect(
       target.components
         .find(({ id }) => id === "web")
         ?.tasks.find(({ name }) => name === "typecheck-or-compile"),
     ).toMatchObject({
       disposition: "delegated",
-      target: "//typescript/apps/site-ui:typecheck",
+      target: "//typescript/apps/site-ui:finance:typecheck",
     });
   });
 
@@ -337,8 +343,8 @@ describe("Personal Finance production profile", () => {
       "packages/personal-finance-contracts",
       "packages/personal-finance-data",
       "packages/planning-case-domain",
-      "ui/app/_projects/personal-finance-app",
       "ui/content/projects/personal-finance-app",
+      "ui/personal-finance-app",
       "workers/personal-finance-api",
     ]);
     expect(plan.shared_manifest_edits).toContainEqual({

@@ -5,6 +5,16 @@ on:
   # secrets they need while fork PRs get none.
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths-ignore:
+      - "ui/personal-finance-app/**"
+      - "scripts/testing/finance*.ts"
+      - "packages/finance-*/**"
+      - "packages/personal-finance-*/**"
+      - "packages/iso-codes/**"
+      - "packages/planning-case-domain/**"
+      - "workers/personal-finance-api/**"
+      - "workers/finance-tax-monitor/**"
+      - "infra/personal-finance/**"
 
 permissions:
   contents: read
@@ -67,10 +77,10 @@ jobs:
           files=$(gh api --paginate \
             "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
             --jq '.[].filename')
-          # Work Graph packages do not feed the site or Recipe Workers.
+          # Finance and Work Graph packages do not feed the Recipe Workers.
           package_files=$(echo "$files" | grep -E '^packages/' || true)
           backend_package_files=$(echo "$package_files" \
-            | grep -vE '^packages/work-graph-(cli|db|domain)/' || true)
+            | grep -vE '^packages/(work-graph-(cli|db|domain)|finance-[^/]+|personal-finance-[^/]+|iso-codes|planning-case-domain)/' || true)
           if echo "$files" | grep -qE '^(workers/recipe-(api|ingest)/|functions/)' \
             || [[ -n "$backend_package_files" ]]; then
             echo "Backend-affecting paths changed; provisioning a backend preview."
@@ -318,7 +328,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ui/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**') }}
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**', 'packages/ui/src/**', 'packages/browser-base/src/**') }}
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             nextjs-${{ runner.os }}-
