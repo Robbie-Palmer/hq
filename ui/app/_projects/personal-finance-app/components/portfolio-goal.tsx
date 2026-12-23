@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { agesAtFi } from "../domain/profileAge";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { CoastSalary } from "./coast-fi-salary-floor";
 import { EmergencyFundPlanner } from "./emergency-fund-planner";
 import { FinancialRunwayChart } from "./financial-runway-chart";
 import { IncomeExpenditureChart } from "./income-expenditure-chart";
@@ -395,6 +396,8 @@ export function PortfolioGoal({
           className="h-2 w-full overflow-hidden rounded-full bg-muted [appearance:none] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary"
         />
       )}
+
+      <CoastSalary finance={financialIndependence} currency={baseCurrency} />
 
       <FinancialRunwayChart runway={runway} currency={baseCurrency} />
 

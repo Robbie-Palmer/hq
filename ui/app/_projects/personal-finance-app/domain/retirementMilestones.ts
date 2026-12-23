@@ -1,4 +1,5 @@
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, addMonths, format, parseISO } from "date-fns";
+import { sumAmounts } from "finance-money";
 import {
   householdFundingTest,
   monthlySpending,
@@ -13,7 +14,7 @@ import {
 } from "./retirementProjectionRange";
 
 type Plan = ReturnType<typeof retirementStatementPlan>;
-type Budgets = { lean: number; fat: number };
+type Budgets = { lean: number; fat: number; barista?: number };
 export type StopRequest = RetirementStopSearchInput & { budgets?: Budgets };
 export type MilestoneDates = {
   lean: string | null;
@@ -21,6 +22,7 @@ export type MilestoneDates = {
   fat: string | null;
   mortgageFree: string | null;
   hasMortgage: boolean;
+  switches?: { coast: string | null; barista: string | null };
 };
 
 function dayAfter(date: string) {
@@ -76,6 +78,50 @@ function validateBudgets(plan: Plan, { lean, fat }: Budgets) {
     );
 }
 
+export function hasSwitchWindow({ facts, endDate }: RetirementStopSearchInput) {
+  const { startDate, openingSnapshot, plannedRetirementDate } = facts;
+  const first = openingSnapshot
+    ? format(addMonths(parseISO(startDate), 1), "yyyy-MM-dd")
+    : startDate;
+  return first < plannedRetirementDate && plannedRetirementDate <= endDate;
+}
+
+function switchTrials(input: StopRequest, retired: Plan) {
+  const pay = input.budgets?.barista;
+  if (pay == null || !hasSwitchWindow(input)) return;
+  if (!Number.isFinite(pay) || pay < 0)
+    throw new Error("Enter a non-negative annual take-home pay.");
+  const until = input.facts.plannedRetirementDate;
+  const count = retired.periods.filter((period) => period.date < until).length;
+
+  // Reuse the forecast's pay rises and other income. Neither replacement
+  // job makes employee or employer pension contributions.
+  const reduced = retirementStopScenarios({
+    ...input,
+    facts: {
+      ...input.facts,
+      annualNetEmploymentIncome: pay,
+      contributionPlans: [],
+    },
+  });
+  const partTime = retirementStatementPlan(reduced.working);
+  const barista = [
+    ...partTime.periods.slice(0, count),
+    ...retired.periods.slice(count),
+  ];
+  // The first retired statement can include an earlier mortgage payment.
+  // Match instalments when due, even if the last payday has already passed.
+  const coast = retired.periods.map((period, index) => ({
+    ...period,
+    coverInstalmentsUntil: until,
+    netIncome:
+      index < count
+        ? sumAmounts(period.netIncome, monthlySpending(retired, index))
+        : period.netIncome,
+  }));
+  return { count, coast, barista };
+}
+
 function stopSearch(input: StopRequest, next: ReturnType<typeof checkpoint>) {
   const scenarios = retirementStopScenarios(input);
   const retired = retirementStatementPlan(scenarios.retired);
@@ -90,36 +136,76 @@ function stopSearch(input: StopRequest, next: ReturnType<typeof checkpoint>) {
     budgets.add(input.budgets.fat);
   }
   const payoff = input.budgets && mortgagePayoff(working);
+  const switches = switchTrials(input, retired);
   const total =
-    working.periods.length * (budgets.size + Number(Boolean(payoff)));
-  return { working, retired, next, payoff, total, payChanges, offset: 0 };
+    working.periods.length * (budgets.size + Number(Boolean(payoff))) +
+    2 * (switches?.count ?? 0);
+  return {
+    working,
+    retired,
+    switches,
+    next,
+    payoff,
+    total,
+    payChanges,
+    offset: 0,
+  };
 }
 
-async function firstStop(
-  search: ReturnType<typeof stopSearch>,
-  annual = search.retired.annualSpending,
+type Search = ReturnType<typeof stopSearch>;
+
+async function firstChange(
+  search: Search,
+  periods: StatementPeriod[],
+  count: number,
   from = search.retired.startDate,
+  identical = false,
 ) {
-  const { retired, working, next, total, payChanges } = search;
-  const sameBudget = annual === retired.annualSpending;
-  const periods = sameBudget
-    ? [...retired.periods]
-    : withBudget(retired, annual);
+  const { retired, working, next, total } = search;
   const start = search.offset;
-  search.offset += periods.length;
+  search.offset += count;
   let date = from;
-  // Each statement strictly before the stop receives pay and contributions
-  // and uses the original budget. Keep at least one retired statement.
+  // Pay and pension contributions continue on statements strictly before
+  // the change. Each trial must include at least one changed statement.
   for (const [index, period] of working.periods.entries()) {
+    if (index >= count) break;
     await next(start + index, total);
     if (period.date >= from) {
       if (householdFundingTest({ ...retired, periods })({})) return date;
-      if (sameBudget && !payChanges) break;
+      if (identical) break;
       date = dayAfter(period.date);
     }
     periods[index] = period;
   }
   return null;
+}
+
+function firstStop(
+  search: Search,
+  annual = search.retired.annualSpending,
+  from = search.retired.startDate,
+) {
+  const { retired, payChanges } = search;
+  const sameBudget = annual === retired.annualSpending;
+  const periods = sameBudget
+    ? [...retired.periods]
+    : withBudget(retired, annual);
+  return firstChange(
+    search,
+    periods,
+    periods.length,
+    from,
+    sameBudget && !payChanges,
+  );
+}
+
+async function switchDates(search: Search) {
+  const trials = search.switches;
+  if (!trials) return;
+  return {
+    coast: await firstChange(search, trials.coast, trials.count),
+    barista: await firstChange(search, trials.barista, trials.count),
+  };
 }
 
 export async function stopDates(
@@ -141,6 +227,7 @@ export async function stopDates(
   let mortgageFree = payoff ? full : null;
   if (checkPayoff)
     mortgageFree = await firstStop(search, retired.annualSpending, payoff);
+  const switches = await switchDates(search);
   if (search.total > 0) progress(search.total, search.total);
   return {
     date: full,
@@ -150,6 +237,7 @@ export async function stopDates(
       fat,
       mortgageFree,
       hasMortgage: payoff !== undefined,
+      ...(switches && { switches }),
     },
   };
 }

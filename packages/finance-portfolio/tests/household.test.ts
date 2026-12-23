@@ -897,3 +897,22 @@ it("keeps a fee between instalments separate from the outstanding loan", () => {
   expect(rows[1]?.balances).toEqual({ bank: 185, loan: -1200 });
   expect(rows[1]?.fees).toBe(15);
 });
+
+it("matches only actual instalments before the earnings cutoff within a statement", () => {
+  const [, row] = projectHousehold({
+    ...base,
+    accounts: [account("bank", 200), account("loan", -100, "debt")],
+    periods: [{
+      date: feb,
+      coverInstalmentsUntil: "2026-01-20",
+      flows: [
+        { date: "2026-01-15", label: "Repair", amount: -10 },
+        { date: "2026-01-19", label: "Mortgage", debtId: "loan", principal: 80, amount: -90 },
+        { date: "2026-01-20", label: "Final", debtId: "loan", principal: 20, amount: -25 },
+      ],
+    }],
+  });
+  expect(row).toMatchObject({
+    earnings: 0, ledger: { netIncome: 90 }, instalments: 115, spending: 100, shortfall: 0, balances: { bank: 65, loan: 0 },
+  });
+});

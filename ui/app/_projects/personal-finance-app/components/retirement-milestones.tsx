@@ -4,7 +4,10 @@ import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Currency } from "../domain/currency";
-import type { MilestoneDates } from "../domain/retirementMilestones";
+import {
+  hasSwitchWindow,
+  type MilestoneDates,
+} from "../domain/retirementMilestones";
 import type { RetirementStopSearchInput } from "../domain/retirementProjectionRange";
 import { activeSpendingBaseline } from "../domain/spendingBaseline";
 import { formatAccountCurrency } from "../lib";
@@ -24,9 +27,15 @@ function MilestoneResults({ dates }: Readonly<{ dates: MilestoneDates }>) {
       dates.mortgageFree,
       dates.hasMortgage ? "No funded date" : "No mortgage in plan",
     ],
+    ...(dates.switches
+      ? ([
+          ["Coast FI", dates.switches.coast],
+          ["Barista FI", dates.switches.barista],
+        ] as const)
+      : []),
   ] as const;
   return (
-    <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {rows.map(([name, date, unavailable = "No funded date"]) => (
         <div key={name} className="rounded-md bg-muted/50 p-3">
           <dt>{name}</dt>
@@ -44,47 +53,59 @@ type Props = Readonly<{ input: RetirementStopSearchInput; currency: Currency }>;
 function MilestoneFields({
   currency,
   lean,
-  budget,
+  input,
   pending,
-}: Readonly<{
-  currency: Currency;
-  lean: number;
-  budget: number;
-  pending: boolean;
-}>) {
+}: Props & Readonly<{ lean: number; pending: boolean }>) {
   const id = useId();
-  // A numeric input counts steps from its minimum. Keep it on a penny
-  // boundary even if the imported plan has more than two decimal places.
+  const budget = input.facts.annualSpending;
   const minimum = new Decimal(budget)
     .toDecimalPlaces(2, Decimal.ROUND_CEIL)
     .toNumber();
+  const fields = [
+    {
+      name: "lean",
+      label: "Lean FI · lower budget",
+      value: lean,
+      min: 0,
+      max: budget,
+    },
+    {
+      name: "fat",
+      label: "Fat FI · higher budget",
+      value: Math.max(minimum, settle(budget * 1.2)),
+      min: minimum,
+    },
+  ];
+  const canSwitch = hasSwitchWindow(input);
+  if (canSwitch)
+    fields.push({
+      name: "barista",
+      label: "Barista FI · net pay",
+      min: 0,
+      value: settle(budget / 2),
+    });
   return (
-    <fieldset className="grid gap-3 sm:grid-cols-2" disabled={pending}>
-      <label className="grid gap-1" htmlFor={`${id}-lean`}>
-        Lean FI · lower budget ({currency}/yr)
-        <Input
-          id={`${id}-lean`}
-          type="number"
-          name="lean"
-          min={0}
-          max={budget}
-          step="0.01"
-          required
-          defaultValue={lean}
-        />
-      </label>
-      <label className="grid gap-1" htmlFor={`${id}-fat`}>
-        Fat FI · higher budget ({currency}/yr)
-        <Input
-          id={`${id}-fat`}
-          type="number"
-          name="fat"
-          min={minimum}
-          step="0.01"
-          required
-          defaultValue={Math.max(minimum, settle(budget * 1.2))}
-        />
-      </label>
+    <fieldset
+      className={
+        canSwitch ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"
+      }
+      disabled={pending}
+    >
+      {fields.map(({ name, label, value, min, max }) => (
+        <label key={name} className="grid gap-1" htmlFor={`${id}-${name}`}>
+          {label} ({currency}/yr)
+          <Input
+            id={`${id}-${name}`}
+            type="number"
+            name={name}
+            min={min}
+            max={max}
+            step="0.01"
+            required
+            defaultValue={value}
+          />
+        </label>
+      ))}
     </fieldset>
   );
 }
@@ -103,6 +124,9 @@ function MilestoneForm({ input, currency, lean }: Props & { lean: number }) {
           budgets: {
             lean: Number(values.get("lean")),
             fat: Number(values.get("fat")),
+            barista: values.has("barista")
+              ? Number(values.get("barista"))
+              : undefined,
           },
         });
       }}
@@ -110,7 +134,7 @@ function MilestoneForm({ input, currency, lean }: Props & { lean: number }) {
       <MilestoneFields
         currency={currency}
         lean={lean}
-        budget={input.facts.annualSpending}
+        input={input}
         pending={pending}
       />
       {pending ? (
@@ -168,6 +192,21 @@ export function RetirementMilestones({ input, currency }: Props) {
         change spending only after you stop. Spending growth, scheduled mortgage
         payments and one-off costs stay in the forecast.
       </p>
+      {hasSwitchWindow(input) ? (
+        <p>
+          Coast FI and Barista FI show when you can change jobs and stop both
+          employee and employer pension contributions. Until retirement on{" "}
+          {format(parseISO(input.facts.plannedRetirementDate), "d MMM yyyy")},
+          Coast pay covers living costs and mortgage payments as they fall due.
+          Barista pay replaces household earnings with the amount below, rising
+          with inflation. Both keep other income and one-off costs in the plan.
+        </p>
+      ) : (
+        <p>
+          To compare Coast FI and Barista FI, set retirement after the first
+          payment date and within the forecast.
+        </p>
+      )}
       <MilestoneForm
         key={JSON.stringify([currency, annualSpending, lean])}
         input={input}
