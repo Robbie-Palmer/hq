@@ -883,6 +883,22 @@ run = "bash scripts/run-finance-signoff.sh quick"
 description = "Run the complete Personal Finance sign-off in parallel"
 run = "bash scripts/run-finance-signoff.sh full"
 
+[tasks."finance:signoff:register"]
+description = "Register the private check publisher on the Pi via GitHub's App manifest"
+run = "bash homelab/finance-signoff/register.sh"
+
+[tasks."finance:signoff:submit"]
+description = "Request and publish verified evidence for a finance PR number"
+run = "bash homelab/finance-signoff/submit.sh submit"
+
+[tasks."finance:signoff:verify"]
+description = "Verify the enabled App's evidence for the checked-out PR head"
+run = "bash homelab/finance-signoff/submit.sh verify"
+
+[tasks."finance:signoff:test"]
+description = "Test signed finance merge evidence and scope handling"
+run = "node --test homelab/finance-signoff/*.test.mjs"
+
 [tasks."finance:benchmark"]
 depends = ["//:install"]
 run = "pnpm exec tsx packages/finance-portfolio/tests/money.benchmark.ts"

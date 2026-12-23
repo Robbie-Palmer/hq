@@ -27,7 +27,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  signoff:
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    uses: ./.github/workflows/finance-signoff.yml # zizmor: ignore[self-repository]
+
   finance:
+    needs: signoff
+    if: ${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}
     name: Test and build The Long Sum
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -45,6 +54,8 @@ jobs:
         run: mise run //ui:finance:build
 
   ci:
+    needs: signoff
+    if: ${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: production-site-ui

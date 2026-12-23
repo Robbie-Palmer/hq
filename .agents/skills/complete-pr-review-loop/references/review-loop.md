@@ -98,6 +98,17 @@ ingestion, add `preview:backend` and comment exactly `/preview-backend`.
 
 ## Draft and ready phases
 
+For a PR confined to Personal Finance application source or tests, submit
+`mise //:finance:signoff:submit -- NUMBER` immediately after pushing the draft
+or updating its head when the repository variable `FINANCE_SIGNOFF_APP_ID`
+is enabled. Run `mise //:finance:signoff:verify -- NUMBER` before marking it
+ready and again before handoff. Only successful verification of the current
+head and base replaces the CI and SonarQube wait in both phases. Continue
+review, preview QA and investigation of actual failures and findings. Respect
+any separately required repository checks. If verification is unavailable,
+stale or outside scope, follow the normal hosted path below. Fix any failed
+App result before handoff.
+
 Keep the PR in draft until required checks and SonarQube pass, expected skips
 are understood, draft-visible reviews are settled, any justified preview QA
 passes, and all fixes are pushed. Refresh once for late feedback, then mark it
@@ -116,7 +127,7 @@ remain. If a run lacks model coverage or credits, report the limitation.
 
 Finish when the PR is ready for review and:
 
-- CI and SonarQube pass;
+- CI and SonarQube pass or the verified Personal Finance exception applies;
 - no true SonarQube, reviewer, or custom-review finding remains;
 - any justified preview QA is complete;
 - remaining nits and false positives have explicit dispositions; and

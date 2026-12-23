@@ -1,5 +1,5 @@
 ---
-title: "ADR 052: Local sign-off with hosted merge gates"
+title: "ADR 052: Verified local sign-off for Personal Finance"
 date: "2026-12-23"
 status: "Accepted"
 ---
@@ -25,27 +25,34 @@ the hosted merge gate therefore provide related but different evidence.
 
 ## Decision
 
-Keep GitHub-hosted Actions as the canonical merge gate. Make expensive checks reproducible as mise
-tasks that people and agents can run on the best available trusted machine before pushing. Vector
-is the preferred high-capacity local sign-off host when it is awake, but no merge or release may
-depend on its availability.
+Accept a verified full run on Vector as the merge evidence for Personal Finance application
+changes. The GitHub App publishes `local-signoff/personal-finance` on the exact commit. A passing
+check from that App replaces the duplicate UI and finance model PR jobs. Keep the hosted route
+available when Vector sleeps, GitHub cannot verify the evidence or the change spans projects.
 
-Run CodeQL locally through a repository-owned script that pins the CodeQL bundle, verifies its
-archive checksum, selects the bundled query packs, creates disposable databases, and retains SARIF
-under the ignored build tree. Expose the four hosted language lanes through mise. Allow the native
-C++ host, Uno, and ESP32 paths to run independently when the changed surface is known, while the
-full C++ sign-off runs both firmware targets concurrently.
+Limit this to same-repository PRs against main that contain only supported finance source and
+test files. Require an up-to-date branch. Changes to dependencies, build scripts, workflows,
+shared code or the policy itself take the hosted route. Check both sides of renames. A developer's
+working directory and the quick test task can help diagnose failures, but neither can issue a check.
 
-A successful local CodeQL run proves that analysis completed and produced SARIF. GitHub's
-new-alert policy is a separate repository-side check, and the hosted workflow remains responsible
-for the canonical result. Keep other local sign-off tasks aligned in the same way: the workflow
-should orchestrate the same checked-in commands rather than maintaining a second implementation.
+Build the tools with the homelab Nix lock and seed a disposable container image from trusted
+workspace manifests and the frozen pnpm lock. Pin the final image digest on both machines.
+Vector fetches the PR ref itself and runs the full mise task in a fresh container with its own
+PostgreSQL instance, no external network, no credentials and no host socket. The host signs the
+result, repository, PR number, head and base commits, policy version, image digest, log digest and
+completion time. Only the Raspberry Pi holds the GitHub App key. It verifies the signature, scope,
+freshness and current GitHub revisions before publishing. GitHub checks are attached to commits,
+so consumers must also match the App ID, PR number, policy and base revision.
 
-Do not register Vector, the Raspberry Pi, or the Mac mini as a persistent self-hosted runner. If a
-future workload genuinely requires owned GPU hardware or a hosted runner cannot execute it, use an
-ephemeral, single-job runner with an isolated workspace, minimal credentials, externally retained
-logs, and an explicit trusted-event policy. Prefer on-demand local execution until that automation
-has a measured benefit.
+Enable the shortcut only after the App can publish and both consumers can verify a trial result.
+The review workflow accepts that result without waiting for unrelated hosted jobs. Continue
+review, preview QA and investigation of actual findings. Keep SonarQube and security analysis
+running independently. Preserve the hosted release, deployment and code scanning policies.
+
+Keep local CodeQL available through mise with a checksum-pinned CLI bundle and bundled query
+packs. Retain SARIF in the ignored build tree. Run native C++, Uno and ESP32 lanes separately
+when appropriate and compile both firmware targets concurrently for full sign-off. A successful
+analysis can still produce alerts. GitHub evaluates new alerts against the repository baseline.
 
 ## Alternatives
 
@@ -81,23 +88,30 @@ engine and pipeline SDK would not remove GitHub's merge dependency or the need t
 should be reconsidered if measured pipeline duplication or cross-provider migration becomes a
 larger cost than maintaining the additional layer.
 
+### Use Flox or a Nix development shell alone
+
+Both can align interactive tools across machines. A shell still sees the developer's checkout,
+services and writable caches. A Nix derivation gives us a pinned tool image. A fresh container
+supplies the mutable database and build tree the finance tests need. Neither tool can tell GitHub
+which commit passed without a trusted publisher.
+
 ## Consequences
 
-Agents get fast repair loops on Vector and can use its capacity without turning the machine into
-shared CI infrastructure. Hosted CI will often be a confirmation run rather than the first time an
-expensive check executes. GitHub availability can still delay merging, but it no longer has to
-block local diagnosis and sign-off.
+The Pi stores a key and a small policy, with no shared build cache or public webhook. Operators
+must refresh the dependency image when its inputs change, protect both hosts and rotate their
+keys. Container isolation assumes the host kernel and administrators are trusted. An operator with
+administrative access to either host remains inside that trust boundary.
 
-The repository must maintain pinned local analyzers and keep their tasks aligned with workflow
-configuration. SARIF generation can succeed even when findings exist, so local callers must not
-interpret process exit alone as a clean security result. Hosted and local timing will also differ
-because their caches and hardware differ.
-
-Owned GPU CI remains a future capability with a higher isolation and operations bar. The Nix flake
-and binary cache make local execution reproducible and reusable; they do not by themselves turn a
-stateful workstation into a safe ephemeral runner.
+The App result covers the finance surface only. Unrelated site regressions may surface later in
+hosted coverage. A missing result falls back to hosted checks. A verified failure needs
+investigation. A new commit or base invalidates earlier approval. A repository-wide required App
+check would also apply to unrelated PRs, so avoid enabling one until all PRs have a defined path
+through that check.
 
 ## References
 
-* [GitHub CodeQL CLI](https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-cli)
+* [GitHub Checks API](https://docs.github.com/en/rest/checks/runs)
+* [GitHub App manifests](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
+* [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+* [GitHub CodeQL CLI](https://docs.github.com/en/code-security/concepts/code-scanning/codeql-cli)
 * [GitHub self-hosted runners reference](https://docs.github.com/en/actions/reference/runners/self-hosted-runners)

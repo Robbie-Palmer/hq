@@ -1051,8 +1051,8 @@ components:
 
   - id: "component:homelab/operations"
     project: "project:homelab"
-    paths: [ "homelab/.fluxschema.yml", "homelab/.gitignore", "homelab/README.md", "homelab/docs", "homelab/mise.toml", "homelab/scripts", "homelab/tests", "homelab/tsconfig.json" ]
-    toolchains: [ "content", "shell", "typescript" ]
+    paths: [ "homelab/.fluxschema.yml", "homelab/.gitignore", "homelab/README.md", "homelab/docs", "homelab/finance-signoff", "homelab/mise.toml", "homelab/scripts", "homelab/tests", "homelab/tsconfig.json" ]
+    toolchains: [ "content", "nix", "shell", "typescript" ]
     profile: null
     receipt: null
     adoption: { state: "planned", batch: "05-homelab" }

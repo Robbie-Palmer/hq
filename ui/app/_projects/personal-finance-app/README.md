@@ -30,8 +30,19 @@ positive integer to override that limit on a larger machine such as Vector.
 When `TEST_DATABASE_URL` is supplied, the destructive integration suites run
 sequentially against that database.
 
-Local sign-off supplies pre-push feedback. GitHub independently reruns the
-checked-in tasks for the pull-request commit and remains the merge gate.
+For a finance-only PR, request merge evidence immediately after pushing.
+With the App enabled, substitute the PR number for `NUMBER` below.
+
+```bash
+mise //:finance:signoff:submit -- NUMBER
+mise //:finance:signoff:verify -- NUMBER
+```
+
+Vector tests a clean copy of the pushed commit. The Pi verifies its signature
+and publishes `local-signoff/personal-finance`. A matching result replaces
+duplicate UI and finance model PR jobs. An ordinary local test run supplies
+feedback only. See the [operator guide](../../../../homelab/finance-signoff/README.md)
+for eligibility, activation and hosted fallback.
 
 The browser reads existing workspaces from `assettracker:data:v1`. Saving or
 restoring income with member IDs moves the workspace to `assettracker:data:v2`.

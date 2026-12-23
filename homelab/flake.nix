@@ -128,6 +128,11 @@
 
       packages.x86_64-linux.nixos-anywhere = nixos-anywhere.packages.x86_64-linux.default;
 
+      packages.x86_64-linux.finance-signoff-image =
+        import ./finance-signoff/image.nix nixpkgs2605.legacyPackages.x86_64-linux;
+
+      packages.x86_64-linux.finance-signoff-node = nixpkgs2605.legacyPackages.x86_64-linux.nodejs_24;
+
       packages.x86_64-linux.host-lifecycle-vm-test =
         let
           pkgs = pkgsFor "x86_64-linux";
