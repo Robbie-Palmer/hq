@@ -368,7 +368,9 @@ describe("available cash", () => {
       { kind: "Actual", amount: -90 },
     ]);
     expect(result?.firstBreach).toBeUndefined();
-    expect(schedule.timeline[1]?.accountBalances).toEqual({ a: 0, b: 60 });
+    // The default 10% tax on taxable withdrawals leaves £40 to spend.
+    expect(schedule.timeline[1]?.accountBalances.a).toBe(0);
+    expect(schedule.timeline[1]?.accountBalances.b).toBeCloseTo(100 - 40 / 0.9);
   });
 
   it.each(["2017-12-31", start, middle])(

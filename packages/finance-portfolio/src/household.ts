@@ -102,6 +102,8 @@ export type StatementPeriod = {
   surplusIncome?: "save" | "unallocated";
   /** Fixed payment instructions. Preserve account deficits so the user can see where to move money. */
   bookings?: PlanFlow[];
+  /** Reserve calendar commitments on their funding accounts before allocating flexible spending. */
+  bookingsBeforeSpending?: boolean;
 };
 
 export type PensionSwitch = {
@@ -783,7 +785,14 @@ function recordBookingGap(math: Arithmetic, row: HouseholdMonth, id: string, amo
   row.ledger.bookingOverdraft = math.sum(row.ledger.bookingOverdraft ?? 0, gap);
 }
 
-function applyBookings(math: Arithmetic, row: HouseholdMonth, accounts: Map<string, PlanAccount>, period?: StatementPeriod) {
+function applyBookings(
+  math: Arithmetic,
+  row: HouseholdMonth,
+  accounts: Map<string, PlanAccount>,
+  period: StatementPeriod | undefined,
+  phase: "before-spending" | "after-spending",
+) {
+  if ((phase === "before-spending") !== Boolean(period?.bookingsBeforeSpending)) return;
   for (const flow of period?.bookings ?? []) {
     const account = flow.accountId && accounts.get(flow.accountId);
     if (account && (flow.amount >= 0 || canDraw(account, flow.date))) {
@@ -945,10 +954,11 @@ function settlePeriod(
   for(const rental of rentals??[]) {
     settleRental(math,row,rental,draws,surplus,tax);
   }
+  applyBookings(math, row, input.accounts, period, "before-spending");
   row.spending = period?.spending ?? spendingAt(math, plan, i);
   spend(math, row, draws, row.spending, tax);
   settleSurplusIncome(math, row, order, period?.surplusIncome);
-  applyBookings(math, row, input.accounts, period);
+  applyBookings(math, row, input.accounts, period, "after-spending");
 }
 
 // Only outstanding borrowing accrues interest. Express the next opening

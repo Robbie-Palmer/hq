@@ -5,6 +5,7 @@ import {
   buildRunwayForecast,
   defaultHouseholdFields,
 } from "@/app/_projects/personal-finance-app/domain";
+import { projectBalances } from "../../domain/runwayForecast";
 
 function forecastData(): AssetTrackerData {
   return {
@@ -23,6 +24,7 @@ function forecastData(): AssetTrackerData {
       {
         id: "isa",
         name: "Stocks ISA",
+        taxWrapper: "isa",
         provider: "Broker",
         currency: "GBP",
         assetType: "stocks",
@@ -318,7 +320,7 @@ describe("buildRunwayForecast", () => {
     ).toEqual([]);
   });
 
-  it("records when spending moves from cash to liquid and illiquid assets", () => {
+  it("reports unfunded spending when only restricted assets remain", () => {
     const data = forecastData();
     data.recurringFlows = [];
     data.plannedExpenditures = [];
@@ -346,8 +348,12 @@ describe("buildRunwayForecast", () => {
     expect(projection[31]?.monthlyBreakdown.spendingDrawdown).toEqual({
       cash: 0,
       liquid: 0,
-      illiquid: 1_000,
-      unfunded: 0,
+      illiquid: 0,
+      unfunded: 1_000,
+    });
+    expect(projection[31]).toMatchObject({
+      liquidBalance: 0,
+      totalBalance: 25_000,
     });
   });
 
@@ -627,4 +633,27 @@ describe("buildRunwayForecast", () => {
       possibleDecisions: { expected: 0 },
     });
   });
+});
+
+it("charges a recurring bill to its source only when spending has no baseline", () => {
+  const data = forecastData();
+  data.recurringFlows.push({
+    id: "rent",
+    name: "Rent",
+    amount: 800,
+    currency: "GBP",
+    frequency: "monthly",
+    startDate: "2025-01-01",
+    fromAccountId: "current",
+  });
+  const input = {
+    repository: buildRepository(data),
+    startDate: "2026-01-01",
+    months: 1,
+    includePlannedExpenditures: false,
+  };
+  const explicit = projectBalances({ ...input, annualExpenditure: null });
+  const budget = projectBalances({ ...input, annualExpenditure: 9_600 });
+  expect(explicit[1]?.balances.cashBalance).toBe(11_700);
+  expect(budget[1]?.balances.cashBalance).toBe(11_700);
 });

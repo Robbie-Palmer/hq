@@ -32,6 +32,7 @@ import {
   useAssetTracker,
 } from "./asset-tracker-provider";
 import { ConsultancyComparisonPanel } from "./consultancy-comparison";
+import { JobMoveFiView } from "./job-move-fi-comparison";
 import { JobMoveScenarioCharts } from "./job-move-scenario-charts";
 import { ReplacementIncomeThresholdPlanner } from "./replacement-income-threshold-planner";
 
@@ -122,6 +123,7 @@ function selectJobMoveTracker(tracker: AssetTrackerContextValue) {
     accountDetails,
     baseCurrency,
     compareJobMoveScenario,
+    retirementDraft,
     currentSalaryHistory,
     deleteJobMoveScenario,
     duplicateJobMoveScenario,
@@ -138,6 +140,7 @@ function selectJobMoveTracker(tracker: AssetTrackerContextValue) {
     accountDetails,
     baseCurrency,
     compareJobMoveScenario,
+    retirementDraft,
     currentSalaryHistory,
     deleteJobMoveScenario,
     duplicateJobMoveScenario,
@@ -1817,10 +1820,12 @@ function useJobLossTimingModel({
       tracker.compareJobMoveScenario(
         scenarioAtTransitionDate(scenario, alternativeDate),
         alternativeHorizonMonths,
+        { shortfallBorrowingRate: primaryComparison.shortfallBorrowingRate },
       ),
     [
       alternativeDate,
       alternativeHorizonMonths,
+      primaryComparison.shortfallBorrowingRate,
       scenario,
       tracker.compareJobMoveScenario,
     ],
@@ -1916,13 +1921,39 @@ function useComparisonModel(scenario: JobMoveScenario) {
     () => scenarioAtTransitionDate(scenario, primaryDate),
     [primaryDate, scenario],
   );
+  const [shortfallBorrowingRate, setBorrowingRate] = useState<number>();
+  const [retirementOverride, setRetirementDate] = useState<string>();
+  const savedRetirementDate = tracker.retirementDraft?.plannedRetirementDate;
+  const comparisonStartDate =
+    primaryDate > valuationDate ? primaryDate : valuationDate;
+  const retirementDate =
+    retirementOverride ??
+    (savedRetirementDate && savedRetirementDate > comparisonStartDate
+      ? savedRetirementDate
+      : "");
+  const validRetirementDate =
+    retirementDate > comparisonStartDate ? retirementDate : undefined;
   const comparison = useMemo(
-    () => tracker.compareJobMoveScenario(scenarioAtDate, horizonYears * 12),
-    [horizonYears, scenarioAtDate, tracker.compareJobMoveScenario],
+    () =>
+      tracker.compareJobMoveScenario(scenarioAtDate, horizonYears * 12, {
+        shortfallBorrowingRate,
+        retirementDate: validRetirementDate,
+      }),
+    [
+      horizonYears,
+      scenarioAtDate,
+      tracker.compareJobMoveScenario,
+      shortfallBorrowingRate,
+      validRetirementDate,
+    ],
   );
   return {
     alternativeDate,
     comparison,
+    comparisonStartDate,
+    retirementDate,
+    setRetirementDate,
+    setBorrowingRate,
     horizonYears,
     primaryDate,
     scenarioAtDate,
@@ -1944,6 +1975,34 @@ function comparisonSpendingLabel(
   if (scenario.annualSpendingOverride != null)
     return "Scenario spending override";
   return spendingKind === "manual" ? "Manual spending" : "Reconciled spending";
+}
+
+function JobComparisonForecast({
+  model,
+  scenarioId,
+}: Readonly<{
+  model: ReturnType<typeof useComparisonModel>;
+  scenarioId: string;
+}>) {
+  const { comparison, tracker, primaryDate } = model;
+  return (
+    <>
+      {" "}
+      <JobMoveFiView
+        comparison={comparison}
+        currency={tracker.baseCurrency}
+        retirementDate={model.retirementDate}
+        comparisonStartDate={model.comparisonStartDate}
+        onRetirementDateChange={model.setRetirementDate}
+      />
+      <JobMoveScenarioCharts
+        key={`${scenarioId}-${primaryDate}-${model.retirementDate}`}
+        onBorrowingRateChange={model.setBorrowingRate}
+        comparison={comparison}
+        currency={tracker.baseCurrency}
+      />
+    </>
+  );
 }
 
 function Comparison({ scenario }: Readonly<{ scenario: JobMoveScenario }>) {
@@ -1983,14 +2042,11 @@ function Comparison({ scenario }: Readonly<{ scenario: JobMoveScenario }>) {
         currency={tracker.baseCurrency}
         horizon={horizon}
       />
-      <JobMoveScenarioCharts
-        comparison={comparison}
-        currency={tracker.baseCurrency}
-      />
+      <JobComparisonForecast model={model} scenarioId={scenario.id} />
       <p className="text-xs text-muted-foreground">
-        Monthly spending draws from every asset account in liquidity order. Cash
-        goes first, then other liquid accounts, then illiquid assets. The charts
-        combine balances across the current household view.
+        Spending uses cash first, then other accessible assets. Locked pensions
+        can grow while borrowing rises. The charts combine balances across the
+        current household view.
       </p>
       <AssumptionSummary scenario={scenarioAtDate} />
       <ComparisonDetails comparison={comparison} />

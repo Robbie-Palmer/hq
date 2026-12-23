@@ -1,13 +1,32 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { addMonths, format, parseISO } from "date-fns";
 import * as consultancy from "personal-finance-contracts/consultancy-comparison";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/app/_projects/personal-finance-app/components/asset-tracker-provider";
 import { JobMoveScenarioPlanner } from "@/app/_projects/personal-finance-app/components/job-move-scenario-planner";
 import { todayIsoDate } from "@/app/_projects/personal-finance-app/lib";
 import { ConsultancyComparisonPanel } from "../../components/consultancy-comparison";
 import type { JobMoveScenario } from "../../domain";
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
 
 vi.mock(
   "@/app/_projects/personal-finance-app/components/asset-tracker-provider",
@@ -215,6 +234,20 @@ function trackerValue() {
         },
       ],
       financialIndependenceTarget: 120_000,
+      fiComparison: {
+        throughDate: "2056-01-01",
+        retirementDate: "2046-01-01",
+        currentPath: {
+          fullFiDate: "2036-08-01",
+          coastFiDate: "2032-08-01",
+          fundingGapDate: null,
+        },
+        jobScenario: {
+          fullFiDate: "2030-06-01",
+          coastFiDate: "2029-04-01",
+          fundingGapDate: null,
+        },
+      },
       financialIndependenceDates: {
         baseline: null,
         scenario: "2030-06-01",
@@ -284,9 +317,9 @@ describe("JobMoveScenarioPlanner", () => {
     expect(screen.getByText("Asset growth from the move")).toBeVisible();
     expect(screen.getByText("Additional liquid assets")).toBeVisible();
     expect(screen.getByText("Additional net worth")).toBeVisible();
-    expect(screen.getByLabelText("Chart time window")).toHaveValue("full");
-    expect(screen.getByRole("option", { name: "First 1 year" })).toBeVisible();
-    expect(screen.getByRole("option", { name: "First 3 years" })).toBeVisible();
+    expect(
+      screen.getByRole("slider", { name: "Job forecast end" }),
+    ).toBeVisible();
     expect(screen.getByRole("option", { name: "15 years" })).toBeVisible();
     expect(screen.getByRole("option", { name: "20 years" })).toBeVisible();
     expect(screen.getByText("FI path over time")).toBeVisible();
@@ -296,6 +329,66 @@ describe("JobMoveScenarioPlanner", () => {
     ).toBeVisible();
     expect(screen.getByText("Scenario 2030-06")).toBeVisible();
     expect(screen.getByText(/calculation historical-salary-v2/)).toBeVisible();
+  });
+
+  it("compares both paths and updates the retirement date used for Coast FI", () => {
+    const tracker = trackerValue();
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<JobMoveScenarioPlanner />);
+
+    const fi = within(
+      screen.getByRole("region", { name: "Financial independence comparison" }),
+    );
+    expect(
+      fi.getByRole("row", { name: "Full FI Aug 2036 Jun 2030 74 mo earlier" }),
+    ).toBeVisible();
+    expect(
+      fi.getByRole("row", { name: "Coast FI Aug 2032 Apr 2029 40 mo earlier" }),
+    ).toBeVisible();
+
+    fireEvent.change(fi.getByLabelText("Retirement date for Coast FI"), {
+      target: { value: "2046-01-01" },
+    });
+    expect(tracker.compareJobMoveScenario).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "offer" }),
+      60,
+      { retirementDate: "2046-01-01" },
+    );
+  });
+
+  it("shows the first borrowing month even when the offer never reaches FI", () => {
+    const tracker = trackerValue();
+    const comparison = tracker.compareJobMoveScenario("offer", 60);
+    vi.mocked(tracker.compareJobMoveScenario).mockReturnValue({
+      ...comparison,
+      fiComparison: {
+        throughDate: "2056-01-01",
+        currentPath: {
+          fullFiDate: "2036-08-01",
+          coastFiDate: null,
+          fundingGapDate: null,
+        },
+        jobScenario: {
+          fullFiDate: null,
+          coastFiDate: null,
+          fundingGapDate: "2027-05-01",
+        },
+      },
+    });
+    mockUseAssetTracker.mockReturnValue(tracker);
+    render(<JobMoveScenarioPlanner />);
+    const fi = within(
+      screen.getByRole("region", { name: "Financial independence comparison" }),
+    );
+    expect(
+      fi.getByRole("row", {
+        name: "First borrowing needed None in forecast May 2027",
+      }),
+    ).toBeVisible();
+    expect(
+      fi.getByRole("row", { name: "Full FI Aug 2036 No date in forecast" }),
+    ).toBeVisible();
+    expect(fi.queryByRole("row", { name: /Coast FI/ })).toBeNull();
   });
 
   it("saves unemployment as an indefinite income stop", async () => {

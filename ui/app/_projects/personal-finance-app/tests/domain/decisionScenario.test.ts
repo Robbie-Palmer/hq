@@ -25,6 +25,7 @@ function scenarioData(): AssetTrackerData {
       {
         id: "isa",
         name: "Stocks ISA",
+        taxWrapper: "isa",
         provider: "Broker",
         currency: "GBP",
         assetType: "stocks",

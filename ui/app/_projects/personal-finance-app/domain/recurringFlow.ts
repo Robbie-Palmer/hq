@@ -1,4 +1,5 @@
 import { addDays, addMonths, format, parseISO } from "date-fns";
+import type { PlanFlow } from "finance-portfolio";
 import { minimumPayment } from "finance-portfolio/ledger";
 import { validateRecurringFlowDefinition } from "personal-finance-contracts/recurring-flow-rules";
 import { z } from "zod";
@@ -251,4 +252,24 @@ export function pensionContributionAccounts(
     }
   }
   return destinations;
+}
+
+export function recurringPlanFlow(
+  flow: RecurringFlow,
+  date: string,
+  liability: boolean,
+): PlanFlow {
+  return {
+    date,
+    label: flow.name,
+    accountId: flow.toAccountId,
+    fromAccountId: flow.fromAccountId,
+    amount: flow.fromAccountId
+      ? monthlyAmount(flow)
+      : monthlyReceivedAmount(flow),
+    minimumPayment: flow.formula,
+    fees: monthlyFeeAmount(flow),
+    received: flow.conversion ? monthlyReceivedAmount(flow) : undefined,
+    debtId: liability ? flow.toAccountId : undefined,
+  };
 }

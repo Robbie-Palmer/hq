@@ -67,6 +67,8 @@ export interface AssetTrackerRepository {
   snapshots: BalanceSnapshot[];
   capitalFlows: CapitalFlow[];
   incomeHistory: IncomeRecord[];
+  household?: AssetTrackerData["household"];
+  retirementDraft?: AssetTrackerData["retirementDraft"];
   incomeContext?: {
     receipts: IncomeRecord[];
     ownership: AssetTrackerData["ownership"]["accounts"];
@@ -1006,6 +1008,13 @@ function validateBusinessWealthData(data: AssetTrackerData): void {
   }
 }
 
+function householdRetirementDraft(data: AssetTrackerData) {
+  return data.household.activeScope.kind === "household" &&
+    data.retirementDraft?.currency === data.settings.baseCurrency
+    ? data.retirementDraft
+    : undefined;
+}
+
 export function buildRepository(
   data: AssetTrackerData,
 ): AssetTrackerRepository {
@@ -1032,6 +1041,8 @@ export function buildRepository(
     snapshots,
     capitalFlows,
     incomeHistory: incomePeriods(data),
+    household: data.household,
+    retirementDraft: householdRetirementDraft(data),
     incomeContext: {
       receipts: data.incomeHistory.map((row) => {
         const owner = incomeOwner(data, row);

@@ -12,6 +12,7 @@ import {
   representativeAnnualExpenditure,
   representativeAnnualSavings,
 } from "@/app/_projects/personal-finance-app/domain";
+import { buildFiProjection } from "../../domain/portfolioReconciliation";
 
 import { retirementSpending } from "../../domain/retirementDefaults";
 
@@ -528,7 +529,7 @@ describe("reconcilePortfolio", () => {
     expect(result.savingsRate).toBeCloseTo(expectedAnnualSavings / 46_200);
   });
 
-  it("includes complete home equity in net worth and FI progress", () => {
+  it("includes home equity in net worth but excludes it from financial assets", () => {
     const data = portfolioData();
     data.accounts = [
       {
@@ -574,7 +575,8 @@ describe("reconcilePortfolio", () => {
     const result = getPortfolioFinancialIndependence(repository, "2026-01-01");
 
     expect(currentNetWorth).toBe(100_000);
-    expect(result.progress).toBeGreaterThan(0);
+    expect(result.fiCapital).toBe(0);
+    expect(result.progress).toBe(0);
     expect(result.mortgageCashFlow).toMatchObject({
       annualRequiredCashFlow: expect.any(Number),
       annualEconomicCost: expect.any(Number),
@@ -584,7 +586,8 @@ describe("reconcilePortfolio", () => {
       result.annualExpenditureAfterMortgage ?? 0,
     );
     expect(result.target).toBeCloseTo(
-      (result.annualExpenditureAfterMortgage ?? 0) / 0.04,
+      (result.annualExpenditureAfterMortgage ?? 0) / 0.04 +
+        (result.mortgageReserve ?? 0),
     );
     const housingPosition = getHousingPlanningPosition(
       repository,
@@ -935,4 +938,112 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
       ],
     },
   ]);
+});
+it("releases mortgage reserves as payments come due and keeps projecting through payoff", () => {
+  const data = portfolioData();
+  const asOf = "2026-01-01";
+  data.settings.expectedAnnualInflation = 0;
+  data.accounts = [
+    {
+      id: "portfolio",
+      name: "Portfolio",
+      provider: "Bank",
+      currency: "GBP",
+      assetType: "cash",
+      expectedAnnualReturn: 0,
+      createdAt: asOf,
+    },
+    {
+      id: "mortgage",
+      name: "Mortgage",
+      provider: "Lender",
+      currency: "GBP",
+      assetType: "mortgage",
+      expectedAnnualReturn: 0,
+      createdAt: asOf,
+      mortgageTerms: {
+        firstPaymentDate: "2026-02-01",
+        remainingTermMonths: 12,
+        fees: [],
+        overpayments: [],
+        termChanges: [],
+      },
+    },
+  ];
+  data.snapshots = [
+    { accountId: "portfolio", date: asOf, balance: 300_600 },
+    { accountId: "mortgage", date: asOf, balance: -1_200 },
+  ];
+  data.capitalFlows = [];
+  data.incomeHistory = [];
+  data.spendingBaselines = [
+    {
+      id: "forecast-budget",
+      seriesId: "budget",
+      version: 1,
+      status: "active",
+      effectiveDate: asOf,
+      createdAt: `${asOf}T12:00:00Z`,
+      currency: "GBP",
+      annualEssentialSpending: 12_000,
+      annualDiscretionarySpending: 0,
+      annualDebtCashFlow: 1_200,
+      ownership: { kind: "personal", memberId: "primary" },
+      source: { kind: "manual" },
+    },
+  ];
+  data.recurringFlows = [
+    {
+      id: "compensation",
+      name: "Pay",
+      toAccountId: "portfolio",
+      amount: 1_100,
+      currency: "GBP",
+      frequency: "monthly",
+      startDate: asOf,
+      compensationKind: "takeHomeIncome",
+    },
+  ];
+
+  const result = getPortfolioFinancialIndependence(buildRepository(data), asOf);
+
+  expect(result.target).toBe(301_200);
+  expect(result.mortgageReserve).toBe(1_200);
+  expect(result.projection[1]).toEqual({
+    date: "2026-02-01",
+    projected: 300_600,
+    target: 301_100,
+  });
+  expect(result.projectedFiDate).toBe("2026-07-01");
+  expect(result.projection.at(-1)).toEqual({
+    date: "2027-01-01",
+    projected: 300_600,
+    target: 300_000,
+  });
+});
+
+it("waits for savings to cover a scheduled cost even if the opening portfolio exceeds its target", () => {
+  const result = buildFiProjection({
+    startDate: "2026-01-01",
+    target: 100,
+    currentNetWorth: 110,
+    annualSavings: 120,
+    expectedRealReturn: 0,
+    mortgageReserve: 0,
+    payments: [],
+    scheduled: [{ date: "2026-02-12", amount: -160 }],
+  });
+  expect(result.projection[2]?.projected).toBe(-30);
+  expect(result.projectedFiDate).toBe("2027-04-01");
+  expect(result.yearsToFi).toBe(1.25);
+});
+
+it("reuses forecast rows within one valuation and isolates later valuations", () => {
+  const repo = buildRepository(portfolioData());
+  const current = getPortfolioFinancialIndependence(repo, "2026-01-01");
+  const next = getPortfolioFinancialIndependence(repo, "2026-02-01");
+  expect(current.projection).toBe(current.projection);
+  expect(current.runwayForecast).toBe(current.runwayForecast);
+  expect(next.runwayForecast).not.toBe(current.runwayForecast);
+  expect(next.projection).not.toBe(current.projection);
 });

@@ -116,9 +116,11 @@ function comparison(
   scenario: JobMoveScenario,
   emergencyFundAnalysis: EmergencyFundAnalysis | null = null,
   records = data(),
+  fiPlanning?: Parameters<typeof compareJobMoveScenario>[0]["fiPlanning"],
 ) {
   return compareJobMoveScenario({
     repository: buildRepository(records),
+    fiPlanning,
     scenario,
     horizonMonths: 12,
     startDate: "2026-01-01",
@@ -351,6 +353,153 @@ describe("job-move scenarios", () => {
     });
     expect(horizon?.scenario.accessibleRetirementCapital).toBeGreaterThan(0);
     expect(horizon?.scenario.pensionCapital).toBeGreaterThan(20_000);
+  });
+
+  it("compares FI beyond the selected chart horizon using each job path", () => {
+    const scenario = {
+      ...employedScenario(),
+      annualTakeHomeOverride: 18_000,
+      employeePensionRate: 0,
+      employerPensionRate: 0,
+    };
+    const short = comparison(scenario);
+    const result = comparison(scenario, null, data(), {
+      expectedRealReturn: 0,
+      mortgageCashFlow: null,
+      retirementDate: "2038-01-01",
+    });
+
+    expect(result.timeline).toEqual(short.timeline);
+    expect(result.forecast?.timeline.at(-1)?.date).toBe("2056-02-01");
+    expect(result.forecast?.timeline.slice(0, result.timeline.length)).toEqual(
+      result.timeline,
+    );
+    expect(result.fiComparison).toEqual({
+      throughDate: "2056-02-01",
+      retirementDate: "2038-01-01",
+      currentPath: {
+        fullFiDate: "2027-03-01",
+        coastFiDate: "2027-03-01",
+        fundingGapDate: null,
+      },
+      jobScenario: {
+        fullFiDate: "2030-12-01",
+        coastFiDate: "2030-12-01",
+        fundingGapDate: null,
+      },
+    });
+  });
+
+  it("reserves an unpaid job-specific cost only on the path that incurs it", () => {
+    const repository = buildRepository(
+      AssetTrackerDataSchema.parse({
+        ...data(),
+        futureCashFlows: [
+          {
+            id: "relocation",
+            name: "Moving",
+            kind: "commitment",
+            status: "active",
+            changeability: "fixed",
+            refundable: false,
+            labels: [],
+            currency: "GBP",
+            stages: [
+              {
+                id: "move",
+                direction: "payment",
+                fromAccountId: "current",
+                dueDate: "2028-02-01",
+                amount: 8_000,
+                actuals: [],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const result = compareJobMoveScenario({
+      repository,
+      scenario: {
+        ...employedScenario(),
+        includedFutureCashFlowIds: ["relocation"],
+      },
+      startDate: "2026-01-01",
+      horizonMonths: 12,
+      annualExpenditure: 12_000,
+      annualCurrentExpenditure: 12_000,
+      financialIndependenceTarget: 60_000,
+      emergencyFundAnalysis: null,
+      baselineCompensation: null,
+      fiPlanning: {
+        expectedRealReturn: 0,
+        mortgageCashFlow: null,
+        retirementDate: "2038-01-01",
+      },
+    });
+    expect(result.fiComparison?.currentPath.coastFiDate).toBe("2027-03-01");
+    // The move is due after both dates, but £8k takes two extra months to save.
+    expect(result.fiComparison?.jobScenario.coastFiDate).toBe("2026-11-01");
+  });
+
+  function jobLoss() {
+    const unemployed: JobMoveScenario = {
+      ...employedScenario(),
+      id: "unemployed",
+      name: "Leave work",
+      employmentStatus: "unemployed",
+      roleStartDate: undefined,
+      employer: undefined,
+      baseGrossPay: 0,
+      variableGrossPay: 0,
+      employeePensionRate: 0,
+      employerPensionRate: 0,
+      annualTakeHomeOverride: undefined,
+      destinationAccountId: undefined,
+      pensionAccountId: undefined,
+    };
+    return unemployed;
+  }
+
+  it("keeps pension access assumptions separate between new households", () => {
+    const [member] = data().household.members;
+    assert.isDefined(member);
+    member.birthMonth = "1966-03";
+    expect(data().household.members[0]?.birthMonth).toBeUndefined();
+  });
+
+  it("deducts each uncovered month from FI capital while leaving the locked pension intact", () => {
+    const locked = data();
+    const pension = locked.accounts.find((a) => a.id === "pension");
+    if (!pension) throw Error("Missing pension");
+    pension.accessPolicy = undefined;
+    const forecast = compareJobMoveScenario({
+      repository: buildRepository(locked),
+      scenario: jobLoss(),
+      emergencyFundAnalysis: null,
+      horizonMonths: 36,
+      startDate: "2026-01-01",
+      annualExpenditure: 12_000,
+      annualCurrentExpenditure: 12_000,
+      financialIndependenceTarget: 60_000,
+      baselineCompensation: {
+        annualTakeHomeIncome: 36_000,
+        annualEmployeePensionContribution: 0,
+        annualEmployerPensionContribution: 0,
+      },
+    });
+    const end = forecast.timeline.at(-1);
+
+    expect(end?.scenario).toMatchObject({
+      liquidBalance: 0,
+      pensionCapital: 20_000,
+    });
+    expect(end?.baseline.shortfallDebt).toBe(0);
+    const monthlyRate = 1.07 ** (1 / 12) - 1;
+    const debt = (1000 * ((1 + monthlyRate) ** 25 - 1)) / monthlyRate;
+    expect(end?.scenario.shortfallDebt).toBeCloseTo(debt, 2);
+    expect(end?.scenario.fiCapital).toBeCloseTo(20_000 - debt, 2);
+    expect(end?.scenario.totalBalance).toBeCloseTo(20_000 - debt, 2);
   });
 
   it("keeps a manual net redundancy receipt inside its selected path", () => {

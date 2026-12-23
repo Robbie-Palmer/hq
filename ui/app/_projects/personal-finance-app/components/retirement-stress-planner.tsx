@@ -504,7 +504,7 @@ function RetirementPlan(
   const { accounts } = plan;
   const assumptions = { draft, setDraft, accounts };
   return (
-    <Card className="min-w-0">
+    <Card id="retirement-stress" className="min-w-0">
       <CardHeader>
         <CardTitle>
           <h2>Retirement stress ranges</h2>

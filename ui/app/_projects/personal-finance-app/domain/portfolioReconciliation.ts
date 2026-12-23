@@ -1,11 +1,14 @@
 import { addMonths, format, parseISO } from "date-fns";
 import { Decimal, minorUnits, settle, sumAmounts } from "finance-money";
-import { reconcilePayPeriod } from "finance-portfolio/ledger";
+import { financialCapital, projectHousehold } from "finance-portfolio";
+import {
+  reconcilePayPeriod,
+  savingAfterRepayments,
+} from "finance-portfolio/ledger";
 import {
   type Account,
-  accountLiquidity,
+  countsTowardsFi,
   effectiveExpectedReturn,
-  isLiability,
 } from "./account";
 import { realRate } from "./assetTrackerAnalytics";
 import { DEFAULT_WITHDRAWAL_RATE } from "./assetTrackerData";
@@ -32,12 +35,17 @@ import {
 import {
   monthlyAmount,
   monthlyScale,
+  pensionContributionAccounts,
   type RecurringFlow,
   recurringFlowReceivedMoney,
 } from "./recurringFlow";
 import {
   buildRunwayForecast,
+  convertedCommitments,
+  openingRunwayBalances,
+  projectBalances,
   type RunwayForecastPoint,
+  type RunwayScenarioPoint,
 } from "./runwayForecast";
 import {
   activeSpendingBaseline,
@@ -82,6 +90,10 @@ export type PortfolioFinancialIndependence = {
   mortgageCashFlow: MortgageCashFlowSummary | null;
   /** Dated payments for open mortgages in the plan currency. */
   mortgages: TrackedMortgage[];
+  mortgagePaymentsInTodaysMoney?: MortgagePayment[];
+  /** Signed, unsettled one-offs in the same base currency as the projection. */
+  scheduledCashFlows?: readonly { date: string; amount: number }[];
+
   /** Current household cash requirement while scheduled mortgages remain. */
   annualCashFlowWhileMortgage: number | null;
   /** Ongoing expenditure after scheduled mortgage interest and fees end. */
@@ -101,6 +113,10 @@ export type PortfolioFinancialIndependence = {
   runwayForecast: RunwayForecastPoint[];
   essentialOnlyRunwayForecast: RunwayForecastPoint[];
   target: number | null;
+  /** Financial assets for the retained-home FI estimate, including identified pensions. */
+  fiCapital?: number | null;
+  fiAnnualSavings?: number | null;
+  mortgageReserve?: number;
   progress: number | null;
   /** Expected annual portfolio return after inflation, weighted by balance. */
   expectedRealReturn: number | null;
@@ -153,8 +169,10 @@ export type PortfolioFiProjectionPoint = {
   date: string;
   /** Projected portfolio value expressed in today's money. */
   projected: number;
+  target: number;
 };
 
+type MortgagePayment = { date: string; amount: number };
 function mortgageAdjustedExpenditure(
   annualExpenditure: number | null,
   mortgage: MortgageCashFlowSummary | null,
@@ -936,80 +954,374 @@ function currentCompensation(
   };
 }
 
-function expectedPortfolioRealReturn(
-  repository: AssetTrackerRepository,
-  balances: ReadonlyMap<string, number>,
-  currentNetWorth: number,
-  asOfDate: string,
-): number | null {
-  if (!Number.isFinite(currentNetWorth) || currentNetWorth === 0) return null;
-  let expectedAnnualChange = 0;
-  for (const account of repository.accounts.values()) {
-    if (account.closedAt != null) continue;
-    expectedAnnualChange +=
-      (balances.get(account.id) ?? 0) *
-      effectiveExpectedReturn(account, asOfDate);
-  }
-  const nominal = expectedAnnualChange / currentNetWorth;
-  const inflation = repository.settings.expectedAnnualInflation;
-  if (!Number.isFinite(nominal) || nominal <= -1 || inflation <= -1) {
-    return null;
-  }
-  const expectedReal = realRate(nominal, inflation);
-  return Number.isFinite(expectedReal) && expectedReal > -1
-    ? expectedReal
-    : null;
+function fiEligibleAccount(
+  account: Account,
+  pensions: ReadonlySet<string>,
+): boolean {
+  return (
+    account.closedAt == null &&
+    countsTowardsFi(account, pensions.has(account.id))
+  );
 }
 
-function buildFiProjection(input: {
+export function financialIndependenceAccountIds(
+  repository: AssetTrackerRepository,
+  date: string,
+): string[] {
+  const pensions = pensionContributionAccounts(repository.recurringFlows, date);
+  return Array.from(repository.accounts.values())
+    .filter((account) => fiEligibleAccount(account, pensions))
+    .map(({ id }) => id);
+}
+
+export function projectedFiCapital(
+  point: Pick<RunwayScenarioPoint, "accountBalances" | "shortfallDebt">,
+  accountIds: readonly string[],
+): number {
+  return financialCapital(
+    point.accountBalances,
+    accountIds,
+    point.shortfallDebt,
+  );
+}
+
+function fiOpeningAssets(
+  repository: AssetTrackerRepository,
+  balances: ReadonlyMap<string, number>,
+  asOfDate: string,
+) {
+  const pensions = pensionContributionAccounts(
+    repository.recurringFlows,
+    asOfDate,
+  );
+  let balance = 0;
+  let annualChange = 0;
+  for (const account of repository.accounts.values()) {
+    if (!fiEligibleAccount(account, pensions)) continue;
+    const amount = balances.get(account.id) ?? 0;
+    balance += amount;
+    annualChange += amount * effectiveExpectedReturn(account, asOfDate);
+  }
+  const nominal = balance === 0 ? 0 : annualChange / balance;
+  const realReturn = realRate(
+    nominal,
+    repository.settings.expectedAnnualInflation,
+  );
+  return {
+    balance,
+    realReturn:
+      Number.isFinite(realReturn) && realReturn > -1 ? realReturn : null,
+  };
+}
+
+function fiAnnualSaving(
+  periods: readonly PortfolioReconciliationPeriod[],
+  compensation: PortfolioCurrentCompensation | null,
+  annualCashNeed: number | null,
+): number | null {
+  if (compensation != null && annualCashNeed != null) {
+    return (
+      compensation.annualTakeHomeIncome -
+      annualCashNeed +
+      compensation.annualEmployeePensionContribution +
+      compensation.annualEmployerPensionContribution
+    );
+  }
+  return median(
+    periods
+      .filter(
+        ({ retainedIncomeSource }) => retainedIncomeSource === "recorded-flows",
+      )
+      .slice(-RECENT_PERIOD_COUNT)
+      .map(
+        (period) =>
+          (savingAfterRepayments(period) * DAYS_PER_YEAR) / period.days,
+      ),
+  );
+}
+
+type FiInput = {
   startDate: string;
   currentNetWorth: number;
   target: number;
   annualSavings: number;
   expectedRealReturn: number;
-}): {
+  payments: readonly MortgagePayment[];
+  mortgageReserve: number;
+  throughDate?: string;
+  /** Live compensation uses the same account forecast as Job moves. */
+  household?: {
+    repository: AssetTrackerRepository;
+    annualExpenditure: number;
+  };
+  scheduled?: readonly { date: string; amount: number }[];
+};
+function fiSchedule(input: FiInput) {
+  const start = parseISO(input.startDate);
+  const longTermTarget = input.target - input.mortgageReserve;
+  const horizon = FI_PROJECTION_MAX_YEARS * 12;
+  const dates: string[] = [];
+  const targets: number[] = [];
+  const periods = [];
+  let next = 0,
+    remaining = input.mortgageReserve;
+  for (let i = 1; i <= horizon; i++) {
+    const date = format(addMonths(start, i), "yyyy-MM-dd");
+    if (input.throughDate && date > input.throughDate) break;
+    let due = 0;
+    while (
+      next < input.payments.length &&
+      (input.payments[next]?.date ?? "") <= date
+    ) {
+      due += input.payments[next++]?.amount ?? 0;
+    }
+    remaining = next === input.payments.length ? 0 : remaining - due;
+    targets.push(longTermTarget + remaining);
+    const previous = dates.at(-1) ?? input.startDate;
+    const scheduled =
+      input.scheduled?.reduce(
+        (n, f) => (f.date > previous && f.date <= date ? n + f.amount : n),
+        0,
+      ) ?? 0;
+    dates.push(date);
+    periods.push({
+      date,
+      flows: [
+        {
+          date,
+          label: "Net saving",
+          amount: input.annualSavings / 12 + scheduled,
+        },
+      ],
+      spending: due,
+    });
+  }
+  return { periods, dates, targets };
+}
+function fiBalances(
+  input: FiInput,
+  { dates, periods }: ReturnType<typeof fiSchedule>,
+) {
+  const ids = input.household
+    ? financialIndependenceAccountIds(
+        input.household.repository,
+        input.startDate,
+      )
+    : [];
+  const live = input.household
+    ? projectBalances({
+        ...input.household,
+        startDate: input.startDate,
+        months: dates.length,
+        shortfallBorrowingRate: 0,
+        includePlannedExpenditures: true,
+      })
+    : null;
+  if (live && !live.length) return [];
+  return live
+    ? live.map((row) =>
+        projectedFiCapital(
+          { ...row, shortfallDebt: row.balances.shortfallDebt },
+          ids,
+        ),
+      )
+    : projectHousehold({
+        startDate: input.startDate,
+        endDate: dates.at(-1) ?? input.startDate,
+        retirementDate: input.startDate,
+        accounts: [
+          {
+            id: "portfolio",
+            name: "Financial assets",
+            kind: "cash",
+            balance: input.currentNetWorth,
+            annualRealReturn: input.expectedRealReturn,
+            accessibleFrom: input.startDate,
+            taxRate: 0,
+            feeRate: 0,
+          },
+        ],
+        withdrawalOrder: ["portfolio"],
+        shortfallBorrowingRate: 0,
+        annualSpending: 0,
+        annualInflation: 0,
+        withdrawalRate: 0,
+        flows: [],
+        work: [],
+        periods,
+      }).map((row) => row.netWorth);
+}
+export function buildFiProjection(input: FiInput): {
   projection: PortfolioFiProjectionPoint[];
   projectedFiDate: string | null;
   yearsToFi: number | null;
 } {
   const projection: PortfolioFiProjectionPoint[] = [
-    { date: input.startDate, projected: input.currentNetWorth },
+    {
+      date: input.startDate,
+      projected: input.currentNetWorth,
+      target: input.target,
+    },
   ];
-  if (input.currentNetWorth >= input.target) {
-    return {
-      projection,
-      projectedFiDate: input.startDate,
-      yearsToFi: 0,
-    };
-  }
-
-  const monthlyReturn = (1 + input.expectedRealReturn) ** (1 / 12) - 1;
-  const monthlySavings = input.annualSavings / 12;
-  const start = parseISO(input.startDate);
-  let balance = input.currentNetWorth;
-  const maxMonths = FI_PROJECTION_MAX_YEARS * 12;
-  for (let month = 1; month <= maxMonths; month++) {
-    balance = balance * (1 + monthlyReturn) + monthlySavings;
-    const date = format(addMonths(start, month), "yyyy-MM-dd");
+  const schedule = fiSchedule(input);
+  const { dates, targets } = schedule;
+  const lastPayment = (input.scheduled ?? []).reduce(
+    (last, flow) => (flow.amount < 0 && flow.date > last ? flow.date : last),
+    input.payments.at(-1)?.date ?? input.startDate,
+  );
+  const balances = fiBalances(input, schedule);
+  if (!balances.length)
+    return { projection: [], projectedFiDate: null, yearsToFi: null };
+  for (const [i, date] of dates.entries()) {
+    const previous = projection.at(-1);
+    if (
+      !input.throughDate &&
+      previous &&
+      previous.date >= lastPayment &&
+      previous.projected >= previous.target
+    )
+      break;
+    const balance = balances[i + 1],
+      target = targets[i];
+    if (balance == null || target == null) break;
     projection.push({
       date,
-      projected: Math.round(balance * 100) / 100,
+      projected: settle(balance),
+      target,
     });
-    if (balance >= input.target) {
-      return {
-        projection,
-        projectedFiDate: date,
-        yearsToFi: month / 12,
-      };
-    }
   }
-  return { projection, projectedFiDate: null, yearsToFi: null };
+  // A temporary crossing before a committed payment is not a funded FI date.
+  const firstFunded =
+    1 + projection.findLastIndex((p) => p.projected < p.target);
+  const projectedFiDate = projection[firstFunded]?.date ?? null;
+  const yearsToFi = projectedFiDate ? firstFunded / 12 : null;
+  return { projection, projectedFiDate, yearsToFi };
+}
+
+type FiBasis = Pick<
+  PortfolioFinancialIndependence,
+  | "target"
+  | "fiCapital"
+  | "fiAnnualSavings"
+  | "expectedRealReturn"
+  | "currentCompensation"
+  | "mortgageCashFlow"
+  | "mortgagePaymentsInTodaysMoney"
+  | "mortgageReserve"
+  | "scheduledCashFlows"
+  | "annualCashFlowWhileMortgage"
+  | "annualExpenditureAfterMortgage"
+>;
+
+function projectFiPath(
+  repository: AssetTrackerRepository,
+  startDate: string,
+  basis: FiBasis,
+) {
+  const { fiCapital: capital, expectedRealReturn: growth, target } = basis;
+  const mortgage = basis.mortgageCashFlow;
+  const spending = mortgage
+    ? basis.annualExpenditureAfterMortgage
+    : basis.annualCashFlowWhileMortgage;
+  if (
+    target == null ||
+    target <= 0 ||
+    capital == null ||
+    growth == null ||
+    basis.fiAnnualSavings == null ||
+    spending == null ||
+    spending < 0
+  )
+    return { projection: [], projectedFiDate: null, yearsToFi: null };
+  return buildFiProjection({
+    startDate,
+    currentNetWorth: capital,
+    target,
+    expectedRealReturn: growth,
+    annualSavings:
+      basis.fiAnnualSavings + (mortgage?.annualRequiredCashFlow ?? 0),
+    payments: basis.mortgagePaymentsInTodaysMoney ?? [],
+    mortgageReserve: basis.mortgageReserve ?? 0,
+    scheduled: basis.scheduledCashFlows,
+    household: basis.currentCompensation
+      ? {
+          repository,
+          annualExpenditure: spending + (mortgage?.annualEconomicCost ?? 0),
+        }
+      : undefined,
+  });
+}
+
+function portfolioFiEstimate(input: {
+  repository: AssetTrackerRepository;
+  balances: ReadonlyMap<string, number>;
+  valuationAvailable: boolean;
+  startDate: string;
+  annualCashNeed: number | null;
+  compensation: PortfolioCurrentCompensation | null;
+  periods: readonly PortfolioReconciliationPeriod[];
+  mortgagePlan: ReturnType<typeof portfolioMortgagePlan>;
+  longTermSpending: number | null;
+  withdrawalRate: number;
+}) {
+  const {
+    repository,
+    balances,
+    valuationAvailable,
+    startDate,
+    annualCashNeed,
+    compensation,
+    periods,
+    mortgagePlan,
+    longTermSpending,
+    withdrawalRate,
+  } = input;
+  const openingAssets = valuationAvailable
+    ? fiOpeningAssets(repository, balances, startDate)
+    : null;
+  const expectedRealReturn = openingAssets?.realReturn ?? null;
+  const fiCapital = openingAssets?.balance ?? null;
+
+  const fiAnnualSavings = fiAnnualSaving(periods, compensation, annualCashNeed);
+  const mortgageReserve =
+    mortgagePlan.payments.reduce((sum, { amount }) => sum + amount, 0) ?? 0;
+  const target =
+    longTermSpending == null ||
+    !Number.isFinite(withdrawalRate) ||
+    withdrawalRate <= 0 ||
+    withdrawalRate > 1
+      ? null
+      : longTermSpending / withdrawalRate + mortgageReserve;
+  const progress =
+    target != null && target > 0 && fiCapital != null
+      ? Math.min(Math.max(fiCapital / target, 0), 1)
+      : null;
+  return {
+    target,
+    mortgageReserve,
+    scheduledCashFlows: convertedCommitments(repository, startDate),
+    progress,
+    fiCapital,
+    fiAnnualSavings,
+    expectedRealReturn,
+  };
+}
+
+function cachedForecast<T>(calculate: () => T) {
+  let value: T | undefined;
+  return () => {
+    value ??= calculate();
+    return value;
+  };
 }
 
 export function getPortfolioFinancialIndependence(
   repository: AssetTrackerRepository,
   asOfDate: string,
+  runwayStartDate = asOfDate,
 ): PortfolioFinancialIndependence {
+  // Forecasts can start later than the valuation without replacing observed balances.
+  const runwayDate = runwayStartDate < asOfDate ? asOfDate : runwayStartDate;
   const periods = reconcilePortfolio(repository);
   const reconciledAnnualExpenditure = representativeAnnualExpenditure(periods);
   const reconciledAnnualCurrentExpenditure =
@@ -1021,13 +1333,16 @@ export function getPortfolioFinancialIndependence(
     reconciledAnnualCurrentExpenditure,
   );
   const { annualExpenditure, annualCurrentExpenditure } = selectedSpending;
-  const { mortgages, mortgageCashFlow, scheduledPrincipalAccounts } =
-    portfolioMortgagePlan(repository, asOfDate);
+  const mortgagePlan = portfolioMortgagePlan(repository, asOfDate);
+  const mortgageCashFlow = mortgagePlan.mortgageCashFlow;
   const { annualCashFlowWhileMortgage, annualExpenditureAfterMortgage } =
     selectedMortgageAdjustedExpenditure(
       selectedSpending,
       mortgageCashFlow,
-      annualUnscheduledPrincipal(periods, scheduledPrincipalAccounts),
+      annualUnscheduledPrincipal(
+        periods,
+        mortgagePlan.scheduledPrincipalAccounts,
+      ),
     );
   const historicalAnnualSavings = representativeAnnualSavings(periods);
   const totalIncome = periods.reduce((sum, period) => sum + period.income, 0);
@@ -1039,45 +1354,18 @@ export function getPortfolioFinancialIndependence(
     totalIncome > 0 ? totalSavings / totalIncome : null;
   const withdrawalRate =
     repository.settings.withdrawalRate ?? DEFAULT_WITHDRAWAL_RATE;
-  const target =
-    annualExpenditureAfterMortgage == null ||
-    !Number.isFinite(withdrawalRate) ||
-    withdrawalRate <= 0 ||
-    withdrawalRate > 1
-      ? null
-      : annualExpenditureAfterMortgage / withdrawalRate;
   const valuedBalances = latestValuedBalances(repository);
   const currentNetWorthValue = getNetWorthTimeSeries(repository).at(-1)?.total;
   const valuationAvailable =
     valuedBalances != null && currentNetWorthValue != null;
   const currentNetWorth = currentNetWorthValue ?? 0;
   const balances = valuedBalances ?? new Map<string, number>();
-  const emergencyFund = Array.from(repository.accounts.values()).reduce(
-    (sum, account) =>
-      accountLiquidity(account) === "cash" &&
-      !isLiability(account.assetType) &&
-      account.closedAt == null
-        ? sum + Math.max(balances.get(account.id) ?? 0, 0)
-        : sum,
-    0,
-  );
+  const { cashBalance: emergencyFund, liquidBalance: liquidAssets } =
+    openingRunwayBalances(repository, balances, asOfDate);
   const emergencyFundMonths =
     annualCurrentExpenditure != null && annualCurrentExpenditure > 0
       ? (emergencyFund * 12) / annualCurrentExpenditure
       : null;
-  const liquidAssets = Array.from(repository.accounts.values()).reduce(
-    (sum, account) => {
-      if (
-        account.closedAt != null ||
-        isLiability(account.assetType) ||
-        accountLiquidity(account) === "illiquid"
-      ) {
-        return sum;
-      }
-      return sum + Math.max(balances.get(account.id) ?? 0, 0);
-    },
-    0,
-  );
   const monthsOfSpending = (balance: number): number | null =>
     annualCurrentExpenditure != null && annualCurrentExpenditure > 0
       ? (Math.max(balance, 0) * 12) / annualCurrentExpenditure
@@ -1086,7 +1374,7 @@ export function getPortfolioFinancialIndependence(
   const compensation = currentCompensation(
     repository,
     annualExpenditure,
-    startDate,
+    runwayDate,
   );
   let annualSavings = historicalAnnualSavings;
   let savingsRate = historicalSavingsRate;
@@ -1103,29 +1391,25 @@ export function getPortfolioFinancialIndependence(
     takeHomeSavingsRate =
       compensation.annualTakeHomeSavings / compensation.annualTakeHomeIncome;
   }
-  const expectedRealReturn = valuationAvailable
-    ? expectedPortfolioRealReturn(
-        repository,
-        balances,
-        currentNetWorth,
-        startDate,
-      )
-    : null;
-  const fiProjection =
-    target != null &&
-    target > 0 &&
-    annualSavings != null &&
-    expectedRealReturn != null &&
-    valuationAvailable
-      ? buildFiProjection({
-          startDate,
-          currentNetWorth,
-          target,
-          annualSavings,
-          expectedRealReturn,
-        })
-      : { projection: [], projectedFiDate: null, yearsToFi: null };
-  return {
+  const fiProjection = portfolioFiEstimate({
+    repository,
+    balances,
+    valuationAvailable,
+    startDate,
+    periods,
+    compensation,
+    annualCashNeed:
+      mortgageCashFlow == null
+        ? annualCurrentExpenditure
+        : annualCashFlowWhileMortgage,
+    mortgagePlan,
+    longTermSpending:
+      mortgageCashFlow == null
+        ? annualCashFlowWhileMortgage
+        : annualExpenditureAfterMortgage,
+    withdrawalRate,
+  });
+  const basis = {
     periods,
     reconciledAnnualExpenditure,
     reconciledAnnualCurrentExpenditure,
@@ -1133,7 +1417,8 @@ export function getPortfolioFinancialIndependence(
     representativeAnnualCurrentExpenditure: annualCurrentExpenditure,
     spendingBasis: selectedSpending.basis,
     mortgageCashFlow,
-    mortgages,
+    mortgages: mortgagePlan.mortgages,
+    mortgagePaymentsInTodaysMoney: mortgagePlan.payments,
     annualCashFlowWhileMortgage,
     annualExpenditureAfterMortgage,
     representativeAnnualSavings: annualSavings,
@@ -1153,23 +1438,40 @@ export function getPortfolioFinancialIndependence(
         months: monthsOfSpending(currentNetWorth),
       },
     },
-    runwayForecast: buildRunwayForecast({
+    ...fiProjection,
+  };
+  // Most screens only read current balances. Share each expensive path on
+  // demand within this valuation, never between households or edits.
+  const projection = cachedForecast(() =>
+    projectFiPath(repository, startDate, basis),
+  );
+  const runway = cachedForecast(() =>
+    buildRunwayForecast({
       repository,
       annualExpenditure,
       annualCurrentExpenditure,
-      startDate,
+      startDate: runwayDate,
     }),
-    essentialOnlyRunwayForecast: buildEssentialOnlyRunwayForecast(
-      repository,
-      selectedSpending,
-      startDate,
-    ),
-    target,
-    progress:
-      target == null || target <= 0 || !valuationAvailable
-        ? null
-        : Math.min(Math.max(currentNetWorth / target, 0), 1),
-    expectedRealReturn,
-    ...fiProjection,
+  );
+  const essentials = cachedForecast(() =>
+    buildEssentialOnlyRunwayForecast(repository, selectedSpending, runwayDate),
+  );
+  return {
+    ...basis,
+    get runwayForecast() {
+      return runway();
+    },
+    get essentialOnlyRunwayForecast() {
+      return essentials();
+    },
+    get projection() {
+      return projection().projection;
+    },
+    get projectedFiDate() {
+      return projection().projectedFiDate;
+    },
+    get yearsToFi() {
+      return projection().yearsToFi;
+    },
   };
 }

@@ -44,6 +44,18 @@ const base: HouseholdPlan = {
   work: [],
 };
 describe("monthly household funding", () => {
+  it("reserves a dated booking before allocating flexible spending across accounts", () => {
+    const rows = projectHousehold({
+      ...base, accounts: [account("bank", 100), account("isa", 100, "isa")],
+      withdrawalOrder: ["bank", "isa"],
+      periods: [{ date: feb, flows: [], spending: 50, bookingsBeforeSpending: true,
+        bookings: [{ date: "2026-01-15", accountId: "bank", label: "Train", amount: -90 }],
+      }],
+    });
+    expect(rows[1]?.balances).toEqual({ bank: 0, isa: 60 });
+    expect(rows[1]?.shortfall).toBe(0);
+  });
+
   it("rejects a missing forecast instead of reporting a zero funding gap", () => {
     expect(() => fundingNeeds(base, [])).toThrow("at least one projected month");
   });

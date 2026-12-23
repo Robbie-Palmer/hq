@@ -500,7 +500,7 @@ function assetKind(account: RetirementCapitalAccount): PlanAccount["kind"] {
   return taxWrapper(account);
 }
 
-function planAccount(
+export function retirementPlanAccount(
   account: RetirementCapitalAccount,
   startDate: string,
   selected: ReadonlySet<string>,
@@ -845,7 +845,12 @@ function householdPlan(
   const { firstInstalments, byDate } = eventSchedule(scenario);
   const periods = stressPeriods(scenario, byDate);
   const accounts = scenario.accounts.map((a) =>
-    planAccount(a, scenario.startDate, selected, firstInstalments.get(a.id)),
+    retirementPlanAccount(
+      a,
+      scenario.startDate,
+      selected,
+      firstInstalments.get(a.id),
+    ),
   );
   return {
     startDate: scenario.startDate,

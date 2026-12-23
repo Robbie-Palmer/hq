@@ -198,6 +198,22 @@ export function accountLiquidity(account: LiquidityAccount): LiquidityTier {
   return "liquid";
 }
 
+/** FI counts retirement savings even before their withdrawal date. */
+export function countsTowardsFi(
+  account: LiquidityAccount,
+  payrollPension = false,
+) {
+  if (account.assetType === "property" || account.assetType === "mortgage")
+    return false;
+  return (
+    accountLiquidity(account) !== "illiquid" ||
+    account.taxWrapper === "pension" ||
+    account.taxWrapper === "lifetime-isa" ||
+    payrollPension ||
+    account.assetType === "debt"
+  );
+}
+
 export function defaultLiquidityForAssetType(
   assetType: AssetType,
 ): LiquidityTier {

@@ -1,8 +1,21 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JobMoveScenarioCharts } from "@/app/_projects/personal-finance-app/components/job-move-scenario-charts";
 import type { JobMoveScenarioComparison } from "@/app/_projects/personal-finance-app/domain";
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
 
 vi.mock("recharts", async () => {
   const React = await import("react");
@@ -41,6 +54,9 @@ vi.mock("recharts", async () => {
                 date: "2027-01-01",
                 baseline: 100_000,
                 scenario: 120_000,
+                target: 310_000,
+                mortgageFreeTarget: 250_000,
+                scenarioDebt: 12_000,
                 cash: 1_000,
                 liquid: 2_000,
                 illiquid: 3_000,
@@ -150,10 +166,76 @@ describe("JobMoveScenarioCharts", () => {
     expect(screen.getAllByText("Additional net worth")).toHaveLength(2);
     expect(screen.getByText("£6,000")).toBeVisible();
 
-    fireEvent.change(screen.getByLabelText("Chart time window"), {
-      target: { value: "1" },
+    expect(screen.getByLabelText("Job forecast end")).toHaveAttribute(
+      "aria-valuetext",
+      "Jan 2030",
+    );
+  });
+
+  it("zooms beyond the summary through retirement or the first non-positive balances", () => {
+    const job = comparison();
+    job.jobLoss = true;
+    job.fiComparison = {
+      throughDate: "2032-01-01",
+      retirementDate: "2028-01-01",
+      currentPath: {
+        fullFiDate: null,
+        coastFiDate: null,
+        fundingGapDate: null,
+      },
+      jobScenario: {
+        fullFiDate: null,
+        coastFiDate: null,
+        fundingGapDate: null,
+      },
+    };
+    job.forecast = {
+      milestones: job.milestones,
+      timeline: [100, 10, 0, -20, 2, -5].map((value, index) => ({
+        date: `${2027 + index}-01-01`,
+        baseline: balance(100),
+        scenario: {
+          ...balance(value + 10),
+          fiCapital: value,
+          liquidBalance: 0,
+        },
+      })),
+    };
+    render(<JobMoveScenarioCharts comparison={job} currency="GBP" />);
+    const end = screen.getByLabelText("Job forecast end");
+    expect(end).toHaveAttribute("aria-valuetext", "Jan 2028");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Zero financial assets/ }),
+    );
+    expect(end).toHaveAttribute("aria-valuetext", "Jan 2029");
+    fireEvent.click(screen.getByRole("button", { name: /Zero net worth/ }));
+    expect(end).toHaveAttribute("aria-valuetext", "Jan 2030");
+    expect(screen.getByText("Job loss net worth")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Full range" }));
+    expect(end).toHaveAttribute("aria-valuetext", "Jan 2032");
+    fireEvent.keyDown(screen.getByLabelText("Job forecast start"), {
+      key: "ArrowRight",
     });
-    expect(screen.getByLabelText("Chart time window")).toHaveValue("1");
+    expect(screen.getByLabelText("Job forecast start")).toHaveAttribute(
+      "aria-valuetext",
+      "Jan 2028",
+    );
+    expect(screen.queryByText("1, 2")).toBeNull();
+  });
+
+  it("shows the end of the search when neither threshold is crossed", () => {
+    render(
+      <JobMoveScenarioCharts
+        comparison={{ ...comparison(), jobLoss: true }}
+        currency="GBP"
+      />,
+    );
+    expect(
+      screen.getByText(/Zero net worth not reached by Jan 2030/),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /Zero financial assets/ }),
+    ).toBeNull();
   });
 
   it("charts all drawdown sources and supports an FI path without a target", () => {
@@ -173,6 +255,33 @@ describe("JobMoveScenarioCharts", () => {
     ).toBeVisible();
   });
 
+  it("shows the falling target and the cost of financing the job-loss gap", () => {
+    const job = comparison(true);
+    job.scenarioLabel = "Job loss";
+    job.mortgageFreeTarget = 250_000;
+    const end = job.timeline.at(-1);
+    if (!end) throw Error("No timeline");
+    end.scenario.shortfallDebt = 12_000;
+    const change = vi.fn();
+    render(
+      <JobMoveScenarioCharts
+        onBorrowingRateChange={change}
+        comparison={job}
+        currency="GBP"
+      />,
+    );
+    const rate = screen.getByLabelText("Annual borrowing rate");
+    expect(rate).toHaveValue("7");
+    fireEvent.change(rate, { target: { value: "12" } });
+    expect(change).toHaveBeenCalledWith(0.12);
+    expect(screen.getAllByText("Job loss")).toHaveLength(2);
+    expect(screen.getByText(/After payoff it stays at £250,000/)).toBeVisible();
+    expect(screen.getByText("£60,000")).toBeVisible();
+    expect(screen.getByText("Borrowing deducted")).toBeVisible();
+    expect(screen.getByText(/Job loss £12,000/)).toBeVisible();
+    expect(screen.getByText(/7% a year before inflation/)).toBeVisible();
+  });
+
   it("omits controls and milestone details when no timeline exists", () => {
     const empty = {
       ...comparison(),
@@ -181,7 +290,7 @@ describe("JobMoveScenarioCharts", () => {
     };
     render(<JobMoveScenarioCharts comparison={empty} currency="GBP" />);
 
-    expect(screen.queryByLabelText("Chart time window")).toBeNull();
+    expect(screen.queryByLabelText("Job forecast end")).toBeNull();
     expect(screen.queryByText("Forecast milestones")).toBeNull();
   });
 });
