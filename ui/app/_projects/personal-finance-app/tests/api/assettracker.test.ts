@@ -110,7 +110,7 @@ describe("createLocalAssetTrackerApi", () => {
     expect(window.localStorage.getItem("assettracker:data:v7")).toBe(
       "newer workspace",
     );
-    expect(window.localStorage.length).toBe(1);
+    expect(window.localStorage).toHaveLength(1);
   });
 
   it("round-trips a property and separate pension dates while rejecting stale saves", async () => {

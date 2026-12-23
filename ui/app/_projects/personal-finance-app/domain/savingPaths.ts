@@ -42,8 +42,9 @@ function regularPayroll(input: PathInput, year: string, lastPay: string) {
     ukTaxYearForDate(format(subMonths(last, pays), "yyyy-MM-dd")) === year
   )
     pays++;
+  const salaryCutoff = pays < 12 ? lastPay : undefined;
   const salary = current
-    ? taxYearSalary(offer, input.history, pays < 12 ? lastPay : undefined)
+    ? taxYearSalary(offer, input.history, salaryCutoff)
     : null;
   const earned = (annual: number) => roundMoney((annual * pays) / 12);
   const employee = earned(salary?.employee ?? offer.employee);

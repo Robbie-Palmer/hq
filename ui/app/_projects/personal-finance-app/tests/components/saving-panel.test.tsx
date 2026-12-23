@@ -147,6 +147,24 @@ it.each(["2025-12-01", "2026-12-01"])(
     );
   },
 );
+it("refreshes through today when the opening valuation is still in the future", async () => {
+  vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
+  changes = {
+    savingScenarios: [
+      { ...savingsInput().scenario, allowanceDate: "2026-11-01" },
+    ],
+  };
+  open();
+  await screen.findByText(/Refresh this year/);
+  expect(screen.getByText("Compare monthly savings")).toBeDisabled();
+  click("Refresh from records");
+  expect(screen.getByText(/Figures as of 2026-11-20/)).toHaveTextContent(
+    "Include expected payments up to the opening valuation on 2026-12-05.",
+  );
+  click("Compare monthly savings");
+  await screen.findByText("Current plan");
+});
+
 it("shows equal-cash alternatives and resets when the salary or person changes", async () => {
   changes = {
     employmentPayReferences: [pay, { ...pay, id: "p2", displayName: "Sam" }],
