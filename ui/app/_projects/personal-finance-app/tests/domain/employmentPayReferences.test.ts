@@ -136,6 +136,22 @@ describe("employment pay references", () => {
     expect(pay(data)[0]?.annualEmployeePension).toBe(0);
   });
 
+  it("carries the employer rule and pensionable basis into the comparison", () => {
+    const { data, role } = salaryOnly();
+    role.pensionablePay = 53000;
+    role.employerPensionPolicy = {
+      kind: "matching",
+      basis: "pensionable-pay",
+      schemeMinimumRateBasisPoints: 0,
+      tiers: [
+        { employeeRateUpToBasisPoints: 500, matchRatioBasisPoints: 10000 },
+      ],
+    };
+    expect(pay(data)[0]).toMatchObject({
+      annualPensionablePayPence: 5300000,
+      employerPolicy: role.employerPensionPolicy,
+    });
+  });
   it("uses the corrected annual salary, take-home and pension rates without recurring pay", () => {
     const { data } = salaryOnly();
     const [alex, sam] = pay(data);

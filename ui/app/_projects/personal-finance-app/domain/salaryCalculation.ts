@@ -495,6 +495,8 @@ export function salaryForecastAmounts(
   return {
     annualTakeHome: takeHome == null ? null : takeHome / 100,
     pensionMethod: employeeTerm?.arrangement ?? null,
+    employerPolicy: policy,
+    annualPensionablePayPence: annualMoney(record.pensionablePay, multiplier),
     ...pension,
   };
 }

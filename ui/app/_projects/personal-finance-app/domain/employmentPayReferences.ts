@@ -122,6 +122,10 @@ export function employmentPayReferences(
           salary?.annualEmployerPension ||
           0,
         pensionMethod: salary?.pensionMethod ?? null,
+        ...(salary && {
+          employerPolicy: salary.employerPolicy,
+          annualPensionablePayPence: salary.annualPensionablePayPence,
+        }),
         jurisdiction:
           profile?.jurisdiction ??
           taxJurisdiction(currentRole?.jurisdiction ?? ""),
