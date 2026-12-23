@@ -20,7 +20,9 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { agesAtFi } from "../domain/profileAge";
+import { currentCashRequirement } from "../domain/retirementDefaults";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { CoastSalary } from "./coast-fi-salary-floor";
 import { EmergencyFundPlanner } from "./emergency-fund-planner";
 import { FinancialRunwayChart } from "./financial-runway-chart";
 import { IncomeExpenditureChart } from "./income-expenditure-chart";
@@ -199,6 +201,9 @@ export function PortfolioGoal({
     yearsToFi,
   } = financialIndependence;
 
+  const cashNeeded = mortgageCashFlow
+    ? currentCashRequirement(financialIndependence)
+    : (representativeAnnualCurrentExpenditure ?? annualCashFlowWhileMortgage);
   const yearsToFiLabel = getYearsToFiLabel(yearsToFi, projection.length > 0);
   const projectedFiDescription = getProjectedFiDescription({
     household,
@@ -348,7 +353,7 @@ export function PortfolioGoal({
                 Cash needed while mortgaged
               </p>
               <p className="font-semibold">
-                {optionalCurrency(annualCashFlowWhileMortgage, baseCurrency)}
+                {optionalCurrency(cashNeeded, baseCurrency)}
                 /yr
               </p>
             </div>
@@ -395,6 +400,12 @@ export function PortfolioGoal({
           className="h-2 w-full overflow-hidden rounded-full bg-muted [appearance:none] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary"
         />
       )}
+
+      <CoastSalary
+        annual={cashNeeded}
+        hasMortgage={mortgageCashFlow != null}
+        currency={baseCurrency}
+      />
 
       <FinancialRunwayChart runway={runway} currency={baseCurrency} />
 

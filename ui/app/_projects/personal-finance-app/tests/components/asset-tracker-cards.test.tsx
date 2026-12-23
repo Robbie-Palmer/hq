@@ -1063,6 +1063,96 @@ describe("PortfolioGoal", () => {
     ).toHaveAttribute("data-mark", "bar");
   });
 
+  it("estimates the gross salary to coast and adjusts payroll without changing the plan", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T12:00:00Z"));
+    mockAssetTracker({
+      financialIndependence: {
+        ...EMPTY_FI,
+        representativeAnnualCurrentExpenditure: 34_476,
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    expect(coast.getByText("£42,995 a year")).toBeVisible();
+    fireEvent.click(coast.getByText("Salary assumptions"));
+    const change = (label: string, value: string) =>
+      fireEvent.change(coast.getByLabelText(label), { target: { value } });
+    change("Employee pension contribution (£/yr)", "1000");
+    expect(coast.getByText("£43,995 a year")).toBeVisible();
+    change("Pension method", "net-pay");
+    expect(coast.queryByText("£43,995 a year")).toBeNull();
+    change("UK tax region", "scotland");
+    expect(coast.getByText(/National Insurance in Scotland/)).toBeVisible();
+    change("Other payroll deductions (£/yr)", "-1");
+    expect(coast.getByText("Estimate unavailable")).toBeVisible();
+    change("Other payroll deductions (£/yr)", "400");
+    expect(coast.queryByText("Estimate unavailable")).toBeNull();
+    change("Other take-home income (£/yr)", "-1");
+    expect(coast.getByText("Estimate unavailable")).toBeVisible();
+    change("Other take-home income (£/yr)", "34476");
+    expect(coast.getByText("Covered by other income")).toBeVisible();
+  });
+
+  it("uses the only earner's saved region and reports unavailable payroll rules", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2099-12-09T12:00:00Z"));
+    mockAssetTracker({
+      employmentPayReferences: [{ jurisdiction: "wales" }] as ReturnType<
+        typeof useAssetTracker
+      >["employmentPayReferences"],
+      financialIndependence: {
+        ...EMPTY_FI,
+        representativeAnnualCurrentExpenditure: 30_000,
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    expect(coast.getByText(/National Insurance in Wales/)).toBeVisible();
+    expect(coast.getByText("Estimate unavailable")).toBeVisible();
+  });
+
+  it("shows the spending requirement without UK payroll in a different currency", () => {
+    mockAssetTracker({
+      baseCurrency: "EUR",
+      financialIndependence: {
+        ...EMPTY_FI,
+        annualCashFlowWhileMortgage: 23000,
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    expect(coast.getByText(/€23,000 a year/)).toBeVisible();
+    expect(coast.queryByText("Estimated gross salary to coast")).toBeNull();
+  });
+
+  it("keeps car loan principal in the Coast salary alongside scheduled mortgage payments", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T12:00:00Z"));
+    // £24,000 spending plus £7,200 mortgage and £3,276 car loan principal.
+    mockAssetTracker({
+      financialIndependence: {
+        ...EMPTY_FI,
+        representativeAnnualExpenditure: 24_000,
+        representativeAnnualCurrentExpenditure: 33_276,
+        mortgageCashFlow: {
+          annualRequiredCashFlow: 14_400,
+          annualEconomicCost: 7_200,
+          annualPrincipal: 7_200,
+          payoffDate: "2045-12-01",
+        },
+        annualCashFlowWhileMortgage: 34_476,
+      },
+    });
+    render(<PortfolioGoal />);
+    const coast = within(screen.getByRole("region", { name: "Coast FI" }));
+    expect(
+      coast.getByText(/£34,476 a year, including scheduled mortgage payments/),
+    ).toBeVisible();
+    expect(coast.getByText("£42,995 a year")).toBeVisible();
+    expect(screen.getByText("£34,476/yr")).toBeVisible();
+  });
+
   it("separates mortgage cash flow, principal, and post-payoff spending", () => {
     mockAssetTracker({
       financialIndependence: {
@@ -1087,6 +1177,9 @@ describe("PortfolioGoal", () => {
     expect(screen.getByText(/after payoff in Dec 2045/)).toBeVisible();
     expect(screen.getByText("Cash needed while mortgaged")).toBeVisible();
     expect(screen.getByText("£31,200/yr")).toBeVisible();
+    expect(
+      screen.getByText(/£31,200 a year, including scheduled mortgage payments/),
+    ).toBeVisible();
     expect(screen.getByText("Of which principal")).toBeVisible();
     expect(screen.getByText("£7,200/yr")).toBeVisible();
     expect(screen.getByText("Spending after payoff")).toBeVisible();
