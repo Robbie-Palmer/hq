@@ -1,6 +1,9 @@
 import type { HouseholdPlan, PlanAccount } from "finance-portfolio";
 import { describe, expect, it } from "vitest";
-import { withdrawalComparison } from "../../domain/withdrawalComparison";
+import {
+  compareWithdrawals,
+  withdrawalComparison,
+} from "../../domain/withdrawalComparison";
 
 const date = "2026-01-01";
 const region = "england-and-northern-ireland";
@@ -180,6 +183,27 @@ it("includes the linked fund's settled tax and sale once in the owner's ledger",
       otherDividendsPence: 0,
     },
   };
+  expect(() =>
+    withdrawalComparison(
+      { ...plan, accounts: [{ ...fund, ownerId: undefined }] },
+      { people: [], ownership: {} },
+    ),
+  ).toThrow(/one matching owner/);
+  const shared = {
+    kind: "shared" as const,
+    shares: [
+      { memberId: "a", share: 0.5 },
+      { memberId: "b", share: 0.5 },
+    ],
+  };
+  for (const owner of [shared, { kind: "personal" as const, memberId: "b" }]) {
+    expect(() =>
+      withdrawalComparison(
+        { ...plan, accounts: [fund] },
+        { people: [], ownership: { taxable: owner } },
+      ),
+    ).toThrow(/one matching owner/);
+  }
   const result = withdrawalComparison(
     {
       ...plan,
@@ -214,4 +238,60 @@ it("does not accumulate a false shortfall when cash covers the exact budget for 
   expect(result.months).toHaveLength(361);
   expect(result.shortfall).toBeUndefined();
   expect(result.remaining).toBeCloseTo(0, 2);
+});
+
+it.each([100.025, 200])(
+  "funds an exact bill before the next penny of tax on a £%s pension",
+  (balance) => {
+    const result = withdrawalComparison(
+      {
+        ...plan,
+        work: [],
+        annualSpending: 0,
+        retirementDate: date,
+        accounts: [{ ...account("pension", balance), ownerId: "a" }],
+        withdrawalOrder: ["pension"],
+        flows: [{ date: "2026-02-01", label: "Bill", amount: -80.02 }],
+      },
+      {
+        ownership: {},
+        people: [
+          { memberId: "a", jurisdiction: region, income: { "2025-26": 12570 } },
+        ],
+        freezeBandsAt: date,
+      },
+    );
+    expect(result.shortfall).toBeUndefined();
+    expect(result.rows[0]?.gross).toBeCloseTo(100.02, 7);
+    expect(result.tax).toBe(20);
+    expect(result.remaining).toBeCloseTo(balance - 100.02, 7);
+  },
+);
+
+it("changes only withdrawals when the original plan already switches order at retirement", () => {
+  const base = {
+    ...plan,
+    work: [],
+    annualSpending: 0,
+    retirementDate: "2026-03-01",
+    accounts: [account("cash", 0), account("isa", 0)],
+    preRetirementOrder: ["cash", "isa"],
+    withdrawalOrder: ["isa", "cash"],
+    periods: [
+      { date: "2026-02-01", flows: [], netIncome: 10 },
+      { date: "2026-03-01", flows: [], netIncome: 20 },
+      { date: "2026-04-01", flows: [], spending: 15 },
+    ],
+  };
+  const [current, trial] = compareWithdrawals({
+    base,
+    alt: ["cash", "isa"],
+    options: { people: [], ownership: {} },
+  });
+  expect(current?.rows[0]?.accountId).toBe("isa");
+  expect(trial?.rows).toMatchObject([
+    { accountId: "cash", gross: 10 },
+    { accountId: "isa", gross: 5 },
+  ]);
+  expect(trial?.remaining).toBe(15);
 });

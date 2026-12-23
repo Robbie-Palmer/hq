@@ -61,12 +61,35 @@ function addDraw(ledger: Map<string, Draw>, draw: Omit<Draw, "net">) {
   ledger.set(key, row);
 }
 
+// The fund engine groups settlements by a single investor. Refuse ambiguous
+// ownership before it can pool tax allowances or split an owner's ledger.
+function linkedFundOwners(
+  plan: HouseholdPlan,
+  owners: Record<string, Ownership>,
+) {
+  const investors = new Map<string, string>();
+  for (const account of plan.accounts) {
+    if (!account.fundTax) continue;
+    const owner = owners[account.id];
+    if (
+      !account.ownerId ||
+      owner?.kind === "shared" ||
+      (owner && owner.memberId !== account.ownerId)
+    ) {
+      throw new Error("Linked funds require one matching owner per account.");
+    }
+    investors.set(account.id, account.ownerId);
+  }
+  return investors;
+}
+
 /** Fresh ledgers for each run. The engine can quote provisional draws many times
  * while solving gross from net, but only committed draws consume tax bands. */
 export function withdrawalComparison(
   plan: HouseholdPlan,
   assumptions: WithdrawalAssumptions,
 ) {
+  const investors = linkedFundOwners(plan, assumptions.ownership);
   const ledger = new Map<string, Draw>();
   const used = new Map<string, number>();
   const frozenYear =
@@ -129,8 +152,8 @@ export function withdrawalComparison(
   for (const month of months) {
     for (const [accountId, payment] of Object.entries(month.fundTaxes ?? {})) {
       if (!payment.sale && !payment.tax) continue;
-      const memberId =
-        plan.accounts.find((a) => a.id === accountId)?.ownerId ?? "";
+      const memberId = investors.get(accountId);
+      if (!memberId) throw new Error("Unknown linked fund settlement.");
       addDraw(ledger, {
         year: payment.taxYear,
         accountId,
@@ -163,6 +186,7 @@ export function compareWithdrawals({ base, alt, options }: DrawRequest) {
   const trial = {
     ...base,
     preRetirementOrder: base.preRetirementOrder ?? base.withdrawalOrder,
+    surplusIncomeOrder: base.surplusIncomeOrder ?? base.withdrawalOrder,
     withdrawalOrder: alt,
   };
   return [base, trial].map((plan) => {

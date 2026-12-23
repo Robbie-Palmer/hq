@@ -124,6 +124,8 @@ export type HouseholdPlan = {
   accounts: PlanAccount[];
   withdrawalOrder: string[];
   preRetirementOrder?: string[];
+  /** Optional post-retirement priority for saving unused statement income. */
+  surplusIncomeOrder?: string[];
   annualSpending: number;
   annualSpendingGrowth?: number;
   retirementShock?: number;
@@ -242,14 +244,12 @@ export function forecastMonths(
 function prepare(plan: HouseholdPlan) {
   const accounts = new Map(plan.accounts.map((a) => [a.id, a]));
   if (accounts.size !== plan.accounts.length) throw new Error("Duplicate household account");
-  const order = Array.from(
-    new Set([...plan.withdrawalOrder, ...accounts.keys()]),
+  const ordered = (ids: string[]) => Array.from(
+    new Set([...ids, ...accounts.keys()]),
   ).flatMap((id) => accounts.get(id) ?? []);
-  const preOrder = plan.preRetirementOrder
-    ? Array.from(
-        new Set([...plan.preRetirementOrder, ...accounts.keys()]),
-      ).flatMap((id) => accounts.get(id) ?? [])
-    : order;
+  const order = ordered(plan.withdrawalOrder);
+  const preOrder = plan.preRetirementOrder ? ordered(plan.preRetirementOrder) : order;
+  const surplusOrder = plan.surplusIncomeOrder && ordered(plan.surplusIncomeOrder);
   const surplus =
     plan.surplusAccountId ??
     preOrder.find((a) => a.kind === "cash" && !a.excludeFromSurplus && canDraw(a, plan.startDate))?.id;
@@ -266,6 +266,7 @@ function prepare(plan: HouseholdPlan) {
     accounts,
     order,
     preOrder,
+    surplusOrder,
     surplus,
     pension,
     flows,
@@ -376,22 +377,36 @@ function grossDraw(
   if (!tax) return Math.min(available, math.grossBeforeCharges(needed, account));
   const net = (value: number) =>
     math.sum(value, -math.scale(value, account.feeRate), -tax(account, row.date, value, false));
-  const proceeds = net(available);
-  if (proceeds <= 0) return 0;
-  if (proceeds <= needed) return available;
-  // Use the exact flat-rate draw when the quote agrees. Rounding every
-  // monthly draw up to a search bound can exhaust a fully funded plan.
   const flat = math.grossBeforeCharges(needed, account);
-  if (flat > 0 && flat <= available && net(flat) === needed) return flat;
-  let low = 0,
-    high = available;
-  while (high - low > 1e-8) {
-    const mid = low + (high - low) / 2;
-    if (mid === low || mid === high) break;
-    if (net(mid) >= needed) high = mid;
-    else low = mid;
+  if (flat > 0 && flat <= available && Math.abs(net(flat) - needed) <= 1e-8) return flat;
+  return quotedDraw(needed, available, net, account.feeRate);
+}
+
+// Charges are non-decreasing, but net proceeds can fall when tax rounds
+// up a penny. Each deficit is a lower bound on the extra gross required.
+// Start below the solution so we cannot skip a smaller, fully funded draw.
+function quotedDraw(needed: number, available: number, net: (gross: number) => number, feeRate: number) {
+  const retained = 1 - feeRate;
+  if (retained <= 0) return 0;
+  let gross = Math.min(needed / retained, available);
+  let best = 0;
+  let proceeds = 0;
+  // Bound work for pathological quotes where fees and marginal tax absorb
+  // almost all of each increase. Never report an unverified funding gap.
+  for (let attempt = 0; attempt < 256; attempt++) {
+    const value = net(gross);
+    if (value > proceeds) {
+      best = gross;
+      proceeds = value;
+    }
+    const gap = needed - value;
+    if (gap <= 1e-8 || gross === available) return best;
+    const next = Math.min(available, sumAmounts(gross, gap / retained));
+    if (next === gross) return best;
+    gross = next;
   }
-  return high;
+  if (!best && net(available) <= 0) return 0;
+  throw new RangeError("Check withdrawal tax and fees. The draw estimate did not converge.");
 }
 
 function spend(
@@ -926,11 +941,11 @@ function instalmentIncome(coveredByWork: boolean, date: string, until?: string) 
 
 // Dated statements can contain bills on both sides of the stop date.
 // Month-only plans use the same boundary as their employment income.
-function withdrawalOrderAt(plan: HouseholdPlan, input: ReturnType<typeof prepare>, date: string) {
+function withdrawalOrderAt(plan: HouseholdPlan, input: ReturnType<typeof prepare>, date: string, afterStop = input.order) {
   const beforeStop = plan.periods
     ? date < plan.retirementDate
     : month(date) < month(plan.retirementDate);
-  return beforeStop ? input.preOrder : input.order;
+  return beforeStop ? input.preOrder : afterStop;
 }
 
 function statementDraws(plan: HouseholdPlan, input: ReturnType<typeof prepare>, row: HouseholdMonth) {
@@ -941,7 +956,8 @@ function statementDraws(plan: HouseholdPlan, input: ReturnType<typeof prepare>, 
     const paymentOrder = withdrawalOrderAt(plan, input, date);
     return paymentOrder === order ? draws : drawOrder(paymentOrder, row.balances);
   }
-  return { draws, forPayment };
+  const surplusOrder = input.surplusOrder ? withdrawalOrderAt(plan, input, row.date, input.surplusOrder) : order;
+  return { draws, forPayment, surplusOrder };
 }
 
 function settlePeriod(
@@ -956,7 +972,7 @@ function settlePeriod(
   const { flows, surplus } = input;
   const { date } = row;
   const period = plan.periods?.[i];
-  const { draws, forPayment } = statementDraws(plan, input, row);
+  const { draws, forPayment, surplusOrder } = statementDraws(plan, input, row);
   // Credit rent before settling the existing scheduled mortgage.
   if(rentals)incomingRent(math,row,rentals,surplus);
   let statementIncome = period?.netIncome ?? 0;
@@ -982,8 +998,7 @@ function settlePeriod(
   applyBookings(math, row, input.accounts, period, "before-spending");
   row.spending = period?.spending ?? spendingAt(math, plan, i);
   spend(math, row, draws, row.spending, tax);
-  // Comparing draw orders should not change where spare income is saved.
-  settleSurplusIncome(math, row, input.preOrder, period?.surplusIncome);
+  settleSurplusIncome(math, row, surplusOrder, period?.surplusIncome);
   applyBookings(math, row, input.accounts, period, "after-spending");
 }
 

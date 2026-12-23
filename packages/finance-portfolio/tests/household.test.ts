@@ -940,7 +940,7 @@ it("matches only actual instalments before the earnings cutoff within a statemen
   });
 });
 
-it("changes withdrawal order on the stop date without redirecting surplus income", () => {
+it("uses the active order for surplus unless the comparison fixes its destination", () => {
   const plan = {
     ...base, retirementDate: "2026-03-15", annualSpending: 0,
     accounts: [account("bank", 500), account("isa", 500, "isa")],
@@ -956,7 +956,9 @@ it("changes withdrawal order on the stop date without redirecting surplus income
   const rows = projectHousehold(plan);
   expect(rows[1]?.withdrawals).toEqual({ bank: 20 });
   expect(rows[2]?.withdrawals).toEqual({ bank: 50, isa: 30 });
-  expect(rows[2]?.balances).toEqual({ bank: 510, isa: 470 });
+  expect(rows[2]?.balances).toEqual({ bank: 430, isa: 550 });
+  const fixed = projectHousehold({ ...plan, surplusIncomeOrder: ["bank", "isa"] });
+  expect(fixed[2]?.balances).toEqual({ bank: 510, isa: 470 });
 });
 
 it("uses an exact flat quote or solves the quoted tax before committing a draw", () => {
@@ -971,4 +973,25 @@ it("uses an exact flat quote or solves the quoted tax before committing a draw",
   expect(committed).toHaveLength(1);
   expect(committed[0]).toBeCloseTo(115, 7);
   expect(adjusted[1]?.balances.bank).toBeCloseTo(885, 7);
+});
+
+it("reserves an explicit surplus order for statements on or after retirement", () => {
+  const rows = projectHousehold({
+    ...base, annualSpending: 0, retirementDate: mar,
+    accounts: [account("bank", 0), account("isa", 0, "isa")],
+    surplusIncomeOrder: ["isa", "bank"],
+    periods: [
+      { date: feb, flows: [], netIncome: 20 },
+      { date: mar, flows: [], netIncome: 30 },
+    ],
+  });
+  expect(rows[2]?.balances).toEqual({ bank: 20, isa: 30 });
+});
+
+it("bounds a non-converging tax quote without committing a speculative draw", () => {
+  const plan = { ...base, annualSpending: 12, accounts: [account("bank", 100000)] };
+  const rows = projectHousehold(plan, (_a, _date, gross) => gross);
+  expect(rows[1]?.withdrawals).toEqual({});
+  expect(rows[1]?.shortfall).toBe(1);
+  expect(() => projectHousehold(plan, (_a, _date, gross) => gross * 0.999)).toThrow(/did not converge/);
 });

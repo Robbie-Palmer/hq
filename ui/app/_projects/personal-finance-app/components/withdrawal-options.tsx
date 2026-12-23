@@ -413,7 +413,7 @@ function WithdrawalOptions({ plan }: Readonly<{ plan: HouseholdPlan }>) {
             : "Pension accounts use flat withdrawal rates."}{" "}
           Future rules can change.
         </p>
-        {comparison.pending ? (
+        {comparison.pending && typeof Worker !== "undefined" ? (
           <Button
             key="cancel"
             type="button"
@@ -424,7 +424,12 @@ function WithdrawalOptions({ plan }: Readonly<{ plan: HouseholdPlan }>) {
             Cancel
           </Button>
         ) : (
-          <Button key="compare" type="submit" size="sm">
+          <Button
+            key="compare"
+            type="submit"
+            size="sm"
+            disabled={comparison.pending}
+          >
             Compare withdrawals
           </Button>
         )}

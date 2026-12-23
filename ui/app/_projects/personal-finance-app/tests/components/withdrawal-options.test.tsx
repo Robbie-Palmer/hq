@@ -226,3 +226,16 @@ it("cancels a worker without resubmitting the form", async () => {
   expect(postMessage).toHaveBeenCalledOnce();
   expect(screen.getByLabelText("Withdrawal comparison")).toBeEmptyDOMElement();
 });
+
+it("does not promise cancellation during a synchronous comparison without workers", async () => {
+  render(<WithdrawalPanel trial={trial} />);
+  await openPanel();
+  compare();
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Compare withdrawals" }),
+  ).toBeDisabled();
+  expect(
+    await screen.findByText(/Current order · £0 withdrawal tax/),
+  ).toBeVisible();
+});
