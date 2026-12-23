@@ -88,6 +88,28 @@ describe("RetirementStressPlanner", () => {
     } as unknown as ReturnType<typeof useAssetTracker>);
   });
 
+  it("inspects a funded date in the draft only and clears the previous search", async () => {
+    const saveRetirementDraft = vi.fn();
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      saveRetirementDraft,
+      accountDetails: [
+        account({ id: "isa", name: "ISA", latestBalance: 2_000_000 }),
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    const date = screen.getByLabelText("Planned retirement date");
+    fireEvent.change(date, { target: { value: "2033-01-01" } });
+    fireEvent.click(screen.getByText("Find earliest funded stop"));
+    const inspect = await screen.findByText("Inspect this date");
+    expect(date).toHaveValue("2033-01-01");
+    fireEvent.click(inspect);
+    expect(date).toHaveValue("2026-01-01");
+    expect(screen.queryByText("Inspect this date")).toBeNull();
+    expect(saveRetirementDraft).not.toHaveBeenCalled();
+  });
+
   it("shows the household target even when a locked pension cannot cover the first bill", () => {
     mockUseAssetTracker.mockReturnValue({
       ...tracked,
@@ -879,7 +901,6 @@ describe("RetirementStressPlanner", () => {
           workChangeDate: "2026-01-01",
           assumptionComparisons: [],
           pathComparisons: [],
-          restrictions: [],
         }}
       />,
     );
@@ -1282,4 +1303,88 @@ it("explains the mortgage portion and blocks a spending figure below it", () => 
   fireEvent.change(spending, { target: { value: "1760" } });
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByText("Stress range outcomes")).toBeVisible();
+});
+
+it("keeps the funded central stop visible when a downside sale cannot repay the mortgage", async () => {
+  const start = tracked.valuationDate;
+  const draft = {
+    ...initialDraft(retirementDefaults(start, 5000, [])),
+    plannedRetirementDate: "2027-01-01",
+    annualNetEmploymentIncome: 24_000,
+    housingStrategy: "release-equity",
+    housingPropertyId: "home",
+    housingReleaseDate: "2026-03-01",
+    housingRetainedValue: 5000,
+  };
+  window.localStorage.clear();
+  window.localStorage.setItem(draftKey, JSON.stringify(draft));
+  mockUseAssetTracker.mockReturnValue({
+    ...tracked,
+    accountDetails: [
+      account({ id: "isa", name: "ISA", latestBalance: 5000 }),
+      account({
+        id: "home",
+        name: "Home",
+        assetType: "property",
+        latestBalance: 10_000,
+      }),
+      account({
+        id: "loan",
+        name: "Loan",
+        assetType: "mortgage",
+        latestBalance: -10_000,
+        expectedAnnualReturn: 0,
+      }),
+    ],
+    baseCurrency: "GBP",
+    financialIndependence: {
+      annualCashFlowWhileMortgage: 5000,
+      mortgages: [
+        {
+          accountId: "loan",
+          annualRequiredCashFlow: 5000,
+          annualPrincipal: 5000,
+          payments: [
+            {
+              date: "2026-02-01",
+              openingBalance: 10_000,
+              principal: 5000,
+              interest: 0,
+              fees: 0,
+            },
+          ],
+        },
+      ],
+    },
+  } as unknown as ReturnType<typeof useAssetTracker>);
+  render(<RetirementStressPlanner />);
+  const table = () =>
+    screen.getByRole("table", { name: /Retirement stress outcomes/ });
+  expect(table()).toHaveTextContent("Severe downside");
+  fireEvent.click(screen.getByText("Find earliest funded stop"));
+  fireEvent.click(await screen.findByText("Inspect this date"));
+  expect(screen.getByLabelText("Planned retirement date")).toHaveValue(start);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /Severe downside.*mortgage/,
+  );
+  expect(table()).toHaveTextContent("Central");
+  expect(table()).toHaveTextContent("Optimistic");
+  expect(table()).not.toHaveTextContent("Severe downside");
+  expect(
+    screen.getByRole("region", {
+      name: "Financial independence at retirement",
+    }),
+  ).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Planned retirement date"), {
+    target: { value: draft.plannedRetirementDate },
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(table()).toHaveTextContent("Severe downside");
+  fireEvent.change(screen.getByLabelText("Home value retained after release"), {
+    target: { value: "5500" },
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /Sale proceeds cannot cover/,
+  );
+  expect(screen.queryByText("Stress range outcomes")).toBeNull();
 });

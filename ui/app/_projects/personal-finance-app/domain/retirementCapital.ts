@@ -863,16 +863,28 @@ function householdPlan(
   } satisfies HouseholdPlan;
 }
 
+export function retirementStatementPlan(scenario: RetirementCapitalScenario) {
+  return householdPlan(scenario, validateScenario(scenario).selectedAccountIds);
+}
+
 export function projectRetirementReserve(
   scenario: RetirementCapitalScenario,
   annualInflation: number,
 ) {
-  const { selectedAccountIds } = validateScenario(scenario);
-  const plan = householdPlan(scenario, selectedAccountIds);
+  const plan = retirementStatementPlan(scenario);
   // Settle missed principal on time so it cannot inflate a later instalment
   // or a home sale settlement. Only the new gaps are drawn from the reserve.
   const rows = projectHousehold({ ...plan, shortfallBorrowingRate: 0 });
   return reserveForShortfalls(rows, annualInflation);
+}
+
+export class HousingReleaseDeficitError extends Error {
+  constructor(id: string) {
+    super(
+      `Housing release "${id}" has invalid amounts. Sale proceeds cannot cover the outstanding debt, costs and retained home value.`,
+    );
+    this.name = "HousingReleaseDeficitError";
+  }
 }
 
 function forecastPoints(
@@ -902,8 +914,7 @@ function forecastPoints(
     );
     // The actual payoff can be smaller than the original settlement limit.
     const deficit = row.releases?.find((r) => r.netReleasedCapital < 0);
-    if (deficit)
-      throw new Error(`Housing release "${deficit.id}" has invalid amounts`);
+    if (deficit) throw new HousingReleaseDeficitError(deficit.id);
     return {
       date: row.date,
       openingSnapshot: row.openingSnapshot,

@@ -4,6 +4,7 @@ import { isLiability } from "./account";
 import type { PensionContributionPlan } from "./pensionContributions";
 import type { PlannedMovement } from "./plannedMovements";
 import {
+  HousingReleaseDeficitError,
   type ProjectedMortgagePayment,
   projectRetirementCapital,
   type RetirementCapitalAccount,
@@ -113,7 +114,15 @@ export type RetirementPathComparison = {
   timeline: RetirementStressPoint[];
 };
 
+export type RetirementStopSearchInput = {
+  facts: RetirementProjectionFacts;
+  assumption: RetirementAssumptionSet;
+  endDate: string;
+};
+
 export type RetirementProjectionRangeComparison = {
+  stopSearch: RetirementStopSearchInput;
+  unavailableHousingScenarios: string[];
   centralForecast: {
     assumption: RetirementAssumptionSet;
     forecast: RetirementCapitalForecast;
@@ -558,6 +567,23 @@ function buildScenario(input: {
   };
 }
 
+// Only the statement income and pension contributions vary with the stop date.
+export function retirementStopScenarios(input: RetirementStopSearchInput) {
+  const path: RetirementProjectionPath = {
+    id: "stop-work",
+    name: "Stop work",
+    annualNetEmploymentIncome: 0,
+    retirementDate: input.facts.startDate,
+  };
+  return {
+    retired: buildScenario({ ...input, path }),
+    working: buildScenario({
+      ...input,
+      path: { ...path, retirementDate: null },
+    }),
+  };
+}
+
 function runForecast(input: {
   facts: RetirementProjectionFacts;
   assumption: RetirementAssumptionSet;
@@ -777,6 +803,38 @@ function retirementStressTimeline(
   );
 }
 
+function plannedForecasts(
+  facts: RetirementProjectionFacts,
+  assumptionSets: readonly RetirementAssumptionSet[],
+  path: RetirementProjectionPath,
+) {
+  const central =
+    assumptionSets.find(({ id }) => id === "central") ?? assumptionSets[0];
+  if (!central)
+    throw new Error("At least one retirement assumption set is required");
+  const project = (assumption: RetirementAssumptionSet) =>
+    runForecast({
+      facts,
+      assumption,
+      path,
+      horizonYears: assumption.longevityYears,
+    });
+  const chosen = project(central);
+  const unavailableHousingScenarios: string[] = [];
+  const forecasts = assumptionSets.flatMap((assumption) => {
+    if (assumption === central) return [chosen];
+    try {
+      return [project(assumption)];
+    } catch (error) {
+      // Missed instalments can leave a larger payoff in this scenario alone.
+      if (!(error instanceof HousingReleaseDeficitError)) throw error;
+      unavailableHousingScenarios.push(assumption.name);
+      return [];
+    }
+  });
+  return { chosen, forecasts, unavailableHousingScenarios };
+}
+
 export function compareRetirementProjectionRanges(input: {
   facts: RetirementProjectionFacts;
   assumptionSets: readonly RetirementAssumptionSet[];
@@ -791,17 +849,11 @@ export function compareRetirementProjectionRanges(input: {
   }
   const paths = retirementProjectionPaths(input.facts, input.pathOptions);
   const plannedPath = paths[0] as RetirementProjectionPath;
-  const forecasts = input.assumptionSets.map((assumption) =>
-    runForecast({
-      facts: input.facts,
-      assumption,
-      path: plannedPath,
-      horizonYears: assumption.longevityYears,
-    }),
+  const { chosen, forecasts, unavailableHousingScenarios } = plannedForecasts(
+    input.facts,
+    input.assumptionSets,
+    plannedPath,
   );
-  const first = forecasts[0];
-  if (!first)
-    throw new Error("At least one retirement assumption set is required");
   const assumptionComparisons = forecasts.map(({ assumption, forecast }) => ({
     assumption,
     path: plannedPath,
@@ -815,8 +867,6 @@ export function compareRetirementProjectionRanges(input: {
       forecast,
     }),
   }));
-  const chosen =
-    forecasts.find(({ assumption }) => assumption.id === "central") ?? first;
   const { assumption: central, forecast: centralForecast } = chosen;
   const pathComparisons = paths.map((path) => {
     const forecast =
@@ -839,9 +889,15 @@ export function compareRetirementProjectionRanges(input: {
   });
   return {
     centralForecast: chosen,
+    stopSearch: {
+      facts: input.facts,
+      assumption: central,
+      endDate: chosen.scenario.endDate,
+    },
     workChangeDate: input.facts.plannedRetirementDate,
     assumptionComparisons,
     pathComparisons,
-    restrictions: forecastRestrictions(first.forecast),
+    unavailableHousingScenarios,
+    restrictions: forecastRestrictions(centralForecast),
   };
 }

@@ -10,7 +10,6 @@ import { useMemo } from "react";
 import {
   type Currency,
   forecastAccessPolicy,
-  type RetirementProjectionRangeComparison,
 } from "@/app/_projects/personal-finance-app/domain";
 import {
   formatAccountCurrency,
@@ -41,6 +40,7 @@ import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { PlanningTimeSlider } from "./planning-time-slider";
 import { RetirementPlanControls } from "./retirement-plan-controls";
+import { RetirementStopSearch } from "./retirement-stop-search";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
@@ -375,12 +375,10 @@ function HouseholdAccountSummary({
 
 function PlannerResults({
   tracker: { baseCurrency, withdrawalRate },
-  comparison,
-  error,
+  plan: { comparison, error, editor },
 }: Readonly<{
   tracker: Pick<PlannerTracker, "baseCurrency" | "withdrawalRate">;
-  comparison: RetirementProjectionRangeComparison | null;
-  error: string | null;
+  plan: ReturnType<typeof useRetirementPlan>;
 }>) {
   if (error != null) {
     return (
@@ -390,11 +388,22 @@ function PlannerResults({
     );
   }
   return comparison == null ? null : (
-    <RetirementStressResults
-      withdrawalRate={withdrawalRate}
-      comparison={comparison}
-      currency={baseCurrency}
-    />
+    <>
+      <RetirementStopSearch
+        input={comparison.stopSearch}
+        onStop={(plannedRetirementDate) =>
+          editor.setDraft((previous) => ({
+            ...previous,
+            plannedRetirementDate,
+          }))
+        }
+      />
+      <RetirementStressResults
+        withdrawalRate={withdrawalRate}
+        comparison={comparison}
+        currency={baseCurrency}
+      />
+    </>
   );
 }
 
@@ -531,11 +540,7 @@ function RetirementPlan(
           <p>Enter annual household spending above zero to see a forecast.</p>
         )}
         <RetirementStressAssumptions {...assumptions} />
-        <PlannerResults
-          tracker={tracker}
-          comparison={plan.comparison}
-          error={plan.error}
-        />
+        <PlannerResults tracker={tracker} plan={plan} />
         <p className="text-xs text-muted-foreground">
           Flat withdrawal tax rates are explicit scenario inputs. Account-level
           access policies take precedence. Unsupported tax or access cases stay
