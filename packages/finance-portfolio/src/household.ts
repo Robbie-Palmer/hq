@@ -1288,8 +1288,11 @@ function searchAmount(passes: (amount: number) => boolean, limit: number) {
   return high;
 }
 
-/** Missed spending from retirement to the next pension unlock, or plan end. */
-export function nextPensionAccess(plan:HouseholdPlan) {
+/** First eligible pension access strictly after stopping work. */
+export function nextPensionAccess(plan: {
+  retirementDate: string;
+  accounts: readonly Pick<PlanAccount, "kind" | "accessibleFrom">[];
+}) {
   const pensionDates = plan.accounts
     .flatMap((a) =>
       a.kind === "pension" &&
