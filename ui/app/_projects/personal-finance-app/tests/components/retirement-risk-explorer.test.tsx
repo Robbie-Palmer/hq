@@ -90,6 +90,12 @@ describe("Retirement risk explorer", () => {
     expect(
       screen.getByRole("button", { name: "Replay history" }),
     ).toBeDisabled();
+    const form = screen
+      .getByRole("combobox", { name: "Experiment" })
+      .closest("form");
+    if (!form) throw new Error("Missing experiment form");
+    fireEvent.submit(form);
+    expect(screen.getByLabelText("Risk study")).toBeEmptyDOMElement();
     fireEvent.change(screen.getByLabelText("Gilts (%)"), {
       target: { value: "40" },
     });
@@ -114,6 +120,9 @@ describe("Retirement risk explorer", () => {
     fireEvent.click(screen.getByLabelText("Use plan returns only"));
     fireEvent.click(screen.getByRole("button", { name: "Run simulation" }));
     expect(await screen.findByText(/Single forecast/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Risk study")).toHaveTextContent(
+      /^1 path in \d+ ms$/,
+    );
     expect(screen.queryByLabelText(/Percentile band/)).toBeNull();
   });
 

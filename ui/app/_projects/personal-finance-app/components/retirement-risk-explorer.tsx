@@ -132,7 +132,7 @@ function Options({ pending, cancel, ready }: OptionProps) {
     <>
       <fieldset disabled={pending} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1">
-          Experiment
+          <span>Experiment</span>
           <select
             name="mode"
             className="h-9 rounded-md border bg-background px-2"
@@ -155,7 +155,7 @@ function Options({ pending, cancel, ready }: OptionProps) {
               checked={control}
               onChange={(e) => setControl(e.target.checked)}
             />
-            Use plan returns only
+            <span>Use plan returns only</span>
           </label>
         )}
       </fieldset>
@@ -178,6 +178,11 @@ function Options({ pending, cancel, ready }: OptionProps) {
       )}
     </>
   );
+}
+
+function studySummary(count: number, elapsed: number) {
+  const unit = count === 1 ? "path" : "paths";
+  return `${count} ${unit} in ${Math.round(elapsed)} ms`;
 }
 
 export function RetirementRiskExplorer({
@@ -226,9 +231,7 @@ export function RetirementRiskExplorer({
         <Options ready={ready} pending={pending} cancel={reset} />
       </form>
       <output aria-label="Risk study" className="text-xs text-muted-foreground">
-        {study
-          ? `${study.pairs.length} ${study.pairs.length === 1 ? "path" : "paths"} in ${Math.round(study.elapsed)} ms`
-          : status}
+        {study ? studySummary(study.pairs.length, study.elapsed) : status}
       </output>
       {study && <RetirementRiskResults study={study} />}
       <Sources plan={plan} />
