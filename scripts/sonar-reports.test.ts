@@ -37,6 +37,16 @@ it("runs every coverage group once and waits for both publishers", () => {
   expect(jobs.analysis.needs.toSorted()).toEqual(["bundle", "coverage", "scan", "scope"]);
 });
 
+it("prunes pnpm dependency trees from both repository-wide scanner walks", () => {
+  const properties = readFileSync("sonar-project.properties", "utf8").split(/\r?\n/);
+  expect(properties).toContain("sonar.sources=.");
+  expect(properties).toContain("sonar.tests=.");
+  for (const key of ["sonar.exclusions", "sonar.test.exclusions"]) {
+    const line = properties.find((entry) => entry.startsWith(`${key}=`));
+    expect(line?.slice(key.length + 1).split(","), key).toContain("**/node_modules/**");
+  }
+});
+
 it("separates the two applications and keeps shared components covered", () => {
   const finance = "ui/personal-finance-app/app/assettracker/page.tsx";
   expect(plan([finance], "pull_request")).toEqual({
