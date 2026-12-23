@@ -250,3 +250,158 @@ it("distinguishes an outstanding mortgage from a plan without debt", async () =>
     mortgageFree: null,
   });
 });
+
+function switchPlan() {
+  const input = stopInput();
+  input.facts.plannedRetirementDate = input.endDate;
+  return input;
+}
+
+async function switches(
+  input = switchPlan(),
+  barista = 600,
+  progress = vi.fn(),
+) {
+  const result = await execute(
+    "stop",
+    { ...input, budgets: { lean: 1200, fat: 1200, barista } },
+    new AbortController().signal,
+    progress,
+  );
+  return result.milestones?.switches;
+}
+
+it("keeps full pay through the statement before the change and stops both jobs on retirement", async () => {
+  const input = switchPlan();
+  const progress = vi.fn();
+  expect(await switches(input, 600, progress)).toEqual({
+    coast: "2027-01-31",
+    barista: "2027-03-01",
+  });
+  expect(progress).toHaveBeenLastCalledWith(7, 7);
+  expect(input).toEqual(switchPlan());
+  expect((await switches(input, 0))?.barista).toBe("2027-03-01");
+  input.facts.plannedRetirementDate = "2027-03-31";
+  expect(await switches(input, 1200)).toEqual({ coast: null, barista: null });
+  input.facts.plannedRetirementDate = "2027-04-01";
+  expect(await switches(input, 1200)).toEqual({
+    coast: "2027-01-31",
+    barista: "2027-01-31",
+  });
+});
+
+it("requires a working statement and a retirement date within the horizon", async () => {
+  const input = switchPlan();
+  for (const date of ["2027-01-31", "2027-02-28", "2027-05-01"]) {
+    input.facts.plannedRetirementDate = date;
+    expect(await switches(input)).toBeUndefined();
+  }
+  input.facts.plannedRetirementDate = "2027-02-28";
+  input.facts.openingSnapshot = false;
+  expect(await switches(input, 3600)).toEqual({
+    coast: null,
+    barista: "2027-01-31",
+  });
+});
+
+it.each([-1, Number.NaN, Infinity])(
+  "rejects invalid Barista pay %s",
+  async (pay) => {
+    await expect(switches(switchPlan(), pay)).rejects.toThrow(/take-home pay/);
+  },
+);
+
+it("uses other income, keeps one-off costs and never spends a later paycheck early", async () => {
+  const input = switchPlan();
+  input.facts.delayedIncomeAnnual = 600;
+  input.facts.delayedIncomeStartDate = "2027-02-28";
+  input.facts.plannedFlows = [
+    { date: "2027-02-28", label: "Bill", accountId: "cash", amount: -101 },
+  ];
+  expect(await switches(input, 1200)).toEqual({
+    coast: "2027-01-31",
+    barista: "2027-01-31",
+  });
+  input.facts.plannedFlows = [
+    { date: "2027-02-27", label: "Bill", accountId: "cash", amount: -101 },
+  ];
+  expect(await switches(input, 1200)).toEqual({ coast: null, barista: null });
+});
+
+it("matches only instalments before retirement, even on a later statement", async () => {
+  const input = withLoan("2027-04-14", 100);
+  input.facts.plannedRetirementDate = "2027-04-15";
+  expect(await switches(input, 1200)).toEqual({
+    coast: "2027-01-31",
+    barista: "2027-03-01",
+  });
+  input.facts.plannedRetirementDate = "2027-04-14";
+  expect((await switches(input))?.coast).toBe("2027-03-01");
+});
+
+it("does not credit an instalment that was cleared by a sale", async () => {
+  const input = withSale("2027-02-28");
+  input.facts.plannedRetirementDate = input.endDate;
+  input.facts.plannedFlows = [
+    { date: "2027-03-01", accountId: "cash", label: "Bill", amount: -401 },
+  ];
+  expect((await switches(input))?.coast).toBe("2027-03-01");
+});
+
+it("removes both pension contributions at the switch and preserves earlier deposits", async () => {
+  const input = switchPlan();
+  input.facts.accounts.push({
+    id: "pot",
+    name: "Pension",
+    provider: "Provider",
+    assetType: "stocks",
+    taxWrapper: "pension",
+    liquidity: "illiquid",
+    expectedAnnualReturn: 0,
+    balance: 0,
+    accessPolicy: {
+      accessibleFromDate: "2027-04-30",
+      accessDelayMonths: 0,
+      withdrawalFeeRate: 0,
+      taxTreatment: { kind: "tax-free" },
+      canFundOrdinarySpending: true,
+    },
+  });
+  input.facts.withdrawalOrder.push("pot");
+  input.facts.contributionPlans = [
+    { accountId: "pot", annualEmployeeGross: 600, annualEmployer: 600 },
+  ];
+  input.facts.annualNetEmploymentIncome = 1200;
+  for (const account of input.facts.accounts) account.balance = 0;
+  expect(await switches(input, 1200)).toEqual({
+    coast: "2027-03-01",
+    barista: "2027-03-01",
+  });
+});
+
+it("keeps pay rises anchored to the valuation when changing jobs after one payday", async () => {
+  const input = switchPlan();
+  input.endDate = "2028-02-29";
+  input.facts.plannedRetirementDate = input.endDate;
+  input.assumption.annualInflation = 1;
+  input.assumption.annualSpendingChange = -0.5;
+  // The first full paycheck covers the bill. The January pay rise covers
+  // the final statement after retirement, even for a March switch.
+  input.facts.plannedFlows = [
+    { date: "2027-02-28", accountId: "cash", label: "Repair", amount: -200 },
+  ];
+  expect(await switches(input, 1200)).toEqual({
+    coast: "2027-04-01",
+    barista: "2027-03-01",
+  });
+});
+
+it("tracks rising living costs during Coast without covering retired spending", async () => {
+  const input = switchPlan();
+  input.assumption.annualSpendingChange = 0.12;
+  for (const account of input.facts.accounts) account.balance = 102;
+  expect(await switches(input, 1200)).toEqual({
+    coast: "2027-01-31",
+    barista: "2027-03-01",
+  });
+});

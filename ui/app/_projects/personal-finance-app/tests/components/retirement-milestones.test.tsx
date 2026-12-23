@@ -140,3 +140,31 @@ it("accepts examples from a fractional spending baseline and reports an uncleare
     (await screen.findByText("Mortgage-free FI")).parentElement,
   ).toHaveTextContent("No funded date");
 });
+
+it("compares editable part-time pay only when work can change before retirement", async () => {
+  const { input, rerender } = show();
+  expect(screen.queryByLabelText(/Barista FI/)).toBeNull();
+  const later = {
+    ...input,
+    facts: { ...input.facts, plannedRetirementDate: input.endDate },
+  };
+  rerender(<RetirementMilestones input={later} currency="GBP" />);
+  const pay = screen.getByLabelText("Barista FI · net pay (GBP/yr)");
+  expect(pay).toHaveValue(600);
+  fireEvent.change(pay, { target: { value: "-1" } });
+  expect(pay).toBeInvalid();
+  fireEvent.change(pay, { target: { value: "600" } });
+  start();
+  expect((await screen.findByText("Coast FI")).parentElement).toHaveTextContent(
+    "31 Jan 2027",
+  );
+  expect(screen.getByText("Barista FI").parentElement).toHaveTextContent(
+    "1 Mar 2027",
+  );
+  fireEvent.change(pay, { target: { value: "1200" } });
+  expect(screen.queryByText("Coast FI")).toBeNull();
+  start();
+  expect(
+    (await screen.findByText("Barista FI")).parentElement,
+  ).toHaveTextContent("31 Jan 2027");
+});

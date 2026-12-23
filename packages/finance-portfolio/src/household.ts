@@ -94,6 +94,8 @@ export type StatementPeriod = {
   date: string;
   flows: PlanFlow[];
   spending?: number;
+  /** Match actual instalments with earnings on their due dates up to this exclusive cutoff. */
+  coverInstalmentsUntil?: string;
   /** Available on the statement date, before bills due that day. */
   netIncome?: number;
   /** Leave unused income outside the projection when savings are explicitly budgeted. */
@@ -596,7 +598,7 @@ function applyFlow(
   flow: PlanFlow,
   order: PlanAccount[],
   surplus: string | undefined,
-  coverInstalments: boolean,
+  instalmentIncome: "work" | "statement" | undefined,
   tax?: WithdrawalTax,
 ) {
   if(flow.replacement)return buyReplacement(math,row,flow,order,tax);
@@ -616,8 +618,9 @@ function applyFlow(
   const due = math.sum(principal, interest, flow.fees ?? 0);
   row.instalments = math.sum(row.instalments ?? 0, due);
   post(row, "instalment", flow, -due, flow.fees);
-  if (coverInstalments) {
-    row.earnings = math.sum(row.earnings, due);
+  if (instalmentIncome) {
+    if (instalmentIncome === "work") row.earnings = math.sum(row.earnings, due);
+    else row.ledger.netIncome = math.sum(row.ledger.netIncome, due);
     netIncome(math, row, undefined, due);
   }
   const gap = spend(math, row, draws, due, tax);
@@ -899,6 +902,12 @@ function recordEarlyShortfall(math: Arithmetic, row: HouseholdMonth, statementDa
     row.ledger.earlyShortfall = math.sum(row.ledger.earlyShortfall ?? 0, row.shortfall, -previousGap);
 }
 
+function instalmentIncome(coveredByWork: boolean, date: string, until?: string) {
+  if (coveredByWork) return "work";
+  if (until && date < until) return "statement";
+  return undefined;
+}
+
 function settlePeriod(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -927,7 +936,8 @@ function settlePeriod(
     row.date = flow.date;
     const payment = mortgagePayment(flow, row, work.saving);
     const previousGap = row.shortfall;
-    applyFlow(math, row, payment, draws, surplus, work.coverInstalments, tax);
+    const income = instalmentIncome(work.coverInstalments, flow.date, period?.coverInstalmentsUntil);
+    applyFlow(math, row, payment, draws, surplus, income, tax);
     recordEarlyShortfall(math, row, date, previousGap);
   }
   row.date = date;
