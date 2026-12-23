@@ -454,6 +454,38 @@ describe("Retirement reserve estimates", () => {
   };
   const bill = { accountId: "cash", label: "Bill" };
 
+  it.each([1200.04, 1200.02, 1200.06])(
+    "retains fractional monthly spending for a full year of £%s",
+    (annualSpending) => {
+      const model = comparison({
+        ...empty,
+        annualSpending,
+        endDate: "2027-01-31",
+      });
+      model.centralForecast.assumption = { ...assumption, annualInflation: 0 };
+      expect(lifetime.lifetimeTimeline(model).reserve).toEqual({
+        cash: annualSpending,
+        monthly: 100.01,
+      });
+    },
+  );
+
+  it("keeps a fractional gap due before the first deposit on its original deadline", () => {
+    const model = comparison({
+      ...empty,
+      accounts: [{ ...cash, balance: 9.996 }],
+      plannedFlows: [
+        { ...bill, date: "2026-02-15", amount: -10 },
+        { ...bill, date: "2026-02-28", amount: -50 },
+      ],
+    });
+    model.centralForecast.assumption = { ...assumption, annualInflation: 0 };
+    expect(lifetime.lifetimeTimeline(model).reserve).toEqual({
+      cash: 50.01,
+      monthly: null,
+    });
+  });
+
   it("saves unused deposits but cannot use the March deposit for a mid-March bill", () => {
     const model = comparison({
       ...empty,

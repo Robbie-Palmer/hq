@@ -1,5 +1,14 @@
-import { Decimal, settle } from "finance-money";
+import { Decimal } from "finance-money";
 import type { HouseholdMonth } from "finance-portfolio";
+
+function roundReserve(amount: Decimal) {
+  // The ledger supplies numbers. Remove division noise such as
+  // 12 × 100.00166666666667 = 1200.02000000000004 before rounding up.
+  return amount
+    .toDecimalPlaces(9)
+    .toDecimalPlaces(2, Decimal.ROUND_CEIL)
+    .toNumber();
+}
 
 /**
  * A separate reserve is drawn last and keeps pace with inflation at each
@@ -12,10 +21,10 @@ export function reserveForShortfalls(
   let total = new Decimal(0);
   let monthly: Decimal | null = new Decimal(0);
 
-  function cover(amount: number, deposits: number) {
-    if (amount <= 0) return;
+  function cover(amount: Decimal, deposits: number) {
+    if (amount.lte(0)) return;
     const price = (1 + annualInflation) ** (deposits / 12);
-    total = total.plus(new Decimal(amount).div(price));
+    total = total.plus(amount.div(price));
     // Each deadline needs all the cash spent so far. Later deposits cannot
     // repair an earlier deficit, even within a single statement period.
     if (deposits === 0) monthly = null;
@@ -23,13 +32,12 @@ export function reserveForShortfalls(
   }
 
   rows.forEach(({ ledger, shortfall }, index) => {
-    const early = settle(ledger.earlyShortfall ?? 0);
-    const onStatement = new Decimal(settle(shortfall)).minus(early);
+    const early = new Decimal(ledger.earlyShortfall ?? 0);
     cover(early, Math.max(0, index - 1));
-    cover(onStatement.toNumber(), index);
+    cover(new Decimal(shortfall).minus(early), index);
   });
   return {
-    cash: total.toDecimalPlaces(2, Decimal.ROUND_CEIL).toNumber(),
-    monthly: monthly?.toDecimalPlaces(2, Decimal.ROUND_CEIL).toNumber() ?? null,
+    cash: roundReserve(total),
+    monthly: monthly === null ? null : roundReserve(monthly),
   };
 }
