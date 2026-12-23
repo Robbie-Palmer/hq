@@ -2,27 +2,27 @@
 set -euo pipefail
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-item_uri=${VIRGIN_TV_PASS_URI:-pass://Personal/Virgin Media}
+doppler_project=${VIRGIN_TV_DOPPLER_PROJECT:-virgin-tv}
+doppler_config=${VIRGIN_TV_DOPPLER_CONFIG:-prd}
 
 if [[ ${1:-} != --resolved ]]; then
-  command -v pass-cli >/dev/null 2>&1 || {
-    echo "pass-cli is required to recover the Virgin TV session" >&2
+  command -v doppler >/dev/null 2>&1 || {
+    echo "doppler is required to recover the Virgin TV session" >&2
     exit 1
   }
-  pass-cli info >/dev/null
-
-  export VIRGIN_TV_USERNAME="${item_uri}/username"
-  export VIRGIN_TV_PASSWORD="${item_uri}/password"
-  if [[ -n ${VIRGIN_TV_PASS_TOTP_URI:-} ]]; then
-    export VIRGIN_TV_TOTP=${VIRGIN_TV_PASS_TOTP_URI}
-  fi
-
-  exec pass-cli run -- bash "${BASH_SOURCE[0]}" --resolved
+  unset VIRGIN_TV_USERNAME VIRGIN_TV_PASSWORD VIRGIN_TV_TOTP
+  exec doppler run \
+    --project "${doppler_project}" \
+    --config "${doppler_config}" \
+    --no-fallback \
+    --only-secrets VIRGIN_TV_USERNAME \
+    --only-secrets VIRGIN_TV_PASSWORD \
+    -- bash "${BASH_SOURCE[0]}" --resolved
 fi
 
 for variable_name in VIRGIN_TV_USERNAME VIRGIN_TV_PASSWORD; do
-  if [[ -z ${!variable_name:-} || ${!variable_name} == pass://* ]]; then
-    echo "Proton Pass did not resolve ${variable_name}." >&2
+  if [[ -z ${!variable_name:-} ]]; then
+    echo "Doppler did not provide ${variable_name}." >&2
     exit 1
   fi
   if [[ ${!variable_name} == *$'\n'* || ${!variable_name} == *$'\r'* ]]; then
@@ -30,17 +30,6 @@ for variable_name in VIRGIN_TV_USERNAME VIRGIN_TV_PASSWORD; do
     exit 1
   fi
 done
-
-if [[ -n ${VIRGIN_TV_TOTP:-} ]]; then
-  if [[ ${VIRGIN_TV_TOTP} == pass://* ]]; then
-    echo "Proton Pass did not resolve VIRGIN_TV_TOTP." >&2
-    exit 1
-  fi
-  if [[ ! ${VIRGIN_TV_TOTP} =~ ^[0-9]{6,8}$ ]]; then
-    echo "VIRGIN_TV_TOTP must be a six-to-eight digit code." >&2
-    exit 1
-  fi
-fi
 
 exec uv run --no-build --script \
   "${script_dir}/recover_virgin_tv_session.py" recover

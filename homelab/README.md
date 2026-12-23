@@ -1029,39 +1029,39 @@ that replacement seed is valid recovery; the separate volume-credential check
 should fail until the client rotates and persists a new token.
 
 The host can recover that seed without copying credentials or tokens by hand.
-Create a Proton Pass login item containing the Virgin Media username and
-password. The default item reference is `pass://Personal/Virgin Media`; prefer
-a share ID and item ID for an unambiguous, faster lookup, then run:
+The dedicated Doppler project `virgin-tv` keeps this account outside broader
+homelab credential scopes. Add `VIRGIN_TV_USERNAME` and `VIRGIN_TV_PASSWORD` to
+its `prd` config through Doppler's hidden interactive prompts:
 
 ```bash
-VIRGIN_TV_PASS_URI='pass://SHARE_ID/ITEM_ID' \
-  mise //homelab:virgin-tv-session-recover
+doppler secrets set VIRGIN_TV_USERNAME \
+  --project virgin-tv --config prd
+doppler secrets set VIRGIN_TV_PASSWORD \
+  --project virgin-tv --config prd
+mise //homelab:virgin-tv-session-recover
 ```
 
-The command asks `pass-cli` to resolve the login only for an isolated browser
-child process. It signs in at the canonical Virgin TV Go origin, accepts
-credential fields only on `virginmedia.com`, reads the refresh token from that
+The command asks `doppler run` to inject only those two secrets into an
+isolated browser child process, with Doppler's local fallback cache disabled.
+It signs in at the canonical Virgin TV Go origin, accepts credential fields
+only on HTTPS pages under `virginmedia.com`, reads the refresh token from that
 origin's local storage, pipes it to the existing Kubernetes Secret installer,
 and verifies the restarted controller. It does not print the account password
 or refresh token, retain a browser profile, or place the account password in
-Kubernetes. The browser is headed by default so an unexpected verification or
+Kubernetes. Ambient credential variables are discarded before Doppler runs.
+
+The browser is headed by default so an unexpected verification, MFA prompt, or
 CAPTCHA can be completed before the three-minute timeout. Set
 `VIRGIN_TV_BROWSER_HEADLESS=true` only after confirming the account does not
-need interaction.
-
-If the Proton Pass item contains a TOTP field, pass its exact secret reference:
-
-```bash
-VIRGIN_TV_PASS_URI='pass://SHARE_ID/ITEM_ID' \
-VIRGIN_TV_PASS_TOTP_URI='pass://SHARE_ID/ITEM_ID/totp' \
-  mise //homelab:virgin-tv-session-recover
-```
+need interaction. Override `VIRGIN_TV_DOPPLER_PROJECT` or
+`VIRGIN_TV_DOPPLER_CONFIG` only when intentionally testing another scoped
+config.
 
 Run `mise //homelab:virgin-tv-session-browser-install` once if neither a local
 Chrome/Chromium executable nor an existing Playwright Chromium is available.
-`pass-cli info` must succeed first; for unattended recovery, give a Proton Pass
-personal access token read-only access to this one login item and secure that
-token with the Mac's normal secret-storage boundary.
+The executing Mac user must already have access to the dedicated config. For
+unattended recovery, use a read-only Doppler service token scoped to that one
+config; do not reuse a personal or broader production token.
 
 ## SilverBullet on the Mac mini
 

@@ -31,6 +31,12 @@ The Work Graph is another deliberate exception. Its runtime, infrastructure,
 and database-backup credentials live in Doppler project `work-graph`, keeping
 its database and recovery access outside the personal-site credential boundary.
 
+Virgin TV session recovery is a narrow personal-account exception. Its account
+login lives in Doppler project `virgin-tv`, config `prd`, so the Mac mini can
+use a read-only config token without gaining access to unrelated homelab
+secrets. The recovered refresh token is installed directly into the home K3s
+secret and is not copied back into Doppler.
+
 Cloudflare token-management authority is the narrowest exception. Its one
 operations config lives in Doppler project `cloudflare-token-bootstrap`, apart
 from every deployment and infrastructure credential it can create or replace.
@@ -63,6 +69,7 @@ Configs are split by environment and runtime/control boundary:
 | `prd_bootstrap_plan` | Read-only bootstrap Terraform plan credentials | `production-infra-bootstrap-plan` |
 | `prd_database_backup` | Encrypted Neon-to-R2 backup credentials and public encryption recipient | `production-database-backup` |
 | `homelab/prd_remote_development_backup` | R2 credentials and restic password for the remote operator workspace | None |
+| `virgin-tv/prd` | Virgin Media account login used only to recover the TV controller session | None |
 | `prd_ci_repo` | Repo-wide sensitive CI like AI review and DVC | `production-ci` |
 | `work-graph/prd_work_graph` | Work Graph runtime and deployment config | `production-work-graph` |
 | `work-graph/analytics` | Work Graph private analytics operator credentials | `production-work-graph-analytics` |
@@ -486,6 +493,7 @@ doppler secrets --project personal-site --config prd_database_backup --only-name
 doppler secrets --project work-graph --config prd_work_graph_backup --only-names
 doppler secrets --project ai-review --config prd --only-names
 doppler secrets --project homelab --config prd_remote_development_infra --only-names
+doppler secrets --project virgin-tv --config prd --only-names
 scripts/sync-doppler-github-envs.sh production-infra-bootstrap-plan
 scripts/sync-doppler-github-envs.sh production-cloudflare-access-plan
 scripts/sync-doppler-github-envs.sh production-cloudflare-access-drift
