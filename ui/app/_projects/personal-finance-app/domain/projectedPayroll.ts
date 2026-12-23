@@ -1,7 +1,7 @@
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import { minorUnits } from "finance-money";
 import {
-  createMonthlySalaryTakeHomeCalculator,
+  createSalaryBreakdownCalculator,
   type Jurisdiction,
 } from "finance-tax-rules/historical-salary";
 import {
@@ -75,19 +75,18 @@ export function policyEmployer(
   return result.available ? result.employerContributionPence / 100 : null;
 }
 
-export function payrollTakeHome(
+export function payrollBreakdown(
   date: string,
   jurisdiction: Jurisdiction,
   gross: number,
   employee: number,
   employer: number,
 ) {
-  const pence = createMonthlySalaryTakeHomeCalculator(date, jurisdiction, {
+  return createSalaryBreakdownCalculator(date, jurisdiction, {
     annualEmployeePension: employee,
     annualEmployerPension: employer,
     pensionMethod: "salary-sacrifice",
   })?.(gross);
-  return pence == null ? null : pence / 100;
 }
 
 function salariesDuring(

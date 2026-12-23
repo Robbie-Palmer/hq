@@ -503,9 +503,10 @@ function TaxEstimates({ result }: Readonly<{ result: Result }>) {
         Remaining room after each alternative, including planned receipts into
         these accounts.{" "}
         {first?.dated ? "First year uses dated salary." : "Uses annual salary."}{" "}
-        Contributions use statement dates and stop before the target. Current
-        rules, salary and additional amounts stay fixed. No other taxable income
-        or carry forward.
+        Regular pay is estimated from the start of the tax year through the last
+        statement before retirement. National Insurance savings apply only to
+        pays with extra contributions. Current rules and rates stay fixed. No
+        other taxable income or carry forward.
       </p>
       {result.years.map((y) => (
         <div

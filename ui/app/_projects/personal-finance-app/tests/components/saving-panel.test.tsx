@@ -320,3 +320,46 @@ it("lets a member supply missing salary details and shows when spending first fa
   click("Compare at Jun 2027");
   expect((await screen.findAllByText(/First gap/)).length).toBeGreaterThan(0);
 });
+
+it("reserves the selected member’s planned cash ISA deposits in both comparisons", async () => {
+  const input = savingsForecast();
+  const extraAccounts = ["mine", "theirs"].map(
+    (id) =>
+      ({
+        id,
+        name: id,
+        provider: "Bank",
+        liquidity: "liquid",
+        expectedAnnualReturn: 0,
+        balance: 0,
+        assetType: "cash",
+        taxWrapper: "isa",
+      }) as const,
+  );
+  input.facts.accounts = [...input.facts.accounts, ...extraAccounts];
+  changes = {
+    householdAccounts: [
+      ...initial.householdAccounts,
+      { id: "mine", ownership: { kind: "personal", memberId: "p1" } },
+      { id: "theirs", ownership: { kind: "personal", memberId: "p2" } },
+    ],
+  };
+  input.facts.plannedFlows = extraAccounts.map(({ id }) => ({
+    date: "2027-02-01",
+    amount: 500,
+    accountId: id,
+    label: "Deposit",
+  }));
+  render(<SavingPanel input={input} />);
+  click("Compare monthly savings and one-off deposits");
+  await screen.findByLabelText("Scenario name");
+  change(/ISA paid/, 19500);
+  click("Compare monthly savings");
+  await screen.findByText(/ISA allowance exceeded/);
+  click("Compare a one-off deposit from available cash");
+  change(/Other ISA subscriptions/, 19500);
+  change(/Extra gross sacrifice/, 700);
+  expect(screen.getByText(/ISA headroom £0/)).toBeInTheDocument();
+  click("Compare at Jun 2027");
+  await screen.findByText("ISA allowance exceeded");
+});

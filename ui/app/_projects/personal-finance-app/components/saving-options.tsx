@@ -5,7 +5,10 @@ import {
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Output } from "../domain/comparisonTasks";
-import type { SavingChoice } from "../domain/savingAllocation";
+import {
+  remainingIsaRoom,
+  type SavingChoice,
+} from "../domain/savingAllocation";
 import { sacrificeQuote } from "../domain/savingTradeoffs";
 import { todayIsoDate } from "../lib";
 import { useAssetTracker } from "./asset-tracker-provider";
@@ -146,6 +149,7 @@ function useSavingTrial({ plan, pay }: SavingProps) {
   return {
     pay,
     quote,
+    plan,
     series,
     compare,
     extra,
@@ -211,7 +215,7 @@ function SavingInputs({ model }: Readonly<{ model: SavingModel }>) {
         />
       )}
       <Amount
-        label="Other ISA subscriptions (£/yr)"
+        label="Other ISA subscriptions to date (£)"
         value={isaUsed}
         onChange={setIsaUsed}
       />
@@ -307,7 +311,8 @@ function SavingQuote({ model }: Readonly<{ model: SavingModel }>) {
         including employer match
       </p>
       <p>
-        {quote.taxYear} · ISA headroom {gbp(quote.isaRoom)} before saving ·{" "}
+        {quote.taxYear} · ISA headroom{" "}
+        {gbp(remainingIsaRoom(model.plan, quote))} after planned deposits ·{" "}
         {quote.taper ? "Tapered pension" : "Pension"} headroom{" "}
         {gbp(quote.pensionRoom)} after sacrifice
       </p>

@@ -6,6 +6,7 @@ import {
   monthlySpending,
   type StatementPeriod,
 } from "finance-portfolio";
+import { ukTaxYearForDate } from "finance-tax-rules/historical-salary";
 import { retirementStatementPlan } from "./retirementCapital";
 import {
   type RetirementStopSearchInput,
@@ -16,9 +17,13 @@ export type SavingPlan = HouseholdPlan & {
   periods: StatementPeriod[];
   working: StatementPeriod[];
   pensionIds: string[];
+  isaIds: string[];
 };
 
-export function savingPlan(input: RetirementStopSearchInput): SavingPlan {
+export function savingPlan(
+  input: RetirementStopSearchInput,
+  personalIds?: ReadonlySet<string>,
+): SavingPlan {
   const scenarios = retirementStopScenarios(input);
   const retired = retirementStatementPlan(scenarios.retired);
   const working = retirementStatementPlan(scenarios.working);
@@ -26,8 +31,41 @@ export function savingPlan(input: RetirementStopSearchInput): SavingPlan {
     ...retired,
     retirementDate: input.facts.plannedRetirementDate,
     working: working.periods,
+    // Cash and Lifetime ISAs also use the member's allowance, even when
+    // they are not eligible destinations for this trial.
+    isaIds: input.facts.accounts
+      .filter(
+        (a) =>
+          (a.taxWrapper === "isa" || a.taxWrapper === "lifetime-isa") &&
+          (!personalIds || personalIds.has(a.id)),
+      )
+      .map((a) => a.id),
     pensionIds: (input.facts.contributionPlans ?? []).map((p) => p.accountId),
   };
+}
+
+// The same planned receipts occur in both statement sets. Count them
+// once and exclude subscriptions already included in the recorded figures.
+export function plannedDeposits(
+  plan: SavingPlan,
+  year: string,
+  recordedThrough: string,
+  ids: readonly string[],
+) {
+  let total = 0;
+  for (const period of plan.periods) {
+    for (const flow of period.flows) {
+      if (
+        flow.accountId &&
+        ids.includes(flow.accountId) &&
+        flow.amount > 0 &&
+        flow.date > recordedThrough &&
+        ukTaxYearForDate(flow.date) === year
+      )
+        total = sumAmounts(total, flow.amount);
+    }
+  }
+  return total;
 }
 
 // Market shocks and bridge totals are keyed by statement month. A stop

@@ -1,3 +1,4 @@
+import { format, parseISO, subMonths } from "date-fns";
 import { minorUnits } from "finance-money";
 import {
   type PlanAccount,
@@ -11,7 +12,12 @@ import { checkpoint, type Progress } from "./comparisonProgress";
 import { roundMoney } from "./mortgageInvestmentSimulation";
 import { taxYearSalary } from "./nextSaving";
 import type { SalaryHistoryRecord } from "./salaryHistory";
-import { atTarget, firstSavingDate, type SavingPlan } from "./savingPlan";
+import {
+  atTarget,
+  firstSavingDate,
+  plannedDeposits,
+  type SavingPlan,
+} from "./savingPlan";
 import { type SacrificeOffer, sacrificeQuote } from "./savingTradeoffs";
 
 const month = (date: string) => date.slice(0, 7);
@@ -24,26 +30,47 @@ export type PathInput = {
   cappedLoans: Set<string>;
 };
 
-function plannedSubscriptions(input: PathInput, year: string) {
-  const subscriptions = { isa: 0, pension: 0 };
-  for (const f of input.plan.periods.flatMap((p) => p.flows)) {
-    if (
-      !f.accountId ||
-      f.amount <= 0 ||
-      ukTaxYearForDate(f.date) !== year ||
-      f.date <= input.scenario.allowanceDate
-    )
-      continue;
-    const kind = input.accounts.find((a) => a.id === f.accountId)?.kind;
-    if (kind === "isa" || kind === "pension") subscriptions[kind] += f.amount;
-  }
-  return subscriptions;
+// Monthly statements start at the forecast, but regular pay may predate
+// both the forecast and the first extra contribution in this tax year.
+function regularPayroll(input: PathInput, year: string, lastPay: string) {
+  const { offer, scenario: s } = input;
+  const current = year === ukTaxYearForDate(offer.date);
+  const last = parseISO(lastPay);
+  let pays = 1;
+  while (
+    pays < 12 &&
+    ukTaxYearForDate(format(subMonths(last, pays), "yyyy-MM-dd")) === year
+  )
+    pays++;
+  const salary = current
+    ? taxYearSalary(offer, input.history, pays < 12 ? lastPay : undefined)
+    : null;
+  const earned = (annual: number) => roundMoney((annual * pays) / 12);
+  const employee = earned(salary?.employee ?? offer.employee);
+  const employer = earned(offer.employer);
+  const remaining = input.plan.working.filter(
+    (p) =>
+      p.date > s.allowanceDate &&
+      p.date <= lastPay &&
+      ukTaxYearForDate(p.date) === year,
+  ).length;
+  const pension =
+    current && s.pensionPaid != null
+      ? s.pensionPaid + ((offer.employee + offer.employer) * remaining) / 12
+      : employee + employer;
+  return {
+    gross: earned(salary?.gross ?? offer.gross),
+    employee,
+    employer,
+    pension,
+    dated: !!salary,
+  };
 }
 
 function quoteYear(input: PathInput, year: string, dates: string[]) {
-  const { scenario: s, offer, history } = input;
+  const { scenario: s, offer } = input;
   const current = year === ukTaxYearForDate(offer.date);
-  const salary = current ? taxYearSalary(offer, history) : null;
+  const regular = regularPayroll(input, year, dates.at(-1) ?? offer.date);
   const count = dates.length;
   const full = sacrificeQuote(
     {
@@ -63,49 +90,56 @@ function quoteYear(input: PathInput, year: string, dates: string[]) {
   );
   if (!full)
     throw new Error("Check the gross salary, pension match and contribution.");
-  const gross = salary?.gross ?? offer.gross;
-  const employee = salary?.employee ?? offer.employee;
-  const remaining = input.plan.working.filter(
-    (p) =>
-      p.date > s.allowanceDate &&
-      p.date < s.retirementDate &&
-      ukTaxYearForDate(p.date) === year,
-  ).length;
-  const paid = current ? s.pensionPaid : undefined;
-  const regularPension =
-    paid == null
-      ? employee + offer.employer
-      : paid + ((offer.employee + offer.employer) * remaining) / 12;
   const extra = roundMoney((s.annualExtra * count) / 12);
   // Price the affected pays together against this year's total income. Tiers
   // apply to the new regular pay, not the blended salary before the raise.
   const base = {
     ...offer,
-    gross,
-    employee,
-    employer: offer.employer,
+    gross: regular.gross,
+    employee: regular.employee,
+    employer: regular.employer,
     policy: undefined,
     employerMatch: 0,
     isaUsed: current ? s.isaUsed : 0,
   };
   const pension = roundMoney((full.pension * count) / 12);
-  const subscriptions = plannedSubscriptions(input, year);
+  const pensionIds = input.accounts
+    .filter((a) => a.kind === "pension")
+    .map((a) => a.id);
+  const plannedPension = plannedDeposits(
+    input.plan,
+    year,
+    s.allowanceDate,
+    pensionIds,
+  );
+  const plannedIsa = plannedDeposits(
+    input.plan,
+    year,
+    s.allowanceDate,
+    input.plan.isaIds,
+  );
   const quote = sacrificeQuote(
     base,
     extra,
-    regularPension + pension + subscriptions.pension,
+    regular.pension + pension + plannedPension,
   );
-  if (!quote || quote.cost <= 0)
+  // Income tax depends on total earnings. NI is assessed on each changed
+  // payslip at the regular monthly rate, even in a short working year.
+  const niSaving = Math.round((full.niSavingPence * count) / 12);
+  const cost = quote
+    ? (minorUnits(extra) - quote.taxSavingPence - niSaving) / 100
+    : 0;
+  if (!quote || extra <= 0 || cost <= 0)
     throw new Error("Check the salary sacrifice amount.");
   return {
     year,
     dates,
     extra,
     pension,
-    cost: quote.cost,
-    isaRoom: roundMoney(quote.isaRoom - subscriptions.isa - quote.cost),
+    cost,
+    isaRoom: roundMoney(quote.isaRoom - plannedIsa - cost),
     pensionRoom: quote.pensionRoom,
-    dated: !!salary,
+    dated: regular.dated,
   };
 }
 

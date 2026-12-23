@@ -16,19 +16,40 @@ export type SavingProps = Readonly<{
 
 const selectPay = selectAssetTrackerFields(
   "employmentPayReferences",
+  "householdAccounts",
   "localDatasetId",
 );
+function useMemberPlan(
+  input: RetirementStopSearchInput,
+  person: string,
+  open: boolean,
+) {
+  const {
+    employmentPayReferences: people = [],
+    householdAccounts,
+    localDatasetId,
+  } = useAssetTracker(selectPay);
+  const pay = people.find((p) => p.id === person) ?? people[0];
+  const plan = useMemo(() => {
+    if (!open || !pay) return undefined;
+    const personal = householdAccounts.filter(
+      ({ ownership }) =>
+        ownership.kind === "personal" && ownership.memberId === pay.id,
+    );
+    return savingPlan(input, new Set(personal.map((a) => a.id)));
+  }, [open, input, householdAccounts, pay]);
+  return { people, pay, plan, localDatasetId };
+}
+
 export function SavingPanel({
   input,
 }: Readonly<{ input: RetirementStopSearchInput }>) {
   const [open, setOpen] = useState(false);
   const [person, setPerson] = useState("");
-  const { employmentPayReferences: people = [], localDatasetId } =
-    useAssetTracker(selectPay);
-  const pay = people.find((p) => p.id === person) ?? people[0];
-  const plan = useMemo(
-    () => (open ? savingPlan(input) : undefined),
-    [open, input],
+  const { people, pay, plan, localDatasetId } = useMemberPlan(
+    input,
+    person,
+    open,
   );
   useSavingLink(setOpen);
   return (
@@ -41,8 +62,8 @@ export function SavingPanel({
       <summary className="cursor-pointer font-medium">
         Compare monthly savings and one-off deposits
       </summary>
-      {plan &&
-        (!pay ? (
+      {open &&
+        (!pay || !plan ? (
           <p>Add current pay details to compare savings.</p>
         ) : (
           <div

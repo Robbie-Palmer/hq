@@ -252,3 +252,50 @@ it("counts only regular pay before the target when using paid-to-date pension re
     2,
   );
 });
+
+it("prices income tax on earnings to retirement and NI on each affected pay", () => {
+  const input = savingsInput();
+  const years = savingYears(input);
+  expect(years[0]).toMatchObject({ cost: 232, pensionRoom: 54600 });
+  expect(years[1]).toMatchObject({ cost: 98, pensionRoom: 59483.33 });
+  input.scenario.retirementDate = "2027-08-01";
+  expect(savingYears(input)[1]).toMatchObject({
+    cost: 234,
+    extra: 300,
+    pensionRoom: 58450,
+  });
+  input.scenario.startDate = "2027-07-01";
+  expect(savingYears(input)[0]).toMatchObject({
+    cost: 78,
+    extra: 100,
+    pensionRoom: 58650,
+  });
+});
+
+it("includes earlier regular pay in the current year when the target cuts it short", () => {
+  const input = savingsInput();
+  input.scenario.retirementDate = "2027-03-01";
+  expect(savingYears(input)[0]).toMatchObject({
+    cost: 156,
+    extra: 200,
+    pensionRoom: 55633.33,
+  });
+});
+
+it("reserves only future ISA deposits for the same year before a one-off trial", () => {
+  const input = allocation();
+  input.quote.isaRoom = 500;
+  input.quote.cost = 400;
+  const deposit = { accountId: "isa", label: "Transfer", amount: 500 };
+  input.plan.periods[0]?.flows.push(
+    { ...deposit, date: "2026-12-05" },
+    { ...deposit, date: "2027-04-06" },
+    { ...deposit, date: "2027-01-05", amount: -100 },
+    { ...deposit, date: "2027-04-05" },
+  );
+  const trialIsa = () =>
+    allocateCash(input, { label: "Shares", accountId: "isa" });
+  expect(trialIsa()).toBe("ISA allowance exceeded");
+  input.quote.isaRoom = 900;
+  expect(trialIsa()).toMatchObject({ amount: 400 });
+});

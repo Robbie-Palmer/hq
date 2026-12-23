@@ -13,7 +13,12 @@ import {
 } from "./mortgage";
 import { roundMoney } from "./mortgageInvestmentSimulation";
 import { remainingOverpaymentRoom } from "./nextSaving";
-import { atTarget, firstSavingDate, type SavingPlan } from "./savingPlan";
+import {
+  atTarget,
+  firstSavingDate,
+  plannedDeposits,
+  type SavingPlan,
+} from "./savingPlan";
 import type { sacrificeQuote } from "./savingTradeoffs";
 
 type Mortgage = {
@@ -96,6 +101,13 @@ function mortgageIssue(
   return null;
 }
 
+export function remainingIsaRoom(plan: SavingPlan, quote: Quote) {
+  return roundMoney(
+    quote.isaRoom -
+      plannedDeposits(plan, quote.taxYear, quote.date, plan.isaIds),
+  );
+}
+
 export function allocateCash(
   { plan, cashId, quote }: Allocation,
   { accountId, loan }: SavingChoice,
@@ -111,7 +123,7 @@ export function allocateCash(
     quote.cost > cash.balance
   )
     return "Not enough available cash";
-  if (destination.kind === "isa" && quote.cost > quote.isaRoom)
+  if (destination.kind === "isa" && quote.cost > remainingIsaRoom(plan, quote))
     return "ISA allowance exceeded";
   if (destination.kind === "pension" && quote.pensionRoom < 0)
     return "Pension allowance exceeded";
