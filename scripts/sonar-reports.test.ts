@@ -89,6 +89,22 @@ it("includes transitive consumers, both recipe reports and local Python dependen
     .toMatchObject({ cpp: true, site: true, finance: false });
 });
 
+it("covers packages that read platform contracts and project profiles from site content", () => {
+  const content = "ui/content/projects";
+  const site = "//ui:test:coverage";
+  const generator = "//packages/project-generator:test:coverage";
+  const contracts = "//packages/platform-contracts:test:coverage";
+  const tasks = (path: string) => plan([path], "pull_request").tasks;
+  expect(tasks(`${content}/personal-engineering-platform/repository-layout.yaml`))
+    .toEqual([site, contracts, generator]);
+  expect(tasks(`${content}/personal-finance-app/project-profile.yaml`)).toEqual([site, generator]);
+  expect(tasks(`${content}/personal-engineering-platform/feature-flag-contract.yaml`))
+    .toEqual([site, contracts]);
+  expect(tasks(`${content}/personal-engineering-platform/index.mdx`)).toEqual([site]);
+  expect(tasks("docs/contracts/workload-definition.md")).toEqual([contracts]);
+  expect(tasks("infra/personal-finance/generated-rollout.yaml")).toEqual([generator]);
+});
+
 it("runs only the finance projects that use a changed test helper", () => {
   const result = plan(["scripts/testing/financeProperties.ts"], "pull_request");
   expect(result).toMatchObject({ site: false, finance: false, shards: ["node"] });

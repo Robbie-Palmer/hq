@@ -37,6 +37,34 @@ const globalInputs = [
   ".github/workflows/affected-projects.yml",
 ];
 
+// Package tests load these files directly, outside the workspace dependency graph.
+const platform = "ui/content/projects/personal-engineering-platform";
+const sharedContracts = [
+  `${platform}/repository-layout.yaml`,
+  `${platform}/platform.yaml`,
+  `${platform}/nix-flake-contract.yaml`,
+  `${platform}/opentelemetry-contract.yaml`,
+  `${platform}/deployment-maturity.yaml`,
+];
+const contractInputs = [
+  ...sharedContracts,
+  `${platform}/feature-flag-contract.yaml`,
+  `${platform}/feature-flag-conformance/evaluations.json`,
+  "docs/contracts/deployment-maturity.md",
+  "docs/contracts/workload-definition.md",
+];
+const generatorInputs = [
+  ...sharedContracts,
+  `${platform}/project-template-sources.yaml`,
+  ".copier/projects/personal-finance-app.yml",
+  "infra/project-modules/examples/minimal-bootstrap/",
+  "infra/personal-finance/generated-rollout.yaml",
+  "infra/personal-finance/generated-project.tf",
+  "packages/personal-finance-contracts/generated-component.yaml",
+  "packages/personal-finance-data/generated-component.yaml",
+  "workers/personal-finance-api/generated-component.yaml",
+];
+
 function matches(path, inputs) {
   return inputs.some((input) => input.endsWith("/") ? path.startsWith(input) : path === input);
 }
@@ -127,8 +155,18 @@ export function affectedProjects(paths) {
   for (const project of affected) {
     for (const consumer of graph.get(project) ?? []) affected.add(consumer);
   }
-  // These inputs affect the test harness only. Consumers of the production
-  // packages and the UI builds do not depend on them.
+  addTestConsumers(paths, affected);
+  return affected;
+}
+
+// Test-only edges must not trigger builds of downstream production consumers.
+function addTestConsumers(paths, affected) {
+  for (const path of paths) {
+    if (matches(path, contractInputs)) affected.add("packages/platform-contracts");
+    if (matches(path, generatorInputs) || /^ui\/content\/projects\/[^/]+\/project-profile\.yaml$/.test(path)) {
+      affected.add("packages/project-generator");
+    }
+  }
   if (paths.includes("scripts/testing/finance.vitest.config.ts")) {
     affected.add("packages/finance-money");
     affected.add("packages/finance-imports");
@@ -139,7 +177,6 @@ export function affectedProjects(paths) {
     affected.add("packages/finance-imports");
     affected.add("packages/finance-portfolio");
   }
-  return affected;
 }
 
 export function uiScope(affected) {
