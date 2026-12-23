@@ -237,6 +237,60 @@ it("splits each contribution type by its active destinations and keeps the young
   });
 });
 
+it("weights both pension amounts only by payroll included in the plan", () => {
+  const flows = (["employeePension", "employerPension"] as const).flatMap(
+    (compensationKind) => [
+      payment("estimated", {
+        compensationKind,
+        toAccountId: "a",
+        endDate: "2026-04-30",
+        projection: { kind: "payroll", memberId: "a", method: "net-pay" },
+      }),
+      payment("recorded", { compensationKind }),
+    ],
+  );
+  const accounts = [pension("a"), pension("b")];
+  expect(
+    buildRetirementProjectionFacts(plan, accounts, flows).contributionPlans,
+  ).toEqual([
+    { accountId: "b", annualEmployeeGross: 1200, annualEmployer: 600 },
+  ]);
+  expect(
+    buildRetirementProjectionFacts(
+      { ...plan, continueEstimatedPayroll: true },
+      accounts,
+      flows,
+    ).contributionPlans,
+  ).toEqual([
+    { accountId: "a", annualEmployeeGross: 600, annualEmployer: 300 },
+    { accountId: "b", annualEmployeeGross: 600, annualEmployer: 300 },
+  ]);
+});
+
+it("keeps the sole recorded employer destination when payroll identifies another pension", () => {
+  const flows = [
+    payment("estimated", {
+      toAccountId: "a",
+      projection: { kind: "payroll", memberId: "a", method: "net-pay" },
+    }),
+  ];
+  const accounts = retirementAccounts(
+    {
+      ...tracker,
+      accountDetails: [pension("a", { taxWrapper: undefined }), pension("b")],
+      recurringFlows: flows,
+    },
+    plan.startDate,
+  );
+  expect(accounts[0]?.taxWrapper).toBe("pension");
+  expect(
+    buildRetirementProjectionFacts(plan, accounts, flows).contributionPlans,
+  ).toEqual([
+    { accountId: "a", annualEmployeeGross: 1200, annualEmployer: 0 },
+    { accountId: "b", annualEmployeeGross: 0, annualEmployer: 600 },
+  ]);
+});
+
 it("uses a sole pension without a split and rejects unavailable destinations", () => {
   const accounts = [pension("a")];
   expect(

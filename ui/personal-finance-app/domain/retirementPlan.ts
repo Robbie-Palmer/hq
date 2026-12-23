@@ -1,11 +1,12 @@
 import { RetirementStressDraftSchema } from "personal-finance-contracts/planner-drafts";
-import type { z } from "zod";
+import { z } from "zod";
 import type { AssetTrackerData } from "./assetTrackerData";
 import { AssetTrackerDataError } from "./assetTrackerError";
 import { CurrencySchema } from "./currency";
 
 // A new browser plan has no legacy pension date. Never invent one for a backup.
 export const RetirementPlanSchema = RetirementStressDraftSchema.extend({
+  continueEstimatedPayroll: z.boolean().optional(),
   currency: CurrencySchema,
   pensionAccessDate:
     RetirementStressDraftSchema.shape.pensionAccessDate.optional(),

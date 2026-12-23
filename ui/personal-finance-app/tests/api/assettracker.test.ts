@@ -8,6 +8,7 @@ import {
   AssetTrackerDataSchema,
   balanceReviewKey,
   createAssetTrackerBackup,
+  defaultTaxProfile,
 } from "@/personal-finance-app/domain";
 import { getDemoAssetTrackerData } from "@/personal-finance-app/lib/demoData";
 import { balanceImportSource } from "../../domain/balanceImport";
@@ -31,6 +32,80 @@ describe("createLocalAssetTrackerApi", () => {
     otherMemberId: "sam",
     kind: "cohabiting",
   } as const;
+  it("validates cash ownership and keeps account preferences across backups and competing writes", async () => {
+    mockLocks();
+    const api = createApi();
+    const edit = {
+      memberId: "alex",
+      previous: null,
+      accountId: "nationwide-current",
+    };
+    for (const accountId of [
+      "marcus-savings",
+      "vanguard-global-all-cap",
+      "missing",
+    ]) {
+      await expect(
+        api.setDefaultCashAccount({ ...edit, accountId }),
+      ).rejects.toThrow(/open GBP/);
+    }
+    const result = await api.setDefaultCashAccount(edit);
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+    const backup = createAssetTrackerBackup(result);
+    expect(backup.schemaVersion).toBe(10);
+    await expect(api.setDefaultCashAccount(edit)).rejects.toThrow(/changed/);
+    const clear = { ...edit, accountId: null, previous: edit.accountId };
+    const restored = await api.restoreBackup(backup);
+    await expect(api.setDefaultCashAccount(clear)).rejects.toThrow(/changed/);
+    const cleared = await api.setDefaultCashAccount({
+      ...clear,
+      localDatasetId: restored.localDatasetId,
+    });
+    expect(createAssetTrackerBackup(cleared).schemaVersion).toBe(7);
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+  });
+
+  it("keeps separate NI pay through browser storage and backup restore", async () => {
+    mockLocks();
+    const api = createApi();
+    const saved = await api.saveTaxSetup({
+      taxYear: "2026-27",
+      people: [
+        {
+          ...defaultTaxProfile("alex"),
+          annualTaxableIncomePence: 2_850_000,
+          nationalInsurancePayPence: 3_000_000,
+        },
+      ],
+    });
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(10);
+    const restored = await api.restoreBackup(
+      JSON.parse(JSON.stringify(backup)),
+    );
+    expect(restored.taxPosition?.income.at(-1)).toMatchObject({
+      amountPence: 2_850_000,
+      nationalInsurancePayPence: 3_000_000,
+    });
+  });
+
+  it("preserves the payroll continuation choice on restored plans", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const plan = { ...householdPlan(), continueEstimatedPayroll: true };
+    const saved = await api.saveRetirementDraft({
+      localDatasetId: data.localDatasetId,
+      previous: data.retirementDraft,
+      plan,
+    });
+    expect(window.localStorage.getItem("assettracker:data:v8")).toBeTruthy();
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(10);
+    expect((await api.restoreBackup(backup)).retirementDraft).toEqual(plan);
+  });
+
   it("protects relationships across tabs, restores and plan changes", async () => {
     mockLocks();
     const api = createApi();
@@ -181,7 +256,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v8", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v9", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -191,7 +266,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v8")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v9")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);

@@ -44,17 +44,25 @@ export function defaultTaxProfile(memberId: string): TaxProfileSetup {
   };
 }
 
-const TaxIncomeSchema = z.object({
-  id: z.string().trim().min(1),
-  memberId: z.string().trim().min(1),
-  date: z.iso.date(),
-  accountId: z.string().trim().min(1).optional(),
-  employmentId: z.string().trim().min(1).optional(),
-  kind: z.enum(["employment", "savings-interest", "dividend"]),
-  amountPence: z.number().int().nonnegative(),
-  evidence: EvidenceSchema,
-  correctsId: z.string().trim().min(1).optional(),
-});
+const TaxIncomeSchema = z
+  .object({
+    id: z.string().trim().min(1),
+    memberId: z.string().trim().min(1),
+    date: z.iso.date(),
+    accountId: z.string().trim().min(1).optional(),
+    employmentId: z.string().trim().min(1).optional(),
+    kind: z.enum(["employment", "savings-interest", "dividend"]),
+    amountPence: z.number().int().nonnegative(),
+    nationalInsurancePayPence: z.number().int().nonnegative().optional(),
+    evidence: EvidenceSchema,
+    correctsId: z.string().trim().min(1).optional(),
+  })
+  .refine(
+    (row) => row.kind === "employment" || row.nationalInsurancePayPence == null,
+    {
+      message: "Only employment income can specify National Insurance pay",
+    },
+  );
 
 const TaxDisposalSchema = z.object({
   id: z.string().trim().min(1),
@@ -108,7 +116,7 @@ export const EMPTY_TAX_POSITION: TaxPositionData = {
   unsupportedCases: [],
 };
 
-function taxYearDates(taxYear: string): { from: string; to: string } {
+export function taxYearDates(taxYear: string): { from: string; to: string } {
   const startYear = Number(taxYear.slice(0, 4));
   return { from: `${startYear}-04-06`, to: `${startYear + 1}-04-05` };
 }
@@ -117,9 +125,13 @@ function inRange(date: string, from: string, to: string): boolean {
   return date >= from && date <= to;
 }
 
-function dateWithinRange(date: string, from: string, to: string): string {
+export function dateWithinRange(
+  date: string,
+  from: string,
+  to?: string,
+): string {
   if (date < from) return from;
-  if (date > to) return to;
+  if (to && date > to) return to;
   return date;
 }
 
@@ -161,68 +173,52 @@ function recurringAmountPence(input: {
   );
 }
 
-function recurringTaxableEmploymentIncomePence(
+function isNetPayPension(flow: RecurringFlow) {
+  return (
+    flow.compensationKind === "employeePension" &&
+    flow.projection?.kind === "payroll" &&
+    flow.projection.method === "net-pay"
+  );
+}
+
+function recurringEmploymentPay(
   data: AssetTrackerData,
   memberId: string,
   from: string,
   to: string,
-): number {
-  const grossPay = data.recurringFlows
-    .filter(
-      (flow) =>
-        flow.compensationKind === "takeHomeIncome" &&
-        flow.grossAmount != null &&
-        flow.currency === "GBP",
-    )
-    .reduce(
-      (total, flow) =>
-        total +
-        recurringAmountPence({
-          amount: flow.grossAmount ?? 0,
-          data,
-          flow,
-          from,
-          memberId,
-          to,
-        }),
-      0,
-    );
-  const salarySacrifice = data.recurringFlows
-    .filter(
-      (flow) =>
-        flow.compensationKind === "employeePension" &&
-        flow.amount != null &&
-        flow.currency === "GBP",
-    )
-    .reduce(
-      (total, flow) =>
-        total +
-        recurringAmountPence({
-          amount: flow.amount ?? 0,
-          data,
-          flow,
-          from,
-          memberId,
-          to,
-        }),
-      0,
-    );
-  return Math.max(grossPay - salarySacrifice, 0);
+) {
+  let gross = 0;
+  let sacrifice = 0;
+  let netPayPension = 0;
+  for (const flow of data.recurringFlows) {
+    if (flow.currency !== "GBP") continue;
+    const period = { data, flow, from, memberId, to };
+    if (
+      flow.compensationKind === "takeHomeIncome" &&
+      flow.grossAmount != null
+    ) {
+      gross += recurringAmountPence({ ...period, amount: flow.grossAmount });
+    } else if (
+      flow.compensationKind === "employeePension" &&
+      flow.amount != null
+    ) {
+      const amount = recurringAmountPence({ ...period, amount: flow.amount });
+      if (isNetPayPension(flow)) netPayPension += amount;
+      else sacrifice += amount;
+    }
+  }
+  const ni = Math.max(gross - sacrifice, 0);
+  return { taxable: Math.max(ni - netPayPension, 0), ni };
 }
 
 export function suggestedAnnualEmploymentIncomePence(
   data: AssetTrackerData,
   memberId: string,
   taxYear: string,
-): number | null {
+) {
   const { from, to } = taxYearDates(taxYear);
-  const amount = recurringTaxableEmploymentIncomePence(
-    data,
-    memberId,
-    from,
-    to,
-  );
-  return amount > 0 ? amount : null;
+  const pay = recurringEmploymentPay(data, memberId, from, to);
+  return pay.ni > 0 ? pay : null;
 }
 
 function inferredEmploymentIncome(
@@ -233,61 +229,39 @@ function inferredEmploymentIncome(
 ): TaxPositionData["income"] {
   const { from, to } = taxYearDates(taxYear);
   const throughDate = dateWithinRange(asOfDate, from, to);
-  const projectedPence = recurringTaxableEmploymentIncomePence(
-    data,
-    memberId,
-    from,
-    to,
-  );
-  if (projectedPence <= 0) return [];
-  const toDatePence = recurringTaxableEmploymentIncomePence(
-    data,
-    memberId,
-    from,
-    throughDate,
-  );
-  const remainingPence = Math.max(projectedPence - toDatePence, 0);
-  const employmentId = `recurring-flow-${memberId}`;
-  return [
-    ...(toDatePence <= 0
-      ? []
-      : [
-          {
-            id: `recurring-flow-employment-to-date-${memberId}-${taxYear}`,
-            memberId,
-            employmentId,
-            date: throughDate,
-            kind: "employment" as const,
-            amountPence: toDatePence,
-            evidence: {
-              kind: "assumption" as const,
-              timing: "to-date" as const,
-              sourceRecordId: `recurring-taxable-pay-to-date-${memberId}-${taxYear}`,
-              detail:
-                "Estimated from recurring gross pay less salary-sacrifice pension contributions to date.",
-            },
-          },
-        ]),
-    ...(remainingPence <= 0
-      ? []
-      : [
-          {
-            id: `recurring-flow-employment-forecast-${memberId}-${taxYear}`,
-            memberId,
-            employmentId,
-            date: to,
-            kind: "employment" as const,
-            amountPence: remainingPence,
-            evidence: {
-              kind: "assumption" as const,
-              timing: "year-end" as const,
-              sourceRecordId: `recurring-taxable-pay-forecast-${memberId}-${taxYear}`,
-              detail:
-                "Forecast from recurring gross pay less salary-sacrifice pension contributions for the rest of the tax year.",
-            },
-          },
-        ]),
-  ];
+  const projected = recurringEmploymentPay(data, memberId, from, to);
+  if (!projected.ni) return [];
+  const paid = recurringEmploymentPay(data, memberId, from, throughDate);
+  const remaining = {
+    taxable: Math.max(projected.taxable - paid.taxable, 0),
+    ni: Math.max(projected.ni - paid.ni, 0),
+  };
+  function income(pay: typeof paid, phase: "to-date" | "forecast") {
+    if (!pay.taxable && !pay.ni) return [];
+    const toDate = phase === "to-date";
+    return [
+      {
+        id: `recurring-flow-employment-${phase}-${memberId}-${taxYear}`,
+        memberId,
+        employmentId: `recurring-flow-${memberId}`,
+        date: toDate ? throughDate : to,
+        kind: "employment" as const,
+        amountPence: pay.taxable,
+        ...(pay.ni !== pay.taxable
+          ? { nationalInsurancePayPence: pay.ni }
+          : {}),
+        evidence: {
+          kind: "assumption" as const,
+          timing: toDate ? ("to-date" as const) : ("year-end" as const),
+          sourceRecordId: `recurring-taxable-pay-${phase}-${memberId}-${taxYear}`,
+          detail: toDate
+            ? "Estimated from recurring gross pay less pre-tax pension contributions to date."
+            : "Forecast from recurring gross pay less pre-tax pension contributions for the rest of the tax year.",
+        },
+      },
+    ];
+  }
+  return [...income(paid, "to-date"), ...income(remaining, "forecast")];
 }
 
 function inferredPensionContributions(
@@ -298,7 +272,7 @@ function inferredPensionContributions(
 ): TaxPositionData["contributions"] {
   const { from, to } = taxYearDates(taxYear);
   const throughDate = dateWithinRange(asOfDate, from, to);
-  return data.recurringFlows.flatMap((flow) => {
+  return data.recurringFlows.flatMap((flow: RecurringFlow) => {
     if (
       (flow.compensationKind !== "employeePension" &&
         flow.compensationKind !== "employerPension") ||
@@ -325,12 +299,15 @@ function inferredPensionContributions(
       to: throughDate,
     });
     const remainingPence = Math.max(projectedPence - toDatePence, 0);
+    const netPay = isNetPayPension(flow);
     const contribution = {
       memberId,
       accountId: flow.toAccountId,
       kind: "pension" as const,
-      pensionMethod: "salary-sacrifice" as const,
-      employerContribution: true,
+      pensionMethod: netPay
+        ? ("net-pay" as const)
+        : ("salary-sacrifice" as const),
+      employerContribution: !netPay,
     };
     return [
       ...(toDatePence <= 0

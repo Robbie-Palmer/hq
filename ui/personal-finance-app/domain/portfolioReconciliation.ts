@@ -105,6 +105,8 @@ export type PortfolioFinancialIndependence = {
   savingsRate: number | null;
   /** Active take-home income left after long-term expenditure, as a rate. */
   takeHomeSavingsRate: number | null;
+  /** Date used to select and convert the active pay being replaced in job scenarios. */
+  compensationDate?: string;
   /** Present when active recurring compensation replaces the historical savings basis. */
   currentCompensation: PortfolioCurrentCompensation | null;
   /** Positive balances in open accounts classified as cash. */
@@ -1459,6 +1461,7 @@ export function getPortfolioFinancialIndependence(
     savingsRate,
     takeHomeSavingsRate,
     currentCompensation: compensation,
+    compensationDate: runwayDate,
     emergencyFund,
     emergencyFundMonths,
     runway: {

@@ -139,6 +139,44 @@ describe("AssetTrackerLayoutClient", () => {
     ).toBe(3_400);
   });
 
+  it("includes estimated payroll in household decision checkpoints", () => {
+    const data = getDemoAssetTrackerData();
+    const input = {
+      decisionIds: ["single-storey-extension"],
+      horizonMonths: 36,
+      reserveMonths: 6,
+    };
+    data.ownership.recurringFlows.salary = {
+      kind: "personal",
+      memberId: "alex",
+    };
+    data.salaryHistory = [];
+    const without = buildHouseholdAdoptedDecisionForecast(data, input);
+    data.salaryHistory.push({
+      person: "Sam",
+      householdMemberId: "sam",
+      employer: "Example",
+      employmentId: "work",
+      grossPay: 30000,
+      currency: "GBP",
+      jurisdiction: "England",
+      amountKind: "annualSalary",
+      payFrequency: "annual",
+      effectiveStart: "2025-01-01",
+      id: "salary",
+      source: { kind: "manual" },
+      acceptedAt: "2025-01-01T00:00:00Z",
+    });
+    const withPay = buildHouseholdAdoptedDecisionForecast(data, input);
+    const savings = (forecast: typeof without) =>
+      forecast.balanceCheckpoints
+        .at(-1)
+        ?.accounts.find((a) => a.accountId === "marcus-savings")
+        ?.expectedBalance;
+    expect(savings(withPay)).toBeGreaterThan(savings(without) ?? 0);
+    expect(withPay.sourceBalances).toEqual(without.sourceBalances);
+  });
+
   it("builds adopted forecasts from the selected property value", () => {
     const data = getDemoAssetTrackerData();
     const recordedData = applySetPropertyValueSelection(data, {

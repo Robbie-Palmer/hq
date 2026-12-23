@@ -14,6 +14,7 @@ import {
   type JobMoveCompensation,
   type JobMoveScenario,
   type JobMoveScenarioComparison,
+  replacedPayIds,
 } from "./jobMoveScenario";
 
 export type ReplacementIncomeGoal =
@@ -89,6 +90,7 @@ export type ReplacementIncomeThresholdInput = {
   horizonMonths: number;
   annualCurrentExpenditure: number | null;
   financialIndependenceTarget: number | null;
+  compensationDate?: string;
   baselineCompensation: {
     annualTakeHomeIncome: number;
     annualEmployeePensionContribution: number;
@@ -331,6 +333,7 @@ function evaluate(input: {
     annualCurrentExpenditure:
       input.base.annualCurrentExpenditure ?? input.assumption.annualSpending,
     financialIndependenceTarget: input.base.financialIndependenceTarget,
+    compensationDate: input.base.compensationDate,
     baselineCompensation: input.base.baselineCompensation,
     emergencyFundAnalysis: input.base.emergencyFundAnalysis,
   });
@@ -376,7 +379,7 @@ function otherIncome(
   repository: AssetTrackerRepository,
   scenario: JobMoveScenario,
 ): string[] {
-  const replaced = new Set(scenario.replacedRecurringFlowIds);
+  const replaced = replacedPayIds(repository, scenario);
   return repository.recurringFlows.flatMap((flow) =>
     !replaced.has(flow.id) &&
     flow.fromAccountId == null &&

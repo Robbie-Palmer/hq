@@ -35,6 +35,8 @@ export type HouseholdTaxIncome = {
   memberId: string;
   accountId?: string;
   employmentId?: string;
+  /** Earnings before net-pay pension deductions. Defaults to taxable pay. */
+  nationalInsurancePayPence?: number;
   kind: "employment" | "savings-interest" | "dividend";
   amountPence: number;
   evidence: TaxEvidence;
@@ -364,7 +366,7 @@ function calculatePensionAllowance(
   savingsPence: number,
   dividendPence: number,
   reliefAtSourcePence: number,
-  employerPensionContributions: number,
+  adjustedIncomeAddBackPence: number,
   pensionRule: (typeof ruleDataset.pensions)[number] | undefined,
 ): number {
   if (pensionRule == null) return 0;
@@ -374,7 +376,7 @@ function calculatePensionAllowance(
     employmentPence +
     savingsPence +
     dividendPence +
-    employerPensionContributions;
+    adjustedIncomeAddBackPence;
   let allowance = pensionRule.annualAllowancePence;
   const taperedAllowance = pensionRule.taperedAnnualAllowance;
   if (
@@ -634,7 +636,8 @@ function employmentNationalInsurance(
     const employmentId = record.employmentId ?? record.id;
     employmentByJob.set(
       employmentId,
-      (employmentByJob.get(employmentId) ?? 0) + record.amountPence,
+      (employmentByJob.get(employmentId) ?? 0) +
+        (record.nationalInsurancePayPence ?? record.amountPence),
     );
   }
   return sum(
@@ -974,9 +977,12 @@ function calculatePerson(
       .filter(({ evidence }) => countsToDate(evidence))
       .map(({ amountPence }) => amountPence),
   );
-  const employerPensionContributions = sum(
+  const adjustedIncomeAddBackPence = sum(
     pensionContributions
-      .filter(({ employerContribution }) => employerContribution)
+      // Net-pay contributions have already reduced taxable employment pay (HMRC PTM057100).
+      .filter(({ employerContribution, pensionMethod }) =>
+        employerContribution || pensionMethod === "net-pay",
+      )
       .map(({ amountPence }) => amountPence),
   );
   const pensionAllowance = calculatePensionAllowance(
@@ -985,7 +991,7 @@ function calculatePerson(
     savingsPence,
     dividendPence,
     reliefAtSourcePence,
-    employerPensionContributions,
+    adjustedIncomeAddBackPence,
     pensionRule,
   );
   const isaContributionTotal = sum(

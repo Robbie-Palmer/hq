@@ -460,7 +460,7 @@ function pensionInput(
   };
 }
 
-function activeContribution(
+export function activeContribution(
   term: PensionContribution | undefined,
   date: string,
 ) {

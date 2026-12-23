@@ -5,6 +5,7 @@ import {
 } from "@/personal-finance-app/domain/assetTrackerCommands";
 import { AssetTrackerDataSchema } from "@/personal-finance-app/domain/assetTrackerData";
 import {
+  buildHouseholdTaxRequest,
   defaultTaxProfile,
   getHouseholdTaxEstimate,
   getHouseholdTaxOverview,
@@ -81,6 +82,35 @@ describe("Asset Tracker setup commands", () => {
         input,
       ),
     ).toThrow(/assumptions changed/);
+  });
+
+  it("uses a separate recorded NI basis without changing taxable pay", () => {
+    const data = AssetTrackerDataSchema.parse({ accounts: [], snapshots: [] });
+    function setup(nationalInsurancePayPence?: number) {
+      return applySaveTaxSetup(data, {
+        taxYear: "2026-27",
+        people: [
+          {
+            ...defaultTaxProfile("primary"),
+            annualTaxableIncomePence: 2_850_000,
+            nationalInsurancePayPence,
+          },
+        ],
+      });
+    }
+    const recorded = setup(3_000_000);
+    const person = getHouseholdTaxEstimate(recorded).people[0];
+    const legacy = getHouseholdTaxEstimate(setup()).people[0];
+    expect(person?.nationalInsurance.amountPence).toBeGreaterThan(
+      legacy?.nationalInsurance.amountPence ?? 0,
+    );
+    expect(person?.incomeTax.amountPence).toEqual(
+      legacy?.incomeTax.amountPence,
+    );
+    expect(
+      buildHouseholdTaxRequest(setup(0)).incomes[0]?.nationalInsurancePayPence,
+    ).toBe(0);
+    expect(() => setup(-1)).toThrow();
   });
 
   it("creates a default-backed profile and explicit income assumption", () => {

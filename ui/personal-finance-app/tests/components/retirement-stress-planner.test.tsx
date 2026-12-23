@@ -401,6 +401,69 @@ describe("RetirementStressPlanner", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("requires a separate choice to continue dated payroll beyond its end", () => {
+    const flow = {
+      startDate: tracked.valuationDate,
+      endDate: "2026-04-30",
+      currency: "GBP",
+      frequency: "monthly",
+      projection: { kind: "payroll", method: "net-pay", memberId: "a" },
+    };
+    mockUseAssetTracker.mockReturnValue({
+      ...tracked,
+      baseCurrency: "GBP",
+      accountDetails: [
+        account({ id: "cash", name: "Cash", assetType: "cash" }),
+        account({ id: "pension", name: "Pension", taxWrapper: "pension" }),
+      ],
+      forecastFlows: [
+        {
+          ...flow,
+          compensationKind: "takeHomeIncome",
+          amount: 2500,
+          toAccountId: "cash",
+        },
+        {
+          ...flow,
+          endDate: "2026-02-28",
+          compensationKind: "employeePension",
+          amount: 100,
+          toAccountId: "pension",
+        },
+      ],
+    } as unknown as ReturnType<typeof useAssetTracker>);
+    render(<RetirementStressPlanner />);
+    const pay = screen.getByLabelText("Annual net employment income");
+    const pension = screen.getByLabelText(
+      "Annual gross employee pension contribution",
+    );
+    expect(pay).toHaveValue(0);
+    expect(pension).toHaveValue(0);
+    expect(screen.getByText(/Estimated payroll ends/)).toHaveTextContent(
+      "2026-02-28, 2026-04-30",
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Assume estimated payroll continues",
+      }),
+    );
+    expect(pay).toHaveValue(30000);
+    expect(pension).toHaveValue(1200);
+    expect(
+      JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
+        .continueEstimatedPayroll,
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use tracked amounts" }),
+    );
+    expect(pay).toHaveValue(0);
+    expect(pension).toHaveValue(0);
+    expect(
+      JSON.parse(window.localStorage.getItem(draftKey) ?? "{}")
+        .continueEstimatedPayroll,
+    ).toBeUndefined();
+  });
+
   it("refreshes amounts on request without replacing dates, delayed income or a missing spending estimate", () => {
     window.localStorage.setItem(
       draftKey,

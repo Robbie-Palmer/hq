@@ -247,7 +247,12 @@ describe("DataControls", () => {
         ...preview.backup,
         data: {
           household: {
-            members: [{ statePension: { annualNet: 8400 } }],
+            members: [
+              {
+                statePension: { annualNet: 8400 },
+                defaultCashAccountId: "cash",
+              },
+            ],
             relationships: [
               { memberId: "alex", otherMemberId: "sam", kind: "married" },
             ],

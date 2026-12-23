@@ -208,6 +208,17 @@ const WorkspaceSchema = z
 
 export type AssetTrackerData = z.infer<typeof WorkspaceSchema>;
 
+// Older readers strip these fields when writing back an otherwise valid dataset.
+export function hasPayrollSettings(data: AssetTrackerData) {
+  return (
+    data.household.members.some((m) => m.defaultCashAccountId) ||
+    data.retirementDraft?.continueEstimatedPayroll === true ||
+    data.taxPosition?.income.some(
+      (row) => row.nationalInsurancePayPence != null,
+    )
+  );
+}
+
 export const AssetTrackerDataSchema = WorkspaceSchema.superRefine(
   (data, ctx) => {
     const message = positionLinkError(data);

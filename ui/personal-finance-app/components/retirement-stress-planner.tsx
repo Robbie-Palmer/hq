@@ -29,6 +29,7 @@ import {
 } from "../domain/forecastAccess";
 import { plannedMovements } from "../domain/plannedMovements";
 import {
+  isOngoingPayment,
   type RetirementDefaults,
   retirementDefaults,
   retirementPayments,
@@ -59,6 +60,7 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "withdrawalRate",
   "valuationDate",
   "accountDetails",
+  "forecastFlows",
   "recurringFlows",
   "baselineCashFlows",
   "household",
@@ -73,7 +75,10 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
 type PlannerTracker = ReturnType<typeof selectRetirementStressPlanner>;
 
 function plannerInputs(tracker: PlannerTracker, date: string) {
-  const receipts = retirementReceipts(tracker);
+  const receipts = retirementReceipts({
+    ...tracker,
+    recurringFlows: tracker.forecastFlows ?? tracker.recurringFlows,
+  });
   const accounts = retirementAccounts(
     { ...tracker, recurringFlows: receipts },
     date,
@@ -84,12 +89,21 @@ function plannerInputs(tracker: PlannerTracker, date: string) {
 function trackedInputs(tracker: PlannerTracker) {
   const date = tracker.valuationDate ?? todayIsoDate();
   const inputs = plannerInputs(tracker, date);
-  const defaults = retirementDefaults(
-    date,
-    retirementSpending(tracker.financialIndependence),
-    inputs.recurringFlows,
+  const spending = retirementSpending(tracker.financialIndependence);
+  const ends = new Set(
+    inputs.recurringFlows.flatMap((flow) =>
+      !isOngoingPayment(flow) && flow.endDate ? [flow.endDate] : [],
+    ),
   );
-  return { inputs, defaults };
+  const ongoing = inputs.recurringFlows.filter(isOngoingPayment);
+  const defaults = retirementDefaults(date, spending, ongoing);
+  const continuation = ends.size
+    ? {
+        dates: [...ends].sort((a, b) => a.localeCompare(b)).join(", "),
+        amounts: retirementDefaults(date, spending, inputs.recurringFlows),
+      }
+    : null;
+  return { inputs, defaults, continuation };
 }
 
 function SpendingAssumptions({
@@ -131,6 +145,45 @@ function SpendingAssumptions({
   );
 }
 
+function PayrollContinuation({
+  plan,
+}: Readonly<{ plan: ReturnType<typeof useRetirementPlan> }>) {
+  const { continuation, editor } = plan;
+  if (!continuation) return null;
+  const {
+    annualNetEmploymentIncome,
+    annualEmployeePensionContribution,
+    annualEmployerPensionContribution,
+  } = continuation.amounts;
+  return (
+    <div className="space-y-2">
+      <p>
+        Estimated payroll ends or changes on {continuation.dates}. Tracked
+        annual amounts exclude these payments. To model the same pay and pension
+        contributions until you change or stop work, replace the annual pay and
+        pension fields with the current totals. Staying in work keeps those
+        amounts for the full projection.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          editor.setDraft({
+            ...editor.draft,
+            continueEstimatedPayroll: true,
+            annualNetEmploymentIncome,
+            annualEmployeePensionContribution,
+            annualEmployerPensionContribution,
+          })
+        }
+      >
+        Assume estimated payroll continues
+      </Button>
+    </div>
+  );
+}
+
 function StartingAmounts({
   defaults,
   mortgage,
@@ -148,6 +201,7 @@ function StartingAmounts({
 }>) {
   const { startDate, ...amounts } = defaults;
   const available = {
+    continueEstimatedPayroll: undefined,
     ...amounts,
     annualSpending: amounts.annualSpending || draft.annualSpending,
   };
@@ -316,7 +370,7 @@ function PrivatePensionAccess({
         <p key={account.id}>
           <strong className="block">Private pension · {account.name}</strong>
           {account.inferredPension &&
-            "Treated as a pension because of recorded pension contributions. "}
+            "Treated as a pension because of pension contributions. "}
           {pensionAccessMessage(account, override)}
         </p>
       ))}
@@ -427,7 +481,10 @@ function useRetirementPlan({
   tracker,
   storageKey,
 }: Readonly<{ tracker: PlannerTracker; storageKey: string }>) {
-  const { inputs, defaults } = useMemo(() => trackedInputs(tracker), [tracker]);
+  const { inputs, defaults, continuation } = useMemo(
+    () => trackedInputs(tracker),
+    [tracker],
+  );
   const editor = useStoredRetirementStressDraft(defaults, storageKey, tracker);
   const { draft } = editor;
   const { accounts, recurringFlows } = useMemo(
@@ -485,6 +542,7 @@ function useRetirementPlan({
 
   return {
     defaults,
+    continuation,
     mortgage: schedule.mortgage?.includedSpending ?? null,
     editor,
     accounts,
@@ -530,6 +588,7 @@ function RetirementPlan(
           apply={setDraft}
           currency={tracker.baseCurrency}
         />
+        <PayrollContinuation plan={plan} />
         {!plan.valued && (
           <p role="alert">
             Add a balance to an open account in {tracker.baseCurrency} to see a

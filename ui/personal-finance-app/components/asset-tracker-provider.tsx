@@ -91,6 +91,7 @@ import {
   type JobMoveScenarioComparison,
   type Money,
   type MortgageScenario,
+  memberCashAccounts,
   type NetWorthDataPoint,
   type Ownership,
   type PlannedExpenditure,
@@ -160,6 +161,11 @@ import {
 import { buildCashSchedule } from "../domain/cashCalendar";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
+import type { CashAccountEdit } from "../domain/householdCash";
+import {
+  householdForecast,
+  mortgageFunding,
+} from "../domain/householdForecast";
 import type { RelationshipEdit } from "../domain/householdRelationship";
 import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
@@ -186,6 +192,12 @@ export interface AssetTrackerContextValue {
   assetAllocation: { assetType: AssetType; total: number }[];
   assetAllocationHistory: AssetAllocationDataPoint[];
   transfers: Transfer[];
+  forecastFlows: RecurringFlow[];
+  estimatedPayIds: string[];
+  cashAccountsByMember: Record<
+    string,
+    { id: string; name: string; provider: string }[]
+  >;
   recurringFlows: RecurringFlow[];
   recurringFlowOwnership: Record<string, Ownership>;
   plannedExpenditures: PlannedExpenditure[];
@@ -242,7 +254,10 @@ export interface AssetTrackerContextValue {
   taxEstimate: HouseholdTaxEstimate;
   taxPosition?: TaxPositionData;
   soleTraderScenarios: HouseholdSoleTraderScenario[];
-  taxSetupIncomeSuggestions: Record<string, number | null>;
+  taxSetupIncomeSuggestions: Record<
+    string,
+    ReturnType<typeof suggestedAnnualEmploymentIncomePence>
+  >;
   /** Annualised portfolio growth, excluding recorded external money in/out */
   portfolioReturn: number | null;
   positionSummary: PortfolioPositionSummary | null;
@@ -363,6 +378,7 @@ export interface AssetTrackerContextValue {
   ): Promise<void>;
   addHouseholdMember(displayName: string): Promise<void>;
   renameHouseholdMember(memberId: string, displayName: string): Promise<void>;
+  setDefaultCashAccount(input: CashAccountEdit): Promise<void>;
   setHouseholdRelationship(input: RelationshipEdit): Promise<void>;
   setStatePension(input: SetStatePensionInput): Promise<void>;
   setBirthMonth(input: SetBirthMonthInput): Promise<void>;
@@ -468,12 +484,13 @@ function decisionComparison(
 
 function householdDecisionComparison(
   repository: ReturnType<typeof buildRepository>,
+  today: string,
 ) {
-  const valuationDate =
-    getLatestPortfolioValuation(repository)?.date ?? todayIsoDate();
+  const valuationDate = getLatestPortfolioValuation(repository)?.date ?? today;
   const financialIndependence = getPortfolioFinancialIndependence(
     repository,
     valuationDate,
+    today,
   );
   const emergencyFund = resolveEmergencyFundViews(
     repository,
@@ -511,8 +528,14 @@ export function buildHouseholdAdoptedDecisionForecast(
     baseRepository,
     propertyEvidence.propertyValueHistories,
   );
-  const comparison = householdDecisionComparison(repository)(input);
-  return buildAdoptDecisionForecastInput(repository, comparison, {
+  const today = todayIsoDate();
+  const forecast = {
+    ...repository,
+    recurringFlows: mortgageFunding(householdForecast(data, today))
+      .recurringFlows,
+  };
+  const comparison = householdDecisionComparison(forecast, today)(input);
+  return buildAdoptDecisionForecastInput(forecast, comparison, {
     title:
       input.title ??
       `${comparison.judgments.map(({ name }) => name).join(" + ")} live forecast`,
@@ -557,6 +580,7 @@ function jobMoveComparison(
           financialIndependence.mortgagePaymentsInTodaysMoney,
         mortgageReserve: financialIndependence.mortgageReserve,
       },
+      compensationDate: financialIndependence.compensationDate,
       baselineCompensation: financialIndependence.currentCompensation,
       emergencyFundAnalysis,
     });
@@ -585,6 +609,7 @@ function replacementIncomeThresholdSolver(
       annualCurrentExpenditure:
         financialIndependence.representativeAnnualCurrentExpenditure,
       financialIndependenceTarget: financialIndependence.target,
+      compensationDate: financialIndependence.compensationDate,
       baselineCompensation: financialIndependence.currentCompensation,
       emergencyFundAnalysis,
       maximumAnnualIncome: request.maximumAnnualIncome,
@@ -599,7 +624,16 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     baseRepository,
     propertyEvidence.propertyValueHistories,
   );
-  const { taxEstimate, taxMemberIds } = getHouseholdTaxOverview(data);
+  const today = todayIsoDate();
+  const planning = mortgageFunding(householdForecast(data, today));
+  const forecast = {
+    ...repository,
+    recurringFlows: scopeAssetTrackerData(planning).recurringFlows,
+  };
+  const { taxEstimate, taxMemberIds } = getHouseholdTaxOverview(
+    planning,
+    today,
+  );
   const { summaries: accounts, details: accountDetails } =
     buildAccountReadModels(repository);
   const netWorthRepository = withPositions(repository, data);
@@ -614,10 +648,11 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   ) as Record<Currency, NetWorthDataPoint[]>;
   const netWorthData = netWorthDataByCurrency[repository.settings.baseCurrency];
   const latestValuation = getLatestPortfolioValuation(netWorthRepository);
-  const valuationDate = latestValuation?.date ?? todayIsoDate();
+  const valuationDate = latestValuation?.date ?? today;
   const financialIndependence = getPortfolioFinancialIndependence(
-    repository,
+    forecast,
     valuationDate,
+    today,
   );
   const emergencyFund = resolveEmergencyFundViews(
     repository,
@@ -633,7 +668,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
           valuationDate,
         );
   const compareDecisions = decisionComparison(
-    repository,
+    forecast,
     financialIndependence,
     emergencyFundAnalysis,
     valuationDate,
@@ -652,6 +687,27 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     assetAllocation: getTotalByAssetType(netWorthRepository),
     assetAllocationHistory: getAssetAllocationTimeSeries(netWorthRepository),
     transfers: repository.transfers,
+    forecastFlows: forecast.recurringFlows,
+    estimatedPayIds: [
+      ...new Set(
+        planning.recurringFlows.flatMap((f: RecurringFlow) =>
+          f.projection?.kind === "payroll" &&
+          f.compensationKind === "takeHomeIncome"
+            ? [f.projection.memberId]
+            : [],
+        ),
+      ),
+    ],
+    cashAccountsByMember: Object.fromEntries(
+      data.household.members.map((m) => [
+        m.id,
+        memberCashAccounts(data, m.id).map(({ id, name, provider }) => ({
+          id,
+          name,
+          provider,
+        })),
+      ]),
+    ),
     recurringFlows: repository.recurringFlows,
     recurringFlowOwnership: Object.fromEntries(
       repository.recurringFlows.map(({ id }) => [
@@ -675,7 +731,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     emergencyFundAnalysis,
     cashSchedule: (today: string, months: number) =>
       buildCashSchedule(
-        repository,
+        forecast,
         financialIndependence,
         valuationDate,
         today,
@@ -708,11 +764,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     hmrcEmploymentObservations: repository.hmrcEmploymentObservations,
     hmrcEmploymentLabels: repository.hmrcEmploymentLabels,
     currentSalaryHistory: currentSalaryHistory(repository.salaryHistory),
-    employmentPayReferences: employmentPayReferences(
-      data,
-      repository,
-      todayIsoDate(),
-    ),
+    employmentPayReferences: employmentPayReferences(data, repository, today),
     jobMoveScenarios: repository.jobMoveScenarios,
     savingScenarios: (data.savingScenarios ?? []).filter(
       (s) =>
@@ -724,26 +776,26 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
         ? data.retirementDraft
         : undefined,
     compareJobMoveScenario: jobMoveComparison(
-      repository,
+      forecast,
       financialIndependence,
       emergencyFundAnalysis,
       valuationDate,
     ),
     solveReplacementIncomeThresholds: replacementIncomeThresholdSolver(
-      repository,
+      forecast,
       financialIndependence,
       emergencyFundAnalysis,
       valuationDate,
     ),
     flowSankeyData: buildBaseCurrencyFlowSankeyData(
-      repository,
+      forecast,
       accountDetails,
-      valuationDate,
-      taxFlowContext(data, taxEstimate),
+      today,
+      taxFlowContext(planning, taxEstimate),
     ),
     financialIndependence,
     housingPlanningPosition: getHousingPlanningPosition(
-      repository,
+      forecast,
       financialIndependence,
       valuationDate,
     ),
@@ -754,7 +806,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     taxSetupIncomeSuggestions: Object.fromEntries(
       data.household.members.map(({ id }) => [
         id,
-        suggestedAnnualEmploymentIncomePence(data, id, taxEstimate.taxYear),
+        suggestedAnnualEmploymentIncomePence(planning, id, taxEstimate.taxYear),
       ]),
     ),
     portfolioReturn: getPortfolioAnnualReturn(repository),
@@ -809,6 +861,7 @@ function profileActions(
   AssetTrackerActions,
   | "addHouseholdMember"
   | "renameHouseholdMember"
+  | "setDefaultCashAccount"
   | "setHouseholdRelationship"
   | "setStatePension"
   | "setBirthMonth"
@@ -821,6 +874,10 @@ function profileActions(
     renameHouseholdMember: (memberId, displayName) =>
       mutate("household member renamed", (api) =>
         api.renameHouseholdMember({ memberId, displayName }),
+      ),
+    setDefaultCashAccount: (input) =>
+      mutate("default cash account updated", (api) =>
+        api.setDefaultCashAccount(input),
       ),
     setHouseholdRelationship: (input) =>
       mutate("household relationship updated", (api) =>

@@ -15,6 +15,8 @@ import {
   type JobMoveScenario,
 } from "@/personal-finance-app/domain";
 
+import { replacedPayIds } from "../../domain/jobMoveScenario";
+
 function data(): AssetTrackerData {
   return AssetTrackerDataSchema.parse({
     accounts: [
@@ -1024,4 +1026,46 @@ it("reduces the job FI target on the instalment date only for completed rows", (
     fiTarget: 58000,
     scenario: { fiCapital: 29000 },
   });
+});
+
+it("replaces pay that started after the valuation but is in current compensation", () => {
+  const repository = buildRepository(data());
+  const flow = repository.recurringFlows[0];
+  assert(flow);
+  flow.startDate = "2026-01-15";
+  const result = compareJobMoveScenario({
+    repository,
+    scenario: { ...employedScenario(), currentRole: undefined },
+    horizonMonths: 12,
+    startDate: "2026-01-01",
+    compensationDate: "2026-01-20",
+    annualExpenditure: 12000,
+    annualCurrentExpenditure: 12000,
+    financialIndependenceTarget: 60000,
+    emergencyFundAnalysis: null,
+    baselineCompensation: {
+      annualTakeHomeIncome: 36000,
+      annualEmployeePensionContribution: 0,
+      annualEmployerPensionContribution: 0,
+    },
+  });
+  expect(result.compensation.scenarioAnnualTakeHomePay).toBe(48000);
+});
+
+it("ends only the moving member's projected payroll without persisting synthetic ids", () => {
+  const repository = buildRepository(data());
+  const flow = repository.recurringFlows[0];
+  assert(flow);
+  for (const memberId of ["a", "b"])
+    repository.recurringFlows.push({
+      ...flow,
+      id: memberId,
+      projection: { kind: "payroll", method: "net-pay", memberId },
+    });
+  const scenario = { ...employedScenario(), householdMemberId: "b" };
+  expect([...replacedPayIds(repository, scenario)]).toEqual([
+    "current-salary",
+    "b",
+  ]);
+  expect(scenario.replacedRecurringFlowIds).toEqual(["current-salary"]);
 });

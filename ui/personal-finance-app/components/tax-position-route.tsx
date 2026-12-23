@@ -52,10 +52,14 @@ const selectTaxPositionRoute = selectAssetTrackerFields(
   "exportTaxEstimate",
   "household",
   "taxEstimate",
+  "estimatedPayIds",
   "taxMemberIds",
 );
 
-type TaxSetupRow = TaxProfileSetup & { annualTaxableIncome: string };
+type TaxSetupRow = TaxProfileSetup & {
+  annualTaxableIncome: string;
+  nationalInsurancePay: string;
+};
 function selectTaxSetupTracker(tracker: AssetTrackerContextValue) {
   const {
     currentSalaryHistory,
@@ -91,7 +95,7 @@ function suggestedIncome(
   recurringIncomePence: number | null,
 ): string {
   if (recurringIncomePence != null) {
-    return String(Math.round(recurringIncomePence / 100));
+    return String(recurringIncomePence / 100);
   }
   const named = salaryHistory.filter(
     ({ person }) => person.toLowerCase() === member.displayName.toLowerCase(),
@@ -155,6 +159,38 @@ function TaxSetupSelectors({
   );
 }
 
+function NationalInsurancePay({
+  row,
+  update,
+}: Readonly<{ row: TaxSetupRow; update: TaxSetupUpdate }>) {
+  const id = `tax-ni-pay-${row.memberId}`;
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-xs font-medium">
+        Projected annual pay for National Insurance (£)
+      </label>
+      <Input
+        id={id}
+        type="number"
+        min="0"
+        step="0.01"
+        value={row.nationalInsurancePay}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) =>
+          update(row.memberId, "nationalInsurancePay", event.target.value)
+        }
+      />
+      <span
+        id={`${id}-hint`}
+        className="block text-xs font-normal text-muted-foreground"
+      >
+        Use pay after salary sacrifice but before net pay pension deductions.
+        Leave blank if it matches taxable pay.
+      </span>
+    </div>
+  );
+}
+
 function TaxSetupIncomeFields({
   row,
   update,
@@ -189,7 +225,7 @@ function TaxSetupIncomeFields({
           id={`tax-income-${row.memberId}`}
           type="number"
           min="0"
-          step="1"
+          step="0.01"
           required
           value={row.annualTaxableIncome}
           onChange={(event) =>
@@ -197,8 +233,9 @@ function TaxSetupIncomeFields({
           }
         />
         <span className="block text-xs font-normal text-muted-foreground">
-          Prefilled from current recurring gross pay after salary sacrifice. An
-          open-ended salary record is used only when no current flow exists.
+          Uses recurring pay after salary sacrifice and net pay pension
+          deductions, or an open-ended salary record if recurring pay is
+          unavailable.
         </span>
       </div>
     </>
@@ -248,6 +285,7 @@ function TaxSetupMember({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <TaxSetupSelectors row={row} update={update} />
         <TaxSetupIncomeFields row={row} update={update} />
+        <NationalInsurancePay row={row} update={update} />
       </div>
       <TaxSetupOptions row={row} update={update} />
     </fieldset>
@@ -262,14 +300,17 @@ function useTaxSetupForm({
   member: Household["members"][number];
 }>) {
   const taxYear = tracker.taxEstimate.taxYear;
+  const pay = tracker.taxSetupIncomeSuggestions?.[member.id];
   const [row, setRow] = useState<TaxSetupRow>(() => ({
     ...defaultTaxProfile(member.id),
     annualTaxableIncome: suggestedIncome(
       member,
       tracker.household.members,
       tracker.currentSalaryHistory ?? [],
-      tracker.taxSetupIncomeSuggestions?.[member.id] ?? null,
+      pay?.taxable ?? null,
     ),
+    nationalInsurancePay:
+      pay && pay.ni !== pay.taxable ? String(pay.ni / 100) : "",
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -280,13 +321,17 @@ function useTaxSetupForm({
     setSaving(true);
     setError(null);
     try {
-      const { annualTaxableIncome, ...profile } = row;
+      const { annualTaxableIncome, nationalInsurancePay, ...profile } = row;
       await tracker.saveTaxSetup({
         initialSetup: { localDatasetId: tracker.localDatasetId },
         taxYear,
         people: [
           {
             ...profile,
+            nationalInsurancePayPence:
+              nationalInsurancePay === ""
+                ? undefined
+                : Math.round(Number(nationalInsurancePay) * 100),
             annualTaxableIncomePence: Math.round(
               Number(annualTaxableIncome) * 100,
             ),
@@ -311,7 +356,9 @@ function TaxSetupFormFields({
     tracker,
     member,
   });
-  const amount = Number(row.annualTaxableIncome);
+  const amounts = [row.annualTaxableIncome, row.nationalInsurancePay].map(
+    Number,
+  );
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
@@ -328,8 +375,7 @@ function TaxSetupFormFields({
         disabled={
           saving ||
           row.annualTaxableIncome === "" ||
-          !Number.isFinite(amount) ||
-          amount < 0
+          amounts.some((amount) => !Number.isFinite(amount) || amount < 0)
         }
         onClick={() => void save()}
       >
@@ -830,11 +876,11 @@ export function TaxPositionRoute() {
   );
 }
 
-function TaxPosition(
-  props: Readonly<ReturnType<typeof selectTaxPositionRoute>>,
-) {
-  const { exportTaxEstimate, household, taxEstimate, taxMemberIds } = props;
-  const [showExplanations, setShowExplanations] = useState(false);
+function useTaxView({
+  household,
+  taxMemberIds,
+  taxEstimate,
+}: ReturnType<typeof selectTaxPositionRoute>) {
   const [selection, setSelection] = useState<string>();
   const { views, householdMemberIds, selfMemberId, activeViewId } = taxViews(
     household,
@@ -844,6 +890,23 @@ function TaxPosition(
   const initial =
     views.find(({ id }) => id === activeViewId) ?? householdTaxView;
   const view = views.find(({ id }) => id === selection) ?? initial;
+  return {
+    view,
+    views,
+    showSelector,
+    selfMemberId,
+    householdMemberIds,
+    setSelection,
+  };
+}
+
+function TaxPosition(
+  props: Readonly<ReturnType<typeof selectTaxPositionRoute>>,
+) {
+  const { exportTaxEstimate, taxEstimate, taxMemberIds } = props;
+  const [showExplanations, setShowExplanations] = useState(false);
+  const picker = useTaxView(props);
+  const { view, showSelector, householdMemberIds, selfMemberId } = picker;
   const { memberIds } = view;
   const { householdView, visiblePeople, scopedUnsupported, scopedTotalPence } =
     taxViewResult(taxEstimate, taxMemberIds, memberIds);
@@ -856,7 +919,11 @@ function TaxPosition(
         showExplanations={showExplanations}
       />
       {showSelector && (
-        <TaxViewPicker views={views} view={view} setSelection={setSelection} />
+        <TaxViewPicker
+          views={picker.views}
+          view={view}
+          setSelection={picker.setSelection}
+        />
       )}
       {scopedUnsupported.length > 0 && (
         <UnsupportedNotice cases={scopedUnsupported} />
@@ -867,7 +934,11 @@ function TaxPosition(
         totalPence={scopedTotalPence}
         householdView={householdView}
       />
-      <TaxContext view={view} count={visiblePeople.length} />
+      <TaxContext
+        view={view}
+        count={visiblePeople.length}
+        estimatedPayIds={props.estimatedPayIds}
+      />
       <TaxSetupForm
         key={view.id}
         householdMemberIds={householdMemberIds}
@@ -920,11 +991,17 @@ function TaxViewPicker({
 function TaxContext({
   view,
   count,
-}: Readonly<{ view: TaxView; count: number }>) {
+  estimatedPayIds,
+}: Readonly<{ view: TaxView; count: number; estimatedPayIds: string[] }>) {
   const { memberIds } = view;
   return (
     <>
-      {" "}
+      {estimatedPayIds?.some((id) => !memberIds || memberIds.includes(id)) && (
+        <p className="text-sm text-muted-foreground">
+          Salary history supplies estimated payroll where tax records are
+          missing. Check the pay and pension assumptions against your payslips.
+        </p>
+      )}
       {view.relationship && (
         <CoupleTaxContext
           key={JSON.stringify(view.relationship)}

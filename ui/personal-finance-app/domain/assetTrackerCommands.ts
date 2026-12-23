@@ -653,6 +653,7 @@ export const SaveTaxSetupInputSchema = z.object({
   taxYear: z.string().regex(/^\d{4}-\d{2}$/),
   people: z.array(
     TaxProfileSetupSchema.extend({
+      nationalInsurancePayPence: z.number().int().nonnegative().optional(),
       annualTaxableIncomePence: z.number().int().nonnegative(),
     }),
   ),
@@ -2514,7 +2515,11 @@ export function applySaveTaxSetup(
   const profiles = [
     ...existing.profiles.filter(({ memberId }) => !configuredIds.has(memberId)),
     ...parsed.people.map(
-      ({ annualTaxableIncomePence: _income, ...profile }) => ({
+      ({
+        annualTaxableIncomePence: _income,
+        nationalInsurancePayPence: _ni,
+        ...profile
+      }) => ({
         ...defaultTaxProfile(profile.memberId),
         ...profile,
         evidence: {
@@ -2532,20 +2537,23 @@ export function applySaveTaxSetup(
   );
   const income = [
     ...existing.income.filter(({ id }) => !setupIncomeIds.has(id)),
-    ...parsed.people.map(({ memberId, annualTaxableIncomePence }) => ({
-      id: `tax-setup-employment-${memberId}-${parsed.taxYear}`,
-      memberId,
-      employmentId: `tax-setup-${memberId}`,
-      date: yearEnd,
-      kind: "employment" as const,
-      amountPence: annualTaxableIncomePence,
-      evidence: {
-        kind: "assumption" as const,
-        sourceRecordId: `tax-income-${memberId}-${parsed.taxYear}`,
-        detail:
-          "Projected annual taxable employment income entered in tax setup",
-      },
-    })),
+    ...parsed.people.map(
+      ({ memberId, annualTaxableIncomePence, nationalInsurancePayPence }) => ({
+        id: `tax-setup-employment-${memberId}-${parsed.taxYear}`,
+        memberId,
+        employmentId: `tax-setup-${memberId}`,
+        date: yearEnd,
+        kind: "employment" as const,
+        nationalInsurancePayPence,
+        amountPence: annualTaxableIncomePence,
+        evidence: {
+          kind: "assumption" as const,
+          sourceRecordId: `tax-income-${memberId}-${parsed.taxYear}`,
+          detail:
+            "Projected annual taxable employment income entered in tax setup",
+        },
+      }),
+    ),
   ];
   return {
     ...data,

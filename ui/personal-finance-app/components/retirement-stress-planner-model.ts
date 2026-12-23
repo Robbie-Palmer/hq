@@ -43,6 +43,7 @@ import {
 } from "../domain/recurringFlow";
 import {
   includedMortgageSpending,
+  isOngoingPayment,
   type RetirementDefaults,
 } from "../domain/retirementDefaults";
 import {
@@ -69,6 +70,7 @@ export type RetirementStressDraft = {
   pensionAccessOverride: string;
   taxableWithdrawalTaxRate: number;
   pensionWithdrawalTaxRate: number;
+  continueEstimatedPayroll?: boolean;
   annualEmployeePensionContribution: number;
   annualEmployerPensionContribution: number;
   lowerIncomeRate: number;
@@ -99,6 +101,7 @@ export type RetirementPlannerAccount = Pick<
   | "latestBalance"
 > & {
   estimatedAccess?: ReturnType<typeof ukPensionAccess>;
+  estimatedOnlyPension?: boolean;
   inferredPension?: boolean;
 };
 
@@ -116,6 +119,12 @@ export function retirementAccounts(
     tracker.recurringFlows ?? [],
     date,
   );
+  const recorded = pensionContributionAccounts(
+    (tracker.recurringFlows ?? []).filter(
+      (flow) => flow.projection?.kind !== "payroll",
+    ),
+    date,
+  );
   const owners = new Map(
     tracker.householdAccounts?.map((a) => [a.id, a.ownership]),
   );
@@ -131,6 +140,7 @@ export function retirementAccounts(
       return {
         ...account,
         taxWrapper: "pension",
+        estimatedOnlyPension: inferredPension && !recorded.has(account.id),
         inferredPension,
         estimatedAccess:
           account.currency === "GBP" && !account.accessPolicy
@@ -164,6 +174,7 @@ const BrowserDraftSchema = z.object({
   pensionAccessOverride: z.union([z.literal(""), z.iso.date()]).default(""),
   taxableWithdrawalTaxRate: z.number(),
   pensionWithdrawalTaxRate: z.number(),
+  continueEstimatedPayroll: z.boolean().optional(),
   annualEmployeePensionContribution: z.number(),
   annualEmployerPensionContribution: z.number(),
   lowerIncomeRate: z.number(),
@@ -471,36 +482,37 @@ export function buildRetirementProjectionFacts(
     accountDetails: availableAccounts,
   }),
 ): RetirementProjectionFacts {
-  const accounts = availableAccounts
-    .filter(
-      (account) =>
-        account.isOpen &&
-        account.latestBalance != null &&
-        Number.isFinite(account.latestBalance),
-    )
-    .map(
-      (account): RetirementCapitalAccount => ({
-        id: account.id,
-        name: account.name,
-        provider: account.provider,
-        assetType: account.assetType,
-        liquidity: account.liquidity,
-        taxWrapper: account.taxWrapper,
-        lifetimeIsaAccessDate: account.lifetimeIsaAccessDate,
-        accessPolicy: plannerAccessPolicy(account, draft),
-        expectedAnnualReturn: account.expectedAnnualReturn,
-        expectedReturnChanges: account.expectedReturnChanges,
-        balance: account.latestBalance ?? 0,
-      }),
-    );
+  const valued = availableAccounts.filter(
+    (account) =>
+      account.isOpen &&
+      account.latestBalance != null &&
+      Number.isFinite(account.latestBalance),
+  );
+  const accounts = valued.map(
+    (account): RetirementCapitalAccount => ({
+      id: account.id,
+      name: account.name,
+      provider: account.provider,
+      assetType: account.assetType,
+      liquidity: account.liquidity,
+      taxWrapper: account.taxWrapper,
+      lifetimeIsaAccessDate: account.lifetimeIsaAccessDate,
+      accessPolicy: plannerAccessPolicy(account, draft),
+      expectedAnnualReturn: account.expectedAnnualReturn,
+      expectedReturnChanges: account.expectedReturnChanges,
+      balance: account.latestBalance ?? 0,
+    }),
+  );
   const withdrawalOrder = defaultWithdrawalOrder(accounts);
   const contributionPlans = allocatePensions(
     {
       annualEmployeeGross: draft.annualEmployeePensionContribution,
       annualEmployer: draft.annualEmployerPensionContribution,
     },
-    accounts.filter((a) => a.taxWrapper === "pension").map((a) => a.id),
-    recurringFlows,
+    valued.filter((a) => a.taxWrapper === "pension"),
+    draft.continueEstimatedPayroll
+      ? recurringFlows
+      : recurringFlows.filter(isOngoingPayment),
     draft.startDate,
   );
   return {
