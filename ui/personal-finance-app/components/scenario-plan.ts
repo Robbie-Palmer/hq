@@ -153,7 +153,7 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
   const base = retirementRiskPlan(retired, input.assumption, retired.startDate);
   const plan = householdWorkPlan(
     {
-      ...linkProperties(t, base, s.propertyChanges),
+      ...linkProperties(t, base, s),
       shortfallBorrowingRate: 0.07,
     },
     s,

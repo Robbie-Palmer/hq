@@ -18,6 +18,7 @@ import { monthAt } from "./workSpending";
 
 type Person = HouseholdScenario["members"][number];
 type Employment = Extract<TimelineEvent, { memberId: string }>;
+type Move = Extract<TimelineEvent, { kind: "move" }>;
 const month = (d: string) => d.slice(0, 7);
 
 export function consultancyReport(
@@ -132,6 +133,135 @@ export function workHistory(
     .filter((w) => !w.endDate || month(w.startDate) < month(w.endDate));
 }
 
+function mortgagesForSale(linked: string[] = [], selected?: string) {
+  if (!linked.length) return selected ? [selected] : [];
+  if (selected && !linked.includes(selected))
+    throw new Error("Check the mortgage linked to the home being sold.");
+  return linked;
+}
+
+function moveDate(plan: HouseholdPlan, e: Move) {
+  if (month(e.date) <= month(plan.startDate))
+    throw new Error(`${e.label} · Choose a month after the opening balances.`);
+  if (!plan.periods) return e.date;
+  const period = plan.periods.find((p) => month(p.date) === month(e.date));
+  if (!period)
+    throw new Error(`${e.label} · Choose a month with a forecast statement.`);
+  return period.date;
+}
+
+function housingReleaseFor(plan: HouseholdPlan, propertyId: string) {
+  return [...plan.flows, ...(plan.periods?.flatMap((p) => p.flows) ?? [])].some(
+    (f) => f.housingRelease?.sourcePropertyAccountId === propertyId,
+  );
+}
+
+function addMoveFlow(plan: HouseholdPlan, flow: PlanFlow) {
+  const period = plan.periods?.find((p) => p.date === flow.date);
+  if (period) period.flows.push(flow);
+  else plan.flows.push(flow);
+}
+
+function removeLaterLoanPayments(
+  plan: HouseholdPlan,
+  loans: string[],
+  date: string,
+) {
+  const keep = (flow: PlanFlow, periodDate = flow.date) =>
+    !flow.debtId ||
+    !loans.includes(flow.debtId) ||
+    month(periodDate) <= month(date);
+  plan.flows = plan.flows.filter((flow) => keep(flow));
+  plan.periods = plan.periods?.map((period) => ({
+    ...period,
+    flows: period.flows.filter((flow) => keep(flow, period.date)),
+  }));
+}
+
+function moveHome(plan: HouseholdPlan, e: Move) {
+  const date = moveDate(plan, e);
+  const property = plan.accounts.find(
+    (a) => a.id === e.propertyId && a.kind === "property",
+  );
+  const cash = plan.accounts.find(
+    (a) => a.id === e.cashId && a.kind === "cash",
+  );
+  if (
+    !property ||
+    !cash ||
+    (e.mortgageId &&
+      !plan.accounts.some((a) => a.id === e.mortgageId && a.isMortgage))
+  )
+    throw new Error("Check the home, mortgage and cash accounts for the move.");
+  if (housingReleaseFor(plan, property.id))
+    throw new Error(
+      "This home already has a sale in the plan. Review the housing assumptions.",
+    );
+  if (e.retain) {
+    const id = `replacement:${e.id}`;
+    if (
+      !plan.properties?.some(
+        (p) =>
+          p.id === property.id &&
+          p.history.findLast((h) => month(h.date) <= month(date))?.use ===
+            "rental" &&
+          (!p.sale || month(p.sale.date) > month(date)),
+      )
+    )
+      throw new Error(
+        "In Recorded properties, set this home to let from the move month.",
+      );
+    if (e.replacementPrice)
+      plan.accounts.push({
+        ...property,
+        id,
+        name: "Replacement home",
+        balance: 0,
+        returnChanges: undefined,
+      });
+    addMoveFlow(plan, {
+      date,
+      label: e.label,
+      accountId: cash.id,
+      amount: -(e.replacementPrice + e.tax + e.fees),
+      replacement: {
+        id,
+        value: e.replacementPrice,
+        tax: e.tax,
+        fees: e.fees,
+      },
+    });
+    return;
+  }
+  const recorded = plan.properties?.find((p) => p.id === property.id);
+  if (recorded?.sale || recorded?.history.some((h) => h.use !== "home"))
+    throw new Error(
+      "Use Recorded properties to sell a property with changes of use. Remove the separate sale from Move home.",
+    );
+  plan.properties = plan.properties?.filter((p) => p.id !== property.id);
+  const loans = mortgagesForSale(recorded?.mortgageIds, e.mortgageId);
+  removeLaterLoanPayments(plan, loans, date);
+  addMoveFlow(plan, {
+    date,
+    label: e.label,
+    amount: 0,
+    housingRelease: {
+      id: e.label,
+      date,
+      sourcePropertyAccountId: property.id,
+      destinationAccountId: cash.id,
+      grossProceeds: e.salePrice,
+      retainedHousingValue: e.replacementPrice,
+      tax: e.tax,
+      fees: e.fees,
+      liabilitySettlements: loans.map((accountId) => ({
+        accountId,
+        amount: Number.MAX_SAFE_INTEGER,
+      })),
+    },
+  });
+}
+
 // All monetary changes are expressed in today's money. A work event replaces
 // only that person's role. A break pauses it through the last month selected.
 export function applyTimeline(
@@ -146,6 +276,9 @@ export function applyTimeline(
   ).filter((date) => month(date) > month(base.startDate));
   const plan = {
     ...base,
+    accounts: [...base.accounts],
+    properties: base.properties ? [...base.properties] : undefined,
+    periods: base.periods?.map((p) => ({ ...p, flows: [...p.flows] })),
     statePensions: withCredits(base, events),
     flows: [...base.flows],
   };
@@ -157,8 +290,13 @@ export function applyTimeline(
   // Apply receipts before costs on the same statement, regardless of event order.
   const incoming: PlanFlow[] = [];
   for (const e of events) {
-    if (e.kind === "move")
-      throw new Error("Model a home sale in the retirement assumptions.");
+    if (e.kind === "move") {
+      if (s.scopeMemberId)
+        throw new Error(
+          "Move home from the household view, not a member view.",
+        );
+      moveHome(plan, e);
+    }
     if (e.kind !== "cost" && e.kind !== "receipt") continue;
     addCashFlows(e.kind === "receipt" ? incoming : plan.flows, e, dates);
   }

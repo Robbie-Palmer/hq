@@ -25,7 +25,10 @@ import { Amount, gbp, monthLabel, selection } from "./tradeoff-fields";
 
 type Sources = Pick<
   AssetTrackerContextValue,
-  "jobMoveScenarios" | "household" | "employmentPayReferences"
+  | "accountDetails"
+  | "jobMoveScenarios"
+  | "household"
+  | "employmentPayReferences"
 >;
 type Props = Readonly<{
   scenario: HouseholdScenario;
@@ -41,6 +44,7 @@ const names = {
   consultancy: "Outside-IR35 contract",
   cost: "Expense",
   receipt: "Receipt",
+  move: "Move home",
   job: "Saved job",
 };
 function Choice({
@@ -114,6 +118,18 @@ function makeEvent(
     case "cost":
     case "receipt":
       return { ...base, kind, label: names[kind], amount: 0 };
+    case "move":
+      return {
+        ...base,
+        kind,
+        label: names.move,
+        propertyId: "",
+        cashId: "",
+        salePrice: 0,
+        replacementPrice: 0,
+        fees: 0,
+        tax: 0,
+      };
     default: {
       const job = t.jobMoveScenarios.find((j) => kind === `job:${j.id}`);
       if (!job) throw new Error("Select a job.");
@@ -196,6 +212,166 @@ function ContractFields({
     </>
   );
 }
+
+type Move = Extract<TimelineEvent, { kind: "move" }>;
+type MoveFieldProps = Readonly<{
+  event: Move;
+  update: Update;
+  tracker: Sources;
+  currency: string;
+}>;
+
+function moveAccounts(
+  tracker: Sources,
+  currency: string,
+  kind: string,
+  label: string,
+) {
+  return [
+    { id: "", name: label },
+    ...tracker.accountDetails.filter(
+      (account) =>
+        account.assetType === kind &&
+        account.isOpen &&
+        account.currency === currency &&
+        account.latestBalance != null,
+    ),
+  ];
+}
+
+function MovePropertyFields({
+  event: e,
+  update,
+  tracker: t,
+  currency,
+}: MoveFieldProps) {
+  return (
+    <>
+      <Choice
+        label="Current home"
+        value={e.retain ? "let" : "sell"}
+        options={[
+          { id: "sell", name: "Sell" },
+          { id: "let", name: "Keep and let" },
+        ]}
+        select={(value) => update({ ...e, retain: value === "let" })}
+      />
+      <Choice
+        label={e.retain ? "Property to let" : "Property sold"}
+        value={e.propertyId}
+        options={moveAccounts(t, currency, "property", "Choose home")}
+        select={(propertyId) =>
+          update({
+            ...e,
+            propertyId,
+            mortgageId: t.accountDetails.find(
+              (account) =>
+                account.isOpen &&
+                account.assetType === "mortgage" &&
+                account.linkedAccountId === propertyId &&
+                account.latestBalance != null &&
+                account.currency === currency,
+            )?.id,
+          })
+        }
+      />
+    </>
+  );
+}
+
+function MoveMortgageField({
+  event: e,
+  update,
+  tracker: t,
+  currency,
+}: MoveFieldProps) {
+  if (e.retain) return null;
+  const linked = t.accountDetails.filter(
+    (a) =>
+      a.isOpen &&
+      a.assetType === "mortgage" &&
+      a.linkedAccountId === e.propertyId &&
+      a.latestBalance != null &&
+      a.currency === currency,
+  );
+  const profiled = t.accountDetails.some(
+    (a) => a.id === e.propertyId && a.propertyProfile,
+  );
+  if (profiled && linked.length)
+    return (
+      <p className="text-xs">
+        Mortgages to clear
+        <br />
+        {linked.map((a) => a.name).join(", ")}
+      </p>
+    );
+  return (
+    <Choice
+      label="Mortgage to clear"
+      value={e.mortgageId ?? ""}
+      options={moveAccounts(t, currency, "mortgage", "No mortgage")}
+      select={(mortgageId) =>
+        update({ ...e, mortgageId: mortgageId || undefined })
+      }
+    />
+  );
+}
+
+function MoveMoneyFields({
+  event: e,
+  update,
+  tracker: t,
+  currency,
+}: MoveFieldProps) {
+  return (
+    <>
+      <Choice
+        label={e.retain ? "Buy from" : "Cash account for sale"}
+        value={e.cashId}
+        options={moveAccounts(t, currency, "cash", "Choose account")}
+        select={(cashId) => update({ ...e, cashId })}
+      />
+      {!e.retain && (
+        <Amount
+          label="Sale price"
+          value={e.salePrice}
+          onChange={(salePrice) => update({ ...e, salePrice })}
+        />
+      )}
+      <Amount
+        label="Replacement home price"
+        value={e.replacementPrice}
+        onChange={(replacementPrice) => update({ ...e, replacementPrice })}
+      />
+      <Amount
+        label="Moving and legal fees"
+        value={e.fees}
+        onChange={(fees) => update({ ...e, fees })}
+      />
+      <Amount
+        label="Taxes on move"
+        value={e.tax}
+        onChange={(tax) => update({ ...e, tax })}
+      />
+      <p className="col-span-full text-xs text-muted-foreground">
+        {e.retain
+          ? "Set the letting start and rent in Recorded properties. The old mortgage continues. Enter the cash price of the new home and purchase taxes, or leave the price at zero and add rent as an expense."
+          : "The selected cash account receives surplus sale proceeds or covers a shortfall first. Leave the replacement price at zero when renting after the move."}
+      </p>
+    </>
+  );
+}
+
+function MoveFields(props: MoveFieldProps) {
+  return (
+    <>
+      <MovePropertyFields {...props} />
+      <MoveMortgageField {...props} />
+      <MoveMoneyFields {...props} />
+    </>
+  );
+}
+
 function JobPayroll({
   tracker,
   id,
@@ -301,6 +477,30 @@ function EventPayment({
   );
 }
 
+function EventPerson({
+  event: e,
+  update,
+  tracker: t,
+  scenario: s,
+}: Readonly<{
+  event: TimelineEvent;
+  update: Update;
+  tracker: Sources;
+  scenario: HouseholdScenario;
+}>) {
+  if (!("memberId" in e)) return null;
+  return (
+    <Choice
+      label="Person"
+      value={e.memberId}
+      options={t.household.members
+        .filter((p) => s.members.some((m) => p.id === m.memberId))
+        .map((p) => ({ id: p.id, name: p.displayName }))}
+      select={(memberId) => update({ ...e, memberId })}
+    />
+  );
+}
+
 function Fields({
   event: e,
   update,
@@ -328,16 +528,7 @@ function Fields({
   return (
     <>
       <EventStart event={e} update={update} />
-      {"memberId" in e && (
-        <Choice
-          label="Person"
-          value={e.memberId}
-          options={t.household.members
-            .filter((p) => s.members.some((m) => p.id === m.memberId))
-            .map((p) => ({ id: p.id, name: p.displayName }))}
-          select={(memberId) => update({ ...e, memberId })}
-        />
-      )}
+      <EventPerson event={e} update={update} tracker={t} scenario={s} />
       {e.kind === "work" && (
         <Amount
           label="Monthly take-home"
@@ -353,6 +544,14 @@ function Fields({
         />
       )}
       {e.kind === "consultancy" && <ContractFields event={e} update={update} />}
+      {e.kind === "move" && (
+        <MoveFields
+          event={e}
+          update={update}
+          tracker={t}
+          currency={s.currency}
+        />
+      )}
       <EventPayment event={e} update={update} />
     </>
   );
@@ -472,7 +671,10 @@ function AddEvent(props: Props) {
   const [kind, setKind] = useState("cost");
   const options = Object.entries(names)
     .filter(
-      ([id]) => id !== "job" && (id !== "consultancy" || s.currency === "GBP"),
+      ([id]) =>
+        id !== "job" &&
+        (id !== "consultancy" || s.currency === "GBP") &&
+        (id !== "move" || !s.scopeMemberId),
     )
     .map(([id, name]) => ({ id, name }));
   for (const job of t.jobMoveScenarios ?? []) {

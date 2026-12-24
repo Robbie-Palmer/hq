@@ -97,8 +97,12 @@ function property(
 export function linkProperties(
   t: PropertyTracker,
   plan: HouseholdPlan,
-  changes: HouseholdScenario["propertyChanges"],
+  scenario: Pick<HouseholdScenario, "events" | "propertyChanges">,
 ) {
+  const changes = scenario.propertyChanges;
+  for (const move of scenario.events ?? [])
+    if (move.kind === "move" && !move.retain)
+      checkLoans(t, plan, move.propertyId);
   if (t.baseCurrency !== "GBP") return plan;
   const properties = plan.accounts.flatMap((a) => {
     if (a.kind !== "property") return [];
