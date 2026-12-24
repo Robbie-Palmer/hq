@@ -1502,6 +1502,65 @@ it("models and saves a home move from recorded accounts", async () => {
   });
 });
 
+it("settles every linked mortgage when moving from an unprofiled home", () => {
+  const { input, tracker } = propertySetup();
+  const home = tracker.accountDetails.find((account) => account.id === "home");
+  const loan = tracker.accountDetails.find((account) => account.id === "loan");
+  const loanAccount = input.facts.accounts.find(
+    (account) => account.id === "loan",
+  );
+  const cash = input.facts.accounts[0];
+  if (!home || !loan || !loanAccount || !cash)
+    throw new Error("Missing move accounts");
+  home.propertyProfile = undefined;
+  tracker.accountDetails.push({
+    ...loan,
+    id: "second-loan",
+    name: "Second home loan",
+    latestBalance: -20000,
+  });
+  input.facts.accounts.push({
+    ...loanAccount,
+    id: "second-loan",
+    name: "Second home loan",
+    balance: -20000,
+  });
+  input.facts.mortgagePayments = [
+    ...(input.facts.mortgagePayments ?? []),
+    ...["2027-02-10", "2027-03-10", "2027-04-10"].map((date) => ({
+      accountId: "second-loan",
+      date,
+      principal: 100,
+      interest: 50,
+      fees: 0,
+    })),
+  ];
+  const draft = fresh(input, tracker);
+  draft.events = [
+    {
+      id: "move",
+      kind: "move",
+      label: "Move home",
+      date: "2027-02-01",
+      propertyId: home.id,
+      mortgageId: loan.id,
+      cashId: cash.id,
+      salePrice: 130000,
+      replacementPrice: 0,
+      fees: 0,
+      tax: 0,
+    },
+  ];
+  const { result, error } = compareHousehold(input, tracker, draft);
+  expect(error).toBeUndefined();
+  expect(result?.rows[1]?.balances).toMatchObject({
+    home: 0,
+    loan: 0,
+    "second-loan": 0,
+  });
+  expect(result?.rows[2]?.instalments).toBeUndefined();
+});
+
 it("keeps home moves in household scope and requires mortgage links", async () => {
   const setup = propertySetup();
   setup.tracker.household.activeScope = { kind: "member", memberId: "a" };

@@ -178,7 +178,11 @@ function removeLaterLoanPayments(
   }));
 }
 
-function moveHome(plan: HouseholdPlan, e: Move) {
+function moveHome(
+  plan: HouseholdPlan,
+  e: Move,
+  linkedMortgages: readonly string[],
+) {
   const date = moveDate(plan, e);
   const property = plan.accounts.find(
     (a) => a.id === e.propertyId && a.kind === "property",
@@ -239,7 +243,10 @@ function moveHome(plan: HouseholdPlan, e: Move) {
       "Use Recorded properties to sell a property with changes of use. Remove the separate sale from Move home.",
     );
   plan.properties = plan.properties?.filter((p) => p.id !== property.id);
-  const loans = mortgagesForSale(recorded?.mortgageIds, e.mortgageId);
+  const loans = mortgagesForSale(
+    [...new Set([...linkedMortgages, ...(recorded?.mortgageIds ?? [])])],
+    e.mortgageId,
+  );
   removeLaterLoanPayments(plan, loans, date);
   addMoveFlow(plan, {
     date,
@@ -268,6 +275,7 @@ export function applyTimeline(
   base: HouseholdPlan,
   s: HouseholdScenario,
   jobs: readonly JobMoveScenario[],
+  moveMortgages: Readonly<Record<string, readonly string[]>> = {},
 ) {
   if (!s.events?.length) return base;
   const events = [...s.events].sort((a, b) => a.date.localeCompare(b.date));
@@ -295,7 +303,7 @@ export function applyTimeline(
         throw new Error(
           "Move home from the household view, not a member view.",
         );
-      moveHome(plan, e);
+      moveHome(plan, e, moveMortgages[e.propertyId] ?? []);
     }
     if (e.kind !== "cost" && e.kind !== "receipt") continue;
     addCashFlows(e.kind === "receipt" ? incoming : plan.flows, e, dates);

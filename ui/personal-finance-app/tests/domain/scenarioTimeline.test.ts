@@ -544,6 +544,46 @@ describe("home moves", () => {
     expect(base.periods?.[3]?.flows).toHaveLength(1);
   });
 
+  it("settles every linked mortgage when the home has no property profile", () => {
+    const secondLoan = {
+      ...loan,
+      id: "second-mortgage",
+      name: "Second home loan",
+      balance: -20000,
+    };
+    const unprofiled: HouseholdPlan = {
+      ...base,
+      accounts: [cash, home, loan, secondLoan],
+      properties: undefined,
+      periods: base.periods?.map((period, index) => ({
+        ...period,
+        flows:
+          index === 0
+            ? [...period.flows]
+            : [
+                ...period.flows,
+                {
+                  ...payment(period.date),
+                  debtId: secondLoan.id,
+                  amount: -150,
+                  principal: 100,
+                },
+              ],
+      })),
+    };
+    const result = scenarioProjection(
+      householdWorkPlan(unprofiled, move, [], {
+        [home.id]: [loan.id, secondLoan.id],
+      }),
+    );
+    expect(result.rows[2]).toMatchObject({
+      balances: { home: 0, mortgage: 0, "second-mortgage": 0 },
+      saleFunding: [{ loan: 159400 }],
+    });
+    expect(result.rows[3]?.instalments).toBeUndefined();
+    expect(result.plan.periods?.[3]?.flows).toEqual([]);
+  });
+
   it("keeps a let home and its mortgage until its recorded sale", () => {
     const originalMove = move.events?.[0];
     if (originalMove?.kind !== "move") throw new Error("Missing move event");
