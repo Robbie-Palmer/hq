@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -181,10 +182,23 @@ export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, G
   return args.join(" ");
 }
 
+// The test exclusions are the generated trees pruned from both scanner walks.
+// Check the Git index on every scan, even when no coverage jobs were selected.
+function checkGeneratedTrees(workspace) {
+  const properties = readFileSync(join(workspace, "sonar-project.properties"), "utf8");
+  const exclusions = /^sonar\.test\.exclusions=(.+)$/m.exec(properties)?.[1];
+  if (!exclusions) throw new Error("Missing sonar.test.exclusions");
+  const patterns = exclusions.split(",").map((pattern) => `:(glob)${pattern.trim()}`);
+  const tracked = execFileSync("/usr/bin/git", ["ls-files", "--", ...patterns], {
+    cwd: workspace, encoding: "utf8",
+  });
+  if (tracked) throw new Error(`SonarQube would exclude tracked files:\n${tracked}`);
+}
+
 export function coverageCommand(shard, selected) {
   // Only run checked-in tasks. Native projects have separate environments and
   // output paths. Keep shared prerequisites in one mise dependency graph.
-  const tasks = coverageGroups().get(shard)?.filter((task) => selected.includes(task));
+  const tasks = coverageGroups().get(shard)?.filter((task) => selected?.includes(task));
   if (!tasks?.length) throw new Error(`No coverage tasks selected for ${shard}`);
   const args = tasks.flatMap((task, index) => index ? [":::", task] : [task]);
   return ["run", "--jobs", shard === "native" ? "2" : "1", ...args];
@@ -193,6 +207,7 @@ export function coverageCommand(shard, selected) {
 export function runReports([action, shard], environment) {
   const { RUNNER_TEMP, GITHUB_OUTPUT, GITHUB_WORKSPACE = ".", COMPLETE } = environment;
   if (action === "scanner") {
+    checkGeneratedTrees(GITHUB_WORKSPACE);
     appendFileSync(GITHUB_OUTPUT, `args=${scannerArguments(environment)}\n`);
     return;
   }

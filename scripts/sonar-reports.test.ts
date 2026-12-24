@@ -51,8 +51,21 @@ it("prunes only untracked dependency and output trees from both scanner walks", 
     const line = properties.find((entry) => entry.startsWith(`${key}=`));
     expect(line?.slice(key.length + 1).split(","), key).toEqual(expect.arrayContaining(generated));
   }
-  const patterns = generated.map((pattern) => `:(glob)${pattern}`);
-  expect(execFileSync("/usr/bin/git", ["ls-files", "--", ...patterns], { encoding: "utf8" })).toBe("");
+  runReports(["scanner"], { GITHUB_OUTPUT: join(temporaryDirectory(), "outputs") });
+});
+
+it("blocks a scan without Node shards when a generated tree contains tracked code", () => {
+  const root = temporaryDirectory();
+  const environment = { GITHUB_WORKSPACE: root, GITHUB_OUTPUT: join(root, "outputs") };
+  const git = (...args: string[]) => execFileSync("/usr/bin/git", args, { cwd: root });
+  git("init", "--quiet");
+  writeFileSync(join(root, "sonar-project.properties"), readFileSync("sonar-project.properties"));
+  const path = "ui/personal-finance-app/tests/coverage/money.test.ts";
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), "export {};");
+  runReports(["scanner"], environment);
+  git("add", "--force", "--", path);
+  expect(() => runReports(["scanner"], environment)).toThrow(path);
 });
 
 it("separates the two applications and keeps shared components covered", () => {
@@ -86,6 +99,7 @@ it("runs two native tasks at a time without expanding the affected task list", (
   expect(coverageCommand("native", selected)).toEqual(["run", "--jobs", "2", cpp, ":::", python]);
   expect(coverageCommand("node-unit", selected)).toEqual(["run", "--jobs", "1", node]);
   expect(() => coverageCommand("native", [node])).toThrow("No coverage tasks selected");
+  expect(() => runReports(["generate", "native"], {})).toThrow("No coverage tasks selected for native");
 });
 
 it("isolates PostgreSQL coverage and stages both recipe reports on different runners", () => {
