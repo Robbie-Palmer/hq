@@ -399,6 +399,7 @@ function Editor({
       />
       <RecordedProperties
         accounts={tracker.accountDetails}
+        baseCurrency={tracker.baseCurrency}
         people={tracker.household.members}
         start={input.facts.startDate}
         changes={draft.propertyChanges}

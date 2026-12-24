@@ -347,11 +347,9 @@ function annualOtherIncome(plan: HouseholdPlan, owner: Owner, year: string) {
             (!w.endDate || date < month(w.endDate)),
         ));
     if (working) workingMonths++;
-    else if (
-      !owner.laterIncomeDate ||
-      date >= month(owner.laterIncomeDate)
-    )
-      laterIncomeMonths++;
+    if (owner.laterIncomeDate) {
+      if (date >= month(owner.laterIncomeDate)) laterIncomeMonths++;
+    } else if (!working) laterIncomeMonths++;
   }
   return (
     (owner.income * workingMonths + owner.laterIncome * laterIncomeMonths) / 12

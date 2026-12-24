@@ -186,6 +186,72 @@ it("does not tax later income before its dated start", () => {
   ).toBeGreaterThan(0);
 });
 
+it("taxes dated extra income while its owner is still working", () => {
+  const property: RecordedProperty = {
+    id: "house",
+    mortgageIds: [],
+    basis: 100000,
+    share: 1,
+    owners: [
+      {
+        memberId: "a",
+        share: 100,
+        income: 12000,
+        laterIncome: 60000,
+        laterIncomeDate: "2028-04-01",
+      },
+    ],
+    history: [
+      {
+        date: "2020-01-01",
+        use: "rental",
+        rent: 1000,
+        management: 0,
+        vacancy: 0,
+        repairs: 0,
+        insurance: 0,
+      },
+    ],
+  };
+  const working: HouseholdPlan = {
+    ...plan,
+    startDate: "2028-03-01",
+    endDate: "2028-08-01",
+    retirementDate: "2028-07-01",
+    accounts: [
+      account("bank", "cash", 0),
+      account("house", "property", 100000),
+    ],
+    properties: [property],
+    work: [
+      {
+        memberId: "a",
+        startDate: "2028-03-01",
+        endDate: "2028-07-01",
+        annualNetPay: 0,
+        annualPension: 0,
+      },
+    ],
+  };
+  const tax = (input: HouseholdPlan) =>
+    [...rentalCalculator(input)(input).values()]
+      .flat()
+      .reduce((sum, row) => sum + row.incomeTax, 0);
+  const afterWork = {
+    ...working,
+    properties: [
+      {
+        ...property,
+        owners: property.owners.map((owner) => ({
+          ...owner,
+          laterIncomeDate: "2028-07-01",
+        })),
+      },
+    ],
+  };
+  expect(tax(working)).toBeGreaterThan(tax(afterWork));
+});
+
 it("can bridge one month out of cash before the pension covers spending", () => {
   const working = {
     ...plan,

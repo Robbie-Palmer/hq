@@ -16,6 +16,7 @@ import { gbp, monthLabel } from "./tradeoff-fields";
 type Change = PropertyChange & { rowId?: string };
 type Props = Readonly<{
   accounts: AccountDetailView[];
+  baseCurrency: string;
   people: readonly { id: string; displayName: string }[];
   start: string;
   changes?: Change[];
@@ -113,6 +114,7 @@ function PropertyCard(props: Props & Readonly<{ account: AccountDetailView }>) {
     <section className="space-y-3 rounded-lg border bg-card p-3">
       <PropertyHeader
         account={a}
+        baseCurrency={props.baseCurrency}
         sold={own.some((c) => c.use === "sell")}
         add={() => schedule(a, props)}
       />
@@ -141,12 +143,22 @@ function PropertyCard(props: Props & Readonly<{ account: AccountDetailView }>) {
 
 function PropertyHeader({
   account: a,
+  baseCurrency,
   sold,
   add,
-}: Readonly<{ account: AccountDetailView; sold: boolean; add: () => void }>) {
+}: Readonly<{
+  account: AccountDetailView;
+  baseCurrency: string;
+  sold: boolean;
+  add: () => void;
+}>) {
   const p = a.propertyProfile;
   const history = p?.history.findLast((h) => h.date <= todayIsoDate());
-  const supported = p && ukProperty(p.country) && a.currency === "GBP";
+  const supported =
+    baseCurrency === "GBP" &&
+    p &&
+    ukProperty(p.country) &&
+    a.currency === "GBP";
   return (
     <div className="flex flex-wrap justify-between items-center gap-2">
       <div>
@@ -168,7 +180,9 @@ function PropertyHeader({
           first.
         </p>
       )}
-      {p && !supported && <p>Letting forecasts cover UK property in GBP.</p>}
+      {p && !supported && (
+        <p>Letting forecasts require a GBP workspace and UK property in GBP.</p>
+      )}
     </div>
   );
 }
@@ -188,7 +202,7 @@ function PropertyResult({
       (o) =>
         (people.find((m) => m.id === o.memberId)?.displayName ?? "Owner") +
         " " +
-        Number(o.share.toFixed(2)) +
+        Number((o.share * p.share).toFixed(2)) +
         "%",
     )
     .join(", ");

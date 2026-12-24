@@ -1473,14 +1473,24 @@ it("keeps missing and unsupported properties recoverable in a saved trial", asyn
     },
   ];
   await show({ input, tracker });
-  expect(screen.getByText(/Letting forecasts cover UK/)).toBeVisible();
+  expect(screen.getByText(/UK property in GBP/)).toBeVisible();
   expect(screen.getByText(/Open this property in Accounts/)).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent(/save the UK property/i);
   click("Remove unavailable property change");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("scales the rent, fees and basis once for the selected member and keeps their income bands", () => {
+it("hides UK property actions outside a GBP workspace", async () => {
+  const setup = propertySetup();
+  setup.tracker.baseCurrency = "USD";
+  await show(setup);
+  expect(
+    screen.queryByRole("button", { name: "Change use or sell" }),
+  ).toBeNull();
+  expect(screen.getByText(/require a GBP workspace/)).toBeVisible();
+});
+
+it("scales the rent, fees and basis once for the selected member and keeps their income bands", async () => {
   const { input, tracker, letHouse, sale } = propertySetup();
   tracker.household.activeScope = { kind: "member", memberId: "a" };
   const house = tracker.householdAccounts.find((a) => a.id === "home");
@@ -1501,10 +1511,11 @@ it("scales the rent, fees and basis once for the selected member and keeps their
   if (!member) throw new Error("Missing scenario member");
   member.monthlyLaterIncome = 100;
   member.laterIncomeDate = "2027-04-01";
-  const { result, error } = compareHousehold(input, tracker, {
+  const scenario = {
     ...s,
     propertyChanges: [letHouse, sale],
-  });
+  };
+  const { result, error } = compareHousehold(input, tracker, scenario);
   expect(error).toBeUndefined();
   expect(result?.plan.properties?.[0]).toMatchObject({
     basis: 21375,
@@ -1521,6 +1532,9 @@ it("scales the rent, fees and basis once for the selected member and keeps their
   });
   expect(result?.rows[1]?.propertyMonths?.[0]).toMatchObject({ rent: 250 });
   expect(result?.rows[2]?.propertyMonths?.[0]?.saleFees).toBe(250);
+  tracker.householdScenarios = [scenario];
+  await show({ input, tracker });
+  expect(screen.getByText(/Alex 25%/)).toBeVisible();
 });
 
 it("requires a matching mortgage balance and avoids selling the same home twice", () => {
@@ -1559,6 +1573,17 @@ it("requires a matching mortgage balance and avoids selling the same home twice"
   expect(compareHousehold(input, tracker, draft).error).toMatch(
     /Turn off home equity release/,
   );
+  const profile = tracker.accountDetails.find(
+    (account) => account.id === "home",
+  )?.propertyProfile;
+  const current = profile?.history[0];
+  if (!profile || !current) throw new Error("Missing property history");
+  profile.history.unshift({
+    ...current,
+    date: "2019-01-01",
+    use: "rental",
+    rent: 500,
+  });
   expect(
     compareHousehold(input, tracker, saved).result?.plan.properties,
   ).toBeUndefined();
@@ -1603,6 +1628,19 @@ it("keeps a saved rental change after balances pass it and rejects rewriting tha
       propertyChanges: [{ ...letHouse, date: "2027-03-01" }],
     }).error,
   ).toMatch(/after the opening balances/);
+});
+
+it("rejects a saved sale after opening balances advance past it", () => {
+  const { input, tracker, sale } = propertySetup();
+  const saved = {
+    ...fresh(input, tracker),
+    propertyChanges: [sale],
+  };
+  tracker.householdScenarios = [saved];
+  input.facts.startDate = "2027-03-31";
+  expect(compareHousehold(input, tracker, saved).error).toMatch(
+    /Schedule property sales after the opening balances/,
+  );
 });
 
 it("shows cash needed to clear an underwater mortgage in the sale month", async () => {

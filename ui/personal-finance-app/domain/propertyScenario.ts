@@ -113,10 +113,7 @@ export function linkProperties(
         ),
       )
     ) {
-      if (
-        profile.history.some((h) => h.use !== "home") ||
-        changes?.some((c) => c.propertyId === a.id)
-      )
+      if (changes?.some((c) => c.propertyId === a.id))
         throw new Error(
           "Turn off home equity release before modelling changes of use or a sale on this timeline.",
         );
@@ -182,6 +179,10 @@ function validateChanges(plan: HouseholdPlan, s: HouseholdScenario) {
     if (!plan.properties?.some((p) => p.id === c.propertyId))
       throw new Error(
         "Save the UK property’s purchase and use history in Accounts first.",
+      );
+    if (c.use === "sell" && month(c.date) <= month(plan.startDate))
+      throw new Error(
+        "Schedule property sales after the opening balances or remove the saved sale.",
       );
     if (
       month(c.date) > month(plan.startDate) &&
