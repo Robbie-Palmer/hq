@@ -4603,6 +4603,27 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     ),
     "utf8",
   );
+  const gamingDisplay = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-gaming-display.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchController = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchPs1Controller = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-ps1-controller.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const saveBackup = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/backup-emulator-saves.bash",
@@ -4644,6 +4665,12 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(gamingConfig.includes("steam-big-picture"));
   assert.ok(gamingConfig.includes("emulator-save-backup"));
   assert.ok(gamingConfig.includes("ludusavi-save-backup"));
+  assert.ok(gamingConfig.includes("rugratsSteamArtwork"));
+  assert.ok(
+    gamingConfig.includes(
+      'glob = "**/\\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)"',
+    ),
+  );
 
   assert.ok(controllerRemap.includes("grab persist=reopen"));
   assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
@@ -4651,6 +4678,30 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(controllerRemap.includes("--block btn:mode@controller"));
   assert.ok(
     controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
+  );
+  assert.ok(
+    gamingDisplay.includes(
+      "org.gnome.desktop.notifications.application:/org/gnome/desktop/notifications/application/steam/",
+    ),
+  );
+  assert.ok(gamingDisplay.includes("show-banners false"));
+  assert.ok(retroArchController.includes('input_player1_start_btn = "11"'));
+  assert.ok(retroArchController.includes('input_player1_select_btn = "10"'));
+  assert.ok(retroArchController.includes('input_player1_b_btn = "0"'));
+  assert.ok(retroArchController.includes('input_player1_x_btn = "4"'));
+  assert.ok(retroArchController.includes('input_player1_y_btn = "3"'));
+  assert.ok(retroArchController.includes('input_player1_l_btn = "6"'));
+  assert.ok(retroArchController.includes('input_player1_r_btn = "7"'));
+  assert.ok(
+    retroArchPs1Controller.includes(
+      'input_player1_analog_dpad_mode = "1"',
+    ),
+  );
+  assert.ok(retroArchPs1Controller.includes('fastforward_ratio = "2.000000"'));
+  assert.ok(
+    gamingConfig.includes(
+      "${retroArchCouchHotkeys}|${retroArchPs1Controller}",
+    ),
   );
 
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
@@ -4673,6 +4724,9 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(rpcnWriter.includes("chmod 0600"));
 
   assert.ok(romLibrary.includes("move_retroarch_rom_if_present"));
+  assert.ok(romLibrary.includes("shortcut_id_for_title"));
+  assert.ok(romLibrary.includes("install_rugrats_artwork"));
+  assert.ok(romLibrary.includes("Nickelodeon Rugrats in Paris - The Movie"));
   assert.ok(romLibrary.includes(".config/retroarch/saves"));
   assert.ok(romLibrary.includes(".config/retroarch/states"));
   assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
