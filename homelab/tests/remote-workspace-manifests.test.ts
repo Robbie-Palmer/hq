@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -497,6 +497,17 @@ function run(
     `${command} ${args.join(" ")} failed\n${result.error?.message || result.stderr || result.stdout}`,
   );
   return { stdout: result.stdout, stderr: result.stderr };
+}
+
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMilliseconds = 5000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMilliseconds;
+  while (!predicate()) {
+    assert.ok(Date.now() < deadline, "timed out waiting for the expected process state");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 }
 
 test("the agent coordinator enforces the pilot budget and skips documentation", () => {
@@ -2840,6 +2851,14 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.match(controllerLauncher as string, /T3_CONTROLLER_TOKEN_FILE/);
   assert.match(controllerLauncher as string, /AGENT_COORDINATOR_CHECKOUT_ROOT/);
   assert.match(controllerLauncher as string, /controller_project_root/);
+  assert.match(controllerLauncher as string, /while true/);
+  assert.match(controllerLauncher as string, /controller_status=\$\?/);
+  assert.match(controllerLauncher as string, /retrying in \$\{controller_retry_seconds\} seconds/);
+  assert.match(controllerLauncher as string, /trap 'terminate 143' TERM/);
+  assert.doesNotMatch(
+    controllerLauncher as string,
+    /exec mise exec -- pnpm exec tsx scripts\/reconcile-severe-vulnerabilities\.ts/,
+  );
   assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
   const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
   const tokenIssuerScript = fileURLToPath(
@@ -3089,6 +3108,94 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       )?.metadata.name,
     },
   );
+});
+
+test("the Vector vulnerability reconciler stays alive after a controller failure", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vulnerability-controller-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const checkoutDirectory = join(temporaryDirectory, "checkout");
+  const homeDirectory = join(temporaryDirectory, "home");
+  const countFile = join(temporaryDirectory, "controller-runs");
+  const tokenFile = join(temporaryDirectory, "controller-token");
+  const runner = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(join(checkoutDirectory, "homelab"), { recursive: true });
+  mkdirSync(homeDirectory, { recursive: true });
+  writeFileSync(join(checkoutDirectory, "package.json"), "{}\n");
+  writeFileSync(tokenFile, "test-token\n");
+  writeFileSync(
+    join(binDirectory, "mise"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+if [[ \${1:-} == -C && \${3:-} == current ]]; then
+  echo 3.13.5
+  exit 0
+fi
+if [[ \${1:-} == exec ]]; then
+  count=0
+  [[ ! -f \${CONTROLLER_COUNT_FILE} ]] || count=$(<"\${CONTROLLER_COUNT_FILE}")
+  echo "$((count + 1))" >"\${CONTROLLER_COUNT_FILE}"
+  exit 42
+fi
+exit 0
+`,
+  );
+  for (const command of ["curl", "pnpm"]) {
+    writeFileSync(join(binDirectory, command), "#!/usr/bin/env bash\nexit 0\n");
+  }
+  for (const command of ["curl", "mise", "pnpm"]) {
+    chmodSync(join(binDirectory, command), 0o755);
+  }
+
+  let stderr = "";
+  const controller = spawn("bash", [runner], {
+    env: {
+      ...process.env,
+      AGENT_COORDINATOR_CHECKOUT_ROOT: checkoutDirectory,
+      AGENT_COORDINATOR_PROJECT_ROOT: checkoutDirectory,
+      CONTROLLER_COUNT_FILE: countFile,
+      HOME: homeDirectory,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_TOKEN_FILE: tokenFile,
+      VULNERABILITY_CONTROLLER_RETRY_SECONDS: "1",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  controller.stderr.setEncoding("utf8");
+  controller.stderr.on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      controller.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(
+      () =>
+        existsSync(countFile) &&
+        Number.parseInt(readFileSync(countFile, "utf8"), 10) >= 2,
+    );
+    assert.match(
+      stderr,
+      /controller exited with status 42; retrying in 1 seconds/,
+    );
+    assert.equal(controller.kill("SIGTERM"), true);
+    assert.deepEqual(await exited, { code: 143, signal: null });
+  } finally {
+    if (controller.exitCode === null && controller.signalCode === null) {
+      controller.kill("SIGKILL");
+      await exited;
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
 });
 
 test("the remote overlay isolates durable data from rebuildable caches", () => {

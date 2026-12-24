@@ -8,6 +8,7 @@ homelab/hosts/vector-development
 homelab/packages
 homelab/packages/msi-ec.nix
 homelab/packages/t3-code-desktop.nix
+homelab/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh
 homelab/scripts/host-ssh.sh
 homelab/scripts/rebuild-vector-development.sh
 homelab/scripts/shutdown-vector-development.sh
