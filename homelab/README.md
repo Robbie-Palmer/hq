@@ -1047,11 +1047,15 @@ disabled. The values therefore do not enter shell history or process arguments.
 The command asks `doppler run` to inject only those two secrets into a browser
 child process, with Doppler's local fallback cache disabled. It signs in at the
 canonical Virgin TV Go origin, accepts credential fields only on HTTPS pages
-under `virginmedia.com` or `virginmediao2.co.uk`, reads the refresh token from
-the TV Go origin's local storage, pipes it to the existing Kubernetes Secret
-installer, and verifies the restarted controller. It does not print the
-account password or refresh token or place the account password in Kubernetes.
-Ambient credential variables are discarded before Doppler runs.
+under `virginmedia.com` or `virginmediao2.co.uk`, waits for TV Go to rotate and
+replace the refresh token from the profile's previous value, decodes Flutter's
+JSON-wrapped JWT container to its inner Horizon refresh token, pipes it to the
+existing Kubernetes Secret installer, and verifies the restarted controller. If
+the trusted profile is already authenticated, recovery reads its current token
+through a harmless same-origin favicon page without loading TV Go and consuming
+the token first. It does not print the account password or refresh token or
+place the account password in Kubernetes. Ambient credential variables are
+discarded before Doppler runs.
 
 Virgin can reject a disposable automated browser as an unfamiliar device. The
 recovery browser therefore keeps a dedicated profile at
@@ -1067,7 +1071,10 @@ After an account-protection pause has cleared, run the profile-trust task once.
 It opens the dedicated profile in ordinary Chrome without Playwright and
 without injecting the Doppler credentials. Sign in manually, confirm TV Go has
 loaded, and close that dedicated browser before running recovery. Later
-recoveries reuse its device identity and session cookies.
+recoveries reuse its device identity and session cookies. The trust task refuses
+Playwright's Chrome for Testing because it cannot establish the ordinary-browser
+device identity this step is meant to create; install Chrome, Edge, Brave, or
+Chromium first if none is available.
 
 The browser is headed by default so the dedicated profile can be trusted once
 and an unexpected verification, MFA prompt, or CAPTCHA can be completed before

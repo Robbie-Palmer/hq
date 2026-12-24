@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import re
 import stat
@@ -33,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 TV_GO_URL = "https://virgintvgo.virginmedia.com/en/home"
 REFRESH_TOKEN_KEY = "flutter._WEB_SECURE_STORAGE_refreshToken"
+ANONYMOUS_SESSION_KEY = "flutter.isAnonymous"
 DEFAULT_BROWSER_PROFILE = Path.home() / ".local/share/hq/virgin-tv-browser-profile"
 SECRET_ENVIRONMENT_KEYS = (
     "VIRGIN_TV_USERNAME",
@@ -95,13 +98,21 @@ def validate_single_line(value: str, name: str) -> str:
     return value
 
 
-def browser_candidates(home: Path) -> list[Path]:
-    candidates = [
+def ordinary_browser_candidates() -> list[Path]:
+    return [
         Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
         Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+        Path("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+        Path("/Applications/Chromium.app/Contents/MacOS/Chromium"),
         Path("/usr/bin/google-chrome"),
+        Path("/usr/bin/microsoft-edge"),
+        Path("/usr/bin/brave-browser"),
         Path("/usr/bin/chromium"),
     ]
+
+
+def browser_candidates(home: Path) -> list[Path]:
+    candidates = ordinary_browser_candidates()
     candidates.extend(
         sorted(
             (home / "Library/Caches/ms-playwright").glob(
@@ -119,6 +130,11 @@ def browser_candidates(home: Path) -> list[Path]:
     return candidates
 
 
+def is_testing_browser(executable: Path) -> bool:
+    normalized = str(executable).lower()
+    return "google chrome for testing" in normalized or "ms-playwright" in normalized
+
+
 def resolve_browser_executable(explicit: Path | None, home: Path) -> Path | None:
     if explicit is not None:
         if not explicit.is_file() or not os.access(explicit, os.X_OK):
@@ -128,6 +144,25 @@ def resolve_browser_executable(explicit: Path | None, home: Path) -> Path | None
         (
             candidate
             for candidate in browser_candidates(home)
+            if candidate.is_file() and os.access(candidate, os.X_OK)
+        ),
+        None,
+    )
+
+
+def resolve_trust_browser_executable(explicit: Path | None) -> Path | None:
+    if explicit is not None:
+        executable = resolve_browser_executable(explicit, Path.home())
+        if executable is not None and is_testing_browser(executable):
+            raise ValueError(
+                "VIRGIN_TV_BROWSER_EXECUTABLE must be an ordinary browser, "
+                "not a Playwright testing browser"
+            )
+        return executable
+    return next(
+        (
+            candidate
+            for candidate in ordinary_browser_candidates()
             if candidate.is_file() and os.access(candidate, os.X_OK)
         ),
         None,
@@ -232,7 +267,7 @@ def account_protection_blocked(page: Page) -> bool:
 
 
 def read_refresh_token(pages: Sequence[Page], origin: str) -> str | None:
-    for page in pages:
+    for page in reversed(pages):
         parsed = urlsplit(page.url)
         if f"{parsed.scheme}://{parsed.netloc}" != origin:
             continue
@@ -241,8 +276,48 @@ def read_refresh_token(pages: Sequence[Page], origin: str) -> str | None:
         except Error:
             continue
         if isinstance(token, str) and token.strip():
-            return token.strip()
+            return decode_stored_refresh_token(token)
     return None
+
+
+def decode_stored_refresh_token(value: str) -> str:
+    token = value.strip()
+    if token.startswith('"') and token.endswith('"'):
+        try:
+            decoded = json.loads(token)
+        except json.JSONDecodeError:
+            return token
+        if isinstance(decoded, str):
+            token = decoded.strip()
+
+    parts = token.split(".")
+    if len(parts) == 3:
+        try:
+            payload = json.loads(
+                base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4))
+            )
+        except (ValueError, json.JSONDecodeError):
+            return token
+        nested = payload.get("refreshToken") if isinstance(payload, dict) else None
+        if isinstance(nested, str) and nested.strip():
+            return nested.strip()
+    return token
+
+
+def profile_is_authenticated(page: Page, origin: str) -> bool:
+    parsed = urlsplit(page.url)
+    if f"{parsed.scheme}://{parsed.netloc}" != origin:
+        return False
+    try:
+        value = page.evaluate("key => localStorage.getItem(key)", ANONYMOUS_SESSION_KEY)
+    except Error:
+        return False
+    if not isinstance(value, str):
+        return False
+    try:
+        return json.loads(value) is False
+    except json.JSONDecodeError:
+        return value.strip().lower() == "false"
 
 
 def validate_refresh_token(token: str) -> str:
@@ -259,12 +334,17 @@ def recover_refresh_token(
     allowed_hosts: set[str] | None = None,
     allow_insecure_hosts: set[str] | None = None,
 ) -> str:
+    target = urlsplit(tv_url)
+    origin = f"{target.scheme}://{target.netloc}"
     page = context.new_page()
+    page.goto(f"{origin}/favicon.ico", wait_until="commit", timeout=60_000)
+    page.wait_for_timeout(250)
+    initial_token = read_refresh_token([page], origin)
+    if initial_token is not None and profile_is_authenticated(page, origin):
+        return validate_refresh_token(initial_token)
     page.goto(tv_url, wait_until="domcontentloaded", timeout=60_000)
     page.wait_for_timeout(3_000)
 
-    target = urlsplit(tv_url)
-    origin = f"{target.scheme}://{target.netloc}"
     credential_hosts = allowed_hosts or {
         "virginmedia.com",
         "virginmediao2.co.uk",
@@ -285,7 +365,7 @@ def recover_refresh_token(
 
     while time.monotonic() < deadline:
         token = read_refresh_token(context.pages, origin)
-        if token is not None:
+        if token is not None and token != initial_token:
             return validate_refresh_token(token)
 
         active_page = context.pages[-1]
@@ -477,16 +557,15 @@ def open_profile_for_trust(
     *,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> None:
-    executable = resolve_browser_executable(
+    executable = resolve_trust_browser_executable(
         Path(environment["VIRGIN_TV_BROWSER_EXECUTABLE"])
         if environment.get("VIRGIN_TV_BROWSER_EXECUTABLE")
         else None,
-        Path.home(),
     )
     if executable is None:
         raise RuntimeError(
-            "Chromium is unavailable; run "
-            "`mise //homelab:virgin-tv-session-browser-install` first"
+            "An ordinary Chrome, Edge, Brave, or Chromium browser is required "
+            "for profile trust; Playwright's Chrome for Testing is not suitable"
         )
 
     profile_dir = prepare_browser_profile(

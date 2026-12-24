@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import os
 import re
 import subprocess
@@ -15,22 +17,48 @@ from recover_virgin_tv_session import (
     RecoverySettings,
     account_protection_blocked,
     allowed_credential_page,
+    decode_stored_refresh_token,
     install_token_and_restart,
     launch_browser_context,
     open_profile_for_trust,
     prepare_browser_profile,
+    profile_is_authenticated,
     read_refresh_token,
     recover_refresh_token,
     resolve_browser_executable,
+    resolve_trust_browser_executable,
     safe_page_origin,
     validate_refresh_token,
 )
 
 TEST_TOKEN = "header.payload.signature-with-enough-characters-for-validation"
+ROTATED_TEST_TOKEN = f"{TEST_TOKEN}.rotated"
+
+
+def stored_token(refresh_token: str) -> str:
+    payload = (
+        base64.urlsafe_b64encode(json.dumps({"refreshToken": refresh_token}).encode())
+        .decode()
+        .rstrip("=")
+    )
+    return f"header.{payload}.signature"
+
+
+STORED_TEST_TOKEN = stored_token(TEST_TOKEN)
+ROTATED_STORED_TEST_TOKEN = stored_token(ROTATED_TEST_TOKEN)
 
 
 class LoginHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if self.path.startswith("/favicon.ico"):
+            payload = b"refresh-token probe"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
         body = f"""<!doctype html>
 <html>
   <body>
@@ -58,13 +86,24 @@ class LoginHandler(BaseHTTPRequestHandler):
       const passwordStep = document.querySelector('#password-step');
       const otpStep = document.querySelector('#otp-step');
       const button = document.querySelector('#submit');
+      const existingRefreshToken = localStorage.getItem(
+        'flutter._WEB_SECURE_STORAGE_refreshToken'
+      );
       let step = 'username';
       button.textContent = '🔒 Next';
-      accessibility.addEventListener('click', () => {{
+      if (existingRefreshToken) {{
+        localStorage.setItem(
+          'flutter._WEB_SECURE_STORAGE_refreshToken',
+          JSON.stringify('{ROTATED_STORED_TEST_TOKEN}')
+        );
         accessibility.remove();
-        skip.hidden = false;
-        entry.hidden = false;
-      }});
+      }} else {{
+        accessibility.addEventListener('click', () => {{
+          accessibility.remove();
+          skip.hidden = false;
+          entry.hidden = false;
+        }});
+      }}
       entry.addEventListener('click', () => {{
         skip.hidden = true;
         entry.hidden = true;
@@ -105,7 +144,7 @@ class LoginHandler(BaseHTTPRequestHandler):
             document.querySelector('input[autocomplete=one-time-code]').value === '123456') {{
           localStorage.setItem(
             'flutter._WEB_SECURE_STORAGE_refreshToken',
-            '{TEST_TOKEN}'
+            JSON.stringify('{STORED_TEST_TOKEN}')
           );
         }}
       }});
@@ -188,6 +227,24 @@ def test_explicit_browser_must_be_executable(tmp_path: Path) -> None:
 
     browser.chmod(0o700)
     assert resolve_browser_executable(browser, tmp_path) == browser
+
+
+def test_trust_profile_rejects_playwright_testing_browser(tmp_path: Path) -> None:
+    browser = (
+        tmp_path
+        / "ms-playwright"
+        / "chromium-1234"
+        / "Google Chrome for Testing.app"
+        / "Contents"
+        / "MacOS"
+        / "Google Chrome for Testing"
+    )
+    browser.parent.mkdir(parents=True)
+    browser.write_text("browser", encoding="utf-8")
+    browser.chmod(0o700)
+
+    with pytest.raises(ValueError, match="ordinary browser"):
+        resolve_trust_browser_executable(browser)
 
 
 def test_browser_profile_is_private_and_dedicated(tmp_path: Path) -> None:
@@ -278,11 +335,30 @@ def test_account_protection_screen_is_detected() -> None:
 
 
 def test_refresh_token_validation_rejects_short_or_multiline_values() -> None:
+    assert decode_stored_refresh_token(json.dumps(STORED_TEST_TOKEN)) == TEST_TOKEN
+    assert decode_stored_refresh_token(TEST_TOKEN) == TEST_TOKEN
     assert validate_refresh_token(TEST_TOKEN) == TEST_TOKEN
     with pytest.raises(ValueError, match="invalid refresh token"):
         validate_refresh_token("short")
     with pytest.raises(ValueError, match="invalid refresh token"):
         validate_refresh_token(f"{TEST_TOKEN}\nother")
+
+
+def test_authenticated_profile_requires_tv_origin_and_non_anonymous_flag() -> None:
+    class FakePage:
+        def __init__(self, url: str, value: str) -> None:
+            self.url = url
+            self.value = value
+
+        def evaluate(self, _expression: str, _key: str) -> str:
+            return self.value
+
+    origin = "https://virgintvgo.virginmedia.com"
+    assert profile_is_authenticated(FakePage(f"{origin}/en/home", "false"), origin)  # type: ignore[arg-type]
+    assert not profile_is_authenticated(FakePage(f"{origin}/en/home", "true"), origin)  # type: ignore[arg-type]
+    assert not profile_is_authenticated(
+        FakePage("https://example.com", "false"), origin
+    )  # type: ignore[arg-type]
 
 
 def test_credentials_and_storage_are_restricted_to_expected_origins() -> None:
@@ -398,6 +474,13 @@ def test_browser_flow_signs_in_and_reuses_profile(
 
         context = launch_browser_context(playwright, settings)
         try:
+            seed_page = context.new_page()
+            seed_page.goto(f"{login_server}favicon.ico")
+            seed_page.evaluate(
+                "([key, value]) => localStorage.setItem(key, JSON.stringify(value))",
+                ["flutter._WEB_SECURE_STORAGE_refreshToken", STORED_TEST_TOKEN],
+            )
+            seed_page.close()
             persisted_token = recover_refresh_token(
                 context,
                 settings,
@@ -408,5 +491,28 @@ def test_browser_flow_signs_in_and_reuses_profile(
         finally:
             context.close()
 
+        context = launch_browser_context(playwright, settings)
+        try:
+            seed_page = context.new_page()
+            seed_page.goto(f"{login_server}favicon.ico")
+            seed_page.evaluate(
+                """([key, value]) => {
+                    localStorage.setItem(key, JSON.stringify(value));
+                    localStorage.setItem('flutter.isAnonymous', 'false');
+                }""",
+                ["flutter._WEB_SECURE_STORAGE_refreshToken", STORED_TEST_TOKEN],
+            )
+            seed_page.close()
+            authenticated_token = recover_refresh_token(
+                context,
+                settings,
+                tv_url=login_server,
+                allowed_hosts={"127.0.0.1"},
+                allow_insecure_hosts={"127.0.0.1"},
+            )
+        finally:
+            context.close()
+
     assert token == TEST_TOKEN
-    assert persisted_token == TEST_TOKEN
+    assert persisted_token == ROTATED_TEST_TOKEN
+    assert authenticated_token == TEST_TOKEN
