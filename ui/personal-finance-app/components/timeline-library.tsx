@@ -22,6 +22,8 @@ export function useTimelineDraft(
   const [active, setActive] = useState<HouseholdScenario | undefined>(
     () => saved[0],
   );
+  // A copy inherits saved event dates but must never overwrite its source.
+  const [source, setSource] = useState(active);
   const [newId, setNewId] = useState(() => crypto.randomUUID());
   const [edits, setEdits] = useState<HouseholdScenario>();
   // New timelines follow the forecast until the first edit. Retain the exact
@@ -39,6 +41,7 @@ export function useTimelineDraft(
   }
   function load(previous?: HouseholdScenario, copy?: HouseholdScenario) {
     setActive(previous);
+    if (!copy) setSource(previous);
     if (!previous) setNewId(crypto.randomUUID());
     set(copy);
   }
@@ -76,6 +79,7 @@ export function useTimelineDraft(
   }
   return {
     active,
+    source,
     draft,
     endDate: input.endDate,
     set,

@@ -409,3 +409,19 @@ it("counts pension relief only in the months that funded a contribution", () => 
     fourDayPay({ ...pay, unsupportedPayroll: true }, date),
   ).toBeUndefined();
 });
+
+it("resumes the last saved pay after a break spanning the opening balance", () => {
+  const base = { ...plan, startDate: "2027-03-31", flows: [] };
+  const trial = householdWorkPlan(base, {
+    ...s,
+    events: [leave, { ...reduced, date: "2027-02-01" }],
+  });
+  expect(trial.work.filter((w) => w.memberId === "a")).toEqual([
+    expect.objectContaining({
+      startDate: "2027-05-01",
+      endDate: "2027-06-01",
+      annualNetPay: 6000,
+      annualPension: 480,
+    }),
+  ]);
+});

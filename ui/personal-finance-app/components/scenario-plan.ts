@@ -177,11 +177,29 @@ function referenceTimeline(s: HouseholdScenario, t: ScenarioTracker) {
   return saved;
 }
 
+// Saved dates can pass as balances move forward. Keep new or rescheduled
+// events out of months already covered by those balances.
+function checkEventDates(
+  start: string,
+  draft: HouseholdScenario,
+  source?: HouseholdScenario,
+) {
+  for (const event of draft.events ?? []) {
+    if (event.date.slice(0, 7) > start.slice(0, 7)) continue;
+    const saved = source?.events?.find((e) => e.id === event.id);
+    if (saved?.date !== event.date || saved.kind !== event.kind)
+      throw new Error(
+        `${event.label} · Choose a month after the opening balances.`,
+      );
+  }
+}
+
 // Apply today's balances and forecast assumptions to both timelines.
 export function compareHousehold(
   input: ScenarioInput,
   t: ScenarioTracker,
   draft: HouseholdScenario,
+  source = t.householdScenarios.find((saved) => saved.id === draft.id),
 ) {
   if (draft.annualSpending < 0.01)
     return { error: "Enter annual spending of at least £0.01." };
@@ -192,6 +210,7 @@ export function compareHousehold(
   try {
     const reference = referenceTimeline(s, t);
     checkTimeline(input, t, s);
+    checkEventDates(input.facts.startDate, s, source);
     if (s.compareId) checkTimeline(input, t, reference);
     const baseline = trial(input, t, reference);
     const result = trial(input, t, s);

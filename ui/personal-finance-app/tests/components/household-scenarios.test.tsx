@@ -489,3 +489,66 @@ it("lets a draft recover when its comparison is deleted elsewhere", async () => 
   expect(screen.getByLabelText("Timeline name")).toHaveValue("Original (copy)");
   expect(screen.getByRole("button", { name: "Save timeline" })).toBeEnabled();
 });
+
+it("reopens and copies saved hours after newer balances cover earlier payments", async () => {
+  const { input, tracker } = setup();
+  const saved = fresh(input, tracker);
+  saved.events = [
+    {
+      kind: "work",
+      id: "hours",
+      label: "Reduced hours",
+      memberId: "a",
+      date: "2027-02-01",
+      monthlyTakeHome: 800,
+      monthlyPension: 80,
+    },
+    { kind: "cost", id: "fee", label: "Fee", date: "2027-03-01", amount: 500 },
+    {
+      kind: "cost",
+      id: "care",
+      label: "Care",
+      date: "2027-02-01",
+      through: "2027-04-01",
+      amount: 50,
+    },
+  ];
+  tracker.householdScenarios = [saved];
+  input.facts.startDate = "2027-03-31";
+  const { result, baseline } = compareHousehold(input, tracker, saved);
+  expect(result?.rows[1]).toMatchObject({
+    date: "2027-04-30",
+    balances: { cash: 750, pot: 80 },
+  });
+  expect(baseline?.rows[1]?.balances).toMatchObject({ cash: 1000, pot: 100 });
+  const other = { ...fresh(input, tracker), compareId: saved.id };
+  expect(compareHousehold(input, tracker, other).baseline?.rows).toEqual(
+    result?.rows,
+  );
+  const rescheduled = {
+    ...saved,
+    events: saved.events.map((e) =>
+      e.id === "hours" ? { ...e, date: "2027-03-01" } : e,
+    ),
+  };
+  expect(compareHousehold(input, tracker, rescheduled).error).toMatch(
+    /after the opening balances/,
+  );
+  input.endDate = "2027-09-30";
+  await show({ input, tracker });
+  click("Use forecast end date 2027-09-30");
+  expect(screen.queryByRole("alert")).toBeNull();
+  click("Make a copy");
+  change("Compare against", "");
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      previous: undefined,
+      scenario: expect.objectContaining({
+        events: saved.events,
+        endDate: input.endDate,
+      }),
+    }),
+  );
+});

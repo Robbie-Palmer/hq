@@ -256,7 +256,8 @@ function Introduction({ start }: Readonly<{ start: string }>) {
         event amounts stay fixed. Mortgage instalments, planned payments and
         delayed income are already included. Add only extra income below. Saved
         timelines use the latest balances and retirement assumptions in this
-        workspace.
+        workspace. Earlier work changes still affect pay. The forecast skips
+        receipts and costs through the opening month.
       </p>
     </>
   );
@@ -270,10 +271,10 @@ function Editor({
   tracker: ScenarioTracker;
 }>) {
   const editor = useTimelineDraft(input, tracker);
-  const { draft, set: setDraft } = editor;
+  const { draft, source, set: setDraft } = editor;
   const comparison = useMemo(
-    () => compareHousehold(input, tracker, draft),
-    [input, tracker, draft],
+    () => compareHousehold(input, tracker, draft, source),
+    [input, tracker, draft, source],
   );
   return (
     <fieldset disabled={editor.busy} className="min-w-0 space-y-4 pt-3">
