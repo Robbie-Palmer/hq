@@ -47,7 +47,7 @@ export function scenarioProjection(plan: HouseholdPlan) {
 
 // Keep the salary and pension on the statement date. Crediting the entire
 // month's earnings at the opening would fund bills that fall before payday.
-function statementPayroll(plan: HouseholdPlan): HouseholdPlan {
+export function statementPayroll(plan: HouseholdPlan): HouseholdPlan {
   if (!plan.periods) return plan;
   const periods = plan.periods.map((period) => {
     const date = period.date;
