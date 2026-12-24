@@ -2882,6 +2882,12 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.match(controllerTokenIssuer as string, /rotation_interval_seconds=79200/);
   assert.match(
     controllerTokenIssuer as string,
+    /T3_CONTROLLER_TOKEN_RETRY_SECONDS:-2/,
+  );
+  assert.match(controllerTokenIssuer as string, /trap 'terminate 130' INT/);
+  assert.match(controllerTokenIssuer as string, /trap 'terminate 143' TERM/);
+  assert.match(
+    controllerTokenIssuer as string,
     /T3_CONTROLLER_TOKEN_DIRECTORY:-\/var\/run\/t3-controller\/runtime/,
   );
   assert.match(controllerTokenIssuer as string, /mv -f -- "\$\{token_temporary\}"/);
@@ -3151,6 +3157,71 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       )?.metadata.name,
     },
   );
+});
+
+test("the Vector controller token issuer retries quickly and stops promptly", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-issuer-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const countFile = join(temporaryDirectory, "issuance-count");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(
+    join(binDirectory, "t3"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+count=0
+[[ ! -f \${ISSUANCE_COUNT_FILE} ]] || count=$(<"\${ISSUANCE_COUNT_FILE}")
+count=$((count + 1))
+printf '%s\n' "\${count}" >"\${ISSUANCE_COUNT_FILE}"
+if [[ \${count} -eq 1 ]]; then
+  exit 1
+fi
+printf 'test-controller-token\n'
+`,
+  );
+  chmodSync(join(binDirectory, "t3"), 0o755);
+
+  const startedAt = Date.now();
+  const issuer = spawn("bash", [tokenIssuer, "run"], {
+    env: {
+      ...process.env,
+      ISSUANCE_COUNT_FILE: countFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+      T3_CONTROLLER_TOKEN_RETRY_SECONDS: "1",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      issuer.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(
+      () =>
+        existsSync(join(tokenDirectory, "token")) &&
+        existsSync(countFile) &&
+        readFileSync(countFile, "utf8") === "2\n",
+    );
+    assert.ok(Date.now() - startedAt < 4000, "initial token retry was not bounded");
+    assert.equal(issuer.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 1000), { code: 143, signal: null });
+  } finally {
+    if (issuer.exitCode === null && issuer.signalCode === null) {
+      issuer.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
 });
 
 test("the Vector vulnerability reconciler stays alive after a controller failure", async () => {
