@@ -2,14 +2,15 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { UI_ROOT, useExportBrowser } from "@/tests/integration/export-browser";
 
-describe("The Long Sum browser rendering", () => {
+describe.concurrent("The Long Sum browser rendering", () => {
   const { baseURL: BASE_URL, browser } = useExportBrowser(
     "personal-finance-app/out",
     8795,
   );
 
   it("reconciles net worth and adjusts the inflation window on a phone", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.setViewport({ width: 390, height: 844 });
       await page.goto(`${BASE_URL}/assettracker`, {
@@ -48,12 +49,13 @@ describe("The Long Sum browser rendering", () => {
         ),
       ).toBe(true);
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 30000);
 
   it("explores demo net worth by account on the exported dashboard", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.goto(`${BASE_URL}/assettracker`, {
         waitUntil: "domcontentloaded",
@@ -89,7 +91,7 @@ describe("The Long Sum browser rendering", () => {
         await page.$eval(end, (el) => Number(el.getAttribute("aria-valuenow"))),
       ).toBe(Number(prior) - 1);
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 30000);
 
@@ -156,7 +158,8 @@ describe("The Long Sum browser rendering", () => {
   }, 30000);
 
   it("plots the demo accounts and replays their deposits against UK equities", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.goto(`${BASE_URL}/assettracker/accounts`, {
         waitUntil: "domcontentloaded",
@@ -194,7 +197,7 @@ describe("The Long Sum browser rendering", () => {
       expect(text).toContain("vs benchmark");
       expect(text).toContain("Comparison ends");
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 30000);
 
@@ -745,7 +748,8 @@ describe("The Long Sum browser rendering", () => {
   }, 30000);
 
   it("reads a Vanguard PDF in the exported app and clears the review", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.goto(`${BASE_URL}/assettracker/imports`, {
         waitUntil: "domcontentloaded",
@@ -780,7 +784,7 @@ describe("The Long Sum browser rendering", () => {
       );
       expect(await input.evaluate((element) => element.value)).toBe("");
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 35_000);
 });

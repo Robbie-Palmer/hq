@@ -234,6 +234,21 @@ it("starts shared site and finance browser checks independently of the verifier"
   expect(tests.if).toContain("needs.signoff.outputs.verified != 'true'");
 });
 
+it("runs finance-only conventions alongside Chromium and restores dependencies before each suite", () => {
+  const { jobs } = parse(readFileSync(".github/workflows/ui-ci.yml", "utf8"));
+  const conventions = jobs["finance-conventions"];
+  expect(conventions.needs).toBe("scope");
+  expect(conventions.if).toBe("needs.scope.outputs.finance == 'true' && needs.scope.outputs.site != 'true'");
+  expect(conventions.steps.at(-1).run).toBe("mise run //ui:lint ::: //ui:lint:duplicate-jsx ::: //ui:audit:react-components");
+  for (const job of [conventions, jobs.finance, jobs["finance-tests"]]) {
+    const steps = job.steps;
+    expect(steps.at(-3).id).toBe("pnpm-store");
+    expect(steps.at(-2).uses).toMatch(/^actions\/cache\/restore@/);
+    expect(steps.at(-2).with).toEqual(jobs.ci.steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/cache@")).with);
+    expect(steps.at(-1).run).toMatch(/^mise run \/\/ui:/);
+  }
+});
+
 it("gates both personal-site steps in pnpm compatibility without skipping the frozen install", () => {
   const path = ".github/workflows/pnpm-compatibility.yml";
   const { jobs } = parse(readFileSync(path, "utf8"));
