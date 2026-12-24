@@ -633,10 +633,10 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   const changes = forecastPayroll(data, today);
   const forecast = {
     ...repository,
-    recurringFlows: scopeAssetTrackerData({
-      ...planning,
-      recurringFlows: withForecastPayroll(planning.recurringFlows, changes),
-    }).recurringFlows,
+    recurringFlows: withForecastPayroll(
+      scopeAssetTrackerData(planning).recurringFlows,
+      changes,
+    ),
   };
   const { taxEstimate, taxMemberIds } = getHouseholdTaxOverview(
     planning,

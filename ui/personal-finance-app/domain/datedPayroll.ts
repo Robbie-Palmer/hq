@@ -1,3 +1,4 @@
+import { addDays, formatISO, parseISO } from "date-fns";
 import { minorUnits } from "finance-money";
 import type { AssetTrackerData } from "./assetTrackerData";
 import { ownershipShare, salaryMemberId } from "./household";
@@ -19,6 +20,7 @@ import {
   currentSalaryHistory,
   type SalaryHistoryRecord,
 } from "./salaryHistory";
+import type { TaxProfile } from "./taxPosition";
 
 export function memberShare(
   data: AssetTrackerData,
@@ -100,18 +102,13 @@ function employerAmount(
   date: string,
   gross: number,
   employee: number,
+  amounts: NonNullable<ReturnType<typeof salaryForecastAmounts>>,
 ) {
   const policy = role.employerPensionPolicy;
   if (!policy || policy.kind === "unknown") return null;
   if (role.employerPension && !activeContribution(role.employerPension, date))
     return null;
-  return policyEmployer(
-    date,
-    gross,
-    employee,
-    policy,
-    salaryForecastAmounts(role, date) ?? {},
-  );
+  return policyEmployer(date, gross, employee, policy, amounts);
 }
 
 function activeRole(
@@ -147,6 +144,27 @@ function payChanged(
   );
 }
 
+function canEstimatePay(
+  role: SalaryHistoryRecord,
+  profile: TaxProfile | undefined,
+) {
+  if (
+    role.otherTaxableIncome ||
+    role.isCompanyDirector ||
+    profile?.isCompanyDirector
+  )
+    return false;
+  if (
+    profile &&
+    (profile.residence !== "full-year-uk" || profile.hasTaxableBenefits)
+  )
+    return false;
+  return [
+    role.nationalInsuranceCategory,
+    profile?.nationalInsuranceCategory,
+  ].every((category) => !category || category.toUpperCase() === "A");
+}
+
 function updatedPayments(data: AssetTrackerData, id: string, date: string) {
   const recorded = recordedPayments(data, id, date, date);
   if (!recorded) return [];
@@ -157,18 +175,20 @@ function updatedPayments(data: AssetTrackerData, id: string, date: string) {
   const gross = annualisedGrossPay(role);
   const rate = grossSacrificeRate(role, date, date);
   if (!gross || rate == null) return [];
+  const profile = data.taxPosition?.profiles.find((p) => p.memberId === id);
   const jurisdiction =
-    data.taxPosition?.profiles.find((p) => p.memberId === id)?.jurisdiction ??
-    taxJurisdiction(role.jurisdiction);
-  if (!jurisdiction) return [];
+    profile?.jurisdiction ?? taxJurisdiction(role.jurisdiction);
+  const amounts = salaryForecastAmounts(role, date);
+  if (!jurisdiction || !amounts || !canEstimatePay(role, profile)) return [];
   const contribution = minorUnits(gross * rate) / 100;
-  const matched = employerAmount(role, date, gross, contribution);
+  const matched = employerAmount(role, date, gross, contribution, amounts);
   const net = payrollBreakdown(
     date,
     jurisdiction,
     gross,
     contribution,
     matched ?? 0,
+    amounts.annualOtherDeductions,
   );
   if (!net) return [];
   const changes: RecurringFlow[] = [];
@@ -177,7 +197,23 @@ function updatedPayments(data: AssetTrackerData, id: string, date: string) {
   if (employee) changes.push(annualAmount(employee, contribution));
   if (employer && matched != null && employer.startDate < role.effectiveStart)
     changes.push(annualAmount(employer, matched));
-  return changes;
+  return changes.map((flow) => ({
+    ...flow,
+    scheduleStart: flow.startDate,
+    startDate: estimateStart(role, flow),
+  }));
+}
+
+function estimateStart(role: SalaryHistoryRecord, flow: RecurringFlow) {
+  const employee = role.employeePension?.effectiveStart;
+  const start =
+    employee && employee > role.effectiveStart ? employee : role.effectiveStart;
+  const employer = role.employerPension?.effectiveStart;
+  return flow.compensationKind === "employerPension" &&
+    employer &&
+    employer > start
+    ? employer
+    : start;
 }
 
 // Reprice only the planning copy. Ledger amounts, dates and destinations stay intact.
@@ -192,9 +228,18 @@ export function withForecastPayroll(
   flows: RecurringFlow[],
   changes: ReadonlyMap<string, RecurringFlow>,
 ) {
-  return changes.size
-    ? flows.map((flow) => changes.get(flow.id) ?? flow)
-    : flows;
+  if (!changes.size) return flows;
+  return flows.flatMap((flow) => {
+    const estimate = changes.get(flow.id);
+    if (!estimate) return [flow];
+    const endDate = formatISO(addDays(parseISO(estimate.startDate), -1), {
+      representation: "date",
+    });
+    return [
+      { ...flow, id: `recorded-before-raise-${flow.id}`, endDate },
+      estimate,
+    ];
+  });
 }
 
 // Only prorate a complete year for one job and a single pair of recorded

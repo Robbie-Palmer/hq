@@ -493,6 +493,8 @@ export function salaryForecastAmounts(
     policy,
   );
   return {
+    annualOtherDeductions:
+      (annualMoney(record.otherDeductions, multiplier) ?? 0) / 100,
     annualTakeHome: takeHome == null ? null : takeHome / 100,
     pensionMethod: employeeTerm?.arrangement ?? null,
     employeeBasis:

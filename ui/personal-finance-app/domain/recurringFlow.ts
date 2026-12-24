@@ -102,6 +102,8 @@ export const StoredRecurringFlowSchema = flowRecord.superRefine(
 
 // Forecast metadata is deliberately absent from the stored flow schema.
 export type RecurringFlow = z.infer<typeof RecurringFlowSchema> & {
+  // A dated change of amount must keep the original recurrence cadence.
+  scheduleStart?: string;
   projection?:
     | {
         kind: "payroll";
@@ -194,7 +196,7 @@ export function flowOccurrenceDates(
   const dates: string[] = [];
   const anchor =
     flow.projection?.kind === "payroll" ? flow.projection.payAnchor : undefined;
-  const first = parseISO(anchor ?? flow.startDate);
+  const first = parseISO(anchor ?? flow.scheduleStart ?? flow.startDate);
   let cursor = first;
   for (let i = 0; i < MAX_OCCURRENCES; i++) {
     const iso = format(cursor, "yyyy-MM-dd");

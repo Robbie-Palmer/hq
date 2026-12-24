@@ -86,9 +86,11 @@ export function payrollBreakdown(
   gross: number,
   employee: number,
   employer: number,
+  annualOtherDeductions = 0,
 ) {
   return createSalaryBreakdownCalculator(date, jurisdiction, {
     annualEmployeePension: employee,
+    annualOtherDeductions,
     annualEmployerPension: employer,
     pensionMethod: "salary-sacrifice",
   })?.(gross);

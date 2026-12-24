@@ -11,10 +11,15 @@ import {
   personalOwnership,
   scopeAssetTrackerData,
 } from "../../domain/household";
-import type { RecurringFlow } from "../../domain/recurringFlow";
+import {
+  flowOccurrenceDates,
+  type RecurringFlow,
+} from "../../domain/recurringFlow";
 import type { SalaryHistoryRecord } from "../../domain/salaryHistory";
 import {
   buildHouseholdTaxRequest,
+  defaultTaxProfile,
+  EMPTY_TAX_POSITION,
   suggestedAnnualEmploymentIncomePence,
 } from "../../domain/taxPosition";
 
@@ -90,6 +95,145 @@ function reference(data = example()) {
 const total = (rows: { amountPence: number }[]) =>
   rows.reduce((sum, row) => sum + row.amountPence, 0);
 describe("Dated payroll", () => {
+  it("deducts other payroll costs once, including deductions on each payslip", () => {
+    const annual = reference(
+      example([role, { ...raise, otherDeductions: 6000 }]),
+    );
+    const monthly = reference(
+      example([
+        role,
+        {
+          ...raise,
+          amountKind: "periodPay",
+          payFrequency: "monthly",
+          grossPay: 10600,
+          otherDeductions: 500,
+        },
+      ]),
+    );
+    const baseline = reference(example([role, { ...raise, grossPay: 127200 }]));
+    expect(annual?.annualTakeHome).toBeCloseTo(
+      (reference()?.annualTakeHome ?? 0) - 6000,
+    );
+    expect(monthly?.annualTakeHome).toBeCloseTo(
+      (baseline?.annualTakeHome ?? 0) - 6000,
+    );
+  });
+  it("retains reported cash pay for tax facts the payroll estimate cannot model", () => {
+    for (const facts of [
+      { otherTaxableIncome: 5000 },
+      { nationalInsuranceCategory: "B" },
+      { isCompanyDirector: true },
+    ])
+      expect(
+        forecastPayroll(example([role, { ...raise, ...facts }]), today).has(
+          "pay",
+        ),
+      ).toBe(false);
+    for (const profile of [
+      { nationalInsuranceCategory: "C" },
+      { isCompanyDirector: true },
+      { hasTaxableBenefits: true },
+      { residence: "partial-year" as const },
+    ]) {
+      const data = example();
+      data.taxPosition = {
+        ...EMPTY_TAX_POSITION,
+        profiles: [
+          {
+            ...defaultTaxProfile("primary"),
+            ...profile,
+            evidence: {
+              kind: "observed",
+              sourceRecordId: "profile",
+              detail: "Confirmed",
+            },
+          },
+        ],
+      };
+      expect(forecastPayroll(data, today).has("pay")).toBe(false);
+    }
+  });
+  it("starts the estimate on the raise date and keeps the original paydays", () => {
+    const flows: RecurringFlow[] = [
+      { ...pay, startDate: "2026-08-31" },
+      { ...employee, startDate: "2026-08-31" },
+      {
+        ...employee,
+        id: "match",
+        compensationKind: "employerPension",
+        frequency: "weekly",
+        startDate: "2026-09-02",
+        amount: 50,
+      },
+    ];
+    const data = example(
+      [
+        role,
+        {
+          ...raise,
+          effectiveStart: "2026-11-15",
+          employerPensionPolicy: {
+            kind: "explicit-amount",
+            amountPence: 520000,
+          },
+        },
+      ],
+      flows,
+    );
+    const schedule = withForecastPayroll(flows, forecastPayroll(data, today));
+    for (const flow of flows) {
+      const periods = schedule.filter(
+        (f) => f.compensationKind === flow.compensationKind,
+      );
+      expect(periods).toHaveLength(2);
+      expect(periods[0]).toMatchObject({
+        amount: flow.amount,
+        startDate: flow.startDate,
+        endDate: "2026-11-14",
+      });
+      expect(periods[1]).toMatchObject({
+        id: flow.id,
+        startDate: "2026-11-15",
+      });
+      expect(periods[1]?.amount).not.toBe(flow.amount);
+      expect(
+        periods.flatMap((f) => flowOccurrenceDates(f, "2027-03-31")),
+      ).toEqual(flowOccurrenceDates(flow, "2027-03-31"));
+    }
+  });
+  it("waits for later pension terms before applying each amount", () => {
+    const data = example(
+      [
+        role,
+        {
+          ...raise,
+          employeePension: {
+            ...role.employeePension,
+            effectiveStart: "2026-11-01",
+          },
+          employerPension: {
+            arrangement: "other",
+            basis: "grossPay",
+            effectiveStart: "2026-12-01",
+          },
+          employerPensionPolicy: {
+            kind: "explicit-amount",
+            amountPence: 520000,
+          },
+        },
+      ],
+      [
+        pay,
+        employee,
+        { ...employee, id: "match", compensationKind: "employerPension" },
+      ],
+    );
+    const changes = forecastPayroll(data, today);
+    expect(changes.get("pay")?.startDate).toBe("2026-11-01");
+    expect(changes.get("employee")?.startDate).toBe("2026-11-01");
+    expect(changes.get("match")?.startDate).toBe("2026-12-01");
+  });
   it("keeps both the payroll estimate and the untouched recorded pay", () => {
     const data = example();
     const current = reference(data);
