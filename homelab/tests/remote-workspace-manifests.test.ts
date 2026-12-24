@@ -277,6 +277,12 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
     "PersistentVolume",
     "romm-state-vector-development",
   );
+  const stateClaim = resource(
+    resources,
+    "PersistentVolumeClaim",
+    "romm-state",
+    "gaming",
+  );
   const libraryVolume = resource(
     resources,
     "PersistentVolume",
@@ -291,16 +297,27 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
 
   assert.equal(valueAt(service, ["spec", "type"]), "ClusterIP");
   assert.equal(valueAt(service, ["spec", "clusterIP"]), "10.43.80.80");
-  assert.equal(valueAt(stateVolume, ["spec", "capacity", "storage"]), "20Gi");
+  assert.equal(valueAt(stateVolume, ["spec", "capacity", "storage"]), "100Gi");
+  assert.equal(
+    valueAt(stateClaim, ["spec", "resources", "requests", "storage"]),
+    "100Gi",
+  );
+  assert.deepEqual(valueAt(stateClaim, ["spec", "accessModes"]), [
+    "ReadWriteOnce",
+  ]);
   assert.equal(
     valueAt(libraryVolume, ["spec", "capacity", "storage"]),
-    "250Gi",
+    "10Ti",
   );
   assert.deepEqual(valueAt(libraryVolume, ["spec", "accessModes"]), [
-    "ReadOnlyMany",
+    "ReadWriteOnce",
   ]);
+  assert.equal(
+    valueAt(libraryClaim, ["spec", "resources", "requests", "storage"]),
+    "10Ti",
+  );
   assert.deepEqual(valueAt(libraryClaim, ["spec", "accessModes"]), [
-    "ReadOnlyMany",
+    "ReadWriteOnce",
   ]);
   assert.deepEqual(valueAt(webPolicy, ["spec", "podSelector", "matchLabels"]), {
     "app.kubernetes.io/component": "web",
@@ -357,8 +374,6 @@ test("Vector exposes a read-only tailnet RomM catalog with isolated state", () =
     ),
     false,
   );
-  assert.equal(renderOverlay(overlays.vector).includes("10Ti"), false);
-
   assert.ok(vectorHost.includes('rommBlockHardLimit = "20G"'));
   assert.ok(vectorHost.includes('rommProjectId = "3003"'));
   assert.ok(
@@ -2878,6 +2893,10 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.match(controllerLauncher as string, /retrying in \$\{controller_retry_seconds\} seconds/);
   assert.match(controllerLauncher as string, /prepare_controller &/);
   assert.match(controllerLauncher as string, /run_controller &/);
+  assert.match(
+    controllerLauncher as string,
+    /MISE_TASK_RUN_AUTO_INSTALL=false mise run \/\/:install/,
+  );
   assert.match(controllerLauncher as string, /trap 'terminate 143' TERM/);
   assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
   const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
@@ -3175,6 +3194,10 @@ if [[ \${1:-} == exec ]]; then
   trap 'echo TERM >"\${CONTROLLER_SIGNAL_FILE}"; exit 0' TERM
   touch "\${CONTROLLER_RUNNING_FILE}"
   while true; do sleep 1; done
+fi
+if [[ \${1:-} == run ]]; then
+  [[ \${MISE_TASK_RUN_AUTO_INSTALL:-} == false ]] || exit 43
+  exit 0
 fi
 exit 0
 `,
