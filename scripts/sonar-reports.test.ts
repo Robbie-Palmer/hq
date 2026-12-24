@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -294,6 +295,48 @@ it("rejects overlapping producers before artifacts can overwrite each other", ()
       ? ["//:sonar:coverage:ui", "//:sonar:coverage:node-unit"]
       : ["//ui:test:coverage"];
   expect(() => inventory(overlapping)).toThrow("Duplicate report producer");
+});
+
+it("merges two real Vitest shards into one UI coverage and test report", { timeout: 60_000 }, () => {
+  const root = temporaryDirectory();
+  const mise = process.env.SONAR_MISE_BIN;
+  if (!mise) throw new Error("Run the report tests through mise");
+  const tasks = ["//ui:test:coverage"];
+  const files = ["ui/tests/lib/graph-drag.test.ts", "ui/tests/lib/preview-environment.test.ts"];
+  const scan = {
+    COVERAGE_TASKS: JSON.stringify(tasks),
+    RUNNER_TEMP: join(root, "download"),
+    GITHUB_WORKSPACE: join(root, "checkout"),
+    GITHUB_OUTPUT: join(root, "outputs"),
+  };
+  for (const shard of ["ui-1", "ui-2"]) {
+    const runner = join(root, shard);
+    // Limit the real coverage command to one small test file per runner.
+    execFileSync(mise, [...coverageCommand(shard, tasks), ...files], {
+      env: {
+        ...process.env,
+        CODECOV_TEST_RESULTS: "true",
+        SONAR_VITEST_BLOB: join(runner, "vitest", "ui", `${shard}.json`),
+        SONAR_VITEST_OUTPUT: join(runner, "partial", shard),
+      },
+    });
+    runReports(["stage", shard], { ...scan, RUNNER_TEMP: runner });
+    cpSync(join(runner, "reports"), join(scan.RUNNER_TEMP, "reports"), { recursive: true });
+  }
+  runReports(["restore"], scan);
+  const lcov = "ui/coverage/lcov.info";
+  const junit = "ui/test-results/codecov.junit.xml";
+  const records = readFileSync(join(scan.GITHUB_WORKSPACE, lcov), "utf8").split("end_of_record");
+  for (const source of ["ui/lib/domain/technology/graphDrag.ts", "ui/lib/preview-environment.ts"]) {
+    const matches = records.filter((record) => record.includes(`SF:${source}\n`));
+    expect(matches, source).toHaveLength(1);
+    expect(matches[0], source).toMatch(/^LH:[1-9]/m);
+  }
+  const results = readFileSync(join(scan.GITHUB_WORKSPACE, junit), "utf8");
+  expect([...results.matchAll(/<testsuite name="([^"]+)"/g)].map((match) => match[1]).sort()).toEqual(files);
+  expect(readFileSync(scan.GITHUB_OUTPUT, "utf8")).toBe(
+    `junit=${junit}\ncoverage=${lcov}\nlcov=${lcov}\n`,
+  );
 });
 
 it("retains individual JUnit results on failure and refuses an incomplete Vitest merge", () => {
