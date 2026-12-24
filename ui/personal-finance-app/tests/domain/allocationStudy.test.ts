@@ -1,11 +1,13 @@
 // @vitest-environment node
 import type { HouseholdPlan } from "finance-portfolio";
+import { monthlyFundTax } from "finance-tax-rules/taxable-fund";
 import { expect, it, vi } from "vitest";
 import {
   type AllocationChoice,
   equivalentSacrifice,
 } from "../../domain/allocationStudy";
 import { execute } from "../../domain/comparisonTasks";
+import { allocateOpeningCash } from "../../domain/savingAllocation";
 import { sacrificeQuote } from "../../domain/savingTradeoffs";
 import { loan, savingsInput } from "../fixtures/saving";
 
@@ -146,6 +148,83 @@ it("prices an equal pension contribution with the recorded match and other plann
     ).skipped[0],
   ).toMatch(/salary sacrifice/);
 });
+
+it.each([false, true])(
+  "gives a £5,000 opening allocation the same gain as a recorded purchase (mixed fund %s)",
+  (mixed) => {
+    const { plan } = savingsInput();
+    const fund = plan.accounts.find((a) => a.id === "fund");
+    if (!fund) throw new Error("No fund");
+    fund.balance = 10000;
+    fund.fundTax = {
+      jurisdiction: "wales",
+      taxYear: "2026-27",
+      rules: "reviewed",
+      incomePence: 6000000,
+      retirementIncomePence: 6000000,
+      interestPence: 0,
+      otherGainsPence: 0,
+      otherDividendsPence: 0,
+      pooledCostPence: 600000,
+      incomeYield: 0,
+      positions: mixed
+        ? [
+            {
+              isin: "B",
+              amountPence: 750000,
+              pooledCostPence: 450000,
+              incomeYield: 0,
+            },
+            {
+              isin: "A",
+              amountPence: 250000,
+              pooledCostPence: 150000,
+              incomeYield: 0,
+            },
+          ]
+        : undefined,
+    };
+    const before = structuredClone(plan);
+    const allocation = allocateOpeningCash(
+      plan,
+      "cash",
+      { label: "Fund", accountId: "fund" },
+      { cost: 5000, isaRoom: 0, pensionRoom: 0, pension: 0 },
+    );
+    if (typeof allocation === "string") throw new Error(allocation);
+    const updated = allocation.next.accounts.find((a) => a.id === "fund");
+    if (!updated?.fundTax) throw new Error("Missing fund tax");
+    expect(updated.balance).toBe(15000);
+    expect(allocation.next.periods).toEqual(plan.periods);
+    expect(plan).toEqual(before);
+    const sale = {
+      date: "2027-01-05",
+      priceIndex: 1,
+      accrueIncome: false,
+      disposals: 15000,
+      closing: 0,
+    };
+    const reference = monthlyFundTax(
+      fund.fundTax,
+      plan.retirementDate,
+    )({
+      ...sale,
+      opening: fund.balance,
+      purchases: 5000,
+    });
+    expect(reference.gainPence).toBe(400000);
+    expect(
+      monthlyFundTax(
+        updated.fundTax,
+        plan.retirementDate,
+      )({
+        ...sale,
+        opening: updated.balance,
+        purchases: 0,
+      }),
+    ).toEqual(reference);
+  },
+);
 
 it("recasts the mortgage on its due dates and explains excluded choices", async () => {
   const { plan } = savingsInput();

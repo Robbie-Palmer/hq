@@ -1,4 +1,5 @@
 import { format, parseISO, subDays } from "date-fns";
+import { minorUnits } from "finance-money";
 import {
   type HouseholdPlan,
   type PlanAccount,
@@ -6,6 +7,7 @@ import {
   projectHousehold,
   type StatementPeriod,
 } from "finance-portfolio";
+import { withOpeningFundPurchase } from "finance-tax-rules/taxable-fund";
 import {
   advanceMortgageTerms,
   buildMortgageSchedule,
@@ -132,6 +134,19 @@ export function allocateCash(
   });
 }
 
+function creditOpeningBalance(destination: PlanAccount, amount: number) {
+  const updated = {
+    ...destination,
+    balance: roundMoney(destination.balance + amount),
+  };
+  if (destination.kind === "taxable" && destination.fundTax)
+    updated.fundTax = withOpeningFundPurchase(
+      destination.fundTax,
+      minorUnits(amount),
+    );
+  return updated;
+}
+
 export function allocateOpeningCash<T extends DatedPlan>(
   plan: T,
   cashId: string,
@@ -158,10 +173,7 @@ export function allocateOpeningCash<T extends DatedPlan>(
     if (issue) return issue;
   }
   const amount = destination.kind === "pension" ? quote.pension : quote.cost;
-  const updated = {
-    ...destination,
-    balance: roundMoney(destination.balance + amount),
-  };
+  const updated = creditOpeningBalance(destination, amount);
   const next =
     destination.kind === "debt" && loan ? recast(plan, updated, loan) : plan;
   const accounts = plan.accounts.map((a) => {

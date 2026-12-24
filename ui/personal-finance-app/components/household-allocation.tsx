@@ -5,7 +5,7 @@ import { ukTaxYearForDate } from "finance-tax-rules/historical-salary";
 import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
 import { useMemo, useState } from "react";
 import type { AllocationChoice } from "../domain/allocationStudy";
-import type { Output } from "../domain/comparisonTasks";
+import type { Input, Output } from "../domain/comparisonTasks";
 import { matchingSalary } from "../domain/scenarioTaxes";
 import { planningMembers } from "../domain/statePension";
 import { monthDistance } from "../domain/workSpending";
@@ -78,7 +78,20 @@ function payrollFor(
   };
 }
 
-function allocationOptions(plan: HouseholdPlan, t: Tracker) {
+function manualAmounts(
+  kind: HouseholdPlan["accounts"][number]["kind"],
+  amount: number | undefined,
+) {
+  if (kind === "isa") return { isaRoom: amount };
+  if (kind === "pension") return { manualPension: amount };
+  return {};
+}
+
+function allocationOptions(
+  plan: HouseholdPlan,
+  t: Tracker,
+  custom: ReadonlyMap<string, number>,
+) {
   const owners = new Map(
     t.householdAccounts.map(({ id, ownership }) => [
       id,
@@ -90,18 +103,26 @@ function allocationOptions(plan: HouseholdPlan, t: Tracker) {
     t.taxEstimate?.taxYear === ukTaxYearForDate(plan.startDate)
       ? t.taxEstimate
       : undefined;
-  return plan.accounts.flatMap<AllocationChoice>((a) => {
+  const skipped: string[] = [];
+  const choices = plan.accounts.flatMap<AllocationChoice>((a) => {
     if (
       a.excludeFromSurplus ||
       (!["isa", "pension", "taxable"].includes(a.kind) && !a.isMortgage)
     )
       return [];
     const member = people.find((m) => m.id === owners.get(a.id));
-    if (!member && !a.isMortgage) return [];
+    if (!member && !a.isMortgage) {
+      skipped.push(`${a.name} · No individual owner in this view`);
+      return [];
+    }
     const personal = t.accountDetails.filter(
       (d) => owners.get(d.id) === member?.id,
     );
     const details = t.accountDetails.find((d) => d.id === a.id);
+    const offer =
+      a.kind === "pension" && member
+        ? payrollFor(plan, t, a.id, member.id)
+        : undefined;
     return [
       {
         id: a.id,
@@ -117,10 +138,8 @@ function allocationOptions(plan: HouseholdPlan, t: Tracker) {
           .map((d) => d.id),
         isaUsedPence: tax?.people.find((p) => p.memberId === member?.id)
           ?.allowances?.isaContributionsPence,
-        offer:
-          a.kind === "pension" && member
-            ? payrollFor(plan, t, a.id, member.id)
-            : undefined,
+        offer,
+        ...manualAmounts(a.kind, offer ? undefined : custom.get(a.id)),
         loan: details?.mortgageTerms
           ? {
               mortgageTerms: details.mortgageTerms,
@@ -131,6 +150,7 @@ function allocationOptions(plan: HouseholdPlan, t: Tracker) {
       },
     ];
   });
+  return { choices, skipped };
 }
 
 export function HouseholdAllocation(props: Props) {
@@ -155,11 +175,7 @@ function AllocationTrial({ plan, allocation, change }: Props) {
   const source = allocation?.source ?? cash[0]?.id;
   const cost = allocation?.cost ?? 1000;
   const available = cash.some((a) => a.id === source);
-  const input = useAllocationInput(plan, allocation, source, cost);
-  const { pending, status, result, reset, run } = useComparison(
-    input,
-    "allocations",
-  );
+  const { input, skipped } = useAllocationInput(plan, allocation, source, cost);
   const settings = { cost, source, overrides: allocation?.overrides ?? [] };
   return (
     <>
@@ -183,9 +199,44 @@ function AllocationTrial({ plan, allocation, change }: Props) {
         The comparison assumes you can transfer cash between people. Saving the
         timeline keeps these inputs and leaves account balances unchanged.
       </p>
+      {skipped.map((reason, i) => (
+        <p key={`${reason}-${i}`} className="text-xs text-muted-foreground">
+          {reason}
+        </p>
+      ))}
+      <RunAllocation input={input} available={available} />
+    </>
+  );
+}
+
+function RunAllocation({
+  input,
+  available,
+}: Readonly<{ input: Input<"allocations">; available: boolean }>) {
+  const [confirmed, setConfirmed] = useState<typeof input>();
+  const manual = input.choices.some((c) => c.manualPension);
+  const ready = !manual || confirmed === input;
+  const { pending, status, result, reset, run } = useComparison(
+    ready ? input : undefined,
+    "allocations",
+  );
+  return (
+    <>
+      {manual && (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={ready}
+            onChange={(event) =>
+              setConfirmed(event.target.checked ? input : undefined)
+            }
+          />
+          Confirm manual pension amounts for this forecast
+        </label>
+      )}
       <Button
         size="sm"
-        disabled={!available || !cost || !input.choices.length}
+        disabled={!ready || !available || !input.cost || !input.choices.length}
         onClick={() => (pending ? reset() : void run(input))}
       >
         {pending ? "Cancel allocation comparison" : "Compare allocations"}
@@ -350,11 +401,10 @@ function useAllocationInput(
     const custom = new Map(
       allocation?.overrides.map((o) => [o.accountId, o.amount]),
     );
-    const choices = allocationOptions(plan, tracker).map((c) => ({
-      ...c,
-      manualPension: custom.get(c.id),
-      isaRoom: custom.get(c.id),
-    }));
-    return { plan, source: source ?? "", earliest, cost, choices };
+    const { choices, skipped } = allocationOptions(plan, tracker, custom);
+    return {
+      input: { plan, source: source ?? "", earliest, cost, choices },
+      skipped,
+    };
   }, [plan, source, cost, allocation, earliest, tracker]);
 }
