@@ -210,8 +210,29 @@ export function codecovInputs(reports) {
   return `junit=${junit.join(",")}\ncoverage=${coverage.join(",")}\n`;
 }
 
-export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, GITHUB_WORKSPACE }) {
+// Preserve every project, including configs outside the affected coverage graph.
+// The Git index avoids a second discovery walk through installed dependencies.
+function pullRequestScannerArgs(workspace) {
   const args = [];
+  const configs = execFileSync("/usr/bin/git", [
+    "ls-files", "-z", "--", ":(glob)**/tsconfig.json", ":(glob)**/jsconfig.json",
+  ], { cwd: workspace, encoding: "utf8" }).split("\0").filter(Boolean);
+  // Fall back to Sonar's discovery for names that could change the scanner's
+  // argument list, glob patterns, or the single-line GitHub Actions output.
+  const safePath = (path) => /^[a-zA-Z0-9_./-]+$/.test(path);
+  if (configs.length && configs.every(safePath)) {
+    args.push(`-Dsonar.typescript.tsconfigPaths=${configs.join(",")}`);
+  }
+  // Use the compatible Node LTS installed by mise. Let Sonar provision its
+  // own runtime if the repository changes to a different major version.
+  if (process.versions.node.startsWith("24.") && safePath(process.execPath)) {
+    args.push(`-Dsonar.nodejs.executable=${process.execPath}`);
+  }
+  return args;
+}
+
+export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, GITHUB_WORKSPACE, GITHUB_EVENT_NAME }) {
+  const args = GITHUB_EVENT_NAME === "pull_request" ? pullRequestScannerArgs(GITHUB_WORKSPACE) : [];
   if (LCOV) args.push(`-Dsonar.javascript.lcov.reportPaths=${LCOV}`);
   if (CPP === "true") {
     args.push(

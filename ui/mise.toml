@@ -305,7 +305,7 @@ run = "pnpm exec vitest run --coverage --project 'unit-finance-*' --maxWorkers=4
 description = "Exercise the standalone finance export in Chromium"
 depends = ["//ui:finance:build", "//ui:test:e2e:install"]
 run = [
-  "pnpm exec vitest run --project finance-integration",
+  "pnpm exec vitest run --project finance-integration --maxConcurrency=3",
   "pnpm exec playwright test --config personal-finance-app/playwright.config.ts",
 ]
 
