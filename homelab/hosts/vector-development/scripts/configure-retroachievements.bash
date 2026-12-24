@@ -22,11 +22,24 @@ if [[ ${ra_username} == *$'\n'* || ${ra_token} == *$'\n'* ]]; then
   exit 1
 fi
 
-new_temporary_file() {
-  local temporary_file
+temporary_files=()
 
-  temporary_file="$(mktemp)"
-  printf '%s' "${temporary_file}"
+cleanup() {
+  if (( ${#temporary_files[@]} > 0 )); then
+    rm -f -- "${temporary_files[@]}"
+  fi
+}
+
+trap cleanup EXIT
+
+new_temporary_file() {
+  local target_file=$1
+  local variable_name=$2
+  local created_file
+
+  created_file=$(mktemp "${target_file}.tmp.XXXXXX")
+  temporary_files+=("${created_file}")
+  printf -v "${variable_name}" '%s' "${created_file}"
 }
 
 ensure_private_file() {
@@ -49,7 +62,7 @@ set_assignment() {
   local replaced=false
 
   ensure_private_file "${file}"
-  temporary_file="$(new_temporary_file)"
+  new_temporary_file "${file}" temporary_file
 
   while IFS= read -r line || [[ -n ${line} ]]; do
     if [[ ${line} =~ ^${key}[[:space:]]*= ]]; then
@@ -64,8 +77,8 @@ set_assignment() {
     printf '%s = "%s"\n' "${key}" "${value}" >>"${temporary_file}"
   fi
 
-  install -m 0600 "${temporary_file}" "${file}"
-  rm -f -- "${temporary_file}"
+  chmod 0600 "${temporary_file}"
+  mv -f -- "${temporary_file}" "${file}"
 }
 
 set_ini_value() {
@@ -80,7 +93,7 @@ set_ini_value() {
   local wrote_key=false
 
   ensure_private_file "${file}"
-  temporary_file="$(new_temporary_file)"
+  new_temporary_file "${file}" temporary_file
 
   while IFS= read -r line || [[ -n ${line} ]]; do
     if [[ ${line} =~ ^\[(.*)\][[:space:]]*$ ]]; then
@@ -117,8 +130,8 @@ set_ini_value() {
     printf '%s = %s\n' "${key}" "${value}" >>"${temporary_file}"
   fi
 
-  install -m 0600 "${temporary_file}" "${file}"
-  rm -f -- "${temporary_file}"
+  chmod 0600 "${temporary_file}"
+  mv -f -- "${temporary_file}" "${file}"
 }
 
 retroarch_config="${HOME}/.config/retroarch/retroarch.cfg"
@@ -145,11 +158,17 @@ set_ini_value "${dolphin_main_config}" Core CPUThread False
 
 ppsspp_config="${HOME}/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
 ppsspp_token_file="${HOME}/.config/ppsspp/PSP/SYSTEM/ppsspp_retroachievements.dat"
+ppsspp_lock="${HOME}/.config/ppsspp/PSP/SYSTEM/.vector-config.lock"
+mkdir -p -- "$(dirname -- "${ppsspp_lock}")"
+exec {ppsspp_lock_fd}>"${ppsspp_lock}"
+flock -x "${ppsspp_lock_fd}"
 set_ini_value "${ppsspp_config}" Achievements AchievementsEnable True
 set_ini_value "${ppsspp_config}" Achievements AchievementsChallengeMode False
 set_ini_value "${ppsspp_config}" Achievements AchievementsUserName "${ra_username}"
 set_ini_value "${ppsspp_config}" Achievements AchievementsSoundEffects True
 ensure_private_file "${ppsspp_token_file}"
 printf '%s' "${ra_token}" >"${ppsspp_token_file}"
+flock -u "${ppsspp_lock_fd}"
+exec {ppsspp_lock_fd}>&-
 
 echo "Configured RetroAchievements for RetroArch, Dolphin, and PPSSPP."

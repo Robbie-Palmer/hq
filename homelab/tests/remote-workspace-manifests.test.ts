@@ -4885,8 +4885,11 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   );
   assert.ok(gamingConfig.includes("emulator-fast-forward-config"));
   assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
-  assert.ok(emulatorFastForward.includes("SpeedToggle 1-140"));
+  assert.ok(!emulatorFastForward.includes("SpeedToggle"));
+  assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
   assert.ok(emulatorFastForward.includes("'16733 -1'"));
+  assert.ok(gamingConfig.includes("cemu-project/Cemu/pull/1519.patch"));
+  assert.ok(gamingConfig.includes("cemu-toggle-fast-forward-2x.patch"));
   assert.ok(
     dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
   );
@@ -4919,6 +4922,9 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(romLibrary.includes(".config/retroarch/states"));
   assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
   assert.ok(xeniaLauncher.includes("--logged_profile_slot_0_xuid="));
+  assert.ok(
+    xeniaLauncher.includes("restart gaming-controller-remap.service"),
+  );
   assert.ok(!xeniaLauncher.includes("restore the emulator save backup"));
 });
 
@@ -4934,6 +4940,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     gamingHome,
     ".config/ppsspp/PSP/SYSTEM/controls.ini",
   );
+  const binDirectory = join(temporaryDirectory, "bin");
   const cemuConfig = join(gamingHome, ".config/Cemu/settings.xml");
   const configurator = fileURLToPath(
     new URL(
@@ -4947,6 +4954,9 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     recursive: true,
   });
   mkdirSync(join(gamingHome, ".config/Cemu"), { recursive: true });
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(join(binDirectory, "flock"), "#!/usr/bin/env bash\nexit 0\n");
+  chmodSync(join(binDirectory, "flock"), 0o755);
   writeFileSync(
     azaharConfig,
     "[Renderer]\nresolution_factor=4\n\n[UI]\nfullscreen=true\n",
@@ -4967,6 +4977,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
   try {
     const initialResult = spawnSync("bash", [configurator, gamingHome], {
       encoding: "utf8",
+      env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
       timeout: 5000,
     });
     assert.equal(initialResult.status, 0, initialResult.stderr);
@@ -4984,6 +4995,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     for (let run = 0; run < 2; run += 1) {
       const result = spawnSync("bash", [configurator, gamingHome], {
         encoding: "utf8",
+        env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
         timeout: 5000,
       });
       assert.equal(result.status, 0, result.stderr);
@@ -5004,8 +5016,8 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.ok(ppsspp.includes("FrameRate=120"));
     assert.ok(ppsspp.includes("AchievementsEnable = True"));
     assert.ok(controls.includes("Pause = 1-111"));
-    assert.ok(controls.includes("SpeedToggle=1-140"));
-    assert.equal(controls.split("SpeedToggle=1-140").length - 1, 1);
+    assert.ok(controls.includes("SpeedToggle = 1-68"));
+    assert.equal(controls.split("SpeedToggle").length - 1, 1);
 
     const cemu = readFileSync(cemuConfig, "utf8");
     assert.ok(cemu.includes("<mlc_path>/srv/cemu</mlc_path>"));
@@ -5017,6 +5029,27 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
       ),
     );
     assert.equal(cemu.split("<ToggleFastForward>").length - 1, 1);
+
+    assert.match(
+      readFileSync(`${azaharConfig}.vector-l4-backup`, "utf8"),
+      /resolution_factor=4/,
+    );
+    assert.match(
+      readFileSync(`${ppssppConfig}.vector-l4-backup`, "utf8"),
+      /FrameRate = 60/,
+    );
+
+    writeFileSync(cemuConfig, "<not-cemu />");
+    const partialFailure = spawnSync("bash", [configurator, gamingHome], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
+      timeout: 5000,
+    });
+    assert.equal(partialFailure.status, 1);
+    assert.match(partialFailure.stderr, /Failed to configure cemu/);
+    assert.equal(readFileSync(cemuConfig, "utf8"), "<not-cemu />");
+    assert.match(readFileSync(azaharConfig, "utf8"), /turbo_limit=200/);
+    assert.match(readFileSync(ppssppConfig, "utf8"), /FrameRate=120/);
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
@@ -5125,6 +5158,8 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >\"${XENIA_ARGUMENTS_LOG}\"\n",
     );
     writeFileSync(join(binDirectory, "xenia_canary.exe"), "#!/usr/bin/env bash\n");
+    writeFileSync(join(binDirectory, "sudo"), "#!/usr/bin/env bash\nexit 0\n");
+    writeFileSync(join(binDirectory, "systemctl"), "#!/usr/bin/env bash\nexit 0\n");
     for (const command of [
       "id",
       "pgrep",
@@ -5133,6 +5168,8 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       "sort",
       "umu-run",
       "xenia_canary.exe",
+      "sudo",
+      "systemctl",
     ]) {
       chmodSync(join(binDirectory, command), 0o755);
     }
@@ -5259,12 +5296,16 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     );
 
     const xboxRom = join(testHome, "halo.iso");
+    const couchControllerLink = join(temporaryDirectory, "couch-controller");
     writeFileSync(xboxRom, "rom");
+    writeFileSync(couchControllerLink, "controller");
     const xeniaEnvironment = {
       ...environment,
       XENIA_ARGUMENTS_LOG: xeniaArguments,
       XENIA_PROFILE_ROOT: xeniaProfileRoot,
       XENIA_PROFILE_XUID: "E0300000C06C287C",
+      VECTOR_COUCH_CONTROLLER_LINK: couchControllerLink,
+      VECTOR_SUDO_COMMAND: join(binDirectory, "sudo"),
     };
     const firstLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
       encoding: "utf8",

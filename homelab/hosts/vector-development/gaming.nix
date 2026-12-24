@@ -2,6 +2,15 @@
 
 let
   rpcs3Package = pkgs.callPackage ../../packages/rpcs3-appimage.nix { };
+  cemuPackage = pkgs.cemu.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [
+      (pkgs.fetchurl {
+        url = "https://patch-diff.githubusercontent.com/raw/cemu-project/Cemu/pull/1519.patch";
+        hash = "sha256-GvJziMhumc0r/AU1UtjgaDx3xwUn32KNkJ3rSrwFaAM=";
+      })
+      ./patches/cemu-toggle-fast-forward-2x.patch
+    ];
+  });
   xeniaCanary = pkgs.callPackage ../../packages/xenia-canary.nix { };
   xeniaCanaryWindows = pkgs.callPackage ../../packages/xenia-canary-windows.nix { };
   xeniaProfileXuid = "E0300000C06C287C";
@@ -9,6 +18,7 @@ let
     name = "xenia-canary-proton";
     runtimeInputs = [
       pkgs.umu-launcher
+      pkgs.systemd
       xeniaCanaryWindows
     ];
     runtimeEnv = {
@@ -321,7 +331,7 @@ let
       id = "vector-wii-u";
       title = "Nintendo Wii U - Cemu";
       category = "Wii U";
-      emulator = "${pkgs.cemu}/bin/cemu";
+      emulator = "${cemuPackage}/bin/cemu";
       arguments = "--fullscreen --game \"\${filePath}\"";
       directory = "${romDirectory}/wiiu";
       glob = "\${title}@(.rpx|.RPX|.wua|.WUA|.wud|.WUD|.wux|.WUX)";
@@ -429,6 +439,7 @@ let
     name = "vector-development-configure-retroachievements";
     runtimeInputs = with pkgs; [
       coreutils
+      util-linux
     ];
     text = builtins.readFile ./scripts/configure-retroachievements.bash;
   };
@@ -468,6 +479,7 @@ let
       coreutils
       gnugrep
       python3
+      util-linux
     ];
     text = builtins.readFile ./scripts/configure-emulator-fast-forward.bash;
   };
@@ -535,6 +547,18 @@ in
   services.udev.packages = [ gamingControllerUdevRules ];
 
   boot.kernelModules = [ "uinput" ];
+
+  security.sudo.extraRules = [
+    {
+      users = [ "gaming" ];
+      commands = [
+        {
+          command = "${pkgs.systemd}/bin/systemctl restart gaming-controller-remap.service";
+          options = [ "NOPASSWD" ];
+        }
+      ];
+    }
+  ];
 
   systemd.services.gaming-controller-remap = {
     description = "Remap the couch controller and provide shared emulator hotkeys";
@@ -648,7 +672,10 @@ in
         steamRomManagerSettings
         melonDsOptions
       ];
-      wants = [ "vector-gaming-display.service" ];
+      wants = [
+        "emulator-fast-forward-config.service"
+        "vector-gaming-display.service"
+      ];
       after = [
         "emulator-fast-forward-config.service"
         "graphical-session.target"
@@ -733,7 +760,7 @@ in
 
   environment.systemPackages = with pkgs; [
     azahar
-    cemu
+    cemuPackage
     dolphin-emu
     igir
     ludusavi

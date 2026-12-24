@@ -20,11 +20,10 @@ exec evsieve \
   id=xenia-fast-forward \
   --hook btn:trigger_happy1@controller \
   send-key=key:leftctrl@keyboard send-key=key:f10@keyboard \
+  send-key=key:grave@keyboard \
   toggle=xenia-fast-forward \
   --hook btn:trigger_happy2@controller \
   exec-shell="${game_exit}" toggle=xenia-fast-forward:1 \
-  --hook btn:select@controller btn:start@controller \
-  toggle=xenia-fast-forward:1 \
   --hook btn:mode@controller \
   send-key=key:leftalt@keyboard send-key=key:tab@keyboard \
   --map yield btn:trigger_happy1@xenia-double key:kpplus@keyboard \

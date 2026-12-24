@@ -478,9 +478,9 @@ is deliberately omitted because forwarding it through the remapper can stall
 input and leave a direction held.
 
 L4 toggles fast-forward across RetroArch, Dolphin, Azahar, PPSSPP, RPCS3, Cemu,
-and Xenia. RetroArch, Azahar, PPSSPP, and Xenia use a 2x target; Cemu's built-in
-toggle is fixed at 3x, while Dolphin and RPCS3 disable their frame limit and may
-run at a game-dependent speed. RetroArch retains View + L and Dolphin retains
+and Xenia. RetroArch, Azahar, PPSSPP, Cemu, and Xenia use a 2x target, while
+Dolphin and RPCS3 disable their frame limit and may run at a game-dependent
+speed. RetroArch retains View + L and Dolphin retains
 View + Y as fallback fast-forward chords. View + Menu exits RetroArch and
 Dolphin. Home is consumed by the remapper and emits Alt + Tab, switching
 directly between an emulator and Steam. R4 stops the active Steam game
