@@ -2895,7 +2895,11 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.match(controllerLauncher as string, /run_controller &/);
   assert.match(
     controllerLauncher as string,
-    /MISE_TASK_RUN_AUTO_INSTALL=false mise run \/\/:install/,
+    /mise run --skip-tools \/\/:install/,
+  );
+  assert.match(
+    controllerLauncher as string,
+    /MISE_EXEC_AUTO_INSTALL=false[\s\\]+exec mise exec/,
   );
   assert.match(controllerLauncher as string, /trap 'terminate 143' TERM/);
   assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
@@ -3187,6 +3191,7 @@ if [[ \${1:-} == -C && \${3:-} == install ]]; then
   exit 0
 fi
 if [[ \${1:-} == exec ]]; then
+  [[ \${MISE_EXEC_AUTO_INSTALL:-} == false ]] || exit 44
   count=0
   [[ ! -f \${CONTROLLER_COUNT_FILE} ]] || count=$(<"\${CONTROLLER_COUNT_FILE}")
   echo "$((count + 1))" >"\${CONTROLLER_COUNT_FILE}"
@@ -3196,7 +3201,7 @@ if [[ \${1:-} == exec ]]; then
   while true; do sleep 1; done
 fi
 if [[ \${1:-} == run ]]; then
-  [[ \${MISE_TASK_RUN_AUTO_INSTALL:-} == false ]] || exit 43
+  [[ \${2:-} == --skip-tools && \${3:-} == //:install ]] || exit 43
   exit 0
 fi
 exit 0
