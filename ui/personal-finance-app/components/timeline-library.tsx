@@ -28,8 +28,12 @@ export function useTimelineDraft(
   const [edits, setEdits] = useState<HouseholdScenario>();
   // New timelines follow the forecast until the first edit. Retain the exact
   // saved record the user opened for conflict detection on write.
-  const initial = active ?? fresh(input, tracker, newId);
+  const defaults = fresh(input, tracker, newId);
+  const initial = active ?? defaults;
   const draft = edits ?? initial;
+  const missing = defaults.members.filter(
+    (person) => !draft.members.some((m) => m.memberId === person.memberId),
+  );
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -80,6 +84,9 @@ export function useTimelineDraft(
   return {
     active,
     source,
+    addMissing: missing.length
+      ? () => set({ ...draft, members: [...draft.members, ...missing] })
+      : undefined,
     draft,
     endDate: input.endDate,
     set,
@@ -192,6 +199,11 @@ export function TimelineLibrary({
           </Button>
         )}
       </div>
+      {e.addMissing && (
+        <Button variant="outline" onClick={e.addMissing}>
+          Add missing household members
+        </Button>
+      )}
       {e.draft.endDate !== e.endDate && (
         <Button
           variant="outline"

@@ -20,26 +20,6 @@ type Person = HouseholdScenario["members"][number];
 type Employment = Extract<TimelineEvent, { memberId: string }>;
 const month = (d: string) => d.slice(0, 7);
 
-export function linkedJobs(
-  s: HouseholdScenario,
-  jobs: readonly JobMoveScenario[],
-) {
-  return (s.events ?? []).flatMap((e) => {
-    if (e.kind !== "job") return [];
-    const job = jobs.find((j) => j.id === e.jobId);
-    if (
-      !job ||
-      (job.householdMemberId ?? "primary") !== e.memberId ||
-      job.transitionDate !== e.date ||
-      job.currency !== s.currency
-    )
-      throw new Error(
-        `${e.label} · Job changed or missing. Remove it and select the job again.`,
-      );
-    return [job];
-  });
-}
-
 export function consultancyReport(
   e: Extract<Employment, { kind: "consultancy" }>,
 ) {

@@ -14,8 +14,8 @@ import {
 } from "../domain/retirementProjectionRange";
 import { scenarioProjection } from "../domain/scenarioComparison";
 import { scenarioTaxes } from "../domain/scenarioTaxes";
-import { linkedJobs } from "../domain/scenarioTimeline";
 import { planningMembers } from "../domain/statePension";
+import { linkedJobs } from "../domain/timelineJobs";
 import { todayIsoDate } from "../lib";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
@@ -154,7 +154,7 @@ function checkTimeline(
     !members.every((m) => s.members.some((p) => p.memberId === m.id))
   )
     throw new Error(
-      "Use a timeline with the same people, currency and forecast end date.",
+      `Use a timeline with the same people, currency and forecast end date. Open “${s.name}” to update it or choose another comparison.`,
     );
   for (const person of s.members) {
     if (
@@ -187,7 +187,12 @@ function checkEventDates(
   for (const event of draft.events ?? []) {
     if (event.date.slice(0, 7) > start.slice(0, 7)) continue;
     const saved = source?.events?.find((e) => e.id === event.id);
-    if (saved?.date !== event.date || saved.kind !== event.kind)
+    if (
+      saved?.date !== event.date ||
+      saved.kind !== event.kind ||
+      ("memberId" in event &&
+        (!("memberId" in saved) || saved.memberId !== event.memberId))
+    )
       throw new Error(
         `${event.label} · Choose a month after the opening balances.`,
       );

@@ -4,6 +4,7 @@ import {
 } from "personal-finance-contracts/planner-drafts";
 import type { AssetTrackerData } from "./assetTrackerData";
 import { AssetTrackerDataError } from "./assetTrackerError";
+import { linkedJobs } from "./timelineJobs";
 
 export type HouseholdScenarioEdit = {
   localDatasetId: string | undefined;
@@ -56,17 +57,26 @@ export function saveHouseholdScenario(
     throw new AssetTrackerDataError(
       "The household members changed. Reload before saving.",
     );
+  validateLinks(data, next, others);
+  return { ...data, householdScenarios: [...others, next] };
+}
+
+function validateLinks(
+  data: AssetTrackerData,
+  next: HouseholdScenario,
+  others: HouseholdScenario[],
+) {
   if (
     next.compareId &&
     !others.some(
       (s) =>
         s.id === next.compareId &&
-        s.scopeMemberId === memberId &&
+        s.scopeMemberId === next.scopeMemberId &&
         s.currency === next.currency,
     )
   )
     throw new AssetTrackerDataError(
       "Choose another timeline in the same view.",
     );
-  return { ...data, householdScenarios: [...others, next] };
+  linkedJobs(next, data.jobMoveScenarios ?? [], data.household.members[0]?.id);
 }

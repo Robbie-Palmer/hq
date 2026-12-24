@@ -2,7 +2,8 @@ import { forecastMonths, type HouseholdPlan } from "finance-portfolio";
 import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
 import type { JobMoveScenario } from "./jobMoveScenario";
 
-import { applyTimeline, linkedJobs } from "./scenarioTimeline";
+import { applyTimeline } from "./scenarioTimeline";
+import { linkedJobs } from "./timelineJobs";
 
 export function householdWorkPlan(
   base: HouseholdPlan,

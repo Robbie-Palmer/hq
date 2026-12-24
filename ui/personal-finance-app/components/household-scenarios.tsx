@@ -337,7 +337,6 @@ function Trial({ input }: Readonly<{ input: ScenarioInput }>) {
     tracker.localDatasetId,
     tracker.household.id,
     tracker.household.activeScope,
-    tracker.household.members.map((m) => m.id),
   ]);
   return <Editor key={key} input={input} tracker={tracker} />;
 }

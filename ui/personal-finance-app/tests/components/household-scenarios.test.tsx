@@ -552,3 +552,66 @@ it("reopens and copies saved hours after newer balances cover earlier payments",
     }),
   );
 });
+
+it("adds new people to an older plan without replacing edits or historical events", async () => {
+  const { input, tracker } = setup();
+  const saved = fresh(input, tracker);
+  saved.members = saved.members.slice(0, 1);
+  saved.events = [
+    {
+      kind: "work",
+      id: "prior",
+      label: "Earlier hours",
+      date: "2027-02-01",
+      memberId: "a",
+      monthlyTakeHome: 750,
+      monthlyPension: 0,
+    },
+  ];
+  input.facts.startDate = "2027-03-31";
+  tracker.householdScenarios = [saved];
+  await show({ input, tracker });
+  change("Timeline name", "Updated plan");
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  click("Add missing household members");
+  expect(screen.getByRole("group", { name: "Sam" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      previous: saved,
+      scenario: {
+        ...saved,
+        name: "Updated plan",
+        members: fresh(input, tracker).members,
+      },
+    }),
+  );
+});
+
+it("keeps a past work change with the person it was saved for", async () => {
+  const { input, tracker } = setup();
+  const saved = fresh(input, tracker);
+  saved.events = [
+    {
+      kind: "work",
+      id: "prior",
+      label: "Earlier hours",
+      date: "2027-02-01",
+      memberId: "a",
+      monthlyTakeHome: 750,
+      monthlyPension: 0,
+    },
+  ];
+  input.facts.startDate = "2027-03-31";
+  tracker.householdScenarios = [saved];
+  await show({ input, tracker });
+  change("Person", "b");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /after the opening balances/,
+  );
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  change("Starts", "2027-04-01");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
