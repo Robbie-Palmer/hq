@@ -23,6 +23,7 @@ export type AccountValuation = {
   nativeCurrency: Currency | null;
   issues: ValuationIssue[];
   inputObservationIds: string[];
+  valuedFromHoldings?: true;
   housingValue?: HousingValue;
 };
 
@@ -297,6 +298,7 @@ function valueHoldings(
     accountId: account.id,
     date,
     baseCurrency,
+    valuedFromHoldings: true,
     value: issues.length === 0 ? value : null,
     nativeValue: nativeValueAvailable ? nativeValue : null,
     nativeCurrency: nativeValueAvailable ? account.currency : null,
