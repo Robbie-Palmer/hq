@@ -270,8 +270,11 @@ class VectorUpdateApplyTest(unittest.TestCase):
         self.state.mkdir()
         self.power_state = self.base / "power-state"
         self.power_state.write_text("closed\n")
+        self.rebooted = self.base / "rebooted"
         self.probe_count = self.base / "probe-count"
         self.probe_log = self.base / "probe.log"
+        self.rebuild_target_log = self.base / "rebuild-target.log"
+        self.ssh_target_log = self.base / "ssh-target.log"
         self.shutdown_log = self.base / "shutdown.log"
         self.credential = self.base / "doppler-token"
         self.identity = self.base / "id_ed25519"
@@ -320,8 +323,13 @@ while (($# > 0)); do
 done
 [[ -n ${host} && -n ${port} ]]
 printf '%s:%s\n' "${host}" "${port}" >>"${PROBE_LOG}"
-if [[ ${LAN_UNREACHABLE:-0} == 1 && ${host} == 192.0.2.10 ]]; then
-  exit 1
+if [[ ${host} == 192.0.2.10 ]]; then
+  if [[ ${LAN_UNREACHABLE:-0} == 1 ]]; then
+    exit 1
+  fi
+  if [[ ${LAN_UNREACHABLE_AFTER_REBOOT:-0} == 1 && -e ${REBOOTED} ]]; then
+    exit 1
+  fi
 fi
 state=$(<"${POWER_STATE}")
 case ${state} in
@@ -362,9 +370,16 @@ exit 0
             self.bin_directory / "ssh",
             """#!/usr/bin/env bash
 set -euo pipefail
+for argument in "$@"; do
+  if [[ ${argument} == root@* ]]; then
+    printf '%s\n' "${argument}" >>"${SSH_TARGET_LOG}"
+    break
+  fi
+done
 case $* in
   *systemd-run*)
     printf '%s\n' closed >"${POWER_STATE}"
+    : >"${REBOOTED}"
     ;;
   *nixos-version*)
     printf '%s\n' "${SOURCE_REVISION}"
@@ -383,6 +398,7 @@ printf '%s\n' open >"${POWER_STATE}"
             self.scripts / "rebuild-vector-development.sh",
             """#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "${VECTOR_DEVELOPMENT_TAILNET_TARGET:?}" >>"${REBUILD_TARGET_LOG}"
 if [[ ${REBUILD_BLOCK:-0} == 1 ]]; then
   : >"${REBUILD_STARTED}"
   /bin/sleep 30
@@ -453,8 +469,11 @@ vector_development_prepare_ssh() {
                 "POWER_STATE": str(self.power_state),
                 "PROBE_COUNT": str(self.probe_count),
                 "PROBE_LOG": str(self.probe_log),
+                "REBOOTED": str(self.rebooted),
+                "REBUILD_TARGET_LOG": str(self.rebuild_target_log),
                 "SHUTDOWN_LOG": str(self.shutdown_log),
                 "SOURCE_REVISION": self.source_revision,
+                "SSH_TARGET_LOG": str(self.ssh_target_log),
                 "VECTOR_UPDATE_STATE_DIRECTORY": str(self.state),
                 "VECTOR_UPDATE_DOPPLER_TOKEN_FILE": str(self.credential),
                 "VECTOR_UPDATE_IDENTITY_FILE": str(self.identity),
@@ -559,6 +578,35 @@ vector_development_prepare_ssh() {
                 "vector-development.tailaa0e46.ts.net:22",
             ],
             self.probe_log.read_text().splitlines()[:2],
+        )
+        self.assertEqual(
+            ["root@vector-development.tailaa0e46.ts.net"],
+            self.rebuild_target_log.read_text().splitlines(),
+        )
+        self.assertEqual(
+            [
+                "root@vector-development.tailaa0e46.ts.net",
+                "root@vector-development.tailaa0e46.ts.net",
+            ],
+            self.ssh_target_log.read_text().splitlines(),
+        )
+
+    def test_target_is_reselected_when_lan_fails_after_reboot(self) -> None:
+        self.power_state.write_text("open\n")
+
+        result = self.apply(LAN_UNREACHABLE_AFTER_REBOOT="1")
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(
+            ["root@192.0.2.10"],
+            self.rebuild_target_log.read_text().splitlines(),
+        )
+        self.assertEqual(
+            [
+                "root@192.0.2.10",
+                "root@vector-development.tailaa0e46.ts.net",
+            ],
+            self.ssh_target_log.read_text().splitlines(),
         )
 
     def test_initrd_vector_remains_awake(self) -> None:
