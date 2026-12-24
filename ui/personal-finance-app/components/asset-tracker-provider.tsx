@@ -162,6 +162,7 @@ import {
   type ReviewedBalances,
 } from "../domain/balanceImport";
 import { buildCashSchedule } from "../domain/cashCalendar";
+import { type ForecastReview, forecastReview } from "../domain/dataQuality";
 import { forecastPayroll, withForecastPayroll } from "../domain/datedPayroll";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
@@ -183,6 +184,7 @@ import type { SavingEdit } from "../domain/savingScenario";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
+  forecastReview: () => ForecastReview;
   accountDetails: AccountDetailView[];
   pensionEvidence: () => ReturnType<typeof pensionEvidence>;
   investmentPerformance: (
@@ -689,6 +691,15 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   );
   return {
     accounts,
+    forecastReview: () =>
+      forecastReview({
+        repository: forecast,
+        household: data.household,
+        ownership: data.ownership,
+        today,
+        valuation: latestValuation,
+        fi: financialIndependence,
+      }),
     accountDetails,
     pensionEvidence: () => pensionEvidence(data, todayIsoDate()),
     investmentPerformance: (frequency?: PerformanceFrequency) =>

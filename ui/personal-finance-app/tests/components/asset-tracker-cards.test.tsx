@@ -51,6 +51,10 @@ import {
   todayIsoDate,
 } from "@/personal-finance-app/lib";
 import { getDemoAssetTrackerData } from "@/personal-finance-app/lib/demoData";
+import { DataQuality } from "../../components/data-quality";
+import { buildRepository } from "../../domain";
+import { getLatestPortfolioValuation } from "../../domain/assetTrackerQueries";
+import { forecastReview } from "../../domain/dataQuality";
 
 const buildFlowSankeyData = (
   accounts: Parameters<typeof buildFlowSankeyDataAdapter>[0],
@@ -539,6 +543,124 @@ describe("AssetTrackerDashboard", () => {
     expect(screen.getAllByText("Unavailable")).toHaveLength(6);
   });
 
+  it("reviews individual receipt coverage and tests household spending without changing balances", async () => {
+    const data = getDemoAssetTrackerData();
+    const today = "2026-12-18";
+    data.settings.withdrawalRate = 0.04;
+    data.incomeHistory = ["alex", "sam"].map((memberId) => ({
+      date: "2026-11-30",
+      amount: 1000,
+      currency: "GBP",
+      memberId,
+    }));
+    const repository = buildRepository(data);
+    const valuation = getLatestPortfolioValuation(repository);
+    const fi = {
+      ...EMPTY_FI,
+      annualCashFlowWhileMortgage: 24000,
+      projectedFiDate: "2040-03-01",
+    };
+    const input = {
+      repository,
+      household: data.household,
+      ownership: data.ownership,
+      today,
+      valuation,
+      fi,
+    };
+    const review = forecastReview(input);
+    const individual = forecastReview({
+      ...input,
+      household: {
+        ...data.household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+    });
+    expect(individual.people.map((p) => p.id)).toEqual(["sam"]);
+    expect(review.people.map((p) => p.missing.length)).toEqual([11, 11]);
+    const project = vi.fn((change: Parameters<typeof review.project>[0]) => ({
+      date: change.kind === "balance" ? "2040-02-01" : "2040-05-01",
+    }));
+    const buildReview = vi.fn(() => ({ ...review, canCompare: true, project }));
+    mockAssetTracker({
+      valuationDate: valuation?.date,
+      forecastReview: buildReview,
+      financialIndependence: fi,
+      accountDetails: [
+        { id: "demo" } as ReturnType<
+          typeof useAssetTracker
+        >["accountDetails"][number],
+      ],
+    });
+    render(<AssetTrackerDashboard />);
+    expect(buildReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Data quality"));
+    expect(
+      await screen.findByText("What could move your FI date?"),
+    ).toBeVisible();
+    expect(screen.getAllByText(/· 1\/12/)).toHaveLength(2);
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Monthly spending change" }),
+      {
+        target: { value: "250" },
+      },
+    );
+    const spending = screen.getByRole("button", { name: /Ongoing spending/ });
+    fireEvent.click(spending);
+    expect(spending).toHaveAttribute("aria-pressed", "true");
+    expect(spending).toHaveTextContent("£75,000");
+    expect(project).toHaveBeenLastCalledWith({
+      kind: "spending",
+      monthly: 250,
+    });
+    expect(screen.getByText("2 months later")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Review spending" }),
+    ).toHaveAttribute("href", "/assettracker/cash-flow#spending");
+    fireEvent.change(screen.getByRole("combobox", { name: "Older balances" }), {
+      target: { value: "5" },
+    });
+    expect(
+      screen.getByRole("link", { name: "Review account" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("/assettracker/accounts?account="),
+    );
+    expect(project).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "balance" }),
+    );
+    expect(screen.getByText("1 month earlier")).toBeVisible();
+    expect(getLatestPortfolioValuation(repository)).toEqual(valuation);
+  });
+  it("links to the affected cash-flow period and explains why a date is unavailable", () => {
+    const data = getDemoAssetTrackerData();
+    const review = forecastReview({
+      repository: buildRepository(data),
+      household: data.household,
+      ownership: data.ownership,
+      today: "2026-12-18",
+      valuation: null,
+      fi: EMPTY_FI,
+    });
+    mockAssetTracker({
+      forecastReview: () => ({
+        ...review,
+        periods: [
+          { end: "2026-10-31", spending: -50, funding: 100, amount: 100 },
+        ],
+      }),
+    });
+    render(<DataQuality />);
+    expect(screen.getByRole("link", { name: /2026-10-31/ })).toHaveAttribute(
+      "href",
+      "/assettracker/cash-flow?period=2026-10-31#spending",
+    );
+    expect(
+      screen.getByRole("link", { name: "Check FI inputs" }),
+    ).toHaveAttribute("href", "/assettracker/planning#fi-results");
+    expect(screen.getAllByText(/Value unavailable/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
   it("offers clear next steps for an empty portfolio", () => {
     mockAssetTracker();
 

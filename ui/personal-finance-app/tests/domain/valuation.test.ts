@@ -9,6 +9,8 @@ import {
   valuePortfolioAtDate,
 } from "@/personal-finance-app/domain";
 
+import { forecastReview, rankCorrections } from "../../domain/dataQuality";
+
 const source = { kind: "manual" as const, id: "test-entry" };
 
 function mixedCurrencyData(): AssetTrackerData {
@@ -83,6 +85,55 @@ function mixedCurrencyData(): AssetTrackerData {
     },
   });
 }
+
+function reviewAt(data: AssetTrackerData, today: string) {
+  const repository = buildRepository(data);
+  const date = "2025-01-10";
+  return forecastReview({
+    repository,
+    today,
+    household: data.household,
+    ownership: data.ownership,
+    valuation: valuePortfolioAtDate(repository, date),
+    fi: getPortfolioFinancialIndependence(repository, date),
+  });
+}
+
+it("checks the actual price date and ranks older holdings in the reporting currency", () => {
+  const data = mixedCurrencyData();
+  const price = data.priceObservations?.[0];
+  if (!price) throw new Error("Expected a price");
+  price.validAt = "2025-01-09";
+  data.snapshots.push({
+    accountId: "broker-usd",
+    date: "2025-01-10",
+    balance: 5000,
+  });
+  expect(reviewAt(data, "2025-04-09").balances).toEqual([]);
+  const review = reviewAt(data, "2025-04-10");
+  expect(review.balances).toMatchObject([
+    { id: "broker-usd", date: "2025-01-09", value: 800, days: 91 },
+  ]);
+  expect(rankCorrections(review, -10, 100)).toContainEqual(
+    expect.objectContaining({
+      key: "account-broker-usd",
+      gap: 80,
+      change: { kind: "balance", accountId: "broker-usd", amount: 720 },
+    }),
+  );
+});
+
+it("distinguishes zero holdings from an unpriced holding", () => {
+  const data = mixedCurrencyData();
+  data.priceObservations = [];
+  expect(reviewAt(data, "2025-01-10").balances).toMatchObject([
+    { id: "broker-usd", value: null, issues: ["missing_price"] },
+  ]);
+  const holding = data.holdingObservations?.[0];
+  if (!holding) throw new Error("Expected a holding");
+  holding.quantity = 0;
+  expect(reviewAt(data, "2025-01-10").balances).toEqual([]);
+});
 
 describe("portfolio valuation", () => {
   it("values GBP cash and USD quantities in one explicit base currency", () => {
