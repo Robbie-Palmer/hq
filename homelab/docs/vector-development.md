@@ -477,9 +477,12 @@ mode. The host grabs the physical controller and exposes the stable virtual
 is deliberately omitted because forwarding it through the remapper can stall
 input and leave a direction held.
 
-RetroArch uses View + Menu to exit and View + L to toggle fast-forward. Dolphin
-uses View + Menu to exit and View + Y to toggle fast-forward. RPCS3 uses L4 for
-fast-forward. Home is consumed by the remapper and emits Alt + Tab, switching
+L4 toggles fast-forward across RetroArch, Dolphin, Azahar, PPSSPP, RPCS3, Cemu,
+and Xenia. RetroArch, Azahar, PPSSPP, Cemu, and Xenia use a 2x target, while
+Dolphin and RPCS3 disable their frame limit and may run at a game-dependent
+speed. RetroArch retains View + L and Dolphin retains
+View + Y as fallback fast-forward chords. View + Menu exits RetroArch and
+Dolphin. Home is consumed by the remapper and emits Alt + Tab, switching
 directly between an emulator and Steam. R4 stops the active Steam game
 supervisor and returns to the library. The L4 and R4 events are consumed
 instead of also reaching the game as face buttons.
