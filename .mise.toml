@@ -919,6 +919,11 @@ run = "bash scripts/run-finance-signoff.sh quick"
 description = "Run the complete Personal Finance sign-off in parallel"
 run = "bash scripts/run-finance-signoff.sh full"
 
+[tasks."finance:signoff:shared-db"]
+description = "Run the two finance suites that clean the same database in order"
+depends = ["//packages/personal-finance-data:check"]
+depends_post = ["//workers/personal-finance-api:test:integration"]
+
 [tasks."signoff:register"]
 alias = "finance:signoff:register"
 description = "Register the shared HQ sign-off GitHub App on the Pi"

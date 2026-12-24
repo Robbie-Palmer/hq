@@ -7,10 +7,12 @@ fail() {
   exit 1
 }
 
-detect_parallel_jobs() {
-  local cpu_count memory_mb cpu_jobs memory_jobs cgroup_mb
+detect_cpus() {
+  nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1
+}
 
-  cpu_count="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)"
+detect_parallel_jobs() {
+  local cpu_count="$1" memory_mb cpu_jobs memory_jobs cgroup_mb
   memory_mb=""
   if [[ "$(uname -s)" = "Darwin" ]]; then
     memory_mb="$(($(sysctl -n hw.memsize) / 1024 / 1024))"
@@ -61,7 +63,8 @@ case "$mode" in
   *) fail "expected quick or full" ;;
 esac
 
-parallel_jobs="${FINANCE_SIGNOFF_JOBS:-$(detect_parallel_jobs)}"
+cpu_count="$(detect_cpus)"
+parallel_jobs="${FINANCE_SIGNOFF_JOBS:-$(detect_parallel_jobs "$cpu_count")}"
 case "$parallel_jobs" in
   '' | *[!0-9]*) fail "FINANCE_SIGNOFF_JOBS must be a positive integer" ;;
   *) ;;
@@ -77,17 +80,14 @@ tasks=(
   "//packages/personal-finance-contracts:check"
   "//workers/personal-finance-api:check"
 )
-sequential_tasks=()
-
 if [[ "$mode" = "full" ]]; then
+  # Leave CPU and memory for the build and the other test pools.
+  if (( cpu_count >= 16 && parallel_jobs >= 5 )); then
+    export FINANCE_UNIT_WORKERS=8
+  fi
   tasks+=("//:finance:test:fuzz")
   if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
-    # Both integration suites clean shared tables. Keep them isolated in time
-    # when the caller opts into one externally managed test database.
-    sequential_tasks=(
-      "//packages/personal-finance-data:check"
-      "//workers/personal-finance-api:test:integration"
-    )
+    tasks+=("//:finance:signoff:shared-db")
   else
     tasks+=(
       "//packages/personal-finance-data:check"
@@ -105,12 +105,4 @@ for task_index in "${!tasks[@]}"; do
 done
 
 echo "Running ${mode} Personal Finance sign-off with ${parallel_jobs} parallel mise jobs"
-if [[ "${#sequential_tasks[@]}" -eq 0 ]]; then
-  exec mise "${mise_arguments[@]}"
-fi
-
-mise "${mise_arguments[@]}"
-for task in "${sequential_tasks[@]}"; do
-  echo "Running ${task} sequentially against TEST_DATABASE_URL"
-  mise run --jobs "$parallel_jobs" "$task"
-done
+exec mise "${mise_arguments[@]}"

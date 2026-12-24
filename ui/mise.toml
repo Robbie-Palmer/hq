@@ -293,7 +293,7 @@ depends = ["//ui:finance:unit", "//ui:markets:test", "//ui:finance:typecheck"]
 [tasks."finance:unit"]
 description = "Run The Long Sum unit tests"
 depends = ["//ui:install"]
-run = "pnpm exec vitest run --project 'unit-finance-*' --maxWorkers=4"
+run = "pnpm exec vitest run --project 'unit-finance-*' --maxWorkers=\"${FINANCE_UNIT_WORKERS:-4}\""
 
 [tasks."finance:coverage"]
 description = "Run The Long Sum unit tests with LCOV coverage"

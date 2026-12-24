@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import test from 'node:test'
+import { waitForSignoff } from './verify.mjs'
 import { appManifest, repository } from './github.mjs'
 import { accepted, checkName, current, eligible, publish, repo, requested, seal, subject, validate } from './policy.mjs'
 
@@ -13,6 +14,8 @@ const record = {
   number: 21, head, base, image, subject: subject(21, head, base),
   passed: true, log: 'd'.repeat(64), finished: now,
 }
+const good = { name: checkName, app: { id: 42 }, status: 'completed', conclusion: 'success',
+  head_sha: head, external_id: record.subject }
 const source = 'packages/finance-money/src/parse.ts'
 const origin = { full_name: repo }
 const pr = {
@@ -86,8 +89,6 @@ await test('publishes full success or failure, refusing stale heads and bases', 
 })
 
 await test('a same-name check from another App or for another base cannot suppress jobs', async () => {
-  const good = { name: checkName, app: { id: 42 }, status: 'completed', conclusion: 'success',
-    head_sha: head, external_id: record.subject }
   const check = runs => accepted({ runs: () => ({ check_runs: runs }) }, 21, head, base, '42')
   assert.ok(await check([good]))
   assert.ok(!await check([]))
@@ -122,4 +123,23 @@ await test('rejects untrusted GitHub API path segments before sending requests',
   }
   assert.throws(() => api.runs(head + '/..', '42'))
   assert.throws(() => api.runs(head, '42&unexpected'))
+})
+
+await test('checks the full sign-off window without waiting longer or accepting stale evidence', async () => {
+  for (const [ready, moved, verified, elapsed] of [
+    [0, false, true, 0],
+    [239000, false, true, 240000],
+    [239000, true, false, 240000],
+    [241000, false, false, 240000],
+  ]) {
+    let waited = 0
+    const api = github()
+    api.runs = () => ({ check_runs: waited >= ready ? [good] : [] })
+    const pause = ms => {
+      waited += ms
+      if (moved) api.pull = () => ({ ...pr, base: { ...pr.base, sha: '1'.repeat(40) } })
+    }
+    assert.equal(await waitForSignoff(api, pr, '42', pause), verified)
+    assert.equal(waited, elapsed)
+  }
 })
