@@ -278,6 +278,9 @@ class Reconciler:
                 and state.status == "failed"
                 and source_revision == state.last_attempted_source_revision
             )
+            deferred_status: Literal["pending", "failed"] = (
+                "failed" if state.status in ("failed", "applying") else "pending"
+            )
             state = state.model_copy(
                 update={
                     "last_attempted_source_revision": source_revision,
@@ -312,7 +315,7 @@ class Reconciler:
             if result.returncode == DEFERRED_APPLY_STATUS:
                 state = updated_state(
                     state,
-                    status="pending",
+                    status=deferred_status,
                     source_revision=source_revision,
                     relevant_revision=relevant_revision,
                     message="Vector update deferred while a game is running",

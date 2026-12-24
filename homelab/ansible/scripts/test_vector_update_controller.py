@@ -203,6 +203,23 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self.assertEqual(["0", "0"], self.verify_only_attempts())
         self.assertEqual("current", self.state_json()["status"])
 
+    def test_deferral_during_failed_recovery_preserves_recovery_state(self) -> None:
+        revision = self.activate()
+        failed = self.reconcile(check=False, apply_fail=True)
+
+        deferred = self.reconcile(apply_defer=True)
+
+        self.assertNotEqual(0, failed.returncode)
+        self.assertEqual(0, deferred.returncode, deferred.stderr)
+        self.assertEqual("failed", self.state_json()["status"])
+
+        recovered = self.reconcile()
+
+        self.assertEqual(0, recovered.returncode, recovered.stderr)
+        self.assertEqual([revision, revision, revision], self.applied_revisions())
+        self.assertEqual(["0", "1", "1"], self.verify_only_attempts())
+        self.assertEqual("current", self.state_json()["status"])
+
     def test_failed_forced_apply_retries_the_last_successful_revision(self) -> None:
         revision = self.activate()
         self.reconcile()
@@ -342,6 +359,9 @@ printf '%s\n' 1001
             """#!/usr/bin/env bash
 set -euo pipefail
 pattern=${!#}
+if [[ -n ${PGREP_STATUS:-} ]]; then
+  exit "${PGREP_STATUS}"
+fi
 [[ ${ACTIVE_COMMAND:-} =~ ${pattern} ]]
 """,
         )
@@ -353,10 +373,16 @@ pattern=${!#}
         path.write_text(content)
         path.chmod(0o700)
 
-    def run_helper(self, command: str = "") -> subprocess.CompletedProcess[str]:
+    def run_helper(
+        self,
+        command: str = "",
+        *,
+        pgrep_status: str = "",
+    ) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
         environment["PATH"] = f"{self.bin_directory}:{environment['PATH']}"
         environment["ACTIVE_COMMAND"] = command
+        environment["PGREP_STATUS"] = pgrep_status
         return subprocess.run(
             [str(self.helper)],
             check=False,
@@ -390,6 +416,12 @@ pattern=${!#}
 
         self.assertEqual(1, result.returncode, result.stderr)
         self.assertEqual("", result.stdout)
+
+    def test_helper_fails_closed_when_process_inspection_fails(self) -> None:
+        result = self.run_helper(pgrep_status="2")
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn("could not inspect", result.stderr)
 
 
 class VectorUpdateApplyTest(unittest.TestCase):
@@ -519,6 +551,9 @@ case $* in
     fi
     count=$((count + 1))
     printf '%s\n' "${count}" >"${GAME_CHECK_COUNT}"
+    if [[ ${GAME_CHECK_ERROR:-0} == 1 ]]; then
+      exit 2
+    fi
     if [[ ${GAME_ACTIVE:-0} == 1 ]] \
       || [[ ${GAME_ACTIVE_AFTER_CHECK:-0} == 1 && ${count} -ge 2 ]]; then
       printf '%s\n' "retroarch is running"
@@ -746,6 +781,16 @@ vector_development_prepare_ssh() {
         self.assertTrue(self.rebuild_target_log.exists())
         self.assertFalse(self.rebooted.exists())
         self.assertEqual("2", self.game_check_count.read_text().strip())
+
+    def test_activity_detection_failure_stops_the_update(self) -> None:
+        self.power_state.write_text("open\n")
+
+        result = self.apply(GAME_CHECK_ERROR="1")
+
+        self.assertEqual(2, result.returncode)
+        self.assertFalse(self.rebuild_target_log.exists())
+        self.assertFalse(self.rebooted.exists())
+        self.assertIn("could not determine", result.stderr)
 
     def test_failed_revision_retry_verifies_health_without_rebooting(self) -> None:
         self.power_state.write_text("open\n")
