@@ -122,7 +122,9 @@ sleep_interruptibly() {
 
 case ${1:-run} in
   bootstrap)
-    install -d -m 0700 "${controller_bootstrap_directory}"
+    # Kubernetes owns an emptyDir mount root. The pod fsGroup makes it writable,
+    # but the non-root T3 process cannot chmod the mount itself.
+    mkdir -p "${controller_bootstrap_directory}"
     issue_bootstrap_token
     ;;
   bootstrap-health)

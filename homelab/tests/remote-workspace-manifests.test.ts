@@ -3306,6 +3306,13 @@ test("the Vector controller bootstrap session is offline and narrowly scoped", (
   );
 
   mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  writeFileSync(
+    join(binDirectory, "install"),
+    `#!/usr/bin/env bash
+exit 77
+`,
+  );
   writeFileSync(
     join(binDirectory, "t3"),
     `#!/usr/bin/env bash
@@ -3314,6 +3321,7 @@ printf '%s\n' "$@" >"\${ISSUANCE_ARGUMENTS_FILE}"
 printf 'test-bootstrap-token\n'
 `,
   );
+  chmodSync(join(binDirectory, "install"), 0o755);
   chmodSync(join(binDirectory, "t3"), 0o755);
 
   try {
