@@ -251,10 +251,10 @@ function FlowHeader({
       <CardTitle>Regular Flow Map</CardTitle>
       <CardDescription>{flowMapDescription(data)}</CardDescription>
       {data.omittedConversions?.length ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <output className="block text-sm text-muted-foreground">
           Missing exchange rates. Excluded from this map:{" "}
           {data.omittedConversions.join(", ")}
-        </p>
+        </output>
       ) : null}
       {shares.length > 0 && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

@@ -135,6 +135,22 @@ it("saves a dated change of use and routes rental income and costs", async () =>
   });
   expect(screen.getByLabelText("Purchase price (GBP)")).toHaveValue(0);
 });
+it("keeps the same date input when editing a period and removing the preceding change", () => {
+  open(profile);
+  const add = screen.getByText("Add change of use");
+  fireEvent.click(add);
+  change("From", "2025-01-01");
+  fireEvent.click(add);
+  const [, last] = screen.getAllByLabelText("From");
+  const [removeMiddle] = screen.getAllByText("Remove change");
+  if (!last || !removeMiddle) throw new Error("Missing change of use");
+  fireEvent.change(last, { target: { value: "2026-05-01" } });
+  expect(screen.getAllByLabelText("From")[1]).toBe(last);
+  fireEvent.click(removeMiddle);
+  expect(screen.getByLabelText("From")).toBe(last);
+  expect(last).toHaveValue("2026-05-01");
+});
+
 it("shows yields and calculates a return without saving the rent total", async () => {
   const { save } = open(profile);
   expect(screen.getByText(/Gross yield/)).toBeVisible();

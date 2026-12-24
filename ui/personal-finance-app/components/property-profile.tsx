@@ -59,7 +59,7 @@ function UseFields({
         />
       </label>
       <label className={field}>
-        Property use
+        <span>Property use</span>
         <select
           className={selection}
           value={p.use}
@@ -178,10 +178,26 @@ type FormProps = Readonly<{
   reviewedAccountKey?: string;
   saveProfile: ReturnType<typeof select>["setPropertyProfile"];
 }>;
+type PropertyDraft = Omit<PropertyProfile, "history"> & {
+  history: (PropertyPeriod & { rowId: string })[];
+};
+
+// Saved dates are unique. Keep each initial key fixed while editing its date.
+// The profile schema strips the editor-only keys before saving.
+function propertyDraft(profile: PropertyProfile): PropertyDraft {
+  return {
+    ...profile,
+    history: profile.history.map((period) => ({
+      ...period,
+      rowId: period.date,
+    })),
+  };
+}
+
 type DraftProps = Readonly<{
   account: AccountDetailView;
-  draft: PropertyProfile;
-  patch: (values: Partial<PropertyProfile>) => void;
+  draft: PropertyDraft;
+  patch: (values: Partial<PropertyDraft>) => void;
 }>;
 function usePropertyDraft({
   account: a,
@@ -190,7 +206,7 @@ function usePropertyDraft({
 }: FormProps) {
   const saved = a.propertyProfile;
   const [review, setReview] = useState(() => ({
-    reviewedAccountKey: reviewedAccountKey,
+    reviewedAccountKey,
     previous: saved,
   }));
   const blank = (): PropertyProfile => ({
@@ -200,19 +216,19 @@ function usePropertyDraft({
     allowableCosts: 0,
     history: [blankPeriod(a.createdAt)],
   });
-  const [draft, setDraft] = useState<PropertyProfile>(() => saved ?? blank());
+  const [draft, setDraft] = useState(() => propertyDraft(saved ?? blank()));
 
-  const [message, status] = useState("");
+  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const today = todayIsoDate();
-  function patch(values: Partial<PropertyProfile>) {
+  function patch(values: Partial<PropertyDraft>) {
     setDraft({ ...draft, ...values });
-    status("");
+    setMessage("");
   }
   async function save(data: PropertyProfile | null) {
     if (!review.reviewedAccountKey) return;
     setBusy(true);
-    status("Saving…");
+    setMessage("Saving…");
     try {
       await setPropertyProfile({
         accountId: a.id,
@@ -221,10 +237,12 @@ function usePropertyDraft({
         profile: data,
       });
       setReview({ ...review, previous: data ?? undefined });
-      setDraft(data ?? blank());
-      status(data ? "Property saved" : "Details removed");
+      setDraft(
+        data ? { ...data, history: draft.history } : propertyDraft(blank()),
+      );
+      setMessage(data ? "Property saved" : "Details removed");
     } catch (error) {
-      status(
+      setMessage(
         error instanceof Error
           ? error.message
           : "Could not save property details.",
@@ -290,9 +308,7 @@ function PropertyForm(props: FormProps) {
           </Button>
         )}
       </div>
-      <p className={note} role="status">
-        {feedback}
-      </p>
+      <output className={`block ${note}`}>{feedback}</output>
     </fieldset>
   );
 }
@@ -342,21 +358,31 @@ function PropertyHistoryFields({
   patch,
   today,
 }: DraftProps & Readonly<{ today: string }>) {
+  const { history } = draft;
   function addPeriod() {
-    const previous = draft.history.at(-1) ?? blankPeriod(today);
-    patch({ history: [...draft.history, { ...previous, date: today }] });
+    const previous = history.at(-1) ?? blankPeriod(today);
+    const next = { ...previous, date: today, rowId: crypto.randomUUID() };
+    patch({ history: [...history, next] });
+  }
+  function removePeriod(rowId: string) {
+    patch({ history: history.filter((p) => p.rowId !== rowId) });
   }
   return (
     <>
-      {draft.history.map((period, i) => (
-        <fieldset className="space-y-1 border-l-2 border-muted pl-3" key={i}>
+      {history.map((period, i) => (
+        <fieldset
+          className="space-y-1 border-l-2 border-muted pl-3"
+          key={period.rowId}
+        >
           <UseFields
             period={period}
             initial={!i}
             currency={a.currency}
             change={(next) => {
               patch({
-                history: draft.history.map((p, j) => (i === j ? next : p)),
+                history: history.map((p) =>
+                  p.rowId === period.rowId ? { ...next, rowId: p.rowId } : p,
+                ),
               });
             }}
           />
@@ -364,11 +390,7 @@ function PropertyHistoryFields({
             <Button
               size="sm"
               variant="ghost"
-              onClick={() =>
-                patch({
-                  history: draft.history.filter((_, j) => j !== i),
-                })
-              }
+              onClick={() => removePeriod(period.rowId)}
             >
               Remove change
             </Button>

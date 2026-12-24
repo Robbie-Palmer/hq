@@ -86,7 +86,7 @@ export type AccountDetailView = AccountSummaryView & {
   closedAt?: string;
   expectedReturnChanges?: ExpectedReturnChange[];
   linkedAccountId?: string;
-  propertyProfile?: Account["propertyProfile"];
+  propertyProfile?: NonNullable<Account["propertyProfile"]>;
   mortgageTerms?: NonNullable<Account["mortgageTerms"]>;
   snapshots: BalanceSnapshotView[];
   capitalFlows: { date: string; amount: number; kind?: CapitalFlowKind }[];
