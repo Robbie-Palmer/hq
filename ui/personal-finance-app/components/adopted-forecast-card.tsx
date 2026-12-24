@@ -33,6 +33,7 @@ import {
   formatCurrency,
   formatCurrencyAxisTick,
 } from "@/personal-finance-app/lib";
+import { latestPosition } from "../domain/forecastHistory";
 import { useAssetTracker } from "./asset-tracker-provider";
 
 function formatDate(value: string): string {
@@ -244,7 +245,9 @@ function BalanceComparisonChart({
   currency: Currency;
 }>) {
   const data = reconciliation.balances.flatMap((balance) =>
-    balance.observedBalance == null
+    balance.observedBalance == null ||
+    balance.variance == null ||
+    balance.observedAt !== balance.checkpointDate
       ? []
       : [
           {
@@ -393,54 +396,6 @@ function PrimaryVarianceChart({
   );
 }
 
-type ForecastPosition = {
-  checkpointDate: string;
-  observedAt: string;
-  expected: number;
-  observed: number;
-  observedCount: number;
-  accountCount: number;
-};
-
-function latestPosition(
-  reconciliation: AdoptedForecastReconciliation,
-): ForecastPosition | null {
-  const observed = reconciliation.balances.filter(
-    (balance) => balance.observedBalance != null,
-  );
-  const checkpointDate = observed
-    .map(({ checkpointDate: date }) => date)
-    .toSorted((left, right) => left.localeCompare(right))
-    .at(-1);
-  if (checkpointDate == null) return null;
-  const atCheckpoint = observed.filter(
-    (balance) => balance.checkpointDate === checkpointDate,
-  );
-  const observedAt = atCheckpoint
-    .flatMap((balance) =>
-      balance.observedAt == null ? [] : [balance.observedAt],
-    )
-    .toSorted((left, right) => left.localeCompare(right))
-    .at(-1);
-  if (observedAt == null) return null;
-  return {
-    checkpointDate,
-    observedAt,
-    expected: atCheckpoint.reduce(
-      (total, balance) => total + balance.expectedBalance,
-      0,
-    ),
-    observed: atCheckpoint.reduce(
-      (total, balance) => total + (balance.observedBalance ?? 0),
-      0,
-    ),
-    observedCount: atCheckpoint.length,
-    accountCount: reconciliation.balances.filter(
-      (balance) => balance.checkpointDate === checkpointDate,
-    ).length,
-  };
-}
-
 function forecastStatus(
   reconciliation: AdoptedForecastReconciliation,
   variance: number | null,
@@ -476,6 +431,38 @@ function forecastHeadline(
   return `${formatCurrency(Math.abs(Math.round(variance)), currency)} ${variance > 0 ? "above" : "below"} forecast`;
 }
 
+function PositionReview({
+  position,
+  currency,
+}: Readonly<{
+  position: NonNullable<ReturnType<typeof latestPosition>>;
+  currency: Currency;
+}>) {
+  const { missing, largest, accountCount } = position;
+  if (missing.length)
+    return (
+      <p className="mt-2 text-sm">
+        Check{" "}
+        {missing
+          .slice(0, 3)
+          .map((b) => b.accountName)
+          .join(", ")}
+        {missing.length > 3 && ` and ${missing.length - 3} more`}. A total needs
+        same-day balances after adoption.
+      </p>
+    );
+  if (accountCount < 2 || !largest?.variance || position.variance == null)
+    return null;
+  return (
+    <p className="mt-2 text-sm">
+      Largest difference · {largest.accountName} was{" "}
+      {formatCurrency(Math.abs(largest.variance), currency)}{" "}
+      {largest.variance > 0 ? "above" : "below"} forecast. Check transfers and
+      payments before revising return assumptions.
+    </p>
+  );
+}
+
 function SummaryStatus({
   reconciliation,
   currency,
@@ -484,8 +471,7 @@ function SummaryStatus({
   currency: Currency;
 }>) {
   const position = latestPosition(reconciliation);
-  const variance =
-    position == null ? null : position.observed - position.expected;
+  const variance = position?.variance ?? null;
   const status = forecastStatus(reconciliation, variance);
   const headline = forecastHeadline(reconciliation, variance, currency);
   return (
@@ -498,8 +484,9 @@ function SummaryStatus({
         <p className="mt-1 text-xs text-muted-foreground">
           {position == null
             ? "No balance observation yet"
-            : `Observed ${formatDate(position.observedAt)} · ${position.observedCount} of ${position.accountCount} balances`}
+            : `${position.observedCount ? "Observed" : "Checkpoint"} ${formatDate(position.date)} · ${position.observedCount} of ${position.accountCount} balances`}
         </p>
+        {position && <PositionReview position={position} currency={currency} />}
       </div>
       <Badge variant={status.variant}>{status.label}</Badge>
     </section>

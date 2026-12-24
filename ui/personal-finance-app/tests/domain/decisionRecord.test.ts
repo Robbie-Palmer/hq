@@ -13,6 +13,13 @@ import {
   reconcileDecisionRecord,
 } from "@/personal-finance-app/domain";
 
+import {
+  cashReview,
+  forecastHistory,
+  latestPosition,
+  reviewAccuracy,
+} from "../../domain/forecastHistory";
+
 const recordedAt = "2026-10-17T12:00:00.000Z";
 
 function decisionInput() {
@@ -231,6 +238,194 @@ describe("decision records", () => {
     });
   });
 
+  it("counts a matched checkpoint once, excluding late observations and hindsight", () => {
+    expect(
+      reviewAccuracy(
+        [
+          { date: "2026-05-01", values: { original: 5, observed: 4 } },
+          {
+            date: "2026-06-01",
+            values: { original: 8, revised: 7, later: 6, observed: 6 },
+          },
+          { date: "2026-07-01", values: { revised: 10 } },
+          { date: "2026-07-03", values: { observed: 25 } },
+        ],
+        [
+          { id: "original", adopted: "2026-04-01" },
+          { id: "revised", adopted: "2026-05-15" },
+          { id: "later", adopted: "2026-06-01" },
+        ],
+      ),
+    ).toEqual({ count: 2, below: 2, above: 0, mean: -1 });
+  });
+  it.each([null, "2026-07-01"])(
+    "freezes the FI result %s and dates late observations separately",
+    (expectedDate) => {
+      const data = liveForecastData();
+      const comparison = liveComparison({
+        decisionId: "renovation",
+        actionKind: "payment",
+        actionDate: "2026-06-01",
+        actionAmount: 8000,
+        planningCaseId: "home-plan",
+      });
+      comparison.fiTarget = 12000;
+      comparison.goalDates.expected = expectedDate;
+      const input = buildAdoptDecisionForecastInput(
+        buildRepository(data),
+        comparison,
+        { title: "Forecast", calculationVersion: "v1", reserveMonths: 6 },
+      );
+      const adopted = applyAdoptDecisionForecast(data, input, recordedAt);
+      const forecast = AssetTrackerDataSchema.parse(
+        adopted,
+      ).decisionRecords?.find((r) => r.kind === "adopted-forecast");
+      if (!forecast) throw new Error("Missing forecast");
+      expect(forecast.fiProjection).toEqual({
+        expectedDate,
+        through: "2026-07-01",
+        target: 12000,
+      });
+      const latest = {
+        ...forecast,
+        id: "new",
+        adoptedAt: "2026-11-01T12:00:00.000Z",
+        calculationVersion: "v2",
+      };
+      const repository = buildRepository({
+        ...data,
+        snapshots: [{ accountId: "cash", date: "2026-07-03", balance: 10000 }],
+      });
+      const history = () =>
+        forecastHistory([latest, forecast], "cash", (f) =>
+          reconcileAdoptedDecisionForecast(f, repository),
+        );
+      const late = reconcileAdoptedDecisionForecast(
+        { ...forecast, adoptedAt: "2026-04-17T12:00:00.000Z" },
+        repository,
+      );
+      expect(late.balances[0]).toMatchObject({
+        observedAt: "2026-07-03",
+        variance: null,
+      });
+      expect(latestPosition(late)?.variance).toBeNull();
+      expect(history()).toEqual(history());
+      expect(history()?.lines.map((l) => l.version)).toEqual(["v1", "v2"]);
+      expect(history()?.missing).toBe(0);
+      const early = { ...forecast, adoptedAt: "2026-04-17T12:00:00Z" };
+      const overdue = forecastHistory(
+        [early, { ...early, id: "duplicate" }],
+        "cash",
+        (f) => reconcileAdoptedDecisionForecast(f, repository),
+        "2026-07-02",
+      );
+      expect(overdue?.missing).toBe(1);
+      expect(overdue?.data).toEqual([
+        { date: "2026-07-01", values: { forecast0: 12000, forecast1: 12000 } },
+      ]);
+      expect(history()?.data).toEqual([
+        { date: "2026-07-01", values: { forecast0: 12000, forecast1: 12000 } },
+        { date: "2026-07-03", values: { observed: 10000 } },
+      ]);
+    },
+  );
+  it("replays the saved monthly checks and separates recurring cash changes from one-off movements", () => {
+    const data = liveForecastData();
+    const comparison = liveComparison({
+      decisionId: "renovation",
+      planningCaseId: "home-plan",
+      actionKind: "payment",
+      actionDate: "2026-06-01",
+      actionAmount: 8000,
+    });
+    const sample = comparison.timeline[0];
+    if (!sample) throw new Error("Missing checkpoint");
+    const dates = [
+      "2026-02-01",
+      "2026-03-01",
+      "2026-04-01",
+      "2026-05-01",
+      "2026-06-01",
+      "2026-07-01",
+    ];
+    const input = buildAdoptDecisionForecastInput(
+      buildRepository(data),
+      {
+        ...comparison,
+        timeline: dates.map((date) => ({
+          ...sample,
+          date,
+          isMaterialDate: date === sample.date,
+        })),
+      },
+      {
+        title: "Cash review",
+        calculationVersion: "v1",
+        reserveMonths: 3,
+        reviewFrom: "2026-01-17",
+      },
+    );
+    const adopted = applyAdoptDecisionForecast(
+      data,
+      input,
+      "2026-01-17T12:00:00Z",
+    );
+    const forecast = AssetTrackerDataSchema.parse(
+      adopted,
+    ).decisionRecords?.find((r) => r.kind === "adopted-forecast");
+    if (!forecast) throw new Error("Missing forecast");
+    expect(forecast.balanceCheckpoints.map((b) => b.date)).toEqual(dates);
+    const today = "2026-05-10";
+    const inspect = (errors: number[], late = false) => {
+      const repository = buildRepository({
+        ...adopted,
+        capitalFlows: [
+          {
+            accountId: "cash",
+            date: "2026-03-10",
+            amount: 1000,
+            kind: "personalSaving",
+          },
+        ],
+        snapshots: [
+          ...data.snapshots,
+          ...errors.map((e, i) => ({
+            accountId: "cash",
+            date: i === 1 && late ? "2026-03-02" : (dates[i] ?? ""),
+            balance: 12000 + e + (i >= 2 ? 1000 : 0),
+          })),
+        ],
+      });
+      const history = forecastHistory(
+        [forecast],
+        "cash",
+        (f) => reconcileAdoptedDecisionForecast(f, repository),
+        today,
+      );
+      if (!history) throw new Error("Missing review");
+      return { missing: history.missing, ...cashReview(history.review, today) };
+    };
+    expect(inspect([0, -28, -59, -89])).toMatchObject({
+      missing: 0,
+      next: "2026-06-01",
+      suggestion: {
+        monthly: -30,
+        preview: {
+          expected: 12000,
+          rebased: 12911,
+          adjusted: expect.closeTo(12880.45, 2),
+        },
+      },
+    });
+    expect(inspect([0, 28, 59, 89]).suggestion?.monthly).toBe(30);
+    expect(inspect([-100, -100, -100, -100]).suggestion).toBeUndefined();
+    expect(inspect([0, -28, 59, -89]).suggestion).toBeUndefined();
+    expect(inspect([0, -28, -59, -89], true)).toEqual({
+      missing: 1,
+      next: "2026-06-01",
+    });
+  });
+
   it("reconciles actual cash flows and balances without changing the adopted forecast", () => {
     const data = liveForecastData();
     const input = buildAdoptDecisionForecastInput(
@@ -248,7 +443,11 @@ describe("decision records", () => {
         reserveMonths: 6,
       },
     );
-    const adopted = applyAdoptDecisionForecast(data, input, recordedAt);
+    const adopted = applyAdoptDecisionForecast(
+      data,
+      input,
+      "2026-04-17T12:00:00.000Z",
+    );
     const forecast = adopted.decisionRecords?.find(
       (record) => record.kind === "adopted-forecast",
     );
@@ -331,6 +530,31 @@ describe("decision records", () => {
     );
 
     expect(forecast).toEqual(frozen);
+    const cash = reconciliation.balances[0];
+    if (!cash) throw new Error("Missing cash checkpoint");
+    const other = {
+      ...cash,
+      accountId: "savings",
+      accountName: "Savings",
+      variance: -200,
+      expectedBalance: 500,
+      observedBalance: 300,
+    };
+    const position = (observedAt: string) =>
+      latestPosition({
+        ...reconciliation,
+        balances: [...reconciliation.balances, { ...other, observedAt }],
+      });
+    expect(position("2026-07-01")).toMatchObject({
+      variance: 1200,
+      observedCount: 2,
+      largest: { accountId: "cash" },
+    });
+    expect(position("2026-07-03")).toMatchObject({
+      variance: null,
+      observedCount: 1,
+      missing: [{ accountId: "savings" }],
+    });
     expect(reconciliation.balances[0]).toMatchObject({
       currency: "GBP",
       expectedBalance: 12_000,

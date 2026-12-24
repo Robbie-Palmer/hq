@@ -2357,6 +2357,70 @@ describe("AdoptedForecastCard", () => {
     );
   });
 
+  it("totals matching accounts and highlights the largest absolute difference", () => {
+    const account = {
+      checkpointDate: "2027-07-01",
+      accountId: "current",
+      accountName: "Current account",
+      currency: "GBP" as const,
+      expectedBalance: 20000,
+      observedBalance: 19500,
+      observedAt: "2027-07-01",
+      variance: -500,
+    };
+    mockAssetTracker({
+      reconcileAdoptedForecast: vi.fn(() => ({
+        actions: [],
+        balances: [
+          account,
+          {
+            ...account,
+            accountId: "reserve",
+            accountName: "Reserve",
+            observedBalance: 20600,
+            variance: 600,
+          },
+        ],
+        varianceSources: [],
+      })),
+    });
+    render(<AdoptedForecastCard forecast={forecast} />);
+    expect(screen.getByText("£100 above forecast")).toBeVisible();
+    expect(screen.getByText(/Largest difference/)).toHaveTextContent(
+      "Reserve was £600 above forecast",
+    );
+  });
+
+  it("keeps late observations out of the checkpoint total and comparison chart", () => {
+    mockAssetTracker({
+      reconcileAdoptedForecast: vi.fn(() => ({
+        actions: [],
+        balances: [
+          {
+            checkpointDate: "2027-07-01",
+            accountId: "current",
+            accountName: "Current account",
+            currency: "GBP" as const,
+            expectedBalance: 20000,
+            observedBalance: 19500,
+            observedAt: "2027-07-02",
+            variance: null,
+          },
+        ],
+        varianceSources: [],
+      })),
+    });
+    render(<AdoptedForecastCard forecast={forecast} />);
+    expect(screen.getByText("Waiting for observations")).toBeVisible();
+    expect(screen.getByText(/A total needs same-day balances/)).toBeVisible();
+    expect(
+      screen.getByText("Checkpoint 1 Jul 2027 · 0 of 1 balances"),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Account balance comparison"),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows why a decision was reopened and links to scenario review", () => {
     mockAssetTracker({
       reconcileAdoptedForecast: vi.fn(() => ({

@@ -548,10 +548,11 @@ export function buildHouseholdAdoptedDecisionForecast(
   };
   const comparison = householdDecisionComparison(forecast, today)(input);
   return buildAdoptDecisionForecastInput(forecast, comparison, {
+    reviewFrom: today,
     title:
       input.title ??
       `${comparison.judgments.map(({ name }) => name).join(" + ")} live forecast`,
-    calculationVersion: "decision-scenario-v1",
+    calculationVersion: "decision-scenario-v2",
     reserveMonths: input.reserveMonths,
   });
 }
