@@ -21,6 +21,8 @@ const manual: ReturnType<typeof employmentPayReferences>[number] = {
   displayName: "Sam",
   annualTakeHome: null,
   annualGrossSalary: null,
+  annualOtherDeductions: undefined,
+  unsupportedPayroll: undefined,
   annualRecordedGrossPay: null,
   salaryNewerThanTakeHome: false,
   annualEmployerPension: 0,

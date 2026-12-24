@@ -52,6 +52,7 @@ const employeeTaxTreatment = {
 } as const;
 
 export type JobMoveCompensation = {
+  payroll?: { incomeTax: number; employeeNI: number };
   annualTakeHomePay: number;
   annualEmployeePensionContribution: number;
   annualContractualEmployerPensionContribution: number;
@@ -499,6 +500,10 @@ export function calculateJobMoveCompensation(
   );
   if (result?.available) {
     return {
+      payroll: {
+        incomeTax: result.components.incomeTaxPence / 100,
+        employeeNI: result.components.employeeNationalInsurancePence / 100,
+      },
       annualTakeHomePay: result.components.takeHomePayPence / 100,
       annualEmployeePensionContribution:
         result.components.employeePensionContributionPence / 100,

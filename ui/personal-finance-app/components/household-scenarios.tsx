@@ -1,0 +1,360 @@
+"use client";
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
+import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
+import { useId, useMemo, useState } from "react";
+import { useAssetTracker } from "./asset-tracker-provider";
+import { ScenarioEvents } from "./scenario-events";
+import {
+  availablePensions,
+  compareHousehold,
+  fresh,
+  type ScenarioInput,
+  type ScenarioTracker,
+  scenarioFields,
+} from "./scenario-plan";
+import { Amount, gbp, monthLabel, selection } from "./tradeoff-fields";
+
+type Person = HouseholdScenario["members"][number];
+function DateField({
+  label,
+  date,
+  change,
+}: Readonly<{
+  label: string;
+  date?: string;
+  change: (value: string) => void;
+}>) {
+  const id = useId();
+  return (
+    <label htmlFor={id} className="grid min-w-0 gap-1 text-xs">
+      {label}
+      <Input
+        id={id}
+        type="date"
+        className="min-w-0"
+        value={date ?? ""}
+        onChange={(e) => change(e.target.value)}
+      />
+    </label>
+  );
+}
+function PensionChoice({
+  person: m,
+  options,
+  update,
+}: Readonly<{
+  person: Person;
+  options: ReturnType<typeof availablePensions>;
+  update: (patch: Partial<Person>) => void;
+}>) {
+  const id = useId();
+  return (
+    <label className="col-span-2 grid min-w-0 gap-1 text-xs" htmlFor={id}>
+      Pension account
+      <select
+        id={id}
+        className={selection}
+        value={m.pensionAccountId ?? ""}
+        onChange={(e) =>
+          update({
+            pensionAccountId: e.target.value || undefined,
+          })
+        }
+      >
+        <option value="">No pension selected</option>
+        {options.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function PersonFields({
+  person: m,
+  input,
+  tracker: t,
+  update,
+}: Readonly<{
+  person: Person;
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+  update: (patch: Partial<Person>) => void;
+}>) {
+  const options = availablePensions(input, t, m.memberId);
+  return (
+    <fieldset className="grid min-w-0 grid-cols-2 items-end gap-3 rounded-lg border p-3">
+      <legend className="px-1 font-semibold">
+        {t.household.members.find((p) => p.id === m.memberId)?.displayName ??
+          "Former member"}
+      </legend>
+      <Amount
+        label="Monthly take-home"
+        value={m.monthlyTakeHome}
+        onChange={(monthlyTakeHome) => update({ monthlyTakeHome })}
+      />
+      <DateField
+        label="First month off work"
+        date={m.stopDate}
+        change={(stopDate) => update({ stopDate })}
+      />
+      <PensionChoice person={m} options={options} update={update} />
+      <Amount
+        label="Monthly pension in"
+        value={m.monthlyPension}
+        onChange={(monthlyPension) => update({ monthlyPension })}
+      />
+      <Amount
+        label="Extra monthly income"
+        value={m.monthlyLaterIncome}
+        onChange={(monthlyLaterIncome) => update({ monthlyLaterIncome })}
+      />
+      <DateField
+        label="Extra income from"
+        date={m.laterIncomeDate}
+        change={(value) => update({ laterIncomeDate: value || undefined })}
+      />
+    </fieldset>
+  );
+}
+
+type Comparison = ReturnType<typeof compareHousehold>;
+function Balances({
+  result,
+}: Readonly<{ result: NonNullable<Comparison["result"]> }>) {
+  return (
+    <details>
+      <summary className="cursor-pointer">Monthly balances</summary>
+      <div className="max-h-80 overflow-auto">
+        <table className="w-full text-right text-xs">
+          <thead className="sticky top-0 bg-background">
+            <tr>
+              <th scope="col">Statement</th>
+              <th scope="col">Cash</th>
+              <th scope="col">Accessible</th>
+              <th scope="col">Gap</th>
+              <th scope="col">Borrowing</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.rows.map((r, i) => (
+              <tr key={r.date}>
+                <th scope="row" className="py-1 font-normal">
+                  {r.date}
+                </th>
+                <td>{gbp(result.cashBalances[i] ?? 0)}</td>
+                <td>{gbp(r.accessible)}</td>
+                <td>{gbp(r.shortfall)}</td>
+                <td>{gbp(r.shortfallDebt ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function TaxSummary({
+  tax,
+}: Readonly<{ tax: NonNullable<Comparison["tax"]> }>) {
+  return (
+    <>
+      {tax.known > 0 && (
+        <p>
+          Estimated tax on pay with events includes {gbp(tax.personal)} personal
+          tax and {gbp(tax.ni)} employee NI. Company tax totals{" "}
+          {gbp(tax.company)} and employer NI totals {gbp(tax.employer)} where
+          available.
+        </p>
+      )}
+      {tax.missing > 0 && (
+        <p>
+          Tax breakdown unavailable for {tax.missing} months of work across the
+          household. Net pay still counts.
+        </p>
+      )}
+    </>
+  );
+}
+
+type Summary = NonNullable<Comparison["result"]>["summary"];
+function comparisonRows(before: Summary, summary: Summary) {
+  const gap = (date?: string) => (date ? monthLabel(date) : "None");
+  return [
+    [
+      "First cash depletion",
+      gap(before.firstCashGap),
+      gap(summary.firstCashGap),
+    ],
+    ["First spending gap", gap(before.shortfall), gap(summary.shortfall)],
+    ["Peak borrowing", gbp(before.peakDebt), gbp(summary.peakDebt)],
+    ["Lowest accessible balance", gbp(before.low), gbp(summary.low)],
+    ["Final net worth", gbp(before.netWorth), gbp(summary.netWorth)],
+  ];
+}
+function Results({ comparison }: Readonly<{ comparison: Comparison }>) {
+  const { baseline, result, tax } = comparison;
+  if (!result) return <p role="alert">{comparison.error}</p>;
+  const summary = result.summary;
+  const rows = comparisonRows(baseline.summary, summary);
+  return (
+    <div className="space-y-3" aria-live="polite">
+      <div className="overflow-x-auto">
+        <table className="w-full text-right text-sm">
+          <caption className="text-left font-medium">
+            Through {monthLabel(result.plan.endDate)}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" className="text-left">
+                Measure
+              </th>
+              <th scope="col">No events</th>
+              <th scope="col">With events</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, before, after]) => (
+              <tr key={label} className="border-t">
+                <th scope="row" className="py-2 text-left font-normal">
+                  {label}
+                </th>
+                <td>{before}</td>
+                <td>{after}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Change in final net worth{" "}
+        <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Cash can run out before other accessible accounts. Unfunded spending
+        adds to borrowing at 7% a year with no repayments.
+      </p>
+      <TaxSummary tax={tax} />
+      <Balances result={result} />
+    </div>
+  );
+}
+function Introduction({ start }: Readonly<{ start: string }>) {
+  return (
+    <>
+      <p>
+        Set each person’s pay and first month off work, then compare the same
+        plan with and without timeline events. All amounts are in pounds.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        This trial uses the central forecast from {monthLabel(start)}. Pay and
+        event amounts stay fixed. Mortgage instalments, planned payments and
+        delayed income are already included. Add only extra income below.
+        Changes here are temporary.
+      </p>
+    </>
+  );
+}
+
+function Editor({
+  input,
+  tracker,
+}: Readonly<{
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+}>) {
+  const [draft, set] = useState(() => fresh(input, tracker));
+  const comparison = useMemo(
+    () => compareHousehold(input, tracker, draft),
+    [input, tracker, draft],
+  );
+  return (
+    <div className="space-y-4 pt-3">
+      <Introduction start={input.facts.startDate} />
+      <Amount
+        label="Annual spending excluding scheduled mortgage payments"
+        value={draft.annualSpending}
+        onChange={(annualSpending) => set({ ...draft, annualSpending })}
+      />
+      <div className="grid gap-3 xl:grid-cols-2">
+        {draft.members.map((m) => (
+          <PersonFields
+            key={m.memberId}
+            person={m}
+            input={input}
+            tracker={tracker}
+            update={(patch) =>
+              set({
+                ...draft,
+                members: draft.members.map((person) =>
+                  person === m ? { ...m, ...patch } : person,
+                ),
+              })
+            }
+          />
+        ))}
+      </div>
+      <ScenarioEvents
+        scenario={draft}
+        tracker={tracker}
+        start={input.facts.startDate}
+        change={(events) => set({ ...draft, events })}
+      />
+      <Button variant="outline" onClick={() => set(fresh(input, tracker))}>
+        Reset household timeline
+      </Button>
+      <Results comparison={comparison} />
+    </div>
+  );
+}
+function Trial({ input }: Readonly<{ input: ScenarioInput }>) {
+  const source = useAssetTracker(scenarioFields);
+  // Older offers belong to the first household member, even in a filtered view.
+  const tracker = useMemo(
+    () => ({
+      ...source,
+      jobMoveScenarios: source.jobMoveScenarios.map((job) =>
+        job.householdMemberId
+          ? job
+          : {
+              ...job,
+              householdMemberId: source.household.members[0]?.id,
+            },
+      ),
+    }),
+    [source],
+  );
+  const key = JSON.stringify([
+    tracker.localDatasetId,
+    tracker.household.id,
+    tracker.household.activeScope,
+    tracker.household.members.map((m) => m.id),
+    input.facts.startDate,
+    input.endDate,
+    input.facts.plannedRetirementDate,
+    input.facts.annualSpending,
+  ]);
+  return <Editor key={key} input={input} tracker={tracker} />;
+}
+export function HouseholdScenarios({
+  input,
+}: Readonly<{ input: ScenarioInput }>) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details
+      className="space-y-3 rounded-lg border p-4 text-sm"
+      onToggle={(e) => {
+        if (e.currentTarget.open) setOpened(true);
+      }}
+    >
+      <summary className="cursor-pointer font-medium">
+        Compare household timelines
+      </summary>
+      {opened && <Trial input={input} />}
+    </details>
+  );
+}

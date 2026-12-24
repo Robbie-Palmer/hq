@@ -3,6 +3,7 @@ import type {
   RetirementProjectionRangeComparison,
 } from "@/personal-finance-app/domain";
 import { formatCurrency } from "@/personal-finance-app/lib";
+import { HouseholdScenarios } from "./household-scenarios";
 import { LifetimeTimeline } from "./lifetime-timeline";
 import { RetirementMilestones } from "./retirement-milestones";
 import { RetirementRiskPanel } from "./retirement-risk-explorer";
@@ -354,6 +355,9 @@ export function RetirementStressResults({
         currency={currency}
       />
       <RetirementMilestones input={comparison.stopSearch} currency={currency} />
+      {currency === "GBP" && (
+        <HouseholdScenarios input={comparison.stopSearch} />
+      )}
       {currency === "GBP" && (
         <WorkSpendingExplorer plan={comparison.stopSearch} />
       )}
