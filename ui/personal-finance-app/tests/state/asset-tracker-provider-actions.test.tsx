@@ -82,6 +82,11 @@ const commandMappings = [
     "setHouseholdRelationship",
     "household relationship updated",
   ],
+  [
+    "saveHouseholdScenario",
+    "saveHouseholdScenario",
+    "household timelines updated",
+  ],
   ["saveSavingScenario", "saveSavingScenario", "saving scenarios updated"],
   ["saveRetirementDraft", "saveRetirementDraft", "retirement plan saved"],
   ["savePosition", "savePosition", "loan or equity updated"],

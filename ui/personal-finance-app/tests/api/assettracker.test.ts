@@ -185,6 +185,144 @@ describe("createLocalAssetTrackerApi", () => {
     ).toThrow(/unique pair/);
   });
 
+  it("keeps named timelines across backup and restore and rejects older edits", async () => {
+    mockLocks();
+    const api = createApi();
+    const members = ["alex", "sam"].map((memberId) => ({
+      memberId,
+      monthlyTakeHome: 2000,
+      monthlyPension: 0,
+      monthlyLaterIncome: 0,
+      stopDate: "2040-05-01",
+    }));
+    const scenario = {
+      id: "family",
+      name: "Base",
+      currency: "GBP" as const,
+      annualSpending: 24000,
+      members,
+      endDate: "2060-01-01",
+    };
+    const initial = await api.saveHouseholdScenario({
+      scenario,
+      localDatasetId: undefined,
+    });
+    const previous = initial.householdScenarios?.[0];
+    expect(previous).toEqual(scenario);
+    const alternative = {
+      ...scenario,
+      id: "break",
+      name: "Leave",
+      compareId: "family",
+    };
+    await api.saveHouseholdScenario({
+      scenario: alternative,
+      localDatasetId: undefined,
+    });
+    const updated = { ...scenario, annualSpending: 25000 };
+    const saved = await api.saveHouseholdScenario({
+      previous,
+      scenario: updated,
+      localDatasetId: undefined,
+    });
+    expect(saved.householdScenarios).toEqual([alternative, updated]);
+    expect(window.localStorage.getItem("assettracker:data:v9")).toBeTruthy();
+    await expect(
+      api.saveHouseholdScenario({ previous, localDatasetId: undefined }),
+    ).rejects.toThrow(/changed/);
+    await expect(
+      api.saveHouseholdScenario({
+        previous,
+        scenario,
+        localDatasetId: undefined,
+      }),
+    ).rejects.toThrow(/changed/);
+    await expect(
+      api.saveHouseholdScenario({
+        scenario: { ...scenario, id: "partial", members: members.slice(0, 1) },
+        localDatasetId: undefined,
+      }),
+    ).rejects.toThrow(/members changed/);
+    await expect(
+      api.saveHouseholdScenario({
+        scenario: { ...scenario, id: "third", compareId: "missing" },
+        localDatasetId: undefined,
+      }),
+    ).rejects.toThrow(/another timeline/);
+    expect(() =>
+      AssetTrackerDataSchema.parse({
+        ...saved,
+        householdScenarios: [updated, updated],
+      }),
+    ).toThrow(/unique IDs/);
+    expect(() =>
+      AssetTrackerDataSchema.parse({
+        ...saved,
+        householdScenarios: [alternative],
+      }),
+    ).toThrow(/another timeline/);
+    expect(() =>
+      AssetTrackerDataSchema.parse({
+        ...saved,
+        householdScenarios: [{ ...updated, compareId: updated.id }],
+      }),
+    ).toThrow(/another timeline/);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(11);
+    const restored = await api.restoreBackup(backup);
+    expect(restored.householdScenarios).toEqual([alternative, updated]);
+    await expect(
+      api.saveHouseholdScenario({
+        previous: alternative,
+        localDatasetId: undefined,
+      }),
+    ).rejects.toThrow(/changed/);
+    const { localDatasetId } = restored;
+    await api.setActiveHouseholdScope({ kind: "member", memberId: "alex" });
+    await expect(
+      api.saveHouseholdScenario({ previous: alternative, localDatasetId }),
+    ).rejects.toThrow(/changed/);
+    const own = {
+      ...scenario,
+      scopeMemberId: "alex",
+      id: "own",
+      members: members.slice(0, 1),
+    };
+    const scoped = await api.saveHouseholdScenario({
+      scenario: own,
+      localDatasetId,
+    });
+    expect(scopeAssetTrackerData(scoped).householdScenarios).toEqual([own]);
+    const removed = await api.saveHouseholdScenario({
+      previous: own,
+      localDatasetId,
+    });
+    expect(removed.householdScenarios).toEqual([alternative, updated]);
+    await api.setActiveHouseholdScope({ kind: "household" });
+    const edited = { ...alternative, name: "Updated elsewhere" };
+    await api.saveHouseholdScenario({
+      previous: alternative,
+      scenario: edited,
+      localDatasetId,
+    });
+    const unlinked = await api.saveHouseholdScenario({
+      previous: updated,
+      localDatasetId,
+    });
+    expect(unlinked.householdScenarios).toEqual([
+      { ...edited, compareId: undefined },
+    ]);
+    expect((await api.load()).data.householdScenarios).toEqual(
+      unlinked.householdScenarios,
+    );
+    const cleared = await api.saveHouseholdScenario({
+      previous: unlinked.householdScenarios?.[0],
+      localDatasetId,
+    });
+    expect(createAssetTrackerBackup(cleared).schemaVersion).toBe(7);
+    expect(window.localStorage.getItem("assettracker:data:v9")).toBeTruthy();
+  });
+
   it("keeps other members’ saving scenarios and rejects stale saves and deletes", async () => {
     mockLocks();
     const api = createApi();
@@ -256,7 +394,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v9", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v10", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -266,7 +404,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v9")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v10")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);
@@ -1269,6 +1407,85 @@ describe("createLocalAssetTrackerApi", () => {
     expect((await createApi().load()).data.jobMoveScenarios).not.toContainEqual(
       expect.objectContaining({ id: scenario.id }),
     );
+  });
+
+  it("protects a referenced job across views and rejects a stale timeline after deletion", async () => {
+    mockLocks();
+    const api = createApi();
+    const scenario = {
+      name: "New break",
+      employmentStatus: "unemployed" as const,
+      transitionDate: "2027-04-01",
+      baseGrossPay: 0,
+      variableGrossPay: 0,
+      payFrequency: "monthly" as const,
+      currency: "GBP" as const,
+      jurisdiction: "England",
+      employeePensionRate: 0,
+      employeePensionMethod: "salarySacrifice" as const,
+      employerPensionRate: 0,
+      replacedRecurringFlowIds: ["salary"],
+    };
+    const saved = await api.saveJobMoveScenario({ scenario });
+    const job = saved.jobMoveScenarios?.find((j) => j.name === scenario.name);
+    if (!job) throw new Error("Missing offer");
+    const timeline = {
+      id: "family",
+      name: "Time off",
+      currency: "GBP" as const,
+      annualSpending: 24000,
+      endDate: "2060-01-01",
+      members: ["alex", "sam"].map((memberId) => ({
+        memberId,
+        monthlyTakeHome: 2000,
+        monthlyPension: 0,
+        monthlyLaterIncome: 0,
+        stopDate: "2040-05-01",
+      })),
+      events: [
+        {
+          kind: "job" as const,
+          id: "break",
+          label: "Time off",
+          memberId: "alex",
+          jobId: job.id,
+          date: job.transitionDate,
+        },
+      ],
+    };
+    const edit = { scenario: timeline, localDatasetId: saved.localDatasetId };
+    await api.saveHouseholdScenario(edit);
+    await api.setActiveHouseholdScope({ kind: "member", memberId: "alex" });
+    await expect(
+      createApi().deleteJobMoveScenario({ id: job.id }),
+    ).rejects.toThrow(/saved timeline/);
+    await expect(
+      api.saveJobMoveScenario({
+        id: job.id,
+        scenario: { ...scenario, transitionDate: "2027-05-01" },
+      }),
+    ).rejects.toThrow(/saved timeline/);
+    await api.saveJobMoveScenario({
+      id: job.id,
+      scenario: { ...scenario, name: "Renamed" },
+    });
+    await api.setActiveHouseholdScope({ kind: "household" });
+    await api.saveHouseholdScenario({
+      previous: timeline,
+      localDatasetId: saved.localDatasetId,
+    });
+    await api.deleteJobMoveScenario({ id: job.id });
+    await expect(api.saveHouseholdScenario(edit)).rejects.toThrow(
+      /Job changed or missing/,
+    );
+    // Older workspaces can omit the entire job library.
+    const { localDatasetId } = await api.importData({
+      ...getDemoAssetTrackerData(),
+      jobMoveScenarios: undefined,
+    });
+    await expect(
+      api.saveHouseholdScenario({ scenario: timeline, localDatasetId }),
+    ).rejects.toThrow(/Job changed or missing/);
   });
 
   it("patches only the reviewed job scenario and rejects stale comparison saves", async () => {

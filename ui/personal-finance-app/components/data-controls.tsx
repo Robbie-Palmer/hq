@@ -230,6 +230,7 @@ function RestoreCompatibility({
     features.push("default cash accounts");
   if (data.household.relationships?.length)
     features.push("household relationships");
+  if (data.householdScenarios?.length) features.push("household timelines");
   if (data.savingScenarios?.length) features.push("saving scenarios");
   if (data.retirementDraft) features.push("a household retirement plan");
   if (features.length === 0) return null;

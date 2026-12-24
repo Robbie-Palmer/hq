@@ -8,12 +8,14 @@ import {
   fresh,
   type ScenarioTracker,
 } from "../../components/scenario-plan";
+import { AssetTrackerDataError } from "../../domain/assetTrackerError";
 import { stopInput } from "../fixtures/retirementStop";
 
 vi.mock("../../components/asset-tracker-provider", () => ({
   useAssetTracker: vi.fn(),
 }));
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -50,6 +52,8 @@ function setup() {
         jurisdiction: "wales",
       },
     ],
+    householdScenarios: [],
+    saveHouseholdScenario: vi.fn(),
     futureCashFlows: [],
     jobMoveScenarios: [],
   } as unknown as ScenarioTracker;
@@ -61,10 +65,11 @@ async function show({ input, tracker } = setup()) {
   vi.mocked(useAssetTracker).mockReturnValue(
     tracker as ReturnType<typeof useAssetTracker>,
   );
-  render(<HouseholdScenarios input={input} />);
+  const view = render(<HouseholdScenarios input={input} />);
   expect(screen.queryByText("Add event")).toBeNull();
   fireEvent.click(screen.getByText("Compare household timelines"));
   await screen.findByText("Add event");
+  return view;
 }
 function change(
   label: string,
@@ -148,6 +153,7 @@ it("shows the pay and pension lost in a break, allows staggered retirement and r
   expect(screen.getByRole("alert")).toHaveTextContent(/Choose a pension/);
   change("Monthly pension in", "0", alex);
   expect(screen.queryByRole("alert")).toBeNull();
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   click("Reset household timeline");
   expect(sam.getByLabelText("Monthly take-home")).toHaveValue(0);
   expect(screen.queryByText("Remove")).toBeNull();
@@ -188,6 +194,7 @@ it("lets a person change hours or leave, with an editable four-day estimate", as
   change("Whose work changes?", "b");
   click("Leave work");
   expect(screen.queryByRole("alert")).toBeNull();
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   click("Reset household timeline");
   add("work");
   expect(timeline.getByLabelText("Monthly take-home")).toHaveValue(1000);
@@ -323,4 +330,288 @@ it("assigns older manual job offers to the primary member and hides them from ot
   const other = within(second.parentElement);
   await other.findByText("Add event");
   expect(other.queryByText("Job · Offer")).toBeNull();
+});
+
+it("uses the edited version on save and compares a copy with its saved original", async () => {
+  const { input, tracker } = setup();
+  const original = { ...fresh(input, tracker), name: "Current hours" };
+  tracker.householdScenarios = [original];
+  await show({ input, tracker });
+  click("Make a copy");
+  const status = screen.getByRole("status", { name: "Timeline status" });
+  expect(status).toHaveTextContent("Unsaved timeline changes.");
+  expect(screen.getByLabelText("Compare against")).toHaveValue(original.id);
+  change("Timeline name", "Part time");
+  const alex = within(screen.getByRole("group", { name: "Alex" }));
+  change("Monthly take-home", "900", alex);
+  expect(comparison()).toContain("300");
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(status).toHaveTextContent("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      previous: undefined,
+      scenario: expect.objectContaining({
+        name: "Part time",
+        compareId: original.id,
+      }),
+    }),
+  );
+});
+
+it("keeps unsaved edits after a rejected save and confirms switching and deleting", async () => {
+  const { input, tracker } = setup();
+  const current = { ...fresh(input, tracker), name: "Earlier hours" };
+  const other = { ...current, id: "other", name: "New hours" };
+  tracker.householdScenarios = [current, other];
+  vi.mocked(tracker.saveHouseholdScenario).mockRejectedValueOnce(
+    new AssetTrackerDataError("Changed in another tab."),
+  );
+  await show({ input, tracker });
+  change("Timeline name", "My edit");
+  click("Save timeline");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Changed in another tab.",
+  );
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({ previous: current }),
+  );
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  change("Saved timeline", other.id);
+  expect(screen.getByLabelText("Timeline name")).toHaveValue("My edit");
+  confirm.mockReturnValue(true);
+  change("Saved timeline", other.id);
+  change("Compare against", current.id);
+  expect(
+    screen.getByRole("columnheader", { name: "Earlier hours" }),
+  ).toBeVisible();
+  change("Compare against", "");
+  confirm.mockReturnValueOnce(false);
+  click("Delete timeline");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledTimes(1);
+  click("Delete timeline");
+  await screen.findByText("Timeline deleted.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenLastCalledWith(
+    expect.objectContaining({ previous: other, scenario: undefined }),
+  );
+});
+it("rejects stale comparison links, changed horizons and different household members", () => {
+  const { input, tracker } = setup();
+  const draft = { ...fresh(input, tracker), compareId: "before" };
+  expect(compareHousehold(input, tracker, draft).error).toMatch(
+    /another saved timeline/,
+  );
+  tracker.householdScenarios = [
+    { ...draft, id: "before", compareId: undefined, endDate: "2030-03-01" },
+  ];
+  expect(compareHousehold(input, tracker, draft).error).toMatch(
+    /forecast end date/,
+  );
+  tracker.householdScenarios = [
+    {
+      ...draft,
+      id: "before",
+      compareId: undefined,
+      members: draft.members.slice(0, 1),
+    },
+  ];
+  expect(compareHousehold(input, tracker, draft).error).toMatch(/same people/);
+});
+
+it("keeps the edited version through forecast updates and rejects stale saves without losing edits", async () => {
+  const { input, tracker } = setup();
+  const original = { ...fresh(input, tracker), name: "Original" };
+  tracker.householdScenarios = [original];
+  const view = await show({ input, tracker });
+  change("Timeline name", "Editing");
+  tracker.householdScenarios = [{ ...original, name: "Updated elsewhere" }];
+  vi.mocked(tracker.saveHouseholdScenario).mockRejectedValueOnce(
+    new AssetTrackerDataError("Reload before saving."),
+  );
+  view.rerender(
+    <HouseholdScenarios
+      input={{ ...input, facts: { ...input.facts, annualSpending: 3000 } }}
+    />,
+  );
+  click("Save timeline");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Reload before saving.",
+  );
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({ previous: original }),
+  );
+  expect(screen.getByLabelText("Timeline name")).toHaveValue("Editing");
+});
+
+it("follows forecast defaults until edited and lets a draft adopt a new end date", async () => {
+  const { input, tracker } = setup();
+  const view = await show({ input, tracker });
+  const label = "Annual spending excluding scheduled mortgage payments";
+  const revised = { ...input, facts: { ...input.facts, annualSpending: 3000 } };
+  view.rerender(<HouseholdScenarios input={revised} />);
+  expect(screen.getByLabelText(label)).toHaveValue(3000);
+  change(label, "2700");
+  view.rerender(
+    <HouseholdScenarios input={{ ...revised, endDate: "2027-08-31" }} />,
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent("forecast end date");
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  click("Use forecast end date 2027-08-31");
+  expect(screen.queryByRole("alert")).toBeNull();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        endDate: "2027-08-31",
+        annualSpending: 2700,
+      }),
+    }),
+  );
+});
+
+it("lets a draft recover when its comparison is deleted elsewhere", async () => {
+  const { input, tracker } = setup();
+  const original = { ...fresh(input, tracker), name: "Original" };
+  tracker.householdScenarios = [original];
+  const view = await show({ input, tracker });
+  click("Make a copy");
+  vi.mocked(useAssetTracker).mockReturnValue({
+    ...tracker,
+    householdScenarios: [],
+  } as unknown as ReturnType<typeof useAssetTracker>);
+  view.rerender(<HouseholdScenarios input={{ ...input }} />);
+  expect(screen.getByLabelText("Compare against")).toHaveDisplayValue(
+    "Missing timeline",
+  );
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  change("Compare against", "");
+  expect(screen.getByLabelText("Timeline name")).toHaveValue("Original (copy)");
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeEnabled();
+});
+
+it("reopens and copies saved hours after newer balances cover earlier payments", async () => {
+  const { input, tracker } = setup();
+  const saved = fresh(input, tracker);
+  saved.events = [
+    {
+      kind: "work",
+      id: "hours",
+      label: "Reduced hours",
+      memberId: "a",
+      date: "2027-02-01",
+      monthlyTakeHome: 800,
+      monthlyPension: 80,
+    },
+    { kind: "cost", id: "fee", label: "Fee", date: "2027-03-01", amount: 500 },
+    {
+      kind: "cost",
+      id: "care",
+      label: "Care",
+      date: "2027-02-01",
+      through: "2027-04-01",
+      amount: 50,
+    },
+  ];
+  tracker.householdScenarios = [saved];
+  input.facts.startDate = "2027-03-31";
+  const { result, baseline } = compareHousehold(input, tracker, saved);
+  expect(result?.rows[1]).toMatchObject({
+    date: "2027-04-30",
+    balances: { cash: 750, pot: 80 },
+  });
+  expect(baseline?.rows[1]?.balances).toMatchObject({ cash: 1000, pot: 100 });
+  const other = { ...fresh(input, tracker), compareId: saved.id };
+  expect(compareHousehold(input, tracker, other).baseline?.rows).toEqual(
+    result?.rows,
+  );
+  const rescheduled = {
+    ...saved,
+    events: saved.events.map((e) =>
+      e.id === "hours" ? { ...e, date: "2027-03-01" } : e,
+    ),
+  };
+  expect(compareHousehold(input, tracker, rescheduled).error).toMatch(
+    /after the opening balances/,
+  );
+  input.endDate = "2027-09-30";
+  await show({ input, tracker });
+  click("Use forecast end date 2027-09-30");
+  expect(screen.queryByRole("alert")).toBeNull();
+  click("Make a copy");
+  change("Compare against", "");
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      previous: undefined,
+      scenario: expect.objectContaining({
+        events: saved.events,
+        endDate: input.endDate,
+      }),
+    }),
+  );
+});
+
+it("adds new people to an older plan without replacing edits or historical events", async () => {
+  const { input, tracker } = setup();
+  const saved = fresh(input, tracker);
+  saved.members = saved.members.slice(0, 1);
+  saved.events = [
+    {
+      kind: "work",
+      id: "prior",
+      label: "Earlier hours",
+      date: "2027-02-01",
+      memberId: "a",
+      monthlyTakeHome: 750,
+      monthlyPension: 0,
+    },
+  ];
+  input.facts.startDate = "2027-03-31";
+  tracker.householdScenarios = [saved];
+  await show({ input, tracker });
+  change("Timeline name", "Updated plan");
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  click("Add missing household members");
+  expect(screen.getByRole("group", { name: "Sam" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      previous: saved,
+      scenario: {
+        ...saved,
+        name: "Updated plan",
+        members: fresh(input, tracker).members,
+      },
+    }),
+  );
+});
+
+it("keeps a past work change with the person it was saved for", async () => {
+  const { input, tracker } = setup();
+  const saved = fresh(input, tracker);
+  saved.events = [
+    {
+      kind: "work",
+      id: "prior",
+      label: "Earlier hours",
+      date: "2027-02-01",
+      memberId: "a",
+      monthlyTakeHome: 750,
+      monthlyPension: 0,
+    },
+  ];
+  input.facts.startDate = "2027-03-31";
+  tracker.householdScenarios = [saved];
+  await show({ input, tracker });
+  change("Person", "b");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /after the opening balances/,
+  );
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  change("Starts", "2027-04-01");
+  expect(screen.queryByRole("alert")).toBeNull();
 });

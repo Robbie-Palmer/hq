@@ -1,4 +1,7 @@
-import { SavingScenarioSchema } from "personal-finance-contracts/planner-drafts";
+import {
+  HouseholdScenarioSchema,
+  SavingScenarioSchema,
+} from "personal-finance-contracts/planner-drafts";
 import { PositionSchema } from "personal-finance-contracts/positions";
 import { z } from "zod";
 import { AccountContentSchema } from "./account";
@@ -119,6 +122,7 @@ const WorkspaceSchema = z
       .optional(),
     hmrcEmploymentLabels: z.array(HmrcEmploymentLabelSchema).optional(),
     jobMoveScenarios: z.array(JobMoveScenarioSchema).optional(),
+    householdScenarios: z.array(HouseholdScenarioSchema).max(100).optional(),
     savingScenarios: z.array(SavingScenarioSchema).max(100).optional(),
     retirementDraft: RetirementPlanSchema.optional(),
     transfers: z.array(TransferSchema).default([]),
@@ -219,10 +223,44 @@ export function hasPayrollSettings(data: AssetTrackerData) {
   );
 }
 
+function validateTimelines(data: AssetTrackerData, ctx: z.RefinementCtx) {
+  const timelines = data.householdScenarios ?? [];
+  const byId = new Map(timelines.map((s) => [s.id, s]));
+  const people = new Set(data.household.members.map((m) => m.id));
+  for (const timeline of timelines) {
+    if (!timeline.compareId) continue;
+    const other = byId.get(timeline.compareId);
+    if (
+      !other ||
+      other.id === timeline.id ||
+      other.currency !== timeline.currency ||
+      other.scopeMemberId !== timeline.scopeMemberId
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["householdScenarios"],
+        message: "Choose another timeline in the same view.",
+      });
+  }
+  if (
+    byId.size !== timelines.length ||
+    timelines.some((s) =>
+      s.members.some((person) => !people.has(person.memberId)),
+    )
+  )
+    ctx.addIssue({
+      code: "custom",
+      path: ["householdScenarios"],
+      message:
+        "Household timelines need unique IDs and known household members.",
+    });
+}
+
 export const AssetTrackerDataSchema = WorkspaceSchema.superRefine(
   (data, ctx) => {
     const message = positionLinkError(data);
     if (message) ctx.addIssue({ code: "custom", path: ["positions"], message });
+    validateTimelines(data, ctx);
     const ids = new Set<string>();
     for (const scenario of data.savingScenarios ?? []) {
       if (

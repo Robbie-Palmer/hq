@@ -465,6 +465,42 @@ describe("Asset Tracker failure diagnostics", () => {
   });
 });
 
+it("isolates household and individual timelines and removes both from diagnostics", () => {
+  const data = getDemoAssetTrackerData();
+  const members = data.household.members.map(({ id }) => ({
+    memberId: id,
+    monthlyTakeHome: 1800,
+    monthlyPension: 0,
+    monthlyLaterIncome: 0,
+    stopDate: "2040-03-01",
+  }));
+  const family = {
+    id: "family",
+    name: "Together",
+    members,
+    currency: "GBP" as const,
+    annualSpending: 25000,
+    endDate: "2070-01-01",
+  };
+  const own = {
+    ...family,
+    id: "own",
+    name: "Just Alex",
+    scopeMemberId: "alex",
+    members: members.filter((m) => m.memberId === "alex"),
+  };
+  data.householdScenarios = [family, own];
+  expect(selectAssetTrackerViews.resultFunc(data).householdScenarios).toEqual([
+    family,
+  ]);
+  data.household.activeScope = { kind: "member", memberId: "alex" };
+  expect(selectAssetTrackerViews.resultFunc(data).householdScenarios).toEqual([
+    own,
+  ]);
+  expect(sanitizeDiagnostic(data).householdScenarios).toBeUndefined();
+  expect(data.householdScenarios).toEqual([family, own]);
+});
+
 it("keeps other members' saved scenarios out of the active member's view", () => {
   const data = getDemoAssetTrackerData();
   const { scenario } = savingsInput();

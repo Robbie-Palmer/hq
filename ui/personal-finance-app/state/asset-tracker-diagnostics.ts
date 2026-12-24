@@ -4,6 +4,7 @@ const privateFields = new Set([
   "positions",
   "statePension",
   "relationships",
+  "householdScenarios",
   "savingScenarios",
   "retirementDraft",
 ]);

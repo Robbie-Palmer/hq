@@ -20,26 +20,6 @@ type Person = HouseholdScenario["members"][number];
 type Employment = Extract<TimelineEvent, { memberId: string }>;
 const month = (d: string) => d.slice(0, 7);
 
-export function linkedJobs(
-  s: HouseholdScenario,
-  jobs: readonly JobMoveScenario[],
-) {
-  return (s.events ?? []).flatMap((e) => {
-    if (e.kind !== "job") return [];
-    const job = jobs.find((j) => j.id === e.jobId);
-    if (
-      !job ||
-      (job.householdMemberId ?? "primary") !== e.memberId ||
-      job.transitionDate !== e.date ||
-      job.currency !== s.currency
-    )
-      throw new Error(
-        `${e.label} · Job changed or missing. Remove it and select the job again.`,
-      );
-    return [job];
-  });
-}
-
 export function consultancyReport(
   e: Extract<Employment, { kind: "consultancy" }>,
 ) {
@@ -132,7 +112,7 @@ function workHistory(
   let current = opening;
   for (const e of events) {
     if (!("memberId" in e) || e.memberId !== person.memberId) continue;
-    if (month(e.date) < month(current.startDate))
+    if (current !== opening && month(e.date) < month(current.startDate))
       throw new Error(`${e.label} overlaps the gap before the next job.`);
     periods.push({ ...current, endDate: e.date });
     current =
@@ -141,9 +121,15 @@ function workHistory(
         : newRole(person, e, jobs);
   }
   periods.push({ ...current, endDate: person.stopDate });
-  return periods.filter(
-    (w) => !w.endDate || month(w.startDate) < month(w.endDate),
-  );
+  // Build the full history first so a break can resume a role that began
+  // before the latest balances. Project each role from the opening balance onward.
+  return periods
+    .map((w) =>
+      w.startDate < opening.startDate
+        ? { ...w, startDate: opening.startDate }
+        : w,
+    )
+    .filter((w) => !w.endDate || month(w.startDate) < month(w.endDate));
 }
 
 // All monetary changes are expressed in today's money. A work event replaces
@@ -155,7 +141,9 @@ export function applyTimeline(
 ) {
   if (!s.events?.length) return base;
   const events = [...s.events].sort((a, b) => a.date.localeCompare(b.date));
-  const dates = base.periods?.map((p) => p.date) ?? forecastMonths(base);
+  const dates = (
+    base.periods?.map((p) => p.date) ?? forecastMonths(base)
+  ).filter((date) => month(date) > month(base.startDate));
   const plan = {
     ...base,
     statePensions: withCredits(base, events),
@@ -169,10 +157,6 @@ export function applyTimeline(
   // Apply receipts before costs on the same statement, regardless of event order.
   const incoming: PlanFlow[] = [];
   for (const e of events) {
-    if (month(e.date) <= month(base.startDate))
-      throw new Error(
-        `${e.label} · Choose a month after the opening balances.`,
-      );
     if (e.kind === "move")
       throw new Error("Model a home sale in the retirement assumptions.");
     if (e.kind !== "cost" && e.kind !== "receipt") continue;

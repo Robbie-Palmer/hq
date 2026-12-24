@@ -14,14 +14,16 @@ import {
 } from "../domain/retirementProjectionRange";
 import { scenarioProjection } from "../domain/scenarioComparison";
 import { scenarioTaxes } from "../domain/scenarioTaxes";
-import { linkedJobs } from "../domain/scenarioTimeline";
 import { planningMembers } from "../domain/statePension";
+import { linkedJobs } from "../domain/timelineJobs";
 import { todayIsoDate } from "../lib";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
 export const scenarioFields = selectAssetTrackerFields(
   "household",
   "householdAccounts",
+  "householdScenarios",
+  "saveHouseholdScenario",
   "jobMoveScenarios",
   "employmentPayReferences",
   "futureCashFlows",
@@ -48,6 +50,7 @@ export function availablePensions(
 export function fresh(
   input: ScenarioInput,
   t: ScenarioTracker,
+  id: string = crypto.randomUUID(),
 ): HouseholdScenario {
   const { facts, endDate } = input;
   const scope = t.household.activeScope;
@@ -73,7 +76,7 @@ export function fresh(
     };
   });
   return {
-    id: "trial",
+    id,
     name: "Household timeline",
     currency: "GBP",
     scopeMemberId: scope.kind === "member" ? scope.memberId : undefined,
@@ -138,11 +141,70 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
   );
 }
 
-// Compare identical opening balances and retirement dates. Only the timeline differs.
+function checkTimeline(
+  input: ScenarioInput,
+  t: ScenarioTracker,
+  s: HouseholdScenario,
+) {
+  const members = planningMembers(t.household);
+  if (
+    s.currency !== "GBP" ||
+    s.endDate !== input.endDate ||
+    members.length !== s.members.length ||
+    !members.every((m) => s.members.some((p) => p.memberId === m.id))
+  )
+    throw new Error(
+      `Use a timeline with the same people, currency and forecast end date. Open “${s.name}” to update it or choose another comparison.`,
+    );
+  for (const person of s.members) {
+    if (
+      person.pensionAccountId &&
+      !availablePensions(input, t, person.memberId).some(
+        (a) => a.id === person.pensionAccountId,
+      )
+    )
+      throw new Error(
+        "Choose a pension owned by this person with an opening balance.",
+      );
+  }
+}
+
+function referenceTimeline(s: HouseholdScenario, t: ScenarioTracker) {
+  if (!s.compareId) return { ...s, events: undefined };
+  const saved = t.householdScenarios.find((p) => p.id === s.compareId);
+  if (!saved || saved.id === s.id || saved.scopeMemberId !== s.scopeMemberId)
+    throw new Error("Select another saved timeline in this view.");
+  return saved;
+}
+
+// Saved dates can pass as balances move forward. Keep new or rescheduled
+// events out of months already covered by those balances.
+function checkEventDates(
+  start: string,
+  draft: HouseholdScenario,
+  source?: HouseholdScenario,
+) {
+  for (const event of draft.events ?? []) {
+    if (event.date.slice(0, 7) > start.slice(0, 7)) continue;
+    const saved = source?.events?.find((e) => e.id === event.id);
+    if (
+      saved?.date !== event.date ||
+      saved.kind !== event.kind ||
+      ("memberId" in event &&
+        (!("memberId" in saved) || saved.memberId !== event.memberId))
+    )
+      throw new Error(
+        `${event.label} · Choose a month after the opening balances.`,
+      );
+  }
+}
+
+// Apply today's balances and forecast assumptions to both timelines.
 export function compareHousehold(
   input: ScenarioInput,
   t: ScenarioTracker,
   draft: HouseholdScenario,
+  source = t.householdScenarios.find((saved) => saved.id === draft.id),
 ) {
   if (draft.annualSpending < 0.01)
     return { error: "Enter annual spending of at least £0.01." };
@@ -150,19 +212,12 @@ export function compareHousehold(
   if (!parsed.success)
     return { error: parsed.error.issues[0]?.message ?? "Check the scenario." };
   const s = parsed.data;
-  for (const person of s.members) {
-    if (
-      person.pensionAccountId &&
-      !availablePensions(input, t, person.memberId).some(
-        (p) => p.id === person.pensionAccountId,
-      )
-    )
-      return {
-        error: "Choose a pension owned by this person with an opening balance.",
-      };
-  }
   try {
-    const baseline = trial(input, t, { ...s, events: undefined });
+    const reference = referenceTimeline(s, t);
+    checkTimeline(input, t, s);
+    checkEventDates(input.facts.startDate, s, source);
+    if (s.compareId) checkTimeline(input, t, reference);
+    const baseline = trial(input, t, reference);
     const result = trial(input, t, s);
     const tax = scenarioTaxes(
       result,
@@ -171,7 +226,13 @@ export function compareHousehold(
       t.employmentPayReferences,
       todayIsoDate(),
     );
-    return { baseline, result, tax };
+    return {
+      baseline,
+      result,
+      tax,
+      title: s.name,
+      comparedTo: s.compareId ? reference.name : "No events",
+    };
   } catch (cause) {
     return {
       error: cause instanceof Error ? cause.message : "Check the timeline.",

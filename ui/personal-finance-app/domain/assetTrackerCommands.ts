@@ -113,6 +113,7 @@ import {
   TaxPositionDataSchema,
   TaxProfileSetupSchema,
 } from "./taxPosition";
+import { checkTimelineJobChange } from "./timelineJobs";
 
 /**
  * Commands are the write-side of the tracker: zod-validated inputs applied
@@ -3011,6 +3012,7 @@ export function applySaveJobMoveScenario(
         : recordedAt,
   });
   calculateJobMoveCompensation(scenario);
+  if (existing) checkTimelineJobChange(data, id, scenario);
   return {
     ...data,
     jobMoveScenarios:
@@ -3052,6 +3054,7 @@ export function applyDeleteJobMoveScenario(
 ): AssetTrackerData {
   const parsed = JobMoveScenarioIdInputSchema.parse(input);
   requireJobMoveScenario(data, parsed.id);
+  checkTimelineJobChange(data, parsed.id);
   return {
     ...data,
     jobMoveScenarios: (data.jobMoveScenarios ?? []).filter(

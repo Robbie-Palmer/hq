@@ -258,6 +258,7 @@ describe("DataControls", () => {
             ],
           },
           retirementDraft: { currency: "GBP" },
+          householdScenarios: [{ id: "part-time" }],
           savingScenarios: [{ id: "monthly" }],
         },
       },
@@ -272,6 +273,7 @@ describe("DataControls", () => {
       await screen.findByText(/This backup includes a State Pension forecast/),
     ).toBeVisible();
     expect(screen.getByText(/and household relationships/)).toBeVisible();
+    expect(screen.getByText(/and household timelines/)).toBeVisible();
     expect(screen.getByText(/and saving scenarios/)).toBeVisible();
     expect(screen.getByText(/and a household retirement plan/)).toBeVisible();
     expect(restoreBackup).not.toHaveBeenCalled();

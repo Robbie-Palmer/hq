@@ -1117,6 +1117,9 @@ export function scopeAssetTrackerData(
     incomeHistory,
     transfers,
     recurringFlows,
+    householdScenarios: data.householdScenarios?.filter(
+      (s) => s.scopeMemberId === scope.memberId,
+    ),
     savingScenarios: data.savingScenarios?.filter(
       (s) => s.memberId === scope.memberId,
     ),
