@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/personal-finance-app/components/asset-tracker-provider";
 import { MortgageInvestmentComparison } from "@/personal-finance-app/components/mortgage-investment-comparison";
 import { buildMortgageInvestmentModel } from "@/personal-finance-app/components/mortgage-investment-model";
+import { MortgageInvestmentSensitivityChart } from "@/personal-finance-app/components/mortgage-investment-sensitivity";
 import {
   housePriceIndexArchive,
   propertyIndexHistories,
@@ -12,12 +13,26 @@ import {
   type AccountDetailView,
   buildPropertyValueHistoryViews,
 } from "@/personal-finance-app/domain";
+import { fillFields } from "./fill-fields";
 
 vi.mock("@/personal-finance-app/components/asset-tracker-provider", () => ({
   useAssetTracker: vi.fn(),
 }));
 
 const mockUseAssetTracker = vi.mocked(useAssetTracker);
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
 
 function account(overrides: Partial<AccountDetailView>): AccountDetailView {
   return {
@@ -85,12 +100,12 @@ function decisionAccounts(withAllowance = true): AccountDetailView[] {
       name: "Mortgage",
       assetType: "mortgage",
       expectedAnnualReturn: 0.04,
-      expectedReturnChanges: [{ date: "2028-01-01", rate: 0.06 }],
+      expectedReturnChanges: [{ date: "2026-05-01", rate: 0.06 }],
       latestBalance: -100_000,
       linkedAccountId: "home",
       mortgageTerms: {
         firstPaymentDate: "2026-02-01",
-        remainingTermMonths: 120,
+        remainingTermMonths: 12,
         fees: [],
         overpayments: [],
         termChanges: [],
@@ -107,25 +122,65 @@ function decisionAccounts(withAllowance = true): AccountDetailView[] {
   ];
 }
 
+it("distinguishes an investing lead, a tie, an overpayment lead and missing data", () => {
+  render(
+    <MortgageInvestmentSensitivityChart
+      mortgageRates={[0.04]}
+      investmentReturns={[0.05, 0.04, 0.03, 0.02]}
+      sensitivity={[
+        {
+          mortgageRate: 0.04,
+          investmentReturn: 0.05,
+          investNetWorthAdvantage: 125,
+        },
+        {
+          mortgageRate: 0.04,
+          investmentReturn: 0.04,
+          investNetWorthAdvantage: 0,
+        },
+        {
+          mortgageRate: 0.04,
+          investmentReturn: 0.03,
+          investNetWorthAdvantage: -75,
+        },
+      ]}
+      money={String}
+      percent={(rate) => `${rate * 100}%`}
+    />,
+  );
+
+  expect(screen.getByText("Investing leads (+)")).toBeVisible();
+  expect(screen.getByText("Overpaying leads (−)")).toBeVisible();
+  expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+    "+125",
+    "0",
+    "-75",
+    "—",
+  ]);
+});
+
 describe("MortgageInvestmentComparison", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("does not render without a linked mortgage and property position", () => {
+  it("links to missing mortgage and property details", () => {
     mockTracker();
 
-    const { container } = render(<MortgageInvestmentComparison />);
-
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("keeps assumptions collapsed and recalculates every editable input", async () => {
-    mockTracker(decisionAccounts());
     render(<MortgageInvestmentComparison />);
 
     expect(
-      screen.getByRole("table", { name: "Mortgage strategy summary" }),
+      screen.getByRole("link", { name: "Check mortgage details" }),
+    ).toHaveAttribute("href", "/assettracker/accounts");
+  });
+
+  it("applies edited assumptions to the timeline and the cost of overpaying", async () => {
+    mockTracker(decisionAccounts(false));
+    render(<MortgageInvestmentComparison />);
+
+    expect(screen.getByRole("img", { name: "Net worth" })).toBeVisible();
+    expect(
+      screen.getByRole("slider", { name: "Strategy over time end" }),
     ).toBeVisible();
     expect(
       screen.getByText("Property value used in this comparison"),
@@ -147,49 +202,51 @@ describe("MortgageInvestmentComparison", () => {
 
     await userEvent.click(screen.getByText("Adjust assumptions"));
 
-    const edits: Array<[string, string]> = [
-      ["Capital available now", "18000"],
-      ["Monthly surplus", "750"],
-      ["Comparison horizon, months", "60"],
-      ["Annual return", "7"],
-      ["Stress range", "12"],
-      ["Stress multiple", "2"],
-      ["Annual fee", "0.4"],
-      ["Tax on gains", "20"],
-      ["Penalty-free overpayment", "12000"],
-      ["Charge above allowance", "3"],
-    ];
-    for (const [label, value] of edits) {
-      const input = screen.getByLabelText(label);
-      fireEvent.change(input, { target: { value } });
-      expect(Number((input as HTMLInputElement).value)).toBeCloseTo(
-        Number(value),
-      );
-    }
-
-    expect(screen.getByText("At 5 years")).toBeVisible();
-    expect(
-      within(
-        screen.getByRole("table", { name: "Mortgage strategy summary" }),
-      ).getByRole("rowheader", { name: "Retain debt and invest" }),
-    ).toBeVisible();
-
-    await userEvent.click(screen.getByText("All calculated measures"));
-    expect(
-      screen.getByRole("columnheader", { name: "Drawdown exposure" }),
-    ).toBeVisible();
-  }, 15_000);
-
-  it("derives penalty defaults when the mortgage has no allowance", async () => {
-    mockTracker(decisionAccounts(false));
-    render(<MortgageInvestmentComparison />);
-
-    await userEvent.click(screen.getByText("Adjust assumptions"));
-
     expect(screen.getByLabelText("Penalty-free overpayment")).toHaveValue(
       10_000,
     );
     expect(screen.getByLabelText("Charge above allowance")).toHaveValue(1);
+
+    expect(screen.getByText("Retain debt and invest leads")).toBeVisible();
+    const edits = {
+      "Comparison horizon, months": 6,
+      "Capital available now": 18180,
+      "Monthly surplus": 750,
+      "Annual return": 0,
+      "Stress range": 12,
+      "Stress multiple": 2,
+      "Annual fee": 0.4,
+      "Tax on gains": 20,
+      "Penalty-free overpayment": 12000,
+      "Charge above allowance": 3,
+    };
+    fillFields(edits);
+    for (const [label, value] of Object.entries(edits)) {
+      expect(
+        screen.getByLabelText<HTMLInputElement>(label).valueAsNumber,
+      ).toBeCloseTo(value);
+    }
+    expect(screen.getByText("At 6 months")).toBeVisible();
+    expect(screen.getAllByText("Overpay mortgage leads")).toHaveLength(2);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Liquid assets" }),
+    );
+    expect(screen.getByRole("img", { name: "Liquid assets" })).toBeVisible();
+    await userEvent.click(screen.getByText("All calculated measures"));
+    const table = within(
+      screen.getByRole("table", {
+        name: "Detailed mortgage strategy results",
+      }),
+    );
+    expect(
+      table.getByRole("rowheader", { name: "Retain debt and invest" }),
+    ).toBeVisible();
+    expect(
+      table.getByRole("columnheader", { name: "Drawdown exposure" }),
+    ).toBeVisible();
+    // £18,180 covers £18,000 of principal and 3% on the £6,000 above the allowance.
+    const row = table.getByRole("row", { name: /Overpay mortgage/ });
+    expect(within(row).getByRole("cell", { name: "£180" })).toBeVisible();
   });
 
   it("uses the linked property's range when the position has multiple homes", () => {
@@ -219,6 +276,7 @@ describe("MortgageInvestmentComparison", () => {
       },
     });
 
+    expect(model?.assumptions.overpaymentChargeRate).toBe(0.05);
     expect(model?.valuationSensitivity.lower.input.propertyValue).toBe(280_000);
     expect(model?.valuationSensitivity.upper.input.propertyValue).toBe(320_000);
   });

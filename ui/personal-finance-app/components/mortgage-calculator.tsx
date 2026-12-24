@@ -17,10 +17,12 @@ import {
   type MortgageCalculatorAssumptions,
   type MortgageScenarioSource,
   monthlyAmount,
+  mortgageCalculatorRateChanges,
   type RecurringFlow,
 } from "@/personal-finance-app/domain";
 import { formatCurrency, todayIsoDate } from "@/personal-finance-app/lib";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { MortgageCalculatorControls } from "./mortgage-calculator-controls";
 import { buildMortgageCalculatorModel } from "./mortgage-calculator-model";
 import {
@@ -29,6 +31,7 @@ import {
   MortgageRateStress,
   MortgageScheduleDetails,
 } from "./mortgage-calculator-results";
+import { MortgagePaymentTimeline } from "./mortgage-timeline";
 
 function describeSource(
   source: MortgageScenarioSource,
@@ -161,6 +164,38 @@ function MortgageModelExplanation({
   );
 }
 
+const selectCalculator = selectAssetTrackerFields(
+  "accountDetails",
+  "baseCurrency",
+  "housingPlanningPosition",
+  "mortgageScenarios",
+  "recurringFlows",
+  "household",
+  "saveMortgageScenario",
+);
+
+function timelineAccount(
+  account: AccountDetailView | undefined,
+  through: string | undefined,
+  saved: boolean,
+) {
+  if (!account || !through) return account;
+  const terms = account.mortgageTerms;
+  return {
+    ...account,
+    snapshots: account.snapshots.filter(({ date }) => date <= through),
+    mortgageTerms:
+      saved && terms
+        ? {
+            ...terms,
+            recordedPayments: terms.recordedPayments?.filter(
+              ({ date }) => date <= through,
+            ),
+          }
+        : terms,
+  };
+}
+
 function useMortgageCalculatorState() {
   const {
     accountDetails = [],
@@ -168,24 +203,9 @@ function useMortgageCalculatorState() {
     housingPlanningPosition,
     mortgageScenarios = [],
     recurringFlows = [],
+    household,
     saveMortgageScenario,
-  } = useAssetTracker(
-    ({
-      accountDetails,
-      baseCurrency,
-      housingPlanningPosition,
-      mortgageScenarios,
-      recurringFlows,
-      saveMortgageScenario,
-    }) => ({
-      accountDetails,
-      baseCurrency,
-      housingPlanningPosition,
-      mortgageScenarios,
-      recurringFlows,
-      saveMortgageScenario,
-    }),
-  );
+  } = useAssetTracker(selectCalculator);
   const mortgageAccount = accountDetails.find(
     (account) =>
       account.assetType === "mortgage" &&
@@ -194,9 +214,6 @@ function useMortgageCalculatorState() {
   );
   const property = accountDetails.find(
     (account) => account.id === mortgageAccount?.linkedAccountId,
-  );
-  const recordedMortgagePayment = recurringFlows.find(
-    (flow) => flow.toAccountId === mortgageAccount?.id,
   );
   const mortgage = completeMortgage(mortgageAccount);
   const defaults = useMemo(
@@ -219,9 +236,24 @@ function useMortgageCalculatorState() {
   >("idle");
   const assumptions = editedAssumptions ?? defaults.assumptions;
   const source = editedSource ?? defaults.source;
+  const historyAccount = accountDetails.find(
+    (account) => account.id === source.mortgageAccountId,
+  );
+  const recordedMortgagePayment = recurringFlows.find(
+    (flow) =>
+      flow.toAccountId === source.mortgageAccountId &&
+      flow.startDate <= assumptions.firstPaymentDate &&
+      (flow.endDate == null || flow.endDate >= assumptions.firstPaymentDate),
+  );
   const existingMortgage =
     source.mortgageAccountId != null && source.propertyAccountId != null;
-  const rateAvailable = !existingMortgage || assumptions.initialAnnualRate > 0;
+  const rateAvailable =
+    !existingMortgage ||
+    assumptions.initialAnnualRate > 0 ||
+    (historyAccount?.expectedAnnualReturn ?? 0) > 0 ||
+    historyAccount?.expectedReturnChanges?.some(
+      ({ date }) => date <= assumptions.firstPaymentDate,
+    ) === true;
   const sourceLabel = startingSourceLabel({
     accountDetails,
     defaultLabel: defaults.sourceLabel,
@@ -257,16 +289,31 @@ function useMortgageCalculatorState() {
     setSaveState("idle");
   }
 
+  const historyThrough = source.snapshotDate;
+
+  const scope =
+    household?.activeScope.kind === "household"
+      ? "Showing the full household mortgage."
+      : "Showing this person’s share of mortgage payments and balances.";
   return {
     assumptions,
+    baseCurrency,
     existingMortgage,
     loadScenario,
     money,
     mortgage,
     mortgageAccount,
+    scopeLabel:
+      historyAccount && household?.members.length > 1 ? scope : undefined,
+    timelineAccount: timelineAccount(
+      historyAccount,
+      historyThrough,
+      editedSource != null,
+    ),
     mortgageScenarios,
     rateAvailable,
     recordedMortgagePayment,
+    recurringFlows,
     result,
     save,
     saveState,
@@ -276,6 +323,178 @@ function useMortgageCalculatorState() {
     setScenarioName,
     sourceLabel,
   };
+}
+
+type CalculatorProps = Readonly<{
+  state: ReturnType<typeof useMortgageCalculatorState>;
+}>;
+
+function MortgageOverview({ state }: CalculatorProps) {
+  return (
+    <>
+      <MortgageSetupNotices
+        mortgage={state.mortgage}
+        mortgageAccount={state.mortgageAccount}
+        rateAvailable={state.rateAvailable}
+      />
+      <div className="rounded-md border p-3 text-sm">
+        <p className="text-xs text-muted-foreground">Starting facts</p>
+        <p className="mt-1 font-medium">{state.sourceLabel}</p>
+      </div>
+      <MortgageCalculatorHighlights
+        existingMortgage={state.existingMortgage}
+        rateAvailable={state.rateAvailable}
+        result={state.result}
+        money={state.money}
+      />
+      <MortgageModelExplanation
+        assumptions={state.assumptions}
+        existingMortgage={state.existingMortgage}
+        mortgageBalance={state.result.selected.openingLoan}
+        money={state.money}
+        rateAvailable={state.rateAvailable}
+        recordedMortgagePayment={state.recordedMortgagePayment}
+      />
+      {state.result.selected.fundingShortfall > 0 && (
+        <p className="rounded-md border border-destructive/50 p-3 text-sm text-destructive">
+          This option needs{" "}
+          {state.money(state.result.selected.fundingShortfall)} more upfront
+          funding.
+        </p>
+      )}
+      <MortgageCalculatorControls
+        assumptions={state.assumptions}
+        onChange={(next) => {
+          state.setEditedAssumptions(next);
+          state.setSaveState("idle");
+        }}
+      />
+    </>
+  );
+}
+
+function MortgageProjections({ state }: CalculatorProps) {
+  return (
+    <>
+      {state.rateAvailable || state.timelineAccount?.snapshots.length ? (
+        <div className="space-y-3">
+          {state.scopeLabel && (
+            <p className="text-sm text-muted-foreground">{state.scopeLabel}</p>
+          )}
+          <MortgagePaymentTimeline
+            schedule={state.rateAvailable ? state.result.selected.schedule : []}
+            currency={state.baseCurrency}
+            account={state.timelineAccount}
+            recurringFlows={state.recurringFlows}
+            modelRateChanges={
+              state.rateAvailable
+                ? mortgageCalculatorRateChanges(state.assumptions)
+                : []
+            }
+          />
+          {state.rateAvailable && (
+            <MortgageScheduleDetails
+              result={state.result}
+              money={state.money}
+            />
+          )}
+        </div>
+      ) : null}
+      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+        <MortgageDepositComparison
+          existingMortgage={state.existingMortgage}
+          rateAvailable={state.rateAvailable}
+          result={state.result}
+          money={state.money}
+        />
+        {state.rateAvailable && (
+          <MortgageRateStress result={state.result} money={state.money} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function SavedMortgageScenarios({ state }: CalculatorProps) {
+  return (
+    <>
+      {state.mortgageScenarios.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">
+            Saved scenarios
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {state.mortgageScenarios.map((scenario) => (
+              <Button
+                key={scenario.id}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => state.loadScenario(scenario)}
+              >
+                {scenario.name}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function MortgageScenarioEditor({ state }: CalculatorProps) {
+  return (
+    <div className="space-y-3 rounded-md border p-4">
+      <div>
+        <h3 className="text-sm font-medium">Save this scenario</h3>
+        <p className="text-xs text-muted-foreground">
+          The saved copy keeps the source account and snapshot date. A recorded
+          decision also appears on the Decisions page.
+        </p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          aria-label="Scenario name"
+          value={state.scenarioName}
+          onChange={(event) => {
+            state.setScenarioName(event.target.value);
+            state.setSaveState("idle");
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            state.saveState === "saving" || state.scenarioName.trim() === ""
+          }
+          onClick={() => void state.save(false)}
+        >
+          Save scenario
+        </Button>
+        <Button
+          type="button"
+          disabled={
+            state.saveState === "saving" || state.scenarioName.trim() === ""
+          }
+          onClick={() => void state.save(true)}
+        >
+          Record decision
+        </Button>
+      </div>
+      {state.saveState === "saved" && (
+        <p className="text-xs text-muted-foreground">
+          Saved to your household.
+        </p>
+      )}
+      {state.saveState === "error" && (
+        <p className="text-xs text-destructive">
+          The scenario could not be saved.
+        </p>
+      )}
+
+      <SavedMortgageScenarios state={state} />
+    </div>
+  );
 }
 
 export function MortgageCalculator() {
@@ -290,132 +509,9 @@ export function MortgageCalculator() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5 px-4 sm:px-6">
-        <MortgageSetupNotices
-          mortgage={state.mortgage}
-          mortgageAccount={state.mortgageAccount}
-          rateAvailable={state.rateAvailable}
-        />
-        <div className="rounded-md border p-3 text-sm">
-          <p className="text-xs text-muted-foreground">Starting facts</p>
-          <p className="mt-1 font-medium">{state.sourceLabel}</p>
-        </div>
-        <MortgageCalculatorHighlights
-          existingMortgage={state.existingMortgage}
-          rateAvailable={state.rateAvailable}
-          result={state.result}
-          money={state.money}
-        />
-        <MortgageModelExplanation
-          assumptions={state.assumptions}
-          existingMortgage={state.existingMortgage}
-          mortgageBalance={state.result.selected.openingLoan}
-          money={state.money}
-          rateAvailable={state.rateAvailable}
-          recordedMortgagePayment={state.recordedMortgagePayment}
-        />
-        {state.result.selected.fundingShortfall > 0 && (
-          <p className="rounded-md border border-destructive/50 p-3 text-sm text-destructive">
-            This option needs{" "}
-            {state.money(state.result.selected.fundingShortfall)} more upfront
-            funding.
-          </p>
-        )}
-        <div>
-          <h3 className="mb-2 text-sm font-medium">
-            {state.existingMortgage ? "LTV comparison" : "Deposit comparison"}
-          </h3>
-          <MortgageDepositComparison
-            existingMortgage={state.existingMortgage}
-            rateAvailable={state.rateAvailable}
-            result={state.result}
-            money={state.money}
-          />
-        </div>
-        <MortgageCalculatorControls
-          assumptions={state.assumptions}
-          onChange={(next) => {
-            state.setEditedAssumptions(next);
-            state.setSaveState("idle");
-          }}
-        />
-        {state.rateAvailable && (
-          <>
-            <MortgageRateStress result={state.result} money={state.money} />
-            <MortgageScheduleDetails
-              result={state.result}
-              money={state.money}
-            />
-          </>
-        )}
-
-        <div className="space-y-3 rounded-md border p-4">
-          <div>
-            <h3 className="text-sm font-medium">Save this scenario</h3>
-            <p className="text-xs text-muted-foreground">
-              The saved copy keeps the source account and snapshot date. A
-              recorded decision also appears on the Decisions page.
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              aria-label="Scenario name"
-              value={state.scenarioName}
-              onChange={(event) => {
-                state.setScenarioName(event.target.value);
-                state.setSaveState("idle");
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={
-                state.saveState === "saving" || state.scenarioName.trim() === ""
-              }
-              onClick={() => void state.save(false)}
-            >
-              Save scenario
-            </Button>
-            <Button
-              type="button"
-              disabled={
-                state.saveState === "saving" || state.scenarioName.trim() === ""
-              }
-              onClick={() => void state.save(true)}
-            >
-              Record decision
-            </Button>
-          </div>
-          {state.saveState === "saved" && (
-            <p className="text-xs text-muted-foreground">
-              Saved in this browser.
-            </p>
-          )}
-          {state.saveState === "error" && (
-            <p className="text-xs text-destructive">
-              The scenario could not be saved.
-            </p>
-          )}
-          {state.mortgageScenarios.length > 0 && (
-            <div>
-              <p className="mb-2 text-xs font-medium text-muted-foreground">
-                Saved scenarios
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {state.mortgageScenarios.map((scenario) => (
-                  <Button
-                    key={scenario.id}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => state.loadScenario(scenario)}
-                  >
-                    {scenario.name}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <MortgageOverview state={state} />
+        <MortgageProjections state={state} />
+        <MortgageScenarioEditor state={state} />
       </CardContent>
     </Card>
   );
