@@ -371,39 +371,41 @@ function reconcileAdoptedBalances(
   forecast: AdoptedDecisionForecastRecord,
   repository: AssetTrackerRepository,
 ): AdoptedBalanceReconciliation[] {
-  return forecast.balanceCheckpoints.flatMap((checkpoint) =>
-    checkpoint.accounts.map((account) => {
-      const observation = firstBalanceOnOrAfter(
-        repository,
-        account.accountId,
-        checkpoint.date,
-      );
-      const observedBalance =
-        observation == null
-          ? null
-          : convertAccountAmountAtDate(
-              repository,
-              account.accountId,
-              observation.balance,
-              observation.date,
-            );
-      return {
-        checkpointDate: checkpoint.date,
-        accountId: account.accountId,
-        accountName: account.accountName,
-        currency: account.currency,
-        expectedBalance: account.expectedBalance,
-        observedBalance,
-        observedAt: observation?.date ?? null,
-        variance:
-          observedBalance == null ||
-          observation?.date !== checkpoint.date ||
-          checkpoint.date <= forecast.adoptedAt.slice(0, 10)
+  return forecast.balanceCheckpoints
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+    .flatMap((checkpoint) =>
+      checkpoint.accounts.map((account) => {
+        const observation = firstBalanceOnOrAfter(
+          repository,
+          account.accountId,
+          checkpoint.date,
+        );
+        const observedBalance =
+          observation == null
             ? null
-            : sumAmounts(observedBalance, -account.expectedBalance),
-      };
-    }),
-  );
+            : convertAccountAmountAtDate(
+                repository,
+                account.accountId,
+                observation.balance,
+                observation.date,
+              );
+        return {
+          checkpointDate: checkpoint.date,
+          accountId: account.accountId,
+          accountName: account.accountName,
+          currency: account.currency,
+          expectedBalance: account.expectedBalance,
+          observedBalance,
+          observedAt: observation?.date ?? null,
+          variance:
+            observedBalance == null ||
+            observation?.date !== checkpoint.date ||
+            checkpoint.date <= forecast.adoptedAt.slice(0, 10)
+              ? null
+              : sumAmounts(observedBalance, -account.expectedBalance),
+        };
+      }),
+    );
 }
 
 function actionVarianceSources(
@@ -564,11 +566,28 @@ function hasMarketOrCurrencyExposure(
   );
 }
 
+// Saved checkpoints do not itemise planned transfers. Skip the affected
+// interval instead of treating a recorded transfer as recurring cash drift.
+function hasUnmatchedTransfer(
+  repository: AssetTrackerRepository,
+  balance: AdoptedBalanceReconciliation,
+  since: string,
+) {
+  return repository.transfers.some(
+    (transfer) =>
+      transfer.date > since &&
+      transfer.date <= balance.checkpointDate &&
+      (transfer.fromAccountId === balance.accountId ||
+        transfer.toAccountId === balance.accountId),
+  );
+}
+
 function explainBalance(
   forecast: AdoptedDecisionForecastRecord,
   actions: readonly AdoptedActionReconciliation[],
   balance: AdoptedBalanceReconciliation,
   repository: AssetTrackerRepository,
+  since: string,
 ): {
   balance: AdoptedBalanceReconciliation;
   sources: AdoptedForecastVarianceSource[];
@@ -595,7 +614,8 @@ function explainBalance(
   const reviewed =
     reliable &&
     account?.assetType === "cash" &&
-    account.currency === balance.currency
+    account.currency === balance.currency &&
+    !hasUnmatchedTransfer(repository, balance, since)
       ? { ...balance, cashResidual: residual }
       : balance;
   if (Math.abs(residual) < 0.01) return { balance: reviewed, sources: [] };
@@ -663,12 +683,24 @@ export function reconcileAdoptedDecisionForecast(
           },
         };
   const actions = reconcileAdoptedActions(forecast, reconciliationRepository);
+  const previousDates = new Map(
+    forecast.sourceBalances.map((b) => [b.accountId, b.date]),
+  );
   const review = reconcileAdoptedBalances(
     forecast,
     reconciliationRepository,
-  ).map((balance) =>
-    explainBalance(forecast, actions, balance, reconciliationRepository),
-  );
+  ).map((balance) => {
+    const since =
+      previousDates.get(balance.accountId) ?? forecast.adoptedAt.slice(0, 10);
+    previousDates.set(balance.accountId, balance.checkpointDate);
+    return explainBalance(
+      forecast,
+      actions,
+      balance,
+      reconciliationRepository,
+      since,
+    );
+  });
   const balances = review.map((r) => r.balance);
   const varianceSources = [
     ...actionVarianceSources(actions, reconciliationRepository),

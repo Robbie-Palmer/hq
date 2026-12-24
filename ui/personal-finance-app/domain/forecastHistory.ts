@@ -6,17 +6,22 @@ import type {
   AdoptedForecastReconciliation,
 } from "./decisionRecord";
 
-// A checkpoint may occur in several reviews. Pair it with the last forecast
-// adopted before that date, and only if the observation is on the same day.
-export function reviewAccuracy(
-  data: { date: string; values: Record<string, number> }[],
-  lines: { id: string; adopted: string }[],
-) {
-  const errors = data.flatMap(({ date, values }) => {
-    const latest = lines.findLast(
-      (l) => l.adopted < date && values[l.id] != null,
-    );
-    const expected = latest && values[latest.id];
+type HistoryPoint = { date: string; values: Record<string, number> };
+type ForecastLine = { id: string; adopted: string; replacedOn?: string };
+
+// A replacement can have a different schedule. Select the plan first, then
+// check for a value on this date. Never fall back to an older checkpoint.
+function expectedAt({ date, values }: HistoryPoint, lines: ForecastLine[]) {
+  const active = lines.findLast((line) => line.adopted < date);
+  if (!active || (active.replacedOn && active.replacedOn < date))
+    return undefined;
+  return values[active.id];
+}
+
+export function reviewAccuracy(data: HistoryPoint[], lines: ForecastLine[]) {
+  const errors = data.flatMap((point) => {
+    const { values } = point;
+    const expected = expectedAt(point, lines);
     return expected == null || values.observed == null
       ? []
       : [values.observed - expected];
@@ -58,7 +63,6 @@ export function forecastHistory(
     rows.set(date, point);
     return point;
   };
-  const due = new Set<string>();
   let review: AdoptedBalanceReconciliation[] = [];
   const lines = ordered.flatMap((forecast, i) => {
     const id = `forecast${i}`;
@@ -66,16 +70,11 @@ export function forecastHistory(
       (a) => a.accountId === accountId && a.currency === latest.currency,
     );
     if (!observations.length) return [];
-    review = observations;
+    if (i === ordered.length - 1) review = observations;
     for (const observation of observations) {
       row(observation.checkpointDate)[id] = observation.expectedBalance;
       // Reconciliation may find a later observation. Plot it only on the
       // actual date and keep the missed checkpoint unobserved.
-      if (
-        observation.checkpointDate > forecast.adoptedAt.slice(0, 10) &&
-        (!today || observation.checkpointDate < today)
-      )
-        due.add(observation.checkpointDate);
       if (
         observation.observedAt &&
         (!today || observation.observedAt <= today) &&
@@ -88,6 +87,7 @@ export function forecastHistory(
         id,
         title: forecast.title,
         adopted: forecast.adoptedAt.slice(0, 10),
+        replacedOn: ordered[i + 1]?.adoptedAt.slice(0, 10),
         version: forecast.calculationVersion,
       },
     ];
@@ -96,7 +96,10 @@ export function forecastHistory(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, values]) => ({ date, values }));
   const missing = data.filter(
-    ({ date, values }) => due.has(date) && values.observed == null,
+    (point) =>
+      (!today || point.date < today) &&
+      point.values.observed == null &&
+      expectedAt(point, lines) != null,
   ).length;
   return { data, lines, missing, currency: latest.currency, review };
 }

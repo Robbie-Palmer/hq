@@ -5,6 +5,7 @@ import {
   applyAdoptDecisionForecast,
   applyCreateDecisionRecord,
   applyRecordDecisionObservation,
+  applyRecordTransfer,
   applyRevisitAdoptedDecision,
   buildAdoptDecisionForecastInput,
   buildRepository,
@@ -258,6 +259,22 @@ describe("decision records", () => {
       ),
     ).toEqual({ count: 2, below: 2, above: 0, mean: -1 });
   });
+  it("does not fall back to a replaced plan when checkpoint days change", () => {
+    const lines = [
+      { id: "original", adopted: "2026-04-01" },
+      { id: "replacement", adopted: "2026-05-15" },
+    ];
+    expect(
+      reviewAccuracy(
+        [
+          { date: "2026-06-01", values: { original: 100, observed: 20 } },
+          { date: "2026-06-15", values: { replacement: 50, observed: 52 } },
+        ],
+        lines,
+      ),
+    ).toEqual({ count: 1, below: 0, above: 1, mean: 2 });
+  });
+
   it.each([null, "2026-07-01"])(
     "freezes the FI result %s and dates late observations separately",
     (expectedDate) => {
@@ -330,51 +347,7 @@ describe("decision records", () => {
     },
   );
   it("replays the saved monthly checks and separates recurring cash changes from one-off movements", () => {
-    const data = liveForecastData();
-    const comparison = liveComparison({
-      decisionId: "renovation",
-      planningCaseId: "home-plan",
-      actionKind: "payment",
-      actionDate: "2026-06-01",
-      actionAmount: 8000,
-    });
-    const sample = comparison.timeline[0];
-    if (!sample) throw new Error("Missing checkpoint");
-    const dates = [
-      "2026-02-01",
-      "2026-03-01",
-      "2026-04-01",
-      "2026-05-01",
-      "2026-06-01",
-      "2026-07-01",
-    ];
-    const input = buildAdoptDecisionForecastInput(
-      buildRepository(data),
-      {
-        ...comparison,
-        timeline: dates.map((date) => ({
-          ...sample,
-          date,
-          isMaterialDate: date === sample.date,
-        })),
-      },
-      {
-        title: "Cash review",
-        calculationVersion: "v1",
-        reserveMonths: 3,
-        reviewFrom: "2026-01-17",
-      },
-    );
-    const adopted = applyAdoptDecisionForecast(
-      data,
-      input,
-      "2026-01-17T12:00:00Z",
-    );
-    const forecast = AssetTrackerDataSchema.parse(
-      adopted,
-    ).decisionRecords?.find((r) => r.kind === "adopted-forecast");
-    if (!forecast) throw new Error("Missing forecast");
-    expect(forecast.balanceCheckpoints.map((b) => b.date)).toEqual(dates);
+    const { data, adopted, forecast, dates } = monthlyForecast();
     const today = "2026-05-10";
     const inspect = (errors: number[], late = false) => {
       const repository = buildRepository({
@@ -425,6 +398,86 @@ describe("decision records", () => {
       next: "2026-06-01",
     });
   });
+
+  it("does not count missing dates on a superseded monthly schedule", () => {
+    const { forecast, adopted } = monthlyForecast();
+    const replacement = {
+      ...forecast,
+      id: "revised",
+      adoptedAt: "2026-02-15T12:00:00Z",
+      balanceCheckpoints: forecast.balanceCheckpoints.map((c) => ({
+        ...c,
+        date: `${c.date.slice(0, 8)}15`,
+      })),
+    };
+    const history = forecastHistory(
+      [replacement, forecast],
+      "cash",
+      (f) => reconcileAdoptedDecisionForecast(f, buildRepository(adopted)),
+      "2026-03-10",
+    );
+    expect(history?.missing).toBe(1);
+  });
+
+  it("resumes cash checks after a transfer and ignores other accounts' movements", () => {
+    const { forecast, adopted, dates } = monthlyForecast();
+    const cash = adopted.accounts[0];
+    if (!cash) throw new Error("Missing cash account");
+    adopted.accounts.push({ ...cash, id: "savings", name: "Savings" });
+    const moved = applyRecordTransfer(
+      applyRecordTransfer(adopted, {
+        date: "2026-02-14",
+        fromAccountId: "cash",
+        toAccountId: "savings",
+        amount: 100,
+      }),
+      { date: "2026-03-15", toAccountId: "savings", amount: 50 },
+    );
+    const { balances } = reconcileAdoptedDecisionForecast(
+      forecast,
+      buildRepository({
+        ...moved,
+        snapshots: [
+          ...moved.snapshots,
+          ...dates.map((date) => ({ accountId: "cash", date, balance: 12000 })),
+        ],
+      }),
+    );
+    expect(balances[0]?.cashResidual).toBe(0);
+    expect(balances[1]?.cashResidual).toBeUndefined();
+    expect(balances[2]?.cashResidual).toBe(0);
+  });
+
+  it.each(["outgoing", "incoming"])(
+    "keeps recorded %s transfers out of cash trend suggestions",
+    (direction) => {
+      const { forecast, adopted, dates } = monthlyForecast();
+      const cash = adopted.accounts[0];
+      if (!cash) throw new Error("Missing cash account");
+      adopted.accounts.push({ ...cash, id: "savings", name: "Savings" });
+      const moved = dates.slice(0, 4).reduce(
+        (data, date) =>
+          applyRecordTransfer(data, {
+            date,
+            amount: 100,
+            fromAccountId: direction === "outgoing" ? "cash" : "savings",
+            toAccountId: direction === "outgoing" ? "savings" : "cash",
+          }),
+        adopted,
+      );
+      const { balances } = reconcileAdoptedDecisionForecast(
+        forecast,
+        buildRepository(moved),
+      );
+      expect(balances[3]?.observedBalance).toBe(
+        direction === "outgoing" ? 19600 : 20400,
+      );
+      expect(cashReview(balances, "2026-05-10")).toEqual({
+        next: "2026-06-01",
+      });
+      expect(balances[3]?.cashResidual).toBeUndefined();
+    },
+  );
 
   it("reconciles actual cash flows and balances without changing the adopted forecast", () => {
     const data = liveForecastData();
@@ -663,6 +716,55 @@ describe("decision records", () => {
     });
   });
 });
+
+function monthlyForecast() {
+  const data = liveForecastData();
+  const comparison = liveComparison({
+    decisionId: "renovation",
+    planningCaseId: "home-plan",
+    actionKind: "payment",
+    actionDate: "2026-06-01",
+    actionAmount: 8000,
+  });
+  const sample = comparison.timeline[0];
+  if (!sample) throw new Error("Missing checkpoint");
+  const dates = [
+    "2026-02-01",
+    "2026-03-01",
+    "2026-04-01",
+    "2026-05-01",
+    "2026-06-01",
+    "2026-07-01",
+  ];
+  const input = buildAdoptDecisionForecastInput(
+    buildRepository(data),
+    {
+      ...comparison,
+      timeline: dates.map((date) => ({
+        ...sample,
+        date,
+        isMaterialDate: date === sample.date,
+      })),
+    },
+    {
+      title: "Cash review",
+      calculationVersion: "v1",
+      reserveMonths: 3,
+      reviewFrom: "2026-01-17",
+    },
+  );
+  const adopted = applyAdoptDecisionForecast(
+    data,
+    input,
+    "2026-01-17T12:00:00Z",
+  );
+  const forecast = AssetTrackerDataSchema.parse(adopted).decisionRecords?.find(
+    (r) => r.kind === "adopted-forecast",
+  );
+  if (!forecast) throw new Error("Missing forecast");
+  expect(forecast.balanceCheckpoints.map((b) => b.date)).toEqual(dates);
+  return { data, adopted, forecast, dates };
+}
 
 function liveForecastData() {
   return AssetTrackerDataSchema.parse({
