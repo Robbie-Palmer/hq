@@ -234,11 +234,25 @@ it("starts shared site and finance browser checks independently of the verifier"
   expect(jobs.finance.needs).toBe("scope");
   expect(jobs.finance.if).toBe("needs.scope.outputs.finance == 'true'");
   expect(jobs.finance.steps).toContainEqual(expect.objectContaining({ run: "mise run //ui:finance:integration" }));
-  const tests = jobs["finance-tests"];
+});
+
+it("keeps both hosted finance suites enabled without verified evidence from the base policy", () => {
+  const workflow = (name: string) => parse(readFileSync(`.github/workflows/${name}.yml`, "utf8")).jobs;
+  const { verify } = workflow("finance-signoff");
+  expect(verify.steps[0].with.ref).toBe("${{ github.event.pull_request.base.sha }}");
+  expect(verify.outputs.verified).toBe("${{ steps.verify.outputs.verified }}");
+  const ui = workflow("ui-ci");
+  const model = workflow("finance-model-ci");
+  for (const jobs of [ui, model]) {
+    expect(jobs.signoff.uses).toBe("./.github/workflows/finance-signoff.yml");
+  }
+  expect(model.check.needs).toBe("signoff");
+  expect(model.check.if).toBe("${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}");
+  expect(model.check.steps).toContainEqual(expect.objectContaining({ run: "mise run //:finance:check" }));
+  const tests = ui["finance-tests"];
   expect(tests.needs).toEqual(["scope", "signoff"]);
-  expect(tests.if).toContain("!cancelled()");
-  expect(tests.if).toContain("needs.scope.outputs.finance == 'true'");
-  expect(tests.if).toContain("needs.signoff.outputs.verified != 'true'");
+  expect(tests.if.trim()).toBe("!cancelled() && needs.scope.outputs.finance == 'true' && needs.signoff.outputs.verified != 'true'");
+  expect(tests.steps).toContainEqual(expect.objectContaining({ run: "mise run //ui:finance:test" }));
 });
 
 it("runs finance-only conventions alongside Chromium and restores dependencies before each suite", () => {
@@ -418,35 +432,25 @@ it("retains individual JUnit results on failure and refuses an incomplete Vitest
   );
 });
 
-it("passes every tracked project config to PR scans and falls back for ambiguous paths", () => {
-  const root = temporaryDirectory();
-  const git = (...args: string[]) => execFileSync("/usr/bin/git", args, { cwd: root });
-  git("init", "--quiet");
-  const pr = { GITHUB_EVENT_NAME: "pull_request", GITHUB_WORKSPACE: root };
-  const property = "-Dsonar.typescript.tsconfigPaths=";
-  expect(scannerArguments(pr)).not.toContain(property);
-  const configs = ["other/jsconfig.json", "tsconfig.json", "ui/personal-finance-app/tsconfig.json"];
-  const add = (path: string) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), "{}");
-    git("add", "--", path);
-  };
-  configs.forEach(add);
-  const args = scannerArguments({ ...pr, LCOV: "ui/personal-finance-app/coverage/lcov.info" });
-  expect(args.split(" ")).toContain(property + configs.join(","));
-  if (process.versions.node.startsWith("24.")) {
-    expect(args).toContain(`-Dsonar.nodejs.executable=${process.execPath}`);
-  }
+it("uses automatic project discovery on every scan and only reuses mise Node on PRs", () => {
+  onTestFinished(() => vi.unstubAllGlobals());
+  const runtime = (node: string, execPath: string) =>
+    vi.stubGlobal("process", { ...process, versions: { ...process.versions, node }, execPath });
+  runtime("24.21.0", "/mise/bin/node");
+  const pr = { GITHUB_EVENT_NAME: "pull_request" };
+  const args = scannerArguments(pr);
+  expect(args).not.toContain("sonar.typescript.tsconfigPaths");
+  expect(args).toContain("-Dsonar.nodejs.executable=/mise/bin/node");
   for (const event of ["push", "workflow_dispatch"]) {
-    const full = scannerArguments({ ...pr, GITHUB_EVENT_NAME: event });
-    expect(full).not.toContain(property);
+    const full = scannerArguments({ GITHUB_EVENT_NAME: event });
+    expect(full).not.toContain("sonar.typescript.tsconfigPaths");
     expect(full).not.toContain("sonar.nodejs.executable");
   }
-  add("unexpected,dir\n-Dsonar.sources=bad/tsconfig.json");
-  const fallback = scannerArguments(pr);
-  expect(fallback).not.toContain(property);
-  expect(fallback).not.toContain("sonar.sources");
-  expect(fallback).not.toContain("\n");
+  runtime("25.0.0", "/mise/bin/node");
+  expect(scannerArguments(pr)).not.toContain("sonar.nodejs.executable");
+  runtime("24.21.0", "/bin/node\n-Dsonar.sources=bad");
+  expect(scannerArguments(pr)).not.toContain("sonar.nodejs.executable");
+  expect(scannerArguments(pr)).not.toContain("sonar.sources");
 });
 
 it("only passes selected reports and compiler inputs to the scanner", () => {

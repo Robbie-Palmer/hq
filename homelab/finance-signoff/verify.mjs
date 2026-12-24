@@ -2,6 +2,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { accepted, current, subject } from './policy.mjs'
 
 export async function waitForSignoff(api, pr, app, pause = delay) {
+  // Untrusted PR text can only require hosted checks, never satisfy the gate.
+  if (pr.body?.split('\n').some(line => line.trim() === '<!-- finance-ci: hosted -->')) {
+    console.log('Hosted finance checks requested in the PR description. Skipping the sign-off wait.')
+    return false
+  }
+
   const { number, head, base } = pr
   const expected = subject(number, head.sha, base.sha)
   if (await current(api, number) !== expected) return false
