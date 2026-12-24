@@ -231,7 +231,7 @@ function RunAllocation({
               setConfirmed(event.target.checked ? input : undefined)
             }
           />
-          Confirm manual pension amounts for this forecast
+          <span>Confirm manual pension amounts for this forecast</span>
         </label>
       )}
       <Button
