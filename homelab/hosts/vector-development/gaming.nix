@@ -94,7 +94,6 @@ let
       "https://cdn2.steamgriddb.com/logo/21353d3d417eb49d01e341ef047696ae.png"
       "sha256-0muKTIIFQ/LqIEZFVOL0yyfgYe0pI8oUZvj5EhW/wDA="
     )
-    (steamArtworkRemoval "angelica_icon.remove")
     (steamArtwork "reptar.png" "https://cdn2.steamgriddb.com/grid/eaac60e60449590a4c1d5c185aedf1b5.png"
       "sha256-YUN0NT/9Y7Xfq9yORdeM7PpMAhcawJ+rf/fhqFamPJ8="
     )
@@ -103,7 +102,6 @@ let
     )
     (steamArtworkRemoval "reptar_hero.remove")
     (steamArtworkRemoval "reptar_logo.remove")
-    (steamArtworkRemoval "reptar_icon.remove")
   ];
   controllers = {
     ps4 = null;

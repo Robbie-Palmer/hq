@@ -4801,9 +4801,9 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     );
     writeFileSync(join(artworkDirectory, "reptar.png"), "horizontal");
     writeFileSync(join(artworkDirectory, "reptarp.jpg"), "portrait");
+    writeFileSync(join(artworkDirectory, "reptar_icon.ico"), "replacement icon");
     writeFileSync(join(artworkDirectory, "reptar_hero.remove"), "");
     writeFileSync(join(artworkDirectory, "reptar_logo.remove"), "");
-    writeFileSync(join(artworkDirectory, "reptar_icon.remove"), "");
     writeFileSync(join(steamGridDirectory, `${reptarAppId}.jpg`), "old cover");
     writeFileSync(
       join(steamGridDirectory, `${reptarAppId}_hero.png`),
@@ -4812,6 +4812,10 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     writeFileSync(
       join(steamGridDirectory, `${reptarAppId}_notes.png`),
       "unrelated",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_icon.png`),
+      "referenced icon",
     );
 
     writeFileSync(
@@ -4910,6 +4914,20 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       ),
       "unrelated",
     );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.ico`),
+        "utf8",
+      ),
+      "replacement icon",
+    );
 
     writeFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "stale");
     writeFileSync(
@@ -4943,6 +4961,13 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
         "utf8",
       ),
       "unrelated",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
     );
 
     const xboxRom = join(testHome, "halo.iso");

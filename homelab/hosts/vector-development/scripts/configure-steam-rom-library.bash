@@ -98,7 +98,11 @@ install_title_artwork() {
       continue
     fi
     suffix_stem=${suffix%.*}
-    find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix_stem}.*" -delete
+    if [[ ${suffix_stem} == _icon ]]; then
+      find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix}" -delete
+    else
+      find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix_stem}.*" -delete
+    fi
     install -m 0644 "${artwork}" "${steam_grid}/${app_id}${suffix}"
   done
 }

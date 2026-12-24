@@ -477,11 +477,12 @@ mode. The host grabs the physical controller and exposes the stable virtual
 is deliberately omitted because forwarding it through the remapper can stall
 input and leave a direction held.
 
-RetroArch and Dolphin use View + Menu to exit and View + Y to toggle
-fast-forward. RPCS3 uses L4 for fast-forward. Home is consumed by the remapper
-and emits Alt + Tab, switching directly between an emulator and Steam. R4
-stops the active Steam game supervisor and returns to the library. The L4 and
-R4 events are consumed instead of also reaching the game as face buttons.
+RetroArch uses View + Menu to exit and View + L to toggle fast-forward. Dolphin
+uses View + Menu to exit and View + Y to toggle fast-forward. RPCS3 uses L4 for
+fast-forward. Home is consumed by the remapper and emits Alt + Tab, switching
+directly between an emulator and Steam. R4 stops the active Steam game
+supervisor and returns to the library. The L4 and R4 events are consumed
+instead of also reaching the game as face buttons.
 
 The `emulator-save-backup` user timer creates a compressed archive daily under
 `~/SaveBackups/automatic` and keeps thirty days. It skips backups while an
