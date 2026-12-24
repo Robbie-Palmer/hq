@@ -38,7 +38,9 @@ address=$(secret VECTOR_DEVELOPMENT_LAN_ADDRESS)
 mac=$(secret VECTOR_DEVELOPMENT_WOL_MAC)
 port=$(secret VECTOR_DEVELOPMENT_INITRD_SSH_PORT)
 host_public_key=$(secret VECTOR_DEVELOPMENT_INITRD_HOST_PUBLIC_KEY)
-target="root@${address}"
+tailnet_target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development.tailaa0e46.ts.net}
+tailnet_host=${tailnet_target#*@}
+lan_target=root@${address}
 identity_options=()
 if [[ -n ${VECTOR_DEVELOPMENT_IDENTITY_FILE:-} ]]; then
   if [[ ! -r ${VECTOR_DEVELOPMENT_IDENTITY_FILE} ]]; then
@@ -67,6 +69,10 @@ if [[ ! ${host_public_key} =~ ^ssh-ed25519[[:space:]] ]]; then
   echo "the configured Vector initrd host public key is invalid" >&2
   exit 1
 fi
+if [[ ${tailnet_target} != *@* || -z ${tailnet_host} ]]; then
+  echo "VECTOR_DEVELOPMENT_TAILNET_TARGET must include a user and host" >&2
+  exit 1
+fi
 printf '[%s]:%s %s\n' "${address}" "${port}" "${host_public_key}" >"${known_hosts}"
 
 vector_network() {
@@ -88,7 +94,19 @@ send_magic_packet() {
   vector_network send-magic-packet --mac-address "${mac}"
 }
 
-if port_open "${address}" 22; then
+running_target() {
+  if port_open "${address}" 22; then
+    printf '%s\n' "${lan_target}"
+    return
+  fi
+  if [[ ${tailnet_host} != "${address}" ]] && port_open "${tailnet_host}" 22; then
+    printf '%s\n' "${tailnet_target}"
+    return
+  fi
+  return 1
+}
+
+if target=$(running_target); then
   if [[ ${skip_health} == 1 ]]; then
     echo "Vector is already running"
     exit 0
@@ -135,7 +153,7 @@ doppler secrets get VECTOR_DEVELOPMENT_LUKS_REMOTE_KEY \
 echo "submitted the vault-backed key to the Vector initrd"
 
 for _ in $(seq 1 90); do
-  if port_open "${address}" 22; then
+  if target=$(running_target); then
     if [[ ${skip_health} == 1 ]]; then
       echo "Vector SSH is ready"
       exit 0

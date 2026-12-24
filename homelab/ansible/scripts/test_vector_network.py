@@ -25,7 +25,7 @@ class VectorNetworkTest(unittest.TestCase):
     def test_port_probe_validates_the_address_and_port(self) -> None:
         with self.assertRaises(ValidationError):
             vector_network.PortProbe(
-                host="not-an-address",
+                host="bad host!",
                 port=70000,
                 timeout_seconds=2,
             )
@@ -39,6 +39,23 @@ class VectorNetworkTest(unittest.TestCase):
         vector_network.port_open("192.0.2.10", 22, 3)
 
         create_connection.assert_called_once_with(("192.0.2.10", 22), timeout=3.0)
+
+    @patch.object(vector_network.socket, "create_connection")
+    def test_port_probe_accepts_a_tailnet_hostname(
+        self, create_connection: MagicMock
+    ) -> None:
+        create_connection.return_value.__enter__.return_value = None
+
+        vector_network.port_open(
+            "Vector-Development.tailAA0e46.ts.net.",
+            22,
+            3,
+        )
+
+        create_connection.assert_called_once_with(
+            ("vector-development.tailaa0e46.ts.net", 22),
+            timeout=3.0,
+        )
 
     @patch.object(vector_network.socket, "create_connection", side_effect=OSError)
     def test_closed_port_exits_unsuccessfully(self, _: MagicMock) -> None:

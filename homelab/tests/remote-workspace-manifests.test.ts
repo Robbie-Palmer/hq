@@ -4896,6 +4896,7 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   assert.ok(hostConfig.includes('"ethernet.wake-on-lan" = 64'));
   assert.ok(hostConfig.includes("ensureProfiles.profiles.vector-development-wired"));
   assert.ok(hostConfig.includes("down-on-poweroff = 0"));
+  assert.ok(hostConfig.includes("route-metric = 100"));
   assert.ok(hardwareConfig.includes('"r8169"'));
   assert.ok(hostConfig.includes("network.ssh"));
   assert.ok(hostConfig.includes("port = 2222"));
@@ -4942,6 +4943,13 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   assert.ok(wake.includes("VECTOR_DEVELOPMENT_INITRD_HOST_PUBLIC_KEY"));
   assert.ok(wake.includes("network_helper=${script_dir}/vector_network.py"));
   assert.ok(wake.includes("vector_network send-magic-packet"));
+  assert.ok(
+    wake.includes(
+      "tailnet_target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development.tailaa0e46.ts.net}",
+    ),
+  );
+  assert.ok(wake.includes("if port_open \"${address}\" 22"));
+  assert.ok(wake.includes("port_open \"${tailnet_host}\" 22"));
   assert.ok(vectorNetwork.includes("for port in (7, 9)"));
   assert.ok(
     vectorNetwork.includes(
