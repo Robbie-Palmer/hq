@@ -51,6 +51,41 @@ spec:
           volumeMounts:
             - name: docker-data
               mountPath: /home/rootless/.local/share/docker
+        - name: prepare-vulnerability-controller-checkout
+          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-21
+          command:
+            - /opt/agent-coordinator/refresh-vulnerability-controller-checkout
+          env:
+            - name: AGENT_COORDINATOR_CHECKOUT_ROOT
+              value: /workspace/controller-hq
+            - name: AGENT_COORDINATOR_REPOSITORY_URL
+              value: https://github.com/Robbie-Palmer/hq.git
+            - name: AGENT_COORDINATOR_REVISION
+              value: main
+            - name: AGENT_COORDINATOR_WORKSPACE_ROOT
+              value: /workspace
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
+            - name: data
+              mountPath: /workspace
+              subPath: workspaces
       containers:
         - name: t3-code
           env:
@@ -219,7 +254,7 @@ spec:
               cpu: 10m
               memory: 64Mi
             limits:
-              cpu: 100m
+              cpu: "1"
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -252,11 +287,11 @@ spec:
             - name: AGENT_COORDINATOR_POLICY_DIRECTORY
               value: /etc/agent-coordinator
             - name: AGENT_COORDINATOR_CHECKOUT_ROOT
-              value: /workspace/hq
+              value: /workspace/controller-hq
             - name: AGENT_COORDINATOR_PROJECT_ROOT
               value: /data/workspaces/hq
             - name: MISE_TRUSTED_CONFIG_PATHS
-              value: /workspace/hq
+              value: /workspace/controller-hq
             - name: T3_ORIGIN
               value: http://127.0.0.1:3773
             - name: GH_TOKEN
@@ -294,8 +329,8 @@ spec:
               mountPath: /opt/agent-coordinator
               readOnly: true
             - name: data
-              mountPath: /workspace/hq
-              subPath: workspaces/hq
+              mountPath: /workspace
+              subPath: workspaces
             - name: severe-vulnerability-controller-token
               mountPath: /var/run/t3-controller
               readOnly: true

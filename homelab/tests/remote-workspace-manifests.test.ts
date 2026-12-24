@@ -2876,8 +2876,13 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     "data",
     "issue-controller-token",
   ]);
+  const controllerCheckoutRefresh = valueAt(controllerRuntime, [
+    "data",
+    "refresh-vulnerability-controller-checkout",
+  ]);
   assert.equal(typeof controllerLauncher, "string");
   assert.equal(typeof controllerTokenIssuer, "string");
+  assert.equal(typeof controllerCheckoutRefresh, "string");
   assert.match(controllerTokenIssuer as string, /--ttl 24h/);
   assert.match(controllerTokenIssuer as string, /rotation_interval_seconds=79200/);
   assert.match(
@@ -2909,6 +2914,13 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   );
   assert.match(controllerLauncher as string, /trap 'terminate 143' TERM/);
   assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
+  assert.match(
+    controllerCheckoutRefresh as string,
+    /AGENT_COORDINATOR_CHECKOUT_ROOT:-\$\{workspace_root\}\/controller-hq/,
+  );
+  assert.match(controllerCheckoutRefresh as string, /git clone/);
+  assert.match(controllerCheckoutRefresh as string, /controller-hq\.previous/);
+  assert.doesNotMatch(controllerCheckoutRefresh as string, /\/workspace\/hq/);
   const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
   const tokenIssuerScript = fileURLToPath(
     new URL(
@@ -2964,7 +2976,17 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     assert.equal(valueAt(controllerConfig, ["data", fileName]), expected);
   }
   const containers = valueAt(deployment, ["spec", "template", "spec", "containers"]);
+  const initContainers = valueAt(deployment, [
+    "spec",
+    "template",
+    "spec",
+    "initContainers",
+  ]);
   assert.ok(Array.isArray(containers));
+  assert.ok(Array.isArray(initContainers));
+  const checkoutRefreshContainer = initContainers.find(
+    ({ name }) => name === "prepare-vulnerability-controller-checkout",
+  );
   const t3Container = containers.find(({ name }) => name === "t3-code");
   const controllerContainer = containers.find(
     ({ name }) => name === "severe-vulnerability-controller",
@@ -2975,6 +2997,7 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.ok(t3Container);
   assert.ok(controllerContainer);
   assert.ok(tokenIssuerContainer);
+  assert.ok(checkoutRefreshContainer);
   assert.equal(
     valueAt(deployment, [
       "spec",
@@ -2989,6 +3012,38 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     "/opt/agent-coordinator/issue-controller-token",
     "run",
   ]);
+  assert.deepEqual(tokenIssuerContainer.resources, {
+    limits: { cpu: "1", memory: "512Mi" },
+    requests: { cpu: "10m", memory: "64Mi" },
+  });
+  assert.deepEqual(checkoutRefreshContainer.command, [
+    "/opt/agent-coordinator/refresh-vulnerability-controller-checkout",
+  ]);
+  assert.deepEqual(
+    Object.fromEntries(
+      checkoutRefreshContainer.env.map(
+        ({ name, value }: { name: string; value: string }) => [name, value],
+      ),
+    ),
+    {
+      AGENT_COORDINATOR_CHECKOUT_ROOT: "/workspace/controller-hq",
+      AGENT_COORDINATOR_REPOSITORY_URL: "https://github.com/Robbie-Palmer/hq.git",
+      AGENT_COORDINATOR_REVISION: "main",
+      AGENT_COORDINATOR_WORKSPACE_ROOT: "/workspace",
+    },
+  );
+  assert.deepEqual(checkoutRefreshContainer.resources, {
+    limits: { cpu: "1", memory: "512Mi" },
+    requests: { cpu: "10m", memory: "64Mi" },
+  });
+  assert.deepEqual(checkoutRefreshContainer.volumeMounts, [
+    {
+      mountPath: "/opt/agent-coordinator",
+      name: "agent-coordinator-vulnerability-runtime",
+      readOnly: true,
+    },
+    { mountPath: "/workspace", name: "data", subPath: "workspaces" },
+  ]);
   assert.deepEqual(controllerContainer.command, [
     "/opt/agent-coordinator/run-vulnerability-controller",
   ]);
@@ -3002,7 +3057,7 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     controllerContainer.env.find(
       ({ name }: { name: string }) => name === "AGENT_COORDINATOR_CHECKOUT_ROOT",
     )?.value,
-    "/workspace/hq",
+    "/workspace/controller-hq",
   );
   assert.equal(
     controllerContainer.env.find(
@@ -3014,7 +3069,7 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     controllerContainer.env.find(
       ({ name }: { name: string }) => name === "MISE_TRUSTED_CONFIG_PATHS",
     )?.value,
-    "/workspace/hq",
+    "/workspace/controller-hq",
   );
   assert.equal(
     controllerContainer.env.find(
@@ -3092,9 +3147,9 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       },
       {
         name: "data",
-        mountPath: "/workspace/hq",
+        mountPath: "/workspace",
         readOnly: false,
-        subPath: "workspaces/hq",
+        subPath: "workspaces",
       },
       {
         name: "severe-vulnerability-controller-token",
@@ -3277,6 +3332,123 @@ done
       issuer.kill("SIGKILL");
       await withTimeout(exited, 1000);
     }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller refresh preserves dirty PVC checkouts", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-refresh-"));
+  const repositoryDirectory = join(temporaryDirectory, "repository");
+  const workspaceDirectory = join(temporaryDirectory, "workspace");
+  const legacyCheckout = join(workspaceDirectory, "hq");
+  const controllerCheckout = join(workspaceDirectory, "controller-hq");
+  const controllerBackup = join(workspaceDirectory, ".controller-hq.previous");
+  const refreshScript = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/refresh-vulnerability-controller-checkout.sh",
+      import.meta.url,
+    ),
+  );
+  const gitEnvironment = {
+    ...process.env,
+    GIT_AUTHOR_EMAIL: "controller-test@example.invalid",
+    GIT_AUTHOR_NAME: "Controller Test",
+    GIT_COMMITTER_EMAIL: "controller-test@example.invalid",
+    GIT_COMMITTER_NAME: "Controller Test",
+  };
+  const refreshEnvironment = {
+    ...process.env,
+    AGENT_COORDINATOR_CHECKOUT_BACKUP: controllerBackup,
+    AGENT_COORDINATOR_CHECKOUT_ROOT: controllerCheckout,
+    AGENT_COORDINATOR_REPOSITORY_URL: repositoryDirectory,
+    AGENT_COORDINATOR_REVISION: "main",
+    AGENT_COORDINATOR_WORKSPACE_ROOT: workspaceDirectory,
+  };
+
+  try {
+    mkdirSync(legacyCheckout, { recursive: true });
+    writeFileSync(join(legacyCheckout, "dirty-state"), "preserve me\n");
+    run("git", ["init", "--initial-branch=main", repositoryDirectory]);
+    writeFileSync(join(repositoryDirectory, "package.json"), '{"version":1}\n');
+    run("git", ["-C", repositoryDirectory, "add", "package.json"]);
+    run(
+      "git",
+      ["-C", repositoryDirectory, "commit", "-m", "initial controller source"],
+      undefined,
+      gitEnvironment,
+    );
+
+    run("bash", [refreshScript], undefined, refreshEnvironment);
+    assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":1}\n');
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    for (const unsafeEnvironment of [
+      { AGENT_COORDINATOR_CHECKOUT_ROOT: `${legacyCheckout}/` },
+      { AGENT_COORDINATOR_CHECKOUT_ROOT: join(legacyCheckout, "nested") },
+      {
+        AGENT_COORDINATOR_CHECKOUT_ROOT: join(
+          workspaceDirectory,
+          "controller-hq",
+          "..",
+          "hq",
+        ),
+      },
+      { AGENT_COORDINATOR_CHECKOUT_BACKUP: `${legacyCheckout}/` },
+      { AGENT_COORDINATOR_CHECKOUT_BACKUP: join(legacyCheckout, "nested") },
+    ]) {
+      const unsafeRefresh = spawnSync("bash", [refreshScript], {
+        cwd: homelabDirectory,
+        encoding: "utf8",
+        env: { ...refreshEnvironment, ...unsafeEnvironment },
+      });
+      assert.equal(unsafeRefresh.status, 2);
+      assert.match(unsafeRefresh.stderr, /must not replace the existing hq workspace/);
+    }
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    const unavailableRefresh = run("bash", [refreshScript], undefined, {
+      ...refreshEnvironment,
+      AGENT_COORDINATOR_REPOSITORY_URL: join(temporaryDirectory, "unavailable"),
+    });
+    assert.match(
+      unavailableRefresh.stderr,
+      /refresh failed; retaining any existing managed checkout/,
+    );
+    assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":1}\n');
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    const firstBootWorkspace = join(temporaryDirectory, "first-boot-workspace");
+    const firstBootRefresh = run("bash", [refreshScript], undefined, {
+      ...refreshEnvironment,
+      AGENT_COORDINATOR_CHECKOUT_BACKUP: join(firstBootWorkspace, ".controller-hq.previous"),
+      AGENT_COORDINATOR_CHECKOUT_ROOT: join(firstBootWorkspace, "controller-hq"),
+      AGENT_COORDINATOR_REPOSITORY_URL: join(temporaryDirectory, "unavailable"),
+      AGENT_COORDINATOR_WORKSPACE_ROOT: firstBootWorkspace,
+    });
+    assert.match(
+      firstBootRefresh.stderr,
+      /refresh failed; retaining any existing managed checkout/,
+    );
+    assert.equal(existsSync(join(firstBootWorkspace, "controller-hq")), false);
+
+    writeFileSync(join(controllerCheckout, "package.json"), "dirty controller state\n");
+    writeFileSync(join(repositoryDirectory, "package.json"), '{"version":2}\n');
+    run("git", ["-C", repositoryDirectory, "add", "package.json"]);
+    run(
+      "git",
+      ["-C", repositoryDirectory, "commit", "-m", "update controller source"],
+      undefined,
+      gitEnvironment,
+    );
+
+    run("bash", [refreshScript], undefined, refreshEnvironment);
+    assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":2}\n');
+    assert.equal(
+      readFileSync(join(controllerBackup, "package.json"), "utf8"),
+      "dirty controller state\n",
+    );
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+  } finally {
     rmSync(temporaryDirectory, { force: true, recursive: true });
   }
 });
