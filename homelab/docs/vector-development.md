@@ -386,15 +386,15 @@ The severe-vulnerability sidecar uses a different fine-grained token. Grant it
 read-only repository metadata, Dependabot alerts, pull requests, checks, and
 commit statuses. Do not grant repository contents or any write permission. The
 installer rejects the token unless every required read succeeds and GitHub
-forbids an impossible ref-write probe.
+forbids inert write probes for each required permission family.
 
 Wait until the Vector server has no active T3 work, then run the guarded
 interactive installer from the controller:
 
 ```bash
 mise run //homelab:vector-agent-auth-install
-mise run //homelab:vector-agent-auth-health
 mise run //homelab:vector-vulnerability-controller-credential-install
+mise run //homelab:vector-agent-auth-health
 ```
 
 The agent installer refuses to continue while T3 has active work. It accepts
@@ -415,7 +415,10 @@ previous four service tokens only after those checks pass.
 The vulnerability-controller installer has the same idle guard. It uploads only
 the read-only controller token and its revision marker, waits for Doppler to
 replace the pod, then proves the token can read controller inputs but cannot
-write a Git ref.
+write repository contents, pull requests, checks, commit statuses, or
+Dependabot alerts. The general agent health check reports an absent controller
+token without failing so the installer remains usable during first
+commissioning and recovery.
 
 ## Connect and operate
 

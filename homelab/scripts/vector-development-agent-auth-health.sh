@@ -26,6 +26,25 @@ if [[ -z "${pod}" ]]; then
   exit 1
 fi
 
+controller_token_present=$(
+  kubectl --context "${context}" --namespace t3-code exec "${pod}" \
+    --container t3-code -- sh -eu -c '
+      if [ -n "${VULNERABILITY_CONTROLLER_GH_TOKEN:-}" ]; then
+        printf present
+      else
+        printf absent
+      fi
+    '
+)
+if [[ ${controller_token_present} == present ]]; then
+  kubectl --context "${context}" --namespace t3-code exec --stdin "${pod}" \
+    --container t3-code -- sh -eu -c '
+      export GH_TOKEN="${VULNERABILITY_CONTROLLER_GH_TOKEN}"
+      export VECTOR_VULNERABILITY_CONTROLLER_MAIN_REVISION=main
+      exec bash -s
+    ' <"${script_dir}/check-vector-vulnerability-controller-token.sh"
+fi
+
 kubectl --context "${context}" --namespace t3-code exec "${pod}" \
   --container t3-code -- sh -eu -c '
     test -n "${GH_TOKEN:-}"
@@ -61,35 +80,6 @@ kubectl --context "${context}" --namespace t3-code exec "${pod}" \
       exit 1
     fi
     rm -f -- "${deployment_probe_response}"
-    trap - EXIT
-    test -n "${VULNERABILITY_CONTROLLER_GH_TOKEN:-}"
-    GH_TOKEN="${VULNERABILITY_CONTROLLER_GH_TOKEN}" \
-      gh api "repos/Robbie-Palmer/hq/dependabot/alerts?state=open&per_page=1" \
-      >/dev/null
-    GH_TOKEN="${VULNERABILITY_CONTROLLER_GH_TOKEN}" \
-      gh api "repos/Robbie-Palmer/hq/pulls?state=open&per_page=1" >/dev/null
-    GH_TOKEN="${VULNERABILITY_CONTROLLER_GH_TOKEN}" \
-      gh api "repos/Robbie-Palmer/hq/commits/main/check-runs?per_page=1" \
-      >/dev/null
-    GH_TOKEN="${VULNERABILITY_CONTROLLER_GH_TOKEN}" \
-      gh api "repos/Robbie-Palmer/hq/commits/main/status" >/dev/null
-    controller_write_probe_response=$(mktemp)
-    trap "rm -f -- \"${controller_write_probe_response}\"" EXIT
-    if printf "%s" \
-      "{\"ref\":\"refs/heads/agent-coordinator-commissioning-write-probe\",\
-\"sha\":\"0000000000000000000000000000000000000000\"}" \
-      | GH_TOKEN="${VULNERABILITY_CONTROLLER_GH_TOKEN}" \
-        gh api --include --method POST repos/Robbie-Palmer/hq/git/refs \
-          --input - >"${controller_write_probe_response}" 2>/dev/null; then
-      echo "The vulnerability controller GitHub token can write refs" >&2
-      exit 1
-    fi
-    if ! awk '\''toupper($1) ~ /^HTTP\// && $2 == "403" { found = 1 } END { exit !found }'\'' \
-      "${controller_write_probe_response}"; then
-      echo "The vulnerability controller write-denial probe returned an unexpected response" >&2
-      exit 1
-    fi
-    rm -f -- "${controller_write_probe_response}"
     trap - EXIT
     case "$(command -v doppler)" in
       /opt/vector/bin/doppler|/data/home/.local/share/mise/shims/doppler) ;;
@@ -132,5 +122,9 @@ kubectl --context "${context}" --namespace t3-code exec "${pod}" \
     trap - EXIT
   '
 
-echo "Vector T3 GitHub, read-only vulnerability controller, Work Graph," \
-  "and development-only Doppler access are healthy"
+echo "Vector T3 GitHub, Work Graph, and development-only Doppler access are healthy"
+if [[ ${controller_token_present} == present ]]; then
+  echo "Vector's severe-vulnerability controller GitHub credential is read-only"
+else
+  echo "Vector's severe-vulnerability controller GitHub credential is not installed"
+fi

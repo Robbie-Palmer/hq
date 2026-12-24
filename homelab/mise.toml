@@ -433,6 +433,7 @@ for script in \
   scripts/load-vector-pathologize-gpu-image.sh \
   scripts/vector-gpu-diagnostic.sh \
   scripts/vector-development-agent-auth-health.sh \
+  scripts/check-vector-vulnerability-controller-token.sh \
   scripts/install-vector-development-agent-credentials.sh \
   scripts/install-vector-vulnerability-controller-credential.sh \
   k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh \
