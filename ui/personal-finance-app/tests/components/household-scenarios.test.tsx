@@ -792,6 +792,47 @@ function allocationSetup() {
   return { input, tracker };
 }
 
+it("saves a valid copy without losing the reference when its old split cannot run", async () => {
+  const { input, tracker } = allocationSetup();
+  const original = fresh(input, tracker);
+  original.name = "Old split";
+  original.savings = {
+    reserve: 0,
+    transfers: false,
+    targets: [{ accountId: "closed", start: "2027-02-01", amount: 100 }],
+  };
+  tracker.householdScenarios = [original];
+  await show({ input, tracker });
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  click("Make a copy");
+  click("Remove plan split");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /Cannot compare with “Old split”/,
+  );
+  expect(screen.queryByText(/Change in final net worth/)).toBeNull();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({ compareId: original.id }),
+    }),
+  );
+});
+
+it("shows the scheduled payments displaced by an opening ISA deposit", async () => {
+  const { input, tracker } = allocationSetup();
+  await show({ input, tracker });
+  click("Set my own monthly split");
+  change("Destination", "shares");
+  change("Per month (£)", "300");
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByLabelText("Cash reserve to use");
+  change("Reduction in spendable cash", "500");
+  change("Sam · Shares · remaining ISA room", "500");
+  click("Compare allocations");
+  await screen.findByText(/scheduled payments are reduced or skipped by £500/);
+});
+
 it("compares each person's allocation and saves only the inputs with the timeline", async () => {
   const { input, tracker } = allocationSetup();
   await show({ input, tracker });
@@ -1021,7 +1062,7 @@ it("edits, caps and saves a dated monthly split, including recovery from an inva
   expect(screen.queryByText(/Projected monthly payments total/)).toBeNull();
 });
 
-it("uses the same person's second pension for partial transfers without stopping payroll", async () => {
+function pensionSetup() {
   const { input, tracker } = allocationSetup();
   const pot = input.facts.accounts.find((a) => a.id === "pot");
   if (!pot) throw new Error("No pension");
@@ -1034,7 +1075,49 @@ it("uses the same person's second pension for partial transfers without stopping
       canFundOrdinarySpending: true,
     },
   });
-  input.facts.withdrawalOrder.push("pot", "sipp");
+  input.facts.withdrawalOrder.push("pot");
+  return { input, tracker, pot };
+}
+
+it("reopens a saved split during a break and waits for the matching payroll to return", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-01-31T12:00:00Z"));
+  const { input, tracker } = pensionSetup();
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    pensionMethod: "salarySacrifice",
+  });
+  const saved = fresh(input, tracker);
+  saved.savings = {
+    reserve: 0,
+    transfers: false,
+    targets: [{ accountId: "pot", amount: 100, start: "2027-01-01" }],
+  };
+  saved.events = [
+    {
+      id: "break",
+      kind: "break",
+      date: "2027-01-01",
+      through: "2027-02-01",
+      memberId: "a",
+      label: "Career break",
+    },
+  ];
+  tracker.householdScenarios = [saved];
+  const { result, error } = compareHousehold(input, tracker, saved);
+  expect(error).toBeUndefined();
+  expect(result?.rows[1]).toMatchObject({
+    date: "2027-02-28",
+    saving: { costs: {} },
+  });
+  expect(result?.rows[2]).toMatchObject({
+    date: "2027-03-31",
+    saving: { costs: { pot: 100 } },
+  });
+});
+
+it("uses the same person's second pension for partial transfers without stopping payroll", async () => {
+  const { input, tracker, pot } = pensionSetup();
+  input.facts.withdrawalOrder.push("sipp");
   input.facts.accounts.push({ ...pot, name: "Personal pension", id: "sipp" });
   Object.assign(tracker, {
     householdAccounts: [

@@ -282,6 +282,7 @@ it("uses the same ISA room for one-off and monthly deposits without changing the
   const request = { ...choice("isa"), owner: "a", isaRoom: 500 };
   const result = await compare(plan, [request]);
   const opening = result.rows.find((r) => r.id === "isa");
+  expect(opening?.displaced).toBe(500);
   expect(opening?.net).toBeGreaterThan(result.baseline.net);
   const without = await compare({ ...plan, savingPolicy: undefined }, [
     request,

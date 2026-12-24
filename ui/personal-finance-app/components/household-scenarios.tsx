@@ -245,12 +245,18 @@ function Results({
   const summary = result.summary;
   return (
     <div className="space-y-3" aria-live="polite">
-      <ComparisonTable comparison={comparison} />
+      {baseline ? (
+        <ComparisonTable comparison={comparison} />
+      ) : (
+        <p role="alert">{comparison.referenceError}</p>
+      )}
       <SavingSummary plan={result.plan} rows={result.rows} />
-      <p>
-        Change in final net worth{" "}
-        <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
-      </p>
+      {baseline && (
+        <p>
+          Change in final net worth{" "}
+          <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         Cash can run out before other accessible accounts. Unfunded spending
         adds to borrowing at 7% a year with no repayments.
@@ -260,14 +266,16 @@ function Results({
         Payroll estimates are already reflected in take-home pay. Partial totals
         include only months with a known breakdown.
       </p>
-      <TimelineComparison
-        baseline={baseline}
-        scenario={result}
-        reference={comparison.comparedTo}
-        title={comparison.title}
-        mix={editor.draft.riskMix}
-        changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
-      />
+      {baseline && (
+        <TimelineComparison
+          baseline={baseline}
+          scenario={result}
+          reference={comparison.comparedTo}
+          title={comparison.title}
+          mix={editor.draft.riskMix}
+          changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
+        />
+      )}
       <ScenarioStatement projection={result} />
       <HouseholdAllocation
         plan={result.plan}
@@ -411,7 +419,7 @@ function ComparisonTable({
 }: Readonly<{
   comparison: Extract<
     Comparison,
-    { result: NonNullable<Comparison["result"]> }
+    { baseline: NonNullable<Comparison["baseline"]> }
   >;
 }>) {
   const { result, baseline } = comparison;

@@ -1,6 +1,6 @@
 import { type HouseholdPlan, reserveCash } from "finance-portfolio";
 import { ukTaxYearForDate } from "finance-tax-rules/historical-salary";
-import type { AllocationChoice } from "../domain/allocationStudy";
+import { type AllocationChoice, payrollRole } from "../domain/allocationStudy";
 import { matchingSalary } from "../domain/scenarioTaxes";
 import { planningMembers } from "../domain/statePension";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
@@ -27,7 +27,7 @@ function payrollFor(
   t: Tracker,
   account: string,
   memberId: string,
-  date: string,
+  monthlyStart?: string,
 ) {
   const pay = t.employmentPayReferences.find((p) => p.id === memberId);
   const profile = t.taxPosition?.profiles.find((p) => p.memberId === memberId);
@@ -38,13 +38,13 @@ function payrollFor(
     profile?.flexiblyAccessedPension
   )
     return;
-  const month = date.slice(0, 7);
-  const linked = plan.work.find(
-    (w) =>
-      w.memberId === memberId &&
-      w.pensionAccountId === account &&
-      w.startDate.slice(0, 7) <= month &&
-      month < (w.endDate ?? plan.retirementDate).slice(0, 7),
+  const date = monthlyStart ?? plan.startDate;
+  const linked = payrollRole(
+    plan,
+    memberId,
+    account,
+    date,
+    monthlyStart !== undefined,
   );
   if (!linked) return;
   const match = matchingSalary(
@@ -91,8 +91,9 @@ export function allocationOptions(
   plan: HouseholdPlan,
   t: Tracker,
   custom: ReadonlyMap<string, number> = new Map(),
-  date = plan.startDate,
+  monthlyStart?: string,
 ) {
+  const date = monthlyStart ?? plan.startDate;
   const owners = new Map(
     t.householdAccounts.map(({ id, ownership }) => [
       id,
@@ -118,7 +119,7 @@ export function allocationOptions(
     const details = t.accountDetails.find((d) => d.id === a.id);
     const payroll =
       a.kind === "pension" && member
-        ? payrollFor(plan, t, a.id, member.id, date)
+        ? payrollFor(plan, t, a.id, member.id, monthlyStart)
         : undefined;
     const offer = payroll?.method === "salarySacrifice" ? payroll : undefined;
     return [

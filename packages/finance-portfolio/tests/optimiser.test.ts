@@ -67,6 +67,22 @@ describe("household surplus",()=>{
     expect(rows[4]?.balances.work).toBe(190);
   });
 
+  it("checks the quoted payroll each month and excludes only years without pension room", () => {
+    const payroll = { annualNetPay: 2400, annualPension: 120 };
+    const job = { ...payroll, memberId: "b", pensionAccountId: "work", startDate };
+    const pension = { memberId: "b", gross: 75, payroll, excludedYears: [2025] };
+    const rows = projectHousehold({
+      ...base,
+      accounts: [...base.accounts, account("work", "pension")],
+      work: [
+        { ...job, endDate: "2026-05-01" },
+        { ...job, startDate: "2026-05-01", monthlyNetPay: [200, 200, 200, 190, 200] },
+      ],
+      savingPolicy: { ...policy, reserve: 0, targets: [{ id: "work", cost: 50, pension }] },
+    });
+    expect(rows.slice(1, 6).map(r => r.saving?.costs)).toEqual([{}, {}, { work: 50 }, {}, { work: 50 }]);
+  });
+
   it("reprices the mortgage on reduced principal and caps the final extra payment",()=>{
     const loan={...account("home","debt",-250),isMortgage:true};
     const plan=mortgagePath({...base,accounts:[...base.accounts,loan],
@@ -392,15 +408,17 @@ describe("dated monthly saving", () => {
     expect(projectHousehold(trial)[1]?.balances).toEqual({ bank:200, isa:0 });
   });
 
-  it("reduces future mortgage interest after each overpayment without booking the extra twice", () => {
+  it.each([true, false])("recalculates mortgage interest after overpayments with explicit interest %s", (explicit) => {
     const loan = { ...account("loan", "debt", -1000), isMortgage: true };
     const plan = { ...base, accounts: [...base.accounts, loan],
       periods: ["2026-02-28", "2026-03-31"].map((date,i) => ({
-        date, spending: 0, flows: [{ date, label: "Loan", debtId: "loan", amount: -110, principal: 100+i, mortgageInterest: 10-i }],
+        date, spending: 0, flows: [{ date, label: "Loan", debtId: "loan", amount: -112, fees: 2, principal: 100+i, mortgageInterest: explicit ? 10-i : undefined }],
       })),
     };
     const trial = savingPlan({ plan, ...policy, reserve: 0 }, [{ id: "loan", cost: 50 }]);
     const rows = projectHousehold(trial);
+    expect(rows[1]?.interest).toBe(10);
+    expect(rows[2]?.interest).toBe(8.5);
     expect(rows[1]?.balances.loan).toBe(-850);
     expect(rows[2]?.balances.loan).toBe(-698.5);
     expect(mortgagePath(dated, loan)).toBeNull();

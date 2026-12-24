@@ -1,3 +1,4 @@
+import { sumAmounts } from "finance-money";
 import {
   forecastMonths,
   type HouseholdPlan,
@@ -12,14 +13,17 @@ import {
   ukTaxYearForDate,
 } from "finance-tax-rules/historical-salary";
 import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
-import { type AllocationChoice, equivalentSacrifice } from "./allocationStudy";
+import {
+  type AllocationChoice,
+  equivalentSacrifice,
+  payrollRole,
+} from "./allocationStudy";
 import type { SacrificeOffer } from "./savingTradeoffs";
 
 type Inputs = {
   plan: HouseholdPlan;
   choices: AllocationChoice[];
   cashIds: string[];
-
   today: string;
   members?: HouseholdScenario["members"];
 };
@@ -114,44 +118,38 @@ function destination(
   return pensionOption(input, choice);
 }
 
-function payrollWindow(
+function verifiedPayroll(
   { plan, today }: Inputs,
   id: string,
   owner: string,
   offer: Pick<SacrificeOffer, "employee" | "employer">,
 ) {
-  const job = plan.work.find(
-    (w) =>
-      w.memberId === owner &&
-      w.pensionAccountId === id &&
-      w.startDate.slice(0, 7) <= today.slice(0, 7) &&
-      (!w.endDate || w.endDate.slice(0, 7) > today.slice(0, 7)),
-  );
+  const job = payrollRole(plan, owner, id, today, true);
   if (
     !job ||
     Math.abs(job.annualPension - offer.employee - offer.employer) > 0.07
   )
     return;
-  return {
-    until: job.endDate === plan.retirementDate ? undefined : job.endDate,
-  };
+  return { annualNetPay: job.annualNetPay, annualPension: job.annualPension };
 }
 
+// Keep the quote on today's annual payroll terms. A dated deposit only
+// reduces the room for extra payments in its own subscription year.
 function plannedPension({ plan, today }: Inputs, ids: string[]) {
-  const year = ukTaxYearForDate(today);
-  let total = 0;
+  const totals = new Map<number, number>();
   for (const f of allFlows(plan)) {
-    if (
-      f.accountId &&
-      ids.includes(f.accountId) &&
-      f.date > today &&
-      ukTaxYearForDate(f.date) === year
-    )
-      total += f.fromAccountId
-        ? (f.received ?? Math.abs(f.amount))
-        : Math.max(0, f.amount);
+    if (!f.accountId || !ids.includes(f.accountId) || f.date <= today) continue;
+    const amount = f.fromAccountId
+      ? (f.received ?? Math.abs(f.amount))
+      : f.amount;
+    if (amount <= 0) continue;
+    const year = subscriptionYear(f.date, !!plan.periods);
+    totals.set(year, sumAmounts(totals.get(year) ?? 0, amount));
   }
-  return total;
+  return (fits: (deposit: number) => boolean) =>
+    Array.from(totals)
+      .filter(([, total]) => !fits(total))
+      .map(([year]) => year);
 }
 
 function pensionOption(
@@ -165,10 +163,9 @@ function pensionOption(
     !plan.accounts.find((a) => a.id === id)?.accessibleFrom
   )
     return "Needs workplace salary sacrifice terms and pension access date";
-  const matched = payrollWindow(input, id, owner, offer);
-  if (!matched) return "Scenario pension differs from current payroll";
-  const { until } = matched;
-  const planned = plannedPension(input, pensionIds);
+  const payroll = verifiedPayroll(input, id, owner, offer);
+  if (!payroll) return "Scenario pension differs from current payroll";
+  const blockedByDeposits = plannedPension(input, pensionIds);
   const quotes = new Map<number, SavingTargetQuote>();
   function quote(cost: number) {
     if (!quotes.has(cost)) {
@@ -177,12 +174,15 @@ function pensionOption(
         equivalentSacrifice(offer, (Math.round(cost * 100) * 12) / 100);
       quotes.set(
         cost,
-        q && q.pensionRoom >= planned && owner
+        q && q.pensionRoom >= 0 && owner
           ? {
               memberId: owner,
               sacrifice: q.pension - q.employerExtra,
               gross: Math.round((q.pension * 100) / 12) / 100,
-              until,
+              payroll,
+              excludedYears: blockedByDeposits(
+                (amount) => amount <= q.pensionRoom,
+              ),
             }
           : undefined,
       );
@@ -205,10 +205,9 @@ function directOption(
   const memberId = choice.owner;
   if (!offer || !memberId || !workplace)
     return "Confirm current payroll terms and earnings first";
-  const matched = payrollWindow(input, workplaceId, memberId, offer);
-  if (!matched) return "Scenario pension differs from current payroll";
-  const { until } = matched;
-  const planned = plannedPension(input, workplace.pensionIds);
+  const payroll = verifiedPayroll(input, workplaceId, memberId, offer);
+  if (!payroll) return "Scenario pension differs from current payroll";
+  const blockedByDeposits = plannedPension(input, workplace.pensionIds);
   const quotes = new Map<string, SavingTargetQuote>();
   return {
     id: choice.id,
@@ -218,22 +217,22 @@ function directOption(
       const key = cost + "/" + (joint?.sacrifice ?? 0);
       if (!quotes.has(key)) {
         const sacrifice = joint?.sacrifice ?? 0;
-        const q = directSippQuote(
-          {
-            ...offer,
-            employee: offer.employee + sacrifice,
-            employer: offer.employer + (joint?.gross ?? 0) * 12 - sacrifice,
-          },
-          cost,
-          planned,
-        );
+        const combined = {
+          ...offer,
+          employee: offer.employee + sacrifice,
+          employer: offer.employer + (joint?.gross ?? 0) * 12 - sacrifice,
+        };
+        const q = directSippQuote(combined, cost);
         quotes.set(
           key,
           q && {
             ...q,
             memberId,
             workplaceId,
-            until,
+            payroll,
+            excludedYears: blockedByDeposits(
+              (amount) => !!directSippQuote(combined, cost, amount),
+            ),
             requiresWorkplace: !!joint,
           },
         );
@@ -298,14 +297,23 @@ export function applyScenarioSavings(
   input: Inputs,
   savings: NonNullable<HouseholdScenario["savings"]>,
 ) {
+  const { plan: base, today } = input;
+  const dates = base.periods?.map((p) => p.date) ?? forecastMonths(base);
+  const first = dates.find((date) => date >= today);
+  if (!first || first.slice(0, 7) >= base.retirementDate.slice(0, 7))
+    return base;
+  const targets = savings.targets.filter(
+    (t) => !t.until || t.until.slice(0, 7) > first.slice(0, 7),
+  );
+  if (!targets.length && !savings.transfers) return base;
   if (!input.cashIds.length)
     throw new Error(
       "Include accessible cash in your reserve plan or remove monthly saving.",
     );
-  const budget = savings.targets.reduce((sum, t) => sum + t.amount, 0);
+  const budget = targets.reduce((sum, t) => sum + t.amount, 0);
   const plan = pensionPlan(input);
   const { options, skipped } = savingOptions(input, plan);
-  for (const t of savings.targets) {
+  for (const t of targets) {
     if (!options.some((o) => o.id === t.accountId)) {
       const name = input.choices.find((c) => c.id === t.accountId)?.name;
       throw new Error(
@@ -322,7 +330,7 @@ export function applyScenarioSavings(
       reserve: savings.reserve,
       budget,
     },
-    scheduledTargets(options, savings.targets),
+    scheduledTargets(options, targets),
     savings.transfers,
   );
 }

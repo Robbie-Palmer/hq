@@ -126,6 +126,17 @@ function linkedCosts(
 }
 
 function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
+  for (const person of s.members) {
+    const accounts = availablePensions(input, t, person.memberId);
+    if (
+      [person.pensionAccountId, person.sipp?.accountId].some(
+        (id) => id && !accounts.some((a) => a.id === id),
+      )
+    )
+      throw new Error(
+        "Choose a pension owned by this person with an opening balance.",
+      );
+  }
   const { retired } = retirementStopScenarios({
     ...input,
     facts: {
@@ -180,17 +191,6 @@ function checkTimeline(
     throw new Error(
       `Use a timeline with the same people, currency and forecast end date. Open “${s.name}” to update it or choose another comparison.`,
     );
-  for (const person of s.members) {
-    const accounts = availablePensions(input, t, person.memberId);
-    if (
-      [person.pensionAccountId, person.sipp?.accountId].some(
-        (id) => id && !accounts.some((a) => a.id === id),
-      )
-    )
-      throw new Error(
-        "Choose a pension owned by this person with an opening balance.",
-      );
-  }
 }
 
 function referenceTimeline(s: HouseholdScenario, t: ScenarioTracker) {
@@ -246,7 +246,6 @@ export function compareHousehold(
     checkTimeline(input, t, s);
     checkEventDates(input.facts.startDate, s, source);
     if (s.compareId) checkTimeline(input, t, reference);
-    const baseline = trial(input, t, reference);
     const result = trial(input, t, s);
     const today = todayIsoDate();
     const taxes = (projection: typeof result, timeline: HouseholdScenario) =>
@@ -257,16 +256,31 @@ export function compareHousehold(
         t.employmentPayReferences,
         today,
       );
-    const defaultName = s.savings ? "No events or monthly split" : "No events";
-    return {
-      baseline,
-      result,
-      tax: taxes(result, s),
-      referenceTax: taxes(baseline, reference),
-      household: t.household,
-      title: s.name,
-      comparedTo: s.compareId ? reference.name : defaultName,
-    };
+    const tax = taxes(result, s);
+    try {
+      const baseline = trial(input, t, reference);
+      const defaultName = s.savings
+        ? "No events or monthly split"
+        : "No events";
+      return {
+        baseline,
+        result,
+        tax,
+        referenceTax: taxes(baseline, reference),
+        household: t.household,
+        title: s.name,
+        comparedTo: s.compareId ? reference.name : defaultName,
+      };
+    } catch (cause) {
+      if (!s.compareId) throw cause;
+      const reason =
+        cause instanceof Error ? cause.message : "Check the saved timeline.";
+      return {
+        result,
+        tax,
+        referenceError: `Cannot compare with “${reference.name}”. ${reason} You can still save this timeline.`,
+      };
+    }
   } catch (cause) {
     return {
       error: cause instanceof Error ? cause.message : "Check the timeline.",

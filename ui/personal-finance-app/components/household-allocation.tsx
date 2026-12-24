@@ -242,6 +242,12 @@ function Rankings({ result }: Readonly<{ result: Output<"allocations"> }>) {
                 ? `First shortfall ${monthLabel(r.firstGap)}`
                 : "Spending covered"}
             </p>
+            {r.displaced > 0 && (
+              <p>
+                Compared with keeping cash, scheduled payments are reduced or
+                skipped by {gbp(r.displaced)} in total.
+              </p>
+            )}
             <p>Final net worth vs cash · {gbp(r.net - result.baseline.net)}</p>
           </div>
         ))}

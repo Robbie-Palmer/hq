@@ -1,4 +1,4 @@
-import { minorUnits, settle } from "finance-money";
+import { minorUnits, settle, sumAmounts } from "finance-money";
 import {
   adjustLoan,
   dueInMonth,
@@ -35,6 +35,25 @@ export type AllocationChoice = {
   isaRoom?: number;
   loan?: NonNullable<SavingChoice["loan"]>;
 };
+// Opening purchases need a current role. A monthly schedule can also be
+// reopened during a break, before the next verified pay period begins.
+export function payrollRole(
+  plan: HouseholdPlan,
+  memberId: string,
+  account: string,
+  date: string,
+  monthly: boolean,
+) {
+  const month = date.slice(0, 7);
+  return plan.work.find(
+    (w) =>
+      w.memberId === memberId &&
+      w.pensionAccountId === account &&
+      (monthly || w.startDate.slice(0, 7) <= month) &&
+      month < (w.endDate ?? plan.retirementDate).slice(0, 7),
+  );
+}
+
 type Study = {
   plan: HouseholdPlan;
   source: string;
@@ -225,6 +244,7 @@ async function outcome(
       r.date.slice(0, 7) >= plan.retirementDate.slice(0, 7),
   );
   return {
+    payments: rows.map((row) => row.saving?.costs),
     fi: await fullRetirement(plan, earliest, tick),
     gap: summary.bridgeGap,
     firstGap: summary.shortfall,
@@ -234,7 +254,22 @@ async function outcome(
   };
 }
 
-type Outcome = Awaited<ReturnType<typeof outcome>>;
+type Outcome = Omit<Awaited<ReturnType<typeof outcome>>, "payments">;
+type Payments = Awaited<ReturnType<typeof outcome>>["payments"];
+
+// All opening alternatives replay the same statements. Compare by account
+// and month so a later payment cannot hide an earlier reduction.
+function displacedSaving(before: Payments, after: Payments) {
+  let total = 0;
+  before.forEach((costs, i) => {
+    if (!costs) return;
+    for (const [id, cost] of Object.entries(costs)) {
+      total = sumAmounts(total, Math.max(0, cost - (after[i]?.[id] ?? 0)));
+    }
+  });
+  return settle(total);
+}
+
 function rank(a: Outcome, b: Outcome) {
   return (
     Number(!!a.firstGap) - Number(!!b.firstGap) ||
@@ -257,8 +292,10 @@ export async function allocationStudy(
     outcome(trial, earliest, (i, n) =>
       step(index * n + i, (choices.length + 1) * n),
     );
-  const baseline = await project(plan, 0);
-  const rows = [{ id: "", name: "Keep cash", amount: cost, ...baseline }];
+  const { payments: original, ...baseline } = await project(plan, 0);
+  const rows = [
+    { id: "", name: "Keep cash", amount: cost, displaced: 0, ...baseline },
+  ];
   const skipped: string[] = [];
   for (const [i, choice] of choices.entries()) {
     signal.throwIfAborted();
@@ -267,11 +304,13 @@ export async function allocationStudy(
       skipped.push(`${choice.name} · ${allocation}`);
       continue;
     }
+    const { payments, ...trial } = await project(allocation.next, i + 1);
     rows.push({
       id: choice.id,
       name: choice.name,
       amount: allocation.amount,
-      ...(await project(allocation.next, i + 1)),
+      displaced: displacedSaving(original, payments),
+      ...trial,
     });
   }
   return { baseline, rows: rows.toSorted(rank), skipped };

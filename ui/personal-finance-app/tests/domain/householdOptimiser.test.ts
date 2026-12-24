@@ -171,37 +171,8 @@ it("explains unavailable destinations, unconfirmed payroll and restricted cash",
   expect(attempt("fund")).toThrow(/acquisition cost/);
 });
 
-it("quotes direct contributions after workplace contributions and switches only the owner's pensions", () => {
+function pensionTrial() {
   const trial = structuredClone(input);
-  trial.members = [
-    {
-      memberId: "p",
-      pensionAccountId: "work",
-      monthlyPension: 300,
-      monthlyTakeHome: 2000,
-      monthlyLaterIncome: 0,
-      stopDate: plan.retirementDate,
-      sipp: {
-        accountId: "sipp",
-        transferAmount: 100,
-        intervalMonths: 1,
-        fee: 5,
-        cashMonth: false,
-        workplaceFee: 0,
-        sippFee: 0,
-      },
-    },
-  ];
-  const split = {
-    ...schedule,
-    transfers: true,
-    targets: ["sipp", "work"].map((accountId) => ({
-      accountId,
-      amount: 100,
-      start: "2027-01-01",
-    })),
-  };
-  expect(() => applyScenarioSavings(trial, split)).toThrow(/ownership/);
   trial.plan.accounts.push({
     ...terms,
     id: "sipp",
@@ -215,6 +186,50 @@ it("quotes direct contributions after workplace contributions and switches only 
     isaIds: [],
     pensionIds: ["work", "sipp"],
   });
+  trial.members = [
+    {
+      memberId: "p",
+      pensionAccountId: "work",
+      monthlyPension: 300,
+      monthlyTakeHome: 2000,
+      monthlyLaterIncome: 0,
+      stopDate: plan.retirementDate,
+      sipp: {
+        accountId: "sipp",
+        transferAmount: 0,
+        intervalMonths: 1,
+        fee: 0,
+        cashMonth: false,
+        workplaceFee: 0,
+        sippFee: 0,
+      },
+    },
+  ];
+  return trial;
+}
+const topUps = {
+  ...schedule,
+  targets: ["work", "sipp"].map((accountId) => ({
+    accountId,
+    amount: 100,
+    start: "2027-01-01",
+  })),
+};
+
+it("quotes direct contributions after workplace contributions and switches only the owner's pensions", () => {
+  const trial = pensionTrial();
+  const member = trial.members?.[0];
+  if (!member?.sipp) throw new Error("Missing SIPP");
+  member.sipp.transferAmount = 100;
+  member.sipp.fee = 5;
+  const split = {
+    ...topUps,
+    transfers: true,
+    targets: [...topUps.targets].reverse(),
+  };
+  const unowned = structuredClone(trial);
+  unowned.choices = unowned.choices.filter((c) => c.id !== "sipp");
+  expect(() => applyScenarioSavings(unowned, split)).toThrow(/ownership/);
   const result = applyScenarioSavings(trial, split);
   expect(result.savingPolicy?.targets.map((t) => t.id)).toEqual([
     "work",
@@ -224,4 +239,96 @@ it("quotes direct contributions after workplace contributions and switches only 
   expect(row?.saving?.costs).toEqual({ work: 100, sipp: 100 });
   expect(row?.balances.sipp).toBe(220);
   expect(row?.ledger.pensionTransfers).toHaveLength(1);
+});
+
+it("protects each tax year's planned inputs and resumes both top-ups after the full year", () => {
+  const trial = pensionTrial();
+  trial.plan.retirementDate = "2028-10-01";
+  trial.plan.work = trial.plan.work.map((w) => ({
+    ...w,
+    endDate: trial.plan.retirementDate,
+  }));
+  trial.plan.flows = [
+    {
+      date: "2027-10-01",
+      accountId: "work",
+      label: "Later deposit",
+      amount: 26000,
+    },
+  ];
+  trial.plan.periods = [
+    "2027-04-05",
+    "2027-05-05",
+    "2028-04-05",
+    "2028-05-05",
+  ].map((date) => ({ date, flows: [] }));
+  trial.plan.periods[1]?.flows.push({
+    date: "2027-04-06",
+    accountId: "sipp",
+    label: "Other pension",
+    amount: 30400,
+  });
+  const rows = projectHousehold(applyScenarioSavings(trial, topUps));
+  expect(rows.slice(1).map((r) => r.saving?.costs)).toEqual([
+    { work: 100, sipp: 100 },
+    {},
+    {},
+    { work: 100, sipp: 100 },
+  ]);
+});
+it("skips only the direct contribution when there is room for workplace saving alone", () => {
+  const trial = pensionTrial();
+  trial.plan.flows = [
+    { date: "2027-06-09", accountId: "work", label: "Top-up", amount: 54500 },
+  ];
+  const rows = projectHousehold(applyScenarioSavings(trial, topUps));
+  expect(rows.find((r) => r.date === "2027-05-01")?.saving?.costs).toEqual({
+    work: 100,
+  });
+});
+it("ignores expired instructions before checking cash or quoting the remaining schedule", () => {
+  const trial = structuredClone(input);
+  trial.choices = trial.choices.filter((c) => c.id !== "work");
+  trial.today = "2027-03-01";
+  const old = {
+    accountId: "work",
+    amount: 100,
+    start: "2027-01-01",
+    until: "2027-03-01",
+  };
+  const saved = { ...schedule, targets: [old, ...schedule.targets] };
+  const result = applyScenarioSavings(trial, saved);
+  expect(result.savingPolicy?.targets.map((t) => t.id)).toEqual(["isa"]);
+  expect(result.savingPolicy?.budget).toBe(200);
+  expect(saved.targets).toHaveLength(2);
+  expect(
+    applyScenarioSavings(
+      { ...trial, cashIds: [] },
+      { ...saved, targets: [old] },
+    ),
+  ).toBe(trial.plan);
+});
+it("resumes both payments after a break only while pay and pension still match", () => {
+  const trial = pensionTrial();
+  const job = trial.plan.work[0];
+  if (!job) throw new Error("Missing job");
+  trial.plan.work = [
+    { ...job, endDate: "2027-02-01" },
+    { ...job, startDate: "2027-03-01", endDate: "2027-04-01" },
+    {
+      ...job,
+      startDate: "2027-04-01",
+      endDate: "2027-05-01",
+      annualNetPay: 23000,
+    },
+    { ...job, startDate: "2027-05-01", annualPension: 4200 },
+  ];
+  const rows = projectHousehold(applyScenarioSavings(trial, topUps));
+  expect(rows.slice(1, 6).map((r) => r.saving?.costs)).toEqual([
+    { work: 100, sipp: 100 },
+    {},
+    { work: 100, sipp: 100 },
+    {},
+    {},
+  ]);
 });

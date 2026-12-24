@@ -1,4 +1,5 @@
 import { differenceInCalendarMonths, parseISO } from "date-fns";
+import { sumAmounts } from "finance-money";
 import type { HouseholdMonth, HouseholdPlan, PlanAccount, StatementPeriod } from "./household";
 import { canDraw } from "./householdLedger";
 
@@ -14,6 +15,9 @@ export type SavingTarget = {
     memberId: string;
     gross: number;
     until?: string;
+    /** Only resume a quote for the same pay and pension after a break. */
+    payroll?: { annualNetPay: number; annualPension: number };
+    excludedYears?: number[];
     /** For personal contributions, the payroll used to calculate relief. */
     workplaceId?: string;
     /** Annual salary forgone, excluding any employer match. */
@@ -62,9 +66,16 @@ function spareCash(row: HouseholdMonth, opening: HouseholdMonth["balances"], cas
 function payrollFits(plan: HouseholdPlan, target: SavingTarget, date: string, index: number) {
   const { pension, cost, id } = target;
   if (!pension || (pension.until && date >= pension.until)) return false;
-  return plan.work.some(w => w.memberId === pension.memberId && w.pensionAccountId === (pension.workplaceId ?? id) &&
-    date >= w.startDate && (!w.endDate || date < w.endDate) &&
-    (w.monthlyNetPay?.[index] ?? w.annualNetPay / 12) >= cost);
+  if (pension.excludedYears?.includes(subscriptionYear(date, !!plan.periods))) return false;
+  const { payroll } = pension;
+  return plan.work.some(w => {
+    if (w.memberId !== pension.memberId || w.pensionAccountId !== (pension.workplaceId ?? id)) return false;
+    if (!dueInMonth({ from: w.startDate, until: w.endDate }, date)) return false;
+    const pay = w.monthlyNetPay?.[index] ?? w.annualNetPay / 12;
+    if (payroll && (w.annualNetPay !== payroll.annualNetPay || w.annualPension !== payroll.annualPension ||
+      Math.round(pay * 100) !== Math.round(payroll.annualNetPay * 100 / 12))) return false;
+    return pay >= cost;
+  });
 }
 
 export function dueInMonth(target: Pick<SavingTarget,"from"|"until">, date:string) {
@@ -145,7 +156,8 @@ export function adjustLoan(periods: StatementPeriod[], account: PlanAccount) {
     ...p,
     flows: p.flows.map((f) => {
       if (f.debtId !== account.id || balance <= 0) return f;
-      const monthlyRate = (f.mortgageInterest ?? 0) / balance;
+      const interest = f.mortgageInterest ?? Math.max(0, sumAmounts(-f.amount, -(f.principal ?? 0), -(f.fees ?? 0)));
+      const monthlyRate = interest / balance;
       balance -= f.principal ?? 0;
       return {
         ...f,
