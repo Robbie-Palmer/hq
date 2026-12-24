@@ -5,6 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { createSalaryBreakdownCalculator } from "finance-tax-rules/historical-salary";
 import { JobMoveScenarioSchema } from "personal-finance-contracts/job-move-scenarios";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAssetTracker } from "../../components/asset-tracker-provider";
@@ -1146,4 +1147,103 @@ it("uses the same person's second pension for partial transfers without stopping
   expect(
     screen.getByText(/Projected monthly payments total/),
   ).toHaveTextContent("Pension transfers 3");
+});
+
+it("checks a monthly split on the dated timeline without saving over the original", {
+  timeout: 20000,
+}, async () => {
+  const { input, tracker } = pensionSetup();
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    pensionMethod: "salarySacrifice",
+  });
+  const original = fresh(input, tracker);
+  original.riskMix = { stocks: 80, cash: 0, cashRate: 0 };
+  original.savings = {
+    reserve: 0,
+    transfers: false,
+    targets: [{ accountId: "shares", start: "2027-02-01", amount: 10 }],
+  };
+  tracker.householdScenarios = [original];
+  await show({ input, tracker });
+  fireEvent.click(
+    screen.getByText("Compare monthly savings and working hours"),
+  );
+  await screen.findByLabelText("Monthly budget (£)");
+  change("Monthly budget (£)", "100");
+  change("Reserve (months)", "0");
+  click("Compare monthly allocations");
+  fireEvent.click(
+    await screen.findByText("Rank by retirement date", {}, { timeout: 5000 }),
+  );
+  fireEvent.click(
+    await screen.findByText("Check 1,000 paths", {}, { timeout: 5000 }),
+  );
+  expect(
+    await screen.findByText(
+      /tied for the most funded paths/,
+      {},
+      { timeout: 5000 },
+    ),
+  ).toBeVisible();
+  click("Remove split and keep cash");
+  expect(screen.queryByText("Remove plan split")).toBeNull();
+  expect(original.savings.targets[0]?.amount).toBe(10);
+  expect(tracker.saveHouseholdScenario).not.toHaveBeenCalled();
+});
+
+it("applies the winning workplace quote to the draft and preserves the existing stop month", {
+  timeout: 20000,
+}, async () => {
+  const { input, tracker } = pensionSetup();
+  const salary = createSalaryBreakdownCalculator("2027-01-31", "wales", {
+    pensionMethod: "salary-sacrifice",
+    annualEmployeePension: 2400,
+    annualEmployerPension: 1200,
+  })?.(30000);
+  if (!salary || !input.facts.accounts[0])
+    throw new Error("Missing payroll fixture");
+  input.facts.accounts[0].balance = 50;
+  input.facts.annualSpending = 8760;
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    annualGrossSalary: 30000,
+    annualTakeHome: salary.takeHomePayPence / 100,
+    annualEmployeePension: 2400,
+    pensionMethod: "salarySacrifice",
+  });
+  const draft = fresh(input, tracker);
+  draft.riskMix = { stocks: 80, cash: 0, cashRate: 0 };
+  draft.optimiser = {
+    monthlyBudget: 100,
+    reserveMonths: 0,
+    essentialMonthly: 500,
+    minimumSuccess: 90,
+  };
+  tracker.householdScenarios = [draft];
+  await show({ input, tracker });
+  fireEvent.click(
+    screen.getByText("Compare monthly savings and working hours"),
+  );
+  fireEvent.click(await screen.findByText("Compare monthly allocations"));
+  const button = await screen.findByText(
+    "Apply split to this plan",
+    {},
+    { timeout: 5000 },
+  );
+  expect(screen.getByText(/£100 less salary sacrifice/)).toBeVisible();
+  expect(screen.getByText(/Up to £100\/mo/)).toBeVisible();
+  fireEvent.click(button);
+  expect(screen.getByText(/Projected monthly payments total/)).toBeVisible();
+  expect(screen.queryByText("Apply split to this plan")).toBeNull();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        members: draft.members,
+        savings: expect.objectContaining({
+          targets: [expect.objectContaining({ accountId: "pot", amount: 100 })],
+        }),
+      }),
+    }),
+  );
 });

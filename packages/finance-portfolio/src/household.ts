@@ -1285,11 +1285,26 @@ export function extendFinalRoles(plan: HouseholdPlan): HouseholdPlan {
   };
 }
 
+// Retirement choices use month keys. Only offer months actually covered
+// by a statement, even when the forecast ends partway through a month.
+export function retirementMonths(plan: HouseholdPlan) {
+  if (!plan.periods) return forecastMonths(plan);
+  return plan.periods.map(p => month(p.date) + "-01").filter(date => date > plan.startDate);
+}
+
+export function spendingPeriods(plan: HouseholdPlan, factor: number, start = plan.startDate) {
+  if (factor === 1) return plan.periods;
+  return plan.periods?.map(p => p.date < start || p.spending == null
+    ? p : { ...p, spending: scaleAmount(p.spending, factor) });
+}
+
 export function retirementStressTests(plan: HouseholdPlan, start: string) {
+  const dates = plan.periods?.map(p => p.date) ?? forecastMonths(plan);
   return {
     higherSpending: {
       ...plan,
-      monthlySpendingFactors: forecastMonths(plan).map((date, i) =>
+      periods: spendingPeriods(plan, 1.1, start),
+      monthlySpendingFactors: dates.map((date, i) =>
         (plan.monthlySpendingFactors?.[i] ?? 1) * (date >= start ? 1.1 : 1)),
     },
     shock: { ...plan, retirementShock: -0.25 },

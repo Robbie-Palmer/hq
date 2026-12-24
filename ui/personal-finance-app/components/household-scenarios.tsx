@@ -8,6 +8,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { HouseholdAllocation } from "./household-allocation";
+import { MonthlyOptimiser } from "./monthly-optimiser";
 import { SavingSchedule, SavingSummary } from "./saving-schedule";
 import { ScenarioEvents } from "./scenario-events";
 import {
@@ -233,6 +234,38 @@ function comparisonRows(before: Summary, summary: Summary) {
     ["Final net worth", gbp(before.netWorth), gbp(summary.netWorth)],
   ];
 }
+function SavingSearch({
+  result,
+  editor,
+}: Readonly<{
+  result: NonNullable<Comparison["result"]>;
+  editor: ReturnType<typeof useTimelineDraft>;
+}>) {
+  const [open, setOpen] = useState(false);
+  const { draft, set } = editor;
+  return (
+    <details
+      className="space-y-3 border-t pt-3"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-medium">
+        Compare monthly savings and working hours
+      </summary>
+      {open && (
+        <MonthlyOptimiser
+          plan={result.base}
+          jointPlan={result.plan}
+          rows={result.rows}
+          scenario={draft}
+          applyWork={(changes) => set({ ...draft, ...changes })}
+          change={(optimiser) => set({ ...draft, optimiser })}
+          apply={(optimiser, savings) => set({ ...draft, optimiser, savings })}
+        />
+      )}
+    </details>
+  );
+}
+
 function Results({
   comparison,
   editor,
@@ -277,6 +310,7 @@ function Results({
         />
       )}
       <ScenarioStatement projection={result} />
+      <SavingSearch result={result} editor={editor} />
       <HouseholdAllocation
         plan={result.plan}
         allocation={editor.draft.allocation}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type HouseholdPlan, type PlanAccount, compareRetirementMonth, rankSavingChoices, fundingOptions, savingPlan, scheduledTargets, mortgagePath, optimiseWork, optimiseHousehold, projectHousehold } from "../src";
+import { forecastMonths, retirementStressTests, type HouseholdPlan, type PlanAccount, compareRetirementMonth, rankSavingChoices, fundingOptions, savingPlan, scheduledTargets, mortgagePath, optimiseWork, optimiseHousehold, projectHousehold } from "../src";
 
 const startDate = "2026-01-01";
 const cashIds = ["bank"];
@@ -168,13 +168,31 @@ it("refines a workplace quote to a 38% allowance boundary",async()=>{
   expect(result.targets).toMatchObject([{id:"p",cost:38,gross:76}]);
 });
 
-it("finds the extra monthly cash needed to bring a 37-month budget forward a year",async()=>{
-  const plan={...base,endDate:"2029-02-01",retirementDate:"2027-08-01"};
-  const result=await optimiseHousehold({plan,start:startDate,cashIds,reserve:0,budget:0,
+it.each([false, true])("finds extra monthly cash to retire one year earlier (dated statements %s)",async dated=>{
+  const horizon = {...base,endDate:"2029-02-28",retirementDate:"2027-08-01"};
+  const periods = dated ? forecastMonths(horizon).map(m => ({date:m.slice(0,7)+"-20",flows:[],spending:100})) : undefined;
+  const plan = {...horizon,periods};
+  const result=await optimiseHousehold({plan,start:dated ? "2026-02-10" : startDate,cashIds,reserve:0,budget:0,
     minimumSuccess:90,options:[],paths:[[]]},async()=>{});
   // 18 paydays at £200 plus £100 cash covers £3,700. After only six
   // paydays the missing £2,400 requires £400 extra per working month.
   expect(result).toMatchObject({earliest:"2027-08-01",extra:400});
+  expect(result.frontier.map(row => row.rates[result.dates.indexOf("2027-08-01")])).toEqual([100,100,0]);
+});
+
+it("stresses explicit and fallback spending at the statement date and omits incomplete months", async () => {
+  const plan = {...base,endDate:"2026-05-10",periods:[
+    {date:"2026-02-20",flows:[],spending:90},
+    {date:"2026-03-20",flows:[],spending:120},
+    {date:"2026-04-20",flows:[]},
+  ]};
+  const stress = retirementStressTests(plan, "2026-03-15");
+  expect(projectHousehold(stress.higherSpending).slice(1).map(r => r.spending)).toEqual([90,132,110]);
+  expect(plan.periods[1]?.spending).toBe(120);
+  const compare = (other:HouseholdPlan,date:string) => compareRetirementMonth(
+    [{key:"base",plan},{key:"draft",plan:other}],"base",date,[[]],async()=>{});
+  await expect(compare(plan,"2026-05-01")).rejects.toThrow(/within the projection/);
+  await expect(compare({...plan,periods:plan.periods.slice(1)},"2026-04-01")).rejects.toThrow(/matching forecast/);
 });
 
 describe("decisions at the planned retirement date", () => {

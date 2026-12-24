@@ -1,25 +1,38 @@
 import { sumAmounts } from "finance-money";
 import {
+  compareRetirementMonth,
+  extendFinalRoles,
   forecastMonths,
   type HouseholdPlan,
+  optimiseHousehold,
+  rankSavingChoices,
+  retirementStressTests,
   type SavingOption,
   savingPlan,
   scheduledTargets,
   subscriptionYear,
+  timingChoices,
 } from "finance-portfolio";
 import {
   directSippQuote,
   ruleDataset,
   ukTaxYearForDate,
 } from "finance-tax-rules/historical-salary";
-import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
+import type {
+  HouseholdScenario,
+  RiskMix,
+} from "personal-finance-contracts/planner-drafts";
 import {
   type AllocationChoice,
   equivalentSacrifice,
   payrollRole,
 } from "./allocationStudy";
+import { checkpoint, type Progress } from "./comparisonProgress";
+import { commonMarketPaths } from "./pairedRisk";
+import { payrollBreakdown, policyEmployer } from "./projectedPayroll";
 import type { SacrificeOffer } from "./savingTradeoffs";
-
+import { statementPayroll } from "./scenarioComparison";
+export type SavingSettings = NonNullable<HouseholdScenario["optimiser"]>;
 type Inputs = {
   plan: HouseholdPlan;
   choices: AllocationChoice[];
@@ -118,6 +131,34 @@ function destination(
   return pensionOption(input, choice);
 }
 
+function reductionQuote(owner: string, offer: SacrificeOffer) {
+  const { date, gross, jurisdiction, employee, employer, policy } = offer;
+  if (employee < 1200) return;
+  const reduced = employee - 1200;
+  const nextEmployer = policy
+    ? policyEmployer(date, gross, reduced, policy, offer)
+    : employer;
+  if (nextEmployer == null) return;
+  const net = (e: number, r: number) =>
+    payrollBreakdown(
+      date,
+      jurisdiction,
+      gross,
+      e,
+      r,
+      offer.annualOtherDeductions,
+    )?.takeHomePayPence;
+  const before = net(employee, employer);
+  const after = net(reduced, nextEmployer);
+  if (before == null || after == null || after <= before) return;
+  return {
+    owner,
+    extraPay: (after - before) / 100,
+    pensionLost: 1200 + employer - nextEmployer,
+    fixedEmployer: !policy,
+  };
+}
+
 function verifiedPayroll(
   { plan, today }: Inputs,
   id: string,
@@ -189,7 +230,7 @@ function pensionOption(
     }
     return quotes.get(cost);
   }
-  return { id, quote };
+  return { id, quote, reduction: reductionQuote(owner, offer) };
 }
 type SavingTargetQuote = ReturnType<NonNullable<SavingOption["quote"]>>;
 
@@ -333,4 +374,144 @@ export function applyScenarioSavings(
     scheduledTargets(options, targets),
     savings.transfers,
   );
+}
+
+type Study = Inputs & {
+  mix: RiskMix;
+  settings: SavingSettings;
+  excluded?: string[];
+};
+function prepareStudy(input: Study) {
+  const { settings, cashIds, today, mix } = input;
+  const plan = pensionPlan(input);
+  const { options, skipped } = savingOptions(input, plan);
+  const { paths } = commonMarketPaths(plan, mix, 100, 362047, 5);
+  return {
+    skipped,
+    request: {
+      plan: statementPayroll(plan, true),
+      options,
+      cashIds,
+      start: today,
+      paths,
+      budget: settings.monthlyBudget,
+      reserve: settings.essentialMonthly * settings.reserveMonths,
+      minimumSuccess: settings.minimumSuccess,
+    },
+  };
+}
+
+type TimingStudy = Study & { split: NonNullable<HouseholdScenario["savings"]> };
+function timingInputs(input: TimingStudy) {
+  const { request } = prepareStudy(input);
+  const { targets, transfers } = input.split;
+  return [
+    request,
+    scheduledTargets(request.options, targets),
+    !!transfers,
+  ] as const;
+}
+
+export async function compareTiming(
+  input: TimingStudy,
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  return rankSavingChoices(
+    ...timingInputs(input),
+    checkpoint(signal, progress),
+  );
+}
+
+export function independentPaths(
+  plan: HouseholdPlan,
+  mix: RiskMix,
+  trials = 1000,
+) {
+  if (!Number.isInteger(trials) || trials < 1000 || trials > 10000)
+    throw new Error("Use 1,000 to 10,000 validation paths.");
+  return commonMarketPaths(plan, mix, trials, 918721, 5).paths;
+}
+
+type MonthStudy =
+  | TimingStudy
+  | {
+      candidates: { key: string; plan: HouseholdPlan }[];
+      mix: RiskMix;
+      today: string;
+      trials?: number;
+    };
+
+function monthChoices(study: MonthStudy, retirementDate: string) {
+  if ("candidates" in study)
+    return {
+      choices: study.candidates.map(({ key, plan }) => ({
+        key,
+        // Fold pay into each dated statement only after choosing the stop.
+        plan:
+          plan.periods && !plan.savingPolicy
+            ? statementPayroll({ ...extendFinalRoles(plan), retirementDate })
+            : statementPayroll(plan),
+      })),
+      trials: study.trials,
+      reference: "baseline",
+    };
+  const { choices } = timingChoices(...timingInputs(study));
+  return {
+    choices,
+    trials: study.settings.validationTrials,
+    reference: "cash",
+  };
+}
+
+export async function checkRetirementMonth(
+  {
+    study,
+    date,
+    stress,
+  }: {
+    study: MonthStudy;
+    date: string;
+    stress: "now" | keyof ReturnType<typeof retirementStressTests>;
+  },
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  signal.throwIfAborted();
+  const { choices, trials, reference } = monthChoices(study, date);
+  const first = choices[0]?.plan;
+  if (!first || date < study.today)
+    throw new Error("Choose a future retirement month.");
+  const paths = independentPaths(first, study.mix, trials);
+  return compareRetirementMonth(
+    choices.map(({ key, plan }) => ({
+      key,
+      plan:
+        stress === "now"
+          ? plan
+          : retirementStressTests(plan, study.today)[stress],
+    })),
+    reference,
+    date,
+    paths,
+    checkpoint(signal, progress),
+  );
+}
+
+export async function optimiseScenario(
+  input: Study,
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  const { request, skipped } = prepareStudy(input);
+  const validationPaths = independentPaths(
+    request.plan,
+    input.mix,
+    input.settings.validationTrials,
+  );
+  const result = await optimiseHousehold(
+    { ...request, validationPaths },
+    checkpoint(signal, progress),
+  );
+  return { ...result, skipped: [...(input.excluded ?? []), ...skipped] };
 }

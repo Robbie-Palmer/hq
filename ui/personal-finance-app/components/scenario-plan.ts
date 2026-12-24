@@ -154,10 +154,10 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
     s,
     t.jobMoveScenarios,
   );
-  if (!s.savings) return scenarioProjection(plan);
+  if (!s.savings) return { ...scenarioProjection(plan), base: plan };
   const today = planningStart(plan.startDate);
   const { choices } = allocationOptions(plan, t, undefined, today);
-  return scenarioProjection(
+  const projection = scenarioProjection(
     applyScenarioSavings(
       {
         plan,
@@ -169,6 +169,7 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
       s.savings,
     ),
   );
+  return { ...projection, base: plan };
 }
 
 export function planningStart(start: string) {
