@@ -444,6 +444,67 @@ describe("createLocalAssetTrackerApi", () => {
     );
   });
 
+  it("protects property edits across tabs, local reloads and backup restores", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const accountId = "cardiff-property";
+    const reviewedAccountKey = balanceReviewKey(data, accountId);
+    if (!reviewedAccountKey) throw new Error("Missing demo property");
+    const period = {
+      date: "2024-06-01",
+      use: "rental" as const,
+      rent: 1200,
+      vacancy: 2,
+      management: 9,
+      insurance: 250,
+      repairs: 400,
+    };
+    const profile = {
+      country: "Wales",
+      region: "Cardiff",
+      purchasePrice: 220000,
+      allowableCosts: 2000,
+      receiptId: "nationwide-current",
+      history: [period],
+    };
+    const edit = { accountId, reviewedAccountKey, profile };
+    await expect(
+      api.setPropertyProfile({
+        ...edit,
+        profile: { ...profile, history: [{ ...period, date: "2099-01-01" }] },
+      }),
+    ).rejects.toThrow(/earlier date/);
+    await expect(
+      api.setPropertyProfile({
+        ...edit,
+        profile: { ...profile, expenseId: "home" },
+      }),
+    ).rejects.toThrow(/cash account/);
+    const saved = await api.setPropertyProfile(edit);
+    expect(window.localStorage.getItem("assettracker:data:v11")).toContain(
+      "propertyProfile",
+    );
+    expect(window.localStorage.getItem("assettracker:data:v10")).toContain(
+      "assettracker-moved-to-v11",
+    );
+    const read = async () =>
+      (await createApi().load()).data.accounts.find((a) => a.id === accountId)
+        ?.propertyProfile;
+    expect(await read()).toEqual(profile);
+    await expect(
+      createApi().setPropertyProfile({ ...edit, profile: null }),
+    ).rejects.toThrow(/changed/);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(13);
+    const remove = { ...edit, previous: profile, profile: null };
+    await api.setPropertyProfile(remove);
+    expect(await read()).toBeUndefined();
+    await api.restoreBackup(backup);
+    expect(await read()).toEqual(profile);
+    await expect(api.setPropertyProfile(remove)).rejects.toThrow(/changed/);
+  });
+
   it("refuses queued replacements when a newer build owns the workspace", async () => {
     mockLocks();
     const api = createApi();
@@ -451,7 +512,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v11", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v12", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -461,7 +522,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v11")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v12")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);

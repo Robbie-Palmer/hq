@@ -49,6 +49,7 @@ import { LogBalanceDrawer } from "./log-balance-drawer";
 import { MortgageSchedule } from "./mortgage-schedule";
 import { MortgageTermsEditor } from "./mortgage-terms-editor";
 import { PropertyComparables } from "./property-comparables";
+import { PropertyEditor } from "./property-profile";
 import { PropertyValueHistory } from "./property-value-history";
 import { RecordTransferDrawer } from "./record-transfer-drawer";
 
@@ -78,24 +79,27 @@ const selectBalanceHistory = selectAssetTrackerFields("deleteSnapshot");
 const selectCapitalFlowHistory = selectAssetTrackerFields("deleteCapitalFlow");
 
 function PropertyEvidence({
-  accountId,
+  account,
   comparableViews,
   valueHistories,
   onSelectionChange,
 }: Readonly<{
-  accountId: string;
+  account: AccountDetailView;
   comparableViews: PropertyComparableView[];
   valueHistories: PropertyValueHistoryView[];
   onSelectionChange: (input: SetPropertyValueSelectionInput) => Promise<void>;
 }>) {
   const valueHistory = valueHistories.find(
-    (history) => history.accountId === accountId,
+    (history) => history.accountId === account.id,
   );
   const comparables = comparableViews.find(
-    (view) => view.accountId === accountId,
+    (view) => view.accountId === account.id,
   );
   return (
     <>
+      {account.assetType === "property" && account.isOpen && (
+        <PropertyEditor key={account.id} account={account} />
+      )}
       {valueHistory && (
         <PropertyValueHistory
           onSelectionChange={onSelectionChange}
@@ -155,7 +159,7 @@ export function AccountDetailSheet({
             netWorthData={netWorthData}
           />
           <PropertyEvidence
-            accountId={account.id}
+            account={account}
             comparableViews={propertyComparableViews}
             valueHistories={propertyValueHistories}
             onSelectionChange={setPropertyValueSelection}
