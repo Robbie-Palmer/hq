@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { JobMoveScenarioSchema } from "personal-finance-contracts/job-move-scenarios";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAssetTracker } from "../../components/asset-tracker-provider";
@@ -16,6 +22,7 @@ vi.mock("../../components/asset-tracker-provider", () => ({
 }));
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -614,4 +621,144 @@ it("keeps a past work change with the person it was saved for", async () => {
   expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
   change("Starts", "2027-04-01");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+function mockResizeObserver() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+it("compares balances and runs shared market paths only on request", {
+  timeout: 15000,
+}, async () => {
+  mockResizeObserver();
+  const { input, tracker } = setup();
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText("Compare balances over time"));
+  expect(
+    await screen.findByRole("img", { name: "Timeline comparison · Net worth" }),
+  ).toBeInTheDocument();
+  click("Borrowing");
+  click("Cash");
+  expect(
+    screen.getByRole("img", { name: "Timeline comparison · Cash" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByText("How often does each plan cover spending?"));
+  await screen.findByLabelText("UK stocks (%)");
+  change("Cash (%)", "10");
+  change("Historical cash interest before inflation (%/yr)", "105");
+  expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Run 2,000 paired simulations" }),
+  ).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/Historical cash interest/), {
+    target: { value: "2" },
+  });
+  click("Run 2,000 paired simulations");
+  expect(
+    await screen.findByText(/Both funded in 2,000 paths/, undefined, {
+      timeout: 10000,
+    }),
+  ).toBeVisible();
+  change("UK stocks (%)", "70");
+  expect(screen.queryByText(/Both funded in/)).toBeNull();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        riskMix: { stocks: 70, cash: 10, cashRate: 2 },
+      }),
+    }),
+  );
+});
+
+it("inspects the opening balance, earlier payment gap and later statement pay", async () => {
+  const { input, tracker } = setup();
+  input.facts.plannedFlows = [
+    {
+      date: "2027-02-10",
+      label: "School fees",
+      amount: -300,
+      accountId: "cash",
+    },
+  ];
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText("Inspect monthly funding"));
+  click("First gap");
+  expect(
+    screen.getByText(/of the gap arose before statement income/),
+  ).toHaveTextContent("£200.00");
+  expect(screen.getByText("Statement income").parentElement).toHaveTextContent(
+    "£1,000.00",
+  );
+  expect(
+    screen.getByRole("list", { name: "Dated movements" }),
+  ).toHaveTextContent("School fees");
+  expect(
+    screen.getByRole("table", { name: "Balances on 2027-02-28" }),
+  ).toHaveTextContent("£900.00");
+  change("Inspect household month", "0");
+  expect(screen.getByText("Opening balances")).toBeVisible();
+  click("All work stops");
+  expect(screen.getByLabelText("Inspect household month")).toHaveAttribute(
+    "aria-valuetext",
+    "May 2027",
+  );
+});
+
+it("compares milestone dates and distinguishes missing tax from zero tax", async () => {
+  const { input, tracker } = setup();
+  await show({ input, tracker });
+  click("Four-day week");
+  expect(
+    screen.getByText("Income and dividend tax").parentElement,
+  ).toHaveTextContent("£0Unknown");
+  click("Compare FI dates and market stress");
+  const full = await screen.findByText("Full FI");
+  expect(full.parentElement).toHaveTextContent("Mar 2027Mar 2027");
+  expect(screen.getByText("Coast FI").parentElement).toHaveTextContent(
+    "Mar 2027Mar 2027",
+  );
+  expect(
+    screen.getByText("25% investment fall at retirement").parentElement,
+  ).toHaveTextContent("CoveredCovered");
+  change("Annual spending excluding scheduled mortgage payments", "240000");
+  expect(screen.queryByText("Full FI")).toBeNull();
+  click("Compare FI dates and market stress");
+  expect((await screen.findByText("Full FI")).parentElement).toHaveTextContent(
+    "Not reached",
+  );
+  expect(
+    screen.getByText("25% investment fall at retirement").parentElement,
+  ).toHaveTextContent("Gap in Feb 2027");
+});
+
+it("cancels pending searches and simulations without restarting them", async () => {
+  mockResizeObserver();
+  const terminate = vi.fn();
+  const send = vi.fn();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      terminate = terminate;
+      postMessage = send;
+    },
+  );
+  await show();
+  click("Compare FI dates and market stress");
+  click("Cancel search");
+  fireEvent.click(screen.getByText("How often does each plan cover spending?"));
+  await screen.findByLabelText("UK stocks (%)");
+  change("UK stocks (%)", "60");
+  click("Run 2,000 paired simulations");
+  click("Cancel simulation");
+  await waitFor(() => expect(terminate).toHaveBeenCalledTimes(2));
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Simulation status")).toBeEmptyDOMElement();
 });

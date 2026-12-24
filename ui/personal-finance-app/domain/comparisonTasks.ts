@@ -1,5 +1,6 @@
 import type { RiskMix } from "personal-finance-contracts/planner-drafts";
 import { checkpoint, type Progress } from "./comparisonProgress";
+import { pairedRisk } from "./pairedRisk";
 import { type Grid, type GridRequest, retirementGrid } from "./retirementGrid";
 import { type StopRequest, stopDates } from "./retirementMilestones";
 import {
@@ -10,10 +11,13 @@ import {
 } from "./retirementRisk";
 import { type Allocation, compareAllocations } from "./savingAllocation";
 import { compareSavingPaths, type PathInput } from "./savingPaths";
+import { compareTimelines } from "./timelineMilestones";
 import { compareWithdrawals, type DrawRequest } from "./withdrawalComparison";
 import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
 
 type Requests = {
+  timelines: Parameters<typeof compareTimelines>[0];
+  pairedRisk: Parameters<typeof pairedRisk>[0];
   saving: Allocation;
   monthly: PathInput;
   withdrawals: DrawRequest;
@@ -23,6 +27,8 @@ type Requests = {
   work: WorkRequest;
 };
 type Results = {
+  timelines: Awaited<ReturnType<typeof compareTimelines>>;
+  pairedRisk: Awaited<ReturnType<typeof pairedRisk>>;
   saving: Awaited<ReturnType<typeof compareAllocations>>;
   monthly: Awaited<ReturnType<typeof compareSavingPaths>>;
   withdrawals: ReturnType<typeof compareWithdrawals>;
@@ -66,6 +72,33 @@ export async function execute(
   if (key === "withdrawals" && "alt" in input) return compareWithdrawals(input);
   if (key === "grid" && "settings" in input)
     return retirementGrid(input, signal, progress);
+  if (key === "work" && "role" in input)
+    return workSpendingAnalysis(input, signal, progress);
+  if (key === "stop" && "facts" in input)
+    return stopDates(input, signal, progress);
+  return executeScenarioStudy(key, input, signal, progress);
+}
+
+function executeScenarioStudy(
+  key: unknown,
+  input: Input,
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  if (
+    key === "timelines" &&
+    "baseline" in input &&
+    "scenario" in input &&
+    "earliest" in input
+  )
+    return compareTimelines(input, signal, progress);
+  if (
+    key === "pairedRisk" &&
+    "scenario" in input &&
+    "baseline" in input &&
+    "trials" in input
+  )
+    return pairedRisk(input, signal, progress);
   if (key === "risk" && "experiment" in input)
     return runRiskStudy(
       input.plan,
@@ -74,9 +107,5 @@ export async function execute(
       signal,
       progress,
     );
-  if (key === "work" && "role" in input)
-    return workSpendingAnalysis(input, signal, progress);
-  if (key !== "stop" || !("facts" in input))
-    throw new Error("Unknown comparison task.");
-  return stopDates(input, signal, progress);
+  throw new Error("Unknown comparison task.");
 }

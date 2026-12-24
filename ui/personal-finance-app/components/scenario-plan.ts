@@ -7,11 +7,11 @@ import {
   futureCashFlowForecastItems,
 } from "../domain/futureCashFlow";
 import { householdWorkPlan } from "../domain/householdScenario";
-import { retirementStatementPlan } from "../domain/retirementCapital";
 import {
   type RetirementStopSearchInput,
   retirementStopScenarios,
 } from "../domain/retirementProjectionRange";
+import { retirementRiskPlan } from "../domain/retirementRisk";
 import { scenarioProjection } from "../domain/scenarioComparison";
 import { scenarioTaxes } from "../domain/scenarioTaxes";
 import { planningMembers } from "../domain/statePension";
@@ -131,7 +131,7 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
       ],
     },
   });
-  const base = retirementStatementPlan(retired);
+  const base = retirementRiskPlan(retired, input.assumption, retired.startDate);
   return scenarioProjection(
     householdWorkPlan(
       { ...base, shortfallBorrowingRate: 0.07 },
@@ -219,17 +219,21 @@ export function compareHousehold(
     if (s.compareId) checkTimeline(input, t, reference);
     const baseline = trial(input, t, reference);
     const result = trial(input, t, s);
-    const tax = scenarioTaxes(
-      result,
-      s,
-      t.jobMoveScenarios,
-      t.employmentPayReferences,
-      todayIsoDate(),
-    );
+    const today = todayIsoDate();
+    const taxes = (projection: typeof result, timeline: HouseholdScenario) =>
+      scenarioTaxes(
+        projection,
+        timeline,
+        t.jobMoveScenarios,
+        t.employmentPayReferences,
+        today,
+      );
     return {
       baseline,
       result,
-      tax,
+      tax: taxes(result, s),
+      referenceTax: taxes(baseline, reference),
+      household: t.household,
       title: s.name,
       comparedTo: s.compareId ? reference.name : "No events",
     };

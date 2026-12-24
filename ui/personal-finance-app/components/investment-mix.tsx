@@ -106,7 +106,7 @@ function Weights({
   );
 }
 
-function InvestmentMix({ plan, value, onChange }: Readonly<Props>) {
+export function InvestmentMix({ plan, value, onChange }: Readonly<Props>) {
   const rateId = useId();
   const { stockPercent, coverage } = investmentMix(plan.accounts);
   const stocks = value?.stocks ?? stockPercent ?? 0;
@@ -164,7 +164,7 @@ function InvestmentMix({ plan, value, onChange }: Readonly<Props>) {
   );
 }
 
-function useMarketMix(plan: HouseholdPlan, override?: RiskMix) {
+export function useMarketMix(plan: HouseholdPlan, override?: RiskMix) {
   const { stockPercent } = investmentMix(plan.accounts);
   const mix = useMemo(
     () => override ?? { stocks: stockPercent ?? 0, cash: 0, cashRate: 0 },

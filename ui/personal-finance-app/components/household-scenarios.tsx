@@ -1,7 +1,10 @@
 "use client";
 import { Button } from "@hq/ui/button";
 import { Input } from "@hq/ui/input";
-import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
+import {
+  type HouseholdScenario,
+  RiskMixSchema,
+} from "personal-finance-contracts/planner-drafts";
 import { useId, useMemo, useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { ScenarioEvents } from "./scenario-events";
@@ -12,7 +15,10 @@ import {
   type ScenarioTracker,
   scenarioFields,
 } from "./scenario-plan";
+import { TimelineComparison } from "./scenario-results";
+import { ScenarioStatement } from "./scenario-statement";
 import { TimelineLibrary, useTimelineDraft } from "./timeline-library";
+import { TimelineMilestones } from "./timeline-milestones";
 import { Amount, gbp, monthLabel, selection } from "./tradeoff-fields";
 
 type Person = HouseholdScenario["members"][number];
@@ -165,10 +171,8 @@ function TaxSummary({
     <>
       {tax.known > 0 && (
         <p>
-          Estimated tax on pay in the selected timeline includes{" "}
-          {gbp(tax.personal)} personal tax and {gbp(tax.ni)} employee NI.
-          Company tax totals {gbp(tax.company)} and employer NI totals{" "}
-          {gbp(tax.employer)} where available.
+          Estimated tax on pay uses annual rates for the months worked. Company
+          tax and employer NI cover consultancy only.
         </p>
       )}
       {tax.missing > 0 && (
@@ -181,8 +185,33 @@ function TaxSummary({
   );
 }
 
+type Taxes = NonNullable<Comparison["tax"]>;
+function payrollRows(before: Taxes, after: Taxes) {
+  const amount = (
+    tax: Taxes,
+    key: "personal" | "ni" | "company" | "employer",
+  ) => {
+    if (!tax.missing) return gbp(tax[key]);
+    return tax.known ? `${gbp(tax[key])} (partial)` : "Unknown";
+  };
+  const labels = {
+    personal: "Income and dividend tax",
+    ni: "Employee NI",
+    company: "Company tax on consulting",
+    employer: "Director’s employer NI",
+  };
+  return (Object.keys(labels) as (keyof typeof labels)[]).map((key) => [
+    labels[key],
+    amount(before, key),
+    amount(after, key),
+  ]);
+}
 type Summary = NonNullable<Comparison["result"]>["summary"];
 function comparisonRows(before: Summary, summary: Summary) {
+  const bridge = (s: Summary) =>
+    s.bridgeEnd
+      ? `${gbp(s.bridgeGap)} until ${monthLabel(s.bridgeEnd)}`
+      : "No later access date";
   const gap = (date?: string) => (date ? monthLabel(date) : "None");
   return [
     [
@@ -193,43 +222,25 @@ function comparisonRows(before: Summary, summary: Summary) {
     ["First spending gap", gap(before.shortfall), gap(summary.shortfall)],
     ["Peak borrowing", gbp(before.peakDebt), gbp(summary.peakDebt)],
     ["Lowest accessible balance", gbp(before.low), gbp(summary.low)],
+    ["Spending and instalments", gbp(before.spending), gbp(summary.spending)],
+    ["Investment and withdrawal taxes", gbp(before.tax), gbp(summary.tax)],
+    ["Pension bridge shortfall", bridge(before), bridge(summary)],
     ["Final net worth", gbp(before.netWorth), gbp(summary.netWorth)],
   ];
 }
-function Results({ comparison }: Readonly<{ comparison: Comparison }>) {
+function Results({
+  comparison,
+  editor,
+}: Readonly<{
+  comparison: Comparison;
+  editor: ReturnType<typeof useTimelineDraft>;
+}>) {
   const { baseline, result, tax } = comparison;
   if (!result) return <p role="alert">{comparison.error}</p>;
   const summary = result.summary;
-  const rows = comparisonRows(baseline.summary, summary);
   return (
     <div className="space-y-3" aria-live="polite">
-      <div className="overflow-x-auto">
-        <table className="w-full text-right text-sm">
-          <caption className="text-left font-medium">
-            Through {monthLabel(result.plan.endDate)}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" className="text-left">
-                Measure
-              </th>
-              <th scope="col">{comparison.comparedTo}</th>
-              <th scope="col">{comparison.title}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([label, before, after]) => (
-              <tr key={label} className="border-t">
-                <th scope="row" className="py-2 text-left font-normal">
-                  {label}
-                </th>
-                <td>{before}</td>
-                <td>{after}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ComparisonTable comparison={comparison} />
       <p>
         Change in final net worth{" "}
         <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
@@ -239,6 +250,19 @@ function Results({ comparison }: Readonly<{ comparison: Comparison }>) {
         adds to borrowing at 7% a year with no repayments.
       </p>
       <TaxSummary tax={tax} />
+      <p className="text-xs text-muted-foreground">
+        Payroll estimates are already reflected in take-home pay. Partial totals
+        include only months with a known breakdown.
+      </p>
+      <TimelineComparison
+        baseline={baseline}
+        scenario={result}
+        reference={comparison.comparedTo}
+        title={comparison.title}
+        mix={editor.draft.riskMix}
+        changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
+      />
+      <ScenarioStatement projection={result} />
       <Balances result={result} />
     </div>
   );
@@ -263,6 +287,26 @@ function Introduction({ start }: Readonly<{ start: string }>) {
   );
 }
 
+// A temporarily invalid market mix should leave the deterministic forecast
+// and its mix editor available, while blocking simulation and persistence.
+function useTimelineComparison(
+  input: ScenarioInput,
+  tracker: ScenarioTracker,
+  draft: HouseholdScenario,
+  source?: HouseholdScenario,
+) {
+  return useMemo(
+    () =>
+      compareHousehold(
+        input,
+        tracker,
+        { ...draft, riskMix: undefined },
+        source,
+      ),
+    [input, tracker, draft, source],
+  );
+}
+
 function Editor({
   input,
   tracker,
@@ -272,13 +316,16 @@ function Editor({
 }>) {
   const editor = useTimelineDraft(input, tracker);
   const { draft, source, set: setDraft } = editor;
-  const comparison = useMemo(
-    () => compareHousehold(input, tracker, draft, source),
-    [input, tracker, draft, source],
-  );
+  const comparison = useTimelineComparison(input, tracker, draft, source);
   return (
     <fieldset disabled={editor.busy} className="min-w-0 space-y-4 pt-3">
-      <TimelineLibrary editor={editor} valid={!!comparison.result} />
+      <TimelineLibrary
+        editor={editor}
+        valid={
+          !!comparison.result &&
+          (!draft.riskMix || RiskMixSchema.safeParse(draft.riskMix).success)
+        }
+      />
       <Introduction start={input.facts.startDate} />
       <Amount
         label="Annual spending excluding scheduled mortgage payments"
@@ -312,7 +359,7 @@ function Editor({
       <Button variant="outline" onClick={() => editor.open()}>
         Reset household timeline
       </Button>
-      <Results comparison={comparison} />
+      <Results comparison={comparison} editor={editor} />
     </fieldset>
   );
 }
@@ -356,5 +403,54 @@ export function HouseholdScenarios({
       </summary>
       {opened && <Trial input={input} />}
     </details>
+  );
+}
+
+function ComparisonTable({
+  comparison,
+}: Readonly<{
+  comparison: Extract<
+    Comparison,
+    { result: NonNullable<Comparison["result"]> }
+  >;
+}>) {
+  const { result, baseline } = comparison;
+  const rows = [
+    ...comparisonRows(baseline.summary, result.summary),
+    ...payrollRows(comparison.referenceTax, comparison.tax),
+  ];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-right text-sm">
+        <caption className="text-left font-medium">
+          Through {monthLabel(result.plan.endDate)}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" className="text-left">
+              Measure
+            </th>
+            <th scope="col">{comparison.comparedTo}</th>
+            <th scope="col">{comparison.title}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, before, after]) => (
+            <tr key={label} className="border-t">
+              <th scope="row" className="py-2 text-left font-normal">
+                {label}
+              </th>
+              <td>{before}</td>
+              <td>{after}</td>
+            </tr>
+          ))}
+          <TimelineMilestones
+            baseline={baseline.plan}
+            scenario={result.plan}
+            household={comparison.household}
+          />
+        </tbody>
+      </table>
+    </div>
   );
 }
