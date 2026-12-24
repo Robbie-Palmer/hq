@@ -151,6 +151,39 @@ it("keeps the same date input when editing a period and removing the preceding c
   expect(last).toHaveValue("2026-05-01");
 });
 
+it("uses the selected valuation for rental performance even when snapshots predate letting", () => {
+  const { account } = setup(profile);
+  const selected = {
+    ...account,
+    snapshots: [
+      { date: "2024-01-01", balance: 300000 },
+      { date: "2024-05-01", balance: 325000 },
+    ],
+    latestBalance: 400000,
+    latestSnapshotDate: "2026-06-30",
+  };
+  const { rerender } = render(<PropertyEditor account={selected} />);
+  fireEvent.click(screen.getByText(/Property details and use/));
+  expect(screen.getByText(/Based on 2026-06-30 valuation/)).toBeVisible();
+  expect(screen.getByText(/Value change since purchase/)).toHaveTextContent(
+    "£100,000",
+  );
+  const yields = screen.getByText(/Gross yield/);
+  expect(yields).toHaveTextContent("4.95%");
+  expect(yields).toHaveTextContent("3.89%");
+  fireEvent.click(screen.getByText("Total return since purchase"));
+  change("Cumulative rent after expenses, interest and tax (GBP)", "5000");
+  expect(screen.getByText(/Gain including rent/)).toHaveTextContent(
+    "£100,000 (32.8%)",
+  );
+  rerender(<PropertyEditor account={{ ...selected, latestBalance: null }} />);
+  expect(screen.queryByText(/Gross yield/)).toBeNull();
+  rerender(
+    <PropertyEditor account={{ ...selected, latestSnapshotDate: null }} />,
+  );
+  expect(screen.queryByText(/Value change since purchase/)).toBeNull();
+});
+
 it("shows yields and calculates a return without saving the rent total", async () => {
   const { save } = open(profile);
   expect(screen.getByText(/Gross yield/)).toBeVisible();

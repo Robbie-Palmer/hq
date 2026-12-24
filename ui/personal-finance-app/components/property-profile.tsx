@@ -452,8 +452,10 @@ function PropertyPerformance({
   account: AccountDetailView;
   profile: PropertyProfile;
 }>) {
-  const latest = account.snapshots[0];
-  if (!latest || latest.balance <= 0) return null;
+  // The selected valuation can supersede every recorded balance.
+  const { latestBalance: balance, latestSnapshotDate: date } = account;
+  if (balance == null || balance <= 0 || !date) return null;
+  const latest = { balance, date };
   const period = profile.history.findLast((h) => h.date <= latest.date);
   if (!period) return null;
   const rent = period.rent * 12;
