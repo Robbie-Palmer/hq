@@ -38,7 +38,8 @@ credential_file=${VECTOR_UPDATE_DOPPLER_TOKEN_FILE:-/etc/vector-update-controlle
 identity_file=${VECTOR_UPDATE_IDENTITY_FILE:-${state_directory}/id_ed25519}
 known_hosts_file=${VECTOR_UPDATE_KNOWN_HOSTS_FILE:-${state_directory}/known_hosts}
 restore_powered_off_file=${state_directory}/restore-powered-off
-target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-}
+tailnet_target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development.tailaa0e46.ts.net}
+tailnet_host=${tailnet_target#*@}
 
 for command in doppler git python3 ssh; do
   if ! command -v "${command}" >/dev/null 2>&1; then
@@ -88,22 +89,34 @@ if [[ ! -f ${network_helper} ]]; then
   echo "the Vector network helper is missing: ${network_helper}" >&2
   exit 1
 fi
-if [[ -z ${target} ]]; then
-  target=root@${lan_address}
+if [[ ${tailnet_target} != *@* || -z ${tailnet_host} ]]; then
+  echo "VECTOR_DEVELOPMENT_TAILNET_TARGET must include a user and host" >&2
+  exit 1
 fi
-export VECTOR_DEVELOPMENT_TAILNET_TARGET=${target}
-
 port_open() {
-  local port=${1:?port is required}
+  local host=${1:?host is required}
+  local port=${2:?port is required}
 
   python3 "${network_helper}" port-open \
-    --host "${lan_address}" \
+    --host "${host}" \
     --port "${port}" \
     --timeout-seconds 2
 }
 
+running_target() {
+  if port_open "${lan_address}" 22; then
+    printf 'root@%s\n' "${lan_address}"
+    return
+  fi
+  if [[ ${tailnet_host} != "${lan_address}" ]] && port_open "${tailnet_host}" 22; then
+    printf '%s\n' "${tailnet_target}"
+    return
+  fi
+  return 1
+}
+
 vector_reachable() {
-  port_open 22 || port_open "${initrd_ssh_port}"
+  running_target >/dev/null || port_open "${lan_address}" "${initrd_ssh_port}"
 }
 
 initial_power_state=unknown
@@ -127,7 +140,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 VECTOR_DEVELOPMENT_SKIP_HEALTH=1 \
+  VECTOR_DEVELOPMENT_TAILNET_TARGET="${tailnet_target}" \
   "${scripts_directory}/wake-vector-development.sh"
+
+if ! target=$(running_target); then
+  echo "Vector woke but neither LAN nor Tailnet SSH is reachable" >&2
+  exit 1
+fi
+export VECTOR_DEVELOPMENT_TAILNET_TARGET=${target}
 
 VECTOR_DEVELOPMENT_REBUILD_ACTION=boot \
   VECTOR_DEVELOPMENT_SKIP_HEALTH=1 \
@@ -140,7 +160,7 @@ ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" \
 
 ssh_closed=0
 for _ in $(seq 1 60); do
-  if ! port_open 22; then
+  if ! running_target >/dev/null; then
     ssh_closed=1
     break
   fi
@@ -151,7 +171,14 @@ if [[ ${ssh_closed} != 1 ]]; then
   exit 1
 fi
 
-"${scripts_directory}/wake-vector-development.sh"
+VECTOR_DEVELOPMENT_TAILNET_TARGET="${tailnet_target}" \
+  "${scripts_directory}/wake-vector-development.sh"
+
+if ! target=$(running_target); then
+  echo "Vector rebooted but neither LAN nor Tailnet SSH is reachable" >&2
+  exit 1
+fi
+vector_development_prepare_ssh "${target}"
 
 actual_revision=$(ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" \
   'nixos-version --configuration-revision')

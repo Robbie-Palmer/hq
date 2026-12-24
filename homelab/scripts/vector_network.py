@@ -7,21 +7,37 @@
 # ///
 from __future__ import annotations
 
+from ipaddress import ip_address
 import re
 import socket
 
 import fire  # type: ignore[import-untyped]
-from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+HOSTNAME_PATTERN = re.compile(
+    r"^(?=.{1,253}\.?$)"
+    r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.?$"
+)
 MAC_ADDRESS_PATTERN = re.compile(r"^(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
 
 
 class PortProbe(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    host: IPvAnyAddress
+    host: str
     port: int = Field(ge=1, le=65535)
     timeout_seconds: float = Field(gt=0, le=30)
+
+    @field_validator("host")
+    @classmethod
+    def host_is_valid(cls, value: str) -> str:
+        try:
+            return str(ip_address(value))
+        except ValueError:
+            if not HOSTNAME_PATTERN.fullmatch(value):
+                raise ValueError("host must be an IP address or DNS hostname") from None
+            return value.removesuffix(".").lower()
 
 
 class WakeRequest(BaseModel):
@@ -41,7 +57,7 @@ def port_open(host: str, port: int, timeout_seconds: float = 2) -> None:
     probe = PortProbe(host=host, port=port, timeout_seconds=timeout_seconds)
     try:
         with socket.create_connection(
-            (str(probe.host), probe.port),
+            (probe.host, probe.port),
             timeout=probe.timeout_seconds,
         ):
             return

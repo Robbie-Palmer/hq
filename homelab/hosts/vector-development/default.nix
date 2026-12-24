@@ -259,8 +259,14 @@ in
           down-on-poweroff = 0;
         };
         "802-3-ethernet"."wake-on-lan" = 64;
-        ipv4.method = "auto";
-        ipv6.method = "auto";
+        ipv4 = {
+          method = "auto";
+          route-metric = 100;
+        };
+        ipv6 = {
+          method = "auto";
+          route-metric = 100;
+        };
       };
     };
     interfaces.enp58s0.wakeOnLan = {

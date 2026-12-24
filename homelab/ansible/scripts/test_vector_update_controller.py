@@ -222,6 +222,11 @@ class VectorUpdateControllerConfigurationTest(unittest.TestCase):
             "reconcile-vector-development-update reconcile ",
             service,
         )
+        self.assertIn(
+            "Environment=VECTOR_DEVELOPMENT_TAILNET_TARGET=root@"
+            "{{ vector_update_controller_vector_host }}",
+            service,
+        )
 
     def test_credential_rotation_locks_against_reconciliation(self) -> None:
         installer = (
@@ -266,6 +271,7 @@ class VectorUpdateApplyTest(unittest.TestCase):
         self.power_state = self.base / "power-state"
         self.power_state.write_text("closed\n")
         self.probe_count = self.base / "probe-count"
+        self.probe_log = self.base / "probe.log"
         self.shutdown_log = self.base / "shutdown.log"
         self.credential = self.base / "doppler-token"
         self.identity = self.base / "id_ed25519"
@@ -295,15 +301,28 @@ exit 1
             self.bin_directory / "python3",
             """#!/usr/bin/env bash
 set -euo pipefail
+host=
 port=
 while (($# > 0)); do
-  if [[ $1 == --port ]]; then
-    port=${2:?port is required}
-    break
-  fi
-  shift
+  case $1 in
+    --host)
+      host=${2:?host is required}
+      shift 2
+      ;;
+    --port)
+      port=${2:?port is required}
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
 done
-[[ -n ${port} ]]
+[[ -n ${host} && -n ${port} ]]
+printf '%s:%s\n' "${host}" "${port}" >>"${PROBE_LOG}"
+if [[ ${LAN_UNREACHABLE:-0} == 1 && ${host} == 192.0.2.10 ]]; then
+  exit 1
+fi
 state=$(<"${POWER_STATE}")
 case ${state} in
   open)
@@ -433,6 +452,7 @@ vector_development_prepare_ssh() {
                 "PATH": f"{self.bin_directory}:{environment['PATH']}",
                 "POWER_STATE": str(self.power_state),
                 "PROBE_COUNT": str(self.probe_count),
+                "PROBE_LOG": str(self.probe_log),
                 "SHUTDOWN_LOG": str(self.shutdown_log),
                 "SOURCE_REVISION": self.source_revision,
                 "VECTOR_UPDATE_STATE_DIRECTORY": str(self.state),
@@ -461,6 +481,10 @@ vector_development_prepare_ssh() {
         self.assertEqual("open", self.power_state.read_text().strip())
         self.assertFalse((self.state / "restore-powered-off").exists())
         self.assertFalse(self.shutdown_log.exists())
+        self.assertEqual(
+            "192.0.2.10:22",
+            self.probe_log.read_text().splitlines()[0],
+        )
 
     def test_legacy_shutdown_marker_is_discarded(self) -> None:
         (self.state / "restore-powered-off").touch()
@@ -522,6 +546,20 @@ vector_development_prepare_ssh() {
         self.assertEqual("open", self.power_state.read_text().strip())
         self.assertFalse((self.state / "restore-powered-off").exists())
         self.assertFalse(self.shutdown_log.exists())
+
+    def test_tailnet_is_the_fallback_when_lan_ssh_is_unreachable(self) -> None:
+        self.power_state.write_text("open\n")
+
+        result = self.apply(LAN_UNREACHABLE="1")
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(
+            [
+                "192.0.2.10:22",
+                "vector-development.tailaa0e46.ts.net:22",
+            ],
+            self.probe_log.read_text().splitlines()[:2],
+        )
 
     def test_initrd_vector_remains_awake(self) -> None:
         self.power_state.write_text("initrd\n")

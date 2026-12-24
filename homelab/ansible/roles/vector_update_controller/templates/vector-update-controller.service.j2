@@ -12,6 +12,7 @@ Environment=VECTOR_UPDATE_STATE_DIRECTORY={{ vector_update_controller_state_dire
 Environment=VECTOR_UPDATE_DOPPLER_TOKEN_FILE={{ vector_update_controller_config_directory }}/doppler-token
 Environment=VECTOR_UPDATE_IDENTITY_FILE={{ vector_update_controller_state_directory }}/id_ed25519
 Environment=VECTOR_UPDATE_KNOWN_HOSTS_FILE={{ vector_update_controller_state_directory }}/known_hosts
+Environment=VECTOR_DEVELOPMENT_TAILNET_TARGET=root@{{ vector_update_controller_vector_host }}
 ExecStart={{ vector_update_controller_runtime_directory }}/reconcile-vector-development-update reconcile --repository-url={{ vector_update_controller_repository_url }} --branch={{ vector_update_controller_branch }} --state-directory={{ vector_update_controller_state_directory }} --apply-script={{ vector_update_controller_runtime_directory }}/apply-vector-development-update
 UMask=0077
 NoNewPrivileges=true

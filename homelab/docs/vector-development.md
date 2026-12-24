@@ -652,7 +652,9 @@ forward ports, or allocate a terminal.
 The laptop must be connected to AC power and wired Ethernet. In UEFI setup,
 enable Wake-on-LAN and disable ErP if it prevents the network adapter receiving
 standby power. Reserve the laptop's wired MAC address in DHCP so its address
-does not change.
+does not change. The wired NetworkManager profile has a lower route metric than
+Wi-Fi, so Ethernet is preferred while it has carrier. Wi-Fi remains connected
+as a fallback and becomes the default route if Ethernet is unplugged.
 
 Provision the host-control Doppler secrets, initrd host key, and extra LUKS
 keyslot once. The task discovers the wired address and MAC from the host,
@@ -677,10 +679,12 @@ mise run //homelab:vector-shutdown
 ```
 
 `vector-wake` pins the initrd host public key from Doppler before sending the
-LUKS key over SSH. It then waits for the normal host SSH service and runs the
-full Vector health check. `vector-shutdown` checks the remote hostname and
-requires `vector-development` to be typed before it powers off the laptop.
-GNOME login is not required for K3s, Tailscale, or T3 Code to start.
+LUKS key over SSH. Wake-on-LAN and initrd unlock use the reserved wired LAN
+address. Once NixOS is running, the task prefers the LAN address for SSH and
+health checks, with the Tailnet hostname as a fallback. `vector-shutdown` checks
+the remote hostname and requires `vector-development` to be typed before it
+powers off the laptop. GNOME login is not required for K3s, Tailscale, or T3
+Code to start.
 
 Keep the original LUKS passphrase. It remains the local recovery path if the
 Mac mini, Doppler, DHCP, Ethernet, or initrd SSH is unavailable. To revoke the
@@ -707,11 +711,13 @@ validates and atomically serializes its JSON state. The remaining shell apply
 program sequences system commands only. A separate checked-in Python helper
 owns TCP probing and Wake-on-LAN packet construction, with direct unit tests.
 
-For a relevant commit, the Pi checks whether Vector is reachable, wakes and
-unlocks it if necessary, stages the checked-out revision as the next boot
-generation, reboots, unlocks it again, and runs the full Vector health check.
-Staging avoids activating a new NVIDIA userspace against the old running kernel
-module. The controller then verifies that
+For a relevant commit, the Pi checks the running system over the LAN, with a
+Tailnet fallback. Wake-on-LAN and initrd unlock always use the wired LAN
+address. The Pi wakes and unlocks Vector if necessary, stages the checked-out
+revision as the next boot generation, reboots, unlocks it again, and runs the
+full Vector health check over the first reachable path. Staging avoids
+activating a new NVIDIA userspace against the old running kernel module. The
+controller then verifies that
 `nixos-version --configuration-revision` exactly matches the polled commit.
 TCP probes cannot distinguish a powered-off machine from one that is booting,
 so an unreachable initial state remains unknown. The controller leaves Vector
