@@ -2989,6 +2989,10 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     "/opt/agent-coordinator/issue-controller-token",
     "run",
   ]);
+  assert.deepEqual(tokenIssuerContainer.resources, {
+    limits: { cpu: "1", memory: "512Mi" },
+    requests: { cpu: "10m", memory: "64Mi" },
+  });
   assert.deepEqual(controllerContainer.command, [
     "/opt/agent-coordinator/run-vulnerability-controller",
   ]);
