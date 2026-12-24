@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAssetTracker } from "@/personal-finance-app/components/asset-tracker-provider";
 import { MortgageInvestmentComparison } from "@/personal-finance-app/components/mortgage-investment-comparison";
 import { buildMortgageInvestmentModel } from "@/personal-finance-app/components/mortgage-investment-model";
+import { MortgageInvestmentSensitivityChart } from "@/personal-finance-app/components/mortgage-investment-sensitivity";
 import {
   housePriceIndexArchive,
   propertyIndexHistories,
@@ -120,6 +121,43 @@ function decisionAccounts(withAllowance = true): AccountDetailView[] {
     }),
   ];
 }
+
+it("distinguishes an investing lead, a tie, an overpayment lead and missing data", () => {
+  render(
+    <MortgageInvestmentSensitivityChart
+      mortgageRates={[0.04]}
+      investmentReturns={[0.05, 0.04, 0.03, 0.02]}
+      sensitivity={[
+        {
+          mortgageRate: 0.04,
+          investmentReturn: 0.05,
+          investNetWorthAdvantage: 125,
+        },
+        {
+          mortgageRate: 0.04,
+          investmentReturn: 0.04,
+          investNetWorthAdvantage: 0,
+        },
+        {
+          mortgageRate: 0.04,
+          investmentReturn: 0.03,
+          investNetWorthAdvantage: -75,
+        },
+      ]}
+      money={String}
+      percent={(rate) => `${rate * 100}%`}
+    />,
+  );
+
+  expect(screen.getByText("Investing leads (+)")).toBeVisible();
+  expect(screen.getByText("Overpaying leads (−)")).toBeVisible();
+  expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+    "+125",
+    "0",
+    "-75",
+    "—",
+  ]);
+});
 
 describe("MortgageInvestmentComparison", () => {
   beforeEach(() => {

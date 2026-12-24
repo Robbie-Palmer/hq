@@ -13,7 +13,7 @@ function SensitivityLegend() {
           className="size-2 rounded-full"
           style={{ backgroundColor: investColor }}
         />
-        Investing leads (+)
+        <span>Investing leads (+)</span>
       </span>
       <span className="flex items-center gap-2">
         <span
@@ -21,7 +21,7 @@ function SensitivityLegend() {
           className="size-2 rounded-full"
           style={{ backgroundColor: overpayColor }}
         />
-        Overpaying leads (−)
+        <span>Overpaying leads (−)</span>
       </span>
     </div>
   );
@@ -46,7 +46,9 @@ function SensitivityCells({
         const difference = advantages.get(
           `${mortgageRate}:${investmentReturn}`,
         );
-        const color = (difference ?? 0) > 0 ? investColor : overpayColor;
+        const investingLeads = (difference ?? 0) > 0;
+        const color = investingLeads ? investColor : overpayColor;
+        const prefix = investingLeads ? "+" : "";
         const intensity =
           40 * Math.sqrt(Math.abs(difference ?? 0) / maxDifference);
         return (
@@ -57,9 +59,7 @@ function SensitivityCells({
               backgroundColor: `color-mix(in srgb, ${color} ${intensity}%, transparent)`,
             }}
           >
-            {difference == null
-              ? "—"
-              : `${difference > 0 ? "+" : ""}${money(difference)}`}
+            {difference == null ? "—" : `${prefix}${money(difference)}`}
           </td>
         );
       })}
