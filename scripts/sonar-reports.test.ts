@@ -432,35 +432,25 @@ it("retains individual JUnit results on failure and refuses an incomplete Vitest
   );
 });
 
-it("passes every tracked project config to PR scans and falls back for ambiguous paths", () => {
-  const root = temporaryDirectory();
-  const git = (...args: string[]) => execFileSync("/usr/bin/git", args, { cwd: root });
-  git("init", "--quiet");
-  const pr = { GITHUB_EVENT_NAME: "pull_request", GITHUB_WORKSPACE: root };
-  const property = "-Dsonar.typescript.tsconfigPaths=";
-  expect(scannerArguments(pr)).not.toContain(property);
-  const configs = ["other/jsconfig.json", "tsconfig.json", "ui/personal-finance-app/tsconfig.json"];
-  const add = (path: string) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), "{}");
-    git("add", "--", path);
-  };
-  configs.forEach(add);
-  const args = scannerArguments({ ...pr, LCOV: "ui/personal-finance-app/coverage/lcov.info" });
-  expect(args.split(" ")).toContain(property + configs.join(","));
-  if (process.versions.node.startsWith("24.")) {
-    expect(args).toContain(`-Dsonar.nodejs.executable=${process.execPath}`);
-  }
+it("uses automatic project discovery on every scan and only reuses mise Node on PRs", () => {
+  onTestFinished(() => vi.unstubAllGlobals());
+  const runtime = (node: string, execPath: string) =>
+    vi.stubGlobal("process", { ...process, versions: { ...process.versions, node }, execPath });
+  runtime("24.21.0", "/mise/bin/node");
+  const pr = { GITHUB_EVENT_NAME: "pull_request" };
+  const args = scannerArguments(pr);
+  expect(args).not.toContain("sonar.typescript.tsconfigPaths");
+  expect(args).toContain("-Dsonar.nodejs.executable=/mise/bin/node");
   for (const event of ["push", "workflow_dispatch"]) {
-    const full = scannerArguments({ ...pr, GITHUB_EVENT_NAME: event });
-    expect(full).not.toContain(property);
+    const full = scannerArguments({ GITHUB_EVENT_NAME: event });
+    expect(full).not.toContain("sonar.typescript.tsconfigPaths");
     expect(full).not.toContain("sonar.nodejs.executable");
   }
-  add("unexpected,dir\n-Dsonar.sources=bad/tsconfig.json");
-  const fallback = scannerArguments(pr);
-  expect(fallback).not.toContain(property);
-  expect(fallback).not.toContain("sonar.sources");
-  expect(fallback).not.toContain("\n");
+  runtime("25.0.0", "/mise/bin/node");
+  expect(scannerArguments(pr)).not.toContain("sonar.nodejs.executable");
+  runtime("24.21.0", "/bin/node\n-Dsonar.sources=bad");
+  expect(scannerArguments(pr)).not.toContain("sonar.nodejs.executable");
+  expect(scannerArguments(pr)).not.toContain("sonar.sources");
 });
 
 it("only passes selected reports and compiler inputs to the scanner", () => {
