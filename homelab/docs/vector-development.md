@@ -541,9 +541,13 @@ playable library.
 
 RomM's database, artwork, configuration, and cache use
 `/srv/vector-development/romm`, which has an independent 20 GiB project quota.
-The Kubernetes claim describes 250 GiB for Vector's local playable subset; it
-does not claim the Mac mini's 10 TB media drive as local storage. Failure of the
-RomM layout or quota unit does not block K3s, Steam, emulators, or Attic.
+The already-bound Kubernetes claims retain their historical metadata: 100 GiB
+for state and 10 TiB for the library. Those values neither provision nor expand
+the local paths. The project quota enforces the state limit, and the library
+claim exposes only Vector's existing `/home/gaming/ROMs` path through a
+read-only container mount. It does not claim the Mac mini's 10 TB media drive
+as local storage. Failure of the RomM layout or quota unit does not block K3s,
+Steam, emulators, or Attic.
 
 The service has the fixed cluster-only address `10.43.80.80:8080`. Tailscale
 Serve publishes it only to the tailnet at:
