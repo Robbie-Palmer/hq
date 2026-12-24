@@ -84,11 +84,12 @@ set_cemu_fast_forward() {
   local file=$1
   local value=$2
   local temporary_file
-  local line
-  local wrote_value=false
+  local stylesheet
+  local root_element
 
   ensure_private_file "${file}"
   temporary_file=$(new_temporary_file)
+  stylesheet=$(new_temporary_file)
 
   if [[ ! -s ${file} ]]; then
     printf '%s\n' \
@@ -98,43 +99,57 @@ set_cemu_fast_forward() {
       "    <ToggleFastForward>${value}</ToggleFastForward>" \
       '  </Hotkeys>' \
       '</content>' >"${temporary_file}"
-    wrote_value=true
-  elif grep -q '<ToggleFastForward>' "${file}"; then
-    while IFS= read -r line || [[ -n ${line} ]]; do
-      if [[ ${line} == *'<ToggleFastForward>'* ]]; then
-        printf '    <ToggleFastForward>%s</ToggleFastForward>\n' "${value}" >>"${temporary_file}"
-        wrote_value=true
-      else
-        printf '%s\n' "${line}" >>"${temporary_file}"
-      fi
-    done <"${file}"
-  elif grep -q '<Hotkeys>' "${file}"; then
-    while IFS= read -r line || [[ -n ${line} ]]; do
-      printf '%s\n' "${line}" >>"${temporary_file}"
-      if [[ ${line} == *'<Hotkeys>'* ]]; then
-        printf '    <ToggleFastForward>%s</ToggleFastForward>\n' "${value}" >>"${temporary_file}"
-        wrote_value=true
-      fi
-    done <"${file}"
-  elif grep -q '</content>' "${file}"; then
-    while IFS= read -r line || [[ -n ${line} ]]; do
-      if [[ ${line} == *'</content>'* ]]; then
-        printf '  <Hotkeys>\n    <ToggleFastForward>%s</ToggleFastForward>\n  </Hotkeys>\n' \
-          "${value}" >>"${temporary_file}"
-        wrote_value=true
-      fi
-      printf '%s\n' "${line}" >>"${temporary_file}"
-    done <"${file}"
-  fi
+  else
+    if ! root_element=$(xmllint --xpath 'name(/*)' "${file}" 2>/dev/null) || \
+      [[ ${root_element} != content ]]; then
+      rm -f -- "${temporary_file}" "${stylesheet}"
+      echo "Refusing to modify an unrecognized Cemu settings file: ${file}" >&2
+      return 1
+    fi
 
-  if [[ ${wrote_value} == false ]]; then
-    rm -f -- "${temporary_file}"
-    echo "Refusing to modify an unrecognized Cemu settings file: ${file}" >&2
-    return 1
+    cat >"${stylesheet}" <<'XSLT'
+<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <xsl:param name="fast_forward_value"/>
+  <xsl:output method="xml" encoding="UTF-8" indent="yes"/>
+
+  <xsl:template match="@*|node()">
+    <xsl:copy>
+      <xsl:apply-templates select="@*|node()"/>
+    </xsl:copy>
+  </xsl:template>
+
+  <xsl:template match="/content/Hotkeys/ToggleFastForward">
+    <ToggleFastForward><xsl:value-of select="$fast_forward_value"/></ToggleFastForward>
+  </xsl:template>
+
+  <xsl:template match="/content/Hotkeys[not(ToggleFastForward)]">
+    <xsl:copy>
+      <xsl:apply-templates select="@*|node()"/>
+      <ToggleFastForward><xsl:value-of select="$fast_forward_value"/></ToggleFastForward>
+    </xsl:copy>
+  </xsl:template>
+
+  <xsl:template match="/content[not(Hotkeys)]">
+    <xsl:copy>
+      <xsl:apply-templates select="@*|node()"/>
+      <Hotkeys>
+        <ToggleFastForward><xsl:value-of select="$fast_forward_value"/></ToggleFastForward>
+      </Hotkeys>
+    </xsl:copy>
+  </xsl:template>
+</xsl:stylesheet>
+XSLT
+
+    if ! xsltproc --stringparam fast_forward_value "${value}" \
+      "${stylesheet}" "${file}" >"${temporary_file}"; then
+      rm -f -- "${temporary_file}" "${stylesheet}"
+      return 1
+    fi
   fi
 
   install -m 0600 "${temporary_file}" "${file}"
-  rm -f -- "${temporary_file}"
+  rm -f -- "${temporary_file}" "${stylesheet}"
 }
 
 azahar_config=${gaming_home}/.config/azahar-emu/qt-config.ini

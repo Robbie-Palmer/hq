@@ -4778,6 +4778,13 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     ),
     "utf8",
   );
+  const dolphinHotkeys = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/dolphin-hotkeys-8bitdo.ini",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const retroArchController = readFileSync(
     new URL(
       "../hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
@@ -4880,6 +4887,10 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
   assert.ok(emulatorFastForward.includes("SpeedToggle 1-140"));
   assert.ok(emulatorFastForward.includes("'16733 -1'"));
+  assert.ok(
+    dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
+  );
+  assert.ok(dolphinHotkeys.includes("XInput2/0/Virtual core pointer:F10"));
 
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
@@ -4950,10 +4961,26 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
   );
   writeFileSync(
     cemuConfig,
-    '<?xml version="1.0" encoding="UTF-8"?>\n<content>\n  <mlc_path>/srv/cemu</mlc_path>\n</content>\n',
+    '<?xml version="1.0" encoding="UTF-8"?><content><mlc_path>/srv/cemu</mlc_path></content>',
   );
 
   try {
+    const initialResult = spawnSync("bash", [configurator, gamingHome], {
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    assert.equal(initialResult.status, 0, initialResult.stderr);
+    assert.ok(
+      readFileSync(cemuConfig, "utf8").includes(
+        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+      ),
+    );
+
+    writeFileSync(
+      cemuConfig,
+      '<?xml version="1.0" encoding="UTF-8"?><content><mlc_path>/srv/cemu</mlc_path><Hotkeys><ToggleFastForward>1 -1</ToggleFastForward><OtherHotkey>keep</OtherHotkey></Hotkeys><language>en</language></content>',
+    );
+
     for (let run = 0; run < 2; run += 1) {
       const result = spawnSync("bash", [configurator, gamingHome], {
         encoding: "utf8",
@@ -4982,6 +5009,8 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
 
     const cemu = readFileSync(cemuConfig, "utf8");
     assert.ok(cemu.includes("<mlc_path>/srv/cemu</mlc_path>"));
+    assert.ok(cemu.includes("<OtherHotkey>keep</OtherHotkey>"));
+    assert.ok(cemu.includes("<language>en</language>"));
     assert.ok(
       cemu.includes(
         "<ToggleFastForward>16733 -1</ToggleFastForward>",
