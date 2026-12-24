@@ -2,11 +2,15 @@
 set -euo pipefail
 
 controller_t3_home=${T3CODE_HOME:-/data/home/.t3}
+controller_bootstrap_directory=${T3_CONTROLLER_BOOTSTRAP_DIRECTORY:-/var/run/t3-controller/bootstrap}
+controller_bootstrap_file=${controller_bootstrap_directory}/token
+controller_bootstrap_expiry_file=${controller_bootstrap_directory}/expires-at
 controller_token_directory=${T3_CONTROLLER_TOKEN_DIRECTORY:-/var/run/t3-controller/runtime}
 controller_token_file=${controller_token_directory}/token
 controller_expiry_file=${controller_token_directory}/expires-at
-token_ttl_seconds=86400
-rotation_interval_seconds=79200
+controller_mint_script=${T3_CONTROLLER_TOKEN_MINT_SCRIPT:-/opt/agent-coordinator/mint-controller-token}
+bootstrap_ttl_seconds=31536000
+rotation_interval_seconds=2160000
 token_retry_seconds=${T3_CONTROLLER_TOKEN_RETRY_SECONDS:-2}
 
 if [[ ! ${token_retry_seconds} =~ ^[1-9][0-9]*$ ]]; then
@@ -30,26 +34,32 @@ terminate() {
 trap 'terminate 130' INT
 trap 'terminate 143' TERM
 
-token_is_valid() {
-  [[ -s ${controller_token_file} && -s ${controller_expiry_file} ]] || return 1
+credential_is_valid() {
+  local token_file=$1
+  local expiry_file=$2
+  [[ -s ${token_file} && -s ${expiry_file} ]] || return 1
   local expires_at
-  expires_at=$(<"${controller_expiry_file}")
+  expires_at=$(<"${expiry_file}")
   [[ ${expires_at} =~ ^[0-9]+$ ]] || return 1
   (( expires_at > $(date +%s) ))
 }
 
-issue_token() {
+issue_bootstrap_token() {
   local issued_at expires_at token_temporary expiry_temporary
   issued_at=$(date +%s)
-  expires_at=$((issued_at + token_ttl_seconds))
-  token_temporary=$(mktemp "${controller_token_directory}/.token.XXXXXX")
-  expiry_temporary=$(mktemp "${controller_token_directory}/.expires-at.XXXXXX")
+  expires_at=$((issued_at + bootstrap_ttl_seconds))
+  token_temporary=$(mktemp "${controller_bootstrap_directory}/.token.XXXXXX")
+  expiry_temporary=$(mktemp "${controller_bootstrap_directory}/.expires-at.XXXXXX")
   trap 'rm -f -- "${token_temporary:-}" "${expiry_temporary:-}"' RETURN
 
   t3 auth session issue \
     --base-dir "${controller_t3_home}" \
-    --ttl 24h \
-    --label severe-vulnerability-controller \
+    --ttl 365d \
+    --label severe-vulnerability-controller-issuer \
+    --subject severe-vulnerability-controller-issuer \
+    --scope access:write \
+    --scope orchestration:read \
+    --scope orchestration:operate \
     --token-only >"${token_temporary}" &
   child_pid=$!
   local issue_status
@@ -63,9 +73,22 @@ issue_token() {
   [[ -s ${token_temporary} ]] || return 1
   printf '%s\n' "${expires_at}" >"${expiry_temporary}"
   chmod 0600 "${token_temporary}" "${expiry_temporary}"
-  mv -f -- "${expiry_temporary}" "${controller_expiry_file}"
-  mv -f -- "${token_temporary}" "${controller_token_file}"
+  mv -f -- "${expiry_temporary}" "${controller_bootstrap_expiry_file}"
+  mv -f -- "${token_temporary}" "${controller_bootstrap_file}"
   trap - RETURN
+}
+
+mint_controller_token() {
+  node "${controller_mint_script}" &
+  child_pid=$!
+  local mint_status
+  if wait "${child_pid}"; then
+    mint_status=0
+  else
+    mint_status=$?
+  fi
+  child_pid=
+  return "${mint_status}"
 }
 
 sleep_interruptibly() {
@@ -76,13 +99,21 @@ sleep_interruptibly() {
 }
 
 case ${1:-run} in
+  bootstrap)
+    install -d -m 0700 "${controller_bootstrap_directory}"
+    issue_bootstrap_token
+    ;;
+  bootstrap-health)
+    credential_is_valid "${controller_bootstrap_file}" "${controller_bootstrap_expiry_file}"
+    ;;
   health)
-    token_is_valid
+    credential_is_valid "${controller_token_file}" "${controller_expiry_file}"
     ;;
   run)
+    credential_is_valid "${controller_bootstrap_file}" "${controller_bootstrap_expiry_file}"
     install -d -m 0700 "${controller_token_directory}"
     while true; do
-      if issue_token; then
+      if mint_controller_token; then
         sleep_interruptibly "${rotation_interval_seconds}"
       else
         echo "T3 Code controller token issuance failed; retaining the current token" >&2
@@ -91,7 +122,7 @@ case ${1:-run} in
     done
     ;;
   *)
-    echo "usage: issue-controller-token.sh [run|health]" >&2
+    echo "usage: issue-controller-token.sh [bootstrap|bootstrap-health|run|health]" >&2
     exit 64
     ;;
 esac

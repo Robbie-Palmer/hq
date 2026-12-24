@@ -52,7 +52,7 @@ spec:
             - name: docker-data
               mountPath: /home/rootless/.local/share/docker
         - name: prepare-vulnerability-controller-checkout
-          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-21
+          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22
           command:
             - /opt/agent-coordinator/refresh-vulnerability-controller-checkout
           env:
@@ -86,6 +86,44 @@ spec:
             - name: data
               mountPath: /workspace
               subPath: workspaces
+        - name: severe-vulnerability-token-bootstrap
+          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22
+          command:
+            - /opt/agent-coordinator/issue-controller-token
+            - bootstrap
+          env:
+            - name: HOME
+              value: /data/home
+            - name: T3CODE_HOME
+              value: /data/home/.t3
+            - name: T3_CONTROLLER_BOOTSTRAP_DIRECTORY
+              value: /var/run/t3-controller/bootstrap
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
+            - name: data
+              mountPath: /data/home/.t3
+              subPath: home/.t3
+            - name: severe-vulnerability-controller-bootstrap
+              mountPath: /var/run/t3-controller/bootstrap
+            - name: tmp
+              mountPath: /tmp
       containers:
         - name: t3-code
           env:
@@ -220,10 +258,10 @@ spec:
             - /opt/agent-coordinator/issue-controller-token
             - run
           env:
-            - name: HOME
-              value: /data/home
-            - name: T3CODE_HOME
-              value: /data/home/.t3
+            - name: T3_ORIGIN
+              value: http://127.0.0.1:3773
+            - name: T3_CONTROLLER_BOOTSTRAP_FILE
+              value: /var/run/t3-controller/bootstrap/token
             - name: T3_CONTROLLER_TOKEN_DIRECTORY
               value: /var/run/t3-controller/runtime
           startupProbe:
@@ -268,9 +306,8 @@ spec:
             - name: agent-coordinator-vulnerability-runtime
               mountPath: /opt/agent-coordinator
               readOnly: true
-            - name: data
-              mountPath: /data/home/.t3
-              subPath: home/.t3
+            - name: severe-vulnerability-controller-bootstrap
+              mountPath: /var/run/t3-controller/bootstrap
             - name: severe-vulnerability-controller-token
               mountPath: /var/run/t3-controller
             - name: tmp
@@ -430,6 +467,10 @@ spec:
           emptyDir:
             sizeLimit: 24Gi
         - name: severe-vulnerability-controller-token
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: severe-vulnerability-controller-bootstrap
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
