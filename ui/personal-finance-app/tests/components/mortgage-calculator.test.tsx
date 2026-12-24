@@ -6,7 +6,12 @@ import { MortgageCalculator } from "@/personal-finance-app/components/mortgage-c
 import { buildMortgageCalculatorModel } from "@/personal-finance-app/components/mortgage-calculator-model";
 import { MortgagePaymentTimeline } from "@/personal-finance-app/components/mortgage-timeline";
 import {
+  mortgageRateHistory,
+  paymentViews,
+} from "@/personal-finance-app/components/mortgage-timeline-model";
+import {
   type AccountDetailView,
+  buildMortgageSchedule,
   calculateMortgageOptions,
 } from "@/personal-finance-app/domain";
 import { MortgageSchedule } from "../../components/mortgage-schedule";
@@ -233,6 +238,89 @@ describe("MortgageCalculator", () => {
       }),
     );
   });
+
+  it("rejects a first rate change that would override a listed rate", async () => {
+    render(<MortgageCalculator />);
+    fireEvent.click(screen.getByText("Adjust mortgage assumptions"));
+    fireEvent.click(screen.getByText("Additional rate changes"));
+    fireEvent.change(screen.getByLabelText("Additional rate effective date"), {
+      target: { value: "2030-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Additional annual rate"), {
+      target: { value: "4.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add rate change" }));
+    const first = screen.getByLabelText("First rate change (e.g. fix ends)");
+    fireEvent.change(first, { target: { value: "2030-01-01" } });
+    expect(first).toHaveValue("2028-01-01");
+    expect(screen.getByRole("alert")).toHaveTextContent("2030-01-01");
+    fireEvent.change(first, { target: { value: "2029-01-01" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Record decision" }),
+    );
+    expect(saveMortgageScenario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assumptions: expect.objectContaining({
+          fixedPeriodEnd: "2029-01-01",
+          followOnAnnualRate: 0.06,
+          additionalRateChanges: [{ date: "2030-01-01", rate: 0.045 }],
+        }),
+      }),
+    );
+  });
+
+  it.each([
+    ["2026-01-01", "Jan 2026"],
+    ["2026-01-31", "Feb 2026"],
+  ])(
+    "replaces only the instalment paid on %s and keeps interim fees",
+    (date, month) => {
+      const terms = {
+        firstPaymentDate: "2026-01-31",
+        remainingTermMonths: 2,
+        fees: [{ date: "2026-01-15", amount: 10 }],
+        overpayments: [],
+        termChanges: [],
+        recordedPayments: [{ date, amount: 500 }],
+      };
+      const mortgage = account({ assetType: "mortgage", mortgageTerms: terms });
+      const schedule = buildMortgageSchedule({
+        openingBalance: -2000,
+        initialAnnualRate: 0,
+        accrualStartDate: "2025-12-31",
+        terms,
+      });
+      const props = {
+        account: mortgage,
+        currency: "GBP" as const,
+        schedule,
+        modelRateChanges: [],
+        recurringFlows: [],
+      };
+      const [payments] = paymentViews(
+        props,
+        mortgage,
+        mortgageRateHistory(mortgage, schedule, []),
+      );
+      expect(
+        payments?.data.filter((point) => point.date === date),
+      ).toHaveLength(1);
+      expect(payments?.data).toContainEqual(
+        expect.objectContaining({
+          date: "2026-01-15",
+          amounts: expect.objectContaining({ charges: 10 }),
+        }),
+      );
+      expect(payments?.data.map((point) => point.date)).toEqual(
+        date === "2026-01-01"
+          ? [date, "2026-01-15", "2026-01-31", "2026-02-28"]
+          : ["2026-01-15", date, "2026-02-28"],
+      );
+      render(<MortgagePaymentTimeline {...props} />);
+      expect(screen.getByText(`Forecast from ${month}.`)).toBeVisible();
+    },
+  );
 
   it("compares recorded payments and hands off to the first instalment after a fee", () => {
     const context = mockUseAssetTracker();

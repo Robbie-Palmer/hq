@@ -250,15 +250,53 @@ function AdditionalMortgageRates({ assumptions, onChange }: ControlProps) {
   );
 }
 
-function MortgageDates({ assumptions, onChange }: ControlProps) {
-  const setDate = (
-    field: "accrualStartDate" | "firstPaymentDate" | "fixedPeriodEnd",
-    value: string,
-  ) => {
-    if (field === "firstPaymentDate" && value === "") return;
-    onChange({ ...assumptions, [field]: value || undefined });
-  };
+function MortgageDateInput({
+  assumptions,
+  onChange,
+  field,
+  label,
+}: ControlProps &
+  Readonly<{
+    field: "accrualStartDate" | "firstPaymentDate" | "fixedPeriodEnd";
+    label: string;
+  }>) {
+  const [rejectedDate, setRejectedDate] = useState("");
+  const conflicts = (date: string) =>
+    field === "fixedPeriodEnd" &&
+    assumptions.additionalRateChanges?.some((entry) => entry.date === date);
 
+  function setDate(value: string) {
+    if (field === "firstPaymentDate" && value === "") return;
+    if (conflicts(value)) {
+      setRejectedDate(value);
+      return;
+    }
+    setRejectedDate("");
+    onChange({ ...assumptions, [field]: value || undefined });
+  }
+
+  const id = `mortgage-calculator-${field}`;
+  return (
+    <label htmlFor={id} className="space-y-1 text-xs text-muted-foreground">
+      <span>{label}</span>
+      <Input
+        id={id}
+        aria-label={label}
+        type="date"
+        value={assumptions[field] ?? ""}
+        onChange={(event) => setDate(event.target.value)}
+      />
+      {conflicts(rejectedDate) && (
+        <span role="alert" className="block text-destructive">
+          An additional rate already applies on {rejectedDate}. Choose another
+          date or remove that rate first.
+        </span>
+      )}
+    </label>
+  );
+}
+
+function MortgageDates({ assumptions, onChange }: ControlProps) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <div className="space-y-1 text-xs text-muted-foreground">
@@ -288,20 +326,13 @@ function MortgageDates({ assumptions, onChange }: ControlProps) {
           ["fixedPeriodEnd", "First rate change (e.g. fix ends)"],
         ] as const
       ).map(([field, label]) => (
-        <label
+        <MortgageDateInput
           key={field}
-          htmlFor={`mortgage-calculator-${field}`}
-          className="space-y-1 text-xs text-muted-foreground"
-        >
-          <span>{label}</span>
-          <Input
-            id={`mortgage-calculator-${field}`}
-            aria-label={label}
-            type="date"
-            value={assumptions[field] ?? ""}
-            onChange={(event) => setDate(field, event.target.value)}
-          />
-        </label>
+          field={field}
+          label={label}
+          assumptions={assumptions}
+          onChange={onChange}
+        />
       ))}
     </div>
   );

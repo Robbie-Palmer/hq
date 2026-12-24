@@ -231,9 +231,8 @@ function MortgageProjectionHandoff({
     account?.mortgageTerms?.recordedPayments ?? [],
   ).at(-1);
   if (!actual) return null;
-  const lastMonth = actual.date.slice(0, 7);
   const forecast = schedule.find(
-    ({ date, interimFor }) => !interimFor && date.slice(0, 7) > lastMonth,
+    ({ date, interimFor }) => !interimFor && date > actual.date,
   );
   if (!forecast || Math.abs(forecast.totalDue - actual.amount) < 0.01)
     return null;

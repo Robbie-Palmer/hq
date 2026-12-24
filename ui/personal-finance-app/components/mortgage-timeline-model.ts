@@ -167,11 +167,11 @@ export function historicalMortgagePayments(
 }
 
 function paymentDescription(
-  recordedMonths: number,
+  hasDatedPayments: boolean,
   hasRegularPayments: boolean,
   periods: number,
 ) {
-  if (recordedMonths)
+  if (hasDatedPayments)
     return "Recorded payments use the amount and date paid. The split estimates interest accrued before each payment using the saved balances and rates.";
   if (hasRegularPayments)
     return "Regular historical payments use the recorded monthly amount. The principal and interest split is estimated from balances and rates, using the last recorded balance where needed. Partial periods use estimates.";
@@ -199,8 +199,8 @@ function mortgagePaymentView(
       )
     : [];
   const hasRecordedPayments = past.some(({ payment }) => payment != null);
-  const recordedMonths = new Set(
-    past.filter(({ recorded }) => recorded).map(({ date }) => date.slice(0, 7)),
+  const recordedDates = new Set(
+    past.filter(({ recorded }) => recorded).map(({ date }) => date),
   );
   const historicalData = past.map(
     ({
@@ -245,7 +245,7 @@ function mortgagePaymentView(
     ...schedule
       .filter(
         ({ date, interimFor }) =>
-          interimFor || !recordedMonths.has(date.slice(0, 7)),
+          interimFor != null || !recordedDates.has(date),
       )
       .map(
         ({
@@ -278,7 +278,7 @@ function mortgagePaymentView(
         ? undefined
         : data.find(({ date }) => date >= changeDate)?.date,
     description: paymentDescription(
-      recordedMonths.size,
+      recordedDates.size > 0,
       hasRecordedPayments,
       past.length,
     ),
