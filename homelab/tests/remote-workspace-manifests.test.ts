@@ -4771,6 +4771,13 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     ),
     "utf8",
   );
+  const emulatorFastForward = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const retroArchController = readFileSync(
     new URL(
       "../hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
@@ -4836,6 +4843,9 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(controllerRemap.includes("grab persist=reopen"));
   assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
   assert.ok(controllerRemap.includes("btn:trigger_happy2@controller"));
+  assert.ok(controllerRemap.includes("toggle=xenia-fast-forward"));
+  assert.ok(controllerRemap.includes("key:kpplus@keyboard"));
+  assert.ok(controllerRemap.includes("key:kpasterisk@keyboard"));
   assert.ok(controllerRemap.includes("--block btn:mode@controller"));
   assert.ok(
     controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
@@ -4853,17 +4863,23 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(retroArchController.includes('input_player1_y_btn = "3"'));
   assert.ok(retroArchController.includes('input_player1_l_btn = "6"'));
   assert.ok(retroArchController.includes('input_player1_r_btn = "7"'));
+  assert.ok(retroArchController.includes('input_toggle_fast_forward = "f10"'));
+  assert.ok(retroArchController.includes('fastforward_ratio = "2.000000"'));
   assert.ok(
     retroArchPs1Controller.includes(
       'input_player1_analog_dpad_mode = "1"',
     ),
   );
-  assert.ok(retroArchPs1Controller.includes('fastforward_ratio = "2.000000"'));
+  assert.ok(!retroArchPs1Controller.includes("fastforward_ratio"));
   assert.ok(
     gamingConfig.includes(
       "${retroArchCouchHotkeys}|${retroArchPs1Controller}",
     ),
   );
+  assert.ok(gamingConfig.includes("emulator-fast-forward-config"));
+  assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
+  assert.ok(emulatorFastForward.includes("SpeedToggle 1-140"));
+  assert.ok(emulatorFastForward.includes("'16733 -1'"));
 
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
@@ -4893,6 +4909,88 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
   assert.ok(xeniaLauncher.includes("--logged_profile_slot_0_xuid="));
   assert.ok(!xeniaLauncher.includes("restore the emulator save backup"));
+});
+
+test("Vector L4 fast-forward configuration preserves emulator settings", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-fast-forward-"));
+  const gamingHome = join(temporaryDirectory, "gaming");
+  const azaharConfig = join(gamingHome, ".config/azahar-emu/qt-config.ini");
+  const ppssppConfig = join(
+    gamingHome,
+    ".config/ppsspp/PSP/SYSTEM/ppsspp.ini",
+  );
+  const ppssppControls = join(
+    gamingHome,
+    ".config/ppsspp/PSP/SYSTEM/controls.ini",
+  );
+  const cemuConfig = join(gamingHome, ".config/Cemu/settings.xml");
+  const configurator = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(join(gamingHome, ".config/azahar-emu"), { recursive: true });
+  mkdirSync(join(gamingHome, ".config/ppsspp/PSP/SYSTEM"), {
+    recursive: true,
+  });
+  mkdirSync(join(gamingHome, ".config/Cemu"), { recursive: true });
+  writeFileSync(
+    azaharConfig,
+    "[Renderer]\nresolution_factor=4\n\n[UI]\nfullscreen=true\n",
+  );
+  writeFileSync(
+    ppssppConfig,
+    "[Graphics]\nFrameRate = 60\n\n[Achievements]\nAchievementsEnable = True\n",
+  );
+  writeFileSync(
+    ppssppControls,
+    "[ControlMapping]\nPause = 1-111\nSpeedToggle = 1-68\n",
+  );
+  writeFileSync(
+    cemuConfig,
+    '<?xml version="1.0" encoding="UTF-8"?>\n<content>\n  <mlc_path>/srv/cemu</mlc_path>\n</content>\n',
+  );
+
+  try {
+    for (let run = 0; run < 2; run += 1) {
+      const result = spawnSync("bash", [configurator, gamingHome], {
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+    }
+
+    const azahar = readFileSync(azaharConfig, "utf8");
+    assert.ok(azahar.includes("resolution_factor=4"));
+    assert.ok(azahar.includes("turbo_limit=200"));
+    assert.ok(
+      azahar.includes(
+        "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq=Ctrl+F10",
+      ),
+    );
+    assert.equal(azahar.split("turbo_limit=200").length - 1, 1);
+
+    const ppsspp = readFileSync(ppssppConfig, "utf8");
+    const controls = readFileSync(ppssppControls, "utf8");
+    assert.ok(ppsspp.includes("FrameRate=120"));
+    assert.ok(ppsspp.includes("AchievementsEnable = True"));
+    assert.ok(controls.includes("Pause = 1-111"));
+    assert.ok(controls.includes("SpeedToggle=1-140"));
+    assert.equal(controls.split("SpeedToggle=1-140").length - 1, 1);
+
+    const cemu = readFileSync(cemuConfig, "utf8");
+    assert.ok(cemu.includes("<mlc_path>/srv/cemu</mlc_path>"));
+    assert.ok(
+      cemu.includes(
+        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+      ),
+    );
+    assert.equal(cemu.split("<ToggleFastForward>").length - 1, 1);
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
 });
 
 test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profiles", () => {

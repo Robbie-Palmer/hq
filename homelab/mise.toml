@@ -381,6 +381,7 @@ description = "Syntax-check vector-development commissioning scripts"
 run = '''
 for script in \
   hosts/vector-development/scripts/backup-emulator-saves.bash \
+  hosts/vector-development/scripts/configure-emulator-fast-forward.bash \
   hosts/vector-development/scripts/configure-gaming-display.bash \
   hosts/vector-development/scripts/configure-retroachievements.bash \
   hosts/vector-development/scripts/configure-rpcn.bash \

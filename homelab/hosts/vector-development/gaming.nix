@@ -462,6 +462,14 @@ let
     ];
     text = builtins.readFile ./scripts/remap-gaming-controller.bash;
   };
+  emulatorFastForwardConfig = pkgs.writeShellApplication {
+    name = "vector-development-configure-emulator-fast-forward";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+    ];
+    text = builtins.readFile ./scripts/configure-emulator-fast-forward.bash;
+  };
   gamingControllerUdevRules = pkgs.writeTextFile {
     name = "vector-8bitdo-remap-udev-rules";
     destination = "/lib/udev/rules.d/74-vector-8bitdo-remap.rules";
@@ -528,7 +536,7 @@ in
   boot.kernelModules = [ "uinput" ];
 
   systemd.services.gaming-controller-remap = {
-    description = "Remap the couch controller and provide the RPCS3 fast-forward paddle";
+    description = "Remap the couch controller and provide shared emulator hotkeys";
     wantedBy = [ "multi-user.target" ];
     after = [ "systemd-udev-settle.service" ];
     serviceConfig = {
@@ -549,6 +557,20 @@ in
   ];
 
   systemd.user.services = {
+    emulator-fast-forward-config = {
+      description = "Configure L4 fast-forward across the couch emulators";
+      wantedBy = [ "graphical-session.target" ];
+      before = [ "steam-big-picture.service" ];
+      partOf = [ "graphical-session.target" ];
+      restartTriggers = [ emulatorFastForwardConfig ];
+      unitConfig.ConditionUser = "gaming";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${emulatorFastForwardConfig}/bin/vector-development-configure-emulator-fast-forward /home/gaming";
+        RemainAfterExit = true;
+      };
+    };
+
     dolphin-controller-config = {
       description = "Configure Dolphin for the couch gaming controller";
       wantedBy = [ "graphical-session.target" ];
@@ -627,6 +649,7 @@ in
       ];
       wants = [ "vector-gaming-display.service" ];
       after = [
+        "emulator-fast-forward-config.service"
         "graphical-session.target"
         "rpcs3-controller-config.service"
         "steam-rom-library.service"
