@@ -4073,6 +4073,7 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
   );
   assert.match(healthCheck, /route show default dev enp58s0/);
   assert.match(healthCheck, /GENERAL\.STATE device show wlo1/);
+  assert.match(healthCheck, /route show default dev wlo1/);
   assert.match(healthCheck, /timeout 30s chromium/);
   assert.match(healthCheck, /--dump-dom about:blank/);
   assert.match(healthCheck, /vector-gpu-benchmark smoke/);
