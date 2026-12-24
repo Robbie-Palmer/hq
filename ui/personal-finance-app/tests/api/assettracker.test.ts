@@ -387,6 +387,63 @@ describe("createLocalAssetTrackerApi", () => {
     expect(removed.savingScenarios).toEqual([other]);
   });
 
+  it("preserves legacy forecast titles on load and backup restore", async () => {
+    mockLocks();
+    const data = getDemoAssetTrackerData();
+    const title = "x".repeat(4001);
+    const record = data.decisionRecords?.find(
+      (d) => d.kind === "adopted-forecast",
+    );
+    if (!record) throw new Error("Missing demo forecast");
+    const legacy = {
+      ...data,
+      decisionRecords: data.decisionRecords?.map((d) =>
+        d.id === record.id ? { ...d, title } : d,
+      ),
+    };
+    window.localStorage.setItem(
+      ASSET_TRACKER_STORAGE_KEY,
+      JSON.stringify(legacy),
+    );
+    const api = createApi();
+    const loaded = (await api.load()).data;
+    const expected = expect.objectContaining({ id: record.id, title });
+    expect(loaded.decisionRecords).toContainEqual(expected);
+    const restored = await api.restoreBackup(createAssetTrackerBackup(loaded));
+    expect(restored.decisionRecords).toContainEqual(expected);
+  });
+
+  it("reserves the workspace and backup version for saved FI projections", async () => {
+    mockLocks();
+    const data = getDemoAssetTrackerData();
+    const fiProjection = {
+      target: 200000,
+      through: "2040-06-01",
+      expectedDate: "2035-01-01",
+    };
+    const updated = {
+      ...data,
+      decisionRecords: data.decisionRecords?.map((d) =>
+        d.kind === "adopted-forecast" ? { ...d, fiProjection } : d,
+      ),
+    };
+    const api = createApi();
+    const backup = createAssetTrackerBackup(updated);
+    expect(backup.schemaVersion).toBe(12);
+    await api.restoreBackup(backup);
+    expect(window.localStorage.getItem("assettracker:data:v10")).toContain(
+      "fiProjection",
+    );
+    expect(window.localStorage.getItem("assettracker:data:v9")).toContain(
+      "assettracker-moved-to-v10",
+    );
+    await api.setActiveHouseholdScope({ kind: "member", memberId: "alex" });
+    const saved = (await createApi().load()).data;
+    expect(saved.decisionRecords).toContainEqual(
+      expect.objectContaining({ fiProjection }),
+    );
+  });
+
   it("refuses queued replacements when a newer build owns the workspace", async () => {
     mockLocks();
     const api = createApi();
@@ -394,7 +451,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v10", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v11", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -404,7 +461,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v10")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v11")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);

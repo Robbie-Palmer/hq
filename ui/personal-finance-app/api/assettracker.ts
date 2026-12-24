@@ -93,6 +93,7 @@ import {
   getEmptyData,
   type HouseholdScope,
   hasPayrollSettings,
+  hasSavedFiProjection,
   type ImportAccountHistoryInput,
   type ImportIncomeHistoryInput,
   type ImportSalaryHistoryInput,
@@ -322,7 +323,8 @@ const retirementStorageVersion = 5;
 const savingStorageVersion = 6;
 const relationshipStorageVersion = 7;
 const payrollStorageVersion = 8;
-const latestStorageVersion = 9;
+const scenarioStorageVersion = 9;
+const latestStorageVersion = 10;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -344,7 +346,8 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
-  if (data.householdScenarios?.length) return latestStorageVersion;
+  if (hasSavedFiProjection(data)) return latestStorageVersion;
+  if (data.householdScenarios?.length) return scenarioStorageVersion;
   if (hasPayrollSettings(data)) return payrollStorageVersion;
   if (data.household.relationships?.length) return relationshipStorageVersion;
   if (data.savingScenarios?.length) return savingStorageVersion;

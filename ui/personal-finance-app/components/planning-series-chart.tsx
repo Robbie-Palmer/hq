@@ -21,6 +21,7 @@ type SeriesChartProps = Readonly<{
     id: string;
     label: string;
     color: string;
+    dot?: boolean;
     step?: boolean;
   }>;
   label: string;
@@ -43,7 +44,7 @@ export function PlanningSeriesChart({
   formatValue,
   formatTooltipValue,
 }: SeriesChartProps) {
-  if (data.length < 2) return null;
+  if (data.length < (series.some((s) => s.dot) ? 1 : 2)) return null;
   return (
     <ChartContainer
       config={Object.fromEntries(
@@ -92,19 +93,22 @@ function plotLines(
   series: SeriesChartProps["series"],
   data: SeriesChartProps["data"],
 ) {
-  return series.map(({ id, label: name, color, step }) => (
+  return series.map(({ id, label: name, color, step, dot }) => (
     <Line
       key={id}
       name={name}
       dataKey={id}
       stroke={color}
       strokeWidth={2}
-      dot={data.some(
-        (point, index) =>
-          point[id] != null &&
-          data[index - 1]?.[id] == null &&
-          data[index + 1]?.[id] == null,
-      )}
+      dot={
+        dot ??
+        data.some(
+          (point, index) =>
+            point[id] != null &&
+            data[index - 1]?.[id] == null &&
+            data[index + 1]?.[id] == null,
+        )
+      }
       type={step ? "stepAfter" : "linear"}
       isAnimationActive={false}
     />
