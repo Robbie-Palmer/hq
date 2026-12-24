@@ -124,10 +124,11 @@ trap cleanup EXIT
 trap handle_signal HUP INT TERM
 
 file_size() {
-  if "$stat_bin" -f '%z' "$1" 2>/dev/null; then
+  local path="$1"
+  if "$stat_bin" -f '%z' "$path" 2>/dev/null; then
     return
   fi
-  "$stat_bin" -c '%s' "$1"
+  "$stat_bin" -c '%s' "$path"
 }
 
 timestamp="$($date_bin -u '+%Y%m%dT%H%M%SZ')" || fail "could not determine rotation timestamp"
