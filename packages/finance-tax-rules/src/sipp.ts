@@ -16,7 +16,7 @@ export type SippPayroll = {
 
 // Apply relief at source to the remaining salary after all salary sacrifice.
 // This keeps NI fixed and lets payroll handle tax bands and allowance taper.
-export function directSippQuote(pay: SippPayroll, monthlyCost: number) {
+export function directSippQuote(pay: SippPayroll, monthlyCost: number, otherAnnualInputs = 0) {
   const { date, jurisdiction, employee, employer } = pay;
   const ras = pay.method === "reliefAtSource" ? employee : 0;
   const netPay = pay.method === "netPay" ? employee : 0;
@@ -49,7 +49,7 @@ export function directSippQuote(pay: SippPayroll, monthlyCost: number) {
     employer: { kind: "explicit-amount", amountPence: 0 },
   });
   if (!contribution.available) return;
-  const total = minorUnits(employee + employer) + gross;
+  const total = minorUnits(employee + employer) + gross + minorUnits(otherAnnualInputs);
   const providerRelief = Math.round((contribution.providerTaxReliefPence * gross) / (gross + existing));
   if (!withinPayrollAllowance(date, salary, sacrifice, netPay, {
     net: contribution.employeeCashDeductionPence, gross: gross + existing,

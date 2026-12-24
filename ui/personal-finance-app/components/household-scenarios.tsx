@@ -8,6 +8,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { HouseholdAllocation } from "./household-allocation";
+import { SavingSchedule, SavingSummary } from "./saving-schedule";
 import { ScenarioEvents } from "./scenario-events";
 import {
   availablePensions,
@@ -18,6 +19,7 @@ import {
 } from "./scenario-plan";
 import { TimelineComparison } from "./scenario-results";
 import { ScenarioStatement } from "./scenario-statement";
+import { SippFields } from "./sipp-fields";
 import { TimelineLibrary, useTimelineDraft } from "./timeline-library";
 import { TimelineMilestones } from "./timeline-milestones";
 import { Amount, gbp, monthLabel, selection } from "./tradeoff-fields";
@@ -66,6 +68,7 @@ function PensionChoice({
         onChange={(e) =>
           update({
             pensionAccountId: e.target.value || undefined,
+            sipp: undefined,
           })
         }
       >
@@ -109,6 +112,7 @@ function PersonFields({
         change={(stopDate) => update({ stopDate })}
       />
       <PensionChoice person={m} options={options} update={update} />
+      <SippFields person={m} accounts={options} update={update} />
       <Amount
         label="Monthly pension in"
         value={m.monthlyPension}
@@ -242,6 +246,7 @@ function Results({
   return (
     <div className="space-y-3" aria-live="polite">
       <ComparisonTable comparison={comparison} />
+      <SavingSummary plan={result.plan} rows={result.rows} />
       <p>
         Change in final net worth{" "}
         <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
@@ -278,8 +283,8 @@ function Introduction({ start }: Readonly<{ start: string }>) {
     <>
       <p>
         Set each person’s pay and first month off work, then compare your
-        changes with another saved timeline or with the same plan without
-        events. All amounts are in pounds.
+        changes with another saved timeline or with the same plan without events
+        or monthly savings. All amounts are in pounds.
       </p>
       <p className="text-xs text-muted-foreground">
         This trial uses the central forecast from {monthLabel(start)}. Pay and
@@ -338,29 +343,18 @@ function Editor({
         value={draft.annualSpending}
         onChange={(annualSpending) => setDraft({ ...draft, annualSpending })}
       />
-      <div className="grid gap-3 xl:grid-cols-2">
-        {draft.members.map((m) => (
-          <PersonFields
-            key={m.memberId}
-            person={m}
-            input={input}
-            tracker={tracker}
-            update={(patch) =>
-              setDraft({
-                ...draft,
-                members: draft.members.map((person) =>
-                  person === m ? { ...m, ...patch } : person,
-                ),
-              })
-            }
-          />
-        ))}
-      </div>
+      <HouseholdMembers input={input} tracker={tracker} editor={editor} />
       <ScenarioEvents
         scenario={draft}
         tracker={tracker}
         start={input.facts.startDate}
         change={(events) => setDraft({ ...draft, events })}
+      />
+      <SavingSchedule
+        input={input}
+        tracker={tracker}
+        s={draft}
+        change={(savings) => setDraft({ ...draft, savings })}
       />
       <Button variant="outline" onClick={() => editor.open()}>
         Reset household timeline
@@ -457,6 +451,38 @@ function ComparisonTable({
           />
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function HouseholdMembers({
+  input,
+  tracker,
+  editor,
+}: Readonly<{
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+  editor: ReturnType<typeof useTimelineDraft>;
+}>) {
+  const { draft, set: setDraft } = editor;
+  return (
+    <div className="grid gap-3 xl:grid-cols-2">
+      {draft.members.map((m) => (
+        <PersonFields
+          key={m.memberId}
+          person={m}
+          input={input}
+          tracker={tracker}
+          update={(patch) =>
+            setDraft({
+              ...draft,
+              members: draft.members.map((person) =>
+                person === m ? { ...m, ...patch } : person,
+              ),
+            })
+          }
+        />
+      ))}
     </div>
   );
 }

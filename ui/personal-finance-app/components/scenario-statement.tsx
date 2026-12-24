@@ -64,7 +64,7 @@ function AccountMovements({
 
 function Payments({ row }: Readonly<{ row: HouseholdMonth }>) {
   const items = [
-    ["Statement income", row.ledger.netIncome],
+    ["Statement income", row.ledger.netIncome + row.earnings],
     ["Regular spending", row.spending],
     ["Tax on assets and withdrawals", row.tax],
     ["Fees", row.fees],

@@ -969,3 +969,98 @@ it("asks for a replacement when the saved reserve is missing and shows the gap f
   ).toBeVisible();
   expect(screen.getByText(/Full FI · Beyond plan/)).toBeVisible();
 });
+
+it("edits, caps and saves a dated monthly split, including recovery from an invalid payment", async () => {
+  const { input, tracker } = allocationSetup();
+  await show({ input, tracker });
+  click("Set my own monthly split");
+  expect(screen.getByRole("alert")).toHaveTextContent(/Choose a destination/);
+  change("Destination", "shares");
+  change("Per month (£)", "300");
+  expect(
+    screen.getByText(/Projected monthly payments total/),
+  ).toHaveTextContent("£800");
+  expect(
+    screen.getByText(/Projected monthly payments total/),
+  ).toHaveTextContent("Reduced or missed payments 1");
+  change("Cash reserve (£)", "8000");
+  expect(
+    screen.getByText(/Projected monthly payments total/),
+  ).toHaveTextContent("£0");
+  change("Cash reserve (£)", "0");
+  change("Start month", "2027-03");
+  change("Stop before", "2027-04");
+  expect(
+    screen.getByText(/Projected monthly payments total/),
+  ).toHaveTextContent("£300");
+  click("Add monthly payment");
+  const remove = screen.getAllByRole("button", { name: "Remove" }).at(-1);
+  if (!remove) throw new Error("Missing payment");
+  fireEvent.click(remove);
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        savings: {
+          reserve: 0,
+          transfers: false,
+          targets: [
+            {
+              accountId: "shares",
+              amount: 300,
+              start: "2027-03-01",
+              until: "2027-04-01",
+            },
+          ],
+        },
+      }),
+    }),
+  );
+  click("Remove plan split");
+  expect(screen.queryByText(/Projected monthly payments total/)).toBeNull();
+});
+
+it("uses the same person's second pension for partial transfers without stopping payroll", async () => {
+  const { input, tracker } = allocationSetup();
+  const pot = input.facts.accounts.find((a) => a.id === "pot");
+  if (!pot) throw new Error("No pension");
+  Object.assign(pot, {
+    accessPolicy: {
+      accessibleFromDate: "2040-01-01",
+      accessDelayMonths: 0,
+      withdrawalFeeRate: 0,
+      taxTreatment: { kind: "fixed-rate", rate: 0.2 },
+      canFundOrdinarySpending: true,
+    },
+  });
+  input.facts.withdrawalOrder.push("pot", "sipp");
+  input.facts.accounts.push({ ...pot, name: "Personal pension", id: "sipp" });
+  Object.assign(tracker, {
+    householdAccounts: [
+      ...tracker.householdAccounts,
+      { id: "sipp", ownership: { kind: "personal", memberId: "a" } },
+    ],
+  });
+  await show({ input, tracker });
+  change(
+    "Pension account",
+    "pot",
+    within(screen.getByRole("group", { name: "Alex" })),
+  );
+  fireEvent.click(screen.getByText(/Compare a SIPP/));
+  change("Personal pension for monthly savings", "sipp");
+  change("Workplace fees (%/yr)", "0.2");
+  change("SIPP fees (%/yr)", "0.1");
+  change("Partial transfer (£)", "50");
+  change("Every (working months)", "1");
+  change("Charge per transfer (£)", "1");
+  fireEvent.click(screen.getByLabelText("One month out of the market"));
+  click("Set my own monthly split");
+  fireEvent.click(screen.getByLabelText("Include configured SIPP transfers"));
+  click("Remove");
+  expect(screen.queryByRole("alert")?.textContent).toBeUndefined();
+  expect(
+    screen.getByText(/Projected monthly payments total/),
+  ).toHaveTextContent("Pension transfers 3");
+});

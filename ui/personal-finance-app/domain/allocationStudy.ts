@@ -1,7 +1,14 @@
 import { minorUnits, settle } from "finance-money";
-import type { HouseholdPlan, StatementPeriod } from "finance-portfolio";
+import {
+  adjustLoan,
+  dueInMonth,
+  type HouseholdPlan,
+  type StatementPeriod,
+  subscriptionYear,
+} from "finance-portfolio";
 import {
   ruleDataset,
+  type SippPayroll,
   ukTaxYearForDate,
 } from "finance-tax-rules/historical-salary";
 import { checkpoint, type Progress } from "./comparisonProgress";
@@ -23,6 +30,7 @@ export type AllocationChoice = {
   pensionIds: string[];
   isaUsedPence?: number;
   offer?: SacrificeOffer;
+  sippPayroll?: SippPayroll;
   manualPension?: number;
   isaRoom?: number;
   loan?: NonNullable<SavingChoice["loan"]>;
@@ -96,11 +104,55 @@ function pensionBudget(
   };
 }
 
-function path({ plan, source, cost }: Study, choice: AllocationChoice) {
+// The opening purchase and subsequent payments share one owner's allowance.
+// Each alternative gets its own counters so the reference path stays intact.
+function reserveOpeningIsa(
+  plan: HouseholdPlan,
+  choice: AllocationChoice,
+  cost: number,
+) {
+  const policy = plan.savingPolicy;
+  if (!policy || !choice.owner) return policy;
+  const year = subscriptionYear(plan.startDate, true);
+  const targets = policy.targets.map((t) => {
+    if (!t.isa || t.isa.owner !== choice.owner) return t;
+    const room = t.isa.room;
+    return {
+      ...t,
+      isa: {
+        ...t.isa,
+        room: {
+          ...room,
+          [year]: Math.max(0, settle((room[year] ?? 0) - cost)),
+        },
+      },
+    };
+  });
+  return { ...policy, targets };
+}
+
+function overlappingPension(plan: HouseholdPlan, choice: AllocationChoice) {
+  const policy = plan.savingPolicy;
+  if (!policy || !choice.owner) return false;
+  const year = ukTaxYearForDate(plan.startDate);
+  return policy.targets.some(
+    (t) =>
+      t.pension?.memberId === choice.owner &&
+      plan.periods?.some(
+        (p) =>
+          p.date >= policy.start &&
+          ukTaxYearForDate(p.date) === year &&
+          dueInMonth(t, p.date),
+      ),
+  );
+}
+
+function destinationIssue(
+  plan: HouseholdPlan & { periods: StatementPeriod[] },
+  choice: AllocationChoice,
+  dest: HouseholdPlan["accounts"][number],
+) {
   const { periods } = plan;
-  if (!periods) throw new Error("Choose a forecast with dated statements.");
-  const dest = plan.accounts.find((a) => a.id === choice.id);
-  if (!dest || dest.excludeFromSurplus) return "No matching account";
   if (dest.kind === "taxable" && !dest.fundTax)
     return "Link a taxable fund first";
   if (dest.kind === "isa" && !choice.isaRoom)
@@ -114,12 +166,23 @@ function path({ plan, source, cost }: Study, choice: AllocationChoice) {
     )
   )
     return "Mortgage settled in a home sale";
+  if (dest.kind === "pension" && overlappingPension(plan, choice))
+    return "Remove this person's monthly pension payments before quoting a separate top-up in the same tax year";
+}
+
+function path({ plan, source, cost }: Study, choice: AllocationChoice) {
+  const { periods } = plan;
+  if (!periods) throw new Error("Choose a forecast with dated statements.");
+  const dest = plan.accounts.find((a) => a.id === choice.id);
+  if (!dest || dest.excludeFromSurplus) return "No matching account";
+  const issue = destinationIssue({ ...plan, periods }, choice, dest);
+  if (issue) return issue;
   const pension =
     dest.kind === "pension"
       ? pensionBudget(choice, periods, cost)
       : { pension: 0, pensionRoom: 0 };
   if (typeof pension === "string") return pension;
-  return allocateOpeningCash(
+  const allocation = allocateOpeningCash(
     { ...plan, periods },
     source,
     { label: choice.name, accountId: choice.id, loan: choice.loan },
@@ -130,6 +193,24 @@ function path({ plan, source, cost }: Study, choice: AllocationChoice) {
         dest.kind === "isa" ? isaBudget(choice, periods, plan.startDate) : 0,
     },
   );
+  if (typeof allocation !== "string" && plan.savingPolicy)
+    updateMonthlySaving(allocation.next, choice, cost);
+  return allocation;
+}
+
+function updateMonthlySaving(
+  next: HouseholdPlan & { periods: StatementPeriod[] },
+  choice: AllocationChoice,
+  cost: number,
+) {
+  const account = next.accounts.find((a) => a.id === choice.id);
+  if (account?.kind === "isa")
+    next.savingPolicy = reserveOpeningIsa(next, choice, cost);
+  if (
+    account?.isMortgage &&
+    next.savingPolicy?.targets.some((t) => t.id === choice.id)
+  )
+    next.periods = adjustLoan(next.periods, account);
 }
 
 async function outcome(

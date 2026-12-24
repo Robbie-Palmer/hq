@@ -1,6 +1,7 @@
 import { format, parseISO, subMonths } from "date-fns";
 import { minorUnits } from "finance-money";
 import {
+  adjustLoan,
   type PlanAccount,
   type PlanFlow,
   pensionBridge,
@@ -179,25 +180,6 @@ function distribute(total: number, dates: string[], i: number) {
   const portion = (n: number) =>
     Math.round((minorUnits(total) * n) / dates.length);
   return (portion(i + 1) - portion(i)) / 100;
-}
-
-// Derive the lender's rate from the original schedule. Keep scheduled bills
-// separate from the extra principal paid once on each statement date.
-function adjustLoan(periods: StatementPeriod[], account: PlanAccount) {
-  let balance = -account.balance;
-  return periods.map((p) => ({
-    ...p,
-    flows: p.flows.map((f) => {
-      if (f.debtId !== account.id || balance <= 0) return f;
-      const monthlyRate = (f.mortgageInterest ?? 0) / balance;
-      balance -= f.principal ?? 0;
-      return {
-        ...f,
-        mortgageInterest: undefined,
-        overpayment: { monthlyRate, extra: 0 },
-      };
-    }),
-  }));
 }
 
 function paymentSchedule(years: Years, account: PlanAccount) {

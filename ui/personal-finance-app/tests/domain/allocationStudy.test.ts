@@ -255,3 +255,44 @@ it.each([0, -1, 0.003, Number.NaN, Number.POSITIVE_INFINITY])(
     );
   },
 );
+
+it("uses the same ISA room for one-off and monthly deposits without changing the reference", async () => {
+  const { plan } = savingsInput();
+  const isa = plan.accounts.find((a) => a.id === "isa");
+  if (!isa) throw new Error("Missing ISA");
+  isa.annualRealReturn = 0.2;
+  plan.retirementDate = "2027-04-01";
+  plan.work = [
+    {
+      memberId: "a",
+      startDate: plan.startDate,
+      annualNetPay: 36000,
+      annualPension: 0,
+      endDate: plan.retirementDate,
+    },
+  ];
+  const room = { 2026: 500 };
+  plan.savingPolicy = {
+    cashIds: ["cash"],
+    start: plan.startDate,
+    budget: 500,
+    reserve: 0,
+    targets: [{ id: "isa", cost: 500, isa: { owner: "a", room } }],
+  };
+  const request = { ...choice("isa"), owner: "a", isaRoom: 500 };
+  const result = await compare(plan, [request]);
+  const opening = result.rows.find((r) => r.id === "isa");
+  expect(opening?.net).toBeGreaterThan(result.baseline.net);
+  const without = await compare({ ...plan, savingPolicy: undefined }, [
+    request,
+  ]);
+  expect(opening?.net).toEqual(without.rows.find((r) => r.id === "isa")?.net);
+  expect(room[2026]).toBe(500);
+  plan.savingPolicy.targets = [
+    { id: "p", cost: 100, pension: { memberId: "a", gross: 120 } },
+  ];
+  const pension = await compare(plan, [
+    { ...choice("p"), owner: "a", manualPension: 600 },
+  ]);
+  expect(pension.skipped[0]).toMatch(/same tax year/);
+});

@@ -57,7 +57,7 @@ export function useTimelineDraft(
     if (
       remove &&
       !window.confirm(
-        "Delete this saved timeline? Other timelines that compare against it will switch to the same plan without events.",
+        "Delete this saved timeline? Other timelines that compare against it will switch to the same plan without events or a monthly split.",
       )
     )
       return;
@@ -147,7 +147,10 @@ function ComparisonSelect({ editor: e }: Readonly<{ editor: Controls }>) {
           e.set({ ...e.draft, compareId: event.target.value || undefined })
         }
       >
-        <option value="">Same plan without events</option>
+        <option value="">
+          {"Same plan without events" +
+            (e.draft.savings ? " or monthly split" : "")}
+        </option>
         {e.draft.compareId !== undefined &&
           !options.some((s) => s.id === e.draft.compareId) && (
             <option value={e.draft.compareId}>Missing timeline</option>
