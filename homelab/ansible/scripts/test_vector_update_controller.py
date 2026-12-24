@@ -24,6 +24,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self.source = self.base / "source"
         self.state = self.base / "state"
         self.apply_log = self.base / "apply.log"
+        self.verify_only_log = self.base / "verify-only.log"
         self.apply_script = self.base / "apply.sh"
         self.bin_directory = self.base / "bin"
         self.bin_directory.mkdir()
@@ -31,6 +32,8 @@ class VectorUpdateControllerTest(unittest.TestCase):
             "#!/usr/bin/env bash\n"
             "set -euo pipefail\n"
             'printf "%s\\n" "$4" >>"$APPLY_LOG"\n'
+            'printf "%s\\n" "${VECTOR_UPDATE_VERIFY_ONLY_IF_CURRENT:-0}" '
+            '>>"$VERIFY_ONLY_LOG"\n'
             '[[ "${APPLY_FAIL:-0}" != 1 ]]\n'
         )
         self.apply_script.chmod(0o700)
@@ -90,6 +93,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
         environment = os.environ.copy()
         environment["PATH"] = f"{self.bin_directory}:{environment['PATH']}"
         environment["APPLY_LOG"] = str(self.apply_log)
+        environment["VERIFY_ONLY_LOG"] = str(self.verify_only_log)
         if apply_fail:
             environment["APPLY_FAIL"] = "1"
         arguments = [
@@ -122,6 +126,11 @@ class VectorUpdateControllerTest(unittest.TestCase):
         if not self.apply_log.exists():
             return []
         return self.apply_log.read_text().splitlines()
+
+    def verify_only_attempts(self) -> list[str]:
+        if not self.verify_only_log.exists():
+            return []
+        return self.verify_only_log.read_text().splitlines()
 
     def test_reconciler_stays_inactive_until_manifest_reaches_main(self) -> None:
         result = self.reconcile()
@@ -168,6 +177,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
         recovered_state = self.state_json()
         self.assertEqual(revision, recovered_state["lastSuccessfulRelevantRevision"])
         self.assertEqual([revision, revision], self.applied_revisions())
+        self.assertEqual(["0", "1"], self.verify_only_attempts())
 
     def test_failed_forced_apply_retries_the_last_successful_revision(self) -> None:
         revision = self.activate()
@@ -180,6 +190,17 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self.assertEqual(0, recovered.returncode, recovered.stderr)
         self.assertEqual([revision, revision, revision], self.applied_revisions())
         self.assertEqual("current", self.state_json()["status"])
+
+    def test_force_after_failure_runs_the_full_apply(self) -> None:
+        revision = self.activate()
+        failed = self.reconcile(check=False, apply_fail=True)
+
+        recovered = self.reconcile(force=True)
+
+        self.assertNotEqual(0, failed.returncode)
+        self.assertEqual(0, recovered.returncode, recovered.stderr)
+        self.assertEqual([revision, revision], self.applied_revisions())
+        self.assertEqual(["0", "0"], self.verify_only_attempts())
 
     def test_shutdown_recovery_marker_bypasses_same_revision_noop(self) -> None:
         revision = self.activate()
@@ -271,6 +292,7 @@ class VectorUpdateApplyTest(unittest.TestCase):
         self.power_state = self.base / "power-state"
         self.power_state.write_text("closed\n")
         self.rebooted = self.base / "rebooted"
+        self.wake_log = self.base / "wake.log"
         self.probe_count = self.base / "probe-count"
         self.probe_log = self.base / "probe.log"
         self.rebuild_target_log = self.base / "rebuild-target.log"
@@ -382,7 +404,11 @@ case $* in
     : >"${REBOOTED}"
     ;;
   *nixos-version*)
-    printf '%s\n' "${SOURCE_REVISION}"
+    if [[ ${RUNNING_SOURCE_REVISION:-0} == 1 || -e ${REBOOTED} ]]; then
+      printf '%s\n' "${SOURCE_REVISION}"
+    else
+      printf '%040d\n' 0
+    fi
     ;;
 esac
 """,
@@ -391,6 +417,7 @@ esac
             self.scripts / "wake-vector-development.sh",
             """#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "${VECTOR_DEVELOPMENT_SKIP_HEALTH:-0}" >>"${WAKE_LOG}"
 printf '%s\n' open >"${POWER_STATE}"
 """,
         )
@@ -474,6 +501,7 @@ vector_development_prepare_ssh() {
                 "SHUTDOWN_LOG": str(self.shutdown_log),
                 "SOURCE_REVISION": self.source_revision,
                 "SSH_TARGET_LOG": str(self.ssh_target_log),
+                "WAKE_LOG": str(self.wake_log),
                 "VECTOR_UPDATE_STATE_DIRECTORY": str(self.state),
                 "VECTOR_UPDATE_DOPPLER_TOKEN_FILE": str(self.credential),
                 "VECTOR_UPDATE_IDENTITY_FILE": str(self.identity),
@@ -565,6 +593,20 @@ vector_development_prepare_ssh() {
         self.assertEqual("open", self.power_state.read_text().strip())
         self.assertFalse((self.state / "restore-powered-off").exists())
         self.assertFalse(self.shutdown_log.exists())
+
+    def test_failed_revision_retry_verifies_health_without_rebooting(self) -> None:
+        self.power_state.write_text("open\n")
+
+        result = self.apply(
+            RUNNING_SOURCE_REVISION="1",
+            VECTOR_UPDATE_VERIFY_ONLY_IF_CURRENT="1",
+        )
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse(self.rebuild_target_log.exists())
+        self.assertFalse(self.rebooted.exists())
+        self.assertEqual(["1", "0"], self.wake_log.read_text().splitlines())
+        self.assertIn("its health check now passes", result.stdout)
 
     def test_tailnet_is_the_fallback_when_lan_ssh_is_unreachable(self) -> None:
         self.power_state.write_text("open\n")

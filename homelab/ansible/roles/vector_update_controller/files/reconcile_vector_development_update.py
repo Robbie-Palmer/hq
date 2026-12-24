@@ -272,6 +272,11 @@ class Reconciler:
                 )
                 return
 
+            verify_only_if_current = (
+                not self.settings.force
+                and state.status == "failed"
+                and source_revision == state.last_attempted_source_revision
+            )
             state = state.model_copy(
                 update={
                     "last_attempted_source_revision": source_revision,
@@ -287,6 +292,11 @@ class Reconciler:
             )
             state.write(self.state_path)
 
+            apply_environment = os.environ.copy()
+            apply_environment.pop("VECTOR_UPDATE_VERIFY_ONLY_IF_CURRENT", None)
+            if verify_only_if_current:
+                apply_environment["VECTOR_UPDATE_VERIFY_ONLY_IF_CURRENT"] = "1"
+
             result = subprocess.run(
                 [
                     str(self.settings.apply_script),
@@ -296,6 +306,7 @@ class Reconciler:
                     source_revision,
                 ],
                 check=False,
+                env=apply_environment,
             )
             if result.returncode != 0:
                 state = updated_state(

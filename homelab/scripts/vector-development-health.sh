@@ -38,6 +38,11 @@ test -L /lib64/ld-linux-x86-64.so.2
 readlink -f /lib64/ld-linux-x86-64.so.2 | grep -F /nix/store/ >/dev/null
 ethtool enp58s0 | grep -Eq '^[[:space:]]*Supports Wake-on:.*g'
 ethtool enp58s0 | grep -Eq '^[[:space:]]*Wake-on: g$'
+test "$(nmcli -g GENERAL.CONNECTION device show enp58s0)" = vector-development-wired
+test "$(nmcli -g ipv4.route-metric connection show vector-development-wired)" = 100
+ip -4 route show default dev enp58s0 | grep -Eq 'metric 100([[:space:]]|$)'
+nmcli -g GENERAL.STATE device show wlo1 | grep -Fx '100 (connected)'
+ip -4 route show default dev wlo1 | grep -Eq 'metric 600([[:space:]]|$)'
 awk '$1 == "/dev/zram0" { found = 1 } END { if (!found) exit 1 }' /proc/swaps
 systemctl is-active --quiet display-manager.service
 systemctl is-active --quiet NetworkManager.service
