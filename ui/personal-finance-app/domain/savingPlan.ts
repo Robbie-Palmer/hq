@@ -50,7 +50,7 @@ export function savingPlan(
 // The same planned receipts occur in both statement sets. Count them
 // once and exclude subscriptions already included in the recorded figures.
 export function plannedDeposits(
-  plan: SavingPlan,
+  plan: Pick<SavingPlan, "periods">,
   year: string,
   recordedThrough: string,
   ids: readonly string[],

@@ -1,5 +1,6 @@
 import { format, parseISO, subDays } from "date-fns";
 import {
+  type HouseholdPlan,
   type PlanAccount,
   type PlanFlow,
   projectHousehold,
@@ -39,8 +40,18 @@ export type Allocation = {
   choices: SavingChoice[];
 };
 
+type DatedPlan = HouseholdPlan & {
+  periods: StatementPeriod[];
+  working?: StatementPeriod[];
+};
+type Budget = Pick<Quote, "cost" | "pension" | "pensionRoom" | "isaRoom">;
+
 // Keep each instalment on its actual due date, including in short months.
-function recast(plan: SavingPlan, account: PlanAccount, loan: Mortgage) {
+function recast<T extends DatedPlan>(
+  plan: T,
+  account: PlanAccount,
+  loan: Mortgage,
+) {
   const payments = buildMortgageSchedule({
     openingBalance: account.balance,
     initialAnnualRate: loan.expectedAnnualReturn,
@@ -78,13 +89,13 @@ function recast(plan: SavingPlan, account: PlanAccount, loan: Mortgage) {
   };
   return {
     ...plan,
-    working: replace(plan.working),
+    ...(plan.working && { working: replace(plan.working) }),
     periods: replace(plan.periods),
   };
 }
 
 function mortgageIssue(
-  plan: SavingPlan,
+  plan: DatedPlan,
   account: PlanAccount,
   cost: number,
   loan?: Mortgage,
@@ -101,7 +112,10 @@ function mortgageIssue(
   return null;
 }
 
-export function remainingIsaRoom(plan: SavingPlan, quote: Quote) {
+export function remainingIsaRoom(
+  plan: Pick<SavingPlan, "periods" | "isaIds">,
+  quote: Pick<Quote, "isaRoom" | "taxYear" | "date">,
+) {
   return roundMoney(
     quote.isaRoom -
       plannedDeposits(plan, quote.taxYear, quote.date, plan.isaIds),
@@ -110,7 +124,19 @@ export function remainingIsaRoom(plan: SavingPlan, quote: Quote) {
 
 export function allocateCash(
   { plan, cashId, quote }: Allocation,
+  choice: SavingChoice,
+) {
+  return allocateOpeningCash(plan, cashId, choice, {
+    ...quote,
+    isaRoom: remainingIsaRoom(plan, quote),
+  });
+}
+
+export function allocateOpeningCash<T extends DatedPlan>(
+  plan: T,
+  cashId: string,
   { accountId, loan }: SavingChoice,
+  quote: Budget,
 ) {
   const cash = plan.accounts.find((a) => a.id === cashId && a.kind === "cash");
   const destination = plan.accounts.find((a) => a.id === accountId);
@@ -123,7 +149,7 @@ export function allocateCash(
     quote.cost > cash.balance
   )
     return "Not enough available cash";
-  if (destination.kind === "isa" && quote.cost > remainingIsaRoom(plan, quote))
+  if (destination.kind === "isa" && quote.cost > quote.isaRoom)
     return "ISA allowance exceeded";
   if (destination.kind === "pension" && quote.pensionRoom < 0)
     return "Pension allowance exceeded";
