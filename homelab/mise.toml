@@ -98,6 +98,16 @@ description = "Install or update only the Mac media download health job"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-mac.yml --diff --tags media_download_health"
 
+[tasks.ansible-configure-adguard-exporter-log-rotation]
+description = "Install or update only the AdGuard exporter log rotation job"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags launchd_log_rotation"
+
+[tasks.ansible-remove-adguard-exporter-log-rotation]
+description = "Unload the AdGuard rotation job and remove its managed artifacts"
+dir = "ansible"
+run = "ansible-playbook playbooks/remove-adguard-exporter-log-rotation.yml --diff"
+
 [tasks.ansible-configure-dvd-import-receiver]
 description = "Install the restricted Mac mini DVD import receiver"
 dir = "ansible"
