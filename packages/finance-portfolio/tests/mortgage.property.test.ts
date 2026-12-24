@@ -19,9 +19,8 @@ function levelPayment(pence: number, months: number, rate: number) {
   return pence / discountSum;
 }
 
-// The 100-case run can exceed five seconds alongside the other finance suites.
-// Leave the larger fuzz run on its own configured timeout.
-const mortgageOptions = parameters.numRuns <= 100 ? { timeout: 15_000 } : {};
+// Vector also runs the normal test command with the full fuzz sample.
+const mortgageOptions = parameters.numRuns > 100 ? { timeout: 180_000 } : {};
 it("settles the mortgage by maturity and reconciles each payment to the penny", mortgageOptions, () => {
   fc.assert(fc.property(loans, ({ pence, months, rate, extra, repaymentType }) => {
     const firstPaymentDate = "2027-01-31";
