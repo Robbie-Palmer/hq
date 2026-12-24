@@ -33,7 +33,8 @@ full="$common ::: //:finance:test:fuzz"
 shared="$full ::: //:finance:signoff:shared-db"
 
 dispatch() {
-  FINANCE_SIGNOFF_JOBS="$1" bash scripts/run-finance-signoff.sh "$2" | grep '^workers='
+  local jobs="$1" mode="$2"
+  FINANCE_SIGNOFF_JOBS="$jobs" bash scripts/run-finance-signoff.sh "$mode" | grep '^workers='
 }
 
 [[ "$(TEST_DATABASE_URL=fixture dispatch 5 full)" == "workers=8 run --jobs 5 $shared" ]]
