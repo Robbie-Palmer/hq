@@ -510,6 +510,28 @@ async function waitFor(
   }
 }
 
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMilliseconds: number,
+): Promise<T> {
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("timed out waiting for the process to exit")),
+          timeoutMilliseconds,
+        );
+      }),
+    ]);
+  } finally {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  }
+}
+
 test("the agent coordinator enforces the pilot budget and skips documentation", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "agent-coordinator-"));
   const binDirectory = join(temporaryDirectory, "bin");
@@ -2854,11 +2876,9 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.match(controllerLauncher as string, /while true/);
   assert.match(controllerLauncher as string, /controller_status=\$\?/);
   assert.match(controllerLauncher as string, /retrying in \$\{controller_retry_seconds\} seconds/);
+  assert.match(controllerLauncher as string, /prepare_controller &/);
+  assert.match(controllerLauncher as string, /run_controller &/);
   assert.match(controllerLauncher as string, /trap 'terminate 143' TERM/);
-  assert.doesNotMatch(
-    controllerLauncher as string,
-    /exec mise exec -- pnpm exec tsx scripts\/reconcile-severe-vulnerabilities\.ts/,
-  );
   assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
   const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
   const tokenIssuerScript = fileURLToPath(
@@ -3116,6 +3136,9 @@ test("the Vector vulnerability reconciler stays alive after a controller failure
   const checkoutDirectory = join(temporaryDirectory, "checkout");
   const homeDirectory = join(temporaryDirectory, "home");
   const countFile = join(temporaryDirectory, "controller-runs");
+  const runningFile = join(temporaryDirectory, "controller-running");
+  const setupCountFile = join(temporaryDirectory, "setup-runs");
+  const signalFile = join(temporaryDirectory, "controller-signal");
   const tokenFile = join(temporaryDirectory, "controller-token");
   const runner = fileURLToPath(
     new URL(
@@ -3137,11 +3160,21 @@ if [[ \${1:-} == -C && \${3:-} == current ]]; then
   echo 3.13.5
   exit 0
 fi
+if [[ \${1:-} == -C && \${3:-} == install ]]; then
+  setup_count=0
+  [[ ! -f \${SETUP_COUNT_FILE} ]] || setup_count=$(<"\${SETUP_COUNT_FILE}")
+  echo "$((setup_count + 1))" >"\${SETUP_COUNT_FILE}"
+  [[ \${setup_count} -gt 0 ]] || exit 41
+  exit 0
+fi
 if [[ \${1:-} == exec ]]; then
   count=0
   [[ ! -f \${CONTROLLER_COUNT_FILE} ]] || count=$(<"\${CONTROLLER_COUNT_FILE}")
   echo "$((count + 1))" >"\${CONTROLLER_COUNT_FILE}"
-  exit 42
+  [[ \${count} -gt 0 ]] || exit 42
+  trap 'echo TERM >"\${CONTROLLER_SIGNAL_FILE}"; exit 0' TERM
+  touch "\${CONTROLLER_RUNNING_FILE}"
+  while true; do sleep 1; done
 fi
 exit 0
 `,
@@ -3160,8 +3193,11 @@ exit 0
       AGENT_COORDINATOR_CHECKOUT_ROOT: checkoutDirectory,
       AGENT_COORDINATOR_PROJECT_ROOT: checkoutDirectory,
       CONTROLLER_COUNT_FILE: countFile,
+      CONTROLLER_RUNNING_FILE: runningFile,
+      CONTROLLER_SIGNAL_FILE: signalFile,
       HOME: homeDirectory,
       PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      SETUP_COUNT_FILE: setupCountFile,
       T3_CONTROLLER_TOKEN_FILE: tokenFile,
       VULNERABILITY_CONTROLLER_RETRY_SECONDS: "1",
     },
@@ -3178,21 +3214,24 @@ exit 0
   );
 
   try {
-    await waitFor(
-      () =>
-        existsSync(countFile) &&
-        Number.parseInt(readFileSync(countFile, "utf8"), 10) >= 2,
+    await waitFor(() => existsSync(runningFile));
+    assert.match(
+      stderr,
+      /controller setup exited with status 41; retrying in 1 seconds/,
     );
     assert.match(
       stderr,
-      /controller exited with status 42; retrying in 1 seconds/,
+      /controller runtime exited with status 42; retrying in 1 seconds/,
     );
     assert.equal(controller.kill("SIGTERM"), true);
-    assert.deepEqual(await exited, { code: 143, signal: null });
+    assert.deepEqual(await withTimeout(exited, 3000), { code: 143, signal: null });
+    assert.equal(readFileSync(setupCountFile, "utf8"), "2\n");
+    assert.equal(readFileSync(countFile, "utf8"), "2\n");
+    assert.equal(readFileSync(signalFile, "utf8"), "TERM\n");
   } finally {
     if (controller.exitCode === null && controller.signalCode === null) {
       controller.kill("SIGKILL");
-      await exited;
+      await withTimeout(exited, 1000);
     }
     rmSync(temporaryDirectory, { force: true, recursive: true });
   }

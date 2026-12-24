@@ -379,7 +379,7 @@ run = "bash scripts/shutdown-vector-development.sh"
 [tasks.vector-static-check]
 description = "Syntax-check vector-development commissioning scripts"
 run = '''
-bash -n \
+for script in \
   hosts/vector-development/scripts/backup-emulator-saves.bash \
   hosts/vector-development/scripts/configure-gaming-display.bash \
   hosts/vector-development/scripts/configure-retroachievements.bash \
@@ -428,6 +428,9 @@ bash -n \
   scripts/shutdown-vector-development.sh \
   scripts/install-vector-update-controller-credentials.sh \
   ansible/roles/vector_update_controller/files/apply-vector-development-update.sh
+do
+  bash -n "${script}"
+done
 uv run --with fire==0.7.1 --with pydantic==2.13.5 \
   python3 -m py_compile \
   scripts/vector_network.py \
