@@ -3017,9 +3017,9 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     )?.valueFrom,
     {
       secretKeyRef: {
-        key: "GH_TOKEN",
+        key: "VULNERABILITY_CONTROLLER_GH_TOKEN",
         name: "t3-code-runtime",
-        optional: false,
+        optional: true,
       },
     },
   );
@@ -4268,6 +4268,20 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
     ),
     "utf8",
   );
+  const vulnerabilityControllerInstaller = readFileSync(
+    new URL(
+      "../scripts/install-vector-vulnerability-controller-credential.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const vulnerabilityControllerTokenCheck = readFileSync(
+    new URL(
+      "../scripts/check-vector-vulnerability-controller-token.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const dopplerWrapper = readFileSync(
     new URL(
       "../k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh",
@@ -4310,7 +4324,50 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
   assert.doesNotMatch(installer, /gh auth setup-git[^\n]*--force/);
   assert.doesNotMatch(installer, /echo[^\n]*(github_token|doppler_tokens)/);
 
+  assert.ok(vulnerabilityControllerInstaller.includes("check-t3-idle.mjs"));
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VECTOR_VULNERABILITY_CONTROLLER_GH_TOKEN_FILE",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VULNERABILITY_CONTROLLER_GH_TOKEN",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VULNERABILITY_CONTROLLER_CREDENTIAL_REVISION",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "check-vector-vulnerability-controller-token.sh",
+    ),
+  );
+  assert.equal(
+    vulnerabilityControllerInstaller.match(/doppler secrets upload/g)?.length,
+    1,
+  );
+  assert.doesNotMatch(
+    vulnerabilityControllerInstaller,
+    /echo[^\n]*controller_github_token/,
+  );
+
   assert.ok(healthCheck.includes('gh auth status --hostname github.com'));
+  assert.ok(
+    healthCheck.includes("check-vector-vulnerability-controller-token.sh"),
+  );
+  assert.ok(healthCheck.includes("controller_token_present"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("dependabot/alerts"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("/check-runs"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("/statuses/"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("git/refs"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes('&& $2 == "403"'));
+  assert.doesNotMatch(
+    vulnerabilityControllerTokenCheck,
+    /echo[^\n]*(GH_TOKEN|github_token)/,
+  );
   assert.ok(
     healthCheck.includes(
       'test "$(command -v work-graph)" = /opt/vector/bin/work-graph',
@@ -4376,6 +4433,83 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
   );
   assert.ok(vectorHealthCheck.includes("posthog-query homepage-vitals"));
   assert.ok(vectorHealthCheck.includes("POSTHOG_PERSONAL_API_KEY"));
+});
+
+test("the Vector controller token check rejects every writable permission", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-controller-token-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const gh = join(binDirectory, "gh");
+  const checker = fileURLToPath(
+    new URL(
+      "../scripts/check-vector-vulnerability-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+  const writablePaths = [
+    "repos/Robbie-Palmer/hq/git/refs",
+    "repos/Robbie-Palmer/hq/pulls",
+    "repos/Robbie-Palmer/hq/check-runs",
+    `repos/Robbie-Palmer/hq/statuses/${"0".repeat(40)}`,
+    "repos/Robbie-Palmer/hq/dependabot/alerts/0",
+  ];
+
+  try {
+    mkdirSync(binDirectory, { recursive: true });
+    writeFileSync(
+      gh,
+      `#!/usr/bin/env bash
+set -euo pipefail
+method=GET
+path=
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --method)
+      method=$2
+      shift 2
+      ;;
+    repos/*)
+      path=$1
+      shift
+      ;;
+    *) shift ;;
+  esac
+done
+if [[ $method != GET ]]; then
+  code=403
+  if [[ \${FAKE_WRITE_PATH:-} == "$path" ]]; then
+    code=422
+  fi
+  printf 'HTTP/2 %s\\n' "$code"
+  exit 1
+fi
+printf '{}\\n'
+`,
+    );
+    chmodSync(gh, 0o755);
+    const environment = {
+      ...process.env,
+      GH_TOKEN: "test-controller-token",
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      VECTOR_VULNERABILITY_CONTROLLER_MAIN_REVISION: "main",
+    };
+    const readOnly = spawnSync("bash", [checker], {
+      encoding: "utf8",
+      env: environment,
+      timeout: 5000,
+    });
+    assert.equal(readOnly.status, 0, readOnly.stderr);
+
+    for (const writablePath of writablePaths) {
+      const writable = spawnSync("bash", [checker], {
+        encoding: "utf8",
+        env: { ...environment, FAKE_WRITE_PATH: writablePath },
+        timeout: 5000,
+      });
+      assert.notEqual(writable.status, 0, writablePath);
+    }
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
 });
 
 test("the Vector Doppler wrapper confines callers to declared dev configs", () => {
