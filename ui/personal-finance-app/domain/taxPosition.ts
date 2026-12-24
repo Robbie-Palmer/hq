@@ -6,7 +6,7 @@ import {
 import { taxTreatmentWrapper } from "personal-finance-contracts/account-wrapper";
 import { z } from "zod";
 import type { AssetTrackerData } from "./assetTrackerData";
-import { ownershipShare, personalOwnership } from "./household";
+import { memberShare, taxYearPayroll } from "./datedPayroll";
 import { flowOccurrenceDates, type RecurringFlow } from "./recurringFlow";
 import { type Transfer, transferAmountTo } from "./transfer";
 
@@ -139,20 +139,6 @@ function currentIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function flowOwnershipShare(
-  data: AssetTrackerData,
-  flow: RecurringFlow,
-  memberId: string,
-): number {
-  const fallback = personalOwnership(
-    data.household.members[0]?.id ?? "primary",
-  );
-  return ownershipShare(
-    data.ownership.recurringFlows[flow.id] ?? fallback,
-    memberId,
-  );
-}
-
 function recurringAmountPence(input: {
   amount: number;
   data: AssetTrackerData;
@@ -168,7 +154,7 @@ function recurringAmountPence(input: {
   return Math.round(
     occurrences.length *
       input.amount *
-      flowOwnershipShare(input.data, input.flow, input.memberId) *
+      memberShare(input.data, input.memberId, input.flow) *
       100,
   );
 }
@@ -186,7 +172,15 @@ function recurringEmploymentPay(
   memberId: string,
   from: string,
   to: string,
+  yearEnd = to,
 ) {
+  const salary = taxYearPayroll(data, memberId, from, yearEnd, to);
+  if (salary)
+    return {
+      taxable: salary.taxable,
+      ni: salary.taxable,
+      source: "dated gross salary",
+    };
   let gross = 0;
   let sacrifice = 0;
   let netPayPension = 0;
@@ -208,7 +202,11 @@ function recurringEmploymentPay(
     }
   }
   const ni = Math.max(gross - sacrifice, 0);
-  return { taxable: Math.max(ni - netPayPension, 0), ni };
+  return {
+    taxable: Math.max(ni - netPayPension, 0),
+    ni,
+    source: "recurring gross pay",
+  };
 }
 
 export function suggestedAnnualEmploymentIncomePence(
@@ -218,7 +216,7 @@ export function suggestedAnnualEmploymentIncomePence(
 ) {
   const { from, to } = taxYearDates(taxYear);
   const pay = recurringEmploymentPay(data, memberId, from, to);
-  return pay.ni > 0 ? pay : null;
+  return pay.ni > 0 ? { taxable: pay.taxable, ni: pay.ni } : null;
 }
 
 function inferredEmploymentIncome(
@@ -231,12 +229,12 @@ function inferredEmploymentIncome(
   const throughDate = dateWithinRange(asOfDate, from, to);
   const projected = recurringEmploymentPay(data, memberId, from, to);
   if (!projected.ni) return [];
-  const paid = recurringEmploymentPay(data, memberId, from, throughDate);
+  const paid = recurringEmploymentPay(data, memberId, from, throughDate, to);
   const remaining = {
     taxable: Math.max(projected.taxable - paid.taxable, 0),
     ni: Math.max(projected.ni - paid.ni, 0),
   };
-  function income(pay: typeof paid, phase: "to-date" | "forecast") {
+  function income(pay: typeof remaining, phase: "to-date" | "forecast") {
     if (!pay.taxable && !pay.ni) return [];
     const toDate = phase === "to-date";
     return [
@@ -255,8 +253,8 @@ function inferredEmploymentIncome(
           timing: toDate ? ("to-date" as const) : ("year-end" as const),
           sourceRecordId: `recurring-taxable-pay-${phase}-${memberId}-${taxYear}`,
           detail: toDate
-            ? "Estimated from recurring gross pay less pre-tax pension contributions to date."
-            : "Forecast from recurring gross pay less pre-tax pension contributions for the rest of the tax year.",
+            ? `Estimated from ${projected.source} less pre-tax pension contributions to date.`
+            : `Forecast from ${projected.source} less pre-tax pension contributions for the rest of the tax year.`,
         },
       },
     ];
@@ -272,6 +270,8 @@ function inferredPensionContributions(
 ): TaxPositionData["contributions"] {
   const { from, to } = taxYearDates(taxYear);
   const throughDate = dateWithinRange(asOfDate, from, to);
+  const salary = taxYearPayroll(data, memberId, from, to, to);
+  const paid = salary && taxYearPayroll(data, memberId, from, to, throughDate);
   return data.recurringFlows.flatMap((flow: RecurringFlow) => {
     if (
       (flow.compensationKind !== "employeePension" &&
@@ -282,22 +282,18 @@ function inferredPensionContributions(
     ) {
       return [];
     }
-    const projectedPence = recurringAmountPence({
-      amount: flow.amount,
-      data,
-      flow,
-      from,
-      memberId,
-      to,
-    });
-    const toDatePence = recurringAmountPence({
-      amount: flow.amount,
-      data,
-      flow,
-      from,
-      memberId,
-      to: throughDate,
-    });
+    const source =
+      salary?.employeeId === flow.id
+        ? "dated salary and sacrifice rates"
+        : `the ${flow.name} recurring flow`;
+    const payment = { amount: flow.amount, data, flow, from, memberId };
+    function amountThrough(estimate: typeof salary, end: string) {
+      return estimate?.employeeId === flow.id
+        ? estimate.employee
+        : recurringAmountPence({ ...payment, to: end });
+    }
+    const projectedPence = amountThrough(salary, to);
+    const toDatePence = amountThrough(paid, throughDate);
     const remainingPence = Math.max(projectedPence - toDatePence, 0);
     const netPay = isNetPayPension(flow);
     const contribution = {
@@ -322,7 +318,7 @@ function inferredPensionContributions(
                 kind: "assumption" as const,
                 timing: "to-date" as const,
                 sourceRecordId: `recurring-pension-to-date-${flow.id}-${memberId}-${taxYear}`,
-                detail: `Estimated from the ${flow.name} recurring flow to date.`,
+                detail: `Estimated from ${source} to date.`,
               },
             },
           ]),
@@ -338,7 +334,7 @@ function inferredPensionContributions(
                 kind: "assumption" as const,
                 timing: "year-end" as const,
                 sourceRecordId: `recurring-pension-forecast-${flow.id}-${memberId}-${taxYear}`,
-                detail: `Forecast from the ${flow.name} recurring flow for the rest of the tax year.`,
+                detail: `Forecast from ${source} for the rest of the tax year.`,
               },
             },
           ]),

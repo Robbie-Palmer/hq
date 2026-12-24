@@ -521,3 +521,36 @@ it("uses salary-only pay in planning without presenting it as a saved payment", 
     vi.useRealTimers();
   }
 });
+
+it("uses the latest salary for the planning view without rewriting recorded pay", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-10-01T12:00:00Z"));
+    const data = getDemoAssetTrackerData();
+    const salary = data.recurringFlows.find((f) => f.id === "salary");
+    if (!salary) throw Error("Missing salary");
+    salary.grossAmount = 5000;
+    salary.amount = 3500;
+    expect(
+      selectAssetTrackerViews
+        .resultFunc(data)
+        .forecastFlows.find((f) => f.id === "salary")?.amount,
+    ).toBe(3500);
+    data.ownership.recurringFlows.salary = {
+      kind: "personal",
+      memberId: "alex",
+    };
+    const views = selectAssetTrackerViews.resultFunc(data);
+    expect(views.recurringFlows.find((f) => f.id === "salary")?.amount).toBe(
+      3500,
+    );
+    const estimate = views.forecastFlows.find((f) => f.id === "salary");
+    expect(estimate?.grossAmount).toBe(6000);
+    const alex = views.employmentPayReferences.find((r) => r.id === "alex");
+    expect(alex?.recordedTakeHome).toBe(42000);
+    expect(alex?.annualTakeHome).toBeCloseTo((estimate?.amount ?? 0) * 12);
+    expect(salary.amount).toBe(3500);
+  } finally {
+    vi.useRealTimers();
+  }
+});

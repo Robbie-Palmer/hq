@@ -1,4 +1,9 @@
-import { differenceInCalendarDays, parseISO } from "date-fns";
+import {
+  addDays,
+  differenceInCalendarDays,
+  formatISO,
+  parseISO,
+} from "date-fns";
 import { minorUnits } from "finance-money";
 import {
   createSalaryBreakdownCalculator,
@@ -81,9 +86,11 @@ export function payrollBreakdown(
   gross: number,
   employee: number,
   employer: number,
+  annualOtherDeductions = 0,
 ) {
   return createSalaryBreakdownCalculator(date, jurisdiction, {
     annualEmployeePension: employee,
+    annualOtherDeductions,
     annualEmployerPension: employer,
     pensionMethod: "salary-sacrifice",
   })?.(gross);
@@ -111,11 +118,45 @@ function coversOneJob(records: SalaryHistoryRecord[], from: string) {
   );
 }
 
+export function grossSacrificeRate(
+  record: SalaryHistoryRecord,
+  start: string,
+  end: string,
+) {
+  const term = record.employeePension;
+  if (
+    term?.arrangement !== "salarySacrifice" ||
+    term.basis !== "grossPay" ||
+    (term.effectiveStart && term.effectiveStart > start) ||
+    (term.effectiveEnd && term.effectiveEnd < end)
+  )
+    return null;
+  return term.rate;
+}
+
+function salarySpan(
+  record: SalaryHistoryRecord,
+  next: SalaryHistoryRecord | undefined,
+  from: string,
+  to: string,
+) {
+  const start = record.effectiveStart > from ? record.effectiveStart : from;
+  const end = next
+    ? formatISO(addDays(parseISO(next.effectiveStart), -1), {
+        representation: "date",
+      })
+    : to;
+  if (end < start || (record.effectiveEnd && record.effectiveEnd < end))
+    return null;
+  return { start, end };
+}
+
 export function datedSalary(
   history: readonly SalaryHistoryRecord[],
   from: string,
   to: string,
-  sacrificeRate: number,
+  sacrificeRate: number | undefined,
+  through = to,
 ) {
   const records = salariesDuring(history, from, to);
   const days = (a: string, b: string) =>
@@ -123,6 +164,7 @@ export function datedSalary(
   const total = days(from, to) + 1;
   if (!coversOneJob(records, from)) return null;
   let sum = 0;
+  let sacrificed = 0;
   for (const [i, r] of records.entries()) {
     if (
       r.currency !== "GBP" ||
@@ -130,14 +172,16 @@ export function datedSalary(
       r.grossPay == null
     )
       return null;
-    const start = r.effectiveStart > from ? r.effectiveStart : from;
-    const next = records[i + 1]?.effectiveStart;
-    const duration = next ? days(start, next) : days(start, to) + 1;
-    if (duration <= 0) return null;
-    if (r.effectiveEnd && days(start, r.effectiveEnd) + 1 < duration)
-      return null;
-    sum += duration * r.grossPay;
+    const span = salarySpan(r, records[i + 1], from, to);
+    if (!span) return null;
+    const rate = sacrificeRate ?? grossSacrificeRate(r, span.start, span.end);
+    if (rate == null) return null;
+    const covered = Math.max(
+      0,
+      days(span.start, through < span.end ? through : span.end) + 1,
+    );
+    sum += covered * r.grossPay;
+    sacrificed += covered * r.grossPay * rate;
   }
-  const gross = sum / total;
-  return { gross, employee: gross * sacrificeRate };
+  return { gross: sum / total, employee: sacrificed / total };
 }

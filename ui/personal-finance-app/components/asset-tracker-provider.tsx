@@ -159,6 +159,7 @@ import {
   type ReviewedBalances,
 } from "../domain/balanceImport";
 import { buildCashSchedule } from "../domain/cashCalendar";
+import { forecastPayroll, withForecastPayroll } from "../domain/datedPayroll";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
 import type { CashAccountEdit } from "../domain/householdCash";
@@ -529,10 +530,13 @@ export function buildHouseholdAdoptedDecisionForecast(
     propertyEvidence.propertyValueHistories,
   );
   const today = todayIsoDate();
+  const planning = mortgageFunding(householdForecast(data, today));
   const forecast = {
     ...repository,
-    recurringFlows: mortgageFunding(householdForecast(data, today))
-      .recurringFlows,
+    recurringFlows: withForecastPayroll(
+      planning.recurringFlows,
+      forecastPayroll(data, today),
+    ),
   };
   const comparison = householdDecisionComparison(forecast, today)(input);
   return buildAdoptDecisionForecastInput(forecast, comparison, {
@@ -626,9 +630,13 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   );
   const today = todayIsoDate();
   const planning = mortgageFunding(householdForecast(data, today));
+  const changes = forecastPayroll(data, today);
   const forecast = {
     ...repository,
-    recurringFlows: scopeAssetTrackerData(planning).recurringFlows,
+    recurringFlows: withForecastPayroll(
+      scopeAssetTrackerData(planning).recurringFlows,
+      changes,
+    ),
   };
   const { taxEstimate, taxMemberIds } = getHouseholdTaxOverview(
     planning,
@@ -764,7 +772,12 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     hmrcEmploymentObservations: repository.hmrcEmploymentObservations,
     hmrcEmploymentLabels: repository.hmrcEmploymentLabels,
     currentSalaryHistory: currentSalaryHistory(repository.salaryHistory),
-    employmentPayReferences: employmentPayReferences(data, repository, today),
+    employmentPayReferences: employmentPayReferences(
+      data,
+      repository,
+      today,
+      changes,
+    ),
     jobMoveScenarios: repository.jobMoveScenarios,
     savingScenarios: (data.savingScenarios ?? []).filter(
       (s) =>

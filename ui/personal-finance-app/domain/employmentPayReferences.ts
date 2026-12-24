@@ -1,6 +1,11 @@
 import type { AssetTrackerData } from "./assetTrackerData";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
-import { ownershipShare, salaryMemberId } from "./household";
+import {
+  forecastPayroll,
+  memberShare,
+  withForecastPayroll,
+} from "./datedPayroll";
+import { salaryMemberId } from "./household";
 import { taxJurisdiction } from "./jobMoveScenario";
 import {
   getCurrentCompensationAmounts,
@@ -31,6 +36,7 @@ export function employmentPayReferences(
   data: AssetTrackerData,
   repository: AssetTrackerRepository,
   asOfDate: string,
+  changes = forecastPayroll(data, asOfDate),
 ) {
   const { members, activeScope } = data.household;
   const primaryId = members[0]?.id;
@@ -44,6 +50,10 @@ export function employmentPayReferences(
       visibleFlowIds.has(flow.id),
     ),
     settings: { ...repository.settings, baseCurrency: "GBP" as const },
+  };
+  const projected = {
+    ...gbpRepository,
+    recurringFlows: withForecastPayroll(gbpRepository.recurringFlows, changes),
   };
   const salaryHistory = currentSalaryHistory(repository.salaryHistory).filter(
     (record) =>
@@ -69,13 +79,10 @@ export function employmentPayReferences(
       const shareOf = (flow: RecurringFlow) => {
         if (flow.compensationKind === "sideIncome") return 0;
 
-        const ownership = data.ownership.recurringFlows[flow.id];
-        return ownership == null
-          ? Number(id === primaryId)
-          : ownershipShare(ownership, id);
+        return memberShare(data, id, flow);
       };
       const amounts = getCurrentCompensationAmounts(
-        gbpRepository,
+        projected,
         asOfDate,
         shareOf,
       );
@@ -107,6 +114,18 @@ export function employmentPayReferences(
           recurring.latestRecordedPayStart == null
             ? (salary?.annualTakeHome ?? null)
             : (amounts?.annualTakeHomeIncome ?? null),
+        ...(gbpRepository.recurringFlows.some(
+          (f) =>
+            changes.has(f.id) &&
+            f.compensationKind === "takeHomeIncome" &&
+            shareOf(f) > 0,
+        ) && {
+          recordedTakeHome: getCurrentCompensationAmounts(
+            gbpRepository,
+            asOfDate,
+            shareOf,
+          )?.annualTakeHomeIncome,
+        }),
         annualGrossSalary,
         annualRecordedGrossPay: recurring.annualRecordedGrossPay,
         salaryNewerThanTakeHome:

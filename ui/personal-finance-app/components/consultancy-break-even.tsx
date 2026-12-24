@@ -38,6 +38,10 @@ const recordedMethods: Partial<
   reliefAtSource: "relief-at-source",
 };
 
+function recordedIncome(reference: PayReference) {
+  return reference.recordedTakeHome ?? reference.annualTakeHome;
+}
+
 function selectTakeHomeBenchmark(
   reference: PayReference,
   latestTakeHome: number | null,
@@ -46,7 +50,7 @@ function selectTakeHomeBenchmark(
 ) {
   const latestGross = reference.annualGrossSalary;
   const recordedGross = reference.annualRecordedGrossPay ?? null;
-  const recordedTakeHome = reference.annualTakeHome;
+  const recordedTakeHome = recordedIncome(reference);
   const differentGross =
     latestGross != null &&
     recordedGross != null &&
