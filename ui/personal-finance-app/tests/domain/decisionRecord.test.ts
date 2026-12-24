@@ -4,6 +4,7 @@ import {
   applyAddDecisionInterpretation,
   applyAdoptDecisionForecast,
   applyCreateDecisionRecord,
+  applyRecordActualCashFlow,
   applyRecordDecisionObservation,
   applyRecordTransfer,
   applyRevisitAdoptedDecision,
@@ -417,6 +418,131 @@ describe("decision records", () => {
       "2026-03-10",
     );
     expect(history?.missing).toBe(1);
+  });
+
+  it("reconciles instalments and refunds on their actual dates before suggesting cash changes", () => {
+    const { adopted, forecast, dates } = monthlyForecast();
+    const payments = [...dates.slice(0, 4), "2026-05-05"];
+    const paid = payments.reduce(
+      (data, date) =>
+        applyRecordActualCashFlow(
+          data,
+          {
+            futureCashFlowId: "renovation",
+            stageId: "main",
+            date,
+            amount: 100,
+            direction: "payment",
+          },
+          "2026-05-10",
+        ),
+      adopted,
+    );
+    const refunded = applyRecordActualCashFlow(
+      paid,
+      {
+        futureCashFlowId: "renovation",
+        stageId: "main",
+        date: "2026-03-15",
+        amount: 25,
+        direction: "refund",
+      },
+      "2026-05-10",
+    );
+    const { balances } = reconcileAdoptedDecisionForecast(
+      forecast,
+      buildRepository({
+        ...refunded,
+        snapshots: [
+          ...refunded.snapshots,
+          ...dates.slice(0, 4).map((date, i) => ({
+            accountId: "cash",
+            date,
+            balance: 12000 - 100 * (i + 1) + (i >= 2 ? 25 : 0),
+          })),
+        ],
+      }),
+    );
+    expect(balances.slice(0, 4).map((b) => b.cashResidual)).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(cashReview(balances, "2026-05-10").suggestion).toBeUndefined();
+  });
+
+  it("converts each payment at its own rate and ignores later payments", () => {
+    const { adopted, forecast } = monthlyForecast();
+    const paid = ["2026-02-01", "2026-03-01", "2026-04-01"].reduce(
+      (data, date) =>
+        applyRecordActualCashFlow(
+          data,
+          {
+            futureCashFlowId: "renovation",
+            stageId: "main",
+            date,
+            amount: 100,
+            direction: "payment",
+          },
+          "2026-05-10",
+        ),
+      adopted,
+    );
+    const repository = buildRepository({
+      ...paid,
+      snapshots: [
+        ...paid.snapshots,
+        { accountId: "cash", date: "2026-03-01", balance: 11850 },
+      ],
+      exchangeRateObservations: ["2026-02-01", "2026-03-01"].map((date, i) => ({
+        id: `rate-${date}`,
+        fromCurrency: "USD" as const,
+        toCurrency: "GBP" as const,
+        rate: i === 0 ? 0.8 : 0.7,
+        validAt: date,
+        acceptedAt: `${date}T00:00:00Z`,
+        source: { kind: "manual" as const, id: "test-entry" },
+      })),
+    });
+    const { balances } = reconcileAdoptedDecisionForecast(
+      {
+        ...forecast,
+        actions: forecast.actions.map((action) => ({
+          ...action,
+          currency: "USD" as const,
+        })),
+      },
+      repository,
+    );
+    expect(balances[1]?.cashResidual).toBe(0);
+  });
+
+  it("retains the observed variance but withholds cash advice without an opening balance", () => {
+    const { adopted, forecast, dates } = monthlyForecast();
+    const { balances } = reconcileAdoptedDecisionForecast(
+      {
+        ...forecast,
+        sourceBalances: forecast.sourceBalances.map((b) => ({
+          ...b,
+          accountId: "other",
+        })),
+      },
+      buildRepository({
+        ...adopted,
+        snapshots: dates.slice(0, 4).map((date, i) => ({
+          accountId: "cash",
+          date,
+          balance: 12000 + (i + 1) * 100,
+        })),
+        capitalFlows: dates.slice(0, 4).map((date) => ({
+          accountId: "cash",
+          date,
+          amount: 100,
+          kind: "personalSaving" as const,
+        })),
+      }),
+    );
+    expect(balances[3]?.variance).toBe(400);
+    expect(balances[3]?.cashResidual).toBeUndefined();
+    expect(cashReview(balances, "2026-05-10").suggestion).toBeUndefined();
   });
 
   it("resumes cash checks after a transfer and ignores other accounts' movements", () => {

@@ -212,6 +212,13 @@ const WorkspaceSchema = z
 
 export type AssetTrackerData = z.infer<typeof WorkspaceSchema>;
 
+export function hasSavedFiProjection(data: AssetTrackerData) {
+  return data.decisionRecords?.some(
+    (record) =>
+      record.kind === "adopted-forecast" && record.fiProjection != null,
+  );
+}
+
 // Older readers strip these fields when writing back an otherwise valid dataset.
 export function hasPayrollSettings(data: AssetTrackerData) {
   return (

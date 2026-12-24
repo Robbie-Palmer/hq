@@ -84,7 +84,7 @@ function FiHistory({
     origin ? format(addDays(origin, days), "MMM yy") : "";
   return (
     <section className="space-y-3 border-t pt-4">
-      <h3 className="font-medium">FI date at each review</h3>
+      <h3 className="font-medium">Household FI date at each review</h3>
       {origin && (
         <PlanningSeriesChart
           data={visible.map((f) => ({
@@ -350,7 +350,7 @@ export function ForecastHistory({
       <CashAdjustment history={history} review={review} />
       <ForecastAccuracy history={history} hasSuggestion={!!review.suggestion} />
       <p className="text-sm">
-        Current FI projection ·{" "}
+        Current household FI projection ·{" "}
         {fi ? format(parseISO(fi), "MMM yyyy") : "No date in this projection"}.{" "}
       </p>
       <FiHistory forecasts={forecasts} />

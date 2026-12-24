@@ -115,6 +115,10 @@ describe("Forecast history", () => {
     expect(
       screen.getByLabelText("Saved forecasts and dated account balances"),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Current household FI projection/)).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Household FI date at each review" }),
+    ).toBeVisible();
     expect(saved.fiProjection.expectedDate).toBe("2029-04-01");
   });
   it("switches accounts without carrying over errors or cash suggestions", () => {

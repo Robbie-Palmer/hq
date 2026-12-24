@@ -1,17 +1,8 @@
 import { sumAmounts } from "finance-money";
-import {
-  type AdoptDecisionForecastInput,
-  AdoptDecisionForecastInputSchema,
-  type AdoptedDecisionForecastRecord,
-  type AdoptedForecastAction,
-  type DecisionDivergenceSource,
-  type DecisionForecastCheckpoint,
-  type DecisionObservation,
-  type TrackedFinancialDecisionRecord,
-} from "personal-finance-contracts/decision-records";
-import type { z } from "zod";
+import { AdoptedDecisionForecastRecordSchema as SharedForecastSchema } from "personal-finance-contracts/decision-records";
+import { z } from "zod";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
-import type { CurrencySchema } from "./currency";
+import { CurrencySchema } from "./currency";
 import type { DecisionScenarioComparison } from "./decisionScenario";
 import { settledCashFlowAmount } from "./futureCashFlow";
 import {
@@ -19,7 +10,297 @@ import {
   convertMoneyAtDate,
 } from "./portfolioValuation";
 
-export * from "personal-finance-contracts/decision-records";
+export const DecisionLineageKindSchema = z.enum([
+  "financial-fact",
+  "rate",
+  "tax-rule",
+  "assumption",
+]);
+export type DecisionLineageKind = z.infer<typeof DecisionLineageKindSchema>;
+
+export const DecisionLineageItemSchema = z.object({
+  id: z.string().min(1),
+  kind: DecisionLineageKindSchema,
+  label: z.string().trim().min(1),
+  value: z.string().trim().min(1),
+  source: z.string().trim().min(1),
+  validAt: z.iso.date(),
+  version: z.string().trim().min(1).optional(),
+});
+export type DecisionLineageItem = z.infer<typeof DecisionLineageItemSchema>;
+
+export const DecisionForecastCheckpointSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().trim().min(1),
+  dueDate: z.iso.date(),
+  expectedAmount: z.number(),
+  currency: CurrencySchema,
+});
+export type DecisionForecastCheckpoint = z.infer<
+  typeof DecisionForecastCheckpointSchema
+>;
+
+const DecisionForecastSnapshotBaseSchema = z.object({
+  capturedAt: z.iso.datetime({ offset: true }),
+  calculationVersion: z.string().trim().min(1),
+  lineage: z.array(DecisionLineageItemSchema).min(4),
+  checkpoints: z.array(DecisionForecastCheckpointSchema).min(1),
+});
+
+function validateForecastLineage(
+  forecast: { lineage: DecisionLineageItem[] },
+  context: z.core.$RefinementCtx,
+) {
+  for (const kind of DecisionLineageKindSchema.options) {
+    if (!forecast.lineage.some((item) => item.kind === kind)) {
+      context.addIssue({
+        code: "custom",
+        message: `Forecast lineage must include a ${kind}`,
+        path: ["lineage"],
+      });
+    }
+  }
+}
+
+export const DecisionForecastSnapshotSchema =
+  DecisionForecastSnapshotBaseSchema.superRefine(validateForecastLineage);
+export type DecisionForecastSnapshot = z.infer<
+  typeof DecisionForecastSnapshotSchema
+>;
+
+export const DecisionDivergenceSourceSchema = z.object({
+  kind: z.enum(["changed-assumption", "changed-reality"]),
+  label: z.string().trim().min(1),
+  impactAmount: z.number(),
+});
+export type DecisionDivergenceSource = z.infer<
+  typeof DecisionDivergenceSourceSchema
+>;
+
+export const DecisionObservationSchema = z.object({
+  id: z.string().min(1),
+  checkpointId: z.string().min(1),
+  observedAt: z.iso.datetime({ offset: true }),
+  actualAmount: z.number(),
+  note: z.string().trim().min(1),
+  divergenceSources: z.array(DecisionDivergenceSourceSchema),
+});
+export type DecisionObservation = z.infer<typeof DecisionObservationSchema>;
+
+export const DecisionInterpretationSchema = z.object({
+  id: z.string().min(1),
+  createdAt: z.iso.datetime({ offset: true }),
+  reason: z.string().trim().min(1),
+  revisedRationale: z.string().trim().min(1),
+  assumptionChanges: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1),
+        previousValue: z.string().trim().min(1),
+        revisedValue: z.string().trim().min(1),
+      }),
+    )
+    .min(1),
+});
+export type DecisionInterpretation = z.infer<
+  typeof DecisionInterpretationSchema
+>;
+
+export const TrackedFinancialDecisionRecordSchema = z.object({
+  id: z.string().min(1),
+  kind: z.literal("tracked"),
+  question: z.string().trim().min(1),
+  decisionDate: z.iso.date(),
+  selectedScenario: z.object({
+    id: z.string().min(1),
+    label: z.string().trim().min(1),
+  }),
+  rationale: z.string().trim().min(1),
+  action: z.string().trim().min(1),
+  forecast: DecisionForecastSnapshotSchema,
+  observations: z.array(DecisionObservationSchema).default([]),
+  interpretations: z.array(DecisionInterpretationSchema).default([]),
+});
+export type TrackedFinancialDecisionRecord = z.infer<
+  typeof TrackedFinancialDecisionRecordSchema
+>;
+
+const AdoptedDecisionReferenceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+  planningCaseId: z.string().min(1).optional(),
+});
+
+const AdoptedPlanningCaseReferenceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+});
+
+const AdoptedCommitmentReferenceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+});
+
+const AdoptedSourceBalanceSchema = z.object({
+  accountId: z.string().min(1),
+  accountName: z.string().trim().min(1),
+  date: z.iso.date(),
+  balance: z.number(),
+  currency: CurrencySchema,
+});
+
+const AdoptedAssumptionSetReferenceSchema = z.object({
+  id: z.string().min(1),
+  seriesId: z.string().min(1),
+  name: z.string().trim().min(1),
+  version: z.number().int().positive(),
+  incomeAssumptionIds: z.array(z.string().min(1)),
+  expenditureAssumptionIds: z.array(z.string().min(1)),
+});
+
+const AdoptedRateReferenceSchema = z.object({
+  accountId: z.string().min(1),
+  accountName: z.string().trim().min(1),
+  annualRate: z.number().gt(-1),
+  effectiveDate: z.iso.date(),
+});
+
+export const AdoptedForecastActionSchema = z.object({
+  id: z.string().min(1),
+  sourceDecisionId: z.string().min(1),
+  sourceStageId: z.string().min(1),
+  accountId: z.string().min(1),
+  date: z.iso.date(),
+  cadence: z.enum(["once", "monthly"]),
+  kind: z.enum(["saving", "transfer", "payment", "receipt"]),
+  name: z.string().trim().min(1),
+  accountName: z.string().trim().min(1),
+  amount: z.number().nonnegative(),
+  currency: CurrencySchema,
+});
+export type AdoptedForecastAction = z.infer<typeof AdoptedForecastActionSchema>;
+
+const AdoptedBalanceCheckpointSchema = z.object({
+  date: z.iso.date(),
+  accounts: z.array(
+    z.object({
+      accountId: z.string().min(1),
+      accountName: z.string().trim().min(1),
+      expectedBalance: z.number(),
+      currency: CurrencySchema,
+    }),
+  ),
+});
+
+const AdoptedDecisionReviewSchema = z.object({
+  id: z.string().min(1),
+  decisionId: z.string().min(1),
+  requestedAt: z.iso.datetime({ offset: true }),
+  reason: z.string().trim().min(1),
+});
+
+export const AdoptedDecisionForecastRecordSchema = z.object({
+  id: z.string().min(1),
+  kind: z.literal("adopted-forecast"),
+  title: z.string().trim().min(1),
+  adoptedAt: z.iso.datetime({ offset: true }),
+  // Keep historical browser records readable even when they exceed the
+  // shared API limits. Only the new projection needs its shared validator.
+  fiProjection: SharedForecastSchema.shape.fiProjection,
+  calculationVersion: z.string().trim().min(1),
+  selectedDecisions: z.array(AdoptedDecisionReferenceSchema).min(1),
+  undecidedDecisions: z.array(AdoptedDecisionReferenceSchema),
+  planningCases: z.array(AdoptedPlanningCaseReferenceSchema),
+  commitments: z.array(AdoptedCommitmentReferenceSchema),
+  sourceBalances: z.array(AdoptedSourceBalanceSchema).min(1),
+  assumptionSets: z.array(AdoptedAssumptionSetReferenceSchema),
+  reservePreference: z.object({
+    emergencyFundPlanId: z.string().min(1).optional(),
+    coverageMonths: z.number().nonnegative().nullable(),
+  }),
+  rates: z.array(AdoptedRateReferenceSchema),
+  actions: z.array(AdoptedForecastActionSchema),
+  balanceCheckpoints: z.array(AdoptedBalanceCheckpointSchema).min(1),
+  reviews: z.array(AdoptedDecisionReviewSchema).default([]),
+});
+export type AdoptedDecisionForecastRecord = z.infer<
+  typeof AdoptedDecisionForecastRecordSchema
+>;
+
+export const AdoptDecisionForecastInputSchema =
+  AdoptedDecisionForecastRecordSchema.omit({
+    id: true,
+    kind: true,
+    adoptedAt: true,
+    reviews: true,
+  });
+export type AdoptDecisionForecastInput = z.input<
+  typeof AdoptDecisionForecastInputSchema
+>;
+
+export const RevisitAdoptedDecisionInputSchema = z.object({
+  forecastId: z.string().min(1),
+  decisionId: z.string().min(1),
+  reason: z.string().trim().min(1),
+});
+export type RevisitAdoptedDecisionInput = z.input<
+  typeof RevisitAdoptedDecisionInputSchema
+>;
+
+export const LegacyMortgageDecisionRecordSchema = z.object({
+  id: z.string().min(1),
+  kind: z.literal("mortgage"),
+  title: z.string().trim().min(1),
+  scenarioId: z.string().min(1),
+  recordedAt: z.iso.date(),
+  status: z.literal("recorded"),
+});
+
+export const FinancialDecisionRecordSchema = z.discriminatedUnion("kind", [
+  LegacyMortgageDecisionRecordSchema,
+  TrackedFinancialDecisionRecordSchema,
+  AdoptedDecisionForecastRecordSchema,
+]);
+export type FinancialDecisionRecord = z.infer<
+  typeof FinancialDecisionRecordSchema
+>;
+
+export const CreateDecisionRecordInputSchema =
+  TrackedFinancialDecisionRecordSchema.omit({
+    id: true,
+    kind: true,
+    observations: true,
+    interpretations: true,
+    forecast: true,
+  }).extend({
+    forecast: DecisionForecastSnapshotBaseSchema.omit({
+      capturedAt: true,
+    }).superRefine(validateForecastLineage),
+  });
+export type CreateDecisionRecordInput = z.input<
+  typeof CreateDecisionRecordInputSchema
+>;
+
+export const RecordDecisionObservationInputSchema = z.object({
+  decisionId: z.string().min(1),
+  checkpointId: z.string().min(1),
+  actualAmount: z.number(),
+  note: z.string().trim().min(1),
+  divergenceSources: z.array(DecisionDivergenceSourceSchema),
+});
+export type RecordDecisionObservationInput = z.input<
+  typeof RecordDecisionObservationInputSchema
+>;
+
+export const AddDecisionInterpretationInputSchema = z.object({
+  decisionId: z.string().min(1),
+  reason: z.string().trim().min(1),
+  revisedRationale: z.string().trim().min(1),
+  assumptionChanges: DecisionInterpretationSchema.shape.assumptionChanges,
+});
+export type AddDecisionInterpretationInput = z.input<
+  typeof AddDecisionInterpretationInputSchema
+>;
 
 export type DecisionReconciliation = {
   checkpoint: DecisionForecastCheckpoint;
@@ -335,14 +616,19 @@ function firstBalanceOnOrAfter(
     .toSorted((left, right) => left.date.localeCompare(right.date))[0];
 }
 
+type DatedAction = AdoptedActionReconciliation & {
+  actuals: ReturnType<typeof actualsForAction>;
+};
+
 function reconcileAdoptedActions(
   forecast: AdoptedDecisionForecastRecord,
   repository: AssetTrackerRepository,
-): AdoptedActionReconciliation[] {
+): DatedAction[] {
   return forecast.actions.map((action) => {
     if (action.kind === "saving") {
       return {
         action,
+        actuals: [],
         actualAmount: null,
         actualDate: null,
         amountVariance: null,
@@ -352,9 +638,14 @@ function reconcileAdoptedActions(
     const actuals = actualsForAction(repository, action);
     const actualAmount =
       actuals.length === 0 ? null : settledCashFlowAmount(actuals);
-    const actualDate = actuals.at(-1)?.date ?? null;
+    const actualDate = actuals.reduce<string | null>(
+      (latest, item) =>
+        latest == null || item.date > latest ? item.date : latest,
+      null,
+    );
     return {
       action,
+      actuals,
       actualAmount,
       actualDate,
       amountVariance:
@@ -482,44 +773,40 @@ function householdCashFlowSources(
 }
 
 function actionBalanceEffectThrough(
-  action: AdoptedActionReconciliation,
+  { action, actuals }: DatedAction,
   balance: AdoptedBalanceReconciliation,
   repository: AssetTrackerRepository,
 ): number | null {
-  if (
-    action.action.accountId !== balance.accountId ||
-    action.action.kind === "saving"
-  ) {
+  if (action.accountId !== balance.accountId || action.kind === "saving")
     return 0;
-  }
-  const direction = action.action.kind === "receipt" ? 1 : -1;
-  const expected =
-    action.action.date > balance.checkpointDate
-      ? 0
-      : convertMoneyAtDate(
-          repository,
-          {
-            amount: action.action.amount,
-            currency: action.action.currency,
-          },
-          action.action.date,
-        );
+  const due = action.date <= balance.checkpointDate;
+  if (due && !actuals.length) return null;
+  const expected = due
+    ? convertMoneyAtDate(
+        repository,
+        { amount: action.amount, currency: action.currency },
+        action.date,
+      )
+    : 0;
   if (expected == null) return null;
-  if (action.actualAmount == null || action.actualDate == null) {
-    return action.action.date <= balance.checkpointDate ? null : 0;
+
+  // A stage may settle in instalments, each with its own exchange rate.
+  let actual = 0;
+  for (const entry of actuals) {
+    if (entry.date > balance.checkpointDate) continue;
+    const amount = convertMoneyAtDate(
+      repository,
+      {
+        amount: settledCashFlowAmount([entry]),
+        currency: action.currency,
+      },
+      entry.date,
+    );
+    if (amount == null) return null;
+    actual += amount;
   }
-  const actual =
-    balance.observedAt != null && action.actualDate <= balance.observedAt
-      ? convertMoneyAtDate(
-          repository,
-          {
-            amount: action.actualAmount,
-            currency: action.action.currency,
-          },
-          action.actualDate,
-        )
-      : 0;
-  return actual == null ? null : direction * (actual - expected);
+  const direction = action.kind === "receipt" ? 1 : -1;
+  return direction * (actual - expected);
 }
 
 function householdCashFlowEffectThrough(
@@ -584,7 +871,7 @@ function hasUnmatchedTransfer(
 
 function explainBalance(
   forecast: AdoptedDecisionForecastRecord,
-  actions: readonly AdoptedActionReconciliation[],
+  actions: readonly DatedAction[],
   balance: AdoptedBalanceReconciliation,
   repository: AssetTrackerRepository,
   since: string,
@@ -615,6 +902,9 @@ function explainBalance(
     reliable &&
     account?.assetType === "cash" &&
     account.currency === balance.currency &&
+    forecast.sourceBalances.some(
+      ({ accountId }) => accountId === balance.accountId,
+    ) &&
     !hasUnmatchedTransfer(repository, balance, since)
       ? { ...balance, cashResidual: residual }
       : balance;
@@ -708,5 +998,9 @@ export function reconcileAdoptedDecisionForecast(
     ...review.flatMap((r) => r.sources),
     ...assumptionVarianceSources(forecast, reconciliationRepository),
   ];
-  return { actions, balances, varianceSources };
+  return {
+    actions: actions.map(({ actuals: _actuals, ...summary }) => summary),
+    balances,
+    varianceSources,
+  };
 }
