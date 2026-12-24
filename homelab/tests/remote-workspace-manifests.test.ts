@@ -4032,7 +4032,7 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
   );
   assert.match(
     hostConfig,
-    /systemd\.services\.vector-development-wired-profile = \{[\s\S]*?before = \[ "network-online\.target" \];[\s\S]*?NetworkManager-ensure-profiles\.service[\s\S]*?nmcli connection up vector-development-wired/,
+    /systemd\.services\.vector-development-wired-profile = \{[\s\S]*?before = \[ "network-online\.target" \];[\s\S]*?NetworkManager-ensure-profiles\.service[\s\S]*?ExecStart = "-\$\{pkgs\.networkmanager\}\/bin\/nmcli connection up vector-development-wired"/,
   );
   assert.match(
     healthCheck,

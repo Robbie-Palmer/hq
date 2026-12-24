@@ -289,7 +289,7 @@ in
     ];
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${pkgs.networkmanager}/bin/nmcli connection up vector-development-wired";
+      ExecStart = "-${pkgs.networkmanager}/bin/nmcli connection up vector-development-wired";
       RemainAfterExit = true;
     };
   };

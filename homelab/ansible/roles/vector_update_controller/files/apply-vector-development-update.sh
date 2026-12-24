@@ -149,6 +149,19 @@ if ! target=$(running_target); then
 fi
 export VECTOR_DEVELOPMENT_TAILNET_TARGET=${target}
 
+if [[ ${VECTOR_UPDATE_VERIFY_ONLY_IF_CURRENT:-0} == 1 ]]; then
+  source "${scripts_directory}/vector-development-ssh.sh"
+  vector_development_prepare_ssh "${target}"
+  running_revision=$(ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" \
+    'nixos-version --configuration-revision')
+  if [[ ${running_revision} == "${source_revision}" ]]; then
+    VECTOR_DEVELOPMENT_TAILNET_TARGET="${target}" \
+      "${scripts_directory}/wake-vector-development.sh"
+    echo "Vector already runs ${source_revision}; its health check now passes"
+    exit 0
+  fi
+fi
+
 VECTOR_DEVELOPMENT_REBUILD_ACTION=boot \
   VECTOR_DEVELOPMENT_SKIP_HEALTH=1 \
   "${scripts_directory}/rebuild-vector-development.sh"
