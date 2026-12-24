@@ -212,6 +212,10 @@ const WorkspaceSchema = z
 
 export type AssetTrackerData = z.infer<typeof WorkspaceSchema>;
 
+export function hasPropertyProfiles(data: AssetTrackerData) {
+  return data.accounts.some((a) => a.propertyProfile != null);
+}
+
 export function hasSavedFiProjection(data: AssetTrackerData) {
   return data.decisionRecords?.some(
     (record) =>

@@ -176,6 +176,7 @@ import type { HouseholdScenarioEdit } from "../domain/householdScenarioEdit";
 import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
 import { visiblePositions, withPositions } from "../domain/positions";
+import type { PropertyEdit } from "../domain/recordedProperties";
 import type {
   RetirementPlan,
   RetirementPlanEdit,
@@ -350,6 +351,7 @@ export interface AssetTrackerContextValue {
   setExpectedReturn(input: SetExpectedReturnInput): Promise<void>;
   setAccountWrapper(input: SetAccountWrapperInput): Promise<void>;
   setAccountLiquidity(input: SetAccountLiquidityInput): Promise<void>;
+  setPropertyProfile(edit: PropertyEdit): Promise<void>;
   setMortgageTerms(input: SetMortgageTermsInput): Promise<void>;
   setPropertyValueSelection(
     input: SetPropertyValueSelectionInput,
@@ -1111,6 +1113,10 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
       setAccountLiquidity: (input) =>
         mutate("account liquidity changed", (api) =>
           api.setAccountLiquidity(input),
+        ),
+      setPropertyProfile: (edit) =>
+        mutate("property details changed", (api) =>
+          api.setPropertyProfile(edit),
         ),
       setMortgageTerms: (input) =>
         mutate("mortgage terms changed", (api) => api.setMortgageTerms(input)),
