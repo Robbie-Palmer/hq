@@ -39,11 +39,11 @@ function Frontier({
   result,
   minimum,
   ages,
-}: {
+}: Readonly<{
   result: Result;
   minimum: number;
   ages: (date: string) => string;
-}) {
+}>) {
   return (
     <div className="space-y-2">
       <h5 className="font-medium">Retirement date and annual spending</h5>
@@ -133,23 +133,23 @@ function MarginalOutcome({
   r,
   name,
   stop,
-}: {
+}: Readonly<{
   r: Result;
   name: (id: string) => string;
   stop: string;
-}) {
+}>) {
   const best = r.marginal
     .filter((m) => m.deployed && (m.wealth ?? 0) > 0)
     .sort((a, b) => (b.wealth ?? 0) - (a.wealth ?? 0))[0];
   if (!best) return null;
+  const direction = (best.accessible ?? 0) > 0 ? "rose by " : "fell by ";
   return (
     <p>
       Of the £100/month trials, <strong>{name(best.id)}</strong> added the most
       net worth by {monthLabel(stop)} versus cash ({gbp(best.wealth ?? 0)}).
       Accessible money{" "}
       {best.accessible
-        ? (best.accessible > 0 ? "rose by " : "fell by ") +
-          gbp(Math.abs(best.accessible))
+        ? direction + gbp(Math.abs(best.accessible))
         : "was unchanged"}
       . This uses planned returns and available surplus.
     </p>
@@ -161,12 +161,12 @@ function SavingVerdict({
   minimum,
   name,
   stop,
-}: {
+}: Readonly<{
   result: Result;
   minimum: number;
   name: (id: string) => string;
   stop: string;
-}) {
+}>) {
   const test = r.compare;
   if (!test) return null;
   const { selected, reference, retirementDate } = test;
@@ -206,11 +206,11 @@ function Validation({
   result: r,
   ages,
   minimum,
-}: {
+}: Readonly<{
   result: Result;
   ages: (date: string) => string;
   minimum: number;
-}) {
+}>) {
   if (!r.compare) return null;
   return (
     <div className="space-y-3">
@@ -242,7 +242,7 @@ function Validation({
   );
 }
 
-function IndependentCheck({ result: r }: { result: Result }) {
+function IndependentCheck({ result: r }: Readonly<{ result: Result }>) {
   if (!r.compare) return null;
   const { selected, retirementDate } = r.compare;
 
@@ -345,7 +345,7 @@ function AllocationSummary({
   stop,
   name,
   ages,
-}: Report) {
+}: Readonly<Report>) {
   const remaining = r.targets.some((t) => t.from || t.until)
     ? 0
     : s.monthlyBudget - r.targets.reduce((sum, t) => sum + t.cost, 0);
@@ -389,7 +389,11 @@ function AllocationSummary({
   );
 }
 
-function MarginalTable({ result: r, name, stop }: Report) {
+function MarginalTable({
+  result: r,
+  name,
+  stop,
+}: Readonly<Pick<Report, "result" | "name" | "stop">>) {
   if (!r.marginal.length) return null;
   return (
     <div className="space-y-2">
@@ -437,7 +441,11 @@ function MarginalTable({ result: r, name, stop }: Report) {
   );
 }
 
-function PensionReductions({ result: r, name, stop }: Report) {
+function PensionReductions({
+  result: r,
+  name,
+  stop,
+}: Readonly<Pick<Report, "result" | "name" | "stop">>) {
   return (
     <>
       {r.reductions.map((row) => (
@@ -474,7 +482,7 @@ function PensionReductions({ result: r, name, stop }: Report) {
   );
 }
 
-function SearchMethod({ result: r }: { result: Result }) {
+function SearchMethod({ result: r }: Readonly<{ result: Result }>) {
   return (
     <details className="space-y-2 text-xs text-muted-foreground">
       <summary className="cursor-pointer">
@@ -519,7 +527,7 @@ function SearchMethod({ result: r }: { result: Result }) {
   );
 }
 
-function Results(props: Report) {
+function Results(props: Readonly<Report>) {
   const { result: r, stop, settings: s, ages } = props;
   return (
     <div className="space-y-5 border-t pt-4">
@@ -625,10 +633,10 @@ function ageLabels(tracker: Search["tracker"]) {
 function BudgetFields({
   settings,
   change,
-}: {
+}: Readonly<{
   settings: SavingSettings;
   change: Props["change"];
-}) {
+}>) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Amount
@@ -668,19 +676,26 @@ function BudgetFields({
   );
 }
 
+function searchStatus({ ready, cash, comparison }: Search) {
+  if (!ready)
+    return "Choose an investment mix in the household timeline comparison.";
+  if (!cash.length) return "Include accessible cash in the reserve plan.";
+  return comparison.status;
+}
+
 function SearchControls({
   search,
   change,
-}: {
+}: Readonly<{
   search: Search;
   change: Props["change"];
-}) {
+}>) {
   const { study, comparison, ready, cash } = search;
   const { settings } = study;
   return (
     <div className="flex flex-wrap items-center gap-3">
       <label className="flex items-center gap-2 text-xs">
-        Independent paths
+        <span>Independent paths</span>
         <select
           className={selection}
           value={settings.validationTrials ?? 1000}
@@ -707,13 +722,7 @@ function SearchControls({
           Cancel
         </Button>
       )}
-      <span role="status">
-        {!ready
-          ? "Choose an investment mix in the household timeline comparison."
-          : !cash.length
-            ? "Include accessible cash in the reserve plan."
-            : comparison.status}
-      </span>
+      <output>{searchStatus(search)}</output>
     </div>
   );
 }
@@ -788,7 +797,7 @@ function SearchReport({
   );
 }
 
-export function MonthlyOptimiser(props: Props) {
+export function MonthlyOptimiser(props: Readonly<Props>) {
   const { jointPlan, applyWork, plan, rows, scenario, change, apply } = props;
   const search = useSavingStudy(props);
   const { study, tracker, cash, comparison, ready } = search;
@@ -842,10 +851,10 @@ export function MonthlyOptimiser(props: Props) {
 function ReserveProgress({
   target,
   balance,
-}: {
+}: Readonly<{
   target: number;
   balance: number;
-}) {
+}>) {
   const gap = target > balance;
   return (
     <div className="h-2 overflow-hidden rounded bg-muted">

@@ -16,10 +16,10 @@ type Study = Request["study"];
 function PathDetail({
   row,
   reference,
-}: {
+}: Readonly<{
   row: Row;
   reference: string | undefined;
-}) {
+}>) {
   const { trials, beforeRetirement, beforeAccess, bridgeEnd, belowReserve } =
     row;
   const { funded, later } = row;
@@ -53,7 +53,7 @@ function PathDetail({
   );
 }
 
-function PathBar({ row, target }: { row: Row; target?: number }) {
+function PathBar({ row, target }: Readonly<{ row: Row; target?: number }>) {
   return (
     <div aria-hidden className="relative h-2 bg-muted rounded">
       <div
@@ -74,22 +74,24 @@ function MonthOutcomes({
   names,
   reference,
   target,
-}: {
+}: Readonly<{
   result: Result;
   names: Map<string, string>;
   reference: string;
   target?: number;
-}) {
+}>) {
   const rows = result.rows.toSorted((a, b) => b.rate - a.rate);
   const first = rows[0];
   if (!first) return null;
   const leaders = rows.filter((row) => row.rate === first.rate);
+  const summary =
+    leaders.length === 1
+      ? `${names.get(first.key)} covered the most paths`
+      : `${leaders.length} options tied for the most funded paths`;
   const heading =
     first.funded === 0
       ? "All options fell short on every path for retirement"
-      : leaders.length === 1
-        ? `${names.get(first.key)} covered the most paths`
-        : `${leaders.length} options tied for the most funded paths`;
+      : summary;
   return (
     <div className="space-y-2">
       <p aria-live="polite" className="font-semibold">
@@ -175,7 +177,9 @@ type MonthProps = {
   reference: string;
 };
 
-function MonthControls({ check }: { check: ReturnType<typeof useMonthCheck> }) {
+function MonthControls({
+  check,
+}: Readonly<{ check: ReturnType<typeof useMonthCheck> }>) {
   const {
     field,
     month,
@@ -189,6 +193,9 @@ function MonthControls({ check }: { check: ReturnType<typeof useMonthCheck> }) {
     request,
     validationTrials,
   } = check;
+  const action = result
+    ? "Hide path comparison"
+    : `Check ${validationTrials.toLocaleString("en-GB")} paths`;
   return (
     <div className="flex flex-wrap gap-2 items-end">
       <label htmlFor={field} className="grid gap-1 text-xs">
@@ -210,16 +217,18 @@ function MonthControls({ check }: { check: ReturnType<typeof useMonthCheck> }) {
         disabled={!dates.includes(date)}
         onClick={() => (pending || result ? reset() : void run(request))}
       >
-        {pending
-          ? "Cancel check"
-          : result
-            ? "Hide path comparison"
-            : `Check ${validationTrials.toLocaleString("en-GB")} paths`}
+        {pending ? "Cancel check" : action}
       </Button>
     </div>
   );
 }
-export function RetirementMonth(props: MonthProps) {
+const stressDescription = {
+  shock: "Investments fall 25% at retirement.",
+  higherSpending: "Ongoing spending rises by 10%.",
+  now: "Using planned spending.",
+};
+
+export function RetirementMonth(props: Readonly<MonthProps>) {
   const { study, stress, names, reference } = props;
   const check = useMonthCheck(props);
   const { dates, minimumSuccess, plan, status, result } = check;
@@ -233,17 +242,13 @@ export function RetirementMonth(props: MonthProps) {
       <h5 className="font-medium">
         Compare all options at one retirement date
       </h5>
-      <MonthControls check={check} /> {status && <p role="status">{status}</p>}
+      <MonthControls check={check} /> {status && <output>{status}</output>}
       <p className="text-xs text-muted-foreground">
-        {stress === "shock"
-          ? "Investments fall 25% at retirement. "
-          : stress === "higherSpending"
-            ? "Ongoing spending rises by 10%. "
-            : "Using planned spending. "}
-        Share of paths covering every payment through{" "}
-        {monthLabel(plan?.endDate ?? null)}. Same five-year blocks of UK market
-        history for every option, separate from the initial ranking. Investment
-        mix {stocks}% stocks, {100 - stocks - cash}% gilts, {cash}% cash.
+        {stressDescription[stress]} Share of paths covering every payment
+        through {monthLabel(plan?.endDate ?? null)}. Same five-year blocks of UK
+        market history for every option, separate from the initial ranking.
+        Investment mix {stocks}% stocks, {100 - stocks - cash}% gilts, {cash}%
+        cash.
         {minimumSuccess != null &&
           ` Marker shows your ${minimumSuccess}% target.`}
       </p>

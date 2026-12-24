@@ -33,7 +33,7 @@ function leaders(rows: Row[], key: Test) {
   const first = rows
     .map((r) => r[key])
     .filter((d) => d != null)
-    .sort()[0];
+    .sort((a, b) => a.localeCompare(b))[0];
   return first ? rows.filter((r) => r[key] === first) : [];
 }
 function rankingChange(rows: Row[], key: Test) {
@@ -141,8 +141,8 @@ export function RetirementRanking({
   start,
   through,
   study,
-}: RankingProps) {
-  const [test, choose] = useState<Test>("now");
+}: Readonly<RankingProps>) {
+  const [test, setTest] = useState<Test>("now");
   const rows = options.toSorted((a, b) =>
     (a[test] ?? "z").localeCompare(b[test] ?? "z"),
   );
@@ -160,7 +160,7 @@ export function RetirementRanking({
             size="sm"
             variant={key === test ? "secondary" : "outline"}
             aria-pressed={key === test}
-            onClick={() => choose(key)}
+            onClick={() => setTest(key)}
           >
             {tests[key]}
           </Button>

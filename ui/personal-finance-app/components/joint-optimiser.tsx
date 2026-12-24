@@ -84,7 +84,7 @@ type WorkerProps = {
   change: (patch: Partial<WorkerTerms>) => void;
 };
 
-function PayrollFields({ p, change }: WorkerProps) {
+function PayrollFields({ p, change }: Readonly<WorkerProps>) {
   return (
     <>
       {p.policy ? (
@@ -98,7 +98,7 @@ function PayrollFields({ p, change }: WorkerProps) {
         />
       )}
       <label className="grid gap-1 text-xs">
-        Pension method
+        <span>Pension method</span>
         <select
           className={selection}
           value={p.method}
@@ -113,7 +113,7 @@ function PayrollFields({ p, change }: WorkerProps) {
         </select>
       </label>
       <label className="grid gap-1 text-xs">
-        Tax region
+        <span>Tax region</span>
         <select
           className={selection}
           value={p.jurisdiction}
@@ -135,10 +135,10 @@ function PayrollFields({ p, change }: WorkerProps) {
 function WorkerFields({
   p,
   change,
-}: {
+}: Readonly<{
   p: WorkerTerms;
   change: (patch: Partial<WorkerTerms>) => void;
-}) {
+}>) {
   const id = useId();
   return (
     <fieldset className="space-y-3 rounded-md border p-3">
@@ -186,14 +186,17 @@ function WorkerFields({
   );
 }
 
-function Outcome({ result, minimum }: { result: Result; minimum: number }) {
+function Outcome({
+  result,
+  minimum,
+}: Readonly<{ result: Result; minimum: number }>) {
   if (!result.check)
     return (
-      <p role="status">
+      <output>
         No tested combination covered planned spending, kept the cash reserve at
         retirement and met the {minimum}% threshold. Try a later range or more
         hours.
-      </p>
+      </output>
     );
   const { chosen, draft } = result.check;
   return (
@@ -220,16 +223,17 @@ function Outcome({ result, minimum }: { result: Result; minimum: number }) {
 function WorkChanges({
   row,
   scenario,
-}: {
+}: Readonly<{
   row: Row;
   scenario: Props["scenario"];
-}) {
+}>) {
   return (
     <>
       {row.pattern.map((c) => {
         const prior = scenario.members.find((m) => m.memberId === c.memberId);
         const stop = monthAt(row.date, -c.earlier);
         const delta = prior ? monthDistance(prior.stopDate, stop) : 0;
+        const direction = delta < 0 ? "earlier" : "later";
         return (
           <div
             key={c.memberId}
@@ -247,7 +251,7 @@ function WorkChanges({
             <p className="basis-full text-xs text-muted-foreground">
               Stop {monthLabel(stop)} ·{" "}
               {delta
-                ? `${Math.abs(delta)} months ${delta < 0 ? "earlier" : "later"} than draft`
+                ? `${Math.abs(delta)} months ${direction} than draft`
                 : "Same as draft"}
               {prior && (
                 <>
@@ -269,12 +273,12 @@ function Option({
   ages,
   scenario,
   apply,
-}: {
+}: Readonly<{
   row: Row;
   ages: Props["ages"];
   scenario: Props["scenario"];
   apply: () => void;
-}) {
+}>) {
   const staggered = row.pattern.some((c) => c.earlier);
   return (
     <div className="space-y-2 border-t py-3 tabular-nums">
@@ -361,7 +365,7 @@ function useWorkSearch(props: Props & { initial: WorkerTerms[] }) {
 }
 type WorkForm = ReturnType<typeof useWorkSearch>;
 
-function SearchDates({ form }: { form: WorkForm }) {
+function SearchDates({ form }: Readonly<{ form: WorkForm }>) {
   const { id, dates, setDates, objective, setObjective } = form;
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -388,7 +392,7 @@ function SearchDates({ form }: { form: WorkForm }) {
         </label>
       ))}
       <label className="grid gap-1 text-xs">
-        Rank by
+        <span>Rank by</span>
         <select
           className={selection}
           value={objective}
@@ -402,7 +406,10 @@ function SearchDates({ form }: { form: WorkForm }) {
   );
 }
 
-function SearchControls({ form, props }: { form: WorkForm; props: Props }) {
+function SearchControls({
+  form,
+  props,
+}: Readonly<{ form: WorkForm; props: Props }>) {
   const { plan, settings, scenario, today, cashIds, mix } = props;
   const { pending, selected, gap, objective, dates, run, reset, status } = form;
   return (
@@ -446,13 +453,16 @@ function SearchControls({ form, props }: { form: WorkForm; props: Props }) {
             Cancel search
           </Button>
         )}
-        <span role="status">{status}</span>
+        <output>{status}</output>
       </div>
     </>
   );
 }
 
-function WorkResults({ props, form }: { props: Props; form: WorkForm }) {
+function WorkResults({
+  props,
+  form,
+}: Readonly<{ props: Props; form: WorkForm }>) {
   const { result, dates } = form;
   if (!result) return null;
   const { scenario, settings } = props;
@@ -512,7 +522,7 @@ function Search(props: Props & { initial: WorkerTerms[] }) {
       <SearchDates form={form} />
       {selected.length === 2 && (
         <label className="flex flex-wrap items-center gap-2 text-xs">
-          Retirement dates
+          <span>Retirement dates</span>
           <select
             className={selection}
             value={gap}

@@ -206,6 +206,7 @@ it("shows a tie and a reversal on the same retirement scale", () => {
       through="2035-01-01"
     />,
   );
+  expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Pension");
   expect(screen.getByText("2 months earlier vs cash")).toBeVisible();
   expect(screen.getByText(/Cash comes first/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Spend 10% more" }));

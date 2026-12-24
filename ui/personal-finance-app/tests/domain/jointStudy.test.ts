@@ -303,3 +303,17 @@ it("rejects ambiguous or unsupported work combinations before sampling", async (
     }),
   ).rejects.toThrow(/extra pension saving/);
 });
+
+it.each([
+  { gross: Number.NaN },
+  { gross: Number.POSITIVE_INFINITY },
+  { gross: 0 },
+  { employerPercent: Number.NaN },
+  { employerPercent: -1 },
+  { employerPercent: 101 },
+])("rejects invalid payroll terms %o before comparing dates", async (patch) => {
+  const person = { ...required(input.people[0]), ...patch };
+  await expect(run({ ...input, people: [person] })).rejects.toThrow(
+    /Check gross pay/,
+  );
+});

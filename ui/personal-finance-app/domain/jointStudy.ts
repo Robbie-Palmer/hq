@@ -79,8 +79,11 @@ function quote(
   if (
     !method ||
     !jurisdiction ||
-    !(person.gross > 0) ||
-    !(employerPercent >= 0 && employerPercent <= 100)
+    !Number.isFinite(person.gross) ||
+    person.gross <= 0 ||
+    !Number.isFinite(employerPercent) ||
+    employerPercent < 0 ||
+    employerPercent > 100
   )
     throw new Error(
       `${name} · Check gross pay, employer rate, tax region and pension method.`,

@@ -17,7 +17,7 @@ function change(amount: number) {
   if (!amount) return "unchanged";
   return `${gbp(Math.abs(amount))} ${amount < 0 ? "less" : "more"}`;
 }
-function Delay({ row, stop }: { row: Row; stop: string }) {
+function Delay({ row, stop }: Readonly<{ row: Row; stop: string }>) {
   const { wait, now } = row;
   if (!wait) return null;
   if (!row.invested)
@@ -40,12 +40,11 @@ export function TimingResults({
   input,
   name,
 }: Omit<Props, "source"> & { result: Output<"timing"> }) {
-  const label = (row: Row) =>
-    row.kind === "cash"
-      ? "Keep in cash"
-      : row.kind === "split"
-        ? "Optimiser plan"
-        : name(row.id ?? "");
+  function label(row: Row) {
+    if (row.kind === "cash") return "Keep in cash";
+    if (row.kind === "split") return "Optimiser plan";
+    return name(row.id ?? "");
+  }
   const options = r.rows.map((row) => ({
     ...row,
     label: label(row),
@@ -84,7 +83,7 @@ export function TimingResults({
   );
 }
 
-export function SavingTiming({ source, input, name }: Props) {
+export function SavingTiming({ source, input, name }: Readonly<Props>) {
   const { run, result, status, pending, reset } = useComparison(
     source,
     "timing",
@@ -110,7 +109,7 @@ export function SavingTiming({ source, input, name }: Props) {
           >
             {pending ? "Cancel timing comparison" : "Rank by retirement date"}
           </Button>
-          {status && <p role="status">{status}</p>}
+          {status && <output>{status}</output>}
         </>
       )}
     </section>
