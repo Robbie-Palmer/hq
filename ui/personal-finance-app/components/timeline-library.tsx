@@ -197,9 +197,9 @@ export function TimelineLibrary({
         </Button>
       )}
       {e.error !== "" && <p role="alert">{e.error}</p>}
-      <p role="status">
+      <output className="block" aria-label="Timeline status">
         {e.notice || (e.dirty ? "Unsaved timeline changes." : "")}
-      </p>
+      </output>
     </div>
   );
 }

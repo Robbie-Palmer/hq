@@ -338,6 +338,8 @@ it("uses the edited version on save and compares a copy with its saved original"
   tracker.householdScenarios = [original];
   await show({ input, tracker });
   click("Make a copy");
+  const status = screen.getByRole("status", { name: "Timeline status" });
+  expect(status).toHaveTextContent("Unsaved timeline changes.");
   expect(screen.getByLabelText("Compare against")).toHaveValue(original.id);
   change("Timeline name", "Part time");
   const alex = within(screen.getByRole("group", { name: "Alex" }));
@@ -345,6 +347,7 @@ it("uses the edited version on save and compares a copy with its saved original"
   expect(comparison()).toContain("300");
   click("Save timeline");
   await screen.findByText("Timeline saved.");
+  expect(status).toHaveTextContent("Timeline saved.");
   expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
     expect.objectContaining({
       previous: undefined,
