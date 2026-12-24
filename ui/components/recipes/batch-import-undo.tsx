@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@hq/ui/button";
 import { useBatchImportUndo } from "@/hooks/use-batch-import-undo";
 import type { ImportBatch } from "@/lib/api/recipe-import-batches";
 

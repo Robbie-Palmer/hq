@@ -114,6 +114,26 @@ function allocatedCost(market: number, cost: number, gross: number) {
   return new Decimal(cost).times(gross).div(market).round().toNumber();
 }
 
+function byShareClass(a: { isin?: string }, b: { isin?: string }) {
+  return (a.isin ?? "").localeCompare(b.isin ?? "");
+}
+
+/** An opening purchase is already in the balance. Seed its cost once using
+ * the same share-class weights and penny rounding as subsequent purchases. */
+export function withOpeningFundPurchase(profile: FundTaxProfile, purchasePence: number): FundTaxProfile {
+  const pooledCostPence = checked(profile.pooledCostPence + purchasePence);
+  if (!profile.positions) return { ...profile, pooledCostPence };
+  const total = profile.positions.reduce((sum, p) => sum + p.amountPence, 0);
+  let cursor = 0;
+  const positions = profile.positions.toSorted(byShareClass).map(p => {
+    const previous = allocatedCost(total, purchasePence, cursor);
+    cursor += p.amountPence;
+    const cost = allocatedCost(total, purchasePence, cursor) - previous;
+    return { ...p, pooledCostPence: checked(p.pooledCostPence + cost) };
+  });
+  return { ...profile, pooledCostPence, positions };
+}
+
 /** All sales at one year-end price. This avoids allocating the same exempt
  * amount twice to withdrawals and Bed and ISA. No same-day or 30-day GIA buys. */
 function sales(market: number, cost: number, losses: number, otherGains: number, tax: ReturnType<typeof taxForYear>) {
@@ -377,7 +397,7 @@ function createPositions(funds: Holding[], pools: Map<string, Pool>) {
       return { key, isin: p.isin, yieldRate: p.incomeYield, initial: p.amountPence, value: p.amountPence };
     });
     // Use a stable order for tax sales and penny allocation across reloads.
-    parts.sort((a, b) => (a.isin ?? "").localeCompare(b.isin ?? ""));
+    parts.sort(byShareClass);
     return { id, parts };
   });
 }

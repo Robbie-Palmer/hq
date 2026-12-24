@@ -22,7 +22,9 @@ const payroll = fc.record({
   target: fc.integer({ min: 1_000_000, max: 12_000_000 }),
 });
 
-it("finds the lowest whole-pound salary and reconciles net pay after salary sacrifice", () => {
+// Vector also runs the normal test command with the full fuzz sample.
+const payrollOptions = parameters.numRuns > 100 ? { timeout: 180_000 } : {};
+it("finds the lowest whole-pound salary and reconciles net pay after salary sacrifice", payrollOptions, () => {
   fc.assert(fc.property(payroll, ({ region, sacrifice, deductions, target }) => {
     const net = (annualEmployeePension: number) => createMonthlySalaryTakeHomeCalculator(
       "2026-12-09", region, { annualEmployeePension, annualEmployerPension: 0,

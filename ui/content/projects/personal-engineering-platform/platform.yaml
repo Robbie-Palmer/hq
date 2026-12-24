@@ -15,6 +15,7 @@ catalog:
         - "packages/project-economics-domain"
         - "packages/project-generator"
         - "packages/ts-base"
+        - "packages/ui"
         - "infra/project-modules"
         - "ui/content/projects/personal-engineering-platform"
       relations:
@@ -70,7 +71,7 @@ catalog:
         - packages/personal-finance-contracts
         - packages/personal-finance-data
         - packages/planning-case-domain
-        - ui/app/_projects/personal-finance-app
+        - ui/personal-finance-app
         - workers/personal-finance-api
     - id: "component:personal-finance-app/finance-housing-indices"
       kind: "component"
@@ -140,8 +141,7 @@ catalog:
       kind: "component"
       name: "Asset Tracker"
       project: "project:personal-finance-app"
-      source_paths: [ "ui/app/_projects/personal-finance-app" ]
-      mount_path: "/assettracker"
+      source_paths: [ "ui/personal-finance-app" ]
       relations:
         - type: "part_of"
           target: "system:personal-finance-app/application"

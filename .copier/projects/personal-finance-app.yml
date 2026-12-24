@@ -104,14 +104,13 @@ blueprint:
           - packages/planning-case-domain
       - id: component:personal-finance-app/web
         kind: component
-        mount_path: /assettracker
         name: Asset Tracker
         project: project:personal-finance-app
         relations:
           - target: system:personal-finance-app/application
             type: part_of
         source_paths:
-          - ui/app/_projects/personal-finance-app
+          - ui/personal-finance-app
     system:
       id: system:personal-finance-app/application
       kind: system
@@ -128,7 +127,7 @@ blueprint:
         - packages/personal-finance-contracts
         - packages/personal-finance-data
         - packages/planning-case-domain
-        - ui/app/_projects/personal-finance-app
+        - ui/personal-finance-app
         - workers/personal-finance-api
   components:
     - id: finance-housing-indices
@@ -359,18 +358,17 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
     - id: web
-      kind: project-ui
-      mount_path: /assettracker
+      kind: standalone-ui
       name: Asset Tracker
-      path: ui/app/_projects/personal-finance-app
+      path: ui/personal-finance-app
       stable_id: component:personal-finance-app/web
       tasks:
         - disposition: delegated
           name: build
-          target: //ui:build
+          target: //ui:finance:build
         - disposition: delegated
           name: clean
-          target: //ui:clean
+          target: //ui:finance:clean
         - disposition: delegated
           name: format
           target: //ui:format
@@ -382,10 +380,10 @@ blueprint:
           target: //ui:lint
         - disposition: delegated
           name: test
-          target: //ui:test
+          target: //ui:finance:test
         - disposition: delegated
           name: typecheck-or-compile
-          target: //ui:typecheck
+          target: //ui:finance:typecheck
   effective_at: 2026-11-06 18:44:00+00:00
   fulfillment_checkpoints:
     - action: Configure AGE_RECIPIENT for
@@ -782,8 +780,8 @@ blueprint:
       - packages/personal-finance-contracts
       - packages/personal-finance-data
       - packages/planning-case-domain
-      - ui/app/_projects/personal-finance-app
       - ui/content/projects/personal-finance-app
+      - ui/personal-finance-app
       - workers/personal-finance-api
     structural_edits:
       - .mise.toml#monorepo.config_roots
@@ -809,16 +807,16 @@ blueprint:
         evidence: []
         id: export-browser-state-before-import
         status: pending
-        verification: mise //ui:test --
-          app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts
+        verification: mise //ui:finance:unit --
+          personal-finance-app/tests/domain/assetTrackerBackup.test.ts
       - action: Keep assettracker:data:v1 readable and keep legacy raw and version-zero
           backup recovery while browser and server reads overlap.
         evidence: []
         id: preserve-browser-recovery-during-dual-read
         status: pending
-        verification: mise //ui:test --
-          app/_projects/personal-finance-app/tests/api/assettracker.test.ts
-          app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts
+        verification: mise //ui:finance:unit --
+          personal-finance-app/tests/api/assettracker.test.ts
+          personal-finance-app/tests/domain/assetTrackerBackup.test.ts
       - action: Complete a relational restore drill and retain the browser export until
           server reads and rollback have both been verified.
         evidence: []
@@ -826,9 +824,9 @@ blueprint:
         status: pending
         verification: mise //infra/personal-finance:test
     operational_checks:
-      - command: mise //ui:test --
-          app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts
-          app/_projects/personal-finance-app/tests/api/assettracker.test.ts
+      - command: mise //ui:finance:unit --
+          personal-finance-app/tests/domain/assetTrackerBackup.test.ts
+          personal-finance-app/tests/api/assettracker.test.ts
         id: browser-export-recovery
       - command: mise //infra/project-modules:check
         id: compiled-provider-boundary

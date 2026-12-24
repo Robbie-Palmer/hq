@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EquityFundPlan, investorFundTax, monthlyFundTax, policyIncomeTaxChange, projectEquityFund } from "../src/taxableFund";
+import { type EquityFundPlan, investorFundTax, monthlyFundTax, policyIncomeTaxChange, projectEquityFund, withOpeningFundPurchase } from "../src/taxableFund";
 
 const holding: EquityFundPlan = {
   taxYear: "2026-27", jurisdiction: "england-and-northern-ireland",
@@ -105,6 +105,19 @@ it("applies the enacted 2027 savings rate where dividends reduce the savings all
   const [row] = rows(trial);
   expect(row?.savingsYear).toBe("2027-28");
   expect(row?.incomeTax).toBe((rows({...trial,taxYear:"2026-27"})[0]?.incomeTax ?? 0) + 1000);
+});
+
+it("allocates opening cost in the same share-class order as a one-penny purchase", () => {
+  const positions = ["B", "A"].map(isin => ({
+    isin, amountPence: 100, pooledCostPence: 80, incomeYield: 0,
+  }));
+  const profile = { ...holding, pooledCostPence: 160 };
+  expect(withOpeningFundPurchase(profile, 1).pooledCostPence).toBe(161);
+  const mixed = withOpeningFundPurchase({ ...profile, positions }, 1);
+  expect(mixed.positions).toEqual([
+    { ...positions[1], pooledCostPence: 81 }, positions[0],
+  ]);
+  expect(positions[1]?.pooledCostPence).toBe(80);
 });
 
 it("resets the gain exemption on 6 April and carries only losses left after the year's disposals", () => {

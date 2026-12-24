@@ -1,8 +1,8 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { HomeIcon, RotateCwIcon } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 
 interface SiteErrorProps {
   error: Error & { digest?: string };

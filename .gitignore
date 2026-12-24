@@ -7,7 +7,7 @@ package-lock.json
 .pnp.js
 
 # Next.js
-/ui/.finance-build/
+/ui/personal-finance-app/public/company-logos/
 .next/
 .next-dev/
 out/

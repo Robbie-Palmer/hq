@@ -1,12 +1,12 @@
-import Image from "next/image";
-import Link from "next/link";
-import { Card } from "@/components/ui/card";
+import { Card } from "@hq/ui/card";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "@hq/ui/tooltip";
+import Image from "next/image";
+import Link from "next/link";
 import { getTechIconUrl } from "@/lib/api/tech-icons";
 import type { TechnologyBadgeView } from "@/lib/domain/technology/technologyViews";
 

@@ -2,6 +2,29 @@
 
 let
   rpcs3Package = pkgs.callPackage ../../packages/rpcs3-appimage.nix { };
+  cemuPackage = pkgs.cemu.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [
+      # Cemu PR 1519 is a three-commit series. Fetch each commit separately so
+      # patch normalization preserves their application order.
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/71c9faaba83a25510300dd528ab3fb1db3e0fb01.patch";
+        hash = "sha256-3XGIBR6hJllf0YBxI9LMuyme8JjHu+8J73UqObYGDfQ=";
+        excludes = [
+          "src/resource/icons8_hotkeys.ico"
+          "src/resource/icons8_hotkeys.png"
+        ];
+      })
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/31ab6b8164755f0759b933647e3d43a166a9ed0b.patch";
+        hash = "sha256-FkDqTuGNexkXc4PwnIMYlW/p0/quKbnuYJpPpev431Y=";
+      })
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/d61727782fa472b9c664a23a0c9ab42a63c9d0ec.patch";
+        hash = "sha256-BSC6gSDHjYRIwogzNgAqZ3r8JtVHI2cBtuhPX0HzA5w=";
+      })
+      ./patches/cemu-toggle-fast-forward-2x.patch
+    ];
+  });
   xeniaCanary = pkgs.callPackage ../../packages/xenia-canary.nix { };
   xeniaCanaryWindows = pkgs.callPackage ../../packages/xenia-canary-windows.nix { };
   xeniaProfileXuid = "E0300000C06C287C";
@@ -9,6 +32,7 @@ let
     name = "xenia-canary-proton";
     runtimeInputs = [
       pkgs.umu-launcher
+      pkgs.systemd
       xeniaCanaryWindows
     ];
     runtimeEnv = {
@@ -51,6 +75,58 @@ let
     logo = "";
     icon = "";
   };
+  steamArtwork = name: url: hash: {
+    inherit name;
+    path = pkgs.fetchurl { inherit url hash; };
+  };
+  steamArtworkRemoval = name: {
+    inherit name;
+    path = pkgs.writeText "remove-${name}" "";
+  };
+  rugratsSteamArtwork = pkgs.linkFarm "vector-rugrats-steam-artwork" [
+    (steamArtwork "paris.png" "https://cdn2.steamgriddb.com/grid/aee33c7771743e3bf6c362dc85ecee17.png"
+      "sha256-Qxf2JU7wwD5xvsvdR0jCrQKVYMLcB54YWT0OxFUonAA="
+    )
+    (steamArtwork "parisp.png" "https://cdn2.steamgriddb.com/grid/8042d588f29a8923d83eccc211dd0d94.png"
+      "sha256-bfXsBbllojds4U//nAgOuXGLeZKF7WLO0YRdgIenKZA="
+    )
+    (steamArtwork "paris_hero.png"
+      "https://cdn2.steamgriddb.com/hero/59e76cd95ffc3db50f66fe1d6bf9cb65.png"
+      "sha256-iQrQjmvWbTIvu9MD1TE+elEZbnIZMroe6Fqy52fvJfY="
+    )
+    (steamArtwork "paris_logo.png"
+      "https://cdn2.steamgriddb.com/logo/6590530011cde4a4fa4022eeb3e73fe9.png"
+      "sha256-oCMLBJHuiyQ867++4uRwpBvBAUJi0orf1chJzTCh9tM="
+    )
+    (steamArtwork "paris_icon.ico"
+      "https://cdn2.steamgriddb.com/icon/584e4e4455c1d3965aac714cb222409d.ico"
+      "sha256-aU2ka8kIGRcUvwwtEuQzxGJHq7TaaFrrj5nnUC03v3g="
+    )
+    (steamArtwork "angelica.png"
+      "https://cdn2.steamgriddb.com/grid/1b4c1afae2a4477623cf0c6b148a5dbe.png"
+      "sha256-MzyZ8XqhsTNRmBiI6OqNsC+5sdGgF6rff3yTRIgZ6xI="
+    )
+    (steamArtwork "angelicap.png"
+      "https://cdn2.steamgriddb.com/grid/f948a0d891d3928d5a31f319a01a614f.png"
+      "sha256-P6LTYnhAm4fx47+sRt2C9nsZjaOk7u5GBiFnYMEejxM="
+    )
+    (steamArtwork "angelica_hero.png"
+      "https://cdn2.steamgriddb.com/hero/da3670f634f3db272debb5010fa8b89a.png"
+      "sha256-bnIgVkinpao/FCWE1fMO+PTmniwC/gzzIguM0MnhO4g="
+    )
+    (steamArtwork "angelica_logo.png"
+      "https://cdn2.steamgriddb.com/logo/21353d3d417eb49d01e341ef047696ae.png"
+      "sha256-0muKTIIFQ/LqIEZFVOL0yyfgYe0pI8oUZvj5EhW/wDA="
+    )
+    (steamArtwork "reptar.png" "https://cdn2.steamgriddb.com/grid/eaac60e60449590a4c1d5c185aedf1b5.png"
+      "sha256-YUN0NT/9Y7Xfq9yORdeM7PpMAhcawJ+rf/fhqFamPJ8="
+    )
+    (steamArtwork "reptarp.jpg" "https://cdn2.steamgriddb.com/grid/79709d10581bb926717ae722258bc531.jpg"
+      "sha256-Bd45bUmpPRPs+2b/onv5YvhUemugWKp8XQu2wPYLNr4="
+    )
+    (steamArtworkRemoval "reptar_hero.remove")
+    (steamArtworkRemoval "reptar_logo.remove")
+  ];
   controllers = {
     ps4 = null;
     ps5 = null;
@@ -194,9 +270,9 @@ let
       title = "PlayStation - RetroArch - PCSX-ReARMed HLE";
       category = "PlayStation";
       emulator = "${retroarchPackage}/bin/retroarch";
-      arguments = "--appendconfig ${retroArchCouchHotkeys} -f -L ${retroarchPackage}/lib/retroarch/cores/pcsx_rearmed_libretro.so \"\${filePath}\"";
+      arguments = "--appendconfig \"${retroArchCouchHotkeys}|${retroArchPs1Controller}\" -f -L ${retroarchPackage}/lib/retroarch/cores/pcsx_rearmed_libretro.so \"\${filePath}\"";
       directory = "${romDirectory}/psx";
-      glob = "\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)";
+      glob = "**/\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)";
     })
     (mkSteamRomParser {
       id = "vector-playstation-2";
@@ -269,7 +345,7 @@ let
       id = "vector-wii-u";
       title = "Nintendo Wii U - Cemu";
       category = "Wii U";
-      emulator = "${pkgs.cemu}/bin/cemu";
+      emulator = "${cemuPackage}/bin/cemu";
       arguments = "--fullscreen --game \"\${filePath}\"";
       directory = "${romDirectory}/wiiu";
       glob = "\${title}@(.rpx|.RPX|.wua|.WUA|.wud|.WUD|.wux|.WUX)";
@@ -356,6 +432,7 @@ let
       dolphin-emu
       findutils
       jq
+      perl
       procps
       steam-rom-manager
     ];
@@ -376,6 +453,7 @@ let
     name = "vector-development-configure-retroachievements";
     runtimeInputs = with pkgs; [
       coreutils
+      util-linux
     ];
     text = builtins.readFile ./scripts/configure-retroachievements.bash;
   };
@@ -409,6 +487,16 @@ let
     ];
     text = builtins.readFile ./scripts/remap-gaming-controller.bash;
   };
+  emulatorFastForwardConfig = pkgs.writeShellApplication {
+    name = "vector-development-configure-emulator-fast-forward";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      python3
+      util-linux
+    ];
+    text = builtins.readFile ./scripts/configure-emulator-fast-forward.bash;
+  };
   gamingControllerUdevRules = pkgs.writeTextFile {
     name = "vector-8bitdo-remap-udev-rules";
     destination = "/lib/udev/rules.d/74-vector-8bitdo-remap.rules";
@@ -420,6 +508,9 @@ let
   };
   retroArchCouchHotkeys = pkgs.writeText "retroarch-couch-hotkeys.cfg" (
     builtins.readFile ./configs/retroarch-couch-hotkeys.cfg
+  );
+  retroArchPs1Controller = pkgs.writeText "retroarch-ps1-controller.cfg" (
+    builtins.readFile ./configs/retroarch-ps1-controller.cfg
   );
   dolphinGameCubeControllerConfig = pkgs.writeText "dolphin-gcpad-8bitdo.ini" (
     builtins.readFile ./configs/dolphin-gcpad-8bitdo.ini
@@ -471,8 +562,20 @@ in
 
   boot.kernelModules = [ "uinput" ];
 
+  security.sudo.extraRules = [
+    {
+      users = [ "gaming" ];
+      commands = [
+        {
+          command = "${pkgs.systemd}/bin/systemctl restart gaming-controller-remap.service";
+          options = [ "NOPASSWD" ];
+        }
+      ];
+    }
+  ];
+
   systemd.services.gaming-controller-remap = {
-    description = "Remap the couch controller and provide the RPCS3 fast-forward paddle";
+    description = "Remap the couch controller and provide shared emulator hotkeys";
     wantedBy = [ "multi-user.target" ];
     after = [ "systemd-udev-settle.service" ];
     serviceConfig = {
@@ -493,6 +596,20 @@ in
   ];
 
   systemd.user.services = {
+    emulator-fast-forward-config = {
+      description = "Configure L4 fast-forward across the couch emulators";
+      wantedBy = [ "graphical-session.target" ];
+      before = [ "steam-big-picture.service" ];
+      partOf = [ "graphical-session.target" ];
+      restartTriggers = [ emulatorFastForwardConfig ];
+      unitConfig.ConditionUser = "gaming";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${emulatorFastForwardConfig}/bin/vector-development-configure-emulator-fast-forward /home/gaming";
+        RemainAfterExit = true;
+      };
+    };
+
     dolphin-controller-config = {
       description = "Configure Dolphin for the couch gaming controller";
       wantedBy = [ "graphical-session.target" ];
@@ -556,7 +673,7 @@ in
       unitConfig.ConditionUser = "gaming";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions}";
+        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions} ${rugratsSteamArtwork}";
         RemainAfterExit = true;
       };
     };
@@ -569,8 +686,12 @@ in
         steamRomManagerSettings
         melonDsOptions
       ];
-      wants = [ "vector-gaming-display.service" ];
+      wants = [
+        "emulator-fast-forward-config.service"
+        "vector-gaming-display.service"
+      ];
       after = [
+        "emulator-fast-forward-config.service"
         "graphical-session.target"
         "rpcs3-controller-config.service"
         "steam-rom-library.service"
@@ -653,7 +774,7 @@ in
 
   environment.systemPackages = with pkgs; [
     azahar
-    cemu
+    cemuPackage
     dolphin-emu
     igir
     ludusavi

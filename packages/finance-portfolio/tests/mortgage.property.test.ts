@@ -19,7 +19,9 @@ function levelPayment(pence: number, months: number, rate: number) {
   return pence / discountSum;
 }
 
-it("settles the mortgage by maturity and reconciles each payment to the penny", () => {
+// Vector also runs the normal test command with the full fuzz sample.
+const mortgageOptions = parameters.numRuns > 100 ? { timeout: 180_000 } : {};
+it("settles the mortgage by maturity and reconciles each payment to the penny", mortgageOptions, () => {
   fc.assert(fc.property(loans, ({ pence, months, rate, extra, repaymentType }) => {
     const firstPaymentDate = "2027-01-31";
     const schedule = buildMortgageSchedule({

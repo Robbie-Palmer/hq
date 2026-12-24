@@ -35,10 +35,18 @@
       pkgsFor = system: import nixpkgs { inherit system; };
       configurationRevision =
         let
+          stagedRevisionPath = ./configuration-revision;
+          stagedRevision =
+            if builtins.pathExists stagedRevisionPath then
+              nixpkgs.lib.strings.removeSuffix "\n" (builtins.readFile stagedRevisionPath)
+            else
+              null;
           cleanRevision = self.rev or null;
           dirtyRevision = self.dirtyRev or null;
         in
-        if cleanRevision != null then
+        if stagedRevision != null && stagedRevision != "" then
+          stagedRevision
+        else if cleanRevision != null then
           cleanRevision
         else if dirtyRevision != null then
           dirtyRevision
@@ -127,6 +135,11 @@
       formatter = forAllSystems (system: (pkgsFor system).nixfmt-rfc-style);
 
       packages.x86_64-linux.nixos-anywhere = nixos-anywhere.packages.x86_64-linux.default;
+
+      packages.x86_64-linux.finance-signoff-image =
+        import ./finance-signoff/image.nix nixpkgs2605.legacyPackages.x86_64-linux;
+
+      packages.x86_64-linux.finance-signoff-node = nixpkgs2605.legacyPackages.x86_64-linux.nodejs_24;
 
       packages.x86_64-linux.host-lifecycle-vm-test =
         let

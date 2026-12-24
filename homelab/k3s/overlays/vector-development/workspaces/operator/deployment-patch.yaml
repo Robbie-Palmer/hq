@@ -263,8 +263,8 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: t3-code-runtime
-                  key: GH_TOKEN
-                  optional: false
+                  key: VULNERABILITY_CONTROLLER_GH_TOKEN
+                  optional: true
           envFrom:
             - secretRef:
                 name: t3-code-work-graph

@@ -1,5 +1,10 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@hq/ui/card";
+import { Input } from "@hq/ui/input";
+import { cn } from "@hq/ui/styles";
 import {
   CirclePlus,
   Refrigerator,
@@ -30,10 +35,6 @@ import {
   KitchenStockGroups,
 } from "@/components/recipes/kitchen/kitchen-stock-components";
 import { RecipeMatchCard } from "@/components/recipes/recipe-card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
   useKitchenStockActions,
   useKitchenStockQuery,
@@ -60,7 +61,6 @@ import {
   type KitchenRecipeView,
   type KitchenStock,
 } from "@/lib/domain/recipe/kitchen";
-import { cn } from "@/lib/generic/styles";
 import { toggleRecipe } from "@/lib/shopping/shoppingListStore";
 
 const CATALOG_RESULT_LIMIT = 18;

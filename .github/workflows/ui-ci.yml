@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - "ui/**"
-      - "packages/finance-*/**"
-      - "packages/personal-finance-contracts/**"
-      - "packages/iso-codes/**"
-      - "packages/planning-case-domain/**"
-      - "packages/ts-base/**"
-      - "packages/browser-base/**"
+      - "scripts/affected-projects.mjs"
+      - "scripts/sonar-reports.mjs"
+      - ".github/workflows/affected-projects.yml"
+      - ".github/workflows/ui-ci.yml"
+      - "mise.lock"
+      - "patches/**"
+      - "packages/**"
+      - "functions/**"
       - "cpp/autonomic-satellite-swarm/**"
       - "cpp/mise.toml"
       - ".github/workflows/ui-ci.yml"
@@ -22,9 +24,55 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ui-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  finance:
-    name: Test and build The Long Sum
+  scope:
+    uses: ./.github/workflows/affected-projects.yml # zizmor: ignore[self-repository]
+
+  signoff:
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    uses: ./.github/workflows/finance-signoff.yml # zizmor: ignore[self-repository]
+
+  # The site job already runs these checks for mixed changes. On finance-only
+  # PRs they can run independently of the export and browser tests.
+  finance-conventions:
+    needs: scope
+    if: needs.scope.outputs.finance == 'true' && needs.scope.outputs.site != 'true'
+    name: Check shared UI conventions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - &pnpm-store
+        name: Get pnpm store directory
+        id: pnpm-store
+        shell: bash
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - &restore-pnpm
+        name: Restore pnpm store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - run: "mise run //ui:lint ::: //ui:lint:duplicate-jsx ::: //ui:audit:react-components"
+
+  # Only duplicate tests wait for Vector. Site and browser checks start after scope.
+  finance-tests:
+    needs: [scope, signoff]
+    if: >-
+      !cancelled() && needs.scope.outputs.finance == 'true' &&
+      needs.signoff.outputs.verified != 'true'
+    name: Test The Long Sum
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,14 +81,32 @@ jobs:
           persist-credentials: false
 
       - uses: $/.github/actions/setup-mise
-
+      - *pnpm-store
+      - *restore-pnpm
       - name: Test the finance app and standalone layout
         run: mise run //ui:finance:test
 
+  finance:
+    needs: scope
+    if: needs.scope.outputs.finance == 'true'
+    name: Build and verify The Long Sum in Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+      - *pnpm-store
+      - *restore-pnpm
+
       - name: Build and verify the finance routes
-        run: mise run //ui:finance:build
+        run: mise run //ui:finance:integration
 
   ci:
+    needs: scope
+    if: needs.scope.outputs.site == 'true'
     runs-on: ubuntu-latest
     environment:
       name: production-site-ui
@@ -56,10 +122,7 @@ jobs:
 
       # Cache the pnpm content-addressable store so installs restore packages
       # from disk instead of re-downloading them on every run.
-      - name: Get pnpm store directory
-        id: pnpm-store
-        shell: bash
-        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - *pnpm-store
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -93,7 +156,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ui/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**') }}
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**', 'packages/ui/src/**', 'packages/browser-base/src/**') }}
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             nextjs-${{ runner.os }}-

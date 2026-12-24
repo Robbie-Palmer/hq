@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { Check, LoaderCircle, Monitor, Plus, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -7,7 +8,6 @@ import {
   type Provider,
   ProviderIcon,
 } from "@/components/recipes/auth-providers";
-import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { PanelHead } from "./panel-head";
 

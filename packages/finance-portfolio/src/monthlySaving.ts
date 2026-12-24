@@ -1,5 +1,6 @@
 import { differenceInCalendarMonths, parseISO } from "date-fns";
-import type { HouseholdMonth, HouseholdPlan, PlanAccount } from "./household";
+import { sumAmounts } from "finance-money";
+import type { HouseholdMonth, HouseholdPlan, PlanAccount, StatementPeriod } from "./household";
 import { canDraw } from "./householdLedger";
 
 export type SavingTarget = {
@@ -14,6 +15,9 @@ export type SavingTarget = {
     memberId: string;
     gross: number;
     until?: string;
+    /** Only resume a quote for the same pay and pension after a break. */
+    payroll?: { annualNetPay: number; annualPension: number };
+    excludedYears?: number[];
     /** For personal contributions, the payroll used to calculate relief. */
     workplaceId?: string;
     /** Annual salary forgone, excluding any employer match. */
@@ -36,8 +40,9 @@ export function reserveCash(plan: HouseholdPlan, ids: string[]) {
     canDraw(a, plan.startDate) && !a.feeRate && !a.taxRate && !a.excludeFromFi);
 }
 
-export const subscriptionYear = (date: string) =>
-  Number(date.slice(0, 4)) - Number(date.slice(5, 7) < "04");
+// Month-only plans treat April as the first payroll of the new year.
+export const subscriptionYear = (date: string, dated = false) =>
+  Number(date.slice(0, 4)) - Number(date.slice(5) < (dated ? "04-06" : "04"));
 
 const pennies = (amount: number) => Math.floor(Math.max(0, amount) * 100 + 1e-7) / 100;
 
@@ -61,9 +66,16 @@ function spareCash(row: HouseholdMonth, opening: HouseholdMonth["balances"], cas
 function payrollFits(plan: HouseholdPlan, target: SavingTarget, date: string, index: number) {
   const { pension, cost, id } = target;
   if (!pension || (pension.until && date >= pension.until)) return false;
-  return plan.work.some(w => w.memberId === pension.memberId && w.pensionAccountId === (pension.workplaceId ?? id) &&
-    date >= w.startDate && (!w.endDate || date < w.endDate) &&
-    (w.monthlyNetPay?.[index] ?? w.annualNetPay / 12) >= cost);
+  if (pension.excludedYears?.includes(subscriptionYear(date, !!plan.periods))) return false;
+  const { payroll } = pension;
+  return plan.work.some(w => {
+    if (w.memberId !== pension.memberId || w.pensionAccountId !== (pension.workplaceId ?? id)) return false;
+    if (!dueInMonth({ from: w.startDate, until: w.endDate }, date)) return false;
+    const pay = w.monthlyNetPay?.[index] ?? w.annualNetPay / 12;
+    if (payroll && (w.annualNetPay !== payroll.annualNetPay || w.annualPension !== payroll.annualPension ||
+      Math.round(pay * 100) !== Math.round(payroll.annualNetPay * 100 / 12))) return false;
+    return pay >= cost;
+  });
 }
 
 export function dueInMonth(target: Pick<SavingTarget,"from"|"until">, date:string) {
@@ -80,7 +92,7 @@ function contribution(plan: HouseholdPlan, used: Map<string, number>, target: Sa
   if (pension) return available >= cost && payrollFits(plan, target, row.date, index) ? cost : 0;
   const amount = Math.min(available, cost);
   if (isa) {
-    const year = subscriptionYear(row.date);
+    const year = subscriptionYear(row.date, !!plan.periods);
     const key = `${year}:${isa.owner}`;
     const paid = used.get(key) ?? 0;
     const payment = pennies(Math.min(amount, (isa.room[year] ?? 0) - paid));
@@ -136,6 +148,26 @@ export function monthlySaver(plan: HouseholdPlan, policy: MonthlySavingPolicy) {
   };
 }
 
+// Derive the lender's rate from the original schedule. Keep scheduled bills
+// separate from the extra principal paid once on each statement date.
+export function adjustLoan(periods: StatementPeriod[], account: PlanAccount) {
+  let balance = -account.balance;
+  return periods.map((p) => ({
+    ...p,
+    flows: p.flows.map((f) => {
+      if (f.debtId !== account.id || balance <= 0) return f;
+      const interest = f.mortgageInterest ?? Math.max(0, sumAmounts(-f.amount, -(f.principal ?? 0), -(f.fees ?? 0)));
+      const monthlyRate = interest / balance;
+      balance -= f.principal ?? 0;
+      return {
+        ...f,
+        mortgageInterest: undefined,
+        overpayment: { monthlyRate, extra: 0 },
+      };
+    }),
+  }));
+}
+
 // Preserve the lender's scheduled payment. The engine charges each period's
 // interest on the remaining principal, even after overpayments stop.
 export function mortgagePath(
@@ -144,6 +176,10 @@ export function mortgagePath(
   costs?: Map<string, number>,
 ) {
   let balance = -account.balance;
+  if (plan.periods && !costs) {
+    if (!plan.periods.some(p => p.flows.some(f => f.debtId === account.id))) return null;
+    return { ...plan, periods: adjustLoan(plan.periods, account) };
+  }
   let previous = plan.startDate;
   let matched = false;
   const flows = plan.flows
