@@ -4,9 +4,23 @@ let
   rpcs3Package = pkgs.callPackage ../../packages/rpcs3-appimage.nix { };
   cemuPackage = pkgs.cemu.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
-      (pkgs.fetchurl {
-        url = "https://patch-diff.githubusercontent.com/raw/cemu-project/Cemu/pull/1519.patch";
-        hash = "sha256-GvJziMhumc0r/AU1UtjgaDx3xwUn32KNkJ3rSrwFaAM=";
+      # Cemu PR 1519 is a three-commit series. Fetch each commit separately so
+      # patch normalization preserves their application order.
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/71c9faaba83a25510300dd528ab3fb1db3e0fb01.patch";
+        hash = "sha256-3XGIBR6hJllf0YBxI9LMuyme8JjHu+8J73UqObYGDfQ=";
+        excludes = [
+          "src/resource/icons8_hotkeys.ico"
+          "src/resource/icons8_hotkeys.png"
+        ];
+      })
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/31ab6b8164755f0759b933647e3d43a166a9ed0b.patch";
+        hash = "sha256-FkDqTuGNexkXc4PwnIMYlW/p0/quKbnuYJpPpev431Y=";
+      })
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/d61727782fa472b9c664a23a0c9ab42a63c9d0ec.patch";
+        hash = "sha256-BSC6gSDHjYRIwogzNgAqZ3r8JtVHI2cBtuhPX0HzA5w=";
       })
       ./patches/cemu-toggle-fast-forward-2x.patch
     ];
