@@ -67,6 +67,7 @@ export VECTOR_DEVELOPMENT_SSH_HOST_KEY_ALIAS=vector-development.tailaa0e46.ts.ne
 homelab_directory=${source_directory}/homelab
 scripts_directory=${homelab_directory}/scripts
 network_helper=${scripts_directory}/vector_network.py
+game_activity_helper=${scripts_directory}/vector-development-game-active.sh
 
 lan_address=$(doppler secrets get VECTOR_DEVELOPMENT_LAN_ADDRESS \
   --project "${VECTOR_DEVELOPMENT_DOPPLER_PROJECT}" \
@@ -87,6 +88,10 @@ if [[ ! ${initrd_ssh_port} =~ ^[1-9][0-9]{0,4}$ ]] \
 fi
 if [[ ! -f ${network_helper} ]]; then
   echo "the Vector network helper is missing: ${network_helper}" >&2
+  exit 1
+fi
+if [[ ! -f ${game_activity_helper} ]]; then
+  echo "the Vector game activity helper is missing: ${game_activity_helper}" >&2
   exit 1
 fi
 if [[ ${tailnet_target} != *@* || -z ${tailnet_host} ]]; then
@@ -148,10 +153,28 @@ if ! target=$(running_target); then
   exit 1
 fi
 export VECTOR_DEVELOPMENT_TAILNET_TARGET=${target}
+source "${scripts_directory}/vector-development-ssh.sh"
+vector_development_prepare_ssh "${target}"
+
+defer_if_game_active() {
+  local activity_status
+
+  if ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" \
+    'bash -s' <"${game_activity_helper}"; then
+    echo "Vector update deferred while a game is running"
+    exit 75
+  else
+    activity_status=$?
+  fi
+  if [[ ${activity_status} != 1 ]]; then
+    echo "could not determine whether Vector is running a game" >&2
+    return "${activity_status}"
+  fi
+}
+
+defer_if_game_active
 
 if [[ ${VECTOR_UPDATE_VERIFY_ONLY_IF_CURRENT:-0} == 1 ]]; then
-  source "${scripts_directory}/vector-development-ssh.sh"
-  vector_development_prepare_ssh "${target}"
   running_revision=$(ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" \
     'nixos-version --configuration-revision')
   if [[ ${running_revision} == "${source_revision}" ]]; then
@@ -166,8 +189,7 @@ VECTOR_DEVELOPMENT_REBUILD_ACTION=boot \
   VECTOR_DEVELOPMENT_SKIP_HEALTH=1 \
   "${scripts_directory}/rebuild-vector-development.sh"
 
-source "${scripts_directory}/vector-development-ssh.sh"
-vector_development_prepare_ssh "${target}"
+defer_if_game_active
 ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" \
   'test "$(hostname)" = vector-development && systemd-run --quiet --unit=vector-update-reboot --on-active=2s systemctl reboot'
 

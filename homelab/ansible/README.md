@@ -52,6 +52,12 @@ commit that touched a path in `vector-development-update-paths.txt` with the
 last successful update. It does not run a GitHub Actions runner and accepts no
 inbound webhook.
 
+Before starting a rebuild and again immediately before requesting the reboot,
+the controller checks for every emulator configured in Vector's Steam library.
+If a game is running, it records the update as pending and retries on a later
+timer run without interrupting the gaming session. The second check covers a
+game launched while a NixOS generation is being built.
+
 The reconciler is a checked-in Python program. Pydantic validates its settings
 and state model, and it writes `state.json` atomically. The shell apply program
 only sequences the existing wake, rebuild, reboot, and health commands. TCP

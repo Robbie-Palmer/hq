@@ -4888,7 +4888,16 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(!emulatorFastForward.includes("SpeedToggle"));
   assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
   assert.ok(emulatorFastForward.includes("'16733 -1'"));
-  assert.ok(gamingConfig.includes("cemu-project/Cemu/pull/1519.patch"));
+  for (const commit of [
+    "71c9faaba83a25510300dd528ab3fb1db3e0fb01",
+    "31ab6b8164755f0759b933647e3d43a166a9ed0b",
+    "d61727782fa472b9c664a23a0c9ab42a63c9d0ec",
+  ]) {
+    assert.ok(gamingConfig.includes(`cemu-project/Cemu/commit/${commit}.patch`));
+  }
+  assert.ok(gamingConfig.includes("pkgs.fetchpatch"));
+  assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.ico"'));
+  assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.png"'));
   assert.ok(gamingConfig.includes("cemu-toggle-fast-forward-2x.patch"));
   assert.ok(
     dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),

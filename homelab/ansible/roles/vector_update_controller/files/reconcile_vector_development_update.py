@@ -30,6 +30,7 @@ DEFAULT_STATE_DIRECTORY = Path("/var/lib/vector-update-controller")
 DEFAULT_APPLY_SCRIPT = Path(
     "/usr/local/lib/vector-update-controller/apply-vector-development-update"
 )
+DEFERRED_APPLY_STATUS = 75
 
 
 def camel_alias(field_name: str) -> str:
@@ -277,6 +278,9 @@ class Reconciler:
                 and state.status == "failed"
                 and source_revision == state.last_attempted_source_revision
             )
+            deferred_status: Literal["pending", "failed"] = (
+                "failed" if state.status in ("failed", "applying") else "pending"
+            )
             state = state.model_copy(
                 update={
                     "last_attempted_source_revision": source_revision,
@@ -308,6 +312,17 @@ class Reconciler:
                 check=False,
                 env=apply_environment,
             )
+            if result.returncode == DEFERRED_APPLY_STATUS:
+                state = updated_state(
+                    state,
+                    status=deferred_status,
+                    source_revision=source_revision,
+                    relevant_revision=relevant_revision,
+                    message="Vector update deferred while a game is running",
+                )
+                state.write(self.state_path)
+                print("Vector update deferred while a game is running")
+                return
             if result.returncode != 0:
                 state = updated_state(
                     state,

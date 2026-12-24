@@ -437,6 +437,7 @@ for script in \
   scripts/provision-vector-development-remote-boot.sh \
   scripts/wake-vector-development.sh \
   scripts/shutdown-vector-development.sh \
+  scripts/vector-development-game-active.sh \
   scripts/install-vector-update-controller-credentials.sh \
   ansible/roles/vector_update_controller/files/apply-vector-development-update.sh
 do
