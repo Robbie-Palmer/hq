@@ -8,6 +8,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { HouseholdAllocation } from "./household-allocation";
+import { SavingSchedule, SavingSummary } from "./saving-schedule";
 import { ScenarioEvents } from "./scenario-events";
 import {
   availablePensions,
@@ -18,6 +19,7 @@ import {
 } from "./scenario-plan";
 import { TimelineComparison } from "./scenario-results";
 import { ScenarioStatement } from "./scenario-statement";
+import { SippFields } from "./sipp-fields";
 import { TimelineLibrary, useTimelineDraft } from "./timeline-library";
 import { TimelineMilestones } from "./timeline-milestones";
 import { Amount, gbp, monthLabel, selection } from "./tradeoff-fields";
@@ -66,6 +68,7 @@ function PensionChoice({
         onChange={(e) =>
           update({
             pensionAccountId: e.target.value || undefined,
+            sipp: undefined,
           })
         }
       >
@@ -109,6 +112,7 @@ function PersonFields({
         change={(stopDate) => update({ stopDate })}
       />
       <PensionChoice person={m} options={options} update={update} />
+      <SippFields person={m} accounts={options} update={update} />
       <Amount
         label="Monthly pension in"
         value={m.monthlyPension}
@@ -241,11 +245,18 @@ function Results({
   const summary = result.summary;
   return (
     <div className="space-y-3" aria-live="polite">
-      <ComparisonTable comparison={comparison} />
-      <p>
-        Change in final net worth{" "}
-        <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
-      </p>
+      {baseline ? (
+        <ComparisonTable comparison={comparison} />
+      ) : (
+        <p role="alert">{comparison.referenceError}</p>
+      )}
+      <SavingSummary plan={result.plan} rows={result.rows} />
+      {baseline && (
+        <p>
+          Change in final net worth{" "}
+          <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         Cash can run out before other accessible accounts. Unfunded spending
         adds to borrowing at 7% a year with no repayments.
@@ -255,14 +266,16 @@ function Results({
         Payroll estimates are already reflected in take-home pay. Partial totals
         include only months with a known breakdown.
       </p>
-      <TimelineComparison
-        baseline={baseline}
-        scenario={result}
-        reference={comparison.comparedTo}
-        title={comparison.title}
-        mix={editor.draft.riskMix}
-        changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
-      />
+      {baseline && (
+        <TimelineComparison
+          baseline={baseline}
+          scenario={result}
+          reference={comparison.comparedTo}
+          title={comparison.title}
+          mix={editor.draft.riskMix}
+          changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
+        />
+      )}
       <ScenarioStatement projection={result} />
       <HouseholdAllocation
         plan={result.plan}
@@ -278,8 +291,8 @@ function Introduction({ start }: Readonly<{ start: string }>) {
     <>
       <p>
         Set each person’s pay and first month off work, then compare your
-        changes with another saved timeline or with the same plan without
-        events. All amounts are in pounds.
+        changes with another saved timeline or with the same plan without events
+        or monthly savings. All amounts are in pounds.
       </p>
       <p className="text-xs text-muted-foreground">
         This trial uses the central forecast from {monthLabel(start)}. Pay and
@@ -338,29 +351,18 @@ function Editor({
         value={draft.annualSpending}
         onChange={(annualSpending) => setDraft({ ...draft, annualSpending })}
       />
-      <div className="grid gap-3 xl:grid-cols-2">
-        {draft.members.map((m) => (
-          <PersonFields
-            key={m.memberId}
-            person={m}
-            input={input}
-            tracker={tracker}
-            update={(patch) =>
-              setDraft({
-                ...draft,
-                members: draft.members.map((person) =>
-                  person === m ? { ...m, ...patch } : person,
-                ),
-              })
-            }
-          />
-        ))}
-      </div>
+      <HouseholdMembers input={input} tracker={tracker} editor={editor} />
       <ScenarioEvents
         scenario={draft}
         tracker={tracker}
         start={input.facts.startDate}
         change={(events) => setDraft({ ...draft, events })}
+      />
+      <SavingSchedule
+        input={input}
+        tracker={tracker}
+        s={draft}
+        change={(savings) => setDraft({ ...draft, savings })}
       />
       <Button variant="outline" onClick={() => editor.open()}>
         Reset household timeline
@@ -417,7 +419,7 @@ function ComparisonTable({
 }: Readonly<{
   comparison: Extract<
     Comparison,
-    { result: NonNullable<Comparison["result"]> }
+    { baseline: NonNullable<Comparison["baseline"]> }
   >;
 }>) {
   const { result, baseline } = comparison;
@@ -457,6 +459,38 @@ function ComparisonTable({
           />
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function HouseholdMembers({
+  input,
+  tracker,
+  editor,
+}: Readonly<{
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+  editor: ReturnType<typeof useTimelineDraft>;
+}>) {
+  const { draft, set: setDraft } = editor;
+  return (
+    <div className="grid gap-3 xl:grid-cols-2">
+      {draft.members.map((m) => (
+        <PersonFields
+          key={m.memberId}
+          person={m}
+          input={input}
+          tracker={tracker}
+          update={(patch) =>
+            setDraft({
+              ...draft,
+              members: draft.members.map((person) =>
+                person === m ? { ...m, ...patch } : person,
+              ),
+            })
+          }
+        />
+      ))}
     </div>
   );
 }

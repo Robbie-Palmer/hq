@@ -34,6 +34,7 @@ async function firstFunded(
   tick: ReturnType<typeof checkpoint>,
   coast: boolean,
 ) {
+  const jobs = plan.savingPolicy ? extendFinalRoles(plan).work : [];
   for (const [i, period] of earnings.entries()) {
     if (coast && month(period.date) >= month(plan.retirementDate)) break;
     await tick(i, periods.length);
@@ -45,7 +46,11 @@ async function firstFunded(
           periods,
           retirementDate,
           flows: [],
-          work: [],
+          work: jobs.map((job) =>
+            job.endDate && job.endDate < period.date
+              ? job
+              : { ...job, endDate: period.date },
+          ),
         })({})
       )
         return period.date;

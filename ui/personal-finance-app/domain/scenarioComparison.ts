@@ -49,14 +49,19 @@ export function scenarioProjection(plan: HouseholdPlan) {
 // month's earnings at the opening would fund bills that fall before payday.
 export function statementPayroll(plan: HouseholdPlan): HouseholdPlan {
   if (!plan.periods) return plan;
+  // The saving engine needs the original employment windows. It credits
+  // these jobs on payday itself, after earlier bills in the same period.
+  const work = plan.savingPolicy ? plan.work : [];
   const periods = plan.periods.map((period) => {
     const date = period.date;
     const month = date.slice(0, 7);
-    const employees = plan.work.filter(
-      (w) =>
-        w.startDate.slice(0, 7) <= month &&
-        month < (w.endDate ?? plan.retirementDate).slice(0, 7),
-    );
+    const employees = plan.savingPolicy
+      ? []
+      : plan.work.filter(
+          (w) =>
+            w.startDate.slice(0, 7) <= month &&
+            month < (w.endDate ?? plan.retirementDate).slice(0, 7),
+        );
     const netIncome = sumAmounts(
       period.netIncome ?? 0,
       ...employees.map((w) => w.annualNetPay / 12),
@@ -83,5 +88,5 @@ export function statementPayroll(plan: HouseholdPlan): HouseholdPlan {
     ].sort((a, b) => a.date.localeCompare(b.date));
     return { ...period, flows, netIncome };
   });
-  return { ...plan, periods, work: [], flows: [] };
+  return { ...plan, periods, work, flows: [] };
 }

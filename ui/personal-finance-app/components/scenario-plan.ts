@@ -6,6 +6,7 @@ import {
   forecastCashFlowAccountId,
   futureCashFlowForecastItems,
 } from "../domain/futureCashFlow";
+import { applyScenarioSavings } from "../domain/householdOptimiser";
 import { householdWorkPlan } from "../domain/householdScenario";
 import {
   type RetirementStopSearchInput,
@@ -17,6 +18,7 @@ import { scenarioTaxes } from "../domain/scenarioTaxes";
 import { planningMembers } from "../domain/statePension";
 import { linkedJobs } from "../domain/timelineJobs";
 import { todayIsoDate } from "../lib";
+import { allocationOptions, reserveAccounts } from "./allocation-options";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
 export const scenarioFields = selectAssetTrackerFields(
@@ -28,6 +30,10 @@ export const scenarioFields = selectAssetTrackerFields(
   "employmentPayReferences",
   "futureCashFlows",
   "localDatasetId",
+  "taxPosition",
+  "taxEstimate",
+  "accountDetails",
+  "emergencyFundAnalysis",
 );
 export type ScenarioTracker = ReturnType<typeof scenarioFields>;
 export type ScenarioInput = RetirementStopSearchInput;
@@ -120,6 +126,17 @@ function linkedCosts(
 }
 
 function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
+  for (const person of s.members) {
+    const accounts = availablePensions(input, t, person.memberId);
+    if (
+      [person.pensionAccountId, person.sipp?.accountId].some(
+        (id) => id && !accounts.some((a) => a.id === id),
+      )
+    )
+      throw new Error(
+        "Choose a pension owned by this person with an opening balance.",
+      );
+  }
   const { retired } = retirementStopScenarios({
     ...input,
     facts: {
@@ -132,13 +149,31 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
     },
   });
   const base = retirementRiskPlan(retired, input.assumption, retired.startDate);
+  const plan = householdWorkPlan(
+    { ...base, shortfallBorrowingRate: 0.07 },
+    s,
+    t.jobMoveScenarios,
+  );
+  if (!s.savings) return scenarioProjection(plan);
+  const today = planningStart(plan.startDate);
+  const { choices } = allocationOptions(plan, t, undefined, today);
   return scenarioProjection(
-    householdWorkPlan(
-      { ...base, shortfallBorrowingRate: 0.07 },
-      s,
-      t.jobMoveScenarios,
+    applyScenarioSavings(
+      {
+        plan,
+        choices,
+        members: s.members,
+        today,
+        cashIds: reserveAccounts(plan, t).map((a) => a.id),
+      },
+      s.savings,
     ),
   );
+}
+
+export function planningStart(start: string) {
+  const today = todayIsoDate();
+  return today > start ? today : start;
 }
 
 function checkTimeline(
@@ -156,21 +191,10 @@ function checkTimeline(
     throw new Error(
       `Use a timeline with the same people, currency and forecast end date. Open “${s.name}” to update it or choose another comparison.`,
     );
-  for (const person of s.members) {
-    if (
-      person.pensionAccountId &&
-      !availablePensions(input, t, person.memberId).some(
-        (a) => a.id === person.pensionAccountId,
-      )
-    )
-      throw new Error(
-        "Choose a pension owned by this person with an opening balance.",
-      );
-  }
 }
 
 function referenceTimeline(s: HouseholdScenario, t: ScenarioTracker) {
-  if (!s.compareId) return { ...s, events: undefined };
+  if (!s.compareId) return { ...s, events: undefined, savings: undefined };
   const saved = t.householdScenarios.find((p) => p.id === s.compareId);
   if (!saved || saved.id === s.id || saved.scopeMemberId !== s.scopeMemberId)
     throw new Error("Select another saved timeline in this view.");
@@ -208,6 +232,11 @@ export function compareHousehold(
 ) {
   if (draft.annualSpending < 0.01)
     return { error: "Enter annual spending of at least £0.01." };
+  if (draft.savings?.targets.some((t) => !t.accountId || !t.amount || !t.start))
+    return {
+      error:
+        "Choose a destination, monthly amount and start month for each payment.",
+    };
   const parsed = HouseholdScenarioSchema.safeParse(draft);
   if (!parsed.success)
     return { error: parsed.error.issues[0]?.message ?? "Check the scenario." };
@@ -217,7 +246,6 @@ export function compareHousehold(
     checkTimeline(input, t, s);
     checkEventDates(input.facts.startDate, s, source);
     if (s.compareId) checkTimeline(input, t, reference);
-    const baseline = trial(input, t, reference);
     const result = trial(input, t, s);
     const today = todayIsoDate();
     const taxes = (projection: typeof result, timeline: HouseholdScenario) =>
@@ -228,15 +256,31 @@ export function compareHousehold(
         t.employmentPayReferences,
         today,
       );
-    return {
-      baseline,
-      result,
-      tax: taxes(result, s),
-      referenceTax: taxes(baseline, reference),
-      household: t.household,
-      title: s.name,
-      comparedTo: s.compareId ? reference.name : "No events",
-    };
+    const tax = taxes(result, s);
+    try {
+      const baseline = trial(input, t, reference);
+      const defaultName = s.savings
+        ? "No events or monthly split"
+        : "No events";
+      return {
+        baseline,
+        result,
+        tax,
+        referenceTax: taxes(baseline, reference),
+        household: t.household,
+        title: s.name,
+        comparedTo: s.compareId ? reference.name : defaultName,
+      };
+    } catch (cause) {
+      if (!s.compareId) throw cause;
+      const reason =
+        cause instanceof Error ? cause.message : "Check the saved timeline.";
+      return {
+        result,
+        tax,
+        referenceError: `Cannot compare with “${reference.name}”. ${reason} You can still save this timeline.`,
+      };
+    }
   } catch (cause) {
     return {
       error: cause instanceof Error ? cause.message : "Check the timeline.",
