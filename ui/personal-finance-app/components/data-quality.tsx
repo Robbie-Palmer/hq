@@ -22,7 +22,8 @@ const selectReview = selectAssetTrackerFields(
   "baseCurrency",
   "valuationDate",
 );
-type Props = { review: ForecastReview; money: (n: number) => string };
+type Props = Readonly<{ review: ForecastReview; money: (n: number) => string }>;
+type ImpactProps = Props & Readonly<{ date: string | null }>;
 const month = (date: string) => format(parseISO(date), "MMM yyyy");
 const dateLabel = (date: string | null) =>
   date ? month(date) : `Beyond ${FI_PROJECTION_MAX_YEARS} years`;
@@ -42,13 +43,13 @@ function TestValue({
   value,
   onChange,
   display,
-}: {
+}: Readonly<{
   label: string;
   values: number[];
   value: number;
   onChange: (v: number) => void;
   display: (v: number) => string;
-}) {
+}>) {
   return (
     <label className="grid gap-1 text-xs text-muted-foreground">
       {label}
@@ -82,7 +83,7 @@ function ImpactResult({
   money,
   selected,
   date,
-}: Props & { selected?: ReviewRow; date: string | null }) {
+}: ImpactProps & Readonly<{ selected?: ReviewRow }>) {
   const result = useMemo(
     () => (selected ? review.project(selected.change) : null),
     [selected, review],
@@ -129,12 +130,12 @@ function ImpactRanking({
   selected,
   money,
   choose,
-}: {
+}: Readonly<{
   rows: ReviewRow[];
   selected?: ReviewRow;
   money: Props["money"];
   choose: (id: string) => void;
-}) {
+}>) {
   const largest = Math.max(0.01, Math.abs(rows[0]?.gap ?? 0));
   return (
     <>
@@ -188,7 +189,7 @@ function ImpactControls({
   money,
   changeMonthly,
   changePercent,
-}: {
+}: Readonly<{
   balance?: ReviewRow;
   spending: number | null;
   percent: number;
@@ -196,7 +197,7 @@ function ImpactControls({
   money: Props["money"];
   changePercent: (n: number) => void;
   changeMonthly: (n: number) => void;
-}) {
+}>) {
   return (
     <div className="flex flex-wrap gap-3">
       {balance && (
@@ -222,11 +223,11 @@ function ImpactControls({
     </div>
   );
 }
-function Impact({ review, money, date }: { date: string | null } & Props) {
-  const [percent, changePercent] = useState(-10);
-  const [trial, changeMonthly] = useState(100);
+function Impact({ review, money, date }: ImpactProps) {
+  const [percent, setPercent] = useState(-10);
+  const [trial, setTrial] = useState(100);
   const monthly = validMonthlyAmount(trial, review.spending);
-  const [key, choose] = useState("");
+  const [key, setKey] = useState("");
   const rows = useMemo(
     () => rankCorrections(review, percent, monthly),
     [review, percent, monthly],
@@ -244,12 +245,12 @@ function Impact({ review, money, date }: { date: string | null } & Props) {
           percent={percent}
           monthly={monthly}
           changePercent={(value) => {
-            if (balance) choose(balance.key);
-            changePercent(value);
+            if (balance) setKey(balance.key);
+            setPercent(value);
           }}
           changeMonthly={(value) => {
-            choose("budget");
-            changeMonthly(value);
+            setKey("budget");
+            setTrial(value);
           }}
         />
         <ImpactResult
@@ -264,7 +265,7 @@ function Impact({ review, money, date }: { date: string | null } & Props) {
               rows={rows}
               selected={selected}
               money={money}
-              choose={choose}
+              choose={setKey}
             />
             <p className="text-xs text-muted-foreground">
               A positive change means more capital needed. Spending changes the
@@ -324,9 +325,9 @@ function Records({ review, money }: Props) {
 
 function PersonCoverage({
   person,
-}: {
+}: Readonly<{
   person: ForecastReview["people"][number];
-}) {
+}>) {
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap justify-between gap-1">
@@ -360,10 +361,10 @@ function PersonCoverage({
 function Coverage({
   review,
   manual,
-}: {
+}: Readonly<{
   review: ForecastReview;
   manual: boolean;
-}) {
+}>) {
   return (
     <Card>
       <CardHeader>

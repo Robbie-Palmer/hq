@@ -48,7 +48,7 @@ function incomeCoverage({ today, repository, household, ownership }: Input) {
           );
         })
         .map((r) => r.date)
-        .sort();
+        .sort((a, b) => a.localeCompare(b));
       const seen = new Set(dates.map((day) => day.slice(0, 7)));
       return {
         id: member.id,
@@ -86,7 +86,7 @@ function balanceChecks({
       return record?.housingValue?.asOf ?? snapshots.get(id);
     return record.inputObservationIds
       .flatMap((key) => prices.get(key) ?? [])
-      .sort()[0];
+      .sort((a, b) => a.localeCompare(b))[0];
   }
   return Array.from(repository.accounts.values())
     .filter((a) => !a.closedAt)

@@ -1020,6 +1020,7 @@ function mortgageHousehold() {
 
 it("orders unusual periods by the largest discrepancy and ignores future income", () => {
   const data = portfolioData();
+  data.incomeHistory.reverse();
   data.incomeHistory.push({ date: "2027-03-01", amount: 500, currency: "GBP" });
   const repository = buildRepository(data);
   const fi = getPortfolioFinancialIndependence(repository, "2024-03-31");

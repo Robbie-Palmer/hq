@@ -123,6 +123,31 @@ it("checks the actual price date and ranks older holdings in the reporting curre
   );
 });
 
+it("uses the oldest contributing price even when another fund is priced more recently", () => {
+  const data = mixedCurrencyData();
+  const holding = data.holdingObservations?.[0];
+  const price = data.priceObservations?.[0];
+  const instrument = data.instruments?.[0];
+  if (!holding || !price || !instrument)
+    throw new Error("Expected a priced holding");
+  const instrumentId = "second-fund";
+  data.instruments = [
+    instrument,
+    { ...instrument, id: instrumentId, symbol: "SECOND" },
+  ];
+  data.holdingObservations = [
+    holding,
+    { ...holding, id: "holding-2", instrumentId },
+  ];
+  data.priceObservations = [
+    price,
+    { ...price, id: "price-2", instrumentId, validAt: "2025-01-06" },
+  ];
+  expect(reviewAt(data, "2025-04-10").balances).toMatchObject([
+    { id: "broker-usd", date: "2025-01-06", value: 1600, days: 94 },
+  ]);
+});
+
 it("distinguishes zero holdings from an unpriced holding", () => {
   const data = mixedCurrencyData();
   data.priceObservations = [];
