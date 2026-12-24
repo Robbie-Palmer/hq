@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
 import { selectCoverageShard } from "../ui/vitest.config";
-import { codecovInputs, coverageCommand, coverageResult, inventory, plan, runReports, scannerArguments, transfer } from "./sonar-reports.mjs";
+import { awaitCoverage, codecovInputs, coverageCommand, coverageResult, inventory, plan, runReports, scannerArguments, transfer } from "./sonar-reports.mjs";
 
 function temporaryDirectory() {
   const root = mkdtempSync(join(tmpdir(), "sonar-reports-"));
@@ -69,6 +69,34 @@ it("waits for the aggregate and never accepts stale success during coverage retr
   expect(coverageResult([gate, { ...gate, run_attempt: 2, conclusion: "failure" }], 2)).toBe("failure");
   expect(coverageResult([{ ...gate, name: "Coverage (finance-3)" }], 1)).toBeUndefined();
   expect(() => coverageResult([gate, gate], 1)).toThrow("Ambiguous");
+});
+
+it("reads only the current GitHub attempt and fails closed on API errors or missing jobs", async () => {
+  const environment = {
+    GITHUB_REPOSITORY: "owner/repository",
+    GITHUB_RUN_ID: "123",
+    GITHUB_RUN_ATTEMPT: "2",
+    GITHUB_OUTPUT: join(temporaryDirectory(), "outputs"),
+    GH_TOKEN: "test-only",
+  };
+  const jobs = [{ name: "Tests and coverage", run_attempt: 2, status: "completed", conclusion: "success" }];
+  const request = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ jobs, total_count: 2 }))
+    .mockResolvedValueOnce(Response.json({ jobs, total_count: 1 }));
+  vi.stubGlobal("fetch", request);
+  onTestFinished(() => vi.unstubAllGlobals());
+
+  await expect(awaitCoverage({ ...environment, GH_TOKEN: "" })).rejects.toThrow("Missing GitHub");
+  expect(request).not.toHaveBeenCalled();
+  await expect(awaitCoverage(environment)).rejects.toThrow("HTTP 403");
+  await expect(awaitCoverage(environment)).rejects.toThrow("Incomplete workflow job list");
+  await awaitCoverage(environment);
+  expect(request).toHaveBeenCalledWith(
+    "https://api.github.com/repos/owner/repository/actions/runs/123/attempts/2/jobs?per_page=100",
+    expect.objectContaining({ headers: { Authorization: "Bearer test-only" }, redirect: "error" }),
+  );
+  expect(readFileSync(environment.GITHUB_OUTPUT, "utf8")).toBe("result=success\n");
 });
 
 it("shards a selected Vitest suite exactly once per part and keeps one final report", () => {

@@ -151,12 +151,19 @@ export function coverageResult(jobs, attempt) {
   return gate.conclusion === "success" ? "success" : "failure";
 }
 
-async function awaitCoverage({ GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_OUTPUT }) {
+export async function awaitCoverage({ GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_OUTPUT, GH_TOKEN }) {
   // GitHub includes successful jobs reused by a partial rerun in that attempt's listing.
-  const path = `repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`;
+  const url = `https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`;
+  if (!GH_TOKEN) throw new Error("Missing GitHub Actions read token");
   // The workflow bounds this step. Fail closed on API errors or an incomplete listing.
   for (;;) {
-    const { jobs, total_count } = JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8" }));
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${GH_TOKEN}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) throw new Error(`GitHub workflow jobs request failed (HTTP ${response.status})`);
+    const { jobs, total_count } = await response.json();
     if (total_count !== jobs.length) throw new Error("Incomplete workflow job list");
     const result = coverageResult(jobs, Number(GITHUB_RUN_ATTEMPT));
     if (result) {
