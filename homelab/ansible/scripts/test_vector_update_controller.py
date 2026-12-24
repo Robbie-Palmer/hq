@@ -34,6 +34,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
             'printf "%s\\n" "$4" >>"$APPLY_LOG"\n'
             'printf "%s\\n" "${VECTOR_UPDATE_VERIFY_ONLY_IF_CURRENT:-0}" '
             '>>"$VERIFY_ONLY_LOG"\n'
+            '[[ "${APPLY_DEFER:-0}" != 1 ]] || exit 75\n'
             '[[ "${APPLY_FAIL:-0}" != 1 ]]\n'
         )
         self.apply_script.chmod(0o700)
@@ -86,6 +87,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self,
         *,
         check: bool = True,
+        apply_defer: bool = False,
         apply_fail: bool = False,
         force: bool = False,
         source_directory: Path | None = None,
@@ -94,6 +96,8 @@ class VectorUpdateControllerTest(unittest.TestCase):
         environment["PATH"] = f"{self.bin_directory}:{environment['PATH']}"
         environment["APPLY_LOG"] = str(self.apply_log)
         environment["VERIFY_ONLY_LOG"] = str(self.verify_only_log)
+        if apply_defer:
+            environment["APPLY_DEFER"] = "1"
         if apply_fail:
             environment["APPLY_FAIL"] = "1"
         arguments = [
@@ -178,6 +182,26 @@ class VectorUpdateControllerTest(unittest.TestCase):
         self.assertEqual(revision, recovered_state["lastSuccessfulRelevantRevision"])
         self.assertEqual([revision, revision], self.applied_revisions())
         self.assertEqual(["0", "1"], self.verify_only_attempts())
+
+    def test_active_game_deferral_remains_pending_and_retries(self) -> None:
+        revision = self.activate()
+
+        deferred = self.reconcile(apply_defer=True)
+
+        self.assertEqual(0, deferred.returncode, deferred.stderr)
+        deferred_state = self.state_json()
+        self.assertEqual("pending", deferred_state["status"])
+        self.assertEqual("", deferred_state["lastSuccessfulRelevantRevision"])
+        self.assertEqual(
+            "Vector update deferred while a game is running",
+            deferred_state["message"],
+        )
+
+        self.reconcile()
+
+        self.assertEqual([revision, revision], self.applied_revisions())
+        self.assertEqual(["0", "0"], self.verify_only_attempts())
+        self.assertEqual("current", self.state_json()["status"])
 
     def test_failed_forced_apply_retries_the_last_successful_revision(self) -> None:
         revision = self.activate()
@@ -267,6 +291,22 @@ class VectorUpdateControllerConfigurationTest(unittest.TestCase):
 
         self.assertIn("homelab/packages", manifest)
 
+    def test_game_activity_helper_covers_every_configured_emulator(self) -> None:
+        helper = (
+            HOMELAB_DIRECTORY / "scripts" / "vector-development-game-active.sh"
+        ).read_text()
+
+        for emulator in (
+            "azahar",
+            "cemu",
+            "dolphin-emu",
+            "ppsspp",
+            "retroarch",
+            "rpcs3",
+            "xenia_canary\\.exe",
+        ):
+            self.assertIn(emulator, helper)
+
     def test_ansible_identity_pin_matches_vector_operator_key(self) -> None:
         defaults = (ROLE_DIRECTORY / "defaults" / "main.yml").read_text().splitlines()
         key_lines = [
@@ -278,6 +318,78 @@ class VectorUpdateControllerConfigurationTest(unittest.TestCase):
 
         self.assertGreaterEqual(len(key_lines), 2)
         self.assertIn(key_lines[-1], vector_configuration)
+
+
+class VectorGameActivityTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.base = Path(self.temporary_directory.name)
+        self.bin_directory = self.base / "bin"
+        self.bin_directory.mkdir()
+        self.helper = (
+            HOMELAB_DIRECTORY / "scripts" / "vector-development-game-active.sh"
+        )
+        self.write_program(
+            self.bin_directory / "id",
+            """#!/usr/bin/env bash
+set -euo pipefail
+[[ $* == '-u gaming' ]]
+printf '%s\n' 1001
+""",
+        )
+        self.write_program(
+            self.bin_directory / "pgrep",
+            """#!/usr/bin/env bash
+set -euo pipefail
+pattern=${!#}
+[[ ${ACTIVE_COMMAND:-} =~ ${pattern} ]]
+""",
+        )
+
+    def tearDown(self) -> None:
+        self.temporary_directory.cleanup()
+
+    def write_program(self, path: Path, content: str) -> None:
+        path.write_text(content)
+        path.chmod(0o700)
+
+    def run_helper(self, command: str = "") -> subprocess.CompletedProcess[str]:
+        environment = os.environ.copy()
+        environment["PATH"] = f"{self.bin_directory}:{environment['PATH']}"
+        environment["ACTIVE_COMMAND"] = command
+        return subprocess.run(
+            [str(self.helper)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env=environment,
+        )
+
+    def test_helper_detects_each_configured_emulator(self) -> None:
+        commands = {
+            "azahar": "/nix/store/test-azahar/bin/azahar -f game.3ds",
+            "cemu": "/nix/store/test-cemu/bin/cemu --fullscreen game.wua",
+            "dolphin-emu": "/nix/store/test-dolphin/bin/dolphin-emu -b game.rvz",
+            "ppsspp": "/nix/store/test-ppsspp/bin/ppsspp --fullscreen game.iso",
+            "retroarch": "/nix/store/test-retroarch/bin/retroarch -L core game.chd",
+            "rpcs3": "/nix/store/test-rpcs3/bin/rpcs3 --no-gui game.iso",
+            "Xenia Canary": (
+                "/nix/store/test-xenia-canary-proton/bin/"
+                "xenia-canary-proton game.iso"
+            ),
+        }
+
+        for expected_name, command in commands.items():
+            with self.subTest(emulator=expected_name):
+                result = self.run_helper(command)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(expected_name, result.stdout)
+
+    def test_helper_reports_no_game_with_predicate_status(self) -> None:
+        result = self.run_helper("/run/current-system/sw/bin/steam -gamepadui")
+
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertEqual("", result.stdout)
 
 
 class VectorUpdateApplyTest(unittest.TestCase):
@@ -297,6 +409,7 @@ class VectorUpdateApplyTest(unittest.TestCase):
         self.probe_log = self.base / "probe.log"
         self.rebuild_target_log = self.base / "rebuild-target.log"
         self.ssh_target_log = self.base / "ssh-target.log"
+        self.game_check_count = self.base / "game-check-count"
         self.shutdown_log = self.base / "shutdown.log"
         self.credential = self.base / "doppler-token"
         self.identity = self.base / "id_ed25519"
@@ -399,6 +512,20 @@ for argument in "$@"; do
   fi
 done
 case $* in
+  *"bash -s"*)
+    count=0
+    if [[ -e ${GAME_CHECK_COUNT} ]]; then
+      count=$(<"${GAME_CHECK_COUNT}")
+    fi
+    count=$((count + 1))
+    printf '%s\n' "${count}" >"${GAME_CHECK_COUNT}"
+    if [[ ${GAME_ACTIVE:-0} == 1 ]] \
+      || [[ ${GAME_ACTIVE_AFTER_CHECK:-0} == 1 && ${count} -ge 2 ]]; then
+      printf '%s\n' "retroarch is running"
+      exit 0
+    fi
+    exit 1
+    ;;
   *systemd-run*)
     printf '%s\n' closed >"${POWER_STATE}"
     : >"${REBOOTED}"
@@ -412,6 +539,10 @@ case $* in
     ;;
 esac
 """,
+        )
+        self.write_program(
+            self.scripts / "vector-development-game-active.sh",
+            "#!/usr/bin/env bash\nexit 1\n",
         )
         self.write_program(
             self.scripts / "wake-vector-development.sh",
@@ -498,6 +629,7 @@ vector_development_prepare_ssh() {
                 "PROBE_LOG": str(self.probe_log),
                 "REBOOTED": str(self.rebooted),
                 "REBUILD_TARGET_LOG": str(self.rebuild_target_log),
+                "GAME_CHECK_COUNT": str(self.game_check_count),
                 "SHUTDOWN_LOG": str(self.shutdown_log),
                 "SOURCE_REVISION": self.source_revision,
                 "SSH_TARGET_LOG": str(self.ssh_target_log),
@@ -594,6 +726,27 @@ vector_development_prepare_ssh() {
         self.assertFalse((self.state / "restore-powered-off").exists())
         self.assertFalse(self.shutdown_log.exists())
 
+    def test_active_game_defers_before_rebuild(self) -> None:
+        self.power_state.write_text("open\n")
+
+        result = self.apply(GAME_ACTIVE="1")
+
+        self.assertEqual(75, result.returncode, result.stderr)
+        self.assertFalse(self.rebuild_target_log.exists())
+        self.assertFalse(self.rebooted.exists())
+        self.assertIn("retroarch is running", result.stdout)
+        self.assertIn("update deferred", result.stdout)
+
+    def test_game_started_during_rebuild_defers_before_reboot(self) -> None:
+        self.power_state.write_text("open\n")
+
+        result = self.apply(GAME_ACTIVE_AFTER_CHECK="1")
+
+        self.assertEqual(75, result.returncode, result.stderr)
+        self.assertTrue(self.rebuild_target_log.exists())
+        self.assertFalse(self.rebooted.exists())
+        self.assertEqual("2", self.game_check_count.read_text().strip())
+
     def test_failed_revision_retry_verifies_health_without_rebooting(self) -> None:
         self.power_state.write_text("open\n")
 
@@ -629,6 +782,8 @@ vector_development_prepare_ssh() {
             [
                 "root@vector-development.tailaa0e46.ts.net",
                 "root@vector-development.tailaa0e46.ts.net",
+                "root@vector-development.tailaa0e46.ts.net",
+                "root@vector-development.tailaa0e46.ts.net",
             ],
             self.ssh_target_log.read_text().splitlines(),
         )
@@ -645,6 +800,8 @@ vector_development_prepare_ssh() {
         )
         self.assertEqual(
             [
+                "root@192.0.2.10",
+                "root@192.0.2.10",
                 "root@192.0.2.10",
                 "root@vector-development.tailaa0e46.ts.net",
             ],

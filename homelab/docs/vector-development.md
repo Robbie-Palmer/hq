@@ -723,6 +723,9 @@ full Vector health check over the first reachable path. Staging avoids
 activating a new NVIDIA userspace against the old running kernel module. The
 controller then verifies that
 `nixos-version --configuration-revision` exactly matches the polled commit.
+It checks for a running configured emulator before the rebuild and again before
+the reboot. An active game leaves the update pending for a later timer run; the
+second check protects a game launched while the new generation is building.
 TCP probes cannot distinguish a powered-off machine from one that is booting,
 so an unreachable initial state remains unknown. The controller leaves Vector
 awake after the update rather than shut down a machine that may already have
