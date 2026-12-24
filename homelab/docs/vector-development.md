@@ -382,17 +382,25 @@ to `Robbie-Palmer/hq`, with repository contents, pull requests, workflows,
 Deployments read/write, and the read permissions needed for checks. Do not
 paste it into chat or a shell argument.
 
+The severe-vulnerability sidecar uses a different fine-grained token. Grant it
+read-only repository metadata, Dependabot alerts, pull requests, checks, and
+commit statuses. Do not grant repository contents or any write permission. The
+installer rejects the token unless every required read succeeds and GitHub
+forbids an impossible ref-write probe.
+
 Wait until the Vector server has no active T3 work, then run the guarded
 interactive installer from the controller:
 
 ```bash
 mise run //homelab:vector-agent-auth-install
 mise run //homelab:vector-agent-auth-health
+mise run //homelab:vector-vulnerability-controller-credential-install
 ```
 
-The installer refuses to continue while T3 has active work. It accepts the
-GitHub credential without echoing it, creates four config-scoped Doppler
-tokens, and uploads all five credentials plus a revision marker to
+The agent installer refuses to continue while T3 has active work. It accepts
+the write-enabled GitHub credential without echoing it, creates four
+config-scoped Doppler tokens, and uploads all five credentials plus a revision
+marker to
 `homelab/prd_vector_development` in one request. It waits through the configured
 Doppler sync interval for the managed Secret and a replacement `t3-code`
 Deployment pod to load that revision, then configures Git to use GitHub CLI as
@@ -403,6 +411,11 @@ printing secret names or values. It also checks the image-installed
 a separate read-only Doppler token. Agent sessions inherit that ready-to-use
 command and do not need a personal Doppler login. The installer revokes the
 previous four service tokens only after those checks pass.
+
+The vulnerability-controller installer has the same idle guard. It uploads only
+the read-only controller token and its revision marker, waits for Doppler to
+replace the pod, then proves the token can read controller inputs but cannot
+write a Git ref.
 
 ## Connect and operate
 
@@ -596,9 +609,10 @@ thread or scheduled controller task.
 
 T3 Code remains a private NodePort reached through the tailnet. Do not add a
 public Kubernetes Ingress, Gateway, LoadBalancer, webhook, or second Cloudflare
-Tunnel for this controller. The sidecar receives GitHub and Work Graph
-credentials from the existing scoped Kubernetes secrets. It does not copy
-those values into Work Graph, logs, prompts, or repository files.
+Tunnel for this controller. The sidecar receives its dedicated read-only
+GitHub credential and the Work Graph credentials from scoped Kubernetes
+secrets. It does not copy those values into Work Graph, logs, prompts, or
+repository files.
 
 The controller uses one Cedar decision point with separate policy modules for
 GitHub, T3 Code, Work Graph, and deployment operations. It evaluates concrete

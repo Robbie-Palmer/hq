@@ -3017,7 +3017,7 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     )?.valueFrom,
     {
       secretKeyRef: {
-        key: "GH_TOKEN",
+        key: "VULNERABILITY_CONTROLLER_GH_TOKEN",
         name: "t3-code-runtime",
         optional: false,
       },
@@ -4268,6 +4268,13 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
     ),
     "utf8",
   );
+  const vulnerabilityControllerInstaller = readFileSync(
+    new URL(
+      "../scripts/install-vector-vulnerability-controller-credential.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const dopplerWrapper = readFileSync(
     new URL(
       "../k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh",
@@ -4310,7 +4317,44 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
   assert.doesNotMatch(installer, /gh auth setup-git[^\n]*--force/);
   assert.doesNotMatch(installer, /echo[^\n]*(github_token|doppler_tokens)/);
 
+  assert.ok(vulnerabilityControllerInstaller.includes("check-t3-idle.mjs"));
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VECTOR_VULNERABILITY_CONTROLLER_GH_TOKEN_FILE",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VULNERABILITY_CONTROLLER_GH_TOKEN",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VULNERABILITY_CONTROLLER_CREDENTIAL_REVISION",
+    ),
+  );
+  assert.ok(vulnerabilityControllerInstaller.includes("dependabot/alerts"));
+  assert.ok(vulnerabilityControllerInstaller.includes("/check-runs"));
+  assert.ok(vulnerabilityControllerInstaller.includes("/status"));
+  assert.ok(vulnerabilityControllerInstaller.includes("git/refs"));
+  assert.ok(vulnerabilityControllerInstaller.includes('"403"'));
+  assert.equal(
+    vulnerabilityControllerInstaller.match(/doppler secrets upload/g)?.length,
+    1,
+  );
+  assert.doesNotMatch(
+    vulnerabilityControllerInstaller,
+    /echo[^\n]*controller_github_token/,
+  );
+
   assert.ok(healthCheck.includes('gh auth status --hostname github.com'));
+  assert.ok(
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell expansion.
+    healthCheck.includes('test -n "${VULNERABILITY_CONTROLLER_GH_TOKEN:-}"'),
+  );
+  assert.ok(healthCheck.includes("dependabot/alerts?state=open&per_page=1"));
+  assert.ok(healthCheck.includes("git/refs"));
+  assert.ok(healthCheck.includes('&& $2 == "403"'));
   assert.ok(
     healthCheck.includes(
       'test "$(command -v work-graph)" = /opt/vector/bin/work-graph',

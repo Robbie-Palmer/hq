@@ -370,6 +370,10 @@ run = "bash scripts/vector-development-agent-auth-health.sh"
 description = "Install Vector T3 GitHub and Doppler credentials after an idle guard"
 run = "bash scripts/install-vector-development-agent-credentials.sh"
 
+[tasks.vector-vulnerability-controller-credential-install]
+description = "Install Vector's read-only severe-vulnerability controller credential"
+run = "bash scripts/install-vector-vulnerability-controller-credential.sh"
+
 [tasks.vector-remote-boot-provision]
 description = "Create the scoped vault config and enroll the dedicated Vector LUKS unlock key"
 run = "bash scripts/provision-vector-development-remote-boot.sh"
@@ -430,6 +434,7 @@ for script in \
   scripts/vector-gpu-diagnostic.sh \
   scripts/vector-development-agent-auth-health.sh \
   scripts/install-vector-development-agent-credentials.sh \
+  scripts/install-vector-vulnerability-controller-credential.sh \
   k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh \
   k3s/overlays/vector-development/workspaces/operator/posthog-query.sh \
   k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh \
