@@ -10,9 +10,13 @@ controller_token_file=${controller_token_directory}/token
 controller_expiry_file=${controller_token_directory}/expires-at
 controller_mint_script=${T3_CONTROLLER_TOKEN_MINT_SCRIPT:-/opt/agent-coordinator/mint-controller-token}
 bootstrap_ttl_seconds=31536000
-rotation_interval_seconds=2160000
+rotation_interval_seconds=${T3_CONTROLLER_ROTATION_INTERVAL_SECONDS:-2160000}
 token_retry_seconds=${T3_CONTROLLER_TOKEN_RETRY_SECONDS:-2}
 
+if [[ ! ${rotation_interval_seconds} =~ ^[1-9][0-9]*$ ]]; then
+  echo "T3_CONTROLLER_ROTATION_INTERVAL_SECONDS must be a positive integer" >&2
+  exit 2
+fi
 if [[ ! ${token_retry_seconds} =~ ^[1-9][0-9]*$ ]]; then
   echo "T3_CONTROLLER_TOKEN_RETRY_SECONDS must be a positive integer" >&2
   exit 2
@@ -91,6 +95,24 @@ mint_controller_token() {
   return "${mint_status}"
 }
 
+next_rotation_delay() {
+  local bootstrap_expires controller_expires earliest_expires now remaining delay
+  bootstrap_expires=$(<"${controller_bootstrap_expiry_file}")
+  controller_expires=$(<"${controller_expiry_file}")
+  [[ ${bootstrap_expires} =~ ^[0-9]+$ && ${controller_expires} =~ ^[0-9]+$ ]] || return 1
+  earliest_expires=${bootstrap_expires}
+  (( controller_expires >= earliest_expires )) || earliest_expires=${controller_expires}
+  now=$(date +%s)
+  remaining=$((earliest_expires - now))
+  (( remaining > 2 )) || {
+    printf '1\n'
+    return
+  }
+  delay=$((remaining / 2))
+  (( delay <= rotation_interval_seconds )) || delay=${rotation_interval_seconds}
+  printf '%s\n' "${delay}"
+}
+
 sleep_interruptibly() {
   sleep "$1" &
   child_pid=$!
@@ -110,11 +132,10 @@ case ${1:-run} in
     credential_is_valid "${controller_token_file}" "${controller_expiry_file}"
     ;;
   run)
-    credential_is_valid "${controller_bootstrap_file}" "${controller_bootstrap_expiry_file}"
     install -d -m 0700 "${controller_token_directory}"
     while true; do
       if mint_controller_token; then
-        sleep_interruptibly "${rotation_interval_seconds}"
+        sleep_interruptibly "$(next_rotation_delay)"
       else
         echo "T3 Code controller token issuance failed; retaining the current token" >&2
         sleep_interruptibly "${token_retry_seconds}"

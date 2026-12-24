@@ -86,46 +86,13 @@ spec:
             - name: data
               mountPath: /workspace
               subPath: workspaces
-        - name: severe-vulnerability-token-bootstrap
-          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22
-          command:
-            - /opt/agent-coordinator/issue-controller-token
-            - bootstrap
-          env:
-            - name: HOME
-              value: /data/home
-            - name: T3CODE_HOME
-              value: /data/home/.t3
-            - name: T3_CONTROLLER_BOOTSTRAP_DIRECTORY
-              value: /var/run/t3-controller/bootstrap
-          resources:
-            requests:
-              cpu: 10m
-              memory: 64Mi
-            limits:
-              cpu: 100m
-              memory: 512Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: true
-            seccompProfile:
-              type: RuntimeDefault
-          volumeMounts:
-            - name: agent-coordinator-vulnerability-runtime
-              mountPath: /opt/agent-coordinator
-              readOnly: true
-            - name: data
-              mountPath: /data/home/.t3
-              subPath: home/.t3
-            - name: severe-vulnerability-controller-bootstrap
-              mountPath: /var/run/t3-controller/bootstrap
-            - name: tmp
-              mountPath: /tmp
       containers:
         - name: t3-code
+          command:
+            - /usr/bin/tini
+            - --
+            - /opt/agent-coordinator/run-t3-code
+            - run
           env:
             - name: DOCKER_HOST
               value: tcp://127.0.0.1:2375
@@ -207,6 +174,16 @@ spec:
             - secretRef:
                 name: t3-code-runtime
                 optional: true
+          livenessProbe:
+            $patch: replace
+            exec:
+              command:
+                - /opt/agent-coordinator/run-t3-code
+                - health
+            failureThreshold: 3
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
           resources:
             requests:
               cpu: "2"
@@ -228,9 +205,14 @@ spec:
             seccompProfile:
               type: Unconfined
           volumeMounts:
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
             - name: agent-coordinator-vulnerability-controller
               mountPath: /etc/agent-coordinator
               readOnly: true
+            - name: severe-vulnerability-controller-bootstrap
+              mountPath: /var/run/t3-controller/bootstrap
             - name: gpu-benchmark-kubernetes-api
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
