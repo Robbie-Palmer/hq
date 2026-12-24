@@ -195,13 +195,17 @@ type RentalRow = ReturnType<typeof schedule>[number] & {
 export type RentalSchedule = { owners: Owner[]; rows: RentalRow[] };
 
 function instalments(plan: HouseholdPlan, p: RecordedProperty) {
-  const flows = plan.flows.filter((f) => f.debtId && p.mortgageIds.includes(f.debtId));
+  // Dated plans post the payment on the statement that contains its due date.
+  const flows = plan.periods
+    ? plan.periods.flatMap((period) => period.flows.map((f) => ({ ...f, date: period.date })))
+    : plan.flows;
+  const payments = flows.filter((f) => f.debtId && p.mortgageIds.includes(f.debtId));
   let loan = plan.accounts.reduce((n, a) => (p.mortgageIds.includes(a.id) ? n - a.balance : n), 0);
   return (date: string, inflation: number) => {
     let principal = 0,
       interest = 0,
       resetFee = 0;
-    for (const f of flows) {
+    for (const f of payments) {
       if (month(f.date) !== month(date)) continue;
       principal += f.principal ?? 0;
       resetFee += f.fees ?? 0;
@@ -253,6 +257,14 @@ function recordedMonth(
     year: ukTaxYearForDate(sale && p.sale ? p.sale.date : month(date) + "-15"),
   };
 }
+function recordedDates(plan: HouseholdPlan, end: string) {
+  if (plan.periods)
+    return plan.periods
+      .map((period) => period.date)
+      .filter((date) => date > plan.startDate && month(date) <= month(end));
+  return Array.from({ length: distance(end, plan.startDate) }, (_, i) => shift(plan.startDate, i + 1));
+}
+
 function recordedSchedule(plan: HouseholdPlan, p: RecordedProperty): RentalSchedule {
   const account = plan.accounts.find((a) => a.id === p.id && a.kind === "property");
   if (!account) throw new Error("Missing property valuation.");
@@ -260,15 +272,15 @@ function recordedSchedule(plan: HouseholdPlan, p: RecordedProperty): RentalSched
   const payments = instalments(plan, p);
   let value = account.balance;
   let rate = account.annualRealReturn;
-  const end = distance(p.sale?.date ?? plan.endDate, plan.startDate);
-  for (let i = 1; i <= end; i++) {
-    const date = shift(plan.startDate, i);
+  for (const date of recordedDates(plan, p.sale?.date ?? plan.endDate)) {
+    const i = rows.length + 1;
+    const sale = !!p.sale && month(date) === month(p.sale.date);
     const h = p.history.findLast((h) => month(h.date) <= month(date));
     if (!h) throw new Error("Enter property use from acquisition.");
     for (const change of account.returnChanges ?? [])
       if (change.date <= date) rate = change.annualRealReturn;
     value *= (1 + rate) ** (1 / 12);
-    rows.push(recordedMonth(plan, p, h, value, { i, date, sale: !!p.sale && i === end }, payments));
+    rows.push(recordedMonth(plan, p, h, value, { i, date, sale }, payments));
   }
   return { rows, owners: p.owners };
 }

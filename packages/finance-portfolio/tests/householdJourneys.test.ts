@@ -147,3 +147,40 @@ it("preserves annual incident probability across monthly trials and caps time to
   expect(() => incidentDistribution([-0.01])).toThrow(/probability/);
   expect([0, 0.5, 1].map((chance) => recoveryMonths(0.8, chance, 12))).toEqual([12, 3, 1]);
 });
+
+it("uses the statement containing the mortgage and keeps salary unavailable until payday", () => {
+  const property: RecordedProperty = {
+    id: "house",
+    mortgageIds: ["loan"],
+    basis: 100000,
+    share: 1,
+    owners: rental.owners,
+    history: [{ ...rental, date: startDate, use: "rental", rent: 0, repairs: 0, insurance: 0 }],
+  };
+  const rows = projectHousehold({
+    ...plan,
+    startDate: "2027-01-15",
+    endDate: "2027-03-15",
+    retirementDate: "2027-03-15",
+    accounts: [
+      account("bank", "cash", 0),
+      account("house", "property", 100000),
+      { ...account("loan", "debt", -20000), isMortgage: true },
+    ],
+    work: [{ memberId: "a", startDate, annualNetPay: 12000, annualPension: 0 }],
+    properties: [property],
+    periods: [
+      {
+        date: "2027-02-15",
+        flows: [{ date: "2027-01-30", label: "Loan", debtId: "loan", amount: -400, principal: 300 }],
+      },
+      { date: "2027-03-15", flows: [] },
+    ],
+  });
+  expect(rows[1]?.ledger.earlyShortfall).toBe(400);
+  expect(rows[1]?.earnings).toBe(1000);
+  expect(rows[1]?.propertyMonths?.[0]).toMatchObject({
+    date: "2027-02-15", principal: 300, interest: 100, netRent: -400,
+  });
+  expect(rows[2]?.propertyMonths?.[0]?.netRent).toBe(0);
+});

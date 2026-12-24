@@ -8,6 +8,7 @@ import {
 } from "../domain/futureCashFlow";
 import { applyScenarioSavings } from "../domain/householdOptimiser";
 import { householdWorkPlan } from "../domain/householdScenario";
+import { linkProperties } from "../domain/propertyScenario";
 import {
   type RetirementStopSearchInput,
   retirementStopScenarios,
@@ -22,6 +23,7 @@ import { allocationOptions, reserveAccounts } from "./allocation-options";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
 export const scenarioFields = selectAssetTrackerFields(
+  "baseCurrency",
   "household",
   "householdAccounts",
   "householdScenarios",
@@ -150,7 +152,10 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
   });
   const base = retirementRiskPlan(retired, input.assumption, retired.startDate);
   const plan = householdWorkPlan(
-    { ...base, shortfallBorrowingRate: 0.07 },
+    {
+      ...linkProperties(t, base, s.propertyChanges),
+      shortfallBorrowingRate: 0.07,
+    },
     s,
     t.jobMoveScenarios,
   );
@@ -195,7 +200,13 @@ function checkTimeline(
 }
 
 function referenceTimeline(s: HouseholdScenario, t: ScenarioTracker) {
-  if (!s.compareId) return { ...s, events: undefined, savings: undefined };
+  if (!s.compareId)
+    return {
+      ...s,
+      events: undefined,
+      savings: undefined,
+      propertyChanges: undefined,
+    };
   const saved = t.householdScenarios.find((p) => p.id === s.compareId);
   if (!saved || saved.id === s.id || saved.scopeMemberId !== s.scopeMemberId)
     throw new Error("Select another saved timeline in this view.");

@@ -62,7 +62,10 @@ function AccountMovements({
   );
 }
 
-function Payments({ row }: Readonly<{ row: HouseholdMonth }>) {
+function Payments({
+  row,
+  plan,
+}: Readonly<{ row: HouseholdMonth; plan: Projection["plan"] }>) {
   const items = [
     ["Statement income", row.ledger.netIncome + row.earnings],
     ["Regular spending", row.spending],
@@ -95,7 +98,11 @@ function Payments({ row }: Readonly<{ row: HouseholdMonth }>) {
               key={`${date}-${label}-${i}`}
             >
               <time dateTime={date}>{date}</time>
-              <span className="flex-1 break-words">{label}</span>
+              <span className="flex-1 break-words">
+                {kind === "rental"
+                  ? (plan.accounts.find((a) => a.id === label)?.name ?? label)
+                  : label}
+              </span>
               <span>
                 {kind === "transfer" ? "Transfer " : ""}
                 {pounds(amount)}
@@ -144,7 +151,11 @@ export function ScenarioStatement({
         maximum={rows.length - 1}
         onChange={choose}
       />
-      {row.openingSnapshot ? <p>Opening balances</p> : <Payments row={row} />}
+      {row.openingSnapshot ? (
+        <p>Opening balances</p>
+      ) : (
+        <Payments row={row} plan={plan} />
+      )}
       <AccountMovements projection={projection} index={index} row={row} />
       <p className="text-xs text-muted-foreground">
         Withdrawals are shown as positive amounts. Subtract them from the other

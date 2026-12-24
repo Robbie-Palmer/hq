@@ -9,6 +9,7 @@ import { useId, useMemo, useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { HouseholdAllocation } from "./household-allocation";
 import { MonthlyOptimiser } from "./monthly-optimiser";
+import { RecordedProperties } from "./recorded-properties";
 import { SavingSchedule, SavingSummary } from "./saving-schedule";
 import { ScenarioEvents } from "./scenario-events";
 import {
@@ -229,7 +230,11 @@ function comparisonRows(before: Summary, summary: Summary) {
     ["Peak borrowing", gbp(before.peakDebt), gbp(summary.peakDebt)],
     ["Lowest accessible balance", gbp(before.low), gbp(summary.low)],
     ["Spending and instalments", gbp(before.spending), gbp(summary.spending)],
-    ["Investment and withdrawal taxes", gbp(before.tax), gbp(summary.tax)],
+    [
+      "Investment, property and withdrawal taxes",
+      gbp(before.tax),
+      gbp(summary.tax),
+    ],
     ["Pension bridge shortfall", bridge(before), bridge(summary)],
     ["Final net worth", gbp(before.netWorth), gbp(summary.netWorth)],
   ];
@@ -391,6 +396,14 @@ function Editor({
         tracker={tracker}
         start={input.facts.startDate}
         change={(events) => setDraft({ ...draft, events })}
+      />
+      <RecordedProperties
+        accounts={tracker.accountDetails}
+        people={tracker.household.members}
+        start={input.facts.startDate}
+        changes={draft.propertyChanges}
+        rows={comparison.result?.rows}
+        edit={(propertyChanges) => setDraft({ ...draft, propertyChanges })}
       />
       <SavingSchedule
         input={input}
