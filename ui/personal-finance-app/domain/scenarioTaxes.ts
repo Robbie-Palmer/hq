@@ -88,12 +88,29 @@ function salary(
     Math.abs(annualPension - pension) > 0.07
   )
     return;
-  const result = createSalaryBreakdownCalculator(date, pay.jurisdiction, {
+  const payroll = {
     pensionMethod,
     annualOtherDeductions: pay.annualOtherDeductions,
-    annualEmployeePension: pay.annualEmployeePension + extra,
+    annualEmployeePension: pay.annualEmployeePension,
     annualEmployerPension: annualPension - pay.annualEmployeePension,
-  })?.(gross);
+  };
+  // The plan rounds monthly pay to pennies and funds extra sacrifice separately.
+  const baseline = createSalaryBreakdownCalculator(
+    date,
+    pay.jurisdiction,
+    payroll,
+  )?.(gross);
+  if (
+    !baseline ||
+    Math.round(baseline.takeHomePayPence / 12) !== Math.round((net * 100) / 12)
+  )
+    return;
+  const result = extra
+    ? createSalaryBreakdownCalculator(date, pay.jurisdiction, {
+        ...payroll,
+        annualEmployeePension: pay.annualEmployeePension + extra,
+      })?.(gross)
+    : baseline;
   if (result)
     return {
       personal: result.incomeTaxPence / 100,

@@ -84,6 +84,25 @@ function comparison() {
   return screen.getByText(/Change in final net worth/).textContent;
 }
 
+it("keeps recorded pay but flags missing tax when the salary implies different take-home", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+  const { input, tracker } = setup();
+  tracker.employmentPayReferences = tracker.employmentPayReferences.map(
+    (pay) => ({
+      ...pay,
+      annualGrossSalary: 25000,
+    }),
+  );
+  const { result, tax } = compareHousehold(
+    input,
+    tracker,
+    fresh(input, tracker),
+  );
+  expect(result?.rows[1]?.balances.cash).toBe(1000);
+  expect(tax).toMatchObject({ known: 0, missing: 3, personal: 0, ni: 0 });
+});
+
 it("keeps an early bill unfunded even when pay arrives later that month", () => {
   const { tracker, input } = setup();
   input.facts.plannedFlows = [

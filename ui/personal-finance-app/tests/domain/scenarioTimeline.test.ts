@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import type { HouseholdPlan, PlanAccount } from "finance-portfolio";
+import { createSalaryBreakdownCalculator } from "finance-tax-rules/historical-salary";
 import { JobMoveScenarioSchema } from "personal-finance-contracts/job-move-scenarios";
 import {
   type HouseholdScenario,
@@ -334,16 +335,34 @@ it("rejects a job after retirement, a change during the transition and a missing
 });
 
 it("counts pension relief only in the months that funded a contribution", () => {
+  const date = "2026-12-01";
+  const quote = createSalaryBreakdownCalculator(date, "wales", {
+    pensionMethod: "salary-sacrifice",
+    annualEmployeePension: 0,
+    annualEmployerPension: 1200,
+  })?.(25000);
+  if (!quote) throw new Error("Missing payroll fixture");
   const pay = {
     id: "a",
-    annualTakeHome: 12000,
+    annualTakeHome: quote.takeHomePayPence / 100,
     annualGrossSalary: 25000,
     annualEmployeePension: 0,
     annualEmployerPension: 1200,
-    pensionMethod: "none",
+    pensionMethod: "salarySacrifice",
     jurisdiction: "wales" as const,
   };
-  const timeline = { ...s, events: [leave] };
+  const timeline = {
+    ...s,
+    events: [leave],
+    members: s.members.map((m) =>
+      m.memberId === "a"
+        ? {
+            ...m,
+            monthlyTakeHome: Math.round(quote.takeHomePayPence / 12) / 100,
+          }
+        : m,
+    ),
+  };
   const base = householdWorkPlan({ ...plan, annualSpending: 1200 }, timeline);
   const target = {
     id: "pot",
@@ -358,7 +377,6 @@ it("counts pension relief only in the months that funded a contribution", () => 
     targets: [target],
   };
   const projection = scenarioProjection({ ...base, savingPolicy });
-  const date = "2026-12-01";
   const before = scenarioTaxes(
     scenarioProjection(base),
     timeline,
@@ -367,8 +385,26 @@ it("counts pension relief only in the months that funded a contribution", () => 
     date,
   );
   const after = scenarioTaxes(projection, timeline, [], [pay], date);
+  expect(before.personal).toBeGreaterThan(20);
   expect(after.known).toBe(2);
   expect(before.personal - after.personal).toBeCloseTo(20);
+  const sacrifice = {
+    ...target,
+    pension: { memberId: "a", gross: 100, sacrifice: 1200 },
+  };
+  const adjusted = scenarioTaxes(
+    scenarioProjection({
+      ...base,
+      savingPolicy: { ...savingPolicy, targets: [sacrifice] },
+    }),
+    timeline,
+    [],
+    [pay],
+    date,
+  );
+  expect(adjusted.known).toBe(2);
+  expect(adjusted.personal).toBeLessThan(before.personal);
+  expect(adjusted.ni).toBeLessThan(before.ni);
   expect(
     fourDayPay({ ...pay, unsupportedPayroll: true }, date),
   ).toBeUndefined();
