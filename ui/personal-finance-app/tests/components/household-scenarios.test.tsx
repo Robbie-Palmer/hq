@@ -47,6 +47,8 @@ function setup() {
     { id: "b", displayName: "Sam" },
   ];
   const tracker = {
+    baseCurrency: "GBP",
+    accountDetails: [],
     household: { members, activeScope: { kind: "household" } },
     householdAccounts: [
       { id: "pot", ownership: { kind: "personal", memberId: "a" } },
@@ -1284,4 +1286,372 @@ it("applies the winning workplace quote to the draft and preserves the existing 
       }),
     }),
   );
+});
+
+function propertySetup() {
+  const { input, tracker } = setup();
+  const home = {
+    id: "home",
+    name: "House",
+    assetType: "property" as const,
+    provider: "",
+    balance: 100000,
+    expectedAnnualReturn: 0,
+    liquidity: "illiquid" as const,
+  };
+  const loan = {
+    ...home,
+    id: "loan",
+    name: "Home loan",
+    assetType: "mortgage" as const,
+    balance: -60000,
+  };
+  const bank = input.facts.accounts[0];
+  if (!bank) throw new Error("Missing cash account");
+  bank.balance = 5000;
+  input.facts.accounts.push(home, loan);
+  input.facts.mortgagePayments = ["2027-02-10", "2027-03-10", "2027-04-10"].map(
+    (date) => ({
+      accountId: loan.id,
+      date,
+      principal: 300,
+      interest: 100,
+      fees: 0,
+    }),
+  );
+  const period = {
+    date: "2020-01-01",
+    use: "home" as const,
+    rent: 0,
+    management: 0,
+    vacancy: 0,
+    repairs: 0,
+    insurance: 0,
+  };
+  const profile = {
+    country: "UK",
+    region: "Wales",
+    purchasePrice: 85000,
+    allowableCosts: 500,
+    receiptId: "cash",
+    expenseId: "cash",
+    history: [period],
+  };
+  tracker.accountDetails = [
+    { ...home, currency: "GBP", isOpen: true, propertyProfile: profile },
+    {
+      ...loan,
+      currency: "GBP",
+      isOpen: true,
+      linkedAccountId: home.id,
+      latestBalance: loan.balance,
+    },
+  ] as unknown as ScenarioTracker["accountDetails"];
+  tracker.householdAccounts.push({
+    ...home,
+    ownership: { kind: "personal", memberId: "a" },
+  });
+  const letHouse = {
+    ...period,
+    propertyId: home.id,
+    date: "2027-02-01",
+    use: "rental" as const,
+    rent: 1000,
+    saleFees: 0,
+  };
+  const sale = {
+    ...letHouse,
+    date: "2027-03-10",
+    use: "sell" as const,
+    saleFees: 1000,
+  };
+  return { input, tracker, profile, letHouse, sale };
+}
+
+it("keeps the baseline mortgage, credits rent once and stops payments after settlement", () => {
+  const { input, tracker, profile, letHouse, sale } = propertySetup();
+  const draft = { ...fresh(input, tracker), propertyChanges: [sale, letHouse] };
+  const { result, baseline, error } = compareHousehold(input, tracker, draft);
+  expect(error).toBeUndefined();
+  expect(result?.rows[1]?.propertyMonths?.[0]).toMatchObject({
+    date: "2027-02-28",
+    rent: 1000,
+    principal: 300,
+    interest: 100,
+    loan: 59700,
+  });
+  const sold = result?.rows[2]?.propertyMonths?.[0];
+  expect(sold).toMatchObject({
+    sale: true,
+    loan: 59400,
+    proceeds: 39600,
+    relief: 1,
+  });
+  expect(result?.rows[3]).toMatchObject({
+    property: 0,
+    liabilities: 0,
+    interest: 0,
+  });
+  expect(baseline?.rows[3]).toMatchObject({
+    property: 100000,
+    liabilities: -59100,
+    interest: 100,
+  });
+  expect(result?.summary.netWorth).toBeCloseTo(
+    (baseline?.summary.netWorth ?? 0) +
+      2000 +
+      100 -
+      1000 -
+      (result?.summary.tax ?? 0),
+    2,
+  );
+  expect(profile.history).toHaveLength(1);
+});
+
+it("edits a rental, inspects the sale statement and saves only scenario data", async () => {
+  const { input, tracker } = propertySetup();
+  await show({ input, tracker });
+  click("Change use or sell");
+  change("Monthly rent (GBP)", "1000");
+  expect(
+    screen.getByText(/After costs, tax and mortgage in/),
+  ).toHaveTextContent("Feb 2027");
+  expect(screen.getByText(/Alex 100%/)).toHaveTextContent("Home loan");
+  click("Change use or sell");
+  const second = screen.getAllByLabelText("Property use")[1];
+  if (!second) throw new Error("Missing sale selector");
+  fireEvent.change(second, { target: { value: "sell" } });
+  change("Selling fees (GBP)", "1000");
+  expect(screen.getByText(/Net sale proceeds/)).toHaveTextContent("39,600");
+  change("Rental month", "1");
+  expect(screen.getByText(/Sale releases/)).toHaveTextContent(
+    "Private Residence Relief",
+  );
+  const remove = screen.getAllByRole("button", { name: "Remove change" })[0];
+  if (!remove) throw new Error("Missing removal");
+  fireEvent.click(remove);
+  expect(screen.getByLabelText("Property use")).toBe(second);
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  const saved = vi.mocked(tracker.saveHouseholdScenario).mock.calls[0]?.[0]
+    .scenario?.propertyChanges;
+  expect(saved).toEqual([
+    expect.objectContaining({
+      use: "sell",
+      saleFees: 1000,
+      propertyId: "home",
+    }),
+  ]);
+  expect(saved?.[0]).not.toHaveProperty("rowId");
+  click("Remove change");
+  expect(screen.queryByText(/Net sale proceeds/)).toBeNull();
+});
+
+it("schedules changes after today and the property's latest planned use", async () => {
+  await show(propertySetup(), "2027-02-14");
+  click("Change use or sell");
+  expect(screen.getByLabelText("From")).toHaveValue("2027-03-14");
+  change("From", "2027-05-21");
+  click("Change use or sell");
+  expect(screen.getAllByLabelText("From")[1]).toHaveValue("2027-06-21");
+});
+
+it("keeps missing and unsupported properties recoverable in a saved trial", async () => {
+  const { input, tracker, letHouse, profile } = propertySetup();
+  profile.country = "France";
+  const home = tracker.accountDetails[0];
+  if (!home) throw new Error("Missing property");
+  tracker.accountDetails.push({
+    ...home,
+    id: "other",
+    propertyProfile: undefined,
+  });
+  tracker.householdScenarios = [
+    {
+      ...fresh(input, tracker),
+      propertyChanges: [{ ...letHouse, propertyId: "gone" }],
+    },
+  ];
+  await show({ input, tracker });
+  expect(screen.getByText(/UK property in GBP/)).toBeVisible();
+  expect(screen.getByText(/Open this property in Accounts/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(/save the UK property/i);
+  click("Remove unavailable property change");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("hides UK property actions outside a GBP workspace", async () => {
+  const setup = propertySetup();
+  setup.tracker.baseCurrency = "USD";
+  await show(setup);
+  expect(
+    screen.queryByRole("button", { name: "Change use or sell" }),
+  ).toBeNull();
+  expect(screen.getByText(/require a GBP workspace/)).toBeVisible();
+});
+
+it("scales the rent, fees and basis once for the selected member and keeps their income bands", async () => {
+  const { input, tracker, letHouse, sale } = propertySetup();
+  tracker.household.activeScope = { kind: "member", memberId: "a" };
+  const house = tracker.householdAccounts.find((a) => a.id === "home");
+  const pay = tracker.employmentPayReferences[0];
+  if (!house || !pay) throw new Error("Missing owner");
+  house.ownership = {
+    kind: "shared",
+    shares: [
+      { memberId: "a", share: 0.25 },
+      { memberId: "b", share: 0.75 },
+    ],
+  };
+  pay.annualGrossSalary = 35000;
+  pay.annualEmployeePension = 1200;
+  pay.pensionMethod = "netPay";
+  const s = fresh(input, tracker);
+  const member = s.members.find((m) => m.memberId === "a");
+  if (!member) throw new Error("Missing scenario member");
+  member.monthlyLaterIncome = 100;
+  member.laterIncomeDate = "2027-04-01";
+  const scenario = {
+    ...s,
+    propertyChanges: [letHouse, sale],
+  };
+  const { result, error } = compareHousehold(input, tracker, scenario);
+  expect(error).toBeUndefined();
+  expect(result?.plan.properties?.[0]).toMatchObject({
+    basis: 21375,
+    share: 0.25,
+    owners: [
+      {
+        memberId: "a",
+        share: 100,
+        income: 33800,
+        laterIncome: 1200,
+        laterIncomeDate: "2027-04-01",
+      },
+    ],
+  });
+  expect(result?.rows[1]?.propertyMonths?.[0]).toMatchObject({ rent: 250 });
+  expect(result?.rows[2]?.propertyMonths?.[0]?.saleFees).toBe(250);
+  tracker.householdScenarios = [scenario];
+  await show({ input, tracker });
+  expect(screen.getByText(/Alex 25%/)).toBeVisible();
+});
+
+it("requires a matching mortgage balance and avoids selling the same home twice", () => {
+  const { input, tracker, sale } = propertySetup();
+  const saved = fresh(input, tracker);
+  const draft = { ...saved, propertyChanges: [sale] };
+  const loan = tracker.accountDetails.find((a) => a.id === "loan");
+  if (!loan) throw new Error("Missing mortgage");
+  loan.linkedAccountId = undefined;
+  expect(compareHousehold(input, tracker, draft).error).toMatch(
+    /Link each mortgage/,
+  );
+  tracker.householdAccounts.push({
+    id: "loan",
+    name: "Loan",
+    provider: "",
+    linkedAccountId: "home",
+    ownership: { kind: "personal", memberId: "a" },
+  });
+  expect(
+    compareHousehold(input, tracker, draft).result?.rows[2]?.liabilities,
+  ).toBe(0);
+  input.facts.housingReleases = [
+    {
+      id: "release",
+      date: "2027-03-31",
+      sourcePropertyAccountId: "home",
+      destinationAccountId: "cash",
+      grossProceeds: 100000,
+      retainedHousingValue: 0,
+      tax: 0,
+      fees: 0,
+      liabilitySettlements: [],
+    },
+  ];
+  expect(compareHousehold(input, tracker, draft).error).toMatch(
+    /Turn off home equity release/,
+  );
+  const profile = tracker.accountDetails.find(
+    (account) => account.id === "home",
+  )?.propertyProfile;
+  const current = profile?.history[0];
+  if (!profile || !current) throw new Error("Missing property history");
+  profile.history.unshift({
+    ...current,
+    date: "2019-01-01",
+    use: "rental",
+    rent: 500,
+  });
+  expect(
+    compareHousehold(input, tracker, saved).result?.plan.properties,
+  ).toBeUndefined();
+  input.facts.housingReleases = [];
+  input.facts.accounts = input.facts.accounts.filter((a) => a.id !== "loan");
+  input.facts.mortgagePayments = [];
+  expect(compareHousehold(input, tracker, draft).error).toMatch(
+    /mortgage balance/,
+  );
+});
+
+it("requires a statement after opening for a change of use", () => {
+  const { input, tracker, letHouse } = propertySetup();
+  input.endDate = "2027-07-15";
+  const s = fresh(input, tracker);
+  const check = (date: string) =>
+    compareHousehold(input, tracker, {
+      ...s,
+      propertyChanges: [{ ...letHouse, date }],
+    }).error;
+  expect(check("2027-01-31")).toMatch(/after the opening balances/);
+  expect(check("2027-07-01")).toMatch(/forecast statement/);
+});
+
+it("keeps a saved rental change after balances pass it and rejects rewriting that history", () => {
+  const { input, tracker, letHouse } = propertySetup();
+  const saved = {
+    ...fresh(input, tracker),
+    propertyChanges: [letHouse],
+  };
+  tracker.householdScenarios = [saved];
+  input.facts.startDate = "2027-03-31";
+  const current = compareHousehold(input, tracker, saved);
+  expect(current.error).toBeUndefined();
+  expect(current.result?.rows[1]?.propertyMonths?.[0]).toMatchObject({
+    use: "rental",
+    rent: 1000,
+  });
+  expect(
+    compareHousehold(input, tracker, {
+      ...saved,
+      propertyChanges: [{ ...letHouse, date: "2027-03-01" }],
+    }).error,
+  ).toMatch(/after the opening balances/);
+});
+
+it("rejects a saved sale after opening balances advance past it", () => {
+  const { input, tracker, sale } = propertySetup();
+  const saved = {
+    ...fresh(input, tracker),
+    propertyChanges: [sale],
+  };
+  tracker.householdScenarios = [saved];
+  input.facts.startDate = "2027-03-31";
+  expect(compareHousehold(input, tracker, saved).error).toMatch(
+    /Schedule property sales after the opening balances/,
+  );
+});
+
+it("shows cash needed to clear an underwater mortgage in the sale month", async () => {
+  const { input, tracker, sale } = propertySetup();
+  const home = input.facts.accounts.find((a) => a.id === "home");
+  if (!home) throw new Error("Missing property");
+  home.balance = 50000;
+  tracker.householdScenarios = [
+    { ...fresh(input, tracker), propertyChanges: [sale] },
+  ];
+  await show({ input, tracker });
+  expect(screen.getByText(/Cash needed for sale/)).toHaveTextContent("10,400");
+  expect(screen.getByText(/Sale needs/)).toHaveTextContent("10,400");
 });

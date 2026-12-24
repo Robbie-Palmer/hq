@@ -2,16 +2,22 @@ import { addMonths, differenceInCalendarMonths, format, parseISO } from "date-fn
 import { minorUnits, settle, sumAmounts } from "finance-money";
 import {
   landlordTax,
-  residenceRelief,
-  purchaseDuty,
   type PurchaseRegion,
+  purchaseDuty,
+  residenceRelief,
   ukTaxYearForDate,
 } from "finance-tax-rules/rental";
 import type { HouseholdPlan, PlanAccount } from "./household";
 import { propertySale } from "./householdLedger";
 import { buildMortgageSchedule } from "./mortgage";
 
-type Owner = { memberId: string; share: number; income: number; laterIncome: number };
+type Owner = {
+  memberId: string;
+  share: number;
+  income: number;
+  laterIncome: number;
+  laterIncomeDate?: string;
+};
 export type Let = {
   existing: boolean;
   start: string;
@@ -195,13 +201,17 @@ type RentalRow = ReturnType<typeof schedule>[number] & {
 export type RentalSchedule = { owners: Owner[]; rows: RentalRow[] };
 
 function instalments(plan: HouseholdPlan, p: RecordedProperty) {
-  const flows = plan.flows.filter((f) => f.debtId && p.mortgageIds.includes(f.debtId));
+  // Dated plans post the payment on the statement that contains its due date.
+  const flows = plan.periods
+    ? plan.periods.flatMap((period) => period.flows.map((f) => ({ ...f, date: period.date })))
+    : plan.flows;
+  const payments = flows.filter((f) => f.debtId && p.mortgageIds.includes(f.debtId));
   let loan = plan.accounts.reduce((n, a) => (p.mortgageIds.includes(a.id) ? n - a.balance : n), 0);
   return (date: string, inflation: number) => {
     let principal = 0,
       interest = 0,
       resetFee = 0;
-    for (const f of flows) {
+    for (const f of payments) {
       if (month(f.date) !== month(date)) continue;
       principal += f.principal ?? 0;
       resetFee += f.fees ?? 0;
@@ -253,6 +263,14 @@ function recordedMonth(
     year: ukTaxYearForDate(sale && p.sale ? p.sale.date : month(date) + "-15"),
   };
 }
+function recordedDates(plan: HouseholdPlan, end: string) {
+  if (plan.periods)
+    return plan.periods
+      .map((period) => period.date)
+      .filter((date) => date > plan.startDate && month(date) <= month(end));
+  return Array.from({ length: distance(end, plan.startDate) }, (_, i) => shift(plan.startDate, i + 1));
+}
+
 function recordedSchedule(plan: HouseholdPlan, p: RecordedProperty): RentalSchedule {
   const account = plan.accounts.find((a) => a.id === p.id && a.kind === "property");
   if (!account) throw new Error("Missing property valuation.");
@@ -260,15 +278,15 @@ function recordedSchedule(plan: HouseholdPlan, p: RecordedProperty): RentalSched
   const payments = instalments(plan, p);
   let value = account.balance;
   let rate = account.annualRealReturn;
-  const end = distance(p.sale?.date ?? plan.endDate, plan.startDate);
-  for (let i = 1; i <= end; i++) {
-    const date = shift(plan.startDate, i);
+  for (const date of recordedDates(plan, p.sale?.date ?? plan.endDate)) {
+    const i = rows.length + 1;
+    const sale = !!p.sale && month(date) === month(p.sale.date);
     const h = p.history.findLast((h) => month(h.date) <= month(date));
     if (!h) throw new Error("Enter property use from acquisition.");
     for (const change of account.returnChanges ?? [])
       if (change.date <= date) rate = change.annualRealReturn;
     value *= (1 + rate) ** (1 / 12);
-    rows.push(recordedMonth(plan, p, h, value, { i, date, sale: !!p.sale && i === end }, payments));
+    rows.push(recordedMonth(plan, p, h, value, { i, date, sale }, payments));
   }
   return { rows, owners: p.owners };
 }
@@ -307,26 +325,35 @@ export function withRental(plan: HouseholdPlan, r: Let, strategy: Strategy = "pl
   return { ...plan, accounts, rental: { rows: schedule(plan, r, strategy), owners: r.owners } };
 }
 
-// Apportion annual other income when work stops partway through the tax year.
-// Outside observed work periods, use the owner's two explicit income assumptions.
-function workingMonths(plan: HouseholdPlan, id: string, year: string) {
-  const roles = plan.work.filter((w) => w.memberId === id || !w.memberId);
-  const first = year.slice(0, 4) + "-04-01";
-  if (month(plan.retirementDate) <= month(first)) return 0;
-  let count = 0;
+// Apportion annual other income month by month. Delayed income can start after
+// work ends, leaving part of a tax year with neither source.
+function annualOtherIncome(plan: HouseholdPlan, owner: Owner, year: string) {
+  const roles = plan.work.filter(
+    (w) => w.memberId === owner.memberId || !w.memberId,
+  );
+  let workingMonths = 0;
+  let laterIncomeMonths = 0;
   for (let i = 0; i < 12; i++) {
     const date =
       String(Number(year.slice(0, 4)) + Number(i >= 9)) +
       "-" +
       String(((i + 3) % 12) + 1).padStart(2, "0");
-    if (date >= month(plan.retirementDate)) continue;
-    if (
-      date < month(plan.startDate) ||
-      roles.some((w) => date >= month(w.startDate) && (!w.endDate || date < month(w.endDate)))
-    )
-      count++;
+    const working =
+      date < month(plan.retirementDate) &&
+      (date < month(plan.startDate) ||
+        roles.some(
+          (w) =>
+            date >= month(w.startDate) &&
+            (!w.endDate || date < month(w.endDate)),
+        ));
+    if (working) workingMonths++;
+    if (owner.laterIncomeDate) {
+      if (date >= month(owner.laterIncomeDate)) laterIncomeMonths++;
+    } else if (!working) laterIncomeMonths++;
   }
-  return count;
+  return (
+    (owner.income * workingMonths + owner.laterIncome * laterIncomeMonths) / 12
+  );
 }
 
 // Keep the nominal owner allocations from the annual assessment. The ledger
@@ -430,8 +457,7 @@ function allocateTax(
 }
 const rented = (r: RentalRow) => !r.use || r.use === "rental";
 function assessBusiness(year: string, { owner, rows }: Business, plan: HouseholdPlan, carry: Carry) {
-  const working = workingMonths(plan, owner.memberId, year);
-  const other = (owner.income * working + owner.laterIncome * (12 - working)) / 12;
+  const other = annualOtherIncome(plan, owner, year);
   const sum = (fn: (m: RentalRow) => number) =>
     sumAmounts(...rows.map(({ row, fraction }) => fn(row) * fraction));
   const first = rows[0];

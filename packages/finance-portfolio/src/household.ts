@@ -672,6 +672,12 @@ function payJob(
   depositPension(math, row, job, pension);
 }
 
+// Dated savings and property tax need the original work periods, but pay
+// is unavailable to bills before payday.
+function statementJobs(plan: HouseholdPlan): WorkPeriod[] | undefined {
+  return plan.periods && (plan.savingPolicy || plan.properties?.length) ? [] : undefined;
+}
+
 function applyWork(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -680,10 +686,7 @@ function applyWork(
   surplus: string | undefined,
   pension: string | undefined,
 ) {
-  // A dated split needs the job to quote contributions, but the money is
-  // unavailable to bills before payday.
-  const onStatement: WorkPeriod[] | undefined = plan.periods && plan.savingPolicy ? [] : undefined;
-  const active = { saving: false, coverInstalments: false, onStatement };
+  const active = { saving: false, coverInstalments: false, onStatement: statementJobs(plan) };
   if (month(row.date) >= month(plan.retirementDate)) return active;
   active.saving = true;
   for (const job of plan.work) {

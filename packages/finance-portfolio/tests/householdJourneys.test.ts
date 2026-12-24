@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
 import {
   type HouseholdPlan,
-  type Let,
-  type RecordedProperty,
   incidentDistribution,
+  type Let,
   pensionComparison,
   projectHousehold,
+  type RecordedProperty,
   recoveryMonths,
   rentalCalculator,
   rentalEntry,
@@ -119,6 +119,139 @@ it("switches from home to letting without duplicating the property or applying t
   expect(() => rentalCalculator({ ...plan, properties: [property] })).toThrow(/valuation/);
 });
 
+it("does not tax later income before its dated start", () => {
+  const property: RecordedProperty = {
+    id: "house",
+    mortgageIds: [],
+    basis: 100000,
+    share: 1,
+    owners: [
+      {
+        memberId: "a",
+        share: 100,
+        income: 0,
+        laterIncome: 60000,
+        laterIncomeDate: "2030-04-01",
+      },
+    ],
+    history: [
+      {
+        date: "2020-01-01",
+        use: "rental",
+        rent: 1000,
+        management: 0,
+        vacancy: 0,
+        repairs: 0,
+        insurance: 0,
+      },
+    ],
+  };
+  const delayed: HouseholdPlan = {
+    ...plan,
+    startDate: "2028-03-01",
+    endDate: "2028-08-01",
+    retirementDate: "2028-04-01",
+    accounts: [
+      account("bank", "cash", 0),
+      account("house", "property", 100000),
+    ],
+    properties: [property],
+    work: [
+      {
+        memberId: "a",
+        startDate: "2028-03-01",
+        endDate: "2028-04-01",
+        annualNetPay: 0,
+        annualPension: 0,
+      },
+    ],
+  };
+  const tax = (input: HouseholdPlan) =>
+    [...rentalCalculator(input)(input).values()]
+      .flat()
+      .reduce((sum, row) => sum + row.incomeTax, 0);
+  expect(tax(delayed)).toBe(0);
+  expect(
+    tax({
+      ...delayed,
+      properties: [
+        {
+          ...property,
+          owners: property.owners.map(
+            ({ laterIncomeDate: _date, ...owner }) => owner,
+          ),
+        },
+      ],
+    }),
+  ).toBeGreaterThan(0);
+});
+
+it("taxes dated extra income while its owner is still working", () => {
+  const property: RecordedProperty = {
+    id: "house",
+    mortgageIds: [],
+    basis: 100000,
+    share: 1,
+    owners: [
+      {
+        memberId: "a",
+        share: 100,
+        income: 12000,
+        laterIncome: 60000,
+        laterIncomeDate: "2028-04-01",
+      },
+    ],
+    history: [
+      {
+        date: "2020-01-01",
+        use: "rental",
+        rent: 1000,
+        management: 0,
+        vacancy: 0,
+        repairs: 0,
+        insurance: 0,
+      },
+    ],
+  };
+  const working: HouseholdPlan = {
+    ...plan,
+    startDate: "2028-03-01",
+    endDate: "2028-08-01",
+    retirementDate: "2028-07-01",
+    accounts: [
+      account("bank", "cash", 0),
+      account("house", "property", 100000),
+    ],
+    properties: [property],
+    work: [
+      {
+        memberId: "a",
+        startDate: "2028-03-01",
+        endDate: "2028-07-01",
+        annualNetPay: 0,
+        annualPension: 0,
+      },
+    ],
+  };
+  const tax = (input: HouseholdPlan) =>
+    [...rentalCalculator(input)(input).values()]
+      .flat()
+      .reduce((sum, row) => sum + row.incomeTax, 0);
+  const afterWork = {
+    ...working,
+    properties: [
+      {
+        ...property,
+        owners: property.owners.map((owner) => ({
+          ...owner,
+          laterIncomeDate: "2028-07-01",
+        })),
+      },
+    ],
+  };
+  expect(tax(working)).toBeGreaterThan(tax(afterWork));
+});
+
 it("can bridge one month out of cash before the pension covers spending", () => {
   const working = {
     ...plan,
@@ -146,4 +279,41 @@ it("preserves annual incident probability across monthly trials and caps time to
   expect(() => ukDeathProbability("Male", 101)).toThrow(/ages/);
   expect(() => incidentDistribution([-0.01])).toThrow(/probability/);
   expect([0, 0.5, 1].map((chance) => recoveryMonths(0.8, chance, 12))).toEqual([12, 3, 1]);
+});
+
+it("uses the statement containing the mortgage and keeps salary unavailable until payday", () => {
+  const property: RecordedProperty = {
+    id: "house",
+    mortgageIds: ["loan"],
+    basis: 100000,
+    share: 1,
+    owners: rental.owners,
+    history: [{ ...rental, date: startDate, use: "rental", rent: 0, repairs: 0, insurance: 0 }],
+  };
+  const rows = projectHousehold({
+    ...plan,
+    startDate: "2027-01-15",
+    endDate: "2027-03-15",
+    retirementDate: "2027-03-15",
+    accounts: [
+      account("bank", "cash", 0),
+      account("house", "property", 100000),
+      { ...account("loan", "debt", -20000), isMortgage: true },
+    ],
+    work: [{ memberId: "a", startDate, annualNetPay: 12000, annualPension: 0 }],
+    properties: [property],
+    periods: [
+      {
+        date: "2027-02-15",
+        flows: [{ date: "2027-01-30", label: "Loan", debtId: "loan", amount: -400, principal: 300 }],
+      },
+      { date: "2027-03-15", flows: [] },
+    ],
+  });
+  expect(rows[1]?.ledger.earlyShortfall).toBe(400);
+  expect(rows[1]?.earnings).toBe(1000);
+  expect(rows[1]?.propertyMonths?.[0]).toMatchObject({
+    date: "2027-02-15", principal: 300, interest: 100, netRent: -400,
+  });
+  expect(rows[2]?.propertyMonths?.[0]?.netRent).toBe(0);
 });

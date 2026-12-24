@@ -8,6 +8,7 @@ import {
 } from "../domain/futureCashFlow";
 import { applyScenarioSavings } from "../domain/householdOptimiser";
 import { householdWorkPlan } from "../domain/householdScenario";
+import { linkProperties } from "../domain/propertyScenario";
 import {
   type RetirementStopSearchInput,
   retirementStopScenarios,
@@ -22,6 +23,7 @@ import { allocationOptions, reserveAccounts } from "./allocation-options";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 
 export const scenarioFields = selectAssetTrackerFields(
+  "baseCurrency",
   "household",
   "householdAccounts",
   "householdScenarios",
@@ -150,7 +152,10 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
   });
   const base = retirementRiskPlan(retired, input.assumption, retired.startDate);
   const plan = householdWorkPlan(
-    { ...base, shortfallBorrowingRate: 0.07 },
+    {
+      ...linkProperties(t, base, s.propertyChanges),
+      shortfallBorrowingRate: 0.07,
+    },
     s,
     t.jobMoveScenarios,
   );
@@ -195,7 +200,13 @@ function checkTimeline(
 }
 
 function referenceTimeline(s: HouseholdScenario, t: ScenarioTracker) {
-  if (!s.compareId) return { ...s, events: undefined, savings: undefined };
+  if (!s.compareId)
+    return {
+      ...s,
+      events: undefined,
+      savings: undefined,
+      propertyChanges: undefined,
+    };
   const saved = t.householdScenarios.find((p) => p.id === s.compareId);
   if (!saved || saved.id === s.id || saved.scopeMemberId !== s.scopeMemberId)
     throw new Error("Select another saved timeline in this view.");
@@ -224,6 +235,39 @@ function checkEventDates(
   }
 }
 
+type PropertyChange = NonNullable<HouseholdScenario["propertyChanges"]>[number];
+function samePropertyChange(a: PropertyChange, b: PropertyChange) {
+  return (
+    a.propertyId === b.propertyId &&
+    a.date === b.date &&
+    a.use === b.use &&
+    a.rent === b.rent &&
+    a.vacancy === b.vacancy &&
+    a.management === b.management &&
+    a.repairs === b.repairs &&
+    a.insurance === b.insurance &&
+    a.saleFees === b.saleFees
+  );
+}
+
+function checkPropertyChangeDates(
+  start: string,
+  draft: HouseholdScenario,
+  source?: HouseholdScenario,
+) {
+  for (const change of draft.propertyChanges ?? []) {
+    if (change.date.slice(0, 7) > start.slice(0, 7)) continue;
+    if (
+      !source?.propertyChanges?.some((saved) =>
+        samePropertyChange(saved, change),
+      )
+    )
+      throw new Error(
+        "Property change · Choose a month after the opening balances.",
+      );
+  }
+}
+
 // Apply today's balances and forecast assumptions to both timelines.
 export function compareHousehold(
   input: ScenarioInput,
@@ -246,6 +290,7 @@ export function compareHousehold(
     const reference = referenceTimeline(s, t);
     checkTimeline(input, t, s);
     checkEventDates(input.facts.startDate, s, source);
+    checkPropertyChangeDates(input.facts.startDate, s, source);
     if (s.compareId) checkTimeline(input, t, reference);
     const result = trial(input, t, s);
     const today = todayIsoDate();

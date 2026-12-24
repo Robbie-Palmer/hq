@@ -1,15 +1,16 @@
 import { forecastMonths, type HouseholdPlan } from "finance-portfolio";
 import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
 import type { JobMoveScenario } from "./jobMoveScenario";
-
+import { applyPropertyChanges } from "./propertyScenario";
 import { applyTimeline } from "./scenarioTimeline";
 import { linkedJobs } from "./timelineJobs";
 
 export function householdWorkPlan(
-  base: HouseholdPlan,
+  initial: HouseholdPlan,
   scenario: HouseholdScenario,
   jobs: readonly JobMoveScenario[] = [],
 ): HouseholdPlan {
+  const base = applyPropertyChanges(initial, scenario);
   const { members } = scenario;
   const dates = base.periods?.map((p) => p.date) ?? forecastMonths(base);
   const later = members.flatMap((m) =>

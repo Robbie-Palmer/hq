@@ -18,7 +18,7 @@ type Timelines = {
 const month = (date: string) => date.slice(0, 7);
 
 function statements(plan: HouseholdPlan) {
-  const { periods } = statementPayroll(plan);
+  const { periods } = statementPayroll(plan, !!plan.savingPolicy);
   if (!periods?.length)
     throw new Error("Choose a forecast with dated statements.");
   return periods;

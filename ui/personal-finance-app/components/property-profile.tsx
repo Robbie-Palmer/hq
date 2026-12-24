@@ -3,6 +3,7 @@
 import { Button } from "@hq/ui/button";
 import { Input } from "@hq/ui/input";
 import {
+  type PropertyChange,
   type PropertyPeriod,
   type PropertyProfile,
   PropertyProfileSchema,
@@ -16,13 +17,13 @@ import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { Amount, selection } from "./tradeoff-fields";
 
-const useNames = {
+export const useNames = {
   home: "Main home",
   rental: "Let to tenants",
   second: "Second home",
   vacant: "Vacant",
 };
-const blankPeriod = (date: string): PropertyPeriod => ({
+export const blankPeriod = (date: string): PropertyPeriod => ({
   date,
   use: "home",
   rent: 0,
@@ -34,16 +35,16 @@ const blankPeriod = (date: string): PropertyPeriod => ({
 const grid = "grid grid-cols-2 gap-2 items-end";
 const field = "grid gap-1 text-xs min-w-0";
 const note = "text-xs text-muted-foreground";
-function UseFields({
+export function UseFields<T extends PropertyPeriod | PropertyChange>({
   period: p,
   initial,
   currency,
   change,
 }: Readonly<{
-  period: PropertyPeriod;
+  period: T;
   initial?: boolean;
   currency: string;
-  change: (next: PropertyPeriod) => void;
+  change: (next: T) => void;
 }>) {
   const dateId = useId();
 
@@ -66,6 +67,8 @@ function UseFields({
           onChange={(e) => {
             const use = propertyUses.find((u) => u === e.target.value);
             if (use) change({ ...p, use });
+            else if ("propertyId" in p && e.target.value === "sell")
+              change({ ...p, use: "sell" });
           }}
         >
           {propertyUses.map((u) => (
@@ -73,22 +76,30 @@ function UseFields({
               {useNames[u]}
             </option>
           ))}
+          {"propertyId" in p && <option value="sell">Sell</option>}
         </select>
       </label>
+      {p.use === "sell" && (
+        <Amount
+          label="Selling fees (GBP)"
+          value={p.saleFees}
+          onChange={(saleFees) => change({ ...p, saleFees })}
+        />
+      )}
       {p.use === "rental" && (
         <RentFields period={p} currency={currency} change={change} />
       )}
     </div>
   );
 }
-function RentFields({
+function RentFields<T extends PropertyPeriod | PropertyChange>({
   period: p,
   currency,
   change,
 }: Readonly<{
-  period: PropertyPeriod;
+  period: T;
   currency: string;
-  change: (next: PropertyPeriod) => void;
+  change: (next: T) => void;
 }>) {
   const amounts = (
     key: "rent" | "management" | "insurance" | "repairs" | "vacancy",

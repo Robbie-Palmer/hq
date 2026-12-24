@@ -49,10 +49,10 @@ export function scenarioProjection(plan: HouseholdPlan) {
 // month's earnings at the opening would fund bills that fall before payday.
 export function statementPayroll(
   plan: HouseholdPlan,
-  keepJobs = !!plan.savingPolicy,
+  keepJobs = !!plan.savingPolicy || !!plan.properties?.length,
 ): HouseholdPlan {
   if (!plan.periods) return plan;
-  // The saving engine needs the original employment windows. It credits
+  // Savings and property tax need the original employment windows. Credit
   // these jobs on payday itself, after earlier bills in the same period.
   const work = keepJobs ? plan.work : [];
   const periods = plan.periods.map((period) => {

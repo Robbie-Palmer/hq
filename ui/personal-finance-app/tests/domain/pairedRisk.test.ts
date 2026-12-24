@@ -136,10 +136,43 @@ it("extends only the final job when an extra pay statement funds retirement", as
   );
   const trial = {
     ...plan,
-    accounts: plan.accounts.map((a) => ({ ...a, balance: 0 })),
+    accounts: [
+      ...plan.accounts.map((a) => ({ ...a, balance: 0 })),
+      {
+        ...plan.accounts[0],
+        id: "home",
+        name: "Home",
+        kind: "property" as const,
+        balance: 0,
+        annualRealReturn: 0,
+        taxRate: 0,
+        feeRate: 0,
+        accessibleFrom: null,
+      },
+    ],
     retirementDate: "2027-02-28",
     endDate: "2027-04-30",
     periods,
+    properties: [
+      {
+        id: "home",
+        mortgageIds: [],
+        basis: 0,
+        share: 1,
+        owners: [],
+        history: [
+          {
+            date: "2020-01-01",
+            use: "home" as const,
+            rent: 0,
+            management: 0,
+            vacancy: 0,
+            repairs: 0,
+            insurance: 0,
+          },
+        ],
+      },
+    ],
     work: [
       {
         memberId: "a",
