@@ -4618,6 +4618,27 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     ),
     "utf8",
   );
+  const gamingDisplay = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-gaming-display.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchController = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchPs1Controller = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-ps1-controller.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const saveBackup = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/backup-emulator-saves.bash",
@@ -4659,6 +4680,12 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(gamingConfig.includes("steam-big-picture"));
   assert.ok(gamingConfig.includes("emulator-save-backup"));
   assert.ok(gamingConfig.includes("ludusavi-save-backup"));
+  assert.ok(gamingConfig.includes("rugratsSteamArtwork"));
+  assert.ok(
+    gamingConfig.includes(
+      'glob = "**/\\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)"',
+    ),
+  );
 
   assert.ok(controllerRemap.includes("grab persist=reopen"));
   assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
@@ -4666,6 +4693,30 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(controllerRemap.includes("--block btn:mode@controller"));
   assert.ok(
     controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
+  );
+  assert.ok(
+    gamingDisplay.includes(
+      "org.gnome.desktop.notifications.application:/org/gnome/desktop/notifications/application/steam/",
+    ),
+  );
+  assert.ok(gamingDisplay.includes("show-banners false"));
+  assert.ok(retroArchController.includes('input_player1_start_btn = "11"'));
+  assert.ok(retroArchController.includes('input_player1_select_btn = "10"'));
+  assert.ok(retroArchController.includes('input_player1_b_btn = "0"'));
+  assert.ok(retroArchController.includes('input_player1_x_btn = "4"'));
+  assert.ok(retroArchController.includes('input_player1_y_btn = "3"'));
+  assert.ok(retroArchController.includes('input_player1_l_btn = "6"'));
+  assert.ok(retroArchController.includes('input_player1_r_btn = "7"'));
+  assert.ok(
+    retroArchPs1Controller.includes(
+      'input_player1_analog_dpad_mode = "1"',
+    ),
+  );
+  assert.ok(retroArchPs1Controller.includes('fastforward_ratio = "2.000000"'));
+  assert.ok(
+    gamingConfig.includes(
+      "${retroArchCouchHotkeys}|${retroArchPs1Controller}",
+    ),
   );
 
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
@@ -4688,6 +4739,9 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(rpcnWriter.includes("chmod 0600"));
 
   assert.ok(romLibrary.includes("move_retroarch_rom_if_present"));
+  assert.ok(romLibrary.includes("shortcut_id_for_title"));
+  assert.ok(romLibrary.includes("install_rugrats_artwork"));
+  assert.ok(romLibrary.includes("Nickelodeon Rugrats in Paris - The Movie"));
   assert.ok(romLibrary.includes(".config/retroarch/saves"));
   assert.ok(romLibrary.includes(".config/retroarch/states"));
   assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
@@ -4702,6 +4756,17 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
   const romDirectory = join(testHome, "ROMs", "n64");
   const saveDirectory = join(testHome, ".config", "retroarch", "saves");
   const stateDirectory = join(testHome, ".config", "retroarch", "states");
+  const steamConfigDirectory = join(
+    testHome,
+    ".local",
+    "share",
+    "Steam",
+    "userdata",
+    "70619935",
+    "config",
+  );
+  const steamGridDirectory = join(steamConfigDirectory, "grid");
+  const artworkDirectory = join(temporaryDirectory, "artwork");
   const xeniaProfileRoot = join(testHome, "xenia-content");
   const xeniaArguments = join(temporaryDirectory, "xenia-arguments");
   const romLibrary = fileURLToPath(
@@ -4722,6 +4787,8 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     mkdirSync(romDirectory, { recursive: true });
     mkdirSync(saveDirectory, { recursive: true });
     mkdirSync(stateDirectory, { recursive: true });
+    mkdirSync(steamGridDirectory, { recursive: true });
+    mkdirSync(artworkDirectory, { recursive: true });
 
     writeFileSync(join(romDirectory, "DK64 - Tag Anywhere.n64"), "rom");
     writeFileSync(join(saveDirectory, "DK64 - Tag Anywhere.srm"), "save");
@@ -4732,6 +4799,39 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     writeFileSync(configSource, "{}\n");
     writeFileSync(settingsSource, "{}\n");
     writeFileSync(melonDsSource, "option = value\n");
+
+    const reptarAppId = 2_885_808_280;
+    const appIdBytes = Buffer.alloc(4);
+    appIdBytes.writeUInt32LE(reptarAppId);
+    writeFileSync(
+      join(steamConfigDirectory, "shortcuts.vdf"),
+      Buffer.concat([
+        Buffer.from("\x00shortcuts\x00\x000\x00\x02appid\x00", "latin1"),
+        appIdBytes,
+        Buffer.from(
+          "\x01appname\x00Nickelodeon Rugrats - Search for Reptar (Europe)\x00\x08\x08",
+          "latin1",
+        ),
+      ]),
+    );
+    writeFileSync(join(artworkDirectory, "reptar.png"), "horizontal");
+    writeFileSync(join(artworkDirectory, "reptarp.jpg"), "portrait");
+    writeFileSync(join(artworkDirectory, "reptar_icon.ico"), "replacement icon");
+    writeFileSync(join(artworkDirectory, "reptar_hero.remove"), "");
+    writeFileSync(join(artworkDirectory, "reptar_logo.remove"), "");
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.jpg`), "old cover");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.png`),
+      "wrong hero",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_notes.png`),
+      "unrelated",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_icon.png`),
+      "referenced icon",
+    );
 
     writeFileSync(
       join(binDirectory, "id"),
@@ -4771,7 +4871,13 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     };
     const libraryResult = spawnSync(
       "bash",
-      [romLibrary, configSource, settingsSource, melonDsSource],
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
       { encoding: "utf8", env: environment },
     );
     assert.equal(libraryResult.status, 0, libraryResult.stderr);
@@ -4799,6 +4905,84 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
         "utf8",
       ),
       "state",
+    );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}p.jpg`), "utf8"),
+      "portrait",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}.jpg`)),
+      false,
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.png`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.ico`),
+        "utf8",
+      ),
+      "replacement icon",
+    );
+
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "stale");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.jpg`),
+      "wrong hero",
+    );
+    const cachedLibraryResult = spawnSync(
+      "bash",
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(cachedLibraryResult.status, 0, cachedLibraryResult.stderr);
+    assert.match(cachedLibraryResult.stdout, /already current/);
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.jpg`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
     );
 
     const xboxRom = join(testHome, "halo.iso");

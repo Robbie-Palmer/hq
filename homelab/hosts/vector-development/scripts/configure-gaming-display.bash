@@ -1,6 +1,9 @@
 gsettings set org.gnome.desktop.session idle-delay 0
 gsettings set org.gnome.desktop.screensaver lock-enabled false
 gsettings set org.gnome.desktop.screensaver lock-delay 0
+gsettings set \
+  org.gnome.desktop.notifications.application:/org/gnome/desktop/notifications/application/steam/ \
+  show-banners false
 
 state=
 for _ in $(seq 1 20); do

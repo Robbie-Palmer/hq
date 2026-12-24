@@ -51,6 +51,58 @@ let
     logo = "";
     icon = "";
   };
+  steamArtwork = name: url: hash: {
+    inherit name;
+    path = pkgs.fetchurl { inherit url hash; };
+  };
+  steamArtworkRemoval = name: {
+    inherit name;
+    path = pkgs.writeText "remove-${name}" "";
+  };
+  rugratsSteamArtwork = pkgs.linkFarm "vector-rugrats-steam-artwork" [
+    (steamArtwork "paris.png" "https://cdn2.steamgriddb.com/grid/aee33c7771743e3bf6c362dc85ecee17.png"
+      "sha256-Qxf2JU7wwD5xvsvdR0jCrQKVYMLcB54YWT0OxFUonAA="
+    )
+    (steamArtwork "parisp.png" "https://cdn2.steamgriddb.com/grid/8042d588f29a8923d83eccc211dd0d94.png"
+      "sha256-bfXsBbllojds4U//nAgOuXGLeZKF7WLO0YRdgIenKZA="
+    )
+    (steamArtwork "paris_hero.png"
+      "https://cdn2.steamgriddb.com/hero/59e76cd95ffc3db50f66fe1d6bf9cb65.png"
+      "sha256-iQrQjmvWbTIvu9MD1TE+elEZbnIZMroe6Fqy52fvJfY="
+    )
+    (steamArtwork "paris_logo.png"
+      "https://cdn2.steamgriddb.com/logo/6590530011cde4a4fa4022eeb3e73fe9.png"
+      "sha256-oCMLBJHuiyQ867++4uRwpBvBAUJi0orf1chJzTCh9tM="
+    )
+    (steamArtwork "paris_icon.ico"
+      "https://cdn2.steamgriddb.com/icon/584e4e4455c1d3965aac714cb222409d.ico"
+      "sha256-aU2ka8kIGRcUvwwtEuQzxGJHq7TaaFrrj5nnUC03v3g="
+    )
+    (steamArtwork "angelica.png"
+      "https://cdn2.steamgriddb.com/grid/1b4c1afae2a4477623cf0c6b148a5dbe.png"
+      "sha256-MzyZ8XqhsTNRmBiI6OqNsC+5sdGgF6rff3yTRIgZ6xI="
+    )
+    (steamArtwork "angelicap.png"
+      "https://cdn2.steamgriddb.com/grid/f948a0d891d3928d5a31f319a01a614f.png"
+      "sha256-P6LTYnhAm4fx47+sRt2C9nsZjaOk7u5GBiFnYMEejxM="
+    )
+    (steamArtwork "angelica_hero.png"
+      "https://cdn2.steamgriddb.com/hero/da3670f634f3db272debb5010fa8b89a.png"
+      "sha256-bnIgVkinpao/FCWE1fMO+PTmniwC/gzzIguM0MnhO4g="
+    )
+    (steamArtwork "angelica_logo.png"
+      "https://cdn2.steamgriddb.com/logo/21353d3d417eb49d01e341ef047696ae.png"
+      "sha256-0muKTIIFQ/LqIEZFVOL0yyfgYe0pI8oUZvj5EhW/wDA="
+    )
+    (steamArtwork "reptar.png" "https://cdn2.steamgriddb.com/grid/eaac60e60449590a4c1d5c185aedf1b5.png"
+      "sha256-YUN0NT/9Y7Xfq9yORdeM7PpMAhcawJ+rf/fhqFamPJ8="
+    )
+    (steamArtwork "reptarp.jpg" "https://cdn2.steamgriddb.com/grid/79709d10581bb926717ae722258bc531.jpg"
+      "sha256-Bd45bUmpPRPs+2b/onv5YvhUemugWKp8XQu2wPYLNr4="
+    )
+    (steamArtworkRemoval "reptar_hero.remove")
+    (steamArtworkRemoval "reptar_logo.remove")
+  ];
   controllers = {
     ps4 = null;
     ps5 = null;
@@ -194,9 +246,9 @@ let
       title = "PlayStation - RetroArch - PCSX-ReARMed HLE";
       category = "PlayStation";
       emulator = "${retroarchPackage}/bin/retroarch";
-      arguments = "--appendconfig ${retroArchCouchHotkeys} -f -L ${retroarchPackage}/lib/retroarch/cores/pcsx_rearmed_libretro.so \"\${filePath}\"";
+      arguments = "--appendconfig \"${retroArchCouchHotkeys}|${retroArchPs1Controller}\" -f -L ${retroarchPackage}/lib/retroarch/cores/pcsx_rearmed_libretro.so \"\${filePath}\"";
       directory = "${romDirectory}/psx";
-      glob = "\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)";
+      glob = "**/\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)";
     })
     (mkSteamRomParser {
       id = "vector-playstation-2";
@@ -356,6 +408,7 @@ let
       dolphin-emu
       findutils
       jq
+      perl
       procps
       steam-rom-manager
     ];
@@ -420,6 +473,9 @@ let
   };
   retroArchCouchHotkeys = pkgs.writeText "retroarch-couch-hotkeys.cfg" (
     builtins.readFile ./configs/retroarch-couch-hotkeys.cfg
+  );
+  retroArchPs1Controller = pkgs.writeText "retroarch-ps1-controller.cfg" (
+    builtins.readFile ./configs/retroarch-ps1-controller.cfg
   );
   dolphinGameCubeControllerConfig = pkgs.writeText "dolphin-gcpad-8bitdo.ini" (
     builtins.readFile ./configs/dolphin-gcpad-8bitdo.ini
@@ -556,7 +612,7 @@ in
       unitConfig.ConditionUser = "gaming";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions}";
+        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions} ${rugratsSteamArtwork}";
         RemainAfterExit = true;
       };
     };

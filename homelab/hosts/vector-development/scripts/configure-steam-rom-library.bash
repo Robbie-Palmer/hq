@@ -4,6 +4,7 @@ set -euo pipefail
 config_source=${1:?Steam ROM Manager parser configuration is required}
 settings_source=${2:?Steam ROM Manager settings are required}
 melonds_options_source=${3:?melonDS DS core options are required}
+artwork_source=${4:-}
 
 if [[ $(id -un) != gaming ]]; then
   echo "the Steam ROM library must be configured by the gaming account" >&2
@@ -29,6 +30,8 @@ n64_tag_anywhere_directory=${n64_mods_directory}/tag-anywhere
 n64_randomizer_directory=${n64_mods_directory}/randomizer
 n64_variants_directory=${rom_root}/variants/n64
 srm_user_data=${HOME}/.config/steam-rom-manager/userData
+steam_shortcuts=${HOME}/.local/share/Steam/userdata/70619935/config/shortcuts.vdf
+steam_grid=${HOME}/.local/share/Steam/userdata/70619935/config/grid
 library_state_file=${srm_user_data}/vector-library-state.sha256
 melonds_options_directory=${HOME}/.config/retroarch/config/melonDS\ DS
 
@@ -50,6 +53,65 @@ install -d -m 0750 \
   "${n64_variants_directory}" \
   "${melonds_options_directory}" \
   "${srm_user_data}"
+
+shortcut_id_for_title() {
+  local title=$1
+
+  [[ -f ${steam_shortcuts} ]] || return 1
+  SHORTCUT_TITLE=${title} perl -0777 -e '
+    use strict;
+    use warnings;
+
+    local $/;
+    my $data = <>;
+    while ($data =~ /\x02appid\x00(.{4})\x01appname\x00([^\x00]+)/sg) {
+      my ($id, $name) = (unpack("V", $1), $2);
+      if (index($name, $ENV{"SHORTCUT_TITLE"}) >= 0) {
+        print $id;
+        exit 0;
+      }
+    }
+    exit 1;
+  ' "${steam_shortcuts}"
+}
+
+install_title_artwork() {
+  local title=$1
+  local slug=$2
+  local app_id
+  local artwork
+  local artwork_name
+  local suffix
+  local suffix_stem
+
+  [[ -n ${artwork_source} && -d ${artwork_source} ]] || return 0
+  app_id=$(shortcut_id_for_title "${title}") || return 0
+
+  install -d -m 0750 "${steam_grid}"
+  for artwork in "${artwork_source}/${slug}"*; do
+    [[ -e ${artwork} ]] || continue
+    artwork_name=$(basename -- "${artwork}")
+    suffix=${artwork_name#"${slug}"}
+    if [[ ${suffix} == *.remove ]]; then
+      suffix_stem=${suffix%.remove}
+      find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix_stem}.*" -delete
+      continue
+    fi
+    suffix_stem=${suffix%.*}
+    if [[ ${suffix_stem} == _icon ]]; then
+      find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix}" -delete
+    else
+      find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix_stem}.*" -delete
+    fi
+    install -m 0644 "${artwork}" "${steam_grid}/${app_id}${suffix}"
+  done
+}
+
+install_rugrats_artwork() {
+  install_title_artwork "Nickelodeon Rugrats in Paris - The Movie" paris
+  install_title_artwork "Nickelodeon Rugrats - Totally Angelica" angelica
+  install_title_artwork "Nickelodeon Rugrats - Search for Reptar" reptar
+}
 
 move_if_present() {
   local source=$1
@@ -172,6 +234,7 @@ move_if_present \
 install -m 0640 "${config_source}" "${srm_user_data}/userConfigurations.json"
 install -m 0640 "${settings_source}" "${srm_user_data}/userSettings.json"
 install -m 0640 "${melonds_options_source}" "${melonds_options_directory}/melonDS DS.opt"
+install_rugrats_artwork
 
 library_state=$(
   {
@@ -193,6 +256,7 @@ fi
 
 steam-rom-manager remove
 steam-rom-manager add
+install_rugrats_artwork
 
 state_file_candidate=${library_state_file}.new
 printf '%s\n' "${library_state}" >"${state_file_candidate}"
