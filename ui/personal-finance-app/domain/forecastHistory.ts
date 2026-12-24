@@ -147,7 +147,7 @@ export function cashReview(
   const past = dates.filter((b) => b.checkpointDate <= today);
   const last = past.at(-1);
   const next = future?.checkpointDate;
-  if (!last || last.cashResidual == null || last.observedBalance == null)
+  if (last?.cashResidual == null || last.observedBalance == null)
     return { next };
   if (
     differenceInCalendarDays(parseISO(today), parseISO(last.checkpointDate)) >
@@ -160,8 +160,7 @@ export function cashReview(
     return { next };
   const rates = samples.slice(1).map((b, i) => {
     const previous = samples[i];
-    if (!previous || previous.cashResidual == null || b.cashResidual == null)
-      return 0;
+    if (previous?.cashResidual == null || b.cashResidual == null) return 0;
     return (
       (sumAmounts(b.cashResidual, -previous.cashResidual) * 365.25) /
       12 /

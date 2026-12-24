@@ -471,6 +471,7 @@ function SummaryStatus({
   currency: Currency;
 }>) {
   const position = latestPosition(reconciliation);
+  const dateLabel = position?.observedCount ? "Observed" : "Checkpoint";
   const variance = position?.variance ?? null;
   const status = forecastStatus(reconciliation, variance);
   const headline = forecastHeadline(reconciliation, variance, currency);
@@ -484,7 +485,7 @@ function SummaryStatus({
         <p className="mt-1 text-xs text-muted-foreground">
           {position == null
             ? "No balance observation yet"
-            : `${position.observedCount ? "Observed" : "Checkpoint"} ${formatDate(position.date)} · ${position.observedCount} of ${position.accountCount} balances`}
+            : `${dateLabel} ${formatDate(position.date)} · ${position.observedCount} of ${position.accountCount} balances`}
         </p>
         {position && <PositionReview position={position} currency={currency} />}
       </div>
