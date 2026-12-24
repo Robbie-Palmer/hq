@@ -260,6 +260,9 @@ it("replays dated pay, spending events and later income at the same statement ba
 
 it("rejects ambiguous or unsupported work combinations before sampling", async () => {
   const worker = required(input.people[0]);
+  await expect(
+    run({ ...input, people: [{ ...worker, unsupportedPayroll: true }] }),
+  ).rejects.toThrow(/Unsupported payroll/);
   await expect(run({ ...input, people: [worker, worker] })).rejects.toThrow(
     /each worker once/,
   );

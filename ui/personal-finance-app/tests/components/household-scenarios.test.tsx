@@ -1196,6 +1196,38 @@ it("checks a monthly split on the dated timeline without saving over the origina
   expect(screen.queryByText("Remove plan split")).toBeNull();
   expect(original.savings.targets[0]?.amount).toBe(10);
   expect(tracker.saveHouseholdScenario).not.toHaveBeenCalled();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        savings: { reserve: 0, transfers: false, targets: [] },
+      }),
+    }),
+  );
+  click("Use default cash routing");
+  expect(screen.getByText("Set my own monthly split")).toBeVisible();
+});
+
+it("keeps unsupported payroll out of the work comparison", async () => {
+  const { input, tracker } = pensionSetup();
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    unsupportedPayroll: true,
+  });
+  await show({ input, tracker });
+  fireEvent.click(
+    screen.getByText("Compare monthly savings and working hours"),
+  );
+  fireEvent.click(
+    await screen.findByText("Working hours, pension and retirement"),
+  );
+  const alex = screen.getByRole("checkbox", { name: "Alex" });
+  expect(alex).toBeDisabled();
+  expect(alex).not.toBeChecked();
+  expect(screen.getByText(/can’t estimate this payroll/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Compare work patterns" }),
+  ).toBeDisabled();
 });
 
 it("applies the winning workplace quote to the draft and preserves the existing stop month", {

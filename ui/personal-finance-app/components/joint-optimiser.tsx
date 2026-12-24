@@ -46,13 +46,16 @@ function initialPeople({ scenario, tracker }: Props): WorkerTerms[] {
         (p) => p.id === memberId,
       );
       const { gross, employee, employerPercent } = payRates(pay);
+      const unsupportedPayroll = !!pay?.unsupportedPayroll;
       const flexible = !!tracker.taxPosition?.profiles.find(
         (p) => p.memberId === memberId,
       )?.flexiblyAccessedPension;
       return {
         memberId,
         name: pay?.displayName ?? names.get(memberId) ?? memberId,
-        selected: !flexible && !!(gross || monthlyTakeHome),
+        unsupportedPayroll,
+        selected:
+          !unsupportedPayroll && !flexible && !!(gross || monthlyTakeHome),
         flexible,
         gross,
         hours: "100, 80",
@@ -147,12 +150,18 @@ function WorkerFields({
           <input
             type="checkbox"
             checked={p.selected}
-            disabled={p.flexible}
+            disabled={p.flexible || p.unsupportedPayroll}
             onChange={(e) => change({ selected: e.target.checked })}
           />
           {p.name}
         </label>
       </legend>
+      {p.unsupportedPayroll && (
+        <p>
+          We can’t estimate this payroll. This person keeps their existing
+          timeline.
+        </p>
+      )}
       {p.flexible && (
         <p>Flexible pension access needs a separate allowance calculation.</p>
       )}

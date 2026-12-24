@@ -25,6 +25,7 @@ import { workHistory } from "./scenarioTimeline";
 import { monthAt, monthDistance } from "./workSpending";
 
 export type WorkTerms = PensionTerms & {
+  unsupportedPayroll?: boolean;
   annualOtherDeductions?: number;
   memberId: string;
   name: string;
@@ -126,6 +127,10 @@ const eventId = (memberId: string) => `work-pattern-${memberId}`;
 
 function checkMember({ scenario, plan, start }: Input, person: WorkTerms) {
   const { memberId, name } = person;
+  if (person.unsupportedPayroll)
+    throw new Error(
+      `${name} · Unsupported payroll. Keep this person’s existing timeline.`,
+    );
   const m = scenario.members.find((p) => p.memberId === memberId);
   if (
     !m ||

@@ -30,7 +30,7 @@ type Props = {
   scenario: HouseholdScenario;
   apply: (
     settings: SavingSettings,
-    savings: HouseholdScenario["savings"],
+    savings: NonNullable<HouseholdScenario["savings"]>,
   ) => void;
   change: (settings: SavingSettings) => void;
 };
@@ -123,7 +123,9 @@ function applyLabel(
   if (result.compare && result.compare.selected.rate < settings.minimumSuccess)
     return "Try below-target split in draft";
   if (!result.targets.length && !result.transfers)
-    return "Remove split and keep cash";
+    return scenario.savings
+      ? "Remove split and keep cash"
+      : "Keep surplus in reserve cash";
   return scenario.savings
     ? "Replace monthly split"
     : "Apply split to this plan";
@@ -766,21 +768,15 @@ function SearchReport({
         stop={plan.retirementDate}
         name={accountName}
       />
-      {result.earliest &&
-        (result.targets.length > 0 || result.transfers || scenario.savings) && (
-          <Button
-            variant="outline"
-            type="button"
-            onClick={() =>
-              apply(
-                settings,
-                split.targets.length || split.transfers ? split : undefined,
-              )
-            }
-          >
-            {applyLabel(result, settings, scenario)}
-          </Button>
-        )}
+      {result.earliest && (
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => apply(settings, split)}
+        >
+          {applyLabel(result, settings, scenario)}
+        </Button>
+      )}
       <SavingTiming
         source={result}
         input={{ ...study, split }}

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { execute, type Input } from "../../domain/comparisonTasks";
 import { applyScenarioSavings } from "../../domain/householdOptimiser";
 import { bootstrap } from "../../domain/retirementRisk";
+import { scenarioProjection } from "../../domain/scenarioComparison";
 import { plan } from "../fixtures/retirementRisk";
 
 const startDate = plan.startDate;
@@ -463,6 +464,32 @@ it("skips only the direct contribution when there is room for workplace saving a
     work: 100,
   });
 });
+it("routes the saved cash result to the reserve even when the ISA comes first", () => {
+  const trial = structuredClone(input);
+  trial.plan.withdrawalOrder = ["isa", "bank", "work"];
+  trial.plan.flows = [];
+  trial.plan.periods = [{ date: "2027-01-20", flows: [] }];
+  const saved = applyScenarioSavings(trial, {
+    reserve: 2000,
+    targets: [],
+    transfers: false,
+  });
+  expect(saved.savingPolicy).toMatchObject({
+    cashIds: ["bank"],
+    reserve: 2000,
+    targets: [],
+    budget: 0,
+  });
+  expect(scenarioProjection(saved).rows.at(-1)?.balances).toMatchObject({
+    bank: 1000,
+    isa: 10000,
+  });
+  expect(scenarioProjection(trial.plan).rows.at(-1)?.balances).toMatchObject({
+    bank: 0,
+    isa: 11000,
+  });
+});
+
 it("ignores expired instructions before checking cash or quoting the remaining schedule", () => {
   const trial = structuredClone(input);
   trial.choices = trial.choices.filter((c) => c.id !== "work");

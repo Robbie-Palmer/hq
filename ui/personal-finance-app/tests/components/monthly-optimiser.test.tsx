@@ -82,6 +82,11 @@ it("shows when a cash-only household can fill its reserve and clears stale compa
   expect(
     screen.getByRole("complementary", { name: "Saving decision" }).textContent,
   ).toMatch(/Cash covered/);
+  fireEvent.click(screen.getByText("Keep surplus in reserve cash"));
+  expect(props.apply).toHaveBeenCalledWith(
+    expect.objectContaining({ reserveMonths: 3 }),
+    { reserve: 300, transfers: false, targets: [] },
+  );
   fireEvent.change(screen.getByLabelText("Independent paths"), {
     target: { value: "5000" },
   });

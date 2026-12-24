@@ -346,7 +346,9 @@ export function applyScenarioSavings(
   const targets = savings.targets.filter(
     (t) => !t.until || t.until.slice(0, 7) > first.slice(0, 7),
   );
-  if (!targets.length && !savings.transfers) return base;
+  // A deliberately empty schedule routes surplus to reserve cash. Expired payments do not.
+  if (savings.targets.length && !targets.length && !savings.transfers)
+    return base;
   if (!input.cashIds.length)
     throw new Error(
       "Include accessible cash in your reserve plan or remove monthly saving.",
