@@ -4031,6 +4031,10 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
     /systemd\.services\.vector-development-power-profile = \{[\s\S]*?wantedBy = \[ "graphical\.target" \];/,
   );
   assert.match(
+    hostConfig,
+    /systemd\.services\.vector-development-wired-profile = \{[\s\S]*?before = \[ "network-online\.target" \];[\s\S]*?NetworkManager-ensure-profiles\.service[\s\S]*?nmcli connection up vector-development-wired/,
+  );
+  assert.match(
     healthCheck,
     /Vector health check failed at remote line %s: %s/,
   );
@@ -4059,6 +4063,16 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
   );
   assert.match(healthCheck, /test -x \/sbin\/apparmor_parser/);
   assert.match(healthCheck, /test -r \/etc\/apparmor\.d\/tunables\/global/);
+  assert.match(
+    healthCheck,
+    /GENERAL\.CONNECTION device show enp58s0\)" = vector-development-wired/,
+  );
+  assert.match(
+    healthCheck,
+    /ipv4\.route-metric connection show vector-development-wired\)" = 100/,
+  );
+  assert.match(healthCheck, /route show default dev enp58s0/);
+  assert.match(healthCheck, /GENERAL\.STATE device show wlo1/);
   assert.match(healthCheck, /timeout 30s chromium/);
   assert.match(healthCheck, /--dump-dom about:blank/);
   assert.match(healthCheck, /vector-gpu-benchmark smoke/);

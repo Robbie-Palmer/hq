@@ -275,6 +275,25 @@ in
     };
   };
 
+  systemd.services.vector-development-wired-profile = {
+    description = "Activate the declarative Vector wired network profile";
+    wantedBy = [ "network-online.target" ];
+    before = [ "network-online.target" ];
+    after = [
+      "NetworkManager.service"
+      "NetworkManager-ensure-profiles.service"
+    ];
+    requires = [
+      "NetworkManager.service"
+      "NetworkManager-ensure-profiles.service"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.networkmanager}/bin/nmcli connection up vector-development-wired";
+      RemainAfterExit = true;
+    };
+  };
+
   boot = {
     extraModulePackages = [ msiEc ];
     kernelModules = [ "msi_ec" ];
