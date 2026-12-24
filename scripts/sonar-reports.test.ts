@@ -47,8 +47,15 @@ it("runs every coverage group once and waits for both publishers", () => {
   expect(jobs.scan.permissions).toEqual({ contents: "read", actions: "read" });
   expect(jobs.coverage.name).toBe("Tests and coverage");
   const steps = jobs.scan.steps.map((step) => step.name);
+  const prepare = jobs.scan.steps.find((step) => step.name === "Prepare SonarScanner CLI");
+  const scan = jobs.scan.steps.find((step) => step.name === "Scan with SonarQube Cloud");
+  expect(prepare.uses).toBe(scan.uses);
+  expect(prepare.with).toEqual({ args: "--version" });
+  expect(prepare.env).toBeUndefined();
+  expect(prepare.if).toContain("github.event_name == 'pull_request'");
+  expect(scan.env.SONAR_TOKEN).toBe("${{ secrets.SONAR_TOKEN }}");
   const ordered = [
-    "Install dependencies", "Wait for Tests and coverage", "Download coverage reports",
+    "Install dependencies", "Prepare SonarScanner CLI", "Wait for Tests and coverage", "Download coverage reports",
     "Restore and validate reports", "Upload test results to Codecov",
     "Require successful coverage before publication", "Upload coverage to Codecov", "Scan with SonarQube Cloud",
   ].map((name) => steps.indexOf(name));
@@ -409,6 +416,37 @@ it("retains individual JUnit results on failure and refuses an incomplete Vitest
   expect(readFileSync(environment.GITHUB_OUTPUT, "utf8")).toBe(
     `junit=${junit}\ncoverage=\nlcov=\n`,
   );
+});
+
+it("passes every tracked project config to PR scans and falls back for ambiguous paths", () => {
+  const root = temporaryDirectory();
+  const git = (...args: string[]) => execFileSync("/usr/bin/git", args, { cwd: root });
+  git("init", "--quiet");
+  const pr = { GITHUB_EVENT_NAME: "pull_request", GITHUB_WORKSPACE: root };
+  const property = "-Dsonar.typescript.tsconfigPaths=";
+  expect(scannerArguments(pr)).not.toContain(property);
+  const configs = ["other/jsconfig.json", "tsconfig.json", "ui/personal-finance-app/tsconfig.json"];
+  const add = (path: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), "{}");
+    git("add", "--", path);
+  };
+  configs.forEach(add);
+  const args = scannerArguments({ ...pr, LCOV: "ui/personal-finance-app/coverage/lcov.info" });
+  expect(args.split(" ")).toContain(property + configs.join(","));
+  if (process.versions.node.startsWith("24.")) {
+    expect(args).toContain(`-Dsonar.nodejs.executable=${process.execPath}`);
+  }
+  for (const event of ["push", "workflow_dispatch"]) {
+    const full = scannerArguments({ ...pr, GITHUB_EVENT_NAME: event });
+    expect(full).not.toContain(property);
+    expect(full).not.toContain("sonar.nodejs.executable");
+  }
+  add("unexpected,dir\n-Dsonar.sources=bad/tsconfig.json");
+  const fallback = scannerArguments(pr);
+  expect(fallback).not.toContain(property);
+  expect(fallback).not.toContain("sonar.sources");
+  expect(fallback).not.toContain("\n");
 });
 
 it("only passes selected reports and compiler inputs to the scanner", () => {
