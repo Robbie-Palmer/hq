@@ -3382,17 +3382,54 @@ test("the Vector controller refresh preserves dirty PVC checkouts", () => {
     assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":1}\n');
     assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
 
-    const unsafeRefresh = spawnSync("bash", [refreshScript], {
-      cwd: homelabDirectory,
-      encoding: "utf8",
-      env: {
-        ...refreshEnvironment,
-        AGENT_COORDINATOR_CHECKOUT_ROOT: legacyCheckout,
+    for (const unsafeEnvironment of [
+      { AGENT_COORDINATOR_CHECKOUT_ROOT: `${legacyCheckout}/` },
+      { AGENT_COORDINATOR_CHECKOUT_ROOT: join(legacyCheckout, "nested") },
+      {
+        AGENT_COORDINATOR_CHECKOUT_ROOT: join(
+          workspaceDirectory,
+          "controller-hq",
+          "..",
+          "hq",
+        ),
       },
-    });
-    assert.equal(unsafeRefresh.status, 2);
-    assert.match(unsafeRefresh.stderr, /must not replace the existing hq workspace/);
+      { AGENT_COORDINATOR_CHECKOUT_BACKUP: `${legacyCheckout}/` },
+      { AGENT_COORDINATOR_CHECKOUT_BACKUP: join(legacyCheckout, "nested") },
+    ]) {
+      const unsafeRefresh = spawnSync("bash", [refreshScript], {
+        cwd: homelabDirectory,
+        encoding: "utf8",
+        env: { ...refreshEnvironment, ...unsafeEnvironment },
+      });
+      assert.equal(unsafeRefresh.status, 2);
+      assert.match(unsafeRefresh.stderr, /must not replace the existing hq workspace/);
+    }
     assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    const unavailableRefresh = run("bash", [refreshScript], undefined, {
+      ...refreshEnvironment,
+      AGENT_COORDINATOR_REPOSITORY_URL: join(temporaryDirectory, "unavailable"),
+    });
+    assert.match(
+      unavailableRefresh.stderr,
+      /refresh failed; retaining any existing managed checkout/,
+    );
+    assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":1}\n');
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    const firstBootWorkspace = join(temporaryDirectory, "first-boot-workspace");
+    const firstBootRefresh = run("bash", [refreshScript], undefined, {
+      ...refreshEnvironment,
+      AGENT_COORDINATOR_CHECKOUT_BACKUP: join(firstBootWorkspace, ".controller-hq.previous"),
+      AGENT_COORDINATOR_CHECKOUT_ROOT: join(firstBootWorkspace, "controller-hq"),
+      AGENT_COORDINATOR_REPOSITORY_URL: join(temporaryDirectory, "unavailable"),
+      AGENT_COORDINATOR_WORKSPACE_ROOT: firstBootWorkspace,
+    });
+    assert.match(
+      firstBootRefresh.stderr,
+      /refresh failed; retaining any existing managed checkout/,
+    );
+    assert.equal(existsSync(join(firstBootWorkspace, "controller-hq")), false);
 
     writeFileSync(join(controllerCheckout, "package.json"), "dirty controller state\n");
     writeFileSync(join(repositoryDirectory, "package.json"), '{"version":2}\n');
