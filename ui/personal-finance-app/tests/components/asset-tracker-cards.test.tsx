@@ -4345,7 +4345,7 @@ describe("buildFlowSankeyData", () => {
         source: 2,
         target: 3,
         value: 734.95,
-        label: "Expected return",
+        label: "Estimated property growth (non-cash)",
         sourceName: "Expected returns",
         targetName: "Home",
       },
