@@ -153,16 +153,36 @@ if ((${#rotated_archives[@]} > 0)); then
     fail "could not restart launchd job: $launchd_label"
   fi
   rotation_committed=1
-
-  for archive_path in "${rotated_archives[@]}"; do
-    "$gzip_bin" -f "$archive_path" || fail "could not compress rotated log: $archive_path"
-    printf 'ROTATE %s.gz\n' "$archive_path"
-  done
 fi
 
+compression_failed=0
 for log_path in "${log_paths[@]}"; do
-  archives=("${log_path}."*.gz)
-  [[ -e "${archives[0]}" ]] || continue
+  pending_archives=("${log_path}."*)
+  [[ -e "${pending_archives[0]}" ]] || continue
+  for archive_path in "${pending_archives[@]}"; do
+    [[ -f "$archive_path" && "$archive_path" != *.gz ]] || continue
+    archive_suffix="${archive_path#"${log_path}."}"
+    [[ "$archive_suffix" =~ ^[0-9]{8}T[0-9]{6}Z(\.[0-9]+)?$ ]] || continue
+    if "$gzip_bin" -f "$archive_path"; then
+      printf 'COMPRESS %s.gz\n' "$archive_path"
+    else
+      printf 'ERROR: could not compress rotated log: %s\n' "$archive_path" >&2
+      compression_failed=1
+    fi
+  done
+done
+
+for log_path in "${log_paths[@]}"; do
+  archive_candidates=("${log_path}."*)
+  archives=()
+  for archive_path in "${archive_candidates[@]}"; do
+    [[ -f "$archive_path" ]] || continue
+    archive_suffix="${archive_path#"${log_path}."}"
+    archive_suffix="${archive_suffix%.gz}"
+    [[ "$archive_suffix" =~ ^[0-9]{8}T[0-9]{6}Z(\.[0-9]+)?$ ]] || continue
+    archives+=("$archive_path")
+  done
+  ((${#archives[@]} > 0)) || continue
   delete_count=$((${#archives[@]} - keep_count))
   ((delete_count > 0)) || continue
   for ((index = 0; index < delete_count; index++)); do
@@ -170,3 +190,5 @@ for log_path in "${log_paths[@]}"; do
     printf 'EXPIRE %s\n' "${archives[$index]}"
   done
 done
+
+((compression_failed == 0)) || fail "one or more rotated logs could not be compressed"

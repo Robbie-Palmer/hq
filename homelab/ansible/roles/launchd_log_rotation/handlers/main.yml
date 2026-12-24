@@ -11,14 +11,6 @@
   register: launchd_log_rotation_loaded_job
   listen: Reload launchd log rotation job
 
-- name: Refuse to reload active launchd log rotation
-  ansible.builtin.assert:
-    that:
-      - "'state = running' not in (launchd_log_rotation_loaded_job.stdout | default(''))"
-    fail_msg: Refusing to reload launchd while log rotation is running.
-  when: launchd_log_rotation_loaded_job.rc == 0
-  listen: Reload launchd log rotation job
-
 - name: Unload the launchd log rotation job
   ansible.builtin.command:
     argv:

@@ -12,6 +12,7 @@ SCRIPT = (
     / "files"
     / "launchd-log-rotate.sh"
 )
+HANDLERS = SCRIPT.parents[1] / "handlers" / "main.yml"
 
 
 class LaunchdLogRotationTest(unittest.TestCase):
@@ -83,6 +84,13 @@ class LaunchdLogRotationTest(unittest.TestCase):
         self.assertEqual("small", self.stdout_log.read_text())
         self.assertFalse(self.calls.exists())
 
+    def test_reload_does_not_leave_changed_definition_pending(self) -> None:
+        handlers = HANDLERS.read_text()
+
+        self.assertNotIn("Refuse to reload active", handlers)
+        self.assertIn("launchctl\n      - bootout", handlers)
+        self.assertIn("launchctl\n      - bootstrap", handlers)
+
     def test_oversized_logs_are_rotated_compressed_and_service_restarted(self) -> None:
         self.stdout_log.write_text("stdout is oversized")
         self.stderr_log.write_text("stderr is oversized")
@@ -94,7 +102,7 @@ class LaunchdLogRotationTest(unittest.TestCase):
         self.assertEqual(2, len(list(self.base.glob("exporter*.gz"))))
         self.assertIn("kickstart -k gui/", self.calls.read_text())
         self.assertIn("/com.example.exporter", self.calls.read_text())
-        self.assertEqual(2, result.stdout.count("ROTATE "))
+        self.assertEqual(2, result.stdout.count("COMPRESS "))
 
     def test_retention_removes_oldest_archives(self) -> None:
         for timestamp in ("20240101T000000Z", "20240102T000000Z", "20240103T000000Z"):
@@ -119,6 +127,43 @@ class LaunchdLogRotationTest(unittest.TestCase):
         self.assertEqual("stdout is oversized", self.stdout_log.read_text())
         self.assertEqual([], list(self.base.glob("exporter.log.*")))
         self.assertIn("could not restart launchd job", result.stderr)
+
+    def test_failed_compression_is_retried_on_the_next_run(self) -> None:
+        self.stdout_log.write_text("stdout is oversized")
+        failing_gzip = self.base / "failing-gzip"
+        failing_gzip.write_text("#!/bin/bash\nexit 1\n")
+        failing_gzip.chmod(0o700)
+
+        first_result = self.run_rotation(
+            check=False,
+            environment={"LOG_ROTATION_GZIP_BIN": str(failing_gzip)},
+        )
+        second_result = self.run_rotation()
+
+        self.assertEqual(1, first_result.returncode)
+        self.assertIn("one or more rotated logs could not be compressed", first_result.stderr)
+        self.assertEqual(1, len(list(self.base.glob("exporter.log.*.gz"))))
+        self.assertIn("COMPRESS ", second_result.stdout)
+
+    def test_retention_counts_archives_that_could_not_be_compressed(self) -> None:
+        failing_gzip = self.base / "failing-gzip"
+        failing_gzip.write_text("#!/bin/bash\nexit 1\n")
+        failing_gzip.chmod(0o700)
+        for timestamp in ("20240101T000000Z", "20240102T000000Z", "20240103T000000Z"):
+            (self.base / f"exporter.log.{timestamp}").write_text(timestamp)
+
+        result = self.run_rotation(
+            keep=2,
+            check=False,
+            environment={"LOG_ROTATION_GZIP_BIN": str(failing_gzip)},
+        )
+
+        self.assertEqual(1, result.returncode)
+        archives = sorted(path.name for path in self.base.glob("exporter.log.*"))
+        self.assertEqual(
+            ["exporter.log.20240102T000000Z", "exporter.log.20240103T000000Z"],
+            archives,
+        )
 
     def test_invalid_relative_log_path_is_rejected(self) -> None:
         result = subprocess.run(
