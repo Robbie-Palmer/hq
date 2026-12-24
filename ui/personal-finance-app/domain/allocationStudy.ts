@@ -25,7 +25,7 @@ export type AllocationChoice = {
   offer?: SacrificeOffer;
   manualPension?: number;
   isaRoom?: number;
-  loan?: SavingChoice["loan"];
+  loan?: NonNullable<SavingChoice["loan"]>;
 };
 type Study = {
   plan: HouseholdPlan;
@@ -171,7 +171,7 @@ export async function allocationStudy(
   progress: Progress,
 ) {
   const { plan, cost, earliest, choices } = input;
-  if (!(cost > 0) || cost !== settle(cost))
+  if (!Number.isFinite(cost) || cost <= 0 || cost !== settle(cost))
     throw new Error("Enter a positive cash amount in pounds and pence.");
   const step = checkpoint(signal, progress);
   const project = (trial: HouseholdPlan, index: number) =>
@@ -195,5 +195,5 @@ export async function allocationStudy(
       ...(await project(allocation.next, i + 1)),
     });
   }
-  return { baseline, rows: rows.sort(rank), skipped };
+  return { baseline, rows: rows.toSorted(rank), skipped };
 }

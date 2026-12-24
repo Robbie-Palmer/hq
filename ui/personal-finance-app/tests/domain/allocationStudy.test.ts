@@ -142,6 +142,14 @@ it("recasts the mortgage on its due dates and explains excluded choices", async 
     "fund · Link a taxable fund first",
     "missing · No matching account",
   ]);
-  await expect(compare(plan, [], 0.003)).rejects.toThrow(/pounds and pence/);
   await expect(compare(plan, [], 500, AbortSignal.abort())).rejects.toThrow();
 });
+
+it.each([0, -1, 0.003, Number.NaN, Number.POSITIVE_INFINITY])(
+  "rejects a cash budget of %s before comparing allocations",
+  async (cost) => {
+    await expect(compare(savingsInput().plan, [], cost)).rejects.toThrow(
+      /pounds and pence/,
+    );
+  },
+);

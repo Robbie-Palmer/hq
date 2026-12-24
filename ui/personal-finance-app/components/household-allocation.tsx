@@ -221,7 +221,7 @@ function AllocationFields({
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid gap-1 text-xs">
-        Cash reserve to use
+        <span>Cash reserve to use</span>
         <select
           className={selection}
           value={source ?? ""}
@@ -308,7 +308,7 @@ function retirementImpact(base: string | null, option: string | null) {
   const count = Math.abs(delta);
   return ` · ${count} month${count === 1 ? "" : "s"} ${delta < 0 ? "earlier" : "later"} than cash`;
 }
-function Rankings({ result }: { result: Output<"allocations"> }) {
+function Rankings({ result }: Readonly<{ result: Output<"allocations"> }>) {
   return (
     <>
       <div className="grid gap-2 md:grid-cols-2">
