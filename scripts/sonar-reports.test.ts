@@ -234,11 +234,25 @@ it("starts shared site and finance browser checks independently of the verifier"
   expect(jobs.finance.needs).toBe("scope");
   expect(jobs.finance.if).toBe("needs.scope.outputs.finance == 'true'");
   expect(jobs.finance.steps).toContainEqual(expect.objectContaining({ run: "mise run //ui:finance:integration" }));
-  const tests = jobs["finance-tests"];
+});
+
+it("keeps both hosted finance suites enabled without verified evidence from the base policy", () => {
+  const workflow = (name: string) => parse(readFileSync(`.github/workflows/${name}.yml`, "utf8")).jobs;
+  const { verify } = workflow("finance-signoff");
+  expect(verify.steps[0].with.ref).toBe("${{ github.event.pull_request.base.sha }}");
+  expect(verify.outputs.verified).toBe("${{ steps.verify.outputs.verified }}");
+  const ui = workflow("ui-ci");
+  const model = workflow("finance-model-ci");
+  for (const jobs of [ui, model]) {
+    expect(jobs.signoff.uses).toBe("./.github/workflows/finance-signoff.yml");
+  }
+  expect(model.check.needs).toBe("signoff");
+  expect(model.check.if).toBe("${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}");
+  expect(model.check.steps).toContainEqual(expect.objectContaining({ run: "mise run //:finance:check" }));
+  const tests = ui["finance-tests"];
   expect(tests.needs).toEqual(["scope", "signoff"]);
-  expect(tests.if).toContain("!cancelled()");
-  expect(tests.if).toContain("needs.scope.outputs.finance == 'true'");
-  expect(tests.if).toContain("needs.signoff.outputs.verified != 'true'");
+  expect(tests.if.trim()).toBe("!cancelled() && needs.scope.outputs.finance == 'true' && needs.signoff.outputs.verified != 'true'");
+  expect(tests.steps).toContainEqual(expect.objectContaining({ run: "mise run //ui:finance:test" }));
 });
 
 it("runs finance-only conventions alongside Chromium and restores dependencies before each suite", () => {

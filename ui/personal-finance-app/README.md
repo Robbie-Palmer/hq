@@ -58,7 +58,11 @@ positive integer to override that limit on a larger machine such as Vector.
 When `TEST_DATABASE_URL` is supplied, the destructive integration suites run
 sequentially against that database.
 
-For a finance-only PR, request merge evidence immediately after pushing.
+When Vector is busy, include `<!-- finance-ci: hosted -->` on its own line
+in the PR description before opening the PR or pushing the next commit.
+Skip both commands below and wait for hosted checks instead.
+
+Otherwise, for a finance-only PR, request merge evidence immediately after pushing.
 With the App enabled, substitute the PR number for `NUMBER` below.
 
 ```bash

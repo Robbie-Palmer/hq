@@ -98,7 +98,17 @@ ingestion, add `preview:backend` and comment exactly `/preview-backend`.
 
 ## Draft and ready phases
 
-For a PR confined to Personal Finance application source or tests, submit
+For PRs confined to Personal Finance application source or tests, choose
+the sign-off path before opening the draft or pushing a new head.
+
+If Vector is busy or off limits, or the user requests hosted checks, put
+`<!-- finance-ci: hosted -->` on its own line in the PR body before that
+event. Preserve the marker across edits while it applies.
+With the marker present, skip both sign-off commands, leave Vector alone
+and wait for hosted CI and SonarQube. Editing the body alone does not
+restart CI. Remove the marker before a later push to resume local sign-off.
+
+Otherwise, submit
 `mise //:finance:signoff:submit -- NUMBER` immediately after pushing the draft
 or updating its head when the repository variable `HQ_SIGNOFF_APP_ID`
 is enabled. Run `mise //:finance:signoff:verify -- NUMBER` before marking it

@@ -125,6 +125,19 @@ await test('rejects untrusted GitHub API path segments before sending requests',
   assert.throws(() => api.runs(head, '42&unexpected'))
 })
 
+await test('a hosted request immediately requires hosted checks even with a valid App result', async () => {
+  const marker = '<!-- finance-ci: hosted -->'
+  const api = github()
+  api.runs = () => ({ check_runs: [good] })
+  for (const body of [undefined, null, '', 'Mention ' + marker, marker + ' example', '<!-- finance-ci: local -->']) {
+    assert.equal(await waitForSignoff(api, { ...pr, body }, '42', assert.fail), true)
+  }
+  for (const body of [marker, 'Summary\r\n  ' + marker + '  \r\nTests']) {
+    assert.equal(await waitForSignoff(api, { ...pr, body }, '42', assert.fail), false)
+    assert.equal(await waitForSignoff({}, { ...pr, body }, '42', assert.fail), false)
+  }
+})
+
 await test('checks the full sign-off window without waiting longer or accepting stale evidence', async () => {
   for (const [ready, moved, verified, elapsed] of [
     [0, false, true, 0],

@@ -1,6 +1,13 @@
 # Personal Finance sign-off
 
-For a same-repository draft against current main, push first and run
+When Vector is busy, put `<!-- finance-ci: hosted -->` on its own line in
+the PR description before opening the draft or pushing the next commit.
+Skip both sign-off commands. The verifier reads the triggering event and
+immediately selects hosted checks even if a matching App result exists.
+The marker applies to subsequent pushes until removed. Editing the body
+alone does not change a run already in progress.
+
+Otherwise, for a same-repository draft against current main, push first and run
 `mise //:finance:signoff:submit -- NUMBER` from the PR checkout. This requests
 a clean run or reuses a verified success. Check the result with
 `mise //:finance:signoff:verify -- NUMBER`. The latter also checks the enabled
