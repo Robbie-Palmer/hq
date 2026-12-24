@@ -4,12 +4,13 @@ on:
   pull_request:
     paths:
       - "ui/**"
-      - "packages/finance-*/**"
-      - "packages/personal-finance-contracts/**"
-      - "packages/iso-codes/**"
-      - "packages/planning-case-domain/**"
-      - "packages/ts-base/**"
-      - "packages/browser-base/**"
+      - "scripts/affected-projects.mjs"
+      - "scripts/sonar-reports.mjs"
+      - ".github/workflows/affected-projects.yml"
+      - "mise.lock"
+      - "patches/**"
+      - "packages/**"
+      - "functions/**"
       - "cpp/autonomic-satellite-swarm/**"
       - "cpp/mise.toml"
       - ".github/workflows/ui-ci.yml"
@@ -22,9 +23,43 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ui-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  scope:
+    uses: ./.github/workflows/affected-projects.yml # zizmor: ignore[self-repository]
+
+  signoff:
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    uses: ./.github/workflows/finance-signoff.yml # zizmor: ignore[self-repository]
+
+  # Only duplicate tests wait for Vector. Site and browser checks start after scope.
+  finance-tests:
+    needs: [scope, signoff]
+    if: >-
+      !cancelled() && needs.scope.outputs.finance == 'true' &&
+      needs.signoff.outputs.verified != 'true'
+    name: Test The Long Sum
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+      - name: Test the finance app and standalone layout
+        run: mise run //ui:finance:test
+
   finance:
-    name: Test and build The Long Sum
+    needs: scope
+    if: needs.scope.outputs.finance == 'true'
+    name: Build and verify The Long Sum in Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -34,13 +69,16 @@ jobs:
 
       - uses: $/.github/actions/setup-mise
 
-      - name: Test the finance app and standalone layout
-        run: mise run //ui:finance:test
+      - name: Check shared UI conventions on a finance-only change
+        if: needs.scope.outputs.site != 'true'
+        run: "mise run //ui:lint ::: //ui:lint:duplicate-jsx ::: //ui:audit:react-components"
 
       - name: Build and verify the finance routes
-        run: mise run //ui:finance:build
+        run: mise run //ui:finance:integration
 
   ci:
+    needs: scope
+    if: needs.scope.outputs.site == 'true'
     runs-on: ubuntu-latest
     environment:
       name: production-site-ui
@@ -93,7 +131,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ui/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**') }}
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**', 'packages/ui/src/**', 'packages/browser-base/src/**') }}
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             nextjs-${{ runner.os }}-

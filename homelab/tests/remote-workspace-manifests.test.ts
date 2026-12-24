@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -497,6 +497,39 @@ function run(
     `${command} ${args.join(" ")} failed\n${result.error?.message || result.stderr || result.stdout}`,
   );
   return { stdout: result.stdout, stderr: result.stderr };
+}
+
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMilliseconds = 5000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMilliseconds;
+  while (!predicate()) {
+    assert.ok(Date.now() < deadline, "timed out waiting for the expected process state");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMilliseconds: number,
+): Promise<T> {
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("timed out waiting for the process to exit")),
+          timeoutMilliseconds,
+        );
+      }),
+    ]);
+  } finally {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  }
 }
 
 test("the agent coordinator enforces the pilot budget and skips documentation", () => {
@@ -2840,6 +2873,12 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.match(controllerLauncher as string, /T3_CONTROLLER_TOKEN_FILE/);
   assert.match(controllerLauncher as string, /AGENT_COORDINATOR_CHECKOUT_ROOT/);
   assert.match(controllerLauncher as string, /controller_project_root/);
+  assert.match(controllerLauncher as string, /while true/);
+  assert.match(controllerLauncher as string, /controller_status=\$\?/);
+  assert.match(controllerLauncher as string, /retrying in \$\{controller_retry_seconds\} seconds/);
+  assert.match(controllerLauncher as string, /prepare_controller &/);
+  assert.match(controllerLauncher as string, /run_controller &/);
+  assert.match(controllerLauncher as string, /trap 'terminate 143' TERM/);
   assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
   const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
   const tokenIssuerScript = fileURLToPath(
@@ -3089,6 +3128,113 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       )?.metadata.name,
     },
   );
+});
+
+test("the Vector vulnerability reconciler stays alive after a controller failure", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vulnerability-controller-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const checkoutDirectory = join(temporaryDirectory, "checkout");
+  const homeDirectory = join(temporaryDirectory, "home");
+  const countFile = join(temporaryDirectory, "controller-runs");
+  const runningFile = join(temporaryDirectory, "controller-running");
+  const setupCountFile = join(temporaryDirectory, "setup-runs");
+  const signalFile = join(temporaryDirectory, "controller-signal");
+  const tokenFile = join(temporaryDirectory, "controller-token");
+  const runner = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(join(checkoutDirectory, "homelab"), { recursive: true });
+  mkdirSync(homeDirectory, { recursive: true });
+  writeFileSync(join(checkoutDirectory, "package.json"), "{}\n");
+  writeFileSync(tokenFile, "test-token\n");
+  writeFileSync(
+    join(binDirectory, "mise"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+if [[ \${1:-} == -C && \${3:-} == current ]]; then
+  echo 3.13.5
+  exit 0
+fi
+if [[ \${1:-} == -C && \${3:-} == install ]]; then
+  setup_count=0
+  [[ ! -f \${SETUP_COUNT_FILE} ]] || setup_count=$(<"\${SETUP_COUNT_FILE}")
+  echo "$((setup_count + 1))" >"\${SETUP_COUNT_FILE}"
+  [[ \${setup_count} -gt 0 ]] || exit 41
+  exit 0
+fi
+if [[ \${1:-} == exec ]]; then
+  count=0
+  [[ ! -f \${CONTROLLER_COUNT_FILE} ]] || count=$(<"\${CONTROLLER_COUNT_FILE}")
+  echo "$((count + 1))" >"\${CONTROLLER_COUNT_FILE}"
+  [[ \${count} -gt 0 ]] || exit 42
+  trap 'echo TERM >"\${CONTROLLER_SIGNAL_FILE}"; exit 0' TERM
+  touch "\${CONTROLLER_RUNNING_FILE}"
+  while true; do sleep 1; done
+fi
+exit 0
+`,
+  );
+  for (const command of ["curl", "pnpm"]) {
+    writeFileSync(join(binDirectory, command), "#!/usr/bin/env bash\nexit 0\n");
+  }
+  for (const command of ["curl", "mise", "pnpm"]) {
+    chmodSync(join(binDirectory, command), 0o755);
+  }
+
+  let stderr = "";
+  const controller = spawn("bash", [runner], {
+    env: {
+      ...process.env,
+      AGENT_COORDINATOR_CHECKOUT_ROOT: checkoutDirectory,
+      AGENT_COORDINATOR_PROJECT_ROOT: checkoutDirectory,
+      CONTROLLER_COUNT_FILE: countFile,
+      CONTROLLER_RUNNING_FILE: runningFile,
+      CONTROLLER_SIGNAL_FILE: signalFile,
+      HOME: homeDirectory,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      SETUP_COUNT_FILE: setupCountFile,
+      T3_CONTROLLER_TOKEN_FILE: tokenFile,
+      VULNERABILITY_CONTROLLER_RETRY_SECONDS: "1",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  controller.stderr.setEncoding("utf8");
+  controller.stderr.on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      controller.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(() => existsSync(runningFile));
+    assert.match(
+      stderr,
+      /controller setup exited with status 41; retrying in 1 seconds/,
+    );
+    assert.match(
+      stderr,
+      /controller runtime exited with status 42; retrying in 1 seconds/,
+    );
+    assert.equal(controller.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 3000), { code: 143, signal: null });
+    assert.equal(readFileSync(setupCountFile, "utf8"), "2\n");
+    assert.equal(readFileSync(countFile, "utf8"), "2\n");
+    assert.equal(readFileSync(signalFile, "utf8"), "TERM\n");
+  } finally {
+    if (controller.exitCode === null && controller.signalCode === null) {
+      controller.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
 });
 
 test("the remote overlay isolates durable data from rebuildable caches", () => {
@@ -4031,6 +4177,10 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
     /systemd\.services\.vector-development-power-profile = \{[\s\S]*?wantedBy = \[ "graphical\.target" \];/,
   );
   assert.match(
+    hostConfig,
+    /systemd\.services\.vector-development-wired-profile = \{[\s\S]*?before = \[ "network-online\.target" \];[\s\S]*?NetworkManager-ensure-profiles\.service[\s\S]*?ExecStart = "-\$\{pkgs\.networkmanager\}\/bin\/nmcli connection up vector-development-wired"/,
+  );
+  assert.match(
     healthCheck,
     /Vector health check failed at remote line %s: %s/,
   );
@@ -4059,6 +4209,17 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
   );
   assert.match(healthCheck, /test -x \/sbin\/apparmor_parser/);
   assert.match(healthCheck, /test -r \/etc\/apparmor\.d\/tunables\/global/);
+  assert.match(
+    healthCheck,
+    /GENERAL\.CONNECTION device show enp58s0\)" = vector-development-wired/,
+  );
+  assert.match(
+    healthCheck,
+    /ipv4\.route-metric connection show vector-development-wired\)" = 100/,
+  );
+  assert.match(healthCheck, /route show default dev enp58s0/);
+  assert.match(healthCheck, /GENERAL\.STATE device show wlo1/);
+  assert.match(healthCheck, /route show default dev wlo1/);
   assert.match(healthCheck, /timeout 30s chromium/);
   assert.match(healthCheck, /--dump-dom about:blank/);
   assert.match(healthCheck, /vector-gpu-benchmark smoke/);
@@ -4603,6 +4764,41 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     ),
     "utf8",
   );
+  const gamingDisplay = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-gaming-display.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const emulatorFastForward = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const dolphinHotkeys = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/dolphin-hotkeys-8bitdo.ini",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchController = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchPs1Controller = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-ps1-controller.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const saveBackup = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/backup-emulator-saves.bash",
@@ -4644,14 +4840,60 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(gamingConfig.includes("steam-big-picture"));
   assert.ok(gamingConfig.includes("emulator-save-backup"));
   assert.ok(gamingConfig.includes("ludusavi-save-backup"));
+  assert.ok(gamingConfig.includes("rugratsSteamArtwork"));
+  assert.ok(
+    gamingConfig.includes(
+      'glob = "**/\\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)"',
+    ),
+  );
 
   assert.ok(controllerRemap.includes("grab persist=reopen"));
   assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
   assert.ok(controllerRemap.includes("btn:trigger_happy2@controller"));
+  assert.ok(controllerRemap.includes("toggle=xenia-fast-forward"));
+  assert.ok(controllerRemap.includes("key:kpplus@keyboard"));
+  assert.ok(controllerRemap.includes("key:kpasterisk@keyboard"));
   assert.ok(controllerRemap.includes("--block btn:mode@controller"));
   assert.ok(
     controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
   );
+  assert.ok(
+    gamingDisplay.includes(
+      "org.gnome.desktop.notifications.application:/org/gnome/desktop/notifications/application/steam/",
+    ),
+  );
+  assert.ok(gamingDisplay.includes("show-banners false"));
+  assert.ok(retroArchController.includes('input_player1_start_btn = "11"'));
+  assert.ok(retroArchController.includes('input_player1_select_btn = "10"'));
+  assert.ok(retroArchController.includes('input_player1_b_btn = "0"'));
+  assert.ok(retroArchController.includes('input_player1_x_btn = "4"'));
+  assert.ok(retroArchController.includes('input_player1_y_btn = "3"'));
+  assert.ok(retroArchController.includes('input_player1_l_btn = "6"'));
+  assert.ok(retroArchController.includes('input_player1_r_btn = "7"'));
+  assert.ok(retroArchController.includes('input_toggle_fast_forward = "f10"'));
+  assert.ok(retroArchController.includes('fastforward_ratio = "2.000000"'));
+  assert.ok(
+    retroArchPs1Controller.includes(
+      'input_player1_analog_dpad_mode = "1"',
+    ),
+  );
+  assert.ok(!retroArchPs1Controller.includes("fastforward_ratio"));
+  assert.ok(
+    gamingConfig.includes(
+      "${retroArchCouchHotkeys}|${retroArchPs1Controller}",
+    ),
+  );
+  assert.ok(gamingConfig.includes("emulator-fast-forward-config"));
+  assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
+  assert.ok(!emulatorFastForward.includes("SpeedToggle"));
+  assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
+  assert.ok(emulatorFastForward.includes("'16733 -1'"));
+  assert.ok(gamingConfig.includes("cemu-project/Cemu/pull/1519.patch"));
+  assert.ok(gamingConfig.includes("cemu-toggle-fast-forward-2x.patch"));
+  assert.ok(
+    dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
+  );
+  assert.ok(dolphinHotkeys.includes("XInput2/0/Virtual core pointer:F10"));
 
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
@@ -4673,11 +4915,144 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(rpcnWriter.includes("chmod 0600"));
 
   assert.ok(romLibrary.includes("move_retroarch_rom_if_present"));
+  assert.ok(romLibrary.includes("shortcut_id_for_title"));
+  assert.ok(romLibrary.includes("install_rugrats_artwork"));
+  assert.ok(romLibrary.includes("Nickelodeon Rugrats in Paris - The Movie"));
   assert.ok(romLibrary.includes(".config/retroarch/saves"));
   assert.ok(romLibrary.includes(".config/retroarch/states"));
   assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
   assert.ok(xeniaLauncher.includes("--logged_profile_slot_0_xuid="));
+  assert.ok(
+    xeniaLauncher.includes("restart gaming-controller-remap.service"),
+  );
   assert.ok(!xeniaLauncher.includes("restore the emulator save backup"));
+});
+
+test("Vector L4 fast-forward configuration preserves emulator settings", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-fast-forward-"));
+  const gamingHome = join(temporaryDirectory, "gaming");
+  const azaharConfig = join(gamingHome, ".config/azahar-emu/qt-config.ini");
+  const ppssppConfig = join(
+    gamingHome,
+    ".config/ppsspp/PSP/SYSTEM/ppsspp.ini",
+  );
+  const ppssppControls = join(
+    gamingHome,
+    ".config/ppsspp/PSP/SYSTEM/controls.ini",
+  );
+  const binDirectory = join(temporaryDirectory, "bin");
+  const cemuConfig = join(gamingHome, ".config/Cemu/settings.xml");
+  const configurator = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(join(gamingHome, ".config/azahar-emu"), { recursive: true });
+  mkdirSync(join(gamingHome, ".config/ppsspp/PSP/SYSTEM"), {
+    recursive: true,
+  });
+  mkdirSync(join(gamingHome, ".config/Cemu"), { recursive: true });
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(join(binDirectory, "flock"), "#!/usr/bin/env bash\nexit 0\n");
+  chmodSync(join(binDirectory, "flock"), 0o755);
+  writeFileSync(
+    azaharConfig,
+    "[Renderer]\nresolution_factor=4\n\n[UI]\nfullscreen=true\n",
+  );
+  writeFileSync(
+    ppssppConfig,
+    "[Graphics]\nFrameRate = 60\n\n[Achievements]\nAchievementsEnable = True\n",
+  );
+  writeFileSync(
+    ppssppControls,
+    "[ControlMapping]\nPause = 1-111\nSpeedToggle = 1-68\n",
+  );
+  writeFileSync(
+    cemuConfig,
+    '<?xml version="1.0" encoding="UTF-8"?><content><mlc_path>/srv/cemu</mlc_path></content>',
+  );
+
+  try {
+    const initialResult = spawnSync("bash", [configurator, gamingHome], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
+      timeout: 5000,
+    });
+    assert.equal(initialResult.status, 0, initialResult.stderr);
+    assert.ok(
+      readFileSync(cemuConfig, "utf8").includes(
+        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+      ),
+    );
+
+    writeFileSync(
+      cemuConfig,
+      '<?xml version="1.0" encoding="UTF-8"?><content><mlc_path>/srv/cemu</mlc_path><Hotkeys><ToggleFastForward>1 -1</ToggleFastForward><OtherHotkey>keep</OtherHotkey></Hotkeys><language>en</language></content>',
+    );
+
+    for (let run = 0; run < 2; run += 1) {
+      const result = spawnSync("bash", [configurator, gamingHome], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
+        timeout: 5000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+    }
+
+    const azahar = readFileSync(azaharConfig, "utf8");
+    assert.ok(azahar.includes("resolution_factor=4"));
+    assert.ok(azahar.includes("turbo_limit=200"));
+    assert.ok(
+      azahar.includes(
+        "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq=Ctrl+F10",
+      ),
+    );
+    assert.equal(azahar.split("turbo_limit=200").length - 1, 1);
+
+    const ppsspp = readFileSync(ppssppConfig, "utf8");
+    const controls = readFileSync(ppssppControls, "utf8");
+    assert.ok(ppsspp.includes("FrameRate=120"));
+    assert.ok(ppsspp.includes("AchievementsEnable = True"));
+    assert.ok(controls.includes("Pause = 1-111"));
+    assert.ok(controls.includes("SpeedToggle = 1-68"));
+    assert.equal(controls.split("SpeedToggle").length - 1, 1);
+
+    const cemu = readFileSync(cemuConfig, "utf8");
+    assert.ok(cemu.includes("<mlc_path>/srv/cemu</mlc_path>"));
+    assert.ok(cemu.includes("<OtherHotkey>keep</OtherHotkey>"));
+    assert.ok(cemu.includes("<language>en</language>"));
+    assert.ok(
+      cemu.includes(
+        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+      ),
+    );
+    assert.equal(cemu.split("<ToggleFastForward>").length - 1, 1);
+
+    assert.match(
+      readFileSync(`${azaharConfig}.vector-l4-backup`, "utf8"),
+      /resolution_factor=4/,
+    );
+    assert.match(
+      readFileSync(`${ppssppConfig}.vector-l4-backup`, "utf8"),
+      /FrameRate = 60/,
+    );
+
+    writeFileSync(cemuConfig, "<not-cemu />");
+    const partialFailure = spawnSync("bash", [configurator, gamingHome], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
+      timeout: 5000,
+    });
+    assert.equal(partialFailure.status, 1);
+    assert.match(partialFailure.stderr, /Failed to configure cemu/);
+    assert.equal(readFileSync(cemuConfig, "utf8"), "<not-cemu />");
+    assert.match(readFileSync(azaharConfig, "utf8"), /turbo_limit=200/);
+    assert.match(readFileSync(ppssppConfig, "utf8"), /FrameRate=120/);
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
 });
 
 test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profiles", () => {
@@ -4687,6 +5062,17 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
   const romDirectory = join(testHome, "ROMs", "n64");
   const saveDirectory = join(testHome, ".config", "retroarch", "saves");
   const stateDirectory = join(testHome, ".config", "retroarch", "states");
+  const steamConfigDirectory = join(
+    testHome,
+    ".local",
+    "share",
+    "Steam",
+    "userdata",
+    "70619935",
+    "config",
+  );
+  const steamGridDirectory = join(steamConfigDirectory, "grid");
+  const artworkDirectory = join(temporaryDirectory, "artwork");
   const xeniaProfileRoot = join(testHome, "xenia-content");
   const xeniaArguments = join(temporaryDirectory, "xenia-arguments");
   const romLibrary = fileURLToPath(
@@ -4707,6 +5093,8 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     mkdirSync(romDirectory, { recursive: true });
     mkdirSync(saveDirectory, { recursive: true });
     mkdirSync(stateDirectory, { recursive: true });
+    mkdirSync(steamGridDirectory, { recursive: true });
+    mkdirSync(artworkDirectory, { recursive: true });
 
     writeFileSync(join(romDirectory, "DK64 - Tag Anywhere.n64"), "rom");
     writeFileSync(join(saveDirectory, "DK64 - Tag Anywhere.srm"), "save");
@@ -4717,6 +5105,39 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     writeFileSync(configSource, "{}\n");
     writeFileSync(settingsSource, "{}\n");
     writeFileSync(melonDsSource, "option = value\n");
+
+    const reptarAppId = 2_885_808_280;
+    const appIdBytes = Buffer.alloc(4);
+    appIdBytes.writeUInt32LE(reptarAppId);
+    writeFileSync(
+      join(steamConfigDirectory, "shortcuts.vdf"),
+      Buffer.concat([
+        Buffer.from("\x00shortcuts\x00\x000\x00\x02appid\x00", "latin1"),
+        appIdBytes,
+        Buffer.from(
+          "\x01appname\x00Nickelodeon Rugrats - Search for Reptar (Europe)\x00\x08\x08",
+          "latin1",
+        ),
+      ]),
+    );
+    writeFileSync(join(artworkDirectory, "reptar.png"), "horizontal");
+    writeFileSync(join(artworkDirectory, "reptarp.jpg"), "portrait");
+    writeFileSync(join(artworkDirectory, "reptar_icon.ico"), "replacement icon");
+    writeFileSync(join(artworkDirectory, "reptar_hero.remove"), "");
+    writeFileSync(join(artworkDirectory, "reptar_logo.remove"), "");
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.jpg`), "old cover");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.png`),
+      "wrong hero",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_notes.png`),
+      "unrelated",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_icon.png`),
+      "referenced icon",
+    );
 
     writeFileSync(
       join(binDirectory, "id"),
@@ -4737,6 +5158,8 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >\"${XENIA_ARGUMENTS_LOG}\"\n",
     );
     writeFileSync(join(binDirectory, "xenia_canary.exe"), "#!/usr/bin/env bash\n");
+    writeFileSync(join(binDirectory, "sudo"), "#!/usr/bin/env bash\nexit 0\n");
+    writeFileSync(join(binDirectory, "systemctl"), "#!/usr/bin/env bash\nexit 0\n");
     for (const command of [
       "id",
       "pgrep",
@@ -4745,6 +5168,8 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       "sort",
       "umu-run",
       "xenia_canary.exe",
+      "sudo",
+      "systemctl",
     ]) {
       chmodSync(join(binDirectory, command), 0o755);
     }
@@ -4756,7 +5181,13 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     };
     const libraryResult = spawnSync(
       "bash",
-      [romLibrary, configSource, settingsSource, melonDsSource],
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
       { encoding: "utf8", env: environment },
     );
     assert.equal(libraryResult.status, 0, libraryResult.stderr);
@@ -4785,14 +5216,96 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       ),
       "state",
     );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}p.jpg`), "utf8"),
+      "portrait",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}.jpg`)),
+      false,
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.png`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.ico`),
+        "utf8",
+      ),
+      "replacement icon",
+    );
+
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "stale");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.jpg`),
+      "wrong hero",
+    );
+    const cachedLibraryResult = spawnSync(
+      "bash",
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(cachedLibraryResult.status, 0, cachedLibraryResult.stderr);
+    assert.match(cachedLibraryResult.stdout, /already current/);
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.jpg`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
+    );
 
     const xboxRom = join(testHome, "halo.iso");
+    const couchControllerLink = join(temporaryDirectory, "couch-controller");
     writeFileSync(xboxRom, "rom");
+    writeFileSync(couchControllerLink, "controller");
     const xeniaEnvironment = {
       ...environment,
       XENIA_ARGUMENTS_LOG: xeniaArguments,
       XENIA_PROFILE_ROOT: xeniaProfileRoot,
       XENIA_PROFILE_XUID: "E0300000C06C287C",
+      VECTOR_COUCH_CONTROLLER_LINK: couchControllerLink,
+      VECTOR_SUDO_COMMAND: join(binDirectory, "sudo"),
     };
     const firstLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
       encoding: "utf8",
@@ -4868,6 +5381,10 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
     new URL("../scripts/wake-vector-development.sh", import.meta.url),
     "utf8",
   );
+  const vectorNetwork = readFileSync(
+    new URL("../scripts/vector_network.py", import.meta.url),
+    "utf8",
+  );
   const shutdown = readFileSync(
     new URL("../scripts/shutdown-vector-development.sh", import.meta.url),
     "utf8",
@@ -4892,6 +5409,7 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   assert.ok(hostConfig.includes('"ethernet.wake-on-lan" = 64'));
   assert.ok(hostConfig.includes("ensureProfiles.profiles.vector-development-wired"));
   assert.ok(hostConfig.includes("down-on-poweroff = 0"));
+  assert.ok(hostConfig.includes("route-metric = 100"));
   assert.ok(hardwareConfig.includes('"r8169"'));
   assert.ok(hostConfig.includes("network.ssh"));
   assert.ok(hostConfig.includes("port = 2222"));
@@ -4936,7 +5454,21 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   assert.ok(wake.includes("VECTOR_DEVELOPMENT_LUKS_REMOTE_KEY"));
   assert.ok(wake.includes("StrictHostKeyChecking=yes"));
   assert.ok(wake.includes("VECTOR_DEVELOPMENT_INITRD_HOST_PUBLIC_KEY"));
-  assert.ok(wake.includes("for port in (7, 9)"));
+  assert.ok(wake.includes("network_helper=${script_dir}/vector_network.py"));
+  assert.ok(wake.includes("vector_network send-magic-packet"));
+  assert.ok(
+    wake.includes(
+      "tailnet_target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development.tailaa0e46.ts.net}",
+    ),
+  );
+  assert.ok(wake.includes("if port_open \"${address}\" 22"));
+  assert.ok(wake.includes("port_open \"${tailnet_host}\" 22"));
+  assert.ok(vectorNetwork.includes("for port in (7, 9)"));
+  assert.ok(
+    vectorNetwork.includes(
+      'wake_socket.sendto(packet, ("255.255.255.255", port))',
+    ),
+  );
   assert.ok(wake.includes("wake_attempt % 5"));
   assert.ok(wake.includes("for health_attempt in $(seq 1 12)"));
   assert.ok(shutdown.includes('test "$(hostname)" = vector-development'));

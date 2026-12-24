@@ -13,6 +13,9 @@ import {
 
 const months = [1, 2, 3, 4, 5, 6];
 
+// Full sign-off also runs the regular suite with the larger fuzz sample.
+const householdOptions = parameters.numRuns > 100 ? { timeout: 180_000 } : {};
+
 it.each([
   [99.995001, true], [99.995, false], [99.994999, false],
 ] as const)("checks half-penny funding boundaries with a balance of %s", (cash, funded) => {
@@ -27,7 +30,7 @@ it.each([
 });
 
 // Independent cash budget. No production posting, withdrawal or date helpers.
-it("funds bills from pay, savings, unlocked pension and finally credit in that order", () => {
+it("funds bills from pay, savings, unlocked pension and finally credit in that order", householdOptions, () => {
   fc.assert(fc.property(household, money, (e, transfer) => {
     const plan = planFor(e);
     plan.shortfallBorrowingRate = 0.07;
@@ -71,7 +74,7 @@ function checkBudget(e: Example, transfer: number, rows: ReturnType<typeof proje
     expect(retirementLedger(planFor(e), rows).startingPortfolio).toBeCloseTo(capital, 6);
 }
 
-it("finds the first affordable stop by comparison with every full projection", () => {
+it("finds the first affordable stop by comparison with every full projection", householdOptions, () => {
   fc.assert(fc.property(household, timing, fc.integer({ min: -5000, max: 5000 }),
     fc.boolean(), fc.boolean(), (e, when, amount, shock, untilRetirement) => {
     const plan = planFor(e);
@@ -194,7 +197,7 @@ function verifyYear(rows: HouseholdMonth[], input: Generated<typeof year>) {
 
 // Two earners, a transfer with a fee, and two mortgage instalments.
 // Replay the projected movements as historical observations for the full year.
-it("reconciles household pay, capital flows and returns with history", () => {
+it("reconciles household pay, capital flows and returns with history", householdOptions, () => {
   fc.assert(fc.property(year, input => {
     const { cash, annualRealReturn, stop, firstStop, access, borrowing, property } = input;
     const plan: HouseholdPlan = {

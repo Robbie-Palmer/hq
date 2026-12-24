@@ -37,6 +37,7 @@ let
   operatorKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM10tppAS+3nlXzecNqk+YUuzwN2KtT5//gwoUqhDt36 robbiepalmer@live.co.uk"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAwRKUaFCrEcxEHKGRK2w9WcOhZ7+mHyXdIn+zKLFOyt vector-update-controller@raspberrypi"
   ];
   powerControllerKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInJUnyoIv+ERl1/xpFb0qZC7E09qr8otnowZ+hvw1Cy vector-power-controller@raspberrypi";
   initrdUnlockKeys = map (key: ''restrict,command="/bin/vector-remote-unlock" ${key}'') (
@@ -258,13 +259,38 @@ in
           down-on-poweroff = 0;
         };
         "802-3-ethernet"."wake-on-lan" = 64;
-        ipv4.method = "auto";
-        ipv6.method = "auto";
+        ipv4 = {
+          method = "auto";
+          route-metric = 100;
+        };
+        ipv6 = {
+          method = "auto";
+          route-metric = 100;
+        };
       };
     };
     interfaces.enp58s0.wakeOnLan = {
       enable = true;
       policy = [ "magic" ];
+    };
+  };
+
+  systemd.services.vector-development-wired-profile = {
+    description = "Activate the declarative Vector wired network profile";
+    wantedBy = [ "network-online.target" ];
+    before = [ "network-online.target" ];
+    after = [
+      "NetworkManager.service"
+      "NetworkManager-ensure-profiles.service"
+    ];
+    requires = [
+      "NetworkManager.service"
+      "NetworkManager-ensure-profiles.service"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "-${pkgs.networkmanager}/bin/nmcli connection up vector-development-wired";
+      RemainAfterExit = true;
     };
   };
 

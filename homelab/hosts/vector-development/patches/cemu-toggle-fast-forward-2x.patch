@@ -1,0 +1,6 @@
+diff --git a/src/gui/input/HotkeySettings.cpp b/src/gui/input/HotkeySettings.cpp
+--- a/src/gui/input/HotkeySettings.cpp
++++ b/src/gui/input/HotkeySettings.cpp
+@@ -17 +17 @@
+-	{&s_cfgHotkeys.toggleFastForward, [](void) { ActiveSettings::SetTimerShiftFactor((ActiveSettings::GetTimerShiftFactor() < 3) ? 3 : 1); }},
++	{&s_cfgHotkeys.toggleFastForward, [](void) { ActiveSettings::SetTimerShiftFactor((ActiveSettings::GetTimerShiftFactor() < 3) ? 3 : 2); }},

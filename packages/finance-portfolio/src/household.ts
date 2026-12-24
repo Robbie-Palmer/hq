@@ -1,5 +1,5 @@
 import { propertyTaxForInvestor, rentalCalculator, rentalIds, type RentalMonth, type RecordedProperty, type RentalSchedule } from "./rental";
-import { monthlySaver, type MonthlySavingPolicy } from "./monthlySaving";
+import { monthlySaver, type MonthlySavingPolicy, reserveCash } from "./monthlySaving";
 import { investorFundTax, type monthlyFundTax, type FundTaxProfile } from "finance-tax-rules/taxable-fund";
 import { Decimal, scaleAmount, sumAmounts } from "finance-money";
 import { minimumPayment } from "./ledger";
@@ -124,6 +124,8 @@ export type HouseholdPlan = {
   accounts: PlanAccount[];
   withdrawalOrder: string[];
   preRetirementOrder?: string[];
+  /** Optional post-retirement priority for saving unused statement income. */
+  surplusIncomeOrder?: string[];
   annualSpending: number;
   annualSpendingGrowth?: number;
   retirementShock?: number;
@@ -242,14 +244,12 @@ export function forecastMonths(
 function prepare(plan: HouseholdPlan) {
   const accounts = new Map(plan.accounts.map((a) => [a.id, a]));
   if (accounts.size !== plan.accounts.length) throw new Error("Duplicate household account");
-  const order = Array.from(
-    new Set([...plan.withdrawalOrder, ...accounts.keys()]),
+  const ordered = (ids: string[]) => Array.from(
+    new Set([...ids, ...accounts.keys()]),
   ).flatMap((id) => accounts.get(id) ?? []);
-  const preOrder = plan.preRetirementOrder
-    ? Array.from(
-        new Set([...plan.preRetirementOrder, ...accounts.keys()]),
-      ).flatMap((id) => accounts.get(id) ?? [])
-    : order;
+  const order = ordered(plan.withdrawalOrder);
+  const preOrder = plan.preRetirementOrder ? ordered(plan.preRetirementOrder) : order;
+  const surplusOrder = plan.surplusIncomeOrder && ordered(plan.surplusIncomeOrder);
   const surplus =
     plan.surplusAccountId ??
     preOrder.find((a) => a.kind === "cash" && !a.excludeFromSurplus && canDraw(a, plan.startDate))?.id;
@@ -266,6 +266,8 @@ function prepare(plan: HouseholdPlan) {
     accounts,
     order,
     preOrder,
+    surplusOrder,
+    savingCash: plan.periods && plan.savingPolicy ? reserveCash(plan, plan.savingPolicy.cashIds) : undefined,
     surplus,
     pension,
     flows,
@@ -376,18 +378,36 @@ function grossDraw(
   if (!tax) return Math.min(available, math.grossBeforeCharges(needed, account));
   const net = (value: number) =>
     math.sum(value, -math.scale(value, account.feeRate), -tax(account, row.date, value, false));
-  const proceeds = net(available);
-  if (proceeds <= 0) return 0;
-  if (proceeds <= needed) return available;
-  let low = 0,
-    high = available;
-  while (high - low > 0.0001) {
-    const mid = low + (high - low) / 2;
-    if (mid === low || mid === high) break;
-    if (net(mid) >= needed) high = mid;
-    else low = mid;
+  const flat = math.grossBeforeCharges(needed, account);
+  if (flat > 0 && flat <= available && Math.abs(net(flat) - needed) <= 1e-8) return flat;
+  return quotedDraw(needed, available, net, account.feeRate);
+}
+
+// Charges are non-decreasing, but net proceeds can fall when tax rounds
+// up a penny. Each deficit is a lower bound on the extra gross required.
+// Start below the solution so we cannot skip a smaller, fully funded draw.
+function quotedDraw(needed: number, available: number, net: (gross: number) => number, feeRate: number) {
+  const retained = 1 - feeRate;
+  if (retained <= 0) return 0;
+  let gross = Math.min(needed / retained, available);
+  let best = 0;
+  let proceeds = 0;
+  // Bound work for pathological quotes where fees and marginal tax absorb
+  // almost all of each increase. Never report an unverified funding gap.
+  for (let attempt = 0; attempt < 256; attempt++) {
+    const value = net(gross);
+    if (value > proceeds) {
+      best = gross;
+      proceeds = value;
+    }
+    const gap = needed - value;
+    if (gap <= 1e-8 || gross === available) return best;
+    const next = Math.min(available, sumAmounts(gross, gap / retained));
+    if (next === gross) return best;
+    gross = next;
   }
-  return high;
+  if (!best && net(available) <= 0) return 0;
+  throw new RangeError("Check withdrawal tax and fees. The draw estimate did not converge.");
 }
 
 function spend(
@@ -638,6 +658,20 @@ function depositPension(math: Arithmetic, row: HouseholdMonth, job: WorkPeriod, 
   for (const { accountId, share } of job.pensionShares) credit(math, row, accountId, new Decimal(job.annualPension).times(share).div(12).toNumber());
 }
 
+function payJob(
+  math: Arithmetic,
+  row: HouseholdMonth,
+  job: WorkPeriod,
+  index: number,
+  surplus?: string,
+  pension?: string,
+) {
+  const pay = job.monthlyNetPay?.[index] ?? math.monthlyAmount(job.annualNetPay);
+  row.earnings = math.sum(row.earnings, pay);
+  netIncome(math, row, job.payAccountId ?? (job.coverInstalments ? undefined : surplus), pay);
+  depositPension(math, row, job, pension);
+}
+
 function applyWork(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -646,7 +680,10 @@ function applyWork(
   surplus: string | undefined,
   pension: string | undefined,
 ) {
-  const active = { saving: false, coverInstalments: false };
+  // A dated split needs the job to quote contributions, but the money is
+  // unavailable to bills before payday.
+  const onStatement: WorkPeriod[] | undefined = plan.periods && plan.savingPolicy ? [] : undefined;
+  const active = { saving: false, coverInstalments: false, onStatement };
   if (month(row.date) >= month(plan.retirementDate)) return active;
   active.saving = true;
   for (const job of plan.work) {
@@ -657,10 +694,8 @@ function applyWork(
       continue;
     if (job.pauseSaving) active.saving = false;
     if (job.coverInstalments) active.coverInstalments = true;
-    const pay = job.monthlyNetPay?.[index] ?? math.monthlyAmount(job.annualNetPay);
-    row.earnings = math.sum(row.earnings, pay);
-    netIncome(math, row, job.payAccountId ?? (job.coverInstalments ? undefined : surplus), pay);
-    depositPension(math, row, job, pension);
+    if (active.onStatement) active.onStatement.push(job);
+    else payJob(math, row, job, index, surplus, pension);
   }
   return active;
 }
@@ -920,6 +955,27 @@ function instalmentIncome(coveredByWork: boolean, date: string, until?: string) 
   return undefined;
 }
 
+// Dated statements can contain bills on both sides of the stop date.
+// Month-only plans use the same boundary as their employment income.
+function withdrawalOrderAt(plan: HouseholdPlan, input: ReturnType<typeof prepare>, date: string, afterStop = input.order) {
+  const beforeStop = plan.periods
+    ? date < plan.retirementDate
+    : month(date) < month(plan.retirementDate);
+  return beforeStop ? input.preOrder : afterStop;
+}
+
+function statementDraws(plan: HouseholdPlan, input: ReturnType<typeof prepare>, row: HouseholdMonth) {
+  const order = withdrawalOrderAt(plan, input, row.date);
+  const draws = drawOrder(order, row.balances);
+  function forPayment(date: string) {
+    if (!plan.periods) return draws;
+    const paymentOrder = withdrawalOrderAt(plan, input, date);
+    return paymentOrder === order ? draws : drawOrder(paymentOrder, row.balances);
+  }
+  const surplusOrder = input.surplusOrder ? withdrawalOrderAt(plan, input, row.date, input.surplusOrder) : order;
+  return { draws, forPayment, surplusOrder };
+}
+
 function settlePeriod(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -930,37 +986,44 @@ function settlePeriod(
   { rentals, tax }: { rentals?: RentalMonth[]; tax?: WithdrawalTax },
 ) {
   const { flows, surplus } = input;
-  const { date, balances } = row;
+  const { date } = row;
   const period = plan.periods?.[i];
-  const order =
-    month(date) < month(plan.retirementDate) ? input.preOrder : input.order;
-  const draws = drawOrder(order, balances);
+  const { draws, forPayment, surplusOrder } = statementDraws(plan, input, row);
   // Credit rent before settling the existing scheduled mortgage.
   if(rentals)incomingRent(math,row,rentals,surplus);
-  let statementIncome = period?.netIncome ?? 0;
+  const statementIncome = period?.netIncome ?? 0;
   row.ledger.netIncome = statementIncome;
+  let pending = !!period;
+  function settleIncome() {
+    if (!pending) return;
+    pending = false;
+    row.date = date;
+    for (const job of work.onStatement ?? []) payJob(math, row, job, i, undefined, input.pension);
+    if (statementIncome) netIncome(math, row, undefined, statementIncome);
+  }
   for (const flow of period?.flows ?? flows.get(month(date)) ?? []) {
     if (flow.untilRetirement && !work.saving) continue;
-    if (statementIncome && flow.date >= date) {
-      netIncome(math, row, undefined, statementIncome);
-      statementIncome = 0;
-    }
+    if (flow.date >= date) settleIncome();
     row.date = flow.date;
     const payment = mortgagePayment(flow, row, work.saving);
     const previousGap = row.shortfall;
     const income = instalmentIncome(work.coverInstalments, flow.date, period?.coverInstalmentsUntil);
-    applyFlow(math, row, payment, draws, surplus, income, tax);
+    applyFlow(math, row, payment, forPayment(flow.date), surplus, income, tax);
     recordEarlyShortfall(math, row, date, previousGap);
   }
   row.date = date;
-  if (statementIncome) netIncome(math, row, undefined, statementIncome);
+  settleIncome();
   for(const rental of rentals??[]) {
     settleRental(math,row,rental,draws,surplus,tax);
   }
   applyBookings(math, row, input.accounts, period, "before-spending");
   row.spending = period?.spending ?? spendingAt(math, plan, i);
   spend(math, row, draws, row.spending, tax);
-  settleSurplusIncome(math, row, order, period?.surplusIncome);
+  // A withdrawal preference for investments must not bypass the cash reserve.
+  const cash = input.savingCash;
+  const destination = work.saving && cash?.length && plan.savingPolicy && date >= plan.savingPolicy.start
+    ? cash : surplusOrder;
+  settleSurplusIncome(math, row, destination, period?.surplusIncome);
   applyBookings(math, row, input.accounts, period, "after-spending");
 }
 
@@ -1050,7 +1113,7 @@ function fundSettlements(
         spend(
           math,
           row,
-          input.order.filter((a) => !a.fundTax),
+          withdrawalOrderAt(plan, input, row.date).filter((a) => !a.fundTax),
           unpaid,
           tax,
         );
@@ -1222,11 +1285,26 @@ export function extendFinalRoles(plan: HouseholdPlan): HouseholdPlan {
   };
 }
 
+// Retirement choices use month keys. Only offer months actually covered
+// by a statement, even when the forecast ends partway through a month.
+export function retirementMonths(plan: HouseholdPlan) {
+  if (!plan.periods) return forecastMonths(plan);
+  return plan.periods.map(p => month(p.date) + "-01").filter(date => date > plan.startDate);
+}
+
+export function spendingPeriods(plan: HouseholdPlan, factor: number, start = plan.startDate) {
+  if (factor === 1) return plan.periods;
+  return plan.periods?.map(p => p.date < start || p.spending == null
+    ? p : { ...p, spending: scaleAmount(p.spending, factor) });
+}
+
 export function retirementStressTests(plan: HouseholdPlan, start: string) {
+  const dates = plan.periods?.map(p => p.date) ?? forecastMonths(plan);
   return {
     higherSpending: {
       ...plan,
-      monthlySpendingFactors: forecastMonths(plan).map((date, i) =>
+      periods: spendingPeriods(plan, 1.1, start),
+      monthlySpendingFactors: dates.map((date, i) =>
         (plan.monthlySpendingFactors?.[i] ?? 1) * (date >= start ? 1.1 : 1)),
     },
     shock: { ...plan, retirementShock: -0.25 },

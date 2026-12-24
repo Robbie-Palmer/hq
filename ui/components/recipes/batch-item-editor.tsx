@@ -1,10 +1,10 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import type { RefObject } from "react";
 import type { BatchDraft } from "recipe-domain/batch-import";
 import type { RecipeVisibility } from "recipe-domain/visibility";
 import { AddRecipeView } from "@/components/recipes/add-recipe-view";
-import { Button } from "@/components/ui/button";
 import { useBatchDraftAcceptance } from "@/hooks/use-batch-draft-acceptance";
 import { useBatchDraftAutosave } from "@/hooks/use-batch-draft-autosave";
 import { useBatchEditorNavigation } from "@/hooks/use-batch-editor-navigation";

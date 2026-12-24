@@ -1,5 +1,0 @@
-{
-  "extends": "../tsconfig.json",
-  "compilerOptions": { "paths": { "@/*": ["../*"] } },
-  "include": ["app/**/*.tsx", ".next/types/**/*.ts", "next-env.d.ts"]
-}

@@ -84,6 +84,11 @@ const letHome = {
 };
 const sellHome = { ...letHome, use: "sell", date: "2035-01-01", saleFees: 3000 };
 
+it("preserves a reserve-only schedule separately from default routing", () => {
+  const cash = { ...savings, targets: [] };
+  expect(HouseholdScenarioSchema.parse({ ...plan, savings: cash }).savings).toEqual(cash);
+  expect(HouseholdScenarioSchema.parse({ ...plan, savings: undefined }).savings).toBeUndefined();
+});
 it("allows negative equity on an existing rental and adjacent saving periods", () => {
   expect(HouseholdScenarioSchema.parse(plan)).toMatchObject(plan);
 });
@@ -113,7 +118,6 @@ it.each([
   [{ members: [{ ...member, stopDate: "2071-01-01" }] }, "stop date"],
   [{ scopeMemberId: "other" }, "person in this view"],
   [{ savings: { ...savings, targets: [target, target] } }, "non-overlapping"],
-  [{ savings: { ...savings, targets: [] } }, "destination"],
   [{ savings: { ...savings, transfers: true } }, "workplace transfers"],
   [{ events: [leave, leave] }, "Duplicate event"],
   [{ events: [{ ...leave, through: "2072-01-01" }] }, "horizon"],

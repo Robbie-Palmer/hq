@@ -39,6 +39,7 @@ it.each(["netPay", "salarySacrifice", "reliefAtSource"] as const)(
     const pay = { ...salary, method, employer: 53800 };
     expect(directSippQuote(pay, 60)?.gross).toBe(100);
     expect(directSippQuote({ ...pay, employer: 53801 }, 60)).toBeUndefined();
+    expect(directSippQuote(pay, 60, 0.01)).toBeUndefined();
   },
 );
 

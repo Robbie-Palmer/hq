@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type HouseholdPlan, type PlanAccount, compareRetirementMonth, rankSavingChoices, fundingOptions, savingPlan, scheduledTargets, mortgagePath, optimiseWork, optimiseHousehold, projectHousehold } from "../src";
+import { forecastMonths, retirementStressTests, type HouseholdPlan, type PlanAccount, compareRetirementMonth, rankSavingChoices, fundingOptions, savingPlan, scheduledTargets, mortgagePath, optimiseWork, optimiseHousehold, projectHousehold } from "../src";
 
 const startDate = "2026-01-01";
 const cashIds = ["bank"];
@@ -65,6 +65,22 @@ describe("household surplus",()=>{
     expect(rows[2]?.balances).toEqual({bank:240,isa:160,work:10});
     expect(rows[3]).toMatchObject({earnings:200,pensionContributions:180,accessible:500,restrictedPension:190});
     expect(rows[4]?.balances.work).toBe(190);
+  });
+
+  it("checks the quoted payroll each month and excludes only years without pension room", () => {
+    const payroll = { annualNetPay: 2400, annualPension: 120 };
+    const job = { ...payroll, memberId: "b", pensionAccountId: "work", startDate };
+    const pension = { memberId: "b", gross: 75, payroll, excludedYears: [2025] };
+    const rows = projectHousehold({
+      ...base,
+      accounts: [...base.accounts, account("work", "pension")],
+      work: [
+        { ...job, endDate: "2026-05-01" },
+        { ...job, startDate: "2026-05-01", monthlyNetPay: [200, 200, 200, 190, 200] },
+      ],
+      savingPolicy: { ...policy, reserve: 0, targets: [{ id: "work", cost: 50, pension }] },
+    });
+    expect(rows.slice(1, 6).map(r => r.saving?.costs)).toEqual([{}, {}, { work: 50 }, {}, { work: 50 }]);
   });
 
   it("reprices the mortgage on reduced principal and caps the final extra payment",()=>{
@@ -152,13 +168,31 @@ it("refines a workplace quote to a 38% allowance boundary",async()=>{
   expect(result.targets).toMatchObject([{id:"p",cost:38,gross:76}]);
 });
 
-it("finds the extra monthly cash needed to bring a 37-month budget forward a year",async()=>{
-  const plan={...base,endDate:"2029-02-01",retirementDate:"2027-08-01"};
-  const result=await optimiseHousehold({plan,start:startDate,cashIds,reserve:0,budget:0,
+it.each([false, true])("finds extra monthly cash to retire one year earlier (dated statements %s)",async dated=>{
+  const horizon = {...base,endDate:"2029-02-28",retirementDate:"2027-08-01"};
+  const periods = dated ? forecastMonths(horizon).map(m => ({date:m.slice(0,7)+"-20",flows:[],spending:100})) : undefined;
+  const plan = {...horizon,periods};
+  const result=await optimiseHousehold({plan,start:dated ? "2026-02-10" : startDate,cashIds,reserve:0,budget:0,
     minimumSuccess:90,options:[],paths:[[]]},async()=>{});
   // 18 paydays at £200 plus £100 cash covers £3,700. After only six
   // paydays the missing £2,400 requires £400 extra per working month.
   expect(result).toMatchObject({earliest:"2027-08-01",extra:400});
+  expect(result.frontier.map(row => row.rates[result.dates.indexOf("2027-08-01")])).toEqual([100,100,0]);
+});
+
+it("stresses explicit and fallback spending at the statement date and omits incomplete months", async () => {
+  const plan = {...base,endDate:"2026-05-10",periods:[
+    {date:"2026-02-20",flows:[],spending:90},
+    {date:"2026-03-20",flows:[],spending:120},
+    {date:"2026-04-20",flows:[]},
+  ]};
+  const stress = retirementStressTests(plan, "2026-03-15");
+  expect(projectHousehold(stress.higherSpending).slice(1).map(r => r.spending)).toEqual([90,132,110]);
+  expect(plan.periods[1]?.spending).toBe(120);
+  const compare = (other:HouseholdPlan,date:string) => compareRetirementMonth(
+    [{key:"base",plan},{key:"draft",plan:other}],"base",date,[[]],async()=>{});
+  await expect(compare(plan,"2026-05-01")).rejects.toThrow(/within the projection/);
+  await expect(compare({...plan,periods:plan.periods.slice(1)},"2026-04-01")).rejects.toThrow(/matching forecast/);
 });
 
 describe("decisions at the planned retirement date", () => {
@@ -365,5 +399,46 @@ describe("work and retirement search", () => {
     const result=await optimiseWork({...grid,objective,reserve},async()=>{});
     expect(result.rows[0]).toMatchObject({pattern,date,cash,rate:100});
     expect(result.check?.chosen).toMatchObject({trials:2,rate:100});
+  });
+});
+
+describe("dated monthly saving", () => {
+  const dated = {
+    ...base,
+    periods: [
+      { date: "2026-02-28", flows: [{ date: "2026-02-10", label: "Bill", amount: -140 }] },
+      { date: "2026-03-31", flows: [{ date: "2026-03-31", label: "Bill", amount: -20 }] },
+      { date: "2026-04-05", flows: [] },
+      { date: "2026-05-06", flows: [] },
+    ],
+  };
+  it("keeps early gaps, pays same-day bills first and resets allowances after 5 April", () => {
+    const trial = savingPlan({ plan: dated, ...policy, reserve: 0 },
+      [{ id: "isa", cost: 100, isa: { owner: "a", room: { 2025: 90, 2026: 100 } } }]);
+    const rows = projectHousehold(trial);
+    expect(rows[1]).toMatchObject({ shortfall: 40, earnings: 200, balances: { bank: 100, isa: 0 } });
+    expect(rows.slice(2).map(r => r.saving?.costs.isa)).toEqual([80, 10, 100]);
+  });
+
+  it("fills the cash reserve before investing even with an ISA first in the draw order", () => {
+    const plan = { ...base, withdrawalOrder: ["isa","bank"], periods: [{date: "2026-02-28",flows:[]}] };
+    const trial = savingPlan({ plan, ...policy },policy.targets);
+    expect(projectHousehold(trial)[1]?.balances).toEqual({ bank:200, isa:0 });
+  });
+
+  it.each([true, false])("recalculates mortgage interest after overpayments with explicit interest %s", (explicit) => {
+    const loan = { ...account("loan", "debt", -1000), isMortgage: true };
+    const plan = { ...base, accounts: [...base.accounts, loan],
+      periods: ["2026-02-28", "2026-03-31"].map((date,i) => ({
+        date, spending: 0, flows: [{ date, label: "Loan", debtId: "loan", amount: -112, fees: 2, principal: 100+i, mortgageInterest: explicit ? 10-i : undefined }],
+      })),
+    };
+    const trial = savingPlan({ plan, ...policy, reserve: 0 }, [{ id: "loan", cost: 50 }]);
+    const rows = projectHousehold(trial);
+    expect(rows[1]?.interest).toBe(10);
+    expect(rows[2]?.interest).toBe(8.5);
+    expect(rows[1]?.balances.loan).toBe(-850);
+    expect(rows[2]?.balances.loan).toBe(-698.5);
+    expect(mortgagePath(dated, loan)).toBeNull();
   });
 });

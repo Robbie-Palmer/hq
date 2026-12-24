@@ -1,9 +1,9 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, ShoppingBasket } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { captureRecipeProductActivity } from "@/lib/analytics/recipe-product";
 import { isApiError } from "@/lib/api/http";
 import { saveCurrentShoppingList } from "@/lib/api/shopping-lists";
