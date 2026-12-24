@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -16,6 +17,7 @@ import {
   type ScenarioTracker,
 } from "../../components/scenario-plan";
 import { AssetTrackerDataError } from "../../domain/assetTrackerError";
+import * as comparisons from "../../workers/runComparison";
 import { stopInput } from "../fixtures/retirementStop";
 
 vi.mock("../../components/asset-tracker-provider", () => ({
@@ -1149,6 +1151,21 @@ it("uses the same person's second pension for partial transfers without stopping
   ).toHaveTextContent("Pension transfers 3");
 });
 
+// The browser tests run the real simulations on the main thread. Wait for
+// the submitted comparison instead of racing the DOM query timeout under coverage.
+async function runStudy(label: string) {
+  const run = vi.spyOn(comparisons, "runComparison");
+  try {
+    await act(async () => {
+      click(label);
+      expect(run).toHaveBeenCalledTimes(1);
+      await run.mock.results[0]?.value;
+    });
+  } finally {
+    run.mockRestore();
+  }
+}
+
 it("checks a monthly split on the dated timeline without saving over the original", {
   timeout: 20000,
 }, async () => {
@@ -1171,20 +1188,10 @@ it("checks a monthly split on the dated timeline without saving over the origina
   await screen.findByLabelText("Monthly budget (£)");
   change("Monthly budget (£)", "100");
   change("Reserve (months)", "0");
-  click("Compare monthly allocations");
-  fireEvent.click(
-    await screen.findByText("Rank by retirement date", {}, { timeout: 5000 }),
-  );
-  fireEvent.click(
-    await screen.findByText("Check 1,000 paths", {}, { timeout: 5000 }),
-  );
-  expect(
-    await screen.findByText(
-      /tied for the most funded paths/,
-      {},
-      { timeout: 5000 },
-    ),
-  ).toBeVisible();
+  await runStudy("Compare monthly allocations");
+  await runStudy("Rank by retirement date");
+  await runStudy("Check 1,000 paths");
+  expect(screen.getByText(/tied for the most funded paths/)).toBeVisible();
   click("Remove split and keep cash");
   expect(screen.queryByText("Remove plan split")).toBeNull();
   expect(original.savings.targets[0]?.amount).toBe(10);
@@ -1223,12 +1230,11 @@ it("applies the winning workplace quote to the draft and preserves the existing 
   fireEvent.click(
     screen.getByText("Compare monthly savings and working hours"),
   );
-  fireEvent.click(await screen.findByText("Compare monthly allocations"));
-  const button = await screen.findByText(
-    "Apply split to this plan",
-    {},
-    { timeout: 5000 },
-  );
+  await screen.findByLabelText("Monthly budget (£)");
+  await runStudy("Compare monthly allocations");
+  const button = screen.getByRole("button", {
+    name: "Apply split to this plan",
+  });
   expect(screen.getByText(/£100 less salary sacrifice/)).toBeVisible();
   expect(screen.getByText(/Up to £100\/mo/)).toBeVisible();
   fireEvent.click(button);
