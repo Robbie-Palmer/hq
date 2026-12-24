@@ -467,8 +467,7 @@ let
     runtimeInputs = with pkgs; [
       coreutils
       gnugrep
-      libxml2
-      libxslt
+      python3
     ];
     text = builtins.readFile ./scripts/configure-emulator-fast-forward.bash;
   };

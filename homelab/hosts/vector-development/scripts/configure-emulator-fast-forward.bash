@@ -84,12 +84,9 @@ set_cemu_fast_forward() {
   local file=$1
   local value=$2
   local temporary_file
-  local stylesheet
-  local root_element
 
   ensure_private_file "${file}"
   temporary_file=$(new_temporary_file)
-  stylesheet=$(new_temporary_file)
 
   if [[ ! -s ${file} ]]; then
     printf '%s\n' \
@@ -100,56 +97,48 @@ set_cemu_fast_forward() {
       '  </Hotkeys>' \
       '</content>' >"${temporary_file}"
   else
-    if ! root_element=$(xmllint --xpath 'name(/*)' "${file}" 2>/dev/null) || \
-      [[ ${root_element} != content ]]; then
-      rm -f -- "${temporary_file}" "${stylesheet}"
+    if ! CEMU_SETTINGS_FILE="${file}" CEMU_FAST_FORWARD_VALUE="${value}" \
+      python3 - >"${temporary_file}" <<'PYTHON'
+import os
+import sys
+import xml.etree.ElementTree as element_tree
+
+settings_file = os.environ["CEMU_SETTINGS_FILE"]
+fast_forward_value = os.environ["CEMU_FAST_FORWARD_VALUE"]
+parser = element_tree.XMLParser(
+    target=element_tree.TreeBuilder(insert_comments=True, insert_pis=True)
+)
+
+try:
+    tree = element_tree.parse(settings_file, parser=parser)
+except element_tree.ParseError as error:
+    raise SystemExit(f"Invalid Cemu settings XML: {error}") from error
+
+root = tree.getroot()
+if root.tag != "content":
+    raise SystemExit(f"Unrecognized Cemu settings root element: {root.tag}")
+
+hotkeys = root.find("Hotkeys")
+if hotkeys is None:
+    hotkeys = element_tree.SubElement(root, "Hotkeys")
+
+toggle = hotkeys.find("ToggleFastForward")
+if toggle is None:
+    toggle = element_tree.SubElement(hotkeys, "ToggleFastForward")
+toggle.text = fast_forward_value
+
+element_tree.indent(tree, space="  ")
+tree.write(sys.stdout.buffer, encoding="utf-8", xml_declaration=True)
+PYTHON
+    then
+      rm -f -- "${temporary_file}"
       echo "Refusing to modify an unrecognized Cemu settings file: ${file}" >&2
-      return 1
-    fi
-
-    cat >"${stylesheet}" <<'XSLT'
-<?xml version="1.0" encoding="UTF-8"?>
-<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
-  <xsl:param name="fast_forward_value"/>
-  <xsl:output method="xml" encoding="UTF-8" indent="yes"/>
-
-  <xsl:template match="@*|node()">
-    <xsl:copy>
-      <xsl:apply-templates select="@*|node()"/>
-    </xsl:copy>
-  </xsl:template>
-
-  <xsl:template match="/content/Hotkeys/ToggleFastForward">
-    <ToggleFastForward><xsl:value-of select="$fast_forward_value"/></ToggleFastForward>
-  </xsl:template>
-
-  <xsl:template match="/content/Hotkeys[not(ToggleFastForward)]">
-    <xsl:copy>
-      <xsl:apply-templates select="@*|node()"/>
-      <ToggleFastForward><xsl:value-of select="$fast_forward_value"/></ToggleFastForward>
-    </xsl:copy>
-  </xsl:template>
-
-  <xsl:template match="/content[not(Hotkeys)]">
-    <xsl:copy>
-      <xsl:apply-templates select="@*|node()"/>
-      <Hotkeys>
-        <ToggleFastForward><xsl:value-of select="$fast_forward_value"/></ToggleFastForward>
-      </Hotkeys>
-    </xsl:copy>
-  </xsl:template>
-</xsl:stylesheet>
-XSLT
-
-    if ! xsltproc --stringparam fast_forward_value "${value}" \
-      "${stylesheet}" "${file}" >"${temporary_file}"; then
-      rm -f -- "${temporary_file}" "${stylesheet}"
       return 1
     fi
   fi
 
   install -m 0600 "${temporary_file}" "${file}"
-  rm -f -- "${temporary_file}" "${stylesheet}"
+  rm -f -- "${temporary_file}"
 }
 
 azahar_config=${gaming_home}/.config/azahar-emu/qt-config.ini
