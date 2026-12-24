@@ -442,7 +442,13 @@ describe("Asset Tracker project routes", () => {
     render(<MortgageRoute />);
 
     expect(screen.getByText("Mortgage calculator")).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Overpay or invest" }), {
+      key: "Enter",
+    });
     expect(screen.getByText("Mortgage versus investing")).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Housing choices" }), {
+      key: "Enter",
+    });
     expect(screen.getByText("Housing strategy")).toBeVisible();
     expect(
       screen.queryByText("Planning tools without income: true"),

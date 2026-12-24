@@ -6,6 +6,8 @@ import {
   ChartTooltipContent,
 } from "@hq/ui/chart";
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -23,8 +25,11 @@ type SeriesChartProps = Readonly<{
     color: string;
     dot?: boolean;
     step?: boolean;
+    opacity?: number;
   }>;
   label: string;
+  stacked?: boolean;
+  tooltipHeading?(value: number): string;
   selected?: number;
   timeLabel(value: number): string;
   formatValue(value: number): string;
@@ -43,8 +48,11 @@ export function PlanningSeriesChart({
   timeLabel,
   formatValue,
   formatTooltipValue,
+  stacked = false,
+  tooltipHeading = timeLabel,
 }: SeriesChartProps) {
-  if (data.length < (series.some((s) => s.dot) ? 1 : 2)) return null;
+  if (data.length < (stacked || series.some((s) => s.dot) ? 1 : 2)) return null;
+  const Chart = stacked ? BarChart : LineChart;
   return (
     <ChartContainer
       config={Object.fromEntries(
@@ -55,14 +63,11 @@ export function PlanningSeriesChart({
       aria-label={label}
     >
       <ResponsiveContainer width="100%" height={250}>
-        <LineChart
-          data={data}
-          margin={{ top: 10, right: 18, left: 0, bottom: 5 }}
-        >
+        <Chart data={data} margin={{ top: 10, right: 18, left: 0, bottom: 5 }}>
           <CartesianGrid vertical={false} className="stroke-muted" />
           <XAxis
             dataKey="time"
-            type="number"
+            type={stacked ? "category" : "number"}
             domain={["dataMin", "dataMax"]}
             allowDecimals={false}
             tickFormatter={timeLabel}
@@ -76,14 +81,14 @@ export function PlanningSeriesChart({
           <ChartTooltip
             content={
               <ChartTooltipContent
-                formatHeading={(value) => timeLabel(Number(value))}
+                formatHeading={(value) => tooltipHeading(Number(value))}
                 formatValue={(value) => formatTooltipValue(Number(value))}
               />
             }
           />
           {referenceLines(selected)}
-          {plotLines(series, data)}
-        </LineChart>
+          {stacked ? plotBars(series) : plotLines(series, data)}
+        </Chart>
       </ResponsiveContainer>
     </ChartContainer>
   );
@@ -147,4 +152,18 @@ export function planningSeriesColor(index: number) {
     PLANNING_SERIES_COLORS[index % PLANNING_SERIES_COLORS.length] ??
     PLANNING_SERIES_COLORS[0]
   );
+}
+
+function plotBars(series: SeriesChartProps["series"]) {
+  return series.map(({ id, label, color, opacity }) => (
+    <Bar
+      key={id}
+      name={label}
+      dataKey={id}
+      fill={color}
+      fillOpacity={opacity}
+      stackId="total"
+      isAnimationActive={false}
+    />
+  ));
 }

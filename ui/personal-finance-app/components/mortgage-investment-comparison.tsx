@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@hq/ui/card";
 import { format, parseISO } from "date-fns";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatCurrency } from "@/personal-finance-app/lib";
 import { useAssetTracker } from "./asset-tracker-provider";
@@ -23,11 +24,9 @@ import {
   buildMortgageInvestmentModel,
   type MortgageInvestmentModel,
 } from "./mortgage-investment-model";
-import {
-  MortgageInvestmentHighlights,
-  MortgageInvestmentSummary,
-} from "./mortgage-investment-results";
-import { MortgageInvestmentSensitivityTable } from "./mortgage-investment-sensitivity";
+import { MortgageInvestmentHighlights } from "./mortgage-investment-results";
+import { MortgageInvestmentSensitivityChart } from "./mortgage-investment-sensitivity";
+import { MortgageStrategyTimeline } from "./mortgage-timeline";
 
 const selectMortgageInvestmentComparison = selectAssetTrackerFields(
   "accountDetails",
@@ -73,34 +72,18 @@ function MortgageValuationBasis({
 }
 
 export function MortgageInvestmentComparison() {
-  const {
-    accountDetails = [],
-    baseCurrency,
-    housingPlanningPosition: position,
-  } = useAssetTracker(selectMortgageInvestmentComparison);
-  const [editedAssumptions, setEditedAssumptions] =
-    useState<MortgageInvestmentAssumptions | null>(null);
-  const mortgage = accountDetails.find(
-    (account) =>
-      account.assetType === "mortgage" &&
-      account.isOpen &&
-      account.latestBalance != null &&
-      account.mortgageTerms != null,
-  );
-  const property = accountDetails.find(
-    (account) => account.id === mortgage?.linkedAccountId,
-  );
-  const model = useMemo(
-    () =>
-      buildMortgageInvestmentModel({
-        editedAssumptions,
-        mortgage,
-        position,
-        property,
-      }),
-    [editedAssumptions, mortgage, position, property],
-  );
-  if (model == null || model.input.initialMortgageRate <= 0) return null;
+  const { model, baseCurrency, setEditedAssumptions } =
+    useMortgageInvestmentModel();
+  if (model == null || model.input.initialMortgageRate <= 0)
+    return (
+      <p>
+        This comparison needs a mortgage linked to a property, both balances and
+        a positive interest rate.{" "}
+        <Link className="underline" href="/assettracker/accounts">
+          Check mortgage details
+        </Link>
+      </p>
+    );
   const currentModel = model;
 
   function update(field: MortgageInvestmentAssumptionField, value: number) {
@@ -133,16 +116,15 @@ export function MortgageInvestmentComparison() {
           money={money}
           percent={percent}
         />
-        <MortgageInvestmentSummary
-          comparison={currentModel.comparison}
-          money={money}
-          fiDate={fiDate}
-        />
         <MortgageInvestmentAssumptionControls
           assumptions={currentModel.assumptions}
           onChange={update}
         />
-        <MortgageInvestmentSensitivityTable
+        <MortgageStrategyTimeline
+          comparison={currentModel.comparison}
+          currency={baseCurrency}
+        />
+        <MortgageInvestmentSensitivityChart
           sensitivity={currentModel.sensitivity}
           mortgageRates={currentModel.mortgageRates}
           investmentReturns={currentModel.investmentReturns}
@@ -157,4 +139,35 @@ export function MortgageInvestmentComparison() {
       </CardContent>
     </Card>
   );
+}
+
+function useMortgageInvestmentModel() {
+  const {
+    accountDetails = [],
+    baseCurrency,
+    housingPlanningPosition: position,
+  } = useAssetTracker(selectMortgageInvestmentComparison);
+  const [editedAssumptions, setEditedAssumptions] =
+    useState<MortgageInvestmentAssumptions | null>(null);
+  const mortgage = accountDetails.find(
+    (account) =>
+      account.assetType === "mortgage" &&
+      account.isOpen &&
+      account.latestBalance != null &&
+      account.mortgageTerms != null,
+  );
+  const property = accountDetails.find(
+    (account) => account.id === mortgage?.linkedAccountId,
+  );
+  const model = useMemo(
+    () =>
+      buildMortgageInvestmentModel({
+        editedAssumptions,
+        mortgage,
+        position,
+        property,
+      }),
+    [editedAssumptions, mortgage, position, property],
+  );
+  return { model, baseCurrency, setEditedAssumptions };
 }
