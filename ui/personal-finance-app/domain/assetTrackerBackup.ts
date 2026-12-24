@@ -10,7 +10,7 @@ import { CurrencySchema } from "./currency";
 
 export const ASSET_TRACKER_BACKUP_FORMAT =
   "assettracker-household-backup" as const;
-export const ASSET_TRACKER_BACKUP_VERSION = 10 as const;
+export const ASSET_TRACKER_BACKUP_VERSION = 11 as const;
 
 const AssetTrackerBackupBalanceSchema = z.object({
   currency: CurrencySchema,
@@ -30,7 +30,7 @@ export type AssetTrackerBackupSummary = z.infer<
 
 export const AssetTrackerBackupSchema = z.object({
   format: z.literal(ASSET_TRACKER_BACKUP_FORMAT),
-  schemaVersion: z.literal([7, 8, 9, ASSET_TRACKER_BACKUP_VERSION]),
+  schemaVersion: z.literal([7, 8, 9, 10, ASSET_TRACKER_BACKUP_VERSION]),
   createdAt: z.iso.datetime({ offset: true }),
   summary: AssetTrackerBackupSummarySchema,
   data: z.unknown(),
@@ -47,13 +47,14 @@ const SummarizedBackupSchema = AssetTrackerBackupSchema.extend({
     7,
     8,
     9,
+    10,
     ASSET_TRACKER_BACKUP_VERSION,
   ]),
 });
 
 export interface AssetTrackerBackup {
   format: typeof ASSET_TRACKER_BACKUP_FORMAT;
-  schemaVersion: 7 | 8 | 9 | typeof ASSET_TRACKER_BACKUP_VERSION;
+  schemaVersion: 7 | 8 | 9 | 10 | typeof ASSET_TRACKER_BACKUP_VERSION;
   createdAt: string;
   summary: AssetTrackerBackupSummary;
   data: AssetTrackerData;
@@ -80,6 +81,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function dataCollections({
   savingScenarios = [],
+  householdScenarios = [],
   positions = [],
   ...data
 }: AssetTrackerData): readonly unknown[][] {
@@ -97,6 +99,7 @@ function dataCollections({
     data.jobMoveScenarios ?? [],
     data.household.relationships ?? [],
     savingScenarios,
+    householdScenarios,
     data.retirementDraft ? [data.retirementDraft] : [],
     data.transfers,
     data.recurringFlows,
@@ -179,7 +182,8 @@ function parseBackupData(raw: unknown): AssetTrackerData {
 
 // Write the oldest compatible format for builds that predate these features.
 function backupVersion(data: AssetTrackerData) {
-  if (hasPayrollSettings(data)) return ASSET_TRACKER_BACKUP_VERSION;
+  if (data.householdScenarios?.length) return ASSET_TRACKER_BACKUP_VERSION;
+  if (hasPayrollSettings(data)) return 10;
   if (data.household.relationships?.length) return 9;
   return data.savingScenarios?.length ? 8 : 7;
 }

@@ -144,6 +144,10 @@ import {
   applyRelationship,
   type RelationshipEdit,
 } from "../domain/householdRelationship";
+import {
+  type HouseholdScenarioEdit,
+  saveHouseholdScenario,
+} from "../domain/householdScenarioEdit";
 import { applyPositionEdit, type PositionEdit } from "../domain/positionEdits";
 import {
   type RetirementPlanEdit,
@@ -160,6 +164,7 @@ import { type SavingEdit, saveSavingScenario } from "../domain/savingScenario";
  * storage.
  */
 export interface AssetTrackerApi {
+  saveHouseholdScenario(edit: HouseholdScenarioEdit): Promise<AssetTrackerData>;
   saveSavingScenario(edit: SavingEdit): Promise<AssetTrackerData>;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<AssetTrackerData>;
   load(): Promise<AssetTrackerLoadResult>;
@@ -316,7 +321,8 @@ const forecastStorageVersion = 4;
 const retirementStorageVersion = 5;
 const savingStorageVersion = 6;
 const relationshipStorageVersion = 7;
-const latestStorageVersion = 8;
+const payrollStorageVersion = 8;
+const latestStorageVersion = 9;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -338,7 +344,8 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
-  if (hasPayrollSettings(data)) return latestStorageVersion;
+  if (data.householdScenarios?.length) return latestStorageVersion;
+  if (hasPayrollSettings(data)) return payrollStorageVersion;
   if (data.household.relationships?.length) return relationshipStorageVersion;
   if (data.savingScenarios?.length) return savingStorageVersion;
   if (data.retirementDraft) return retirementStorageVersion;
@@ -508,7 +515,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans, saving scenarios, default cash accounts, relationships or consultancy comparisons requires a browser with Web Locks.",
+        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans, household timelines, saving scenarios, default cash accounts, relationships or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -575,6 +582,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
   return {
     load() {
       return promiseFromSync(readLocalData);
+    },
+    saveHouseholdScenario(edit) {
+      return commit(() => write(saveHouseholdScenario(current(), edit)), true);
     },
     saveSavingScenario(edit) {
       return commit(() => write(saveSavingScenario(current(), edit)), true);

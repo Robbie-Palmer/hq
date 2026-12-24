@@ -8,11 +8,11 @@ import { ScenarioEvents } from "./scenario-events";
 import {
   availablePensions,
   compareHousehold,
-  fresh,
   type ScenarioInput,
   type ScenarioTracker,
   scenarioFields,
 } from "./scenario-plan";
+import { TimelineLibrary, useTimelineDraft } from "./timeline-library";
 import { Amount, gbp, monthLabel, selection } from "./tradeoff-fields";
 
 type Person = HouseholdScenario["members"][number];
@@ -165,10 +165,10 @@ function TaxSummary({
     <>
       {tax.known > 0 && (
         <p>
-          Estimated tax on pay with events includes {gbp(tax.personal)} personal
-          tax and {gbp(tax.ni)} employee NI. Company tax totals{" "}
-          {gbp(tax.company)} and employer NI totals {gbp(tax.employer)} where
-          available.
+          Estimated tax on pay in the selected timeline includes{" "}
+          {gbp(tax.personal)} personal tax and {gbp(tax.ni)} employee NI.
+          Company tax totals {gbp(tax.company)} and employer NI totals{" "}
+          {gbp(tax.employer)} where available.
         </p>
       )}
       {tax.missing > 0 && (
@@ -213,8 +213,8 @@ function Results({ comparison }: Readonly<{ comparison: Comparison }>) {
               <th scope="col" className="text-left">
                 Measure
               </th>
-              <th scope="col">No events</th>
-              <th scope="col">With events</th>
+              <th scope="col">{comparison.comparedTo}</th>
+              <th scope="col">{comparison.title}</th>
             </tr>
           </thead>
           <tbody>
@@ -247,14 +247,16 @@ function Introduction({ start }: Readonly<{ start: string }>) {
   return (
     <>
       <p>
-        Set each person’s pay and first month off work, then compare the same
-        plan with and without timeline events. All amounts are in pounds.
+        Set each person’s pay and first month off work, then compare your
+        changes with another saved timeline or with the same plan without
+        events. All amounts are in pounds.
       </p>
       <p className="text-xs text-muted-foreground">
         This trial uses the central forecast from {monthLabel(start)}. Pay and
         event amounts stay fixed. Mortgage instalments, planned payments and
-        delayed income are already included. Add only extra income below.
-        Changes here are temporary.
+        delayed income are already included. Add only extra income below. Saved
+        timelines use the latest balances and retirement assumptions in this
+        workspace.
       </p>
     </>
   );
@@ -267,13 +269,15 @@ function Editor({
   input: ScenarioInput;
   tracker: ScenarioTracker;
 }>) {
-  const [draft, setDraft] = useState(() => fresh(input, tracker));
+  const editor = useTimelineDraft(input, tracker);
+  const { draft, set: setDraft } = editor;
   const comparison = useMemo(
     () => compareHousehold(input, tracker, draft),
     [input, tracker, draft],
   );
   return (
-    <div className="space-y-4 pt-3">
+    <fieldset disabled={editor.busy} className="min-w-0 space-y-4 pt-3">
+      <TimelineLibrary editor={editor} valid={!!comparison.result} />
       <Introduction start={input.facts.startDate} />
       <Amount
         label="Annual spending excluding scheduled mortgage payments"
@@ -304,11 +308,11 @@ function Editor({
         start={input.facts.startDate}
         change={(events) => setDraft({ ...draft, events })}
       />
-      <Button variant="outline" onClick={() => setDraft(fresh(input, tracker))}>
+      <Button variant="outline" onClick={() => editor.open()}>
         Reset household timeline
       </Button>
       <Results comparison={comparison} />
-    </div>
+    </fieldset>
   );
 }
 function Trial({ input }: Readonly<{ input: ScenarioInput }>) {
@@ -333,10 +337,6 @@ function Trial({ input }: Readonly<{ input: ScenarioInput }>) {
     tracker.household.id,
     tracker.household.activeScope,
     tracker.household.members.map((m) => m.id),
-    input.facts.startDate,
-    input.endDate,
-    input.facts.plannedRetirementDate,
-    input.facts.annualSpending,
   ]);
   return <Editor key={key} input={input} tracker={tracker} />;
 }

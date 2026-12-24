@@ -2,7 +2,10 @@
 
 import { createSelector } from "@reduxjs/toolkit";
 import type { HouseholdTaxEstimate } from "finance-tax-rules/household-tax";
-import type { SavingScenario } from "personal-finance-contracts/planner-drafts";
+import type {
+  HouseholdScenario,
+  SavingScenario,
+} from "personal-finance-contracts/planner-drafts";
 import {
   createContext,
   type ReactNode,
@@ -168,6 +171,7 @@ import {
   mortgageFunding,
 } from "../domain/householdForecast";
 import type { RelationshipEdit } from "../domain/householdRelationship";
+import type { HouseholdScenarioEdit } from "../domain/householdScenarioEdit";
 import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
 import { visiblePositions, withPositions } from "../domain/positions";
@@ -236,6 +240,8 @@ export interface AssetTrackerContextValue {
   currentSalaryHistory: SalaryHistoryRecord[];
   employmentPayReferences: ReturnType<typeof employmentPayReferences>;
   jobMoveScenarios: JobMoveScenario[];
+  householdScenarios: HouseholdScenario[];
+  saveHouseholdScenario(edit: HouseholdScenarioEdit): Promise<void>;
   savingScenarios: SavingScenario[];
   saveSavingScenario(edit: SavingEdit): Promise<void>;
   retirementDraft?: RetirementPlan;
@@ -779,6 +785,13 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
       changes,
     ),
     jobMoveScenarios: repository.jobMoveScenarios,
+    householdScenarios: (data.householdScenarios ?? []).filter(
+      (s) =>
+        s.scopeMemberId ===
+        (data.household.activeScope.kind === "member"
+          ? data.household.activeScope.memberId
+          : undefined),
+    ),
     savingScenarios: (data.savingScenarios ?? []).filter(
       (s) =>
         data.household.activeScope.kind === "household" ||
@@ -867,6 +880,24 @@ type AssetTrackerActions = Omit<
 const AssetTrackerContext = createContext<AssetTrackerActions | null>(null);
 
 type AssetTrackerProviderProps = Readonly<{ children: ReactNode }>;
+
+function planActions(
+  mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
+): Pick<
+  AssetTrackerActions,
+  "saveHouseholdScenario" | "saveSavingScenario" | "saveRetirementDraft"
+> {
+  return {
+    saveHouseholdScenario: (edit) =>
+      mutate("household timelines updated", (api) =>
+        api.saveHouseholdScenario(edit),
+      ),
+    saveSavingScenario: (edit) =>
+      mutate("saving scenarios updated", (api) => api.saveSavingScenario(edit)),
+    saveRetirementDraft: (edit) =>
+      mutate("retirement plan saved", (api) => api.saveRetirementDraft(edit)),
+  };
+}
 
 function profileActions(
   mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
@@ -1113,12 +1144,7 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
         ),
       savePosition: (input) =>
         mutate("loan or equity updated", (api) => api.savePosition(input)),
-      saveSavingScenario: (edit) =>
-        mutate("saving scenarios updated", (api) =>
-          api.saveSavingScenario(edit),
-        ),
-      saveRetirementDraft: (edit) =>
-        mutate("retirement plan saved", (api) => api.saveRetirementDraft(edit)),
+      ...planActions(mutate),
       saveEmergencyFundPlan: (input) =>
         mutate("emergency fund plan saved", (api) =>
           api.saveEmergencyFundPlan(input),
