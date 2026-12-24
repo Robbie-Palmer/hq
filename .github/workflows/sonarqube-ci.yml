@@ -123,12 +123,12 @@ jobs:
           key: ${{ steps.cpp-toolchain-cache.outputs.cache-primary-key }}
 
       - name: Check coverage report contract
-        if: matrix.shard == 'node'
+        if: startsWith(matrix.shard, 'node-')
         run: mise run //:sonar:reports:test
 
       - name: Generate coverage reports
         id: generate
-        # Each runner owns its workspace. Keep installs and CPU-heavy suites serial within it.
+        # Node suites run serially per checkout, in parallel across shards.
         env:
           SHARD: ${{ matrix.shard }}
           CODECOV_TEST_RESULTS: "true"

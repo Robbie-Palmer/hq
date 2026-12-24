@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -58,9 +59,14 @@ function reportPaths(shard, tasks) {
 
 function coverageGroups(getDependencies = coverageDependencies()) {
   const groups = new Map();
-  for (const group of getDependencies("//:sonar:coverage")) {
+  // Keep the local Node aggregate, but give each child its own CI workspace
+  // so concurrent pnpm installs cannot modify another suite's dependencies.
+  const shards = getDependencies("//:sonar:coverage").flatMap((group) =>
+    group === "//:sonar:coverage:node" ? getDependencies(group) : [group],
+  );
+  for (const group of shards) {
     const shard = group.split(":").at(-1);
-    if (!["native", "node", "ui", "finance"].includes(shard) || groups.has(shard)) {
+    if (!["native", "node-unit", "node-db", "ui", "finance"].includes(shard) || groups.has(shard)) {
       throw new Error(`Invalid coverage group ${group}`);
     }
     groups.set(shard, getDependencies(group));
@@ -176,9 +182,32 @@ export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, G
   return args.join(" ");
 }
 
+// The test exclusions are the generated trees pruned from both scanner walks.
+// Check the Git index on every scan, even when no coverage jobs were selected.
+function checkGeneratedTrees(workspace) {
+  const properties = readFileSync(join(workspace, "sonar-project.properties"), "utf8");
+  const exclusions = /^sonar\.test\.exclusions=(.+)$/m.exec(properties)?.[1];
+  if (!exclusions) throw new Error("Missing sonar.test.exclusions");
+  const patterns = exclusions.split(",").map((pattern) => `:(glob)${pattern.trim()}`);
+  const tracked = execFileSync("/usr/bin/git", ["ls-files", "--", ...patterns], {
+    cwd: workspace, encoding: "utf8",
+  });
+  if (tracked) throw new Error(`SonarQube would exclude tracked files:\n${tracked}`);
+}
+
+export function coverageCommand(shard, selected) {
+  // Only run checked-in tasks. Native projects have separate environments and
+  // output paths. Keep shared prerequisites in one mise dependency graph.
+  const tasks = coverageGroups().get(shard)?.filter((task) => selected?.includes(task));
+  if (!tasks?.length) throw new Error(`No coverage tasks selected for ${shard}`);
+  const args = tasks.flatMap((task, index) => index ? [":::", task] : [task]);
+  return ["run", "--jobs", shard === "native" ? "2" : "1", ...args];
+}
+
 export function runReports([action, shard], environment) {
   const { RUNNER_TEMP, GITHUB_OUTPUT, GITHUB_WORKSPACE = ".", COMPLETE } = environment;
   if (action === "scanner") {
+    checkGeneratedTrees(GITHUB_WORKSPACE);
     appendFileSync(GITHUB_OUTPUT, `args=${scannerArguments(environment)}\n`);
     return;
   }
@@ -188,11 +217,7 @@ export function runReports([action, shard], environment) {
   }
   const selected = environment.COVERAGE_TASKS && JSON.parse(environment.COVERAGE_TASKS);
   if (action === "generate") {
-    const tasks = coverageGroups().get(shard)?.filter((task) => selected.includes(task));
-    if (!tasks?.length) throw new Error(`No coverage tasks selected for ${shard}`);
-    // Only execute task names from the checked-in mise groups.
-    const args = tasks.flatMap((task, index) => index ? [":::", task] : [task]);
-    execFileSync(process.env.SONAR_MISE_BIN, ["run", "--jobs", "1", ...args], { stdio: "inherit" });
+    execFileSync(process.env.SONAR_MISE_BIN, coverageCommand(shard, selected), { stdio: "inherit" });
     return;
   }
   const groups = inventory(undefined, selected);
