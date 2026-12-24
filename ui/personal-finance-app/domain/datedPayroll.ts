@@ -144,7 +144,7 @@ function payChanged(
   );
 }
 
-function canEstimatePay(
+export function canEstimatePay(
   role: SalaryHistoryRecord,
   profile: TaxProfile | undefined,
 ) {

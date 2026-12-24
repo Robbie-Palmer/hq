@@ -1,0 +1,326 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { JobMoveScenarioSchema } from "personal-finance-contracts/job-move-scenarios";
+import { afterEach, expect, it, vi } from "vitest";
+import { useAssetTracker } from "../../components/asset-tracker-provider";
+import { HouseholdScenarios } from "../../components/household-scenarios";
+import {
+  compareHousehold,
+  fresh,
+  type ScenarioTracker,
+} from "../../components/scenario-plan";
+import { stopInput } from "../fixtures/retirementStop";
+
+vi.mock("../../components/asset-tracker-provider", () => ({
+  useAssetTracker: vi.fn(),
+}));
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function setup() {
+  const input = stopInput();
+  input.endDate = "2027-07-31";
+  input.facts.plannedRetirementDate = "2027-05-31";
+  const cash = input.facts.accounts[0];
+  if (!cash) throw new Error("Missing fixture");
+  input.facts.accounts.push({
+    ...cash,
+    id: "pot",
+    name: "Alex pension",
+    taxWrapper: "pension",
+    balance: 0,
+  });
+  const members = [
+    { id: "a", displayName: "Alex" },
+    { id: "b", displayName: "Sam" },
+  ];
+  const tracker = {
+    household: { members, activeScope: { kind: "household" } },
+    householdAccounts: [
+      { id: "pot", ownership: { kind: "personal", memberId: "a" } },
+    ],
+    employmentPayReferences: [
+      {
+        id: "a",
+        annualEmployeePension: 0,
+        annualEmployerPension: 1200,
+        annualGrossSalary: 12000,
+        annualTakeHome: 12000,
+        pensionMethod: "none",
+        jurisdiction: "wales",
+      },
+    ],
+    futureCashFlows: [],
+    jobMoveScenarios: [],
+  } as unknown as ScenarioTracker;
+  return { input, tracker };
+}
+async function show({ input, tracker } = setup()) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+  vi.mocked(useAssetTracker).mockReturnValue(
+    tracker as ReturnType<typeof useAssetTracker>,
+  );
+  render(<HouseholdScenarios input={input} />);
+  expect(screen.queryByText("Add event")).toBeNull();
+  fireEvent.click(screen.getByText("Compare household timelines"));
+  await screen.findByText("Add event");
+}
+function change(
+  label: string,
+  value: string,
+  scope = screen as ReturnType<typeof within>,
+) {
+  fireEvent.change(scope.getByLabelText(label), { target: { value } });
+}
+function click(label: string) {
+  fireEvent.click(screen.getByRole("button", { name: label }));
+}
+function add(kind: string) {
+  change("Add to timeline", kind);
+  click("Add event");
+}
+function comparison() {
+  return screen.getByText(/Change in final net worth/).textContent;
+}
+
+it("keeps recorded pay but flags missing tax when the salary implies different take-home", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+  const { input, tracker } = setup();
+  tracker.employmentPayReferences = tracker.employmentPayReferences.map(
+    (pay) => ({
+      ...pay,
+      annualGrossSalary: 25000,
+    }),
+  );
+  const { result, tax } = compareHousehold(
+    input,
+    tracker,
+    fresh(input, tracker),
+  );
+  expect(result?.rows[1]?.balances.cash).toBe(1000);
+  expect(tax).toMatchObject({ known: 0, missing: 3, personal: 0, ni: 0 });
+});
+
+it("keeps an early bill unfunded even when pay arrives later that month", () => {
+  const { tracker, input } = setup();
+  input.facts.plannedFlows = [
+    { date: "2027-02-10", label: "Bill", amount: -300, accountId: "cash" },
+  ];
+  const draft = fresh(input, tracker);
+  const { result } = compareHousehold(input, tracker, draft);
+  expect(result?.rows[1]).toMatchObject({
+    date: "2027-02-28",
+    shortfall: 200,
+    balances: { pot: 100, cash: 900 },
+  });
+  expect(result?.summary.shortfall).toBe("2027-02-28");
+  expect(result?.rows[4]?.balances.pot).toBe(300);
+  tracker.householdAccounts = [];
+  expect(compareHousehold(input, tracker, draft).error).toMatch(
+    /owned by this person/,
+  );
+});
+it("shows the pay and pension lost in a break, allows staggered retirement and restores defaults", async () => {
+  await show();
+  const alex = within(screen.getByRole("group", { name: "Alex" }));
+  const sam = within(screen.getByRole("group", { name: "Sam" }));
+  expect(alex.getByLabelText("Pension account")).toHaveValue("pot");
+  expect(sam.queryByText("Alex pension")).toBeNull();
+  expect(screen.getByText(/Estimated tax on pay/)).toBeVisible();
+  change("Monthly take-home", "500", sam);
+  change("First month off work", "2027-06-01", sam);
+  change("Extra monthly income", "20", sam);
+  expect(screen.getByRole("alert")).toHaveTextContent(/first payment/);
+  change("Extra income from", "2027-06-01", sam);
+  change("Annual spending excluding scheduled mortgage payments", "2400");
+  expect(screen.getByText(/Tax breakdown unavailable for 4/)).toBeVisible();
+  add("break");
+  expect(comparison()).toContain("1,100");
+  change("Starts", "2027-03-01");
+  expect(screen.getByLabelText("Last month off")).toHaveValue("2027-03-01");
+  change("Last month off", "2027-04-01");
+  expect(comparison()).toContain("2,200");
+  change("Person", "b");
+  expect(comparison()).toContain("1,000");
+  change("Pension account", "", alex);
+  expect(screen.getByRole("alert")).toHaveTextContent(/Choose a pension/);
+  change("Monthly pension in", "0", alex);
+  expect(screen.queryByRole("alert")).toBeNull();
+  click("Reset household timeline");
+  expect(sam.getByLabelText("Monthly take-home")).toHaveValue(0);
+  expect(screen.queryByText("Remove")).toBeNull();
+});
+it("reconciles repeated childcare with a one-off receipt and allows removal", async () => {
+  await show();
+  click("Childcare");
+  change("Monthly amount", "225");
+  change("Monthly through (blank for once)", "2027-03-01");
+  expect(comparison()).toContain("450");
+  add("receipt");
+  change("Amount", "150");
+  expect(comparison()).toContain("300");
+  click("Remove Childcare");
+  change("Name", "Refund");
+  expect(comparison()).toContain("150");
+  click("Remove Refund");
+  add("cost");
+  change("Amount", "6000");
+  expect(
+    screen.getByText("First spending gap").parentElement,
+  ).toHaveTextContent("Feb 2027");
+  change("Starts", "2027-01-05");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /after the opening balances/,
+  );
+});
+it("lets a person change hours or leave, with an editable four-day estimate", async () => {
+  await show();
+  click("Four-day week");
+  const timeline = within(
+    screen.getByRole("region", { name: "Plan timeline" }),
+  );
+  expect(timeline.getByLabelText("Monthly take-home")).toHaveValue(800);
+  change("Monthly take-home", "750", timeline);
+  change("Total monthly pension in", "50");
+  expect(comparison()).toContain("900");
+  change("Whose work changes?", "b");
+  click("Leave work");
+  expect(screen.queryByRole("alert")).toBeNull();
+  click("Reset household timeline");
+  add("work");
+  expect(timeline.getByLabelText("Monthly take-home")).toHaveValue(1000);
+});
+it("updates consultancy estimates and rejects an unaffordable salary", async () => {
+  await show();
+  add("consultancy");
+  change("Tax jurisdiction", "scotland");
+  expect(screen.getByRole("alert")).toHaveTextContent(/Scottish/);
+  change("Tax jurisdiction", "england-and-northern-ireland");
+  change("Day rate before VAT (£)", "600");
+  change("Days per week", "4");
+  change("Weeks off per year", "5");
+  change("Annual company costs (£)", "500");
+  change("Annual director salary (£)", "13000");
+  expect(screen.queryByRole("alert")?.textContent).toBeUndefined();
+  expect(screen.getByText(/Corporation tax/)).toBeVisible();
+  change("Day rate before VAT (£)", "1");
+  expect(screen.getByText(/Check the contract terms/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(/Outside-IR35 contract/);
+});
+const job = {
+  id: "new",
+  name: "Offer",
+  employmentStatus: "employed",
+  householdMemberId: "a",
+  transitionDate: "2027-02-01",
+  roleStartDate: "2027-03-01",
+  employer: "New",
+  baseGrossPay: 30000,
+  jurisdiction: "England",
+  currency: "GBP",
+  replacedRecurringFlowIds: ["wages"],
+  destinationAccountId: "cash",
+  includedFutureCashFlowIds: ["fee"],
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+} as const;
+it("includes linked job costs once and flags a missing link", async () => {
+  const { input, tracker } = setup();
+  tracker.jobMoveScenarios = [JobMoveScenarioSchema.parse(job)];
+  await show({ input, tracker });
+  add("job:new");
+  expect(screen.getByText(/Annual estimate/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(/payments linked/);
+  tracker.futureCashFlows = [
+    {
+      id: "fee",
+      kind: "decision",
+      name: "Travel",
+      currency: "GBP",
+      stages: [
+        {
+          id: "trip",
+          expectedAmount: 30,
+          expectedDate: "2027-02-03",
+          direction: "payment",
+          fromAccountId: "cash",
+          actuals: [],
+        },
+      ],
+    },
+  ] as unknown as ScenarioTracker["futureCashFlows"];
+  const draft = fresh(input, tracker);
+  draft.events = [
+    {
+      kind: "job",
+      id: "role",
+      memberId: "a",
+      jobId: "new",
+      date: job.transitionDate,
+      label: "Offer",
+    },
+  ];
+  const { result, baseline, tax } = compareHousehold(input, tracker, draft);
+  expect(result?.summary.spending).toBe(630);
+  expect(baseline?.summary.spending).toBe(600);
+  expect(tax?.personal).toBeGreaterThan(0);
+});
+
+it("uses statement receipts for same-day costs without borrowing", () => {
+  const { input, tracker } = setup();
+  tracker.household.activeScope = { kind: "member", memberId: "a" };
+  input.facts.plannedRetirementDate = "2028-01-01";
+  input.facts.contributionPlans = [
+    { accountId: "pot", annualEmployeeGross: 0, annualEmployer: 1200 },
+  ];
+  input.facts.plannedFlows = [
+    { label: "Grant", date: "2027-02-28", amount: 3000, accountId: "cash" },
+  ];
+  const draft = fresh(input, tracker);
+  expect(draft.members).toMatchObject([
+    { memberId: "a", stopDate: input.endDate, pensionAccountId: "pot" },
+  ]);
+  draft.events = [
+    {
+      kind: "cost",
+      label: "Fees",
+      date: "2027-02-01",
+      id: "school",
+      amount: 3000,
+    },
+  ];
+  const { result } = compareHousehold(input, tracker, draft);
+  expect(result?.rows[1]).toMatchObject({
+    shortfall: 0,
+    balances: { cash: 1000 },
+  });
+  expect(
+    compareHousehold(input, tracker, { ...draft, annualSpending: 0 }).error,
+  ).toMatch(/annual spending/);
+});
+it("assigns older manual job offers to the primary member and hides them from other members", async () => {
+  const { input, tracker } = setup();
+  tracker.jobMoveScenarios = [
+    JobMoveScenarioSchema.parse({
+      ...job,
+      householdMemberId: undefined,
+      includedFutureCashFlowIds: undefined,
+      jurisdiction: "Ireland",
+      annualTakeHomeOverride: 24000,
+    }),
+  ];
+  await show({ input, tracker });
+  add("job:new");
+  expect(screen.getByText(/Manual take-home/)).toBeVisible();
+  expect(screen.getByText(/Tax breakdown unavailable for 2/)).toBeVisible();
+  tracker.household.activeScope = { kind: "member", memberId: "b" };
+  render(<HouseholdScenarios input={input} />);
+  const second = screen.getAllByText("Compare household timelines").at(-1);
+  if (!second?.parentElement) throw new Error("Missing comparison");
+  fireEvent.click(second);
+  const other = within(second.parentElement);
+  await other.findByText("Add event");
+  expect(other.queryByText("Job · Offer")).toBeNull();
+});

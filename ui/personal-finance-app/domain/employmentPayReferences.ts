@@ -1,6 +1,7 @@
 import type { AssetTrackerData } from "./assetTrackerData";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import {
+  canEstimatePay,
   forecastPayroll,
   memberShare,
   withForecastPayroll,
@@ -32,6 +33,11 @@ function currentSalaryFacts(roles: SalaryHistoryRecord[], asOfDate: string) {
   return { role, annualGrossSalary, salary };
 }
 
+function payShare(data: AssetTrackerData, id: string, flow: RecurringFlow) {
+  return flow.compensationKind === "sideIncome"
+    ? 0
+    : memberShare(data, id, flow);
+}
 export function employmentPayReferences(
   data: AssetTrackerData,
   repository: AssetTrackerRepository,
@@ -77,9 +83,7 @@ export function employmentPayReferences(
     )
     .map(({ id, displayName }) => {
       const shareOf = (flow: RecurringFlow) => {
-        if (flow.compensationKind === "sideIncome") return 0;
-
-        return memberShare(data, id, flow);
+        return payShare(data, id, flow);
       };
       const amounts = getCurrentCompensationAmounts(
         projected,
@@ -128,6 +132,9 @@ export function employmentPayReferences(
         }),
         annualGrossSalary,
         annualRecordedGrossPay: recurring.annualRecordedGrossPay,
+        annualOtherDeductions: salary?.annualOtherDeductions,
+        unsupportedPayroll:
+          currentRole && !canEstimatePay(currentRole, profile),
         salaryNewerThanTakeHome:
           currentRole != null &&
           recurring.latestRecordedPayStart != null &&

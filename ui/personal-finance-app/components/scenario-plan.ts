@@ -1,0 +1,180 @@
+import {
+  type HouseholdScenario,
+  HouseholdScenarioSchema,
+} from "personal-finance-contracts/planner-drafts";
+import {
+  forecastCashFlowAccountId,
+  futureCashFlowForecastItems,
+} from "../domain/futureCashFlow";
+import { householdWorkPlan } from "../domain/householdScenario";
+import { retirementStatementPlan } from "../domain/retirementCapital";
+import {
+  type RetirementStopSearchInput,
+  retirementStopScenarios,
+} from "../domain/retirementProjectionRange";
+import { scenarioProjection } from "../domain/scenarioComparison";
+import { scenarioTaxes } from "../domain/scenarioTaxes";
+import { linkedJobs } from "../domain/scenarioTimeline";
+import { planningMembers } from "../domain/statePension";
+import { todayIsoDate } from "../lib";
+import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+
+export const scenarioFields = selectAssetTrackerFields(
+  "household",
+  "householdAccounts",
+  "jobMoveScenarios",
+  "employmentPayReferences",
+  "futureCashFlows",
+  "localDatasetId",
+);
+export type ScenarioTracker = ReturnType<typeof scenarioFields>;
+export type ScenarioInput = RetirementStopSearchInput;
+export function availablePensions(
+  input: ScenarioInput,
+  t: ScenarioTracker,
+  id: string,
+) {
+  const owned = new Set(
+    t.householdAccounts
+      .filter(
+        (a) => a.ownership.kind === "personal" && a.ownership.memberId === id,
+      )
+      .map((a) => a.id),
+  );
+  return input.facts.accounts.filter(
+    (a) => a.taxWrapper === "pension" && owned.has(a.id),
+  );
+}
+export function fresh(
+  input: ScenarioInput,
+  t: ScenarioTracker,
+): HouseholdScenario {
+  const { facts, endDate } = input;
+  const scope = t.household.activeScope;
+  const planned = facts.plannedRetirementDate;
+  const stopDate = planned > endDate ? endDate : planned;
+  const monthly = (n: number) => Math.round((n * 100) / 12) / 100;
+  const members = planningMembers(t.household).map(({ id }) => {
+    const pay = t.employmentPayReferences.find((p) => p.id === id);
+    const pensions = availablePensions(input, t, id);
+    const workplace = pensions.filter((a) =>
+      facts.contributionPlans?.some((c) => c.accountId === a.id),
+    );
+    const options = workplace.length === 1 ? workplace : pensions;
+    return {
+      memberId: id,
+      stopDate,
+      monthlyTakeHome: monthly(pay?.annualTakeHome ?? 0),
+      monthlyPension: monthly(
+        (pay?.annualEmployeePension ?? 0) + (pay?.annualEmployerPension ?? 0),
+      ),
+      pensionAccountId: options.length === 1 ? options[0]?.id : undefined,
+      monthlyLaterIncome: 0,
+    };
+  });
+  return {
+    id: "trial",
+    name: "Household timeline",
+    currency: "GBP",
+    scopeMemberId: scope.kind === "member" ? scope.memberId : undefined,
+    endDate,
+    annualSpending: facts.annualSpending,
+    members,
+  };
+}
+
+function linkedCosts(
+  s: HouseholdScenario,
+  t: ScenarioTracker,
+  input: ScenarioInput,
+) {
+  const ids = new Set(
+    linkedJobs(s, t.jobMoveScenarios).flatMap(
+      (j) => j.includedFutureCashFlowIds ?? [],
+    ),
+  );
+  const records = t.futureCashFlows.filter((f) => ids.has(f.id));
+  if (
+    records.length !== ids.size ||
+    records.some((f) => f.currency !== s.currency)
+  )
+    throw new Error(
+      "Review the payments linked to this job and their currency.",
+    );
+  const items = futureCashFlowForecastItems(records, {
+    decisionIds: [...ids],
+    amount: "expected",
+    timing: "expected",
+  });
+  return items
+    .filter((item) => item.date > input.facts.startDate)
+    .map((item) => ({
+      date: item.date,
+      label: item.name,
+      accountId: forecastCashFlowAccountId(item),
+      amount: item.direction === "receipt" ? item.amount : -item.amount,
+    }));
+}
+
+function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
+  const { retired } = retirementStopScenarios({
+    ...input,
+    facts: {
+      ...input.facts,
+      annualSpending: s.annualSpending,
+      plannedFlows: [
+        ...(input.facts.plannedFlows ?? []),
+        ...linkedCosts(s, t, input),
+      ],
+    },
+  });
+  const base = retirementStatementPlan(retired);
+  return scenarioProjection(
+    householdWorkPlan(
+      { ...base, shortfallBorrowingRate: 0.07 },
+      s,
+      t.jobMoveScenarios,
+    ),
+  );
+}
+
+// Compare identical opening balances and retirement dates. Only the timeline differs.
+export function compareHousehold(
+  input: ScenarioInput,
+  t: ScenarioTracker,
+  draft: HouseholdScenario,
+) {
+  if (draft.annualSpending < 0.01)
+    return { error: "Enter annual spending of at least £0.01." };
+  const parsed = HouseholdScenarioSchema.safeParse(draft);
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Check the scenario." };
+  const s = parsed.data;
+  for (const person of s.members) {
+    if (
+      person.pensionAccountId &&
+      !availablePensions(input, t, person.memberId).some(
+        (p) => p.id === person.pensionAccountId,
+      )
+    )
+      return {
+        error: "Choose a pension owned by this person with an opening balance.",
+      };
+  }
+  try {
+    const baseline = trial(input, t, { ...s, events: undefined });
+    const result = trial(input, t, s);
+    const tax = scenarioTaxes(
+      result,
+      s,
+      t.jobMoveScenarios,
+      t.employmentPayReferences,
+      todayIsoDate(),
+    );
+    return { baseline, result, tax };
+  } catch (cause) {
+    return {
+      error: cause instanceof Error ? cause.message : "Check the timeline.",
+    };
+  }
+}

@@ -14,7 +14,10 @@ const holding = fc.record({
   migration: fc.constantFrom("none", "room", "exempt"),
 });
 
-it("conserves cash and acquisition costs across changing prices, retirement and Bed and ISA", () => {
+// Full sign-off also runs the regular suite with the larger fuzz sample.
+const fundOptions = parameters.numRuns > 100 ? { timeout: 180_000 } : {};
+
+it("conserves cash and acquisition costs across changing prices, retirement and Bed and ISA", fundOptions, () => {
   fc.assert(fc.property(holding, sample => {
     const years = projectEquityFund({
       ...sample, taxYear:"2026-27", jurisdiction:"england-and-northern-ireland",
