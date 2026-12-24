@@ -82,16 +82,23 @@ install_title_artwork() {
   local artwork
   local artwork_name
   local suffix
+  local suffix_stem
 
   [[ -n ${artwork_source} && -d ${artwork_source} ]] || return 0
   app_id=$(shortcut_id_for_title "${title}") || return 0
 
   install -d -m 0750 "${steam_grid}"
-  find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}*" -delete
   for artwork in "${artwork_source}/${slug}"*; do
     [[ -e ${artwork} ]] || continue
     artwork_name=$(basename -- "${artwork}")
     suffix=${artwork_name#"${slug}"}
+    if [[ ${suffix} == *.remove ]]; then
+      suffix_stem=${suffix%.remove}
+      find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix_stem}.*" -delete
+      continue
+    fi
+    suffix_stem=${suffix%.*}
+    find "${steam_grid}" -maxdepth 1 -type f -name "${app_id}${suffix_stem}.*" -delete
     install -m 0644 "${artwork}" "${steam_grid}/${app_id}${suffix}"
   done
 }

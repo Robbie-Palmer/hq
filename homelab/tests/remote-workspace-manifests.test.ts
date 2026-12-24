@@ -4741,6 +4741,17 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
   const romDirectory = join(testHome, "ROMs", "n64");
   const saveDirectory = join(testHome, ".config", "retroarch", "saves");
   const stateDirectory = join(testHome, ".config", "retroarch", "states");
+  const steamConfigDirectory = join(
+    testHome,
+    ".local",
+    "share",
+    "Steam",
+    "userdata",
+    "70619935",
+    "config",
+  );
+  const steamGridDirectory = join(steamConfigDirectory, "grid");
+  const artworkDirectory = join(temporaryDirectory, "artwork");
   const xeniaProfileRoot = join(testHome, "xenia-content");
   const xeniaArguments = join(temporaryDirectory, "xenia-arguments");
   const romLibrary = fileURLToPath(
@@ -4761,6 +4772,8 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     mkdirSync(romDirectory, { recursive: true });
     mkdirSync(saveDirectory, { recursive: true });
     mkdirSync(stateDirectory, { recursive: true });
+    mkdirSync(steamGridDirectory, { recursive: true });
+    mkdirSync(artworkDirectory, { recursive: true });
 
     writeFileSync(join(romDirectory, "DK64 - Tag Anywhere.n64"), "rom");
     writeFileSync(join(saveDirectory, "DK64 - Tag Anywhere.srm"), "save");
@@ -4771,6 +4784,35 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     writeFileSync(configSource, "{}\n");
     writeFileSync(settingsSource, "{}\n");
     writeFileSync(melonDsSource, "option = value\n");
+
+    const reptarAppId = 2_885_808_280;
+    const appIdBytes = Buffer.alloc(4);
+    appIdBytes.writeUInt32LE(reptarAppId);
+    writeFileSync(
+      join(steamConfigDirectory, "shortcuts.vdf"),
+      Buffer.concat([
+        Buffer.from("\x00shortcuts\x00\x000\x00\x02appid\x00", "latin1"),
+        appIdBytes,
+        Buffer.from(
+          "\x01appname\x00Nickelodeon Rugrats - Search for Reptar (Europe)\x00\x08\x08",
+          "latin1",
+        ),
+      ]),
+    );
+    writeFileSync(join(artworkDirectory, "reptar.png"), "horizontal");
+    writeFileSync(join(artworkDirectory, "reptarp.jpg"), "portrait");
+    writeFileSync(join(artworkDirectory, "reptar_hero.remove"), "");
+    writeFileSync(join(artworkDirectory, "reptar_logo.remove"), "");
+    writeFileSync(join(artworkDirectory, "reptar_icon.remove"), "");
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.jpg`), "old cover");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.png`),
+      "wrong hero",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_notes.png`),
+      "unrelated",
+    );
 
     writeFileSync(
       join(binDirectory, "id"),
@@ -4810,7 +4852,13 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     };
     const libraryResult = spawnSync(
       "bash",
-      [romLibrary, configSource, settingsSource, melonDsSource],
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
       { encoding: "utf8", env: environment },
     );
     assert.equal(libraryResult.status, 0, libraryResult.stderr);
@@ -4838,6 +4886,63 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
         "utf8",
       ),
       "state",
+    );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}p.jpg`), "utf8"),
+      "portrait",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}.jpg`)),
+      false,
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.png`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
+    );
+
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "stale");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.jpg`),
+      "wrong hero",
+    );
+    const cachedLibraryResult = spawnSync(
+      "bash",
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(cachedLibraryResult.status, 0, cachedLibraryResult.stderr);
+    assert.match(cachedLibraryResult.stdout, /already current/);
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.jpg`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
     );
 
     const xboxRom = join(testHome, "halo.iso");
