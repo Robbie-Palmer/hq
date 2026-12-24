@@ -408,7 +408,7 @@ function Childcare({ date, add }: Readonly<{ date: string; add: Update }>) {
 }
 
 function QuickChanges({ scenario: s, tracker: t, start, change }: Props) {
-  const [id, set] = useState("");
+  const [id, setId] = useState("");
   const person = s.members.find((m) => m.memberId === id) ?? s.members[0];
   if (!person) return null;
   const { memberId } = person;
@@ -430,7 +430,12 @@ function QuickChanges({ scenario: s, tracker: t, start, change }: Props) {
   return (
     <div className="rounded-md bg-muted/40 p-3 space-y-2">
       <div className="flex flex-wrap items-end gap-2">
-        <PersonChoice scenario={s} tracker={t} memberId={memberId} set={set} />
+        <PersonChoice
+          scenario={s}
+          tracker={t}
+          memberId={memberId}
+          set={setId}
+        />
         <Button size="sm" variant="outline" onClick={() => role("Leave work")}>
           Leave work
         </Button>
@@ -464,7 +469,7 @@ function QuickChanges({ scenario: s, tracker: t, start, change }: Props) {
 function AddEvent(props: Props) {
   const { scenario: s, tracker: t, change } = props;
   const events = s.events ?? [];
-  const [kind, select] = useState("cost");
+  const [kind, setKind] = useState("cost");
   const options = Object.entries(names)
     .filter(
       ([id]) => id !== "job" && (id !== "consultancy" || s.currency === "GBP"),
@@ -483,7 +488,7 @@ function AddEvent(props: Props) {
         label="Add to timeline"
         options={options}
         value={kind}
-        select={select}
+        select={setKind}
       />
       <Button
         size="sm"

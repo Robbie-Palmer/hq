@@ -51,7 +51,7 @@ function PensionChoice({
   const id = useId();
   return (
     <label className="col-span-2 grid min-w-0 gap-1 text-xs" htmlFor={id}>
-      Pension account
+      <span>Pension account</span>
       <select
         id={id}
         className={selection}
@@ -267,7 +267,7 @@ function Editor({
   input: ScenarioInput;
   tracker: ScenarioTracker;
 }>) {
-  const [draft, set] = useState(() => fresh(input, tracker));
+  const [draft, setDraft] = useState(() => fresh(input, tracker));
   const comparison = useMemo(
     () => compareHousehold(input, tracker, draft),
     [input, tracker, draft],
@@ -278,7 +278,7 @@ function Editor({
       <Amount
         label="Annual spending excluding scheduled mortgage payments"
         value={draft.annualSpending}
-        onChange={(annualSpending) => set({ ...draft, annualSpending })}
+        onChange={(annualSpending) => setDraft({ ...draft, annualSpending })}
       />
       <div className="grid gap-3 xl:grid-cols-2">
         {draft.members.map((m) => (
@@ -288,7 +288,7 @@ function Editor({
             input={input}
             tracker={tracker}
             update={(patch) =>
-              set({
+              setDraft({
                 ...draft,
                 members: draft.members.map((person) =>
                   person === m ? { ...m, ...patch } : person,
@@ -302,9 +302,9 @@ function Editor({
         scenario={draft}
         tracker={tracker}
         start={input.facts.startDate}
-        change={(events) => set({ ...draft, events })}
+        change={(events) => setDraft({ ...draft, events })}
       />
-      <Button variant="outline" onClick={() => set(fresh(input, tracker))}>
+      <Button variant="outline" onClick={() => setDraft(fresh(input, tracker))}>
         Reset household timeline
       </Button>
       <Results comparison={comparison} />
