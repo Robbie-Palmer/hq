@@ -9,6 +9,7 @@ import { monthAt } from "../domain/workSpending";
 import { todayIsoDate } from "../lib";
 import { blankPeriod, UseFields, useNames } from "./property-profile";
 import { RentalBreakdown } from "./rental-breakdown";
+import { planningStart } from "./scenario-plan";
 import { gbp, monthLabel } from "./tradeoff-fields";
 
 // Keep the input mounted when its date changes. The scenario schema drops this UI key on save.
@@ -27,8 +28,11 @@ function schedule(a: AccountDetailView, { changes = [], start, edit }: Props) {
     .filter((c) => c.propertyId === a.id)
     .sort((a, b) => a.date.localeCompare(b.date))
     .at(-1);
-  const latest = [start, todayIsoDate(), previous?.date ?? ""].sort().at(-1);
-  const date = monthAt(latest || start, 1);
+  const earliest = planningStart(start);
+  const date = monthAt(
+    previous && previous.date > earliest ? previous.date : earliest,
+    1,
+  );
   const prior =
     previous ?? a.propertyProfile?.history.findLast((p) => p.date <= date);
   edit([

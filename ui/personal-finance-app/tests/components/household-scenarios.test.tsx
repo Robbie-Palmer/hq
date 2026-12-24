@@ -1447,6 +1447,15 @@ it("edits a rental, inspects the sale statement and saves only scenario data", a
   expect(screen.queryByText(/Net sale proceeds/)).toBeNull();
 });
 
+it("schedules changes after today and the property's latest planned use", async () => {
+  await show(propertySetup(), "2027-02-14");
+  click("Change use or sell");
+  expect(screen.getByLabelText("From")).toHaveValue("2027-03-14");
+  change("From", "2027-05-21");
+  click("Change use or sell");
+  expect(screen.getAllByLabelText("From")[1]).toHaveValue("2027-06-21");
+});
+
 it("keeps missing and unsupported properties recoverable in a saved trial", async () => {
   const { input, tracker, letHouse, profile } = propertySetup();
   profile.country = "France";
