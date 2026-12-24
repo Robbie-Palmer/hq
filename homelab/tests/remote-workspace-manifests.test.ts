@@ -12,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -2880,11 +2881,23 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     "data",
     "refresh-vulnerability-controller-checkout",
   ]);
+  const controllerTokenMinter = valueAt(controllerRuntime, [
+    "data",
+    "mint-controller-token",
+  ]);
+  const t3Launcher = valueAt(controllerRuntime, ["data", "run-t3-code"]);
   assert.equal(typeof controllerLauncher, "string");
   assert.equal(typeof controllerTokenIssuer, "string");
   assert.equal(typeof controllerCheckoutRefresh, "string");
-  assert.match(controllerTokenIssuer as string, /--ttl 24h/);
-  assert.match(controllerTokenIssuer as string, /rotation_interval_seconds=79200/);
+  assert.equal(typeof controllerTokenMinter, "string");
+  assert.equal(typeof t3Launcher, "string");
+  assert.match(controllerTokenIssuer as string, /--ttl 365d/);
+  assert.match(controllerTokenIssuer as string, /--scope access:write/);
+  assert.match(controllerTokenIssuer as string, /--scope orchestration:read/);
+  assert.match(controllerTokenIssuer as string, /--scope orchestration:operate/);
+  assert.match(controllerTokenIssuer as string, /T3_CONTROLLER_ROTATION_INTERVAL_SECONDS:-2160000/);
+  assert.match(controllerTokenIssuer as string, /next_rotation_delay/);
+  assert.match(controllerTokenIssuer as string, /remaining \/ 2/);
   assert.match(
     controllerTokenIssuer as string,
     /T3_CONTROLLER_TOKEN_RETRY_SECONDS:-2/,
@@ -2895,7 +2908,22 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     controllerTokenIssuer as string,
     /T3_CONTROLLER_TOKEN_DIRECTORY:-\/var\/run\/t3-controller\/runtime/,
   );
+  assert.match(
+    controllerTokenIssuer as string,
+    /T3_CONTROLLER_BOOTSTRAP_DIRECTORY:-\/var\/run\/t3-controller\/bootstrap/,
+  );
+  assert.match(controllerTokenIssuer as string, /node "\$\{controller_mint_script\}" &/);
   assert.match(controllerTokenIssuer as string, /mv -f -- "\$\{token_temporary\}"/);
+  assert.match(controllerTokenMinter as string, /\/api\/auth\/pairing-token/);
+  assert.match(controllerTokenMinter as string, /\/oauth\/token/);
+  assert.match(
+    controllerTokenMinter as string,
+    /controllerScopes = \["orchestration:read", "orchestration:operate"\]/,
+  );
+  assert.match(controllerTokenMinter as string, /T3_ORIGIN must be an unauthenticated loopback/);
+  assert.match(t3Launcher as string, /"\$\{controller_issuer\}" bootstrap/);
+  assert.match(t3Launcher as string, /"\$\{controller_issuer\}" bootstrap-health/);
+  assert.match(t3Launcher as string, /exec t3 serve/);
   assert.match(controllerLauncher as string, /T3_CONTROLLER_TOKEN_FILE/);
   assert.match(controllerLauncher as string, /AGENT_COORDINATOR_CHECKOUT_ROOT/);
   assert.match(controllerLauncher as string, /controller_project_root/);
@@ -2999,6 +3027,10 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   assert.ok(tokenIssuerContainer);
   assert.ok(checkoutRefreshContainer);
   assert.equal(
+    initContainers.some(({ name }) => name === "severe-vulnerability-token-bootstrap"),
+    false,
+  );
+  assert.equal(
     valueAt(deployment, [
       "spec",
       "template",
@@ -3044,6 +3076,17 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     },
     { mountPath: "/workspace", name: "data", subPath: "workspaces" },
   ]);
+  assert.deepEqual(t3Container.command, [
+    "/usr/bin/tini",
+    "--",
+    "/opt/agent-coordinator/run-t3-code",
+    "run",
+  ]);
+  assert.deepEqual(t3Container.livenessProbe.exec.command, [
+    "/opt/agent-coordinator/run-t3-code",
+    "health",
+  ]);
+  assert.equal(t3Container.livenessProbe.tcpSocket, undefined);
   assert.deepEqual(controllerContainer.command, [
     "/opt/agent-coordinator/run-vulnerability-controller",
   ]);
@@ -3084,6 +3127,12 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     "/var/run/t3-controller/runtime",
   );
   assert.equal(
+    tokenIssuerContainer.env.find(
+      ({ name }: { name: string }) => name === "T3_CONTROLLER_BOOTSTRAP_FILE",
+    )?.value,
+    "/var/run/t3-controller/bootstrap/token",
+  );
+  assert.equal(
     controllerContainer.env.some(
       ({ name }: { name: string }) => name === "T3CODE_HOME",
     ),
@@ -3121,6 +3170,21 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       mountPath: "/etc/agent-coordinator",
       name: "agent-coordinator-vulnerability-controller",
       readOnly: true,
+    },
+  );
+  assert.deepEqual(
+    mounts.find(({ name }) => name === "agent-coordinator-vulnerability-runtime"),
+    {
+      mountPath: "/opt/agent-coordinator",
+      name: "agent-coordinator-vulnerability-runtime",
+      readOnly: true,
+    },
+  );
+  assert.deepEqual(
+    mounts.find(({ name }) => name === "severe-vulnerability-controller-bootstrap"),
+    {
+      mountPath: "/var/run/t3-controller/bootstrap",
+      name: "severe-vulnerability-controller-bootstrap",
     },
   );
   assert.deepEqual(
@@ -3173,13 +3237,22 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   );
   assert.deepEqual(
     tokenIssuerContainer.volumeMounts.find(
-      ({ name }: { name: string }) => name === "data",
+      ({ name }: { name: string }) => name === "severe-vulnerability-controller-bootstrap",
     ),
     {
-      mountPath: "/data/home/.t3",
-      name: "data",
-      subPath: "home/.t3",
+      mountPath: "/var/run/t3-controller/bootstrap",
+      name: "severe-vulnerability-controller-bootstrap",
     },
+  );
+  assert.equal(
+    tokenIssuerContainer.volumeMounts.some(({ name }: { name: string }) => name === "data"),
+    false,
+  );
+  assert.equal(
+    controllerContainer.volumeMounts.some(
+      ({ name }: { name: string }) => name === "severe-vulnerability-controller-bootstrap",
+    ),
+    false,
   );
   const volumes = valueAt(deployment, ["spec", "template", "spec", "volumes"]);
   assert.ok(Array.isArray(volumes));
@@ -3200,6 +3273,12 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   );
   assert.deepEqual(
     volumes.find(
+      ({ name }) => name === "severe-vulnerability-controller-bootstrap",
+    )?.emptyDir,
+    { medium: "Memory", sizeLimit: "1Mi" },
+  );
+  assert.deepEqual(
+    volumes.find(
       ({ name }) => name === "agent-coordinator-vulnerability-runtime",
     )?.configMap,
     {
@@ -3214,11 +3293,11 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   );
 });
 
-test("the Vector controller token issuer retries quickly and stops promptly", async () => {
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-issuer-"));
+test("the Vector controller bootstrap session is offline and narrowly scoped", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-bootstrap-"));
   const binDirectory = join(temporaryDirectory, "bin");
-  const tokenDirectory = join(temporaryDirectory, "token");
-  const countFile = join(temporaryDirectory, "issuance-count");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const argumentsFile = join(temporaryDirectory, "arguments");
   const tokenIssuer = fileURLToPath(
     new URL(
       "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
@@ -3231,6 +3310,243 @@ test("the Vector controller token issuer retries quickly and stops promptly", as
     join(binDirectory, "t3"),
     `#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$@" >"\${ISSUANCE_ARGUMENTS_FILE}"
+printf 'test-bootstrap-token\n'
+`,
+  );
+  chmodSync(join(binDirectory, "t3"), 0o755);
+
+  try {
+    run("bash", [tokenIssuer, "bootstrap"], undefined, {
+      ...process.env,
+      ISSUANCE_ARGUMENTS_FILE: argumentsFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+    });
+    assert.equal(readFileSync(join(bootstrapDirectory, "token"), "utf8"), "test-bootstrap-token\n");
+    assert.deepEqual(readFileSync(argumentsFile, "utf8").trim().split("\n"), [
+      "auth",
+      "session",
+      "issue",
+      "--base-dir",
+      "/data/home/.t3",
+      "--ttl",
+      "365d",
+      "--label",
+      "severe-vulnerability-controller-issuer",
+      "--subject",
+      "severe-vulnerability-controller-issuer",
+      "--scope",
+      "access:write",
+      "--scope",
+      "orchestration:read",
+      "--scope",
+      "orchestration:operate",
+      "--token-only",
+    ]);
+    run("bash", [tokenIssuer, "bootstrap-health"], undefined, {
+      ...process.env,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+    });
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector T3 launcher refreshes bootstrap authority before serving", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-launcher-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const issuer = join(temporaryDirectory, "issuer");
+  const orderFile = join(temporaryDirectory, "order");
+  const launcher = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-t3-code.sh",
+      import.meta.url,
+    ),
+  );
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(
+    issuer,
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$1" >>"\${ORDER_FILE}"
+`,
+  );
+  writeFileSync(
+    join(binDirectory, "t3"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$1" >>"\${ORDER_FILE}"
+`,
+  );
+  chmodSync(issuer, 0o755);
+  chmodSync(join(binDirectory, "t3"), 0o755);
+
+  try {
+    run("bash", [launcher, "run"], undefined, {
+      ...process.env,
+      ORDER_FILE: orderFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_ISSUER_SCRIPT: issuer,
+    });
+    assert.deepEqual(readFileSync(orderFile, "utf8").trim().split("\n"), [
+      "bootstrap",
+      "serve",
+    ]);
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller token minter delegates only orchestration scopes", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-mint-"));
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const bootstrapFile = join(bootstrapDirectory, "token");
+  const minter = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/mint-controller-token.mjs",
+      import.meta.url,
+    ),
+  );
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  mkdirSync(tokenDirectory, { recursive: true });
+  writeFileSync(bootstrapFile, "test-bootstrap-token\n", { mode: 0o600 });
+
+  let pairingRequests = 0;
+  let tokenRequests = 0;
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks).toString("utf8");
+    response.setHeader("content-type", "application/json");
+    if (request.url === "/api/auth/pairing-token") {
+      pairingRequests += 1;
+      const payload = JSON.parse(body);
+      if (pairingRequests === 1) {
+        assert.equal(request.headers.authorization, "Bearer test-bootstrap-token");
+        assert.deepEqual(payload, {
+          label: "severe-vulnerability-controller-issuer",
+          scopes: ["access:write", "orchestration:read", "orchestration:operate"],
+        });
+        response.end(JSON.stringify({ credential: "test-bootstrap-pairing-token" }));
+        return;
+      }
+      assert.equal(request.headers.authorization, "Bearer test-next-bootstrap-token");
+      assert.deepEqual(payload, {
+        label: "severe-vulnerability-controller",
+        scopes: ["orchestration:read", "orchestration:operate"],
+      });
+      response.end(JSON.stringify({ credential: "test-controller-pairing-token" }));
+      return;
+    }
+    if (request.url === "/oauth/token") {
+      tokenRequests += 1;
+      const form = new URLSearchParams(body);
+      if (tokenRequests === 1) {
+        assert.equal(form.get("subject_token"), "test-bootstrap-pairing-token");
+        assert.equal(
+          form.get("scope"),
+          "access:write orchestration:read orchestration:operate",
+        );
+        response.end(
+          JSON.stringify({
+            access_token: "test-next-bootstrap-token",
+            expires_in: 2592000,
+            scope: "access:write orchestration:read orchestration:operate",
+            token_type: "Bearer",
+          }),
+        );
+        return;
+      }
+      assert.equal(form.get("subject_token"), "test-controller-pairing-token");
+      assert.equal(form.get("scope"), "orchestration:read orchestration:operate");
+      response.end(
+        JSON.stringify({
+          access_token: "test-controller-token",
+          expires_in: 86400,
+          scope: "orchestration:read orchestration:operate",
+          token_type: "Bearer",
+        }),
+      );
+      return;
+    }
+    response.statusCode = 404;
+    response.end("{}");
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const child = spawn(process.execPath, [minter], {
+      env: {
+        ...process.env,
+        T3_CONTROLLER_BOOTSTRAP_FILE: bootstrapFile,
+        T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+        T3_ORIGIN: `http://127.0.0.1:${address.port}`,
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const result = await withTimeout(
+      new Promise<{ code: number | null; stderr: string }>((resolve) => {
+        let stderr = "";
+        child.stderr.on("data", (chunk) => {
+          stderr += chunk.toString();
+        });
+        child.once("exit", (code) => resolve({ code, stderr }));
+      }),
+      5000,
+    );
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(pairingRequests, 2);
+    assert.equal(tokenRequests, 2);
+    assert.equal(readFileSync(join(tokenDirectory, "token"), "utf8"), "test-controller-token\n");
+    assert.equal(statSync(join(tokenDirectory, "token")).mode & 0o777, 0o600);
+    assert.equal(
+      readFileSync(join(bootstrapDirectory, "token"), "utf8"),
+      "test-next-bootstrap-token\n",
+    );
+    assert.equal(statSync(join(bootstrapDirectory, "token")).mode & 0o777, 0o600);
+    const expiresAt = Number.parseInt(
+      readFileSync(join(tokenDirectory, "expires-at"), "utf8"),
+      10,
+    );
+    assert.ok(expiresAt > Math.floor(Date.now() / 1000) + 86000);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller token issuer retries quickly and stops promptly", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-issuer-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const countFile = join(temporaryDirectory, "issuance-count");
+  const sleepFile = join(temporaryDirectory, "sleep-delays");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  writeFileSync(join(bootstrapDirectory, "token"), "test-bootstrap-token\n");
+  writeFileSync(
+    join(bootstrapDirectory, "expires-at"),
+    `${Math.floor(Date.now() / 1000) + 60}\n`,
+  );
+  writeFileSync(
+    join(binDirectory, "node"),
+    `#!/usr/bin/env bash
+set -euo pipefail
 count=0
 [[ ! -f \${ISSUANCE_COUNT_FILE} ]] || count=$(<"\${ISSUANCE_COUNT_FILE}")
 count=$((count + 1))
@@ -3238,17 +3554,30 @@ printf '%s\n' "\${count}" >"\${ISSUANCE_COUNT_FILE}"
 if [[ \${count} -eq 1 ]]; then
   exit 1
 fi
-printf 'test-controller-token\n'
+mkdir -p "\${T3_CONTROLLER_TOKEN_DIRECTORY}"
+printf 'test-controller-token\n' >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/token"
+printf '%s\n' "$(( $(date +%s) + 60 ))" >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/expires-at"
 `,
   );
-  chmodSync(join(binDirectory, "t3"), 0o755);
+  chmodSync(join(binDirectory, "node"), 0o755);
+  writeFileSync(
+    join(binDirectory, "sleep"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$1" >>"\${SLEEP_FILE}"
+exec /bin/sleep "$1"
+`,
+  );
+  chmodSync(join(binDirectory, "sleep"), 0o755);
 
   const startedAt = Date.now();
   const issuer = spawn("bash", [tokenIssuer, "run"], {
     env: {
       ...process.env,
       ISSUANCE_COUNT_FILE: countFile,
+      SLEEP_FILE: sleepFile,
       PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
       T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
       T3_CONTROLLER_TOKEN_RETRY_SECONDS: "1",
     },
@@ -3265,9 +3594,92 @@ printf 'test-controller-token\n'
       () =>
         existsSync(join(tokenDirectory, "token")) &&
         existsSync(countFile) &&
-        readFileSync(countFile, "utf8") === "2\n",
+        readFileSync(countFile, "utf8") === "2\n" &&
+        existsSync(sleepFile) &&
+        readFileSync(sleepFile, "utf8").trim().split("\n").length >= 2,
     );
     assert.ok(Date.now() - startedAt < 4000, "initial token retry was not bounded");
+    const delays = readFileSync(sleepFile, "utf8").trim().split("\n").map(Number);
+    assert.equal(delays[0], 1);
+    const rotationDelay = delays[1];
+    assert.ok(
+      rotationDelay !== undefined && rotationDelay >= 1 && rotationDelay <= 30,
+      "rotation ignored the earliest expiry",
+    );
+    assert.equal(issuer.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 1000), { code: 143, signal: null });
+  } finally {
+    if (issuer.exitCode === null && issuer.signalCode === null) {
+      issuer.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller token issuer recovers after bootstrap replacement", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-recovery-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const attemptsFile = join(temporaryDirectory, "attempts");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  writeFileSync(join(bootstrapDirectory, "token"), "expired-bootstrap-token\n");
+  writeFileSync(join(bootstrapDirectory, "expires-at"), "1\n");
+  writeFileSync(
+    join(binDirectory, "node"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+attempts=0
+[[ ! -f \${ATTEMPTS_FILE} ]] || attempts=$(<"\${ATTEMPTS_FILE}")
+printf '%s\n' "$((attempts + 1))" >"\${ATTEMPTS_FILE}"
+expires_at=$(<"\${T3_CONTROLLER_BOOTSTRAP_DIRECTORY}/expires-at")
+(( expires_at > $(date +%s) )) || exit 1
+mkdir -p "\${T3_CONTROLLER_TOKEN_DIRECTORY}"
+printf 'recovered-controller-token\n' >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/token"
+printf '%s\n' "$(( $(date +%s) + 60 ))" >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/expires-at"
+`,
+  );
+  chmodSync(join(binDirectory, "node"), 0o755);
+
+  const issuer = spawn("bash", [tokenIssuer, "run"], {
+    env: {
+      ...process.env,
+      ATTEMPTS_FILE: attemptsFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+      T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+      T3_CONTROLLER_TOKEN_RETRY_SECONDS: "1",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      issuer.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(
+      () => existsSync(attemptsFile) && Number(readFileSync(attemptsFile, "utf8")) >= 2,
+    );
+    assert.equal(issuer.exitCode, null);
+    writeFileSync(
+      join(bootstrapDirectory, "expires-at"),
+      `${Math.floor(Date.now() / 1000) + 60}\n`,
+    );
+    await waitFor(() => existsSync(join(tokenDirectory, "token")));
+    assert.equal(
+      readFileSync(join(tokenDirectory, "token"), "utf8"),
+      "recovered-controller-token\n",
+    );
     assert.equal(issuer.kill("SIGTERM"), true);
     assert.deepEqual(await withTimeout(exited, 1000), { code: 143, signal: null });
   } finally {
@@ -3282,6 +3694,7 @@ printf 'test-controller-token\n'
 test("the Vector controller token issuer forwards termination during issuance", async () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-issuer-"));
   const binDirectory = join(temporaryDirectory, "bin");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
   const tokenDirectory = join(temporaryDirectory, "token");
   const runningFile = join(temporaryDirectory, "issuance-running");
   const signalFile = join(temporaryDirectory, "issuance-signal");
@@ -3293,8 +3706,14 @@ test("the Vector controller token issuer forwards termination during issuance", 
   );
 
   mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  writeFileSync(join(bootstrapDirectory, "token"), "test-bootstrap-token\n");
   writeFileSync(
-    join(binDirectory, "t3"),
+    join(bootstrapDirectory, "expires-at"),
+    `${Math.floor(Date.now() / 1000) + 60}\n`,
+  );
+  writeFileSync(
+    join(binDirectory, "node"),
     `#!/usr/bin/env bash
 set -euo pipefail
 trap 'printf "TERM\\n" >"\${ISSUANCE_SIGNAL_FILE}"; exit 143' TERM
@@ -3304,7 +3723,7 @@ while true; do
 done
 `,
   );
-  chmodSync(join(binDirectory, "t3"), 0o755);
+  chmodSync(join(binDirectory, "node"), 0o755);
 
   const issuer = spawn("bash", [tokenIssuer, "run"], {
     env: {
@@ -3312,6 +3731,7 @@ done
       ISSUANCE_RUNNING_FILE: runningFile,
       ISSUANCE_SIGNAL_FILE: signalFile,
       PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
       T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
     },
     stdio: ["ignore", "ignore", "pipe"],

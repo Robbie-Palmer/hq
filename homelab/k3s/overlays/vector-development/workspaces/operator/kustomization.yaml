@@ -26,7 +26,9 @@ configMapGenerator:
     files:
       - issue-controller-token=agent-coordinator/issue-controller-token.sh
       - refresh-vulnerability-controller-checkout=agent-coordinator/refresh-vulnerability-controller-checkout.sh
+      - mint-controller-token=agent-coordinator/mint-controller-token.mjs
       - run-vulnerability-controller=agent-coordinator/run-vulnerability-controller.sh
+      - run-t3-code=agent-coordinator/run-t3-code.sh
   - name: vector-doppler-wrapper
     files:
       - doppler=doppler-wrapper.sh
