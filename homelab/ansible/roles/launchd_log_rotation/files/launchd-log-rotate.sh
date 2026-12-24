@@ -70,6 +70,8 @@ launchctl_bin="${LOG_ROTATION_LAUNCHCTL_BIN:-/bin/launchctl}"
 gzip_bin="${LOG_ROTATION_GZIP_BIN:-/usr/bin/gzip}"
 date_bin="${LOG_ROTATION_DATE_BIN:-/bin/date}"
 stat_bin="${LOG_ROTATION_STAT_BIN:-/usr/bin/stat}"
+ps_bin="${LOG_ROTATION_PS_BIN:-/bin/ps}"
+mv_bin="${LOG_ROTATION_MV_BIN:-/bin/mv}"
 
 mkdir -p "$state_dir" || fail "could not create state directory: $state_dir"
 chmod 700 "$state_dir" || fail "could not secure state directory: $state_dir"
@@ -77,18 +79,32 @@ chmod 700 "$state_dir" || fail "could not secure state directory: $state_dir"
 lock_dir="$state_dir/lock"
 if ! mkdir "$lock_dir" 2>/dev/null; then
   lock_pid=""
+  lock_started=""
   if [[ -f "$lock_dir/pid" ]]; then
     read -r lock_pid <"$lock_dir/pid" || true
   fi
+  if [[ -f "$lock_dir/started" ]]; then
+    IFS= read -r lock_started <"$lock_dir/started" || true
+  fi
+  current_started=""
+  current_command=""
   if [[ "$lock_pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$lock_pid" 2>/dev/null; then
+    current_started="$($ps_bin -p "$lock_pid" -o lstart= 2>/dev/null)" || true
+    current_command="$($ps_bin -p "$lock_pid" -o command= 2>/dev/null)" || true
+  fi
+  if [[ -n "$lock_started" && "$current_started" == "$lock_started" &&
+    "$current_command" == *"${0##*/}"* ]]; then
     printf 'SKIP rotation already running pid=%s\n' "$lock_pid"
     exit 0
   fi
-  rm -f "$lock_dir/pid"
+  rm -f "$lock_dir/pid" "$lock_dir/started"
   rmdir "$lock_dir" 2>/dev/null || fail "could not recover stale lock: $lock_dir"
   mkdir "$lock_dir" || fail "could not acquire lock: $lock_dir"
 fi
 printf '%s\n' "$$" >"$lock_dir/pid"
+owner_started="$($ps_bin -p "$$" -o lstart= 2>/dev/null)" || fail "could not identify lock owner"
+[[ -n "$owner_started" ]] || fail "could not identify lock owner"
+printf '%s\n' "$owner_started" >"$lock_dir/started"
 
 rotation_committed=0
 rotated_sources=()
@@ -99,7 +115,7 @@ rollback_staged_logs() {
   for ((index = 0; index < ${#rotated_archives[@]}; index++)); do
     [[ -e "${rotated_archives[$index]}" ]] || continue
     if [[ ! -e "${rotated_sources[$index]}" ]]; then
-      mv "${rotated_archives[$index]}" "${rotated_sources[$index]}" || rollback_failed=1
+      "$mv_bin" "${rotated_archives[$index]}" "${rotated_sources[$index]}" || rollback_failed=1
     else
       rollback_failed=1
     fi
@@ -112,7 +128,7 @@ cleanup() {
   if ((status != 0 && rotation_committed == 0)); then
     rollback_staged_logs
   fi
-  rm -f "$lock_dir/pid"
+  rm -f "$lock_dir/pid" "$lock_dir/started"
   rmdir "$lock_dir" 2>/dev/null || true
 }
 
@@ -125,7 +141,9 @@ trap handle_signal HUP INT TERM
 
 file_size() {
   local path="$1"
-  if "$stat_bin" -f '%z' "$path" 2>/dev/null; then
+  local bsd_size
+  if bsd_size="$($stat_bin -f '%z' "$path" 2>/dev/null)"; then
+    printf '%s\n' "$bsd_size"
     return
   fi
   "$stat_bin" -c '%s' "$path"
@@ -142,9 +160,9 @@ for log_path in "${log_paths[@]}"; do
   if [[ -e "$archive_path" || -e "${archive_path}.gz" ]]; then
     archive_path="${archive_path}.$$"
   fi
-  mv "$log_path" "$archive_path" || fail "could not stage log for rotation: $log_path"
   rotated_sources+=("$log_path")
   rotated_archives+=("$archive_path")
+  "$mv_bin" "$log_path" "$archive_path" || fail "could not stage log for rotation: $log_path"
 done
 
 if ((${#rotated_archives[@]} > 0)); then

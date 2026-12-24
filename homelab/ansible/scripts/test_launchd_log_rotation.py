@@ -13,6 +13,8 @@ SCRIPT = (
     / "launchd-log-rotate.sh"
 )
 HANDLERS = SCRIPT.parents[1] / "handlers" / "main.yml"
+TASKS = SCRIPT.parents[1] / "tasks" / "main.yml"
+REMOVE_PLAYBOOK = SCRIPT.parents[3] / "playbooks" / "remove-adguard-exporter-log-rotation.yml"
 
 
 class LaunchdLogRotationTest(unittest.TestCase):
@@ -86,10 +88,110 @@ class LaunchdLogRotationTest(unittest.TestCase):
 
     def test_reload_does_not_leave_changed_definition_pending(self) -> None:
         handlers = HANDLERS.read_text()
+        tasks = TASKS.read_text()
 
         self.assertNotIn("Refuse to reload active", handlers)
         self.assertIn("launchctl\n      - bootout", handlers)
         self.assertIn("launchctl\n      - bootstrap", handlers)
+        self.assertIn("activated.sha256", handlers)
+        self.assertIn("activated.sha256", tasks)
+        self.assertIn("activated_fingerprint != launchd_log_rotation_installed_fingerprint", tasks)
+
+    def test_removal_playbook_unloads_job_without_deleting_exporter_logs(self) -> None:
+        playbook = REMOVE_PLAYBOOK.read_text()
+
+        self.assertIn("launchctl\n          - bootout", playbook)
+        self.assertIn("launchd_log_rotation_script_path", playbook)
+        self.assertIn("launchd_log_rotation_state_dir", playbook)
+        self.assertNotIn("launchd_log_rotation_log_paths", playbook)
+
+    def test_reused_lock_pid_is_recovered_when_identity_does_not_match(self) -> None:
+        lock = self.state_directory / "lock"
+        lock.mkdir(parents=True)
+        (lock / "pid").write_text(f"{os.getpid()}\n")
+        (lock / "started").write_text("old process start\n")
+        fake_ps = self.base / "ps"
+        fake_ps.write_text(
+            "#!/bin/bash\n"
+            "case \"$*\" in\n"
+            "  *lstart=*) printf 'different process start\\n' ;;\n"
+            "  *command=*) printf 'unrelated-process\\n' ;;\n"
+            "esac\n"
+        )
+        fake_ps.chmod(0o700)
+
+        result = self.run_rotation(environment={"LOG_ROTATION_PS_BIN": str(fake_ps)})
+
+        self.assertEqual(0, result.returncode)
+        self.assertFalse(lock.exists())
+
+    def test_genuine_lock_owner_is_left_running(self) -> None:
+        lock = self.state_directory / "lock"
+        lock.mkdir(parents=True)
+        (lock / "pid").write_text(f"{os.getpid()}\n")
+        (lock / "started").write_text("matching process start\n")
+        fake_ps = self.base / "ps"
+        fake_ps.write_text(
+            "#!/bin/bash\n"
+            "case \"$*\" in\n"
+            "  *lstart=*) printf 'matching process start\\n' ;;\n"
+            f"  *command=*) printf '{SCRIPT.name} --log-path fixture\\n' ;;\n"
+            "esac\n"
+        )
+        fake_ps.chmod(0o700)
+
+        result = self.run_rotation(environment={"LOG_ROTATION_PS_BIN": str(fake_ps)})
+
+        self.assertEqual(0, result.returncode)
+        self.assertIn("SKIP rotation already running", result.stdout)
+        self.assertTrue(lock.exists())
+
+    def test_stat_fallback_discards_failed_bsd_output(self) -> None:
+        self.stdout_log.write_text("stdout is oversized")
+        fake_stat = self.base / "stat"
+        fake_stat.write_text(
+            "#!/bin/bash\n"
+            "if [[ \"$1\" == '-f' ]]; then\n"
+            "  printf 'File: misleading filesystem output\\n'\n"
+            "  exit 1\n"
+            "fi\n"
+            "printf '19\\n'\n"
+        )
+        fake_stat.chmod(0o700)
+
+        result = self.run_rotation(environment={"LOG_ROTATION_STAT_BIN": str(fake_stat)})
+
+        self.assertEqual(0, result.returncode)
+        self.assertEqual(1, len(list(self.base.glob("exporter.log.*.gz"))))
+
+    def test_signal_after_move_restores_the_staged_log(self) -> None:
+        self.stdout_log.write_text("stdout is oversized")
+        fake_mv = self.base / "mv"
+        signal_marker = self.base / "signal-sent"
+        fake_mv.write_text(
+            "#!/bin/bash\n"
+            "if [[ ! -e \"$FAKE_MV_SIGNAL_MARKER\" ]]; then\n"
+            "  touch \"$FAKE_MV_SIGNAL_MARKER\"\n"
+            "  /bin/mv \"$@\"\n"
+            "  kill -TERM \"$PPID\"\n"
+            "  exit 0\n"
+            "fi\n"
+            "exec /bin/mv \"$@\"\n"
+        )
+        fake_mv.chmod(0o700)
+
+        result = self.run_rotation(
+            check=False,
+            environment={
+                "LOG_ROTATION_MV_BIN": str(fake_mv),
+                "FAKE_MV_SIGNAL_MARKER": str(signal_marker),
+            },
+        )
+
+        self.assertEqual(130, result.returncode)
+        self.assertEqual("stdout is oversized", self.stdout_log.read_text())
+        self.assertEqual([], list(self.base.glob("exporter.log.*")))
+        self.assertFalse(self.calls.exists())
 
     def test_oversized_logs_are_rotated_compressed_and_service_restarted(self) -> None:
         self.stdout_log.write_text("stdout is oversized")

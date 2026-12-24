@@ -31,3 +31,10 @@
         {{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ launchd_log_rotation_launchd_label }}.plist
   changed_when: true
   listen: Reload launchd log rotation job
+
+- name: Record the activated launchd log rotation fingerprint
+  ansible.builtin.copy:
+    content: "{{ launchd_log_rotation_installed_fingerprint }}\n"
+    dest: "{{ launchd_log_rotation_state_dir }}/activated.sha256"
+    mode: "0600"
+  listen: Reload launchd log rotation job

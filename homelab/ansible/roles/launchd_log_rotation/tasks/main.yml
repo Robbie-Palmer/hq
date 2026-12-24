@@ -39,6 +39,33 @@
     validate: /usr/bin/plutil -lint %s
   notify: Reload launchd log rotation job
 
+- name: Calculate the installed launchd log rotation script checksum
+  ansible.builtin.stat:
+    path: "{{ launchd_log_rotation_script_path }}"
+    checksum_algorithm: sha256
+  register: launchd_log_rotation_script_stat
+
+- name: Calculate the installed launchd log rotation definition checksum
+  ansible.builtin.stat:
+    path: >-
+      {{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ launchd_log_rotation_launchd_label }}.plist
+    checksum_algorithm: sha256
+  register: launchd_log_rotation_definition_stat
+
+- name: Read the activated launchd log rotation fingerprint
+  ansible.builtin.slurp:
+    src: "{{ launchd_log_rotation_state_dir }}/activated.sha256"
+  register: launchd_log_rotation_activated_fingerprint_file
+  failed_when: false
+
+- name: Calculate the installed launchd log rotation fingerprint
+  ansible.builtin.set_fact:
+    launchd_log_rotation_installed_fingerprint: >-
+      {{ launchd_log_rotation_script_stat.stat.checksum }}
+      {{ launchd_log_rotation_definition_stat.stat.checksum }}
+    launchd_log_rotation_activated_fingerprint: >-
+      {{ (launchd_log_rotation_activated_fingerprint_file.content | default('') | b64decode).strip() }}
+
 - name: Inspect the launchd log rotation job
   ansible.builtin.command:
     argv:
@@ -46,9 +73,17 @@
       - print
       - "gui/{{ ansible_facts.user_uid }}/{{ launchd_log_rotation_launchd_label }}"
   check_mode: false
-  changed_when: launchd_log_rotation_launchd_status.rc != 0
+  changed_when: false
   failed_when: false
   register: launchd_log_rotation_launchd_status
+
+- name: Queue activation of the installed launchd log rotation definition
+  ansible.builtin.debug:
+    msg: The installed launchd log rotation definition needs activation.
+  changed_when: true
+  when: >-
+    launchd_log_rotation_launchd_status.rc != 0 or
+    launchd_log_rotation_activated_fingerprint != launchd_log_rotation_installed_fingerprint
   notify: Reload launchd log rotation job
 
 - name: Apply pending launchd log rotation handlers
