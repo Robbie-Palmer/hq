@@ -154,6 +154,7 @@ function revisedProperty(p: RecordedProperty, s: HouseholdScenario) {
       income: override?.income ?? o.income,
       laterIncome:
         override?.laterIncome ?? (person?.monthlyLaterIncome ?? 0) * 12,
+      laterIncomeDate: override ? undefined : person?.laterIncomeDate,
     };
   });
   const changes =
@@ -182,9 +183,8 @@ function validateChanges(plan: HouseholdPlan, s: HouseholdScenario) {
       throw new Error(
         "Save the UK property’s purchase and use history in Accounts first.",
       );
-    if (month(c.date) <= month(plan.startDate))
-      throw new Error("Schedule property changes after the opening valuation.");
     if (
+      month(c.date) > month(plan.startDate) &&
       plan.periods &&
       !plan.periods.some((p) => month(p.date) === month(c.date))
     )

@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
 import {
   type HouseholdPlan,
-  type Let,
-  type RecordedProperty,
   incidentDistribution,
+  type Let,
   pensionComparison,
   projectHousehold,
+  type RecordedProperty,
   recoveryMonths,
   rentalCalculator,
   rentalEntry,
@@ -117,6 +117,73 @@ it("switches from home to letting without duplicating the property or applying t
     rentalCalculator({ ...rented, properties: [property, { ...property, id: "other" }] }),
   ).toThrow(/overlapping/);
   expect(() => rentalCalculator({ ...plan, properties: [property] })).toThrow(/valuation/);
+});
+
+it("does not tax later income before its dated start", () => {
+  const property: RecordedProperty = {
+    id: "house",
+    mortgageIds: [],
+    basis: 100000,
+    share: 1,
+    owners: [
+      {
+        memberId: "a",
+        share: 100,
+        income: 0,
+        laterIncome: 60000,
+        laterIncomeDate: "2030-04-01",
+      },
+    ],
+    history: [
+      {
+        date: "2020-01-01",
+        use: "rental",
+        rent: 1000,
+        management: 0,
+        vacancy: 0,
+        repairs: 0,
+        insurance: 0,
+      },
+    ],
+  };
+  const delayed: HouseholdPlan = {
+    ...plan,
+    startDate: "2028-03-01",
+    endDate: "2028-08-01",
+    retirementDate: "2028-04-01",
+    accounts: [
+      account("bank", "cash", 0),
+      account("house", "property", 100000),
+    ],
+    properties: [property],
+    work: [
+      {
+        memberId: "a",
+        startDate: "2028-03-01",
+        endDate: "2028-04-01",
+        annualNetPay: 0,
+        annualPension: 0,
+      },
+    ],
+  };
+  const tax = (input: HouseholdPlan) =>
+    [...rentalCalculator(input)(input).values()]
+      .flat()
+      .reduce((sum, row) => sum + row.incomeTax, 0);
+  expect(tax(delayed)).toBe(0);
+  expect(
+    tax({
+      ...delayed,
+      properties: [
+        {
+          ...property,
+          owners: property.owners.map(
+            ({ laterIncomeDate: _date, ...owner }) => owner,
+          ),
+        },
+      ],
+    }),
+  ).toBeGreaterThan(0);
 });
 
 it("can bridge one month out of cash before the pension covers spending", () => {

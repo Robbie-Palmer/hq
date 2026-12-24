@@ -1497,6 +1497,10 @@ it("scales the rent, fees and basis once for the selected member and keeps their
   pay.annualEmployeePension = 1200;
   pay.pensionMethod = "netPay";
   const s = fresh(input, tracker);
+  const member = s.members.find((m) => m.memberId === "a");
+  if (!member) throw new Error("Missing scenario member");
+  member.monthlyLaterIncome = 100;
+  member.laterIncomeDate = "2027-04-01";
   const { result, error } = compareHousehold(input, tracker, {
     ...s,
     propertyChanges: [letHouse, sale],
@@ -1505,7 +1509,15 @@ it("scales the rent, fees and basis once for the selected member and keeps their
   expect(result?.plan.properties?.[0]).toMatchObject({
     basis: 21375,
     share: 0.25,
-    owners: [{ memberId: "a", share: 100, income: 33800 }],
+    owners: [
+      {
+        memberId: "a",
+        share: 100,
+        income: 33800,
+        laterIncome: 1200,
+        laterIncomeDate: "2027-04-01",
+      },
+    ],
   });
   expect(result?.rows[1]?.propertyMonths?.[0]).toMatchObject({ rent: 250 });
   expect(result?.rows[2]?.propertyMonths?.[0]?.saleFees).toBe(250);
@@ -1567,8 +1579,30 @@ it("requires a statement after opening for a change of use", () => {
       ...s,
       propertyChanges: [{ ...letHouse, date }],
     }).error;
-  expect(check("2027-01-31")).toMatch(/after the opening valuation/);
+  expect(check("2027-01-31")).toMatch(/after the opening balances/);
   expect(check("2027-07-01")).toMatch(/forecast statement/);
+});
+
+it("keeps a saved rental change after balances pass it and rejects rewriting that history", () => {
+  const { input, tracker, letHouse } = propertySetup();
+  const saved = {
+    ...fresh(input, tracker),
+    propertyChanges: [letHouse],
+  };
+  tracker.householdScenarios = [saved];
+  input.facts.startDate = "2027-03-31";
+  const current = compareHousehold(input, tracker, saved);
+  expect(current.error).toBeUndefined();
+  expect(current.result?.rows[1]?.propertyMonths?.[0]).toMatchObject({
+    use: "rental",
+    rent: 1000,
+  });
+  expect(
+    compareHousehold(input, tracker, {
+      ...saved,
+      propertyChanges: [{ ...letHouse, date: "2027-03-01" }],
+    }).error,
+  ).toMatch(/after the opening balances/);
 });
 
 it("shows cash needed to clear an underwater mortgage in the sale month", async () => {

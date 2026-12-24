@@ -2,16 +2,22 @@ import { addMonths, differenceInCalendarMonths, format, parseISO } from "date-fn
 import { minorUnits, settle, sumAmounts } from "finance-money";
 import {
   landlordTax,
-  residenceRelief,
-  purchaseDuty,
   type PurchaseRegion,
+  purchaseDuty,
+  residenceRelief,
   ukTaxYearForDate,
 } from "finance-tax-rules/rental";
 import type { HouseholdPlan, PlanAccount } from "./household";
 import { propertySale } from "./householdLedger";
 import { buildMortgageSchedule } from "./mortgage";
 
-type Owner = { memberId: string; share: number; income: number; laterIncome: number };
+type Owner = {
+  memberId: string;
+  share: number;
+  income: number;
+  laterIncome: number;
+  laterIncomeDate?: string;
+};
 export type Let = {
   existing: boolean;
   start: string;
@@ -319,26 +325,37 @@ export function withRental(plan: HouseholdPlan, r: Let, strategy: Strategy = "pl
   return { ...plan, accounts, rental: { rows: schedule(plan, r, strategy), owners: r.owners } };
 }
 
-// Apportion annual other income when work stops partway through the tax year.
-// Outside observed work periods, use the owner's two explicit income assumptions.
-function workingMonths(plan: HouseholdPlan, id: string, year: string) {
-  const roles = plan.work.filter((w) => w.memberId === id || !w.memberId);
-  const first = year.slice(0, 4) + "-04-01";
-  if (month(plan.retirementDate) <= month(first)) return 0;
-  let count = 0;
+// Apportion annual other income month by month. Delayed income can start after
+// work ends, leaving part of a tax year with neither source.
+function annualOtherIncome(plan: HouseholdPlan, owner: Owner, year: string) {
+  const roles = plan.work.filter(
+    (w) => w.memberId === owner.memberId || !w.memberId,
+  );
+  let workingMonths = 0;
+  let laterIncomeMonths = 0;
   for (let i = 0; i < 12; i++) {
     const date =
       String(Number(year.slice(0, 4)) + Number(i >= 9)) +
       "-" +
       String(((i + 3) % 12) + 1).padStart(2, "0");
-    if (date >= month(plan.retirementDate)) continue;
-    if (
-      date < month(plan.startDate) ||
-      roles.some((w) => date >= month(w.startDate) && (!w.endDate || date < month(w.endDate)))
+    const working =
+      date < month(plan.retirementDate) &&
+      (date < month(plan.startDate) ||
+        roles.some(
+          (w) =>
+            date >= month(w.startDate) &&
+            (!w.endDate || date < month(w.endDate)),
+        ));
+    if (working) workingMonths++;
+    else if (
+      !owner.laterIncomeDate ||
+      date >= month(owner.laterIncomeDate)
     )
-      count++;
+      laterIncomeMonths++;
   }
-  return count;
+  return (
+    (owner.income * workingMonths + owner.laterIncome * laterIncomeMonths) / 12
+  );
 }
 
 // Keep the nominal owner allocations from the annual assessment. The ledger
@@ -442,8 +459,7 @@ function allocateTax(
 }
 const rented = (r: RentalRow) => !r.use || r.use === "rental";
 function assessBusiness(year: string, { owner, rows }: Business, plan: HouseholdPlan, carry: Carry) {
-  const working = workingMonths(plan, owner.memberId, year);
-  const other = (owner.income * working + owner.laterIncome * (12 - working)) / 12;
+  const other = annualOtherIncome(plan, owner, year);
   const sum = (fn: (m: RentalRow) => number) =>
     sumAmounts(...rows.map(({ row, fraction }) => fn(row) * fraction));
   const first = rows[0];
