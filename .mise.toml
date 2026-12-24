@@ -777,7 +777,7 @@ depends = ["//ui:finance:coverage"]
 
 [tasks."sonar:coverage:node"]
 description = "Generate package, Worker and pipeline Node.js coverage"
-depends = ["//:sonar:coverage:node-unit", "//:sonar:coverage:node-db"]
+depends = ["//:sonar:coverage:node-unit", "//:sonar:coverage:node-apps", "//:sonar:coverage:node-db"]
 
 [tasks."sonar:coverage:node-db"]
 description = "Generate Node.js coverage for suites that start PostgreSQL"
@@ -789,9 +789,8 @@ depends = [
 ]
 
 [tasks."sonar:coverage:node-unit"]
-description = "Generate Node.js coverage for suites without PostgreSQL"
+description = "Generate Node.js package unit coverage"
 depends = [
-    "//ai-review:test:coverage",
     "//packages/agent-auth:test:coverage",
     "//packages/agent-auth-mcp:test:coverage",
     "//packages/agent-coordinator-domain:test:coverage",
@@ -816,7 +815,6 @@ depends = [
     "//packages/planning-case-domain:test:coverage",
     "//packages/platform-contracts:test:coverage",
     "//packages/project-economics-domain:test:coverage",
-    "//packages/project-generator:test:coverage",
     "//packages/recipe-domain:test:coverage",
     "//packages/recipe-parsing:test:coverage",
     "//packages/ts-base:test:coverage",
@@ -825,6 +823,13 @@ depends = [
     "//packages/work-graph-domain:test:coverage",
     "//packages/writing-editor-domain:test:coverage",
     "//packages/wedding-planner-domain:test:coverage",
+]
+
+[tasks."sonar:coverage:node-apps"]
+description = "Generate Node.js application, pipeline and project generator coverage"
+depends = [
+    "//ai-review:test:coverage",
+    "//packages/project-generator:test:coverage",
     "//ml-pipelines/recipe-parsing:test:coverage",
     "//ml-pipelines/recipe-dataset:test:coverage",
     "//ml-pipelines/ai-review-evaluation:test:coverage",
@@ -841,18 +846,16 @@ depends = [
 [tasks."sonar:coverage:native"]
 description = "Generate Python and C++ coverage"
 depends = [
+    "//:sonar:coverage:native-cpp",
+    "//:sonar:coverage:native-python",
+    "//:sonar:coverage:native-benchmarks",
+]
+
+[tasks."sonar:coverage:native-cpp"]
+description = "Generate C++ and data pipeline coverage"
+depends = [
     "//cpp/autonomic-satellite-swarm:coverage",
     "//ui:markets:coverage",
-    "//packages/data-artifacts:test:coverage",
-    "//packages/ml-evaluation:test:coverage",
-    "//packages/pathologize-data-products:test:coverage",
-    "//packages/pathologize-tiler:test:coverage",
-    "//packages/ultralytics-extensions:test:coverage",
-    "//ml-pipelines/financial-document-idp-evaluation:test:coverage",
-    "//ml-pipelines/annotation-workbench-service:test:coverage",
-    "//ml-pipelines/pathologize-benchmark-contracts:test:coverage",
-    "//ml-pipelines/pathologize-cell-analysis-benchmark:test:coverage",
-    "//ml-pipelines/pathologize-data-registry:test:coverage",
     "//data-products/grandqc/mpp20:test:coverage",
     "//data-products/nucls/corrected-single-rater:test:coverage",
     "//data-products/monusac/challenge-2020:test:coverage",
@@ -868,10 +871,30 @@ depends = [
     "//data-products/pathologize/nucleus-analysis:test:coverage",
     "//data-products/pathologize/tissue-segmentation:test:coverage",
     "//data-products/proteomexchange/pxd064700:test:coverage",
-    "//ml-pipelines/pathologize-slide-quality-benchmark:test:coverage",
-    "//ml-pipelines/pathologize-tiling-benchmark:test:coverage",
-    "//ml-pipelines/wsi-analysis:test:coverage",
     "//data-pipelines/work-graph-analytics:test:coverage",
+]
+
+[tasks."sonar:coverage:native-python"]
+description = "Generate Python package and analysis coverage"
+depends = [
+    "//packages/data-artifacts:test:coverage",
+    "//packages/ml-evaluation:test:coverage",
+    "//packages/pathologize-data-products:test:coverage",
+    "//packages/pathologize-tiler:test:coverage",
+    "//packages/ultralytics-extensions:test:coverage",
+    "//ml-pipelines/financial-document-idp-evaluation:test:coverage",
+    "//ml-pipelines/annotation-workbench-service:test:coverage",
+    "//ml-pipelines/pathologize-benchmark-contracts:test:coverage",
+    "//ml-pipelines/pathologize-slide-quality-benchmark:test:coverage",
+    "//ml-pipelines/wsi-analysis:test:coverage",
+]
+
+[tasks."sonar:coverage:native-benchmarks"]
+description = "Generate benchmark coverage alongside the shared registry"
+depends = [
+    "//ml-pipelines/pathologize-cell-analysis-benchmark:test:coverage",
+    "//ml-pipelines/pathologize-data-registry:test:coverage",
+    "//ml-pipelines/pathologize-tiling-benchmark:test:coverage",
 ]
 
 [tasks."finance:test:fuzz"]
