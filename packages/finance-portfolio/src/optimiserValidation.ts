@@ -1,6 +1,6 @@
 import type { HouseholdMonth, HouseholdPlan, PlanAccount } from "./household";
 import { reserveCash } from "./monthlySaving";
-import { extendFinalRoles, forecastMonths, marketReplay, nextPensionAccess } from "./household";
+import { extendFinalRoles, retirementMonths, marketReplay, nextPensionAccess } from "./household";
 
 export type Markets = readonly NonNullable<HouseholdPlan["monthlyRealReturns"]>[];
 export type Tick = (done: number, total: number) => Promise<void>;
@@ -108,13 +108,15 @@ export async function compareRetirementMonth(
   const baseline = choices.find(c => c.key === reference);
   if (!baseline || !paths.length) throw new Error("Choose a reference plan and market paths.");
   const { startDate, endDate } = baseline.plan;
-  if (!forecastMonths(baseline.plan).includes(retirementDate))
+  if (!retirementMonths(baseline.plan).includes(retirementDate))
     throw new Error("Choose a retirement month within the projection.");
   const funded = new Uint8Array(paths.length);
   const ordered = [baseline, ...choices.filter(c => c !== baseline)];
   const rows = [];
   for (const [i, { key, plan }] of ordered.entries()) {
-    if (plan.startDate !== startDate || plan.endDate !== endDate)
+    if (plan.startDate !== startDate || plan.endDate !== endDate ||
+        plan.periods?.length !== baseline.plan.periods?.length ||
+        plan.periods?.some((p, i) => p.date !== baseline.plan.periods?.[i]?.date))
       throw new Error("Use matching forecast dates.");
     const trial = { ...extendFinalRoles(plan), retirementDate, preserveCashReturns: true };
     const cash = reserveCash(plan, plan.savingPolicy?.cashIds ?? []);

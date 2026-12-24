@@ -102,7 +102,7 @@ function newRole(
   };
 }
 
-function workHistory(
+export function workHistory(
   person: Person,
   opening: WorkPeriod,
   events: TimelineEvent[],

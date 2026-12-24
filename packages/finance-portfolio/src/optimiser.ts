@@ -1,7 +1,7 @@
 import { addYears, format, parseISO } from "date-fns";
 import { minorUnits, sumAmounts } from "finance-money";
 import {
-  type HouseholdMonth, type PlanAccount, type HouseholdPlan, forecastMonths, householdFundingTest,
+  type HouseholdMonth, type PlanAccount, type HouseholdPlan, forecastMonths, retirementMonths, spendingPeriods, householdFundingTest,
   pensionBridge, projectHousehold, simulateHousehold, extendFinalRoles, retirementStressTests,
 } from "./household";
 import { dueInMonth, mortgagePath, reserveCash, type SavingTarget } from "./monthlySaving";
@@ -115,7 +115,7 @@ function trialPlan(input: Request, targets: SavingTarget[], transfers=false) {
 }
 
 function retirementDates({ plan, start }: Request) {
-  const months = forecastMonths(plan).filter(date => date >= start);
+  const months = retirementMonths(plan).filter(date => date >= start);
   const stop = parseISO(plan.retirementDate);
   const first = months[0];
   const last=months.at(-1);
@@ -221,7 +221,7 @@ function neighbours(input:Request,winner:Winner,percent:number) {
 // Test one change of direction halfway to the screened retirement month.
 // Each leg uses a complete existing quote, including any coupled pension relief.
 function stagedChoices(input:Request,best:Winner) {
-  const months=forecastMonths(input.plan).filter(d=>d>=input.start && d<best.date);
+  const months=retirementMonths(input.plan).filter(d=>d>=input.start && d<best.date);
   const split=months[Math.floor(months.length/2)];
   if(months.length<24 || !split || !input.budget) return [];
   const alternatives=input.options.flatMap(option=>{
@@ -295,11 +295,18 @@ async function compareMonths(input:Request,baseline:HouseholdPlan,best:Winner|un
 
 async function yearEarlier(input:Request,plan:HouseholdPlan,date:string,cash:PlanAccount[],score:Score) {
   const retirementDate=format(addYears(parseISO(date),-1),"yyyy-MM-01");
-  const months=forecastMonths(plan).filter(d=>d>=input.start && d<retirementDate);
-  if(!months.length) return;
+  const dates = plan.periods?.map(p => p.date) ?? forecastMonths(plan);
+  const eligible = (date: string) => date >= input.start && date < retirementDate;
+  const months = dates.filter(eligible);
+  if (!months.length) return;
   const funded=async(amount:number)=>{
-    const extra=months.map(date=>({date,label:"Extra monthly cash",amount,accountId:cash[0]?.id}));
-    const trial={...plan,retirementDate,flows:[...plan.flows,...extra]};
+    const extra = (date: string) => ({date,label:"Extra monthly cash",amount,accountId:cash[0]?.id});
+    // An extra payday receipt can fund same-day charges but never earlier bills.
+    const periods = plan.periods?.map(p => !eligible(p.date) ? p : {
+      ...p, flows: [...p.flows.filter(f => f.date < p.date), extra(p.date), ...p.flows.filter(f => f.date >= p.date)],
+    });
+    const flows = periods ? plan.flows : [...plan.flows, ...months.map(extra)];
+    const trial = {...plan, retirementDate, periods, flows};
     return feasible(trial,simulateHousehold(trial),cash,input.reserve) &&
       await score(trial,input.minimumSuccess)>=input.minimumSuccess;
   };
@@ -318,9 +325,10 @@ async function spendingFrontier(chosen: HouseholdPlan, dates: string[], success:
   const frontier = [];
   for (const factor of [0.9, 1, 1.1]) {
     const annualSpending = chosen.annualSpending * factor;
+    const periods = spendingPeriods(chosen, factor);
     const rates = [];
     for (const retirementDate of dates)
-      rates.push(await success({ ...chosen, annualSpending, retirementDate }));
+      rates.push(await success({ ...chosen, annualSpending, periods, retirementDate }));
     frontier.push({ annualSpending, rates });
   }
   return frontier;
@@ -342,7 +350,7 @@ function compareHundred(input: Request, reference: HouseholdMonth) {
 // Keep a reduction separate from the extra-saving search. Never change a
 // future role or the salary already accrued since the latest valuation.
 function pensionTradeoffs(input: Request, baseline: HouseholdPlan, reference: HouseholdMonth) {
-  const first = forecastMonths(baseline).find(date => date >= input.start);
+  const first = retirementMonths(baseline).find(date => date >= input.start);
   if (!first) return [];
   return input.options.flatMap(({id, reduction}) => {
     if (!reduction) return [];
@@ -374,7 +382,7 @@ export async function optimiseHousehold(input: Request, tick: Tick) {
   const dates = retirementDates(input);
   const choices = combinations(input.options, budget);
   const baseline = trialPlan(input, []);
-  const months=forecastMonths(plan).filter(d=>d>=start && d<=(dates.at(-1) ?? plan.endDate));
+  const months=retirementMonths(plan).filter(d=>d>=start && d<=(dates.at(-1) ?? plan.endDate));
   const total=(dates.length*(choices.length+3)+2*months.length+24)*paths.length;
   const score=marketScoring(paths,done=>tick(Math.min(done,total),total*2),total);
   const {best,count}=await shortlist(input,dates,choices,cash,score);
@@ -477,11 +485,10 @@ export async function rankSavingChoices(
   if (!cash.length || !input.paths.length)
     throw new Error("Add reserve cash and market paths.");
   const through = retirementDates(input).at(-1) ?? input.plan.endDate;
-  const dates = forecastMonths(input.plan);
+  const dates = retirementMonths(input.plan);
   const months = dates.filter((d) => d >= input.start && d <= through);
-  const delay =
-    months[12] ??
-    format(addYears(parseISO(months[0] ?? input.start), 1), "yyyy-MM-01");
+  const firstPayment = input.plan.periods?.find(p => p.date >= input.start)?.date ?? months[0];
+  const delay = format(addYears(parseISO(firstPayment ?? input.start), 1), "yyyy-MM-01");
   const { choices, unavailable } = timingChoices(input, split, transfers);
   const total = choices.length * 4;
   let completed = 0;

@@ -259,6 +259,7 @@ const allocation = z.object({
     .refine(a => new Set(a.map(v => v.accountId)).size === a.length),
 });
 // Keep the amounts a person chose, never a payroll quote or future allowance.
+// An empty schedule routes surplus to reserve cash. Omitting the schedule uses the withdrawal order.
 const savingSchedule = z.object({
   reserve: monthlyAmount,
   transfers: z.boolean(),
@@ -268,8 +269,7 @@ const savingSchedule = z.object({
     start: monthDate,
     until: monthDate.optional(),
   })).max(100),
-}).superRefine(({ targets, transfers },ctx) => {
-  if (!targets.length && !transfers) ctx.addIssue({code:"custom",message:"Choose a destination or remove the saving plan."});
+}).superRefine(({ targets },ctx) => {
   const ends = new Map<string,string>();
   for (const t of targets.toSorted((a,b)=>a.start.localeCompare(b.start))) {
     const start = t.start.slice(0,7);

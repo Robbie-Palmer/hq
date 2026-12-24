@@ -1,10 +1,12 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { createSalaryBreakdownCalculator } from "finance-tax-rules/historical-salary";
 import { JobMoveScenarioSchema } from "personal-finance-contracts/job-move-scenarios";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAssetTracker } from "../../components/asset-tracker-provider";
@@ -15,6 +17,7 @@ import {
   type ScenarioTracker,
 } from "../../components/scenario-plan";
 import { AssetTrackerDataError } from "../../domain/assetTrackerError";
+import * as comparisons from "../../workers/runComparison";
 import { stopInput } from "../fixtures/retirementStop";
 
 vi.mock("../../components/asset-tracker-provider", () => ({
@@ -1146,4 +1149,139 @@ it("uses the same person's second pension for partial transfers without stopping
   expect(
     screen.getByText(/Projected monthly payments total/),
   ).toHaveTextContent("Pension transfers 3");
+});
+
+// The browser tests run the real simulations on the main thread. Wait for
+// the submitted comparison instead of racing the DOM query timeout under coverage.
+async function runStudy(label: string) {
+  const run = vi.spyOn(comparisons, "runComparison");
+  try {
+    await act(async () => {
+      click(label);
+      expect(run).toHaveBeenCalledTimes(1);
+      await run.mock.results[0]?.value;
+    });
+  } finally {
+    run.mockRestore();
+  }
+}
+
+it("checks a monthly split on the dated timeline without saving over the original", {
+  timeout: 20000,
+}, async () => {
+  const { input, tracker } = pensionSetup();
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    pensionMethod: "salarySacrifice",
+  });
+  const original = fresh(input, tracker);
+  original.riskMix = { stocks: 80, cash: 0, cashRate: 0 };
+  original.savings = {
+    reserve: 0,
+    transfers: false,
+    targets: [{ accountId: "shares", start: "2027-02-01", amount: 10 }],
+  };
+  tracker.householdScenarios = [original];
+  await show({ input, tracker });
+  fireEvent.click(
+    screen.getByText("Compare monthly savings and working hours"),
+  );
+  await screen.findByLabelText("Monthly budget (£)");
+  change("Monthly budget (£)", "100");
+  change("Reserve (months)", "0");
+  await runStudy("Compare monthly allocations");
+  await runStudy("Rank by retirement date");
+  await runStudy("Check 1,000 paths");
+  expect(screen.getByText(/tied for the most funded paths/)).toBeVisible();
+  click("Remove split and keep cash");
+  expect(screen.queryByText("Remove plan split")).toBeNull();
+  expect(original.savings.targets[0]?.amount).toBe(10);
+  expect(tracker.saveHouseholdScenario).not.toHaveBeenCalled();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        savings: { reserve: 0, transfers: false, targets: [] },
+      }),
+    }),
+  );
+  click("Use default cash routing");
+  expect(screen.getByText("Set my own monthly split")).toBeVisible();
+});
+
+it("keeps unsupported payroll out of the work comparison", async () => {
+  const { input, tracker } = pensionSetup();
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    unsupportedPayroll: true,
+  });
+  await show({ input, tracker });
+  fireEvent.click(
+    screen.getByText("Compare monthly savings and working hours"),
+  );
+  fireEvent.click(
+    await screen.findByText("Working hours, pension and retirement"),
+  );
+  const alex = screen.getByRole("checkbox", { name: "Alex" });
+  expect(alex).toBeDisabled();
+  expect(alex).not.toBeChecked();
+  expect(screen.getByText(/can’t estimate this payroll/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Compare work patterns" }),
+  ).toBeDisabled();
+});
+
+it("applies the winning workplace quote to the draft and preserves the existing stop month", {
+  timeout: 20000,
+}, async () => {
+  const { input, tracker } = pensionSetup();
+  const salary = createSalaryBreakdownCalculator("2027-01-31", "wales", {
+    pensionMethod: "salary-sacrifice",
+    annualEmployeePension: 2400,
+    annualEmployerPension: 1200,
+  })?.(30000);
+  if (!salary || !input.facts.accounts[0])
+    throw new Error("Missing payroll fixture");
+  input.facts.accounts[0].balance = 50;
+  input.facts.annualSpending = 8760;
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    annualGrossSalary: 30000,
+    annualTakeHome: salary.takeHomePayPence / 100,
+    annualEmployeePension: 2400,
+    pensionMethod: "salarySacrifice",
+  });
+  const draft = fresh(input, tracker);
+  draft.riskMix = { stocks: 80, cash: 0, cashRate: 0 };
+  draft.optimiser = {
+    monthlyBudget: 100,
+    reserveMonths: 0,
+    essentialMonthly: 500,
+    minimumSuccess: 90,
+  };
+  tracker.householdScenarios = [draft];
+  await show({ input, tracker });
+  fireEvent.click(
+    screen.getByText("Compare monthly savings and working hours"),
+  );
+  await screen.findByLabelText("Monthly budget (£)");
+  await runStudy("Compare monthly allocations");
+  const button = screen.getByRole("button", {
+    name: "Apply split to this plan",
+  });
+  expect(screen.getByText(/£100 less salary sacrifice/)).toBeVisible();
+  expect(screen.getByText(/Up to £100\/mo/)).toBeVisible();
+  fireEvent.click(button);
+  expect(screen.getByText(/Projected monthly payments total/)).toBeVisible();
+  expect(screen.queryByText("Apply split to this plan")).toBeNull();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        members: draft.members,
+        savings: expect.objectContaining({
+          targets: [expect.objectContaining({ accountId: "pot", amount: 100 })],
+        }),
+      }),
+    }),
+  );
 });

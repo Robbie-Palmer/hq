@@ -29,7 +29,7 @@ function totalPension(pay: Pay | undefined) {
     return pay?.annualPension;
   return pay.annualEmployeePension + pay.annualEmployerPension;
 }
-const pensionMethods = new Map<
+export const pensionMethods = new Map<
   string,
   "salary-sacrifice" | "net-pay" | "relief-at-source"
 >([

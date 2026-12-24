@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { projectHousehold } from "finance-portfolio";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { execute, type Input } from "../../domain/comparisonTasks";
 import { applyScenarioSavings } from "../../domain/householdOptimiser";
+import { bootstrap } from "../../domain/retirementRisk";
+import { scenarioProjection } from "../../domain/scenarioComparison";
 import { plan } from "../fixtures/retirementRisk";
 
 const startDate = plan.startDate;
@@ -13,7 +16,7 @@ const terms = {
   feeRate: 0,
   taxRate: 0,
 };
-const input: Parameters<typeof applyScenarioSavings>[0] = {
+const input: Input<"optimise"> = {
   plan: {
     ...plan,
     accounts: [
@@ -69,7 +72,182 @@ const input: Parameters<typeof applyScenarioSavings>[0] = {
   ],
   cashIds: ["bank"],
   today: "2026-12-17",
+  mix: { stocks: 80, cash: 0, cashRate: 0 },
+  settings: {
+    monthlyBudget: 400,
+    reserveMonths: 2,
+    essentialMonthly: 1000,
+    minimumSuccess: 90,
+  },
 };
+
+describe("household allocation worker", () => {
+  it("resamples contiguous market blocks across gaps and keeps validation independent", () => {
+    const sample = {
+      years: 6,
+      annual: [2000, 2001, 2002, 2004, 2005, 2006].map((year) => ({
+        year,
+        real: 0,
+      })),
+      excluded: [],
+      trials: [],
+    };
+    const draw = (seed: number) =>
+      bootstrap(
+        sample,
+        { kind: "simulation", seed, trials: 10, cut: 0, usePlanReturns: false },
+        3,
+      );
+    expect(draw(100)).toEqual(draw(100));
+    expect(draw(100)).not.toEqual(draw(999999));
+    for (const { observations } of draw(100))
+      for (const offset of [0, 3])
+        expect([
+          [2000, 2001, 2002],
+          [2004, 2005, 2006],
+        ]).toContainEqual(
+          observations.slice(offset, offset + 3).map((o) => o.year),
+        );
+  });
+
+  it("runs a serialisable scenario through reserve funding, UK payroll and the start of a fresh ISA year", {
+    timeout: 20000,
+  }, async () => {
+    const trial = structuredClone(input);
+    trial.plan.accounts.push({
+      ...terms,
+      id: "personal",
+      kind: "pension",
+      accessibleFrom: "2050-01-01",
+      assetClass: "stocks",
+    });
+    trial.choices.push({
+      id: "personal",
+      owner: "p",
+      isaIds: ["isa", "lisa"],
+      pensionIds: ["work", "sipp"],
+      name: "Personal",
+    });
+    trial.members = [
+      {
+        memberId: "p",
+        monthlyTakeHome: 2000,
+        monthlyLaterIncome: 0,
+        monthlyPension: 300,
+        stopDate: trial.plan.retirementDate,
+        pensionAccountId: "work",
+        sipp: {
+          accountId: "personal",
+          intervalMonths: 6,
+          transferAmount: 500,
+          fee: 10,
+          cashMonth: true,
+          workplaceFee: 0,
+          sippFee: 0,
+        },
+      },
+    ];
+    const result = await execute(
+      "optimise",
+      trial,
+      new AbortController().signal,
+      () => {},
+    );
+    expect(result.transfer).toMatchObject({
+      count: 2,
+      amount: 1000,
+      fees: 20,
+      wealth: -20,
+    });
+    expect(result.compare?.selected.trials).toBe(1000);
+    expect(
+      result.marginal.find((m) => m.id === "personal")?.pension,
+    ).toMatchObject({ gross: 125, claimedRelief: 0, providerRelief: 25 });
+    expect(result.skipped).toEqual([]);
+    expect(result.reserveDate).toBe("2027-03-01");
+    expect(result.marginal.find((m) => m.id === "isa")?.deployed).toBe(900);
+    expect(
+      result.marginal.find((m) => m.id === "work")?.wealth,
+    ).toBeGreaterThan(0);
+    expect(result.reductions[0]?.accessible).toBeGreaterThan(0);
+    expect(result.reductions[0]?.wealth).toBeLessThan(0);
+    expect(result.frontier).toHaveLength(3);
+    expect(structuredClone(result)).toEqual(result);
+    const study: Input<"timing"> = {
+      ...trial,
+      split: {
+        reserve: 2000,
+        transfers: result.transfers,
+        targets: result.targets.map((t) => ({
+          accountId: t.id,
+          amount: t.cost,
+          start: t.from ?? trial.today,
+          until: t.until,
+        })),
+      },
+    };
+    const timing = await execute(
+      "timing",
+      study,
+      new AbortController().signal,
+      () => {},
+    );
+    expect(timing.rows.find((r) => r.kind === "cash")?.now).toBe(
+      result.cashDate,
+    );
+    expect(timing.rows.map((r) => r.id)).toEqual(
+      expect.arrayContaining(["isa", "personal", "work"]),
+    );
+    expect(timing.delay).toBe("2028-01-01");
+    expect(structuredClone(timing)).toEqual(timing);
+  });
+
+  it("reproduces the independent cash check and pairs every destination on the same sample", {
+    timeout: 20000,
+  }, async () => {
+    const trial = {
+      ...input,
+      plan: {
+        ...input.plan,
+        endDate: "2027-08-01",
+        retirementDate: "2027-06-01",
+      },
+    };
+    const signal = new AbortController().signal;
+    const result = await execute("optimise", trial, signal, () => {});
+    if (!result.compare) throw new Error("Missing allocation check");
+    const study: Input<"timing"> = {
+      ...trial,
+      split: {
+        reserve: 2000,
+        transfers: false,
+        targets: [{ accountId: "isa", amount: 200, start: trial.today }],
+      },
+    };
+    const timing = await execute("timing", study, signal, () => {});
+    expect(timing.rows.map((r) => r.key)).toEqual(
+      expect.arrayContaining([
+        "cash",
+        "destinationisa",
+        "destinationwork",
+        "split",
+      ]),
+    );
+    const checked = await execute(
+      "month",
+      { study, date: result.compare.retirementDate, stress: "now" },
+      new AbortController().signal,
+      () => {},
+    );
+    const byKey = new Map(checked.rows.map((row) => [row.key, row]));
+    expect(byKey.size).toBe(timing.rows.length);
+    expect(byKey.get("cash")).toMatchObject(result.compare.reference);
+    for (const row of timing.rows)
+      expect(byKey.get(row.key)?.trials).toBe(1000);
+    expect(structuredClone(checked)).toEqual(checked);
+  });
+});
+
 it("replays an edited split after the reserve fills and stops contributions at retirement", () => {
   const schedule = {
     reserve: 2000,
@@ -286,6 +464,32 @@ it("skips only the direct contribution when there is room for workplace saving a
     work: 100,
   });
 });
+it("routes the saved cash result to the reserve even when the ISA comes first", () => {
+  const trial = structuredClone(input);
+  trial.plan.withdrawalOrder = ["isa", "bank", "work"];
+  trial.plan.flows = [];
+  trial.plan.periods = [{ date: "2027-01-20", flows: [] }];
+  const saved = applyScenarioSavings(trial, {
+    reserve: 2000,
+    targets: [],
+    transfers: false,
+  });
+  expect(saved.savingPolicy).toMatchObject({
+    cashIds: ["bank"],
+    reserve: 2000,
+    targets: [],
+    budget: 0,
+  });
+  expect(scenarioProjection(saved).rows.at(-1)?.balances).toMatchObject({
+    bank: 1000,
+    isa: 10000,
+  });
+  expect(scenarioProjection(trial.plan).rows.at(-1)?.balances).toMatchObject({
+    bank: 0,
+    isa: 11000,
+  });
+});
+
 it("ignores expired instructions before checking cash or quoting the remaining schedule", () => {
   const trial = structuredClone(input);
   trial.choices = trial.choices.filter((c) => c.id !== "work");
@@ -330,5 +534,57 @@ it("resumes both payments after a break only while pay and pension still match",
     { work: 100, sipp: 100 },
     {},
     {},
+  ]);
+});
+
+it("stops dated payroll at the requested month and never pays a bill from later earnings", async () => {
+  const dated = {
+    ...input.plan,
+    accounts: input.plan.accounts
+      .filter((a) => a.id === "bank")
+      .map((a) => ({ ...a, balance: 0 })),
+    withdrawalOrder: ["bank"],
+    endDate: "2027-02-28",
+    retirementDate: "2027-01-01",
+    work: [
+      {
+        startDate: input.plan.startDate,
+        endDate: "2027-01-01",
+        annualNetPay: 24000,
+        annualPension: 0,
+      },
+    ],
+    periods: [
+      { date: "2027-01-20", flows: [] },
+      { date: "2027-02-20", flows: [] },
+    ],
+    flows: [],
+  };
+  const early = {
+    ...dated,
+    periods: dated.periods.map((p) =>
+      p.date === "2027-01-20"
+        ? { ...p, flows: [{ date: "2027-01-15", amount: -5, label: "Bill" }] }
+        : p,
+    ),
+    flows: [{ date: "2027-01-20", amount: 5, label: "Refund" }],
+  };
+  const study = {
+    today: input.today,
+    mix: input.mix,
+    candidates: [
+      { key: "baseline", plan: dated },
+      { key: "bill", plan: early },
+    ],
+  };
+  const result = await execute(
+    "month",
+    { study, date: "2027-02-01", stress: "now" },
+    new AbortController().signal,
+    () => {},
+  );
+  expect(result.rows).toMatchObject([
+    { funded: 1000 },
+    { funded: 0, beforeRetirement: 1000, lost: 1000 },
   ]);
 });

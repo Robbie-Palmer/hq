@@ -1,6 +1,12 @@
 import type { RiskMix } from "personal-finance-contracts/planner-drafts";
 import { allocationStudy } from "./allocationStudy";
 import { checkpoint, type Progress } from "./comparisonProgress";
+import {
+  checkRetirementMonth,
+  compareTiming,
+  optimiseScenario,
+} from "./householdOptimiser";
+import { jointStudy } from "./jointStudy";
 import { pairedRisk } from "./pairedRisk";
 import { type Grid, type GridRequest, retirementGrid } from "./retirementGrid";
 import { type StopRequest, stopDates } from "./retirementMilestones";
@@ -17,6 +23,10 @@ import { compareWithdrawals, type DrawRequest } from "./withdrawalComparison";
 import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
 
 type Requests = {
+  joint: Parameters<typeof jointStudy>[0];
+  month: Parameters<typeof checkRetirementMonth>[0];
+  timing: Parameters<typeof compareTiming>[0];
+  optimise: Parameters<typeof optimiseScenario>[0];
   allocations: Parameters<typeof allocationStudy>[0];
   timelines: Parameters<typeof compareTimelines>[0];
   pairedRisk: Parameters<typeof pairedRisk>[0];
@@ -29,6 +39,10 @@ type Requests = {
   work: WorkRequest;
 };
 type Results = {
+  joint: Awaited<ReturnType<typeof jointStudy>>;
+  month: Awaited<ReturnType<typeof checkRetirementMonth>>;
+  timing: Awaited<ReturnType<typeof compareTiming>>;
+  optimise: Awaited<ReturnType<typeof optimiseScenario>>;
   allocations: Awaited<ReturnType<typeof allocationStudy>>;
   timelines: Awaited<ReturnType<typeof compareTimelines>>;
   pairedRisk: Awaited<ReturnType<typeof pairedRisk>>;
@@ -73,7 +87,7 @@ export async function execute(
   if (key === "monthly" && "cappedLoans" in input)
     return compareSavingPaths(input, signal, progress);
   if (key === "withdrawals" && "alt" in input) return compareWithdrawals(input);
-  if (key === "grid" && "settings" in input)
+  if (key === "grid" && "input" in input && "settings" in input)
     return retirementGrid(input, signal, progress);
   if (key === "work" && "role" in input)
     return workSpendingAnalysis(input, signal, progress);
@@ -112,5 +126,26 @@ function executeScenarioStudy(
       signal,
       progress,
     );
+  return executeSavingStudy(key, input, signal, progress);
+}
+function executeSavingStudy(
+  key: unknown,
+  input: Input,
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  if (key === "month" && "study" in input && "stress" in input)
+    return checkRetirementMonth(input, signal, progress);
+  if (key === "joint" && "people" in input && "objective" in input)
+    return jointStudy(input, signal, progress);
+  if (key === "timing" && "split" in input)
+    return compareTiming(input, signal, progress);
+  if (
+    key === "optimise" &&
+    "choices" in input &&
+    "cashIds" in input &&
+    "settings" in input
+  )
+    return optimiseScenario(input, signal, progress);
   throw new Error("Unknown comparison task.");
 }
