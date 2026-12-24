@@ -1053,9 +1053,10 @@ JSON-wrapped JWT container to its inner Horizon refresh token, pipes it to the
 existing Kubernetes Secret installer, and verifies the restarted controller. If
 the trusted profile is already authenticated, recovery reads its current token
 through a harmless same-origin favicon page without loading TV Go and consuming
-the token first. It does not print the account password or refresh token or
-place the account password in Kubernetes. Ambient credential variables are
-discarded before Doppler runs.
+the token first. Restored tabs are closed before recovery so repeated runs do
+not accumulate TV Go pages in the profile. It does not print the account
+password or refresh token or place the account password in Kubernetes. Ambient
+credential variables are discarded before Doppler runs.
 
 Virgin can reject a disposable automated browser as an unfamiliar device. The
 recovery browser therefore keeps a dedicated profile at

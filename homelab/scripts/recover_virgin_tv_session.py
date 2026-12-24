@@ -326,6 +326,12 @@ def validate_refresh_token(token: str) -> str:
     return token
 
 
+def close_restored_pages(context: BrowserContext, active_page: Page) -> None:
+    for page in tuple(context.pages):
+        if page is not active_page:
+            page.close()
+
+
 def recover_refresh_token(
     context: BrowserContext,
     settings: RecoverySettings,
@@ -337,6 +343,7 @@ def recover_refresh_token(
     target = urlsplit(tv_url)
     origin = f"{target.scheme}://{target.netloc}"
     page = context.new_page()
+    close_restored_pages(context, page)
     page.goto(f"{origin}/favicon.ico", wait_until="commit", timeout=60_000)
     page.wait_for_timeout(250)
     initial_token = read_refresh_token([page], origin)

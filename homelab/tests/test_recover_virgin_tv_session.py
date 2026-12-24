@@ -17,6 +17,7 @@ from recover_virgin_tv_session import (
     RecoverySettings,
     account_protection_blocked,
     allowed_credential_page,
+    close_restored_pages,
     decode_stored_refresh_token,
     install_token_and_restart,
     launch_browser_context,
@@ -359,6 +360,27 @@ def test_authenticated_profile_requires_tv_origin_and_non_anonymous_flag() -> No
     assert not profile_is_authenticated(
         FakePage("https://example.com", "false"), origin
     )  # type: ignore[arg-type]
+
+
+def test_recovery_closes_restored_pages() -> None:
+    class FakePage:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+    active = FakePage()
+    restored = FakePage()
+
+    class FakeContext:
+        def __init__(self) -> None:
+            self.pages = [restored, active]
+
+    close_restored_pages(FakeContext(), active)  # type: ignore[arg-type]
+
+    assert restored.closed is True
+    assert active.closed is False
 
 
 def test_credentials_and_storage_are_restricted_to_expected_origins() -> None:
