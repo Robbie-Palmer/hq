@@ -98,6 +98,20 @@ netdata_log_archives: 7
 netdata_log_maintenance_hour: 3
 netdata_log_maintenance_minute: 15
 
+launchd_log_rotation_launchd_label: homelab.adguard-exporter-log-rotation
+launchd_log_rotation_script_path: "{{ ansible_facts.env.HOME }}/.local/bin/launchd-log-rotate"
+launchd_log_rotation_service_label: com.robbie.adguard-exporter
+launchd_log_rotation_log_paths:
+  - "{{ ansible_facts.env.HOME }}/Library/Logs/adguard-exporter.log"
+  - "{{ ansible_facts.env.HOME }}/Library/Logs/adguard-exporter.err.log"
+launchd_log_rotation_state_dir: >-
+  {{ ansible_facts.env.HOME }}/Library/Application Support/homelab/adguard-exporter-log-rotation
+launchd_log_rotation_maintenance_log_path: >-
+  {{ ansible_facts.env.HOME }}/Library/Logs/homelab/adguard-exporter-log-rotation.log
+launchd_log_rotation_max_bytes: 67108864
+launchd_log_rotation_keep: 7
+launchd_log_rotation_interval_seconds: 3600
+
 t3_worktree_cleanup_launchd_label: homelab.t3-worktree-cleanup
 t3_worktree_cleanup_script_path: "{{ ansible_facts.env.HOME }}/.local/bin/t3-worktree-cleanup"
 t3_worktree_cleanup_sql_dir: >-

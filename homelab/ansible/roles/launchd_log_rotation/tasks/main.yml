@@ -1,0 +1,55 @@
+---
+- name: Confirm launchd log rotation is running on macOS
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == "Darwin"
+    fail_msg: Launchd log rotation currently supports macOS only.
+
+- name: Create launchd log rotation directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ ansible_facts.env.HOME }}/.local/bin"
+      mode: "0755"
+    - path: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents"
+      mode: "0755"
+    - path: "{{ ansible_facts.env.HOME }}/Library/Logs/homelab"
+      mode: "0700"
+    - path: "{{ launchd_log_rotation_state_dir }}"
+      mode: "0700"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Install the launchd log rotation script
+  ansible.builtin.copy:
+    src: launchd-log-rotate.sh
+    dest: "{{ launchd_log_rotation_script_path }}"
+    mode: "0700"
+    validate: /bin/bash -n %s
+  notify: Reload launchd log rotation job
+
+- name: Install the launchd log rotation definition
+  ansible.builtin.template:
+    src: homelab.launchd-log-rotation.plist.j2
+    dest: >-
+      {{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ launchd_log_rotation_launchd_label }}.plist
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  notify: Reload launchd log rotation job
+
+- name: Inspect the launchd log rotation job
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - print
+      - "gui/{{ ansible_facts.user_uid }}/{{ launchd_log_rotation_launchd_label }}"
+  check_mode: false
+  changed_when: launchd_log_rotation_launchd_status.rc != 0
+  failed_when: false
+  register: launchd_log_rotation_launchd_status
+  notify: Reload launchd log rotation job
+
+- name: Apply pending launchd log rotation handlers
+  ansible.builtin.meta: flush_handlers
