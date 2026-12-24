@@ -3224,6 +3224,63 @@ printf 'test-controller-token\n'
   }
 });
 
+test("the Vector controller token issuer forwards termination during issuance", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-issuer-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const runningFile = join(temporaryDirectory, "issuance-running");
+  const signalFile = join(temporaryDirectory, "issuance-signal");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(
+    join(binDirectory, "t3"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+trap 'printf "TERM\\n" >"\${ISSUANCE_SIGNAL_FILE}"; exit 143' TERM
+printf 'running\n' >"\${ISSUANCE_RUNNING_FILE}"
+while true; do
+  sleep 0.05
+done
+`,
+  );
+  chmodSync(join(binDirectory, "t3"), 0o755);
+
+  const issuer = spawn("bash", [tokenIssuer, "run"], {
+    env: {
+      ...process.env,
+      ISSUANCE_RUNNING_FILE: runningFile,
+      ISSUANCE_SIGNAL_FILE: signalFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      issuer.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(() => existsSync(runningFile));
+    assert.equal(issuer.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 1000), { code: 143, signal: null });
+    assert.equal(readFileSync(signalFile, "utf8"), "TERM\n");
+  } finally {
+    if (issuer.exitCode === null && issuer.signalCode === null) {
+      issuer.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
 test("the Vector vulnerability reconciler stays alive after a controller failure", async () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "vulnerability-controller-"));
   const binDirectory = join(temporaryDirectory, "bin");
