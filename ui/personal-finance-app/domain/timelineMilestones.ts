@@ -55,16 +55,35 @@ async function firstFunded(
   return null;
 }
 
+function employmentPeriods(plan: HouseholdPlan) {
+  return statements({
+    ...extendFinalRoles(plan),
+    retirementDate: plan.endDate,
+  });
+}
+
+export function fullRetirement(
+  plan: HouseholdPlan,
+  earliest: string,
+  tick: ReturnType<typeof checkpoint>,
+) {
+  return firstFunded(
+    plan,
+    employmentPeriods(plan),
+    statements({ ...plan, work: [] }),
+    earliest,
+    tick,
+    false,
+  );
+}
+
 async function milestones(
   plan: HouseholdPlan,
   earliest: string,
   tick: ReturnType<typeof checkpoint>,
 ) {
   const retired = statements({ ...plan, work: [] });
-  const working = statements({
-    ...extendFinalRoles(plan),
-    retirementDate: plan.endDate,
-  });
+  const working = employmentPeriods(plan);
   const coast = retired.map((period, i) => ({
     ...period,
     coverInstalmentsUntil: plan.retirementDate,

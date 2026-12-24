@@ -19,6 +19,7 @@ export type SacrificeOffer = PensionTerms & {
   gross: number;
   employee: number;
   employer: number;
+  annualOtherDeductions?: number;
   employerMatch: number;
   policy?: WorkplacePensionEmployerPolicy;
   /** Additional employee contribution still eligible for matching, in pounds. */
@@ -55,6 +56,7 @@ export function sacrificeQuote(
     offer.gross,
     offer.employee,
     offer.employer,
+    offer.annualOtherDeductions,
   );
   const proposed = payrollBreakdown(
     offer.date,
@@ -62,6 +64,7 @@ export function sacrificeQuote(
     offer.gross,
     employee,
     employer,
+    offer.annualOtherDeductions,
   );
   if (current == null || proposed == null) return null;
   const pensionInputs = annualPensionInputs ?? employee + employer;

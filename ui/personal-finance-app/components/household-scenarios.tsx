@@ -7,6 +7,7 @@ import {
 } from "personal-finance-contracts/planner-drafts";
 import { useId, useMemo, useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { HouseholdAllocation } from "./household-allocation";
 import { ScenarioEvents } from "./scenario-events";
 import {
   availablePensions,
@@ -263,6 +264,11 @@ function Results({
         changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
       />
       <ScenarioStatement projection={result} />
+      <HouseholdAllocation
+        plan={result.plan}
+        allocation={editor.draft.allocation}
+        change={(allocation) => editor.set({ ...editor.draft, allocation })}
+      />
       <Balances result={result} />
     </div>
   );

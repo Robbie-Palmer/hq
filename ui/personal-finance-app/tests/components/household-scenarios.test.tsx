@@ -66,9 +66,9 @@ function setup() {
   } as unknown as ScenarioTracker;
   return { input, tracker };
 }
-async function show({ input, tracker } = setup()) {
+async function show({ input, tracker } = setup(), today = "2026-12-10") {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+  vi.setSystemTime(new Date(`${today}T12:00:00Z`));
   vi.mocked(useAssetTracker).mockReturnValue(
     tracker as ReturnType<typeof useAssetTracker>,
   );
@@ -761,4 +761,211 @@ it("cancels pending searches and simulations without restarting them", async () 
   await waitFor(() => expect(terminate).toHaveBeenCalledTimes(2));
   expect(send).toHaveBeenCalledTimes(2);
   expect(screen.getByLabelText("Simulation status")).toBeEmptyDOMElement();
+});
+
+function allocationSetup() {
+  const { input, tracker } = setup();
+  const current = input.facts.accounts[0];
+  if (!current) throw new Error("Missing cash");
+  current.balance = 5000;
+  input.facts.accounts.push({
+    ...current,
+    id: "shares",
+    name: "Shares",
+    assetType: "stocks",
+    balance: 0,
+  });
+  input.facts.withdrawalOrder.push("shares");
+  Object.assign(tracker, {
+    accountDetails: input.facts.accounts,
+    householdAccounts: input.facts.accounts.map((a) => ({
+      id: a.id,
+      ownership: { kind: "personal", memberId: a.id === "pot" ? "a" : "b" },
+    })),
+    taxEstimate: {
+      taxYear: "2026-27",
+      people: [
+        { memberId: "b", allowances: { isaContributionsPence: 1950000 } },
+      ],
+    },
+  });
+  return { input, tracker };
+}
+
+it("compares each person's allocation and saves only the inputs with the timeline", async () => {
+  const { input, tracker } = allocationSetup();
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByLabelText("Cash reserve to use");
+  change("Sam · Shares · remaining ISA room", "1500");
+  const pension = screen.getByLabelText(
+    /Alex · Alex pension · amount reaching/,
+  );
+  fireEvent.change(pension, { target: { value: "1250" } });
+  fireEvent.click(screen.getByLabelText(/Confirm manual pension amounts/));
+  click("Compare allocations");
+  await screen.findByText(/Shares · ISA allowance exceeded/);
+  expect(screen.getByText(/Keep cash ·/)).toBeVisible();
+  expect(screen.getByText(/Alex pension · £1,250/)).toBeVisible();
+  change("Reduction in spendable cash", "500");
+  expect(screen.queryByText(/Keep cash ·/)).toBeNull();
+  expect(pension).toHaveValue(0);
+  click("Compare allocations");
+  await screen.findByText(/Sam · Shares · £500/);
+  expect(screen.getByText(/Enter confirmed gross contribution/)).toBeVisible();
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(tracker.saveHouseholdScenario).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scenario: expect.objectContaining({
+        allocation: {
+          source: "cash",
+          cost: 500,
+          overrides: [{ accountId: "shares", amount: 1500 }],
+        },
+      }),
+    }),
+  );
+});
+
+it("checks ISA usage in the opening tax year when the projection starts next year", async () => {
+  const { input, tracker } = allocationSetup();
+  Object.assign(tracker, {
+    taxEstimate: {
+      taxYear: "2025-26",
+      people: [
+        { memberId: "b", allowances: { isaContributionsPence: 1950000 } },
+      ],
+    },
+  });
+  await show({ input, tracker }, "2026-04-05");
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByLabelText("Cash reserve to use");
+  change("Sam · Shares · remaining ISA room", "1500");
+  click("Compare allocations");
+  await screen.findByText(/Sam · Shares · £1,000/);
+});
+
+it("requires a manual pension amount when a newer salary disagrees with saved pay", async () => {
+  const { input, tracker } = allocationSetup();
+  input.facts.startDate = "2026-12-01";
+  tracker.householdScenarios = [fresh(input, tracker)];
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    pensionMethod: "salarySacrifice",
+    annualGrossSalary: 50000,
+  });
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByLabelText("Cash reserve to use");
+  expect(
+    screen.queryByText(/estimated from current annual salary sacrifice/),
+  ).toBeNull();
+  expect(
+    screen.getByLabelText(/Alex · Alex pension · amount reaching/),
+  ).toBeVisible();
+});
+
+it("explains why a fund without an individual owner is missing from the choices", async () => {
+  const { input, tracker } = allocationSetup();
+  tracker.householdAccounts = tracker.householdAccounts.filter(
+    (a) => a.id !== "shares",
+  );
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByLabelText("Cash reserve to use");
+  expect(
+    screen.getByText(/Shares · No individual owner in this view/),
+  ).toBeVisible();
+  expect(screen.queryByLabelText(/Shares · remaining ISA room/)).toBeNull();
+});
+
+it("requires fresh confirmation when a saved manual contribution reappears after an automatic quote", async () => {
+  const { input, tracker } = allocationSetup();
+  input.facts.startDate = "2026-12-01";
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    pensionMethod: "salarySacrifice",
+  });
+  tracker.householdScenarios = [
+    {
+      ...fresh(input, tracker),
+      allocation: {
+        cost: 1000,
+        source: "cash",
+        overrides: [{ accountId: "pot", amount: 1250 }],
+      },
+    },
+  ];
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByText(/estimated from current annual salary sacrifice/);
+  const alex = within(screen.getByRole("group", { name: "Alex" }));
+  change("Monthly take-home", "750", alex);
+  const confirm = () => screen.getByLabelText(/Confirm manual pension amounts/);
+  expect(confirm()).not.toBeChecked();
+  expect(
+    screen.getByRole("button", { name: "Compare allocations" }),
+  ).toBeDisabled();
+  fireEvent.click(confirm());
+  click("Compare allocations");
+  await screen.findByText(/Alex pension · £1,250/);
+  change("Monthly take-home", "1000", alex);
+  expect(screen.queryByLabelText(/Confirm manual pension amounts/)).toBeNull();
+  change("Monthly take-home", "750", alex);
+  expect(confirm()).not.toBeChecked();
+  expect(screen.queryByText(/Alex pension · £1,250/)).toBeNull();
+});
+
+it("uses the current workplace terms only on a linked active pension", async () => {
+  const { input, tracker } = allocationSetup();
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    pensionMethod: "salarySacrifice",
+  });
+  input.facts.startDate = "2026-12-01";
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByText(/estimated from current annual salary sacrifice/);
+  click("Compare allocations");
+  await screen.findByText(/Alex · Alex pension · £/);
+  const alex = within(screen.getByRole("group", { name: "Alex" }));
+  change("Monthly take-home", "750", alex);
+  expect(
+    screen.getByLabelText(/Alex · Alex pension · amount reaching/),
+  ).toBeVisible();
+  expect(
+    screen.queryByText(/estimated from current annual salary sacrifice/),
+  ).toBeNull();
+});
+
+it("asks for a replacement when the saved reserve is missing and shows the gap from locking cash", async () => {
+  const { input, tracker } = allocationSetup();
+  const opening = input.facts.accounts[0];
+  if (!opening) throw new Error("Missing cash");
+  opening.balance = 1000;
+  input.facts.plannedFlows = [
+    { date: "2027-02-10", label: "Bill", amount: -300, accountId: "cash" },
+  ];
+  tracker.householdScenarios = [
+    {
+      ...fresh(input, tracker),
+      allocation: {
+        cost: 1000,
+        source: "removed",
+        overrides: [{ accountId: "pot", amount: 1250 }],
+      },
+    },
+  ];
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByText("Choose a cash account");
+  expect(
+    screen.getByRole("button", { name: "Compare allocations" }),
+  ).toBeDisabled();
+  change("Cash reserve to use", "cash");
+  fireEvent.click(screen.getByLabelText(/Confirm manual pension amounts/));
+  click("Compare allocations");
+  await screen.findByText(/First shortfall Feb 2027/);
+  expect(
+    screen.getByText(/Sam · Shares · Enter unused ISA allowance/),
+  ).toBeVisible();
+  expect(screen.getByText(/Full FI · Beyond plan/)).toBeVisible();
 });

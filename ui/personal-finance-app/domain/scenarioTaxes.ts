@@ -66,12 +66,11 @@ export function fourDayPay(pay: Pay | undefined, date: string) {
     monthlyPension: Math.round((scaled(annualPension) * 100) / 12) / 100,
   };
 }
-function salary(
+export function matchingSalary(
   pay: Pay | undefined,
   date: string,
   net: number,
   pension: number,
-  extra: number,
 ) {
   const annualPension = totalPension(pay);
   const gross = pay?.annualGrossSalary ?? pay?.annualRecordedGrossPay;
@@ -105,10 +104,23 @@ function salary(
     Math.round(baseline.takeHomePayPence / 12) !== Math.round((net * 100) / 12)
   )
     return;
+  return { baseline, gross, jurisdiction: pay.jurisdiction, payroll };
+}
+
+function salary(
+  pay: Pay | undefined,
+  date: string,
+  net: number,
+  pension: number,
+  extra: number,
+) {
+  const match = matchingSalary(pay, date, net, pension);
+  if (!match) return;
+  const { baseline, gross, jurisdiction, payroll } = match;
   const result = extra
-    ? createSalaryBreakdownCalculator(date, pay.jurisdiction, {
+    ? createSalaryBreakdownCalculator(date, jurisdiction, {
         ...payroll,
-        annualEmployeePension: pay.annualEmployeePension + extra,
+        annualEmployeePension: payroll.annualEmployeePension + extra,
       })?.(gross)
     : baseline;
   if (result)
