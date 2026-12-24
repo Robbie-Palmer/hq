@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,7 +11,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
-import { codecovInputs, coverageCommand, inventory, plan, runReports, scannerArguments, transfer } from "./sonar-reports.mjs";
+import { selectCoverageShard } from "../ui/vitest.config";
+import { awaitCoverage, codecovInputs, coverageCommand, coverageResult, inventory, plan, runReports, scannerArguments, transfer } from "./sonar-reports.mjs";
 
 function temporaryDirectory() {
   const root = mkdtempSync(join(tmpdir(), "sonar-reports-"));
@@ -29,13 +31,101 @@ it("runs every coverage group once and waits for both publishers", () => {
     readFileSync(".github/workflows/sonarqube-ci.yml", "utf8"),
   );
   expect(jobs.shards.strategy.matrix.shard).toContain("needs.scope.outputs.shards");
-  expect(plan(null, "push").shards.toSorted()).toEqual([...inventory().keys()].sort());
+  const full = plan(null, "push");
+  expect(full.shards).toEqual([
+    "ui-1", "ui-2", "finance-1", "finance-2", "finance-3",
+    "node-unit", "node-apps", "node-db", "native-cpp", "native-python", "native-benchmarks",
+  ]);
+  expect(new Set(full.tasks).size).toBe(full.tasks.length);
+  const reports = [...inventory().values()].flat();
+  expect(reports.filter((path) => /\/(lcov\.info|coverage\.xml|cobertura\.xml)$/.test(path)))
+    .toHaveLength(full.tasks.length);
   expect(jobs.shards.strategy["fail-fast"]).toBe(false);
   expect(jobs.coverage.needs).toEqual(["scope", "shards", "homelab"]);
-  expect(jobs.scan.needs).toEqual(["scope", "coverage"]);
-  expect(jobs.bundle.needs).toEqual(["scope", "coverage"]);
+  expect(jobs.scan.needs).toBe("scope");
+  expect(jobs.scan.if).toContain("github.event.pull_request.head.repo.fork == false");
+  expect(jobs.scan.permissions).toEqual({ contents: "read", actions: "read" });
+  expect(jobs.coverage.name).toBe("Tests and coverage");
+  const steps = jobs.scan.steps.map((step) => step.name);
+  const ordered = [
+    "Install dependencies", "Wait for Tests and coverage", "Download coverage reports",
+    "Restore and validate reports", "Upload test results to Codecov",
+    "Require successful coverage before publication", "Upload coverage to Codecov", "Scan with SonarQube Cloud",
+  ].map((name) => steps.indexOf(name));
+  expect(ordered).not.toContain(-1);
+  expect(ordered).toEqual(ordered.toSorted((a, b) => a - b));
+  expect(jobs.bundle.needs).toBe("scope");
   expect(jobs.bundle.if).toContain("needs.scope.outputs.site");
   expect(jobs.analysis.needs.toSorted()).toEqual(["bundle", "coverage", "scan", "scope"]);
+});
+
+it("waits for the aggregate and never accepts stale success during coverage retries", () => {
+  const gate = { name: "Tests and coverage", run_attempt: 1, status: "completed", conclusion: "success" };
+  expect(coverageResult([], 1)).toBeUndefined();
+  expect(coverageResult([{ ...gate, status: "queued" }], 1)).toBeUndefined();
+  expect(coverageResult([gate], 1)).toBe("success");
+  expect(coverageResult([{ ...gate, conclusion: "failure" }], 1)).toBe("failure");
+  expect(coverageResult([gate], 2)).toBeUndefined();
+  expect(coverageResult([gate, { ...gate, run_attempt: 2, conclusion: "failure" }], 2)).toBe("failure");
+  expect(coverageResult([{ ...gate, name: "Coverage (finance-3)" }], 1)).toBeUndefined();
+  expect(() => coverageResult([gate, gate], 1)).toThrow("Ambiguous");
+});
+
+it("reads only the current GitHub attempt and fails closed on API errors or missing jobs", async () => {
+  const environment = {
+    GITHUB_REPOSITORY: "owner/repository",
+    GITHUB_RUN_ID: "123",
+    GITHUB_RUN_ATTEMPT: "2",
+    GITHUB_OUTPUT: join(temporaryDirectory(), "outputs"),
+    GH_TOKEN: "test-only",
+  };
+  const jobs = [{ name: "Tests and coverage", run_attempt: 2, status: "completed", conclusion: "success" }];
+  const request = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ jobs, total_count: 2 }))
+    .mockResolvedValueOnce(Response.json({ jobs, total_count: 1 }));
+  vi.stubGlobal("fetch", request);
+  onTestFinished(() => vi.unstubAllGlobals());
+
+  await expect(awaitCoverage({ ...environment, GH_TOKEN: "" })).rejects.toThrow("Missing GitHub");
+  expect(request).not.toHaveBeenCalled();
+  await expect(awaitCoverage(environment)).rejects.toThrow("HTTP 403");
+  await expect(awaitCoverage(environment)).rejects.toThrow("Incomplete workflow job list");
+  await awaitCoverage(environment);
+  expect(request).toHaveBeenCalledWith(
+    "https://api.github.com/repos/owner/repository/actions/runs/123/attempts/2/jobs?per_page=100",
+    expect.objectContaining({ headers: { Authorization: "Bearer test-only" }, redirect: "error" }),
+  );
+  expect(readFileSync(environment.GITHUB_OUTPUT, "utf8")).toBe("result=success\n");
+});
+
+it("shards a selected Vitest suite exactly once per part and keeps one final report", () => {
+  const task = "//ui:finance:coverage";
+  const selected = [task, "//:install"];
+  for (const i of [1, 2, 3]) {
+    expect(coverageCommand(`finance-${i}`, selected)).toEqual([
+      "run", "--jobs", "1", task, "--", `--shard=${i}/3`,
+    ]);
+  }
+  expect(() => coverageCommand("finance-4", selected)).toThrow("No coverage tasks selected");
+  expect(() => coverageCommand("ui-1", selected)).toThrow("No coverage tasks selected");
+  expect([...inventory(undefined, selected).values()].flat()).toEqual([
+    "ui/personal-finance-app/coverage/lcov.info",
+    "ui/personal-finance-app/test-results/codecov.junit.xml",
+  ]);
+});
+
+it("distributes large tests without depending on each runner's file discovery order", () => {
+  const root = temporaryDirectory();
+  const files = [5, 1, 4, 2, 3, 6].map((size) => {
+    const moduleId = join(root, `${size}.test.ts`);
+    writeFileSync(moduleId, "x".repeat(size));
+    return { moduleId, project: { name: "unit-browser" } };
+  });
+  const results = [1, 2, 3].map((index) =>
+    selectCoverageShard(index === 2 ? files.toReversed() : files, { index, count: 3 }),
+  );
+  expect(results).toEqual([[files[5], files[4]], [files[0], files[3]], [files[2], files[1]]]);
 });
 
 it("prunes only untracked dependency and output trees from both scanner walks", () => {
@@ -71,7 +161,7 @@ it("blocks a scan without Node shards when a generated tree contains tracked cod
 it("separates the two applications and keeps shared components covered", () => {
   const finance = "ui/personal-finance-app/app/assettracker/page.tsx";
   expect(plan([finance], "pull_request")).toEqual({
-    finance: true, site: false, shards: ["finance"], tasks: ["//ui:finance:coverage"],
+    finance: true, site: false, shards: ["finance-1", "finance-2", "finance-3"], tasks: ["//ui:finance:coverage"],
     cpp: false, homelab: false,
   });
   expect(plan(["ui/app/layout.tsx", "ui/app/globals.css"], "pull_request")).toMatchObject({
@@ -96,15 +186,16 @@ it("runs two native tasks at a time without expanding the affected task list", (
   const python = "//packages/data-artifacts:test:coverage";
   const node = "//workers/recipe-api:test:coverage";
   const selected = [cpp, python, node, "//:install"];
-  expect(coverageCommand("native", selected)).toEqual(["run", "--jobs", "2", cpp, ":::", python]);
-  expect(coverageCommand("node-unit", selected)).toEqual(["run", "--jobs", "1", node]);
-  expect(() => coverageCommand("native", [node])).toThrow("No coverage tasks selected");
-  expect(() => runReports(["generate", "native"], {})).toThrow("No coverage tasks selected for native");
+  expect(coverageCommand("native-cpp", selected)).toEqual(["run", "--jobs", "2", cpp]);
+  expect(coverageCommand("native-python", selected)).toEqual(["run", "--jobs", "2", python]);
+  expect(coverageCommand("node-apps", selected)).toEqual(["run", "--jobs", "1", node]);
+  expect(() => coverageCommand("native-cpp", [node])).toThrow("No coverage tasks selected");
+  expect(() => runReports(["generate", "native-python"], {})).toThrow("No coverage tasks selected for native-python");
 });
 
 it("isolates PostgreSQL coverage and stages both recipe reports on different runners", () => {
   const { shards, tasks } = plan(["workers/recipe-api/src/index.ts"], "pull_request");
-  expect(shards).toEqual(["node-unit", "node-db"]);
+  expect(shards).toEqual(["node-apps", "node-db"]);
   const root = temporaryDirectory();
   const environment = {
     RUNNER_TEMP: root,
@@ -114,7 +205,7 @@ it("isolates PostgreSQL coverage and stages both recipe reports on different run
   const unit = "workers/recipe-api/coverage/lcov.info";
   const integration = "workers/recipe-api/coverage-integration/lcov.info";
   for (const [shard, task, path] of [
-    ["node-unit", "//workers/recipe-api:test:coverage", unit],
+    ["node-apps", "//workers/recipe-api:test:coverage", unit],
     ["node-db", "//workers/recipe-api:test:integration:coverage", integration],
   ]) {
     expect(coverageCommand(shard, tasks)).toEqual(["run", "--jobs", "1", task]);
@@ -156,7 +247,7 @@ it("gates both personal-site steps in pnpm compatibility without skipping the fr
 
 it("includes transitive consumers, both recipe reports and local Python dependencies", () => {
   const finance = plan(["packages/finance-money/src/index.ts"], "pull_request");
-  expect(finance).toMatchObject({ finance: true, site: false, shards: ["finance", "node-unit", "node-db"] });
+  expect(finance).toMatchObject({ finance: true, site: false, shards: ["finance-1", "finance-2", "finance-3", "node-unit", "node-apps", "node-db"] });
   expect(finance.tasks).toEqual(expect.arrayContaining([
     "//packages/finance-money:test:coverage", "//packages/finance-portfolio:test:coverage",
     "//workers/personal-finance-api:test:coverage", "//ui:finance:coverage",
@@ -166,7 +257,7 @@ it("includes transitive consumers, both recipe reports and local Python dependen
   ]);
   expect(plan(["ai-review/src/index.ts"], "pull_request").tasks).toContain("//ai-review:test:coverage");
   const python = plan(["packages/pathologize-tiler/src/main.py"], "pull_request");
-  expect(python).toMatchObject({ shards: ["native"], cpp: false, site: false });
+  expect(python).toMatchObject({ shards: ["native-python", "native-benchmarks"], cpp: false, site: false });
   expect(python.tasks).toContain("//ml-pipelines/wsi-analysis:test:coverage");
   expect(plan(["cpp/autonomic-satellite-swarm/src/app.cpp"], "pull_request"))
     .toMatchObject({ cpp: true, site: true, finance: false });
@@ -234,7 +325,49 @@ it("rejects overlapping producers before artifacts can overwrite each other", ()
   expect(() => inventory(overlapping)).toThrow("Duplicate report producer");
 });
 
-it("restores a successful UI artifact when other shards fail", () => {
+it("merges two real Vitest shards into one UI coverage and test report", { timeout: 60_000 }, () => {
+  const root = temporaryDirectory();
+  const mise = process.env.SONAR_MISE_BIN;
+  if (!mise) throw new Error("Run the report tests through mise");
+  const tasks = ["//ui:test:coverage"];
+  const files = ["ui/tests/lib/graph-drag.test.ts", "ui/tests/lib/preview-environment.test.ts"];
+  const scan = {
+    COVERAGE_TASKS: JSON.stringify(tasks),
+    RUNNER_TEMP: join(root, "download"),
+    GITHUB_WORKSPACE: join(root, "checkout"),
+    GITHUB_OUTPUT: join(root, "outputs"),
+  };
+  for (const shard of ["ui-1", "ui-2"]) {
+    const runner = join(root, shard);
+    // Limit the real coverage command to one small test file per runner.
+    execFileSync(mise, [...coverageCommand(shard, tasks), ...files], {
+      env: {
+        ...process.env,
+        CODECOV_TEST_RESULTS: "true",
+        SONAR_VITEST_BLOB: join(runner, "vitest", "ui", `${shard}.json`),
+        SONAR_VITEST_OUTPUT: join(runner, "partial", shard),
+      },
+    });
+    runReports(["stage", shard], { ...scan, RUNNER_TEMP: runner });
+    cpSync(join(runner, "reports"), join(scan.RUNNER_TEMP, "reports"), { recursive: true });
+  }
+  runReports(["restore"], scan);
+  const lcov = "ui/coverage/lcov.info";
+  const junit = "ui/test-results/codecov.junit.xml";
+  const records = readFileSync(join(scan.GITHUB_WORKSPACE, lcov), "utf8").split("end_of_record");
+  for (const source of ["ui/lib/domain/technology/graphDrag.ts", "ui/lib/preview-environment.ts"]) {
+    const matches = records.filter((record) => record.includes(`SF:${source}\n`));
+    expect(matches, source).toHaveLength(1);
+    expect(matches[0], source).toMatch(/^LH:[1-9]/m);
+  }
+  const results = readFileSync(join(scan.GITHUB_WORKSPACE, junit), "utf8");
+  expect([...results.matchAll(/<testsuite name="([^"]+)"/g)].map((match) => match[1]).sort()).toEqual(files);
+  expect(readFileSync(scan.GITHUB_OUTPUT, "utf8")).toBe(
+    `junit=${junit}\ncoverage=${lcov}\nlcov=${lcov}\n`,
+  );
+});
+
+it("retains individual JUnit results on failure and refuses an incomplete Vitest merge", () => {
   const root = temporaryDirectory();
   const environment = {
     RUNNER_TEMP: join(root, "runner"),
@@ -243,14 +376,14 @@ it("restores a successful UI artifact when other shards fail", () => {
     COMPLETE: "true",
     COVERAGE_TASKS: JSON.stringify(["//ui:test:coverage", "//workers/recipe-api:test:coverage"]),
   };
-  const junit = "ui/test-results/codecov.junit.xml";
-  const lcov = "ui/coverage/lcov.info";
-  for (const path of [junit, lcov]) {
-    const file = join(environment.GITHUB_WORKSPACE, path);
+  const junit = "partial/ui-1/test-results/codecov.junit.xml";
+  for (const path of [junit, "vitest/ui/ui-1.json"]) {
+    const file = join(environment.RUNNER_TEMP, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, path);
   }
-  runReports(["stage", "ui"], environment);
+  expect(() => runReports(["stage", "ui-1"], environment)).toThrow("Missing coverage for ui-1");
+  expect(() => runReports(["restore"], environment)).toThrow("Incomplete or unexpected Vitest reports for ui");
   const checkout = join(root, "scan-job");
   runReports(["restore"], {
     ...environment,
@@ -259,7 +392,7 @@ it("restores a successful UI artifact when other shards fail", () => {
   });
   expect(readFileSync(join(checkout, junit), "utf8")).toBe(junit);
   expect(readFileSync(environment.GITHUB_OUTPUT, "utf8")).toBe(
-    `junit=${junit}\ncoverage=${lcov}\nlcov=${lcov}\n`,
+    `junit=${junit}\ncoverage=\nlcov=\n`,
   );
 });
 
