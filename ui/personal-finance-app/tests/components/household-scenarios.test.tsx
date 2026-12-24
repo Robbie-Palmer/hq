@@ -66,9 +66,9 @@ function setup() {
   } as unknown as ScenarioTracker;
   return { input, tracker };
 }
-async function show({ input, tracker } = setup()) {
+async function show({ input, tracker } = setup(), today = "2026-12-10") {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+  vi.setSystemTime(new Date(`${today}T12:00:00Z`));
   vi.mocked(useAssetTracker).mockReturnValue(
     tracker as ReturnType<typeof useAssetTracker>,
   );
@@ -827,11 +827,47 @@ it("compares each person's allocation and saves only the inputs with the timelin
   );
 });
 
+it("checks ISA usage in the opening tax year when the projection starts next year", async () => {
+  const { input, tracker } = allocationSetup();
+  Object.assign(tracker, {
+    taxEstimate: {
+      taxYear: "2025-26",
+      people: [
+        { memberId: "b", allowances: { isaContributionsPence: 1950000 } },
+      ],
+    },
+  });
+  await show({ input, tracker }, "2026-04-05");
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByLabelText("Cash reserve to use");
+  change("Sam · Shares · remaining ISA room", "1500");
+  click("Compare allocations");
+  await screen.findByText(/Sam · Shares · £1,000/);
+});
+
+it("requires a manual pension amount when a newer salary disagrees with saved pay", async () => {
+  const { input, tracker } = allocationSetup();
+  input.facts.startDate = "2026-12-01";
+  tracker.householdScenarios = [fresh(input, tracker)];
+  Object.assign(tracker.employmentPayReferences[0] ?? {}, {
+    pensionMethod: "salarySacrifice",
+    annualGrossSalary: 50000,
+  });
+  await show({ input, tracker });
+  fireEvent.click(screen.getByText(/Where could the next/));
+  await screen.findByLabelText("Cash reserve to use");
+  expect(
+    screen.queryByText(/estimated from current annual salary sacrifice/),
+  ).toBeNull();
+  expect(
+    screen.getByLabelText(/Alex · Alex pension · amount reaching/),
+  ).toBeVisible();
+});
+
 it("uses the current workplace terms only on a linked active pension", async () => {
   const { input, tracker } = allocationSetup();
   Object.assign(tracker.employmentPayReferences[0] ?? {}, {
     pensionMethod: "salarySacrifice",
-    annualGrossSalary: 50000,
   });
   input.facts.startDate = "2026-12-01";
   await show({ input, tracker });

@@ -97,6 +97,29 @@ it("keeps ISA deposits within confirmed and recorded room for one owner", async 
   ]);
 });
 
+it("reserves ISA deposits in the allocation year even when retirement search starts earlier", async () => {
+  const { plan } = savingsInput();
+  plan.periods[0]?.flows.unshift({
+    date: "2027-01-01",
+    label: "Subscription",
+    amount: 150,
+    accountId: "isa",
+  });
+  const result = await execute(
+    "allocations",
+    {
+      plan,
+      choices: [{ ...choice("isa"), isaRoom: 600 }],
+      cost: 500,
+      earliest: "2026-04-05",
+      source: "cash",
+    },
+    new AbortController().signal,
+    vi.fn(),
+  );
+  expect(result.skipped).toEqual(["isa · ISA allowance exceeded"]);
+});
+
 it("prices an equal pension contribution with the recorded match and other planned deposits", async () => {
   const { plan, offer } = savingsInput();
   offer.employerMatch = 0.5;

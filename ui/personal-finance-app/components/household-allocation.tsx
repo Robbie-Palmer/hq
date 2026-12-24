@@ -6,6 +6,7 @@ import type { HouseholdScenario } from "personal-finance-contracts/planner-draft
 import { useMemo, useState } from "react";
 import type { AllocationChoice } from "../domain/allocationStudy";
 import type { Output } from "../domain/comparisonTasks";
+import { matchingSalary } from "../domain/scenarioTaxes";
 import { planningMembers } from "../domain/statePension";
 import { monthDistance } from "../domain/workSpending";
 import { todayIsoDate } from "../lib";
@@ -35,17 +36,13 @@ function payrollFor(
   t: Tracker,
   account: string,
   memberId: string,
-  date: string,
 ) {
+  const date = plan.startDate;
   const pay = t.employmentPayReferences.find((p) => p.id === memberId);
-  const gross = pay?.annualGrossSalary ?? pay?.annualRecordedGrossPay;
   const profile = t.taxPosition?.profiles.find((p) => p.memberId === memberId);
   if (
-    !pay?.jurisdiction ||
-    !gross ||
-    pay.unsupportedPayroll ||
-    profile?.flexiblyAccessedPension ||
-    pay.pensionMethod !== "salarySacrifice"
+    pay?.pensionMethod !== "salarySacrifice" ||
+    profile?.flexiblyAccessedPension
   )
     return;
   const month = date.slice(0, 7);
@@ -56,25 +53,21 @@ function payrollFor(
       w.startDate.slice(0, 7) <= month &&
       month < (w.endDate ?? plan.retirementDate).slice(0, 7),
   );
-  // A timeline can replace this job or change its hours while retaining the
-  // same pension account. Only quote the recorded pay for matching roles.
-  if (
-    !linked ||
-    pay.annualTakeHome == null ||
-    Math.abs(linked.annualNetPay - pay.annualTakeHome) > 0.07 ||
-    Math.abs(
-      linked.annualPension -
-        pay.annualEmployeePension -
-        pay.annualEmployerPension,
-    ) > 0.07
-  )
-    return;
+  if (!linked) return;
+  const match = matchingSalary(
+    pay,
+    date,
+    linked.annualNetPay,
+    linked.annualPension,
+  );
+  if (!match) return;
   return {
     date,
-    gross,
-    jurisdiction: pay.jurisdiction,
-    employee: pay.annualEmployeePension,
-    employer: pay.annualEmployerPension,
+    gross: match.gross,
+    jurisdiction: match.jurisdiction,
+    employee: match.payroll.annualEmployeePension,
+    employer: match.payroll.annualEmployerPension,
+    annualOtherDeductions: match.payroll.annualOtherDeductions,
     employerMatch: 0,
     isaUsed: 0,
     policy:
@@ -85,7 +78,7 @@ function payrollFor(
   };
 }
 
-function allocationOptions(plan: HouseholdPlan, t: Tracker, date: string) {
+function allocationOptions(plan: HouseholdPlan, t: Tracker) {
   const owners = new Map(
     t.householdAccounts.map(({ id, ownership }) => [
       id,
@@ -94,7 +87,7 @@ function allocationOptions(plan: HouseholdPlan, t: Tracker, date: string) {
   );
   const people = planningMembers(t.household);
   const tax =
-    t.taxEstimate?.taxYear === ukTaxYearForDate(date)
+    t.taxEstimate?.taxYear === ukTaxYearForDate(plan.startDate)
       ? t.taxEstimate
       : undefined;
   return plan.accounts.flatMap<AllocationChoice>((a) => {
@@ -126,7 +119,7 @@ function allocationOptions(plan: HouseholdPlan, t: Tracker, date: string) {
           ?.allowances?.isaContributionsPence,
         offer:
           a.kind === "pension" && member
-            ? payrollFor(plan, t, a.id, member.id, date)
+            ? payrollFor(plan, t, a.id, member.id)
             : undefined,
         loan: details?.mortgageTerms
           ? {
@@ -184,11 +177,11 @@ function AllocationTrial({ plan, allocation, change }: Props) {
         available={available}
       />
       <p className="text-xs text-muted-foreground">
-        Use remaining ISA room before planned deposits. Leave unconfirmed
-        amounts at zero to skip them. Check eligibility and remaining pension
-        allowance for manual contributions. The comparison assumes you can
-        transfer cash between people. Saving the timeline keeps these inputs and
-        leaves account balances unchanged.
+        Enter the ISA room remaining on {plan.startDate}, before planned
+        deposits. Leave unconfirmed amounts at zero to skip them. Check
+        eligibility and remaining pension allowance for manual contributions.
+        The comparison assumes you can transfer cash between people. Saving the
+        timeline keeps these inputs and leaves account balances unchanged.
       </p>
       <Button
         size="sm"
@@ -357,7 +350,7 @@ function useAllocationInput(
     const custom = new Map(
       allocation?.overrides.map((o) => [o.accountId, o.amount]),
     );
-    const choices = allocationOptions(plan, tracker, earliest).map((c) => ({
+    const choices = allocationOptions(plan, tracker).map((c) => ({
       ...c,
       manualPension: custom.get(c.id),
       isaRoom: custom.get(c.id),

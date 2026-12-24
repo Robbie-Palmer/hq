@@ -96,10 +96,7 @@ function pensionBudget(
   };
 }
 
-function path(
-  { plan, source, cost, earliest }: Study,
-  choice: AllocationChoice,
-) {
+function path({ plan, source, cost }: Study, choice: AllocationChoice) {
   const { periods } = plan;
   if (!periods) throw new Error("Choose a forecast with dated statements.");
   const dest = plan.accounts.find((a) => a.id === choice.id);
@@ -129,7 +126,8 @@ function path(
     {
       cost,
       ...pension,
-      isaRoom: dest.kind === "isa" ? isaBudget(choice, periods, earliest) : 0,
+      isaRoom:
+        dest.kind === "isa" ? isaBudget(choice, periods, plan.startDate) : 0,
     },
   );
 }
