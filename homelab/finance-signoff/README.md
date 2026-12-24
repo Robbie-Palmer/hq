@@ -22,6 +22,16 @@ CodeQL continue independently.
 The submitter sends the checked revisions to Vector. If either ref moves
 before fetch or publication, submit again against the updated checkout.
 
+Full sign-off runs the database checks alongside the UI and domain checks.
+When `TEST_DATABASE_URL` is set, the data package must finish before the API
+integration suite starts because both clean the same tables. With separate
+disposable databases the suites can run concurrently.
+
+The finance UI unit suite uses eight workers for full sign-off on hosts with
+at least 16 CPUs and a budget of five or more parallel mise jobs. Quick
+sign-off and smaller hosts keep four workers. Set `FINANCE_SIGNOFF_JOBS` to
+lower the job budget if the machine is under load.
+
 The standalone app uses policy `finance-full-v2`. Rebuild the image for
 the new workspace and update the policy on both hosts before activation.
 The verifier rejects receipts from the previous layout.
