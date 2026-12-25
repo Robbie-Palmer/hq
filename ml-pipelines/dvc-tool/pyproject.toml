@@ -5,9 +5,11 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "diskcache==6.0.0",
   "dvc[s3]==3.67.1",
+  "meteorjson[orjson]==3.13.0",
 ]
 
 [tool.uv]
+exclude-dependencies = ["orjson"]
 package = false
 
 [tool.uv.sources]

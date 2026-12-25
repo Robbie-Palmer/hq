@@ -13,6 +13,17 @@ packages:
 # this entry; package manifests reference it through the pnpm catalog protocol.
 catalog:
   '@cooklang/cooklang': '0.18.7'
+  # Keep the app and shared React primitives on the same runtime versions.
+  '@radix-ui/react-dialog': '^1.1.15'
+  '@radix-ui/react-popover': '^1.1.15'
+  'class-variance-authority': '^0.7.1'
+  'lucide-react': '^0.577.0'
+  'next-themes': '^0.4.6'
+  'react': '^19.2.0'
+  'react-dom': '^19.2.0'
+  'recharts': '^3.3.0'
+  'sonner': '^2.0.7'
+  'tailwindcss': '^4'
 
 # pnpm 10 already skipped these dependency lifecycle scripts. pnpm 11 requires
 # the policy to be explicit; keep installs reproducible without expanding the
@@ -66,6 +77,13 @@ peerDependencyRules:
 # Lighthouse uses for optional error reporting and has moved to the patched
 # OpenTelemetry 2.x line. Scope the major-version override to Lighthouse.
 #
+# Lighthouse 13.5.0 pins ws 7.5.13, which is affected by GHSA-37g9-w4hg-h9qr
+# (memory exhaustion from unbounded automatic pong responses). Keep Lighthouse
+# on the patched 7.x backport instead of forcing its tooling onto ws 8.x.
+#
+# Miniflare pins ws 8.21.0 for Wrangler and Cloudflare's Vitest pool. Keep that
+# tooling on the first patched 8.x release for the same advisory.
+#
 # Force sharp >=0.35.0 to fix GHSA-f88m-g3jw-g9cj (HIGH: libvips CVE-2026-33327,
 # -33328, -35590, -35591, inherited via the bundled libvips). next@15.5.x pins
 # sharp 0.34.5 in optionalDependencies for image optimization, which lock file
@@ -84,26 +102,41 @@ peerDependencyRules:
 # Their consumers use the public matching API retained by 11.x; the owning
 # checks exercise each path after installation.
 #
-# Pin cross-spawn to 7.1.0 for GHSA-ghv9-86vm-4v8m. @hey-api/shared 0.5.0
-# pins the affected 7.0.6 release; the other transitive parents accept 7.1.x.
+# Pin cross-spawn to 7.1.1 for GHSA-ghv9-86vm-4v8m and
+# GHSA-w3gc-668g-rf8f. @hey-api/shared 0.5.0 pins the affected 7.0.6 release;
+# the other transitive parents accept 7.1.x.
 #
 # Keep vulnerable transitive packages on their patched releases when their
 # parents still cap the accepted range below the security fix. These overrides
 # cover the remaining Dependabot alerts after a normal compatible lock refresh.
 # Zod and KaTeX require a major or pre-1 minor jump; both are development-only
 # on the overridden paths, and the repository checks exercise their consumers.
+# parse5 has no patched 7.x release. Cheerio still requests 7.3.0, while jsdom
+# and hast-util-from-html accept 8.x; keep every HTML parser path on the first
+# release that fixes GHSA-wp8c-jm64-5g84. The UI and recipe parsing checks
+# exercise the affected parser consumers.
+# domutils has no patched 3.x release. Cheerio, htmlparser2, and their selector
+# packages still request 3.2.2; keep those paths on the first release that fixes
+# GHSA-42h4-gpjh-8xhf. Their owning package checks exercise parsing, selection,
+# traversal, serialization, and text extraction with the repository's Node 24
+# runtime. The package patch restores the removed isTag export from domhandler
+# for those 3.x consumers without changing domutils behavior.
 overrides:
   '@electric-sql/pglite': '^0.5.0'
   '@esbuild-kit/core-utils>esbuild': '^0.28.0'
   '@vitest/mocker@>=2.1.0-beta.7 <4.1.12': '4.1.12'
   'compression@<1.8.2': '1.8.2'
-  'cross-spawn@<7.1.0': '7.1.0'
+  'cross-spawn@<7.1.1': '7.1.1'
+  'domutils@<4.1.0': '4.1.0'
   'glob@>=9.0.0 <14.0.2': '14.0.2'
   'katex@<0.18.2': '0.18.2'
   'lighthouse>@sentry/node': '^11.0.0'
+  'lighthouse>ws': '7.5.14'
   'lodash-es@<4.18.1': '4.18.1'
   js-yaml: '^5.0.0'
+  'miniflare>ws': '8.23.0'
   'minimatch@<11.0.8': '11.0.8'
+  'parse5@<8.1.1': '8.1.1'
   postcss: '^8.5.10'
   'postcss-selector-parser@<6.1.5': '6.1.5'
   'qs@<6.16.1': '6.17.1'
@@ -114,8 +147,11 @@ overrides:
   'zod@<4.6.6': '4.6.7'
 
 patchedDependencies:
+  # workerd may reject the pending read after a completed close removed all listeners.
+  postgres@3.4.9: patches/postgres@3.4.9.patch
   '@cedar-policy/cedar-wasm@4.14.0': patches/@cedar-policy__cedar-wasm@4.14.0.patch
   '@cooklang/cooklang': patches/@cooklang__cooklang.patch
+  domutils@4.1.0: patches/domutils@4.1.0.patch
   gray-matter@4.0.3: patches/gray-matter@4.0.3.patch
   next@15.5.29: patches/next@15.5.29.patch
 

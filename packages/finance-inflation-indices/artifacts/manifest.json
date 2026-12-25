@@ -1,7 +1,7 @@
 {
-  "datasetVersion": "2026.10.0",
-  "releasedAt": "2026-10-01",
-  "supersedes": null,
+  "datasetVersion": "2026.12.0",
+  "releasedAt": "2026-12-05",
+  "supersedes": "2026.10.0",
   "corrections": [],
   "dataLicence": {
     "name": "Open Government Licence v3.0",
@@ -11,12 +11,12 @@
   },
   "artifacts": [
     {
-      "path": "artifacts/releases/2026.10.0.json",
-      "sha256": "cd71d2aee5e1c4ca2a9f263c74886b332fec3035d2e8fe2b29f5e154602e7b8b"
+      "path": "artifacts/releases/2026.12.0.json",
+      "sha256": "33b6de4b2ef4eca174ce808ce63430c3db30ddce06809df45dc7fb6e9acbdce0"
     },
     {
-      "path": "artifacts/coverage-matrix/2026.10.0.json",
-      "sha256": "488a191e667e89c0960ce0be15d5575dce22406ea9f1494e925afd7cdbc8dfb8"
+      "path": "artifacts/coverage-matrix/2026.12.0.json",
+      "sha256": "486cac29ba3c583feef422de33705d17cb20297450242bb787d4a3f904fa5d38"
     }
   ],
   "sources": [
@@ -49,6 +49,36 @@
       "releaseVersion": "2026-09-16",
       "retrievedAt": "2026-10-01T13:40:58.478Z",
       "sourceContentSha256": "259a40ecc5d6594e6ab68e1b13a5c84432078aa531c170ea047dac5c7ad75b08"
+    },
+    {
+      "index": "CPI",
+      "versionId": "2026-11-18:fe1d758dfed5",
+      "datasetId": "MM23",
+      "seriesId": "D7BT",
+      "sourceUrl": "https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7bt/mm23",
+      "releaseVersion": "2026-11-18",
+      "retrievedAt": "2026-12-05T10:19:06.972Z",
+      "sourceContentSha256": "fe1d758dfed5205f458062a27097983e266989c8a2d262642b80c4e827a3bfab"
+    },
+    {
+      "index": "CPIH",
+      "versionId": "2026-11-18:9d251036cc9f",
+      "datasetId": "MM23",
+      "seriesId": "L522",
+      "sourceUrl": "https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/l522/mm23",
+      "releaseVersion": "2026-11-18",
+      "retrievedAt": "2026-12-05T10:19:06.972Z",
+      "sourceContentSha256": "9d251036cc9f58b8e867dcc12a137c28dce1b3d27df0b5204331d931b6e25ce5"
+    },
+    {
+      "index": "RPI",
+      "versionId": "2026-11-18:4df04c33271b",
+      "datasetId": "MM23",
+      "seriesId": "CHAW",
+      "sourceUrl": "https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/chaw/mm23",
+      "releaseVersion": "2026-11-18",
+      "retrievedAt": "2026-12-05T10:19:06.972Z",
+      "sourceContentSha256": "4df04c33271b81da8b7271ccbd063cddce7a0148cf5fdea17d5692ee9c540340"
     }
   ]
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Card } from "@hq/ui/card";
 import {
   ChevronLeft,
   ChevronRight,
@@ -14,8 +16,6 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   describeSatelliteSwarmEvent,
   type SatelliteSwarmSimulation as SimulationData,

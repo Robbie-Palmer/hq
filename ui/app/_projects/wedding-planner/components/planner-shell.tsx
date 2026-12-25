@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import {
   BedDouble,
   ChevronDown,
@@ -14,7 +15,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useRef } from "react";
-import { cn } from "@/lib/generic/styles";
 
 const destinations = [
   {

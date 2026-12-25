@@ -1,17 +1,16 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { cn } from "@hq/ui/styles";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { CheckIcon, ChevronDownIcon, Minus, Search, X } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useId, useMemo, useState } from "react";
-
-import { Badge } from "@/components/ui/badge";
 import {
   type FilterState,
   filterStateAriaLabel,
   nextFilterState,
 } from "@/hooks/use-filter-params";
-import { cn } from "@/lib/generic/styles";
 
 export interface MultiSelectOption {
   value: string;

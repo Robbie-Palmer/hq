@@ -3,12 +3,14 @@
 
 [tools]
 python = "3.12.14"
+uv = "0.12.22"
 "aqua:abiosoft/colima" = "0.10.3"
 "aqua:lima-vm/lima" = "2.2.1"
 "pipx:ansible-core" = "2.21.4"
 "pipx:ansible-lint" = "26.9.0"
 "aqua:kubernetes/kubernetes/kubectl" = "1.37.2"
 "aqua:kubernetes-sigs/kustomize" = "5.8.1"
+"aqua:koalaman/shellcheck" = "0.11.0"
 "github:fluxcd/flux-schema" = "0.15.0"
 "aqua:restic/restic" = "0.18.0"
 
@@ -39,7 +41,7 @@ run = "ansible-lint playbooks roles"
 [tasks.ansible-test]
 description = "Test standalone Ansible helper scripts"
 dir = "ansible"
-run = "python3 -m unittest discover -s scripts -p 'test_*.py'"
+run = "uv run --python 3.12 --with fire==0.7.1 --with pydantic==2.13.5 python3 -m unittest discover -s scripts -p 'test_*.py'"
 
 [tasks.ansible-facts]
 description = "Gather host facts and report missing fleet prerequisites"
@@ -66,10 +68,50 @@ description = "Apply Mac host and isolated K3s pilot configuration"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-mac.yml --diff"
 
+[tasks.ansible-configure-netdata]
+description = "Install or update the Mac Netdata policy and log maintenance job"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags mac_netdata"
+
+[tasks.ansible-check-pi]
+description = "Preview Raspberry Pi Vector update controller changes"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-pi.yml --check --diff"
+
+[tasks.ansible-bootstrap-vector-controller-identity]
+description = "Generate or display the Raspberry Pi Vector controller public key"
+dir = "ansible"
+run = "ansible-playbook playbooks/bootstrap-vector-update-controller-identity.yml --diff"
+
+[tasks.ansible-configure-pi]
+description = "Install or update the Raspberry Pi Vector update controller"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-pi.yml --diff"
+
 [tasks.ansible-configure-t3-worktree-cleanup]
 description = "Install or update only the Mac T3 worktree cleanup job"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_worktree_cleanup"
+
+[tasks.ansible-configure-media-download-health]
+description = "Install or update only the Mac media download health job"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags media_download_health"
+
+[tasks.ansible-configure-adguard-exporter-log-rotation]
+description = "Install or update only the AdGuard exporter log rotation job"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags launchd_log_rotation"
+
+[tasks.ansible-remove-adguard-exporter-log-rotation]
+description = "Unload the AdGuard rotation job and remove its managed artifacts"
+dir = "ansible"
+run = "ansible-playbook playbooks/remove-adguard-exporter-log-rotation.yml --diff"
+
+[tasks.ansible-configure-dvd-import-receiver]
+description = "Install the restricted Mac mini DVD import receiver"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags dvd_import_receiver"
 
 [tasks.ansible-verify-ente-fail-closed]
 description = "Prove the Ente wrapper rejects an absent volume and enforces its runtime limit"
@@ -176,6 +218,10 @@ run = "docker compose up -d --pull always"
 description = "Check the SilverBullet health endpoint"
 run = 'curl -sS -o /dev/null "http://localhost:${SB_PORT:-3001}/" && echo "SilverBullet is healthy"'
 
+[tasks.tailscale-serve-reapply-check]
+description = "Test the Mac mini Tailscale Serve repair guard"
+run = "bash tests/tailscale-serve-reapply.test.sh"
+
 # ---------------------------------------------------------------------------
 # Basic Memory (host-level tool, no container)
 # ---------------------------------------------------------------------------
@@ -232,10 +278,16 @@ run = '''
 bash scripts/nix-command.sh develop --command nixfmt \
   flake.nix \
   modules/*.nix \
+  hosts/asus-desktop/*.nix \
+  hosts/asus-desktop/dvd-import/*.nix \
   hosts/remote-development/*.nix \
   hosts/vector-development/*.nix \
   packages/*.nix
 '''
+
+[tasks.dvd-import-check]
+description = "Check DVD import scripts and receiver behavior"
+run = "bash tests/dvd-import.test.sh"
 
 [tasks.nix-update-nixpkgs]
 description = "Update the locked stable nixpkgs inputs selected by the flake"
@@ -277,6 +329,22 @@ run = "bash scripts/fetch-vector-development-kubeconfig.sh"
 description = "Build and switch vector-development over the tailnet"
 run = "bash scripts/rebuild-vector-development.sh"
 
+[tasks.vector-attic-secret-install]
+description = "Create Vector's Attic token-signing secret if it is absent"
+run = "bash scripts/install-vector-attic-secret.sh"
+
+[tasks.vector-attic-initialize]
+description = "Create Vector's tailnet-only shared Nix cache and root writer token"
+run = "bash scripts/initialize-vector-attic-cache.sh"
+
+[tasks.vector-gaming-secrets-bootstrap]
+description = "Create RomM's generated secrets in the independent gaming scope"
+run = "bash scripts/bootstrap-vector-gaming-secrets.sh"
+
+[tasks.vector-rpcn-configure]
+description = "Install RPCN credentials from the scoped secret provider without exposing the raw password to Vector"
+run = "bash scripts/configure-vector-rpcn.sh"
+
 [tasks.vector-health]
 description = "Verify the laptop desktop, encrypted disk, NVIDIA GPU, Tailscale, K3s, and T3 Code"
 run = "bash scripts/vector-development-health.sh"
@@ -285,28 +353,9 @@ run = "bash scripts/vector-development-health.sh"
 description = "Run smoke, benchmark, or unprivileged profile Jobs on the Vector GPU"
 run = "bash scripts/vector-gpu-benchmark.sh"
 
-[tasks.pathologize-gpu-image-build]
-description = "Build the pinned Pathologize GPU model-loader benchmark image"
-depends = ["//ml-pipelines/pathologize-data-registry:acquire"]
-run = "bash scripts/build-pathologize-gpu-benchmark-image.sh"
-
-[tasks.pathologize-gpu-image-check]
-description = "Check the Pathologize GPU benchmark image without requiring a GPU"
-depends = ["pathologize-gpu-image-build"]
-run = "bash scripts/check-pathologize-gpu-benchmark-image.sh"
-
-[tasks.pathologize-gpu-image-build-check]
-description = "Build and CPU-check the Pathologize GPU benchmark image"
-depends = ["pathologize-gpu-image-check"]
-
-[tasks.pathologize-gpu-image-push]
-description = "Push the checked Pathologize GPU benchmark image to GHCR"
-depends = ["pathologize-gpu-image-check"]
-run = "docker push ghcr.io/robbie-palmer/pathologize-gpu-benchmark:0.2.0"
-
 [tasks.pathologize-gpu-image-load-vector]
 description = "Import the checked Pathologize GPU image into Vector K3s without a registry"
-depends = ["pathologize-gpu-image-check"]
+depends = ["//ml-pipelines/pathologize-tiling-benchmark:gpu-image-check"]
 run = "bash scripts/load-vector-pathologize-gpu-image.sh"
 
 [tasks.vector-gpu-diagnostic]
@@ -321,6 +370,10 @@ run = "bash scripts/vector-development-agent-auth-health.sh"
 description = "Install Vector T3 GitHub and Doppler credentials after an idle guard"
 run = "bash scripts/install-vector-development-agent-credentials.sh"
 
+[tasks.vector-vulnerability-controller-credential-install]
+description = "Install Vector's read-only severe-vulnerability controller credential"
+run = "bash scripts/install-vector-vulnerability-controller-credential.sh"
+
 [tasks.vector-remote-boot-provision]
 description = "Create the scoped vault config and enroll the dedicated Vector LUKS unlock key"
 run = "bash scripts/provision-vector-development-remote-boot.sh"
@@ -329,6 +382,10 @@ run = "bash scripts/provision-vector-development-remote-boot.sh"
 description = "Wake, remotely unlock, and verify vector-development"
 run = "bash scripts/wake-vector-development.sh"
 
+[tasks.vector-update-controller-credentials]
+description = "Rotate and install the Pi's read-only Vector controller Doppler token"
+run = "bash scripts/install-vector-update-controller-credentials.sh"
+
 [tasks.vector-shutdown]
 description = "Guard and power off vector-development"
 run = "bash scripts/shutdown-vector-development.sh"
@@ -336,40 +393,81 @@ run = "bash scripts/shutdown-vector-development.sh"
 [tasks.vector-static-check]
 description = "Syntax-check vector-development commissioning scripts"
 run = '''
-bash -n \
+for script in \
+  hosts/vector-development/scripts/backup-emulator-saves.bash \
+  hosts/vector-development/scripts/configure-emulator-fast-forward.bash \
+  hosts/vector-development/scripts/configure-gaming-display.bash \
+  hosts/vector-development/scripts/configure-retroachievements.bash \
+  hosts/vector-development/scripts/configure-rpcn.bash \
+  hosts/vector-development/scripts/configure-rpcs3.bash \
+  hosts/vector-development/scripts/configure-steam-rom-library.bash \
+  hosts/vector-development/scripts/create-attic-data-layout.bash \
   hosts/vector-development/scripts/create-data-layout.bash \
+  hosts/vector-development/scripts/create-romm-data-layout.bash \
+  hosts/vector-development/scripts/exit-current-steam-game.bash \
+  hosts/vector-development/scripts/apply-attic-project-quota.bash \
   hosts/vector-development/scripts/apply-project-quotas.bash \
+  hosts/vector-development/scripts/apply-romm-project-quota.bash \
   hosts/vector-development/scripts/configure-tailscale-serve.bash \
   hosts/vector-development/scripts/apply-fan-curve.bash \
   hosts/vector-development/scripts/apply-quiet-profile.bash \
   hosts/vector-development/scripts/thermal-monitor.bash \
   hosts/vector-development/scripts/collect-gpu-health.bash \
+  hosts/vector-development/scripts/launch-xenia-canary-proton.bash \
+  hosts/vector-development/scripts/remap-gaming-controller.bash \
   hosts/vector-development/scripts/vector-remote-unlock.bash \
+  hosts/vector-development/scripts/vector-power-control.bash \
   scripts/host-ssh.sh \
   scripts/vector-development-ssh.sh \
   scripts/install-vector-development.sh \
   scripts/set-vector-development-password.sh \
   scripts/enrol-vector-development-tailscale.sh \
   scripts/fetch-vector-development-kubeconfig.sh \
+  scripts/configure-vector-rpcn.sh \
+  scripts/install-vector-attic-secret.sh \
+  scripts/initialize-vector-attic-cache.sh \
+  scripts/bootstrap-vector-gaming-secrets.sh \
   scripts/rebuild-vector-development.sh \
   scripts/vector-development-health.sh \
   scripts/vector-gpu-benchmark.sh \
-  scripts/build-pathologize-gpu-benchmark-image.sh \
-  scripts/check-pathologize-gpu-benchmark-image.sh \
   scripts/load-vector-pathologize-gpu-image.sh \
   scripts/vector-gpu-diagnostic.sh \
   scripts/vector-development-agent-auth-health.sh \
+  scripts/check-vector-vulnerability-controller-token.sh \
   scripts/install-vector-development-agent-credentials.sh \
+  scripts/install-vector-vulnerability-controller-credential.sh \
   k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh \
   k3s/overlays/vector-development/workspaces/operator/posthog-query.sh \
+  k3s/overlays/vector-development/workspaces/operator/agent-coordinator/refresh-vulnerability-controller-checkout.sh \
+  k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh \
+  k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-t3-code.sh \
+  k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh \
   k3s/overlays/vector-development/workspaces/operator/work-graph-wrapper.sh \
   scripts/provision-vector-development-remote-boot.sh \
   scripts/wake-vector-development.sh \
-  scripts/shutdown-vector-development.sh
+  scripts/shutdown-vector-development.sh \
+  scripts/vector-development-game-active.sh \
+  scripts/install-vector-update-controller-credentials.sh \
+  ansible/roles/vector_update_controller/files/apply-vector-development-update.sh
+do
+  bash -n "${script}"
+done
+node --check \
+  k3s/overlays/vector-development/workspaces/operator/agent-coordinator/mint-controller-token.mjs
+uv run --with fire==0.7.1 --with pydantic==2.13.5 \
+  python3 -m py_compile \
+  scripts/vector_network.py \
+  ansible/roles/vector_update_controller/files/reconcile_vector_development_update.py
 grep -F 'VECTOR_DEVELOPMENT_INSTALL:-' scripts/install-vector-development.sh >/dev/null
 grep -F 'nvme-eui.e8238fa6bf530001001b448b4a0a7d9e' scripts/install-vector-development.sh >/dev/null
 grep -F '23304R801651' scripts/install-vector-development.sh >/dev/null
 grep -F '1024209543168' scripts/install-vector-development.sh >/dev/null
+grep -F 'VECTOR_DEVELOPMENT_REBUILD_ACTION=boot' \
+  ansible/roles/vector_update_controller/files/apply-vector-development-update.sh >/dev/null
+grep -F 'VECTOR_DEVELOPMENT_REBUILD_ACTION must be switch or boot' \
+  scripts/rebuild-vector-development.sh >/dev/null
+grep -F 'VECTOR_DEVELOPMENT_SKIP_HEALTH must be 0 or 1' \
+  scripts/wake-vector-development.sh >/dev/null
 '''
 
 [tasks.k3s-render-vector]
@@ -406,6 +504,7 @@ EXPECTED_KUBE_CONTEXT="${VECTOR_DEVELOPMENT_KUBE_CONTEXT:-vector-development}" \
 EXPECTED_KUBE_LOCATION=home \
 DOPPLER_TOKEN_LABEL_PREFIX=vector-development-k3s \
   bash scripts/install-doppler-operator.sh \
+    "gaming:doppler-token:gaming:prd" \
     "t3-code:doppler-token:homelab:prd_vector_development" \
     "t3-code:doppler-agent-token:personal-site:dev_agent" \
     "t3-code:doppler-posthog-read-token:personal-site:dev_agent_observability" \
@@ -505,7 +604,7 @@ docker build \
   --build-context agent-auth-mcp=../packages/agent-auth-mcp \
   --build-context work-graph-cli=../packages/work-graph-cli \
   --pull=false \
-  --tag ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-21 \
+  --tag ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22 \
   images/t3-code
 '''
 
@@ -519,7 +618,7 @@ run = "bash scripts/build-and-check-t3-image.sh"
 
 [tasks.t3-image-push]
 description = "Push the checked t3-code image to GHCR"
-run = "docker push ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-21"
+run = "docker push ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22"
 
 [tasks.t3-image-load-remote]
 description = "Load the checked image into remote-development K3s over SSH"
@@ -529,6 +628,65 @@ run = "bash scripts/load-remote-development-image.sh"
 description = "Wait for idle T3 work, deploy the remote image, and verify the rollout"
 run = "bash scripts/deploy-remote-development-t3-image.sh"
 
+# ---------------------------------------------------------------------------
+# Virgin TV 360 automation
+# ---------------------------------------------------------------------------
+
+[tasks.virgin-tv-lock]
+description = "Resolve hashed Virgin TV Python dependency locks"
+run = "bash scripts/home-virgin-tv.sh lock"
+
+[tasks.virgin-tv-image-build]
+description = "Build the Virgin TV remote image in the home Colima profile"
+run = "bash scripts/home-virgin-tv.sh build"
+
+[tasks.virgin-tv-image-test]
+description = "Run the Virgin TV unit tests and enforce coverage in a test image"
+run = "bash scripts/home-virgin-tv.sh test"
+
+[tasks.virgin-tv-lint]
+description = "Lint the Virgin TV Python, JavaScript, and shell sources"
+run = "bash scripts/home-virgin-tv.sh lint"
+
+[tasks.virgin-tv-image-load-home]
+description = "Load the Virgin TV controller image into home K3s"
+run = "bash scripts/load-home-virgin-tv-image.sh"
+
+[tasks.virgin-tv-schedule-check]
+description = "Validate the tracked Virgin TV programme schedule"
+run = "bash scripts/home-virgin-tv.sh validate-schedule"
+
+[tasks.k3s-render-home-virgin-tv]
+description = "Render the home Virgin TV automation overlay"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = "bash scripts/home-virgin-tv.sh render"
+
+[tasks.k3s-dry-run-home-virgin-tv]
+description = "Server-side dry run of the home Virgin TV automation overlay"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = "bash scripts/home-virgin-tv.sh dry-run"
+
+[tasks.virgin-tv-secret-install]
+description = "Install or replace the encrypted K3s Virgin TV runtime secret"
+run = "bash scripts/install-home-virgin-tv-secret.sh"
+
+[tasks.k3s-deploy-home-virgin-tv]
+description = "Deploy and verify the home Virgin TV automation controller"
+depends = ["//homelab:virgin-tv-schedule-check"]
+run = "bash scripts/home-virgin-tv.sh deploy"
+
+[tasks.virgin-tv-status]
+description = "Show the Virgin TV workload and its safe connection status"
+run = "bash scripts/home-virgin-tv.sh status"
+
+[tasks.virgin-tv-restart]
+description = "Restart the Virgin TV controller and verify it reconnects"
+run = "bash scripts/home-virgin-tv.sh restart"
+
+[tasks.virgin-tv-volume-credential-check]
+description = "Verify the Virgin TV controller is using its volume-backed credential"
+run = "bash scripts/home-virgin-tv.sh verify-volume-credential"
+
 [tasks.k3s-render-home]
 description = "Render the home t3-code overlay"
 run = "kubectl kustomize k3s/overlays/home"
@@ -536,6 +694,52 @@ run = "kubectl kustomize k3s/overlays/home"
 [tasks.k3s-render-home-media]
 description = "Render the home media overlay"
 run = "kubectl kustomize k3s/overlays/home-media"
+
+[tasks.shelfbridge-image-build]
+description = "Build the pinned English-only ShelfBridge image in the home K3s runtime"
+run = "bash scripts/build-shelfbridge-image.sh"
+
+[tasks.k3s-test-home-media]
+description = "Test the media manifests and fail-closed host scripts"
+depends = ["//:install", "k3s-lint-home-media-scripts"]
+run = '''
+pnpm exec tsc --project tsconfig.json
+pnpm exec tsx --test tests/media-vpn-manifests.test.ts
+uvx --from ruff==0.17.3 ruff check \
+  k3s/scripts/configure_book_indexers.py \
+  k3s/overlays/home-media/media_status.py \
+  k3s/overlays/home-media/media_health.py \
+  tests/test_configure_book_indexers.py \
+  tests/test_media_status.py tests/test_media_health.py
+uv run --with mypy==2.4.1 --with pytest==9.2.0 \
+  --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
+  --with fire==0.7.1 \
+  mypy --strict \
+  k3s/scripts/configure_book_indexers.py \
+  k3s/overlays/home-media/media_status.py \
+  k3s/overlays/home-media/media_health.py \
+  tests/test_configure_book_indexers.py \
+  tests/test_media_status.py tests/test_media_health.py
+export MEDIA_STATUS_COVERAGE_FILE="${TMPDIR:-/tmp}/homelab-media-status.coverage"
+export COVERAGE_FILE="$MEDIA_STATUS_COVERAGE_FILE"
+trap 'rm -f "$MEDIA_STATUS_COVERAGE_FILE"' EXIT
+PYTHONPATH=k3s/scripts:k3s/overlays/home-media uv run --python 3.12 \
+  --with pytest==9.2.0 --with pytest-cov==7.0.0 \
+  --with fire==0.7.1 --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
+  pytest tests/test_media_status.py tests/test_media_health.py \
+  tests/test_configure_book_indexers.py \
+  --cov=configure_book_indexers --cov=media_status --cov=media_health \
+  --cov-report=term-missing --cov-fail-under=90
+'''
+
+[tasks.k3s-lint-home-media-scripts]
+description = "Statically analyze the home media scripts"
+run = '''
+shellcheck \
+  k3s/overlays/home-media/scripts/*.sh \
+  scripts/build-shelfbridge-image.sh \
+  scripts/prepare-ebook-acquisition-secrets.sh
+'''
 
 [tasks.k3s-render-remote]
 description = "Render the remote-development t3-code overlay"
@@ -587,6 +791,16 @@ description = "Server-side dry run of the home media overlay after an exact cont
 run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/ebook-acquisition-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  dry-run
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/flaresolverr-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  dry-run
+bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   home \
@@ -594,7 +808,8 @@ bash scripts/apply-kustomize-overlay.sh \
 '''
 
 [tasks.k3s-deploy-home-media]
-description = "Apply the home media overlay and reconcile its VPN gate"
+description = "Apply the home media overlay and reconcile its deployments"
+depends = ["shelfbridge-image-build"]
 run = '''
 export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
 gate="$HOME/.local/bin/homelab-media-k3s-gate"
@@ -602,6 +817,17 @@ if [[ ! -x "$gate" ]]; then
   echo "Missing $gate; run mise //homelab:ansible-configure-mac first" >&2
   exit 1
 fi
+bash scripts/prepare-ebook-acquisition-secrets.sh
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/ebook-acquisition-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  apply
+bash scripts/apply-kustomize-overlay.sh \
+  k3s/overlays/home-media/flaresolverr-policies \
+  "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
+  home \
+  apply
 bash scripts/apply-kustomize-overlay.sh \
   k3s/overlays/home-media \
   "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
@@ -624,11 +850,45 @@ kubectl --context "${HOME_KUBE_CONTEXT:-colima-homelab-k3s}" \
   --namespace media get deployments,pods,services,persistentvolumeclaims
 '''
 
+[tasks.media-pipeline-status]
+description = "Show qBittorrent and arr download pipeline status without changing it"
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+export MEDIA_KUBE_CONTEXT="${MEDIA_KUBE_CONTEXT:-${HOME_KUBE_CONTEXT:-colima-homelab-k3s}}"
+uv run --script k3s/overlays/home-media/media_status.py
+'''
+
+[tasks.media-download-health]
+description = "Reconcile stalled downloads and completed seeds"
+run = "uv run --script k3s/overlays/home-media/media_health.py"
+
+[tasks.media-download-health-dry-run]
+description = "Report media download health actions without changing state"
+run = "DOWNLOAD_HEALTH_DRY_RUN=true uv run --script k3s/overlays/home-media/media_health.py"
+
 [tasks.media-k3s-backup]
 description = "Run a restic snapshot of the media app configs (also runs nightly via launchd)"
 run = '''
 bash k3s/overlays/home-media/backup-media-config.sh
 '''
+
+[tasks.media-vpn-doppler-install]
+description = "Install the Doppler operator and its read-only media VPN token"
+run = '''
+export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"
+export EXPECTED_KUBE_CONTEXT="${HOME_KUBE_CONTEXT:-colima-homelab-k3s}"
+export EXPECTED_KUBE_LOCATION=home
+export DOPPLER_TOKEN_LABEL_PREFIX=home-media-k3s
+bash scripts/install-doppler-operator.sh media:doppler-token:homelab:prd
+'''
+
+[tasks.media-vpn-verify]
+description = "Verify Proton egress, DNS, port forwarding, and optional fail-closed recovery"
+run = "bash k3s/scripts/verify-programmable-vpn.sh"
+
+[tasks.media-vpn-benchmark]
+description = "Sample qBittorrent throughput and K3s resource use into a CSV"
+run = "bash k3s/scripts/benchmark-programmable-vpn.sh"
 
 [tasks.k3s-deploy-remote]
 description = "Apply the remote overlay after an exact context check"

@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { cn } from "@hq/ui/styles";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   LoaderCircle,
@@ -12,14 +14,12 @@ import { useEffect, useRef, useState } from "react";
 import { RecipeThumb } from "@/components/recipes/recipe-card";
 import { RecipeQueryStatus } from "@/components/recipes/recipe-load-state";
 import { RecipePageLink } from "@/components/recipes/recipe-page-link";
-import { Button } from "@/components/ui/button";
 import type {
   DiscoverFeedItem,
   DiscoverFeedScope,
 } from "@/lib/api/discover-feed";
 import { authClient } from "@/lib/auth-client";
 import { savedRecipeCard } from "@/lib/domain/recipe/recipeDraft";
-import { cn } from "@/lib/generic/styles";
 import {
   followingDiscoverFeedQuery,
   publicDiscoverFeedQuery,

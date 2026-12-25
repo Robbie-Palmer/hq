@@ -1,8 +1,8 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { ArrowLeftIcon, RotateCwIcon } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 
 interface RecipesErrorProps {
   error: Error & { digest?: string };

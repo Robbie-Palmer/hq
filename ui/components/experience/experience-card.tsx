@@ -1,5 +1,20 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@hq/ui/card";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@hq/ui/tooltip";
 import { smoothScrollTo } from "browser-base/scroll";
 import { Calendar, ChevronDown, MapPin } from "lucide-react";
 import Image from "next/image";
@@ -7,21 +22,6 @@ import Link from "next/link";
 import posthog from "posthog-js";
 import { useEffect, useState } from "react";
 import { normalizeSlug } from "ts-base/strings";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import type { Experience } from "@/lib/api/experience";
 import { getTitleTimeline } from "@/lib/api/experience";
 import { hasTechIcon, TechIcon } from "@/lib/api/tech-icons";

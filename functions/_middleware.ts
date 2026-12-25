@@ -4,6 +4,7 @@ import {
   type TraceCarrier,
 } from "observability";
 import {
+  proxyTraceTarget,
   proxyRecipeApiRequest,
   type RecipeApiProxyEnv,
 } from "./api/auth/routing";
@@ -107,11 +108,13 @@ export const onRequest = async (
     return handleRequest(context);
   }
 
+  const target = proxyTraceTarget(url.pathname);
   return withPostHogRequest(
     {
       env: context.env,
-      serviceName: "recipe-pages",
-      spanName: `${context.request.method} ${url.pathname}`,
+      serviceName: target.serviceName,
+      spanName: `${context.request.method} ${target.path}`,
+      attributes: { "url.path": target.path },
       request: context.request,
       waitUntil: context.waitUntil
         ? { waitUntil: context.waitUntil.bind(context) }

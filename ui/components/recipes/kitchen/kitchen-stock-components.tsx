@@ -1,13 +1,13 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
 import type { LucideIcon } from "lucide-react";
 import { CirclePlus, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { MAX_PANTRY_FRESHNESS_ESTIMATE_DAYS } from "recipe-domain/pantry";
 import { UNIT_LABELS, type Unit, UnitSchema } from "recipe-domain/unit";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   getKitchenFreshnessStatus,
   KITCHEN_LOCATIONS,

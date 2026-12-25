@@ -1,13 +1,13 @@
 "use client";
 
-import posthog from "posthog-js";
-import { useEffect, useRef } from "react";
-import { authClient } from "@/lib/auth-client";
 import {
   readBrowserStorage,
   removeBrowserStorage,
   writeBrowserStorage,
-} from "@/lib/browser/storage";
+} from "browser-base/storage";
+import posthog from "posthog-js";
+import { useEffect, useRef } from "react";
+import { authClient } from "@/lib/auth-client";
 
 const IDENTIFIED_USER_STORAGE_KEY = "recipe-posthog-identified-user:v1";
 
