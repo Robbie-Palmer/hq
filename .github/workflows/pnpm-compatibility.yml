@@ -2,12 +2,38 @@ name: pnpm compatibility
 
 on:
   pull_request:
+    paths:
+      - ".github/actions/setup-mise/**"
+      - ".github/workflows/pnpm-compatibility.yml"
+      - ".mise.toml"
+      - "mise.lock"
+      - "**/mise.toml"
+      - "package.json"
+      - "**/package.json"
+      - "patches/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "scripts/shared-task-cache.ts"
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: pnpm-compatibility-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    uses: ./.github/workflows/affected-projects.yml # zizmor: ignore[self-repository]
+
   check:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -49,11 +75,15 @@ jobs:
           mise run //packages/recipe-db:check
           mise run //packages/recipe-parsing:check
           mise run //ml-pipelines/recipe-parsing:test
-          mise run //ui:check
           mise run //workers/recipe-api:check
           mise run //workers/recipe-ingest:check
 
+      - name: Verify personal-site checks
+        if: needs.scope.outputs.site == 'true'
+        run: mise run //ui:check
+
       - name: Verify production build
+        if: needs.scope.outputs.site == 'true'
         run: mise run //ui:build
         env:
           NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH: placeholder

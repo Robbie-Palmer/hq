@@ -1,11 +1,11 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OrbitingCircles } from "@/components/ui/orbiting-circles";
 import { getTechIconUrl } from "@/lib/api/tech-icons";
-import { cn } from "@/lib/generic/styles";
 
 export interface TechOrbitItem {
   name: string;

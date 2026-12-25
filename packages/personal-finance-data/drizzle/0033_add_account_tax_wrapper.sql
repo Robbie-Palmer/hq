@@ -1,0 +1,2 @@
+CREATE TYPE "public"."finance_account_wrapper" AS ENUM('taxable', 'isa', 'lifetime-isa', 'pension');--> statement-breakpoint
+ALTER TABLE "account_plan" ADD COLUMN "tax_wrapper" "finance_account_wrapper";

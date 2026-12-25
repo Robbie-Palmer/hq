@@ -1,16 +1,12 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@hq/ui/popover";
+import { cn } from "@hq/ui/styles";
 import { Timer } from "lucide-react";
 import { type ReactElement, useId, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { startCustomTimer } from "@/lib/cooking/timerStore";
-import { cn } from "@/lib/generic/styles";
 
 const QUICK_MINUTES = [1, 3, 5, 10, 15] as const;
 

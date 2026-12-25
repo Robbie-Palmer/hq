@@ -54,6 +54,9 @@ config_roots = [
     "packages/data-artifacts",
     "packages/drizzle-postgres",
     "packages/drizzle-tooling",
+    "packages/finance-money",
+    "packages/finance-portfolio",
+    "packages/finance-imports",
     "packages/finance-inflation-indices",
     "packages/finance-housing-indices",
     "packages/finance-tax-rules",
@@ -77,6 +80,7 @@ config_roots = [
     "packages/recipe-domain",
     "packages/recipe-parsing",
     "packages/ts-base",
+    "packages/ui",
     "packages/work-graph-cli",
     "packages/work-graph-db",
     "packages/work-graph-domain",
@@ -292,7 +296,7 @@ run = "pnpm exec vitest run scripts/check-cloudflare-token-migration.test.ts"
 [tasks."cloudflare-token-migration:test:coverage"]
 description = "Test Cloudflare API token migration inventory validation with coverage"
 depends = ["//:install"]
-run = "pnpm --filter ui exec vitest run --root .. scripts/check-cloudflare-token-migration.test.ts --coverage --coverage.include=scripts/check-cloudflare-token-migration.ts"
+run = "pnpm --filter ui exec vitest run --root .. scripts/check-cloudflare-token-migration.test.ts --coverage --coverage.include=scripts/check-cloudflare-token-migration.ts --coverage.include=scripts/bootstrap-public-zones.ts"
 
 [tasks."cloudflare-token-migration:check"]
 description = "Validate the complete Cloudflare API token migration inventory"
@@ -301,7 +305,7 @@ run = "pnpm exec tsx scripts/check-cloudflare-token-migration.ts"
 
 [tasks.lint]
 description = "Lint all files across the entire repo"
-depends = ["//:layout:check", "//:source-inventory:check", "//:preview:links:test:coverage", "//:opentelemetry-contract:check", "//:feature-flag-contract:check", "//:cloudflare-token-migration:check", "//:lint:markdown", "//:lint:mdx", "//:lint:yaml", "//:lint:typos", "//:lint:knip", "//:lint:actions", "//:lint:api", "//:lint:prose", "//:lint:typescript", "//packages/agent-auth:check", "//packages/agent-auth-mcp:check", "//packages/agent-coordinator-domain:check", "//packages/ai-review-domain:check", "//packages/browser-base:check", "//packages/cedar-authorization:check", "//packages/data-artifacts:check", "//packages/drizzle-postgres:check", "//packages/drizzle-tooling:check", "//packages/finance-housing-indices:check", "//packages/finance-inflation-indices:check", "//packages/finance-tax-rules:check", "//packages/github-client:check", "//packages/inbox-signal-data:check", "//packages/iso-codes:check", "//packages/mdx-rendering:check", "//packages/ml-evaluation:check", "//packages/node-base:check", "//packages/object-storage:check", "//packages/openrouter-client:check", "//packages/pathologize-tiler:check", "//packages/personal-finance-data:check", "//packages/planning-case-domain:check", "//packages/platform-contracts:check", "//packages/project-economics-domain:check", "//packages/project-generator:check", "//packages/recipe-domain:check", "//packages/ts-base:check", "//packages/ultralytics-extensions:check", "//packages/work-graph-cli:check", "//packages/work-graph-db:check", "//packages/work-graph-domain:check", "//packages/writing-editor-domain:check", "//packages/wedding-planner-data:check", "//packages/wedding-planner-domain:check", "//ai-review:check", "//data-pipelines/work-graph-analytics:check", "//data-products/grandqc/mpp20:check", "//data-products/nucls/corrected-single-rater:check", "//data-products/monusac/challenge-2020:check", "//data-products/pannuke/published-folds:check", "//data-products/panda/challenge-2020:check", "//data-products/airaqc/tcga-public-pilot:check", "//data-products/camelyon/roi:check", "//data-products/sicapv2/mendeley-v2:check", "//data-products/cryonuseg/frozen-he:check", "//data-products/paip2019/liver-roi:check", "//data-products/segpath/registered-if-masks:check", "//data-products/proteomexchange/pxd064700:check", "//data-products/pathologize/slide-quality:check", "//data-products/pathologize/nucleus-analysis:check", "//data-products/pathologize/tissue-segmentation:check", "//ml-pipelines/ai-review-evaluation:check", "//ml-pipelines/financial-document-idp-evaluation:check", "//ml-pipelines/pathologize-benchmark-contracts:check", "//ml-pipelines/pathologize-slide-quality-benchmark:check", "//ml-pipelines/pathologize-tiling-benchmark:check", "//ml-pipelines/pathologize-cell-analysis-benchmark:check", "//ml-pipelines/writing-editor-evaluation:check", "//workers/finance-tax-monitor:check", "//workers/personal-finance-api:check", "//workers/work-graph-observer:check", "//ui:lint", "//infra/account-foundation:lint", "//infra/cloudflare-access:lint", "//infra/cloudflare-access:lint:tflint", "//infra/personal-finance:lint", "//infra/project-modules:lint", "//infra/public-platform:lint", "//infra/public-platform:lint:tflint", "//infra/bootstrap:lint", "//infra/bootstrap:lint:tflint", "//infra/personal-archive:lint", "//infra/personal-archive:lint:tflint", "//infra/remote-development:lint", "//infra/remote-development:lint:tflint", "//infra/tailnet:lint", "//infra/tailnet:lint:tflint", "//infra/work-graph:lint", "//infra/work-graph:lint:tflint"]
+depends = ["//:layout:check", "//:source-inventory:check", "//:preview:links:test:coverage", "//:opentelemetry-contract:check", "//:feature-flag-contract:check", "//:cloudflare-token-migration:check", "//:lint:markdown", "//:lint:mdx", "//:lint:yaml", "//:lint:typos", "//:lint:knip", "//:lint:actions", "//:lint:api", "//:lint:prose", "//:lint:typescript", "//packages/agent-auth:check", "//packages/agent-auth-mcp:check", "//packages/agent-coordinator-domain:check", "//packages/ai-review-domain:check", "//packages/browser-base:check", "//packages/cedar-authorization:check", "//packages/data-artifacts:check", "//packages/drizzle-postgres:check", "//packages/drizzle-tooling:check", "//packages/finance-money:check", "//packages/finance-portfolio:check", "//packages/finance-imports:check", "//packages/finance-housing-indices:check", "//packages/finance-inflation-indices:check", "//packages/finance-tax-rules:check", "//packages/github-client:check", "//packages/inbox-signal-data:check", "//packages/iso-codes:check", "//packages/mdx-rendering:check", "//packages/ml-evaluation:check", "//packages/node-base:check", "//packages/object-storage:check", "//packages/openrouter-client:check", "//packages/pathologize-tiler:check", "//packages/personal-finance-data:check", "//packages/planning-case-domain:check", "//packages/platform-contracts:check", "//packages/project-economics-domain:check", "//packages/project-generator:check", "//packages/recipe-domain:check", "//packages/ts-base:check", "//packages/ui:check", "//packages/ultralytics-extensions:check", "//packages/work-graph-cli:check", "//packages/work-graph-db:check", "//packages/work-graph-domain:check", "//packages/writing-editor-domain:check", "//packages/wedding-planner-data:check", "//packages/wedding-planner-domain:check", "//ai-review:check", "//data-pipelines/work-graph-analytics:check", "//data-products/grandqc/mpp20:check", "//data-products/nucls/corrected-single-rater:check", "//data-products/monusac/challenge-2020:check", "//data-products/pannuke/published-folds:check", "//data-products/panda/challenge-2020:check", "//data-products/airaqc/tcga-public-pilot:check", "//data-products/camelyon/roi:check", "//data-products/sicapv2/mendeley-v2:check", "//data-products/cryonuseg/frozen-he:check", "//data-products/paip2019/liver-roi:check", "//data-products/segpath/registered-if-masks:check", "//data-products/proteomexchange/pxd064700:check", "//data-products/pathologize/slide-quality:check", "//data-products/pathologize/nucleus-analysis:check", "//data-products/pathologize/tissue-segmentation:check", "//ml-pipelines/ai-review-evaluation:check", "//ml-pipelines/financial-document-idp-evaluation:check", "//ml-pipelines/pathologize-benchmark-contracts:check", "//ml-pipelines/pathologize-slide-quality-benchmark:check", "//ml-pipelines/pathologize-tiling-benchmark:check", "//ml-pipelines/pathologize-cell-analysis-benchmark:check", "//ml-pipelines/writing-editor-evaluation:check", "//workers/finance-tax-monitor:check", "//workers/personal-finance-api:check", "//workers/work-graph-observer:check", "//ui:lint", "//infra/account-foundation:lint", "//infra/cloudflare-access:lint", "//infra/cloudflare-access:lint:tflint", "//infra/personal-finance:lint", "//infra/project-modules:lint", "//infra/public-platform:lint", "//infra/public-platform:lint:tflint", "//infra/bootstrap:lint", "//infra/bootstrap:lint:tflint", "//infra/personal-archive:lint", "//infra/personal-archive:lint:tflint", "//infra/remote-development:lint", "//infra/remote-development:lint:tflint", "//infra/tailnet:lint", "//infra/tailnet:lint:tflint", "//infra/work-graph:lint", "//infra/work-graph:lint:tflint"]
 
 [tasks."layout:check"]
 description = "Validate the monorepo project and package layout contract"
@@ -545,6 +549,54 @@ run = "bash scripts/rotate-preview-access-token.sh"
 description = "Audit GitHub Actions workflows for security issues with zizmor"
 run = "zizmor ."
 
+[tasks."security:codeql:info"]
+description = "Show the pinned local CodeQL bundle and query-pack source"
+run = "bash scripts/run-codeql-local.sh info"
+
+[tasks."security:codeql:install"]
+description = "Install and verify the pinned local CodeQL bundle"
+run = "bash scripts/run-codeql-local.sh install"
+
+[tasks."security:codeql:actions"]
+description = "Run local CodeQL security-extended analysis for GitHub Actions"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze actions"
+
+[tasks."security:codeql:cpp"]
+description = "Run local CodeQL analysis for native C++ and both firmware targets"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:cpp:host"]
+description = "Run local CodeQL analysis for native C++ only"
+depends = ["//:security:codeql:install"]
+run = "CODEQL_CPP_FIRMWARE_TARGETS=none bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:cpp:uno"]
+description = "Run local CodeQL analysis for native C++ and Uno firmware"
+depends = ["//:security:codeql:install"]
+run = "CODEQL_CPP_FIRMWARE_TARGETS=uno bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:cpp:esp32"]
+description = "Run local CodeQL analysis for native C++ and ESP32 firmware"
+depends = ["//:security:codeql:install"]
+run = "CODEQL_CPP_FIRMWARE_TARGETS=esp32 bash scripts/run-codeql-local.sh analyze c-cpp"
+
+[tasks."security:codeql:javascript-typescript"]
+description = "Run local CodeQL security-extended analysis for JavaScript and TypeScript"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze javascript-typescript"
+
+[tasks."security:codeql:python"]
+description = "Run local CodeQL security-extended analysis for Python"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh analyze python"
+
+[tasks."security:codeql"]
+description = "Run every pinned local CodeQL security-extended analysis"
+depends = ["//:security:codeql:install"]
+run = "bash scripts/run-codeql-local.sh all"
+
 [tasks."security:secrets"]
 description = "Scan staged changes for secrets with gitleaks"
 run = "gitleaks git --pre-commit --staged --redact --verbose"
@@ -579,7 +631,7 @@ if [ "${PERSONAL_SITE_DOPPLER_WRAPPED:-}" != "1" ]; then
     -- doppler run \
       --project "${DOPPLER_PROJECT:-personal-site}" \
       --config "${DOPPLER_RECIPE_API_CONFIG:-dev_recipe_api}" \
-      --preserve-env=NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH,CF_IMAGES_ACCOUNT_HASH,POSTHOG_KEY,NEXT_PUBLIC_POSTHOG_KEY,POSTHOG_HOST,NEXT_PUBLIC_POSTHOG_HOST,POSTHOG_OTLP_BASE_URL,POSTHOG_API_HOST,POSTHOG_ASSETS_HOST,RECIPE_API_URL,RECIPE_API_PREVIEW_ORIGIN_TEMPLATE,CF_PAGES_HOST \
+      --preserve-env=NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH,CF_IMAGES_ACCOUNT_HASH,POSTHOG_KEY,NEXT_PUBLIC_POSTHOG_KEY,POSTHOG_HOST,NEXT_PUBLIC_POSTHOG_HOST,POSTHOG_OTLP_BASE_URL,POSTHOG_API_HOST,POSTHOG_ASSETS_HOST,RECIPE_API_URL,RECIPE_API_PREVIEW_ORIGIN_TEMPLATE,PERSONAL_FINANCE_API_URL,PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE,CF_PAGES_HOST \
       -- "$0" "$@"
 fi
 
@@ -700,56 +752,110 @@ exit "$STATUS"
 description = "Install all dependencies (root and workspaces)"
 run = "pnpm install"
 
+[tasks."sonar:reports"]
+description = "Plan, generate and transfer affected CI coverage reports"
+env = { SONAR_MISE_BIN = "{{mise_bin}}" }
+run = "node scripts/sonar-reports.mjs"
+
+[tasks."sonar:reports:test"]
+description = "Check the coverage groups and CI report handoff"
+env = { SONAR_MISE_BIN = "{{mise_bin}}" }
+depends = ["//:install"]
+run = "pnpm exec vitest run scripts/sonar-reports.test.ts"
+
 [tasks."sonar:coverage"]
 description = "Generate all coverage reports imported by SonarQube Cloud"
+depends = ["//:sonar:coverage:ui", "//:sonar:coverage:finance", "//:sonar:coverage:node", "//:sonar:coverage:native"]
+
+[tasks."sonar:coverage:ui"]
+description = "Generate UI unit coverage"
+depends = ["//ui:test:coverage"]
+
+[tasks."sonar:coverage:finance"]
+description = "Generate The Long Sum unit coverage"
+depends = ["//ui:finance:coverage"]
+
+[tasks."sonar:coverage:node"]
+description = "Generate package, Worker and pipeline Node.js coverage"
+depends = ["//:sonar:coverage:node-unit", "//:sonar:coverage:node-apps", "//:sonar:coverage:node-db"]
+
+[tasks."sonar:coverage:node-db"]
+description = "Generate Node.js coverage for suites that start PostgreSQL"
 depends = [
-    "//ai-review:test:coverage",
-    "//cpp/autonomic-satellite-swarm:coverage",
-    "//ui:test:coverage",
+    "//packages/personal-finance-data:test:coverage",
+    "//packages/work-graph-db:test:coverage",
+    "//packages/wedding-planner-data:test:integration:coverage",
+    "//workers/recipe-api:test:integration:coverage",
+]
+
+[tasks."sonar:coverage:node-unit"]
+description = "Generate Node.js package unit coverage"
+depends = [
     "//packages/agent-auth:test:coverage",
     "//packages/agent-auth-mcp:test:coverage",
     "//packages/agent-coordinator-domain:test:coverage",
     "//packages/ai-review-domain:test:coverage",
     "//packages/browser-base:test:coverage",
     "//packages/cedar-authorization:test:coverage",
-    "//packages/data-artifacts:test:coverage",
     "//packages/drizzle-postgres:test:coverage",
+    "//packages/finance-money:test:coverage",
+    "//packages/finance-imports:test:coverage",
+    "//packages/finance-portfolio:test:coverage",
     "//packages/finance-housing-indices:test:coverage",
     "//packages/finance-inflation-indices:test:coverage",
     "//packages/finance-tax-rules:test:coverage",
+    "//packages/github-client:test:coverage",
     "//packages/inbox-signal-data:test:coverage",
     "//packages/iso-codes:test:coverage",
     "//packages/mdx-rendering:test:coverage",
-    "//packages/ml-evaluation:test:coverage",
-    "//packages/pathologize-data-products:test:coverage",
-    "//packages/pathologize-tiler:test:coverage",
-    "//packages/ultralytics-extensions:test:coverage",
     "//packages/node-base:test:coverage",
     "//packages/object-storage:test:coverage",
     "//packages/observability:test:coverage",
     "//packages/personal-finance-contracts:test:coverage",
-    "//packages/personal-finance-data:test:coverage",
     "//packages/planning-case-domain:test:coverage",
     "//packages/platform-contracts:test:coverage",
     "//packages/project-economics-domain:test:coverage",
-    "//packages/project-generator:test:coverage",
     "//packages/recipe-domain:test:coverage",
     "//packages/recipe-parsing:test:coverage",
     "//packages/ts-base:test:coverage",
+    "//packages/ui:test:coverage",
     "//packages/work-graph-cli:test:coverage",
-    "//packages/work-graph-db:test:coverage",
     "//packages/work-graph-domain:test:coverage",
     "//packages/writing-editor-domain:test:coverage",
-    "//packages/wedding-planner-data:test:integration:coverage",
     "//packages/wedding-planner-domain:test:coverage",
+]
+
+[tasks."sonar:coverage:node-apps"]
+description = "Generate Node.js application, pipeline and project generator coverage"
+depends = [
+    "//ai-review:test:coverage",
+    "//packages/project-generator:test:coverage",
     "//ml-pipelines/recipe-parsing:test:coverage",
     "//ml-pipelines/recipe-dataset:test:coverage",
     "//ml-pipelines/ai-review-evaluation:test:coverage",
-    "//ml-pipelines/financial-document-idp-evaluation:test:coverage",
-    "//ml-pipelines/annotation-workbench-service:test:coverage",
-    "//ml-pipelines/pathologize-benchmark-contracts:test:coverage",
-    "//ml-pipelines/pathologize-cell-analysis-benchmark:test:coverage",
-    "//ml-pipelines/pathologize-data-registry:test:coverage",
+    "//ml-pipelines/writing-editor-evaluation:test:coverage",
+    "//workers/recipe-api:test:coverage",
+    "//workers/recipe-ingest:test:coverage",
+    "//workers/finance-tax-monitor:test:coverage",
+    "//workers/personal-finance-api:test:coverage",
+    "//workers/wedding-planner-api:test:coverage",
+    "//workers/work-graph-api:test:coverage",
+    "//workers/work-graph-observer:test:coverage",
+]
+
+[tasks."sonar:coverage:native"]
+description = "Generate Python and C++ coverage"
+depends = [
+    "//:sonar:coverage:native-cpp",
+    "//:sonar:coverage:native-python",
+    "//:sonar:coverage:native-benchmarks",
+]
+
+[tasks."sonar:coverage:native-cpp"]
+description = "Generate C++ and data pipeline coverage"
+depends = [
+    "//cpp/autonomic-satellite-swarm:coverage",
+    "//ui:markets:coverage",
     "//data-products/grandqc/mpp20:test:coverage",
     "//data-products/nucls/corrected-single-rater:test:coverage",
     "//data-products/monusac/challenge-2020:test:coverage",
@@ -765,17 +871,76 @@ depends = [
     "//data-products/pathologize/nucleus-analysis:test:coverage",
     "//data-products/pathologize/tissue-segmentation:test:coverage",
     "//data-products/proteomexchange/pxd064700:test:coverage",
-    "//ml-pipelines/pathologize-slide-quality-benchmark:test:coverage",
-    "//ml-pipelines/pathologize-tiling-benchmark:test:coverage",
-    "//ml-pipelines/wsi-analysis:test:coverage",
     "//data-pipelines/work-graph-analytics:test:coverage",
-    "//ml-pipelines/writing-editor-evaluation:test:coverage",
-    "//workers/recipe-api:test:coverage",
-    "//workers/recipe-api:test:integration:coverage",
-    "//workers/recipe-ingest:test:coverage",
-    "//workers/finance-tax-monitor:test:coverage",
-    "//workers/personal-finance-api:test:coverage",
-    "//workers/wedding-planner-api:test:coverage",
-    "//workers/work-graph-api:test:coverage",
-    "//workers/work-graph-observer:test:coverage",
 ]
+
+[tasks."sonar:coverage:native-python"]
+description = "Generate Python package and analysis coverage"
+depends = [
+    "//packages/data-artifacts:test:coverage",
+    "//packages/ml-evaluation:test:coverage",
+    "//packages/pathologize-data-products:test:coverage",
+    "//packages/pathologize-tiler:test:coverage",
+    "//packages/ultralytics-extensions:test:coverage",
+    "//ml-pipelines/financial-document-idp-evaluation:test:coverage",
+    "//ml-pipelines/annotation-workbench-service:test:coverage",
+    "//ml-pipelines/pathologize-benchmark-contracts:test:coverage",
+    "//ml-pipelines/pathologize-slide-quality-benchmark:test:coverage",
+    "//ml-pipelines/wsi-analysis:test:coverage",
+]
+
+[tasks."sonar:coverage:native-benchmarks"]
+description = "Generate benchmark coverage alongside the shared registry"
+depends = [
+    "//ml-pipelines/pathologize-cell-analysis-benchmark:test:coverage",
+    "//ml-pipelines/pathologize-data-registry:test:coverage",
+    "//ml-pipelines/pathologize-tiling-benchmark:test:coverage",
+]
+
+[tasks."finance:test:fuzz"]
+depends = [
+    "//packages/finance-portfolio:test:fuzz",
+    "//packages/finance-tax-rules:test:fuzz",
+    "//packages/finance-imports:test:fuzz",
+]
+
+[tasks."finance:check"]
+depends = [
+    "//packages/finance-money:check", "//packages/finance-portfolio:check",
+    "//packages/finance-tax-rules:check",
+    "//packages/finance-imports:check",
+]
+
+[tasks."finance:signoff:quick"]
+description = "Run the fast Personal Finance UI, domain, contract and API sign-off"
+run = "bash scripts/run-finance-signoff.sh quick"
+
+[tasks."finance:signoff"]
+description = "Run the complete Personal Finance sign-off in parallel"
+run = "bash scripts/run-finance-signoff.sh full"
+
+[tasks."finance:signoff:shared-db"]
+description = "Run the two finance suites that clean the same database in order"
+depends = ["//packages/personal-finance-data:check"]
+depends_post = ["//workers/personal-finance-api:test:integration"]
+
+[tasks."signoff:register"]
+alias = "finance:signoff:register"
+description = "Register the shared HQ sign-off GitHub App on the Pi"
+run = "bash homelab/finance-signoff/register.sh"
+
+[tasks."finance:signoff:submit"]
+description = "Request and publish verified evidence for a finance PR number"
+run = "bash homelab/finance-signoff/submit.sh submit"
+
+[tasks."finance:signoff:verify"]
+description = "Verify the enabled App's evidence for the checked-out PR head"
+run = "bash homelab/finance-signoff/submit.sh verify"
+
+[tasks."finance:signoff:test"]
+description = "Test signed finance merge evidence and scope handling"
+run = ["node --test homelab/finance-signoff/*.test.mjs", "bash homelab/finance-signoff/budget.test.sh"]
+
+[tasks."finance:benchmark"]
+depends = ["//:install"]
+run = "pnpm exec tsx packages/finance-portfolio/tests/money.benchmark.ts"

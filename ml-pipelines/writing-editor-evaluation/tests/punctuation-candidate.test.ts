@@ -128,7 +128,7 @@ function createCandidateFixture() {
     runtime: {
       pythonVersion: "3.14.7",
       torchVersion: "2.13.0+cu126",
-      transformersVersion: "5.17.0",
+      transformersVersion: "5.25.0",
       cudaVersion: "12.6",
       device: "cuda",
       gpuName: "Fixture GPU",

@@ -1,15 +1,10 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@hq/ui/sheet";
 import { Menu } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import { useNavbarActions } from "@/contexts/navbar-actions-context";
 import type { TechnologyBadgeView } from "@/lib/domain/technology/technologyViews";
 import { TechNavContent } from "./tech-nav-content";

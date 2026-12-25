@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
 import { useId, useState } from "react";
 import {
   roomPosition,
@@ -7,8 +9,6 @@ import {
   tableAppearance,
 } from "@/app/_projects/wedding-planner/application/room-layout";
 import type { TablePlan } from "@/app/_projects/wedding-planner/application/types";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 export type RoomTableOption = { id: string; capacity: number };
 

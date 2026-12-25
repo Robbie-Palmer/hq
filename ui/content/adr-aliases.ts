@@ -543,6 +543,10 @@ export const legacyADRAliases = [
     target: "homelab:021-cloud-remote-development-plane",
   },
   {
+    alias: "homelab:035-bound-vector-attic-failure-domain",
+    target: "homelab:036-bound-vector-attic-failure-domain",
+  },
+  {
     alias: "personal-knowledge-graph:049-zizmor",
     target: "personal-knowledge-graph:048-zizmor",
   },

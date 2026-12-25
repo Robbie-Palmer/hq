@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import {
   type TouchEvent,
   useCallback,
@@ -7,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button } from "@/components/ui/button";
 import {
   loadTermResolutionAudit,
   loadTermReviewQueue,

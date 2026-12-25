@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import {
   AlertCircle,
   Camera,
@@ -19,7 +20,6 @@ import {
   type RecipeImportStatus,
 } from "recipe-domain/import-storage";
 import { isRecord } from "ts-base/records";
-import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/api/http";
 
 export type PhotoRecipeImportDraft = {

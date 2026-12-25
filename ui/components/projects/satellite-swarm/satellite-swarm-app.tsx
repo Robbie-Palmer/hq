@@ -1,7 +1,7 @@
+import { Button } from "@hq/ui/button";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { siGithub } from "simple-icons";
-import { Button } from "@/components/ui/button";
 import { DeferredSatelliteSwarmSimulation } from "./deferred-satellite-swarm-simulation";
 
 function GithubBrandIcon() {
