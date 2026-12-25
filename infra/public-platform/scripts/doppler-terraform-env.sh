@@ -11,7 +11,7 @@ if [[ "${DOPPLER_TERRAFORM_ENV_WRAPPED:-}" != "1" ]]; then
     exec doppler run --project "$project" --config "$pages_env_config" -- doppler run \
       --project "$project" \
       --config "$infra_config" \
-      --preserve-env=CF_IMAGES_ACCOUNT_HASH,NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH,POSTHOG_KEY,NEXT_PUBLIC_POSTHOG_KEY,POSTHOG_HOST,NEXT_PUBLIC_POSTHOG_HOST,POSTHOG_OTLP_BASE_URL,RECIPE_API_URL,RECIPE_API_PREVIEW_ORIGIN_TEMPLATE,CF_PAGES_HOST \
+      --preserve-env=CF_IMAGES_ACCOUNT_HASH,NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH,POSTHOG_KEY,NEXT_PUBLIC_POSTHOG_KEY,POSTHOG_HOST,NEXT_PUBLIC_POSTHOG_HOST,POSTHOG_OTLP_BASE_URL,RECIPE_API_URL,RECIPE_API_PREVIEW_ORIGIN_TEMPLATE,PERSONAL_FINANCE_API_URL,PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE,PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID,PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET,PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID,PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_SECRET,CF_PAGES_HOST \
       -- bash "$0" "$@"
   elif [[ "${CI:-}" != "true" ]]; then
     echo "Cannot run Terraform locally: doppler is required." >&2
@@ -43,6 +43,12 @@ set_if_unset POSTHOG_API_KEY "${POSTHOG_PERSONAL_API_KEY:-}"
 set_if_unset TF_VAR_posthog_api_key "${POSTHOG_API_KEY:-}"
 set_if_unset TF_VAR_recipe_api_preview_origin_template "${RECIPE_API_PREVIEW_ORIGIN_TEMPLATE:-}"
 set_if_unset TF_VAR_recipe_api_url "${RECIPE_API_URL:-}"
+set_if_unset TF_VAR_personal_finance_production_access_client_id "${PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID:-}"
+set_if_unset TF_VAR_personal_finance_production_access_client_secret "${PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET:-}"
+set_if_unset TF_VAR_personal_finance_preview_access_client_id "${PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID:-}"
+set_if_unset TF_VAR_personal_finance_preview_access_client_secret "${PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_SECRET:-}"
+set_if_unset TF_VAR_personal_finance_api_preview_origin_template "${PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE:-}"
+set_if_unset TF_VAR_personal_finance_api_url "${PERSONAL_FINANCE_API_URL:-}"
 set_if_unset TF_VAR_cf_pages_host "${CF_PAGES_HOST:-}"
 set_if_unset TF_VAR_slack_webhook_url "${CLOUDFLARE_SLACK_WEBHOOK_URL:-}"
 

@@ -35,7 +35,8 @@ Secrets and config mirrored from Doppler:
       - Account.Workers R2 Storage: Edit
       - Account.Hyperdrive: Edit
       - Account.Account Rulesets: Edit
-      - Zone.DNS: Edit, scoped to `robbiepalmer.me`
+      - Zone.DNS: Edit, scoped to `robbiepalmer.me` and `thelongsum.com`
+      - Zone.Dynamic URL Redirects: Edit, scoped to `thelongsum.com`
       - Zone.Cache Settings: Edit, scoped to `robbiepalmer.me`
       - Zone.Transform Rules: Edit, scoped to `robbiepalmer.me`
    - Do not reuse this token for Pages/Workers deployment or AI-review.
@@ -117,6 +118,69 @@ credentials. Restrict it to the default branch and follow the same runbook.
 The account-foundation registry owns the `personal-site` HCP Terraform
 workspace and keeps it in local execution mode. Its state payload remains owned
 by this root. Do not recreate or change the workspace in HCP settings.
+
+## The Long Sum
+
+This root imports the existing `thelongsum.com` zone and manages the
+`thelongsum` Pages project, proxied apex and `www` records, custom domains
+and the redirect from `www` to the apex. Cloudflare Registrar handles renewal.
+The redirect preserves the path and query string.
+
+The two Next.js apps share the `ui` pnpm workspace. The personal site builds
+`ui/app` into `ui/out` and redirects `/finance`, `/assettracker` and their
+deep links to The Long Sum. The finance app owns its root layout, routes,
+configuration and tests in `ui/personal-finance-app`. Its Pages project
+receives only `ui/personal-finance-app/out`. The personal site's Pages
+Functions, including the `/api/finance` proxy, stay on the personal site.
+
+Use `mise //ui:finance:dev` and open `/assettracker` to work on the app.
+Browser storage is specific to each origin. Users with data on the old
+origin need to export a backup before cutover and restore it on The Long Sum.
+
+UI CI and CD select each site independently. Changes to shared components or
+workspace dependencies can select both. The finance CI job runs
+`mise //ui:finance:test` and `mise //ui:finance:integration`. The latter
+builds the static export and tests it in Chromium. On `main`, UI CD runs
+the unit tests and `mise //ui:finance:build`, publishes the verified export
+with `mise run --skip-deps //ui:finance:deploy` and runs
+`mise run //ui:finance:smoke -- --verify-build`. Only the upload step
+receives Cloudflare credentials. Both sites use the `production-site-ui`
+environment and have separate deployment queues.
+
+To roll back, select an earlier production deployment in the `thelongsum`
+Pages project. The personal site has its own deployment history.
+
+The [account foundation inventory](../account-foundation/cloudflare-token-migration.yaml)
+declares the zone grants for the existing Terraform token. The bootstrap task
+checks the account, provisioner and live permission groups. It reports missing
+grants by default. Append `-- --apply` to add them in separate policies without
+rotating the token or revoking other permissions.
+
+```bash
+doppler run --project cloudflare-token-bootstrap --config ops_provisioner -- \
+  mise run //infra/account-foundation:cloudflare-token-bootstrap:public-zones
+```
+
+## Finance API credentials for Pages
+
+Pages needs a separate Cloudflare Access service token for each Finance Worker.
+Configure these four secrets in Doppler `personal-site/prd_infra` and sync them to the
+GitHub `production-infra` environment with `scripts/sync-doppler-github-envs.sh`.
+
+| Pages deployment | Client ID | Client secret |
+| --- | --- | --- |
+| Production | `PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID` | `PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET` |
+| Preview | `PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID` | `PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_SECRET` |
+
+Each pair must match a token allowed by the corresponding Worker's Access policy.
+For preview, check the service token selected by `CF_ACCESS_SERVICE_TOKEN_ID` in
+`personal-finance-operations/preview`. Keep the Pages QA token in `dev_agent` separate.
+The local Terraform wrapper accepts the same four names from `dev_pages_env`.
+
+Terraform rejects partial pairs and reuse across environments. It allows both values
+to be absent during bootstrap. The deployed proxy returns HTTP 503 until its pair is set.
+Run `mise //infra/public-platform:test:finance-proxy` after initialising Terraform to
+verify the mapping with mock providers and synthetic credentials.
 
 ## Local Development
 

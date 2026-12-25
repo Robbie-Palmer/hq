@@ -1,7 +1,7 @@
+import { Button } from "@hq/ui/button";
+import { Slider } from "@hq/ui/slider";
+import { cn } from "@hq/ui/styles";
 import { Check, Eye, EyeOff, ImageIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
-import { cn } from "@/lib/generic/styles";
 import { assetUrl } from "../api/review-service";
 import type {
   Proposal,

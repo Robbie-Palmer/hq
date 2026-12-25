@@ -13,6 +13,12 @@ PROVISION_PATH = (
     / "scripts"
     / "provision.py"
 )
+K3S_PROVISION_PATH = (
+    pathlib.Path(__file__).parents[2]
+    / "k3s"
+    / "scripts"
+    / "provision-media.sh"
+)
 SPEC = importlib.util.spec_from_file_location("media_provision", PROVISION_PATH)
 assert SPEC is not None and SPEC.loader is not None
 media_provision = importlib.util.module_from_spec(SPEC)
@@ -32,6 +38,64 @@ class FakeApi:
 
 
 class MediaProvisionTests(unittest.TestCase):
+    def test_configures_prowlarr_outbound_proxy(self):
+        config = {"id": 1, "proxyEnabled": False, "instanceName": "Prowlarr"}
+        api = FakeApi({"/api/v1/config/host": config})
+
+        with mock.patch.object(
+            media_provision, "PROWLARR_PROXY_HOST", "media-vpn-proxy"
+        ):
+            media_provision.ensure_prowlarr_proxy(api)
+
+        self.assertEqual(
+            api.puts,
+            [("/api/v1/config/host", {
+                **config,
+                "proxyEnabled": True,
+                "proxyType": "http",
+                "proxyHostname": "media-vpn-proxy",
+                "proxyPort": 8888,
+                "proxyUsername": "",
+                "proxyPassword": "",
+                "proxyBypassFilter": "localhost,127.0.0.1,*.media.svc.cluster.local",
+                "proxyBypassLocalAddresses": True,
+            })],
+        )
+
+    def test_leaves_matching_prowlarr_proxy_unchanged(self):
+        config = {
+            "proxyEnabled": True,
+            "proxyType": "http",
+            "proxyHostname": "media-vpn-proxy",
+            "proxyPort": 8888,
+            "proxyUsername": "",
+            "proxyPassword": "",
+            "proxyBypassFilter": "localhost,127.0.0.1,*.media.svc.cluster.local",
+            "proxyBypassLocalAddresses": True,
+        }
+        api = FakeApi({"/api/v1/config/host": config})
+
+        with mock.patch.object(
+            media_provision, "PROWLARR_PROXY_HOST", "media-vpn-proxy"
+        ):
+            media_provision.ensure_prowlarr_proxy(api)
+
+        self.assertEqual(api.puts, [])
+
+    def test_compose_provisioning_does_not_enable_k3s_proxy(self):
+        api = FakeApi({})
+
+        with mock.patch.object(media_provision, "PROWLARR_PROXY_HOST", None):
+            media_provision.ensure_prowlarr_proxy(api)
+
+        self.assertEqual(api.puts, [])
+
+    def test_k3s_provisioning_enables_internal_proxy(self):
+        script = K3S_PROVISION_PATH.read_text(encoding="utf-8")
+
+        self.assertIn('export PROWLARR_PROXY_HOST="media-vpn-proxy"', script)
+        self.assertIn('export PROWLARR_PROXY_PORT="8888"', script)
+
     def test_updates_existing_download_client_cleanup_policy(self):
         client = {
             "id": 7,

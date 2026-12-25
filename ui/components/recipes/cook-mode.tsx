@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -18,7 +19,6 @@ import type { CookingOutcome } from "recipe-domain/cook-log";
 import { normalizeSlug } from "ts-base/strings";
 import { AddTimerPopover } from "@/components/recipes/add-timer-popover";
 import { CookingOutcomeDialog } from "@/components/recipes/cooking-outcome-dialog";
-import { Button } from "@/components/ui/button";
 import { useCookModeNavigation } from "@/hooks/use-cook-mode-navigation";
 import { useCookingTimer } from "@/hooks/use-cooking-timers";
 import {

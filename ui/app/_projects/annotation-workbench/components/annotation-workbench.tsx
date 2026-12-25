@@ -1,5 +1,8 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
 import {
   AlertCircle,
   ChevronLeft,
@@ -7,9 +10,6 @@ import {
   Database,
   RefreshCw,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { ReviewItem, ReviewSession } from "../domain/review-contract";
 import { chooseProposal } from "../domain/review-draft";
 import { CompletionSummary } from "./completion-summary";

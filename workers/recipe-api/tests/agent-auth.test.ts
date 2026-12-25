@@ -1,4 +1,5 @@
 import type { AgentAuthEvent, AgentSession } from "@better-auth/agent-auth";
+import { DrizzleQueryError } from "drizzle-orm";
 import type { Db } from "recipe-db";
 import * as schema from "recipe-db/schema";
 import { emptyPantryFreshness } from "recipe-domain/pantry";
@@ -68,12 +69,13 @@ function secondaryStorageDb(
     writes: [] as Array<{ key: string; value: string; expiresAt: Date }>,
     deleteCount: 0,
   };
+  const read = vi.fn(async () => state.rows);
   const db = {
     select: () => {
       const query = {
         from: () => query,
         where: () => query,
-        limit: () => Promise.resolve(state.rows),
+        limit: read,
       };
       return query;
     },
@@ -94,7 +96,29 @@ function secondaryStorageDb(
       },
     }),
   } as unknown as Db;
-  return { db, state };
+  return { db, state, read };
+}
+
+function failingStorageRead(error: Error) {
+  const { db, state, read } = secondaryStorageDb([
+    { value: "current-session", expiresAt: new Date(Date.now() + 60_000) },
+  ]);
+  read.mockRejectedValueOnce(error);
+  const { secondaryStorage } = createAuth(db, {
+    BETTER_AUTH_URL: "https://recipes.example.test",
+    BETTER_AUTH_SECRET: "test-secret-at-least-32-characters-long",
+  }).options;
+  if (!secondaryStorage) throw new Error("Secondary storage was not configured");
+  return { secondaryStorage, read, state };
+}
+
+function failingDrizzleRead(code?: string, message = "query failed") {
+  const failure = new DrizzleQueryError(
+    "select value from auth_secondary_storage",
+    ["sensitive-session-key"],
+    Object.assign(new Error(message), code ? { code } : {}),
+  );
+  return { ...failingStorageRead(failure), failure };
 }
 
 function jtiReservationDb() {
@@ -347,6 +371,59 @@ describe("recipe Agent Auth capabilities", () => {
 
     state.rows = [];
     await expect(storage.get("jti:missing")).resolves.toBeNull();
+  });
+
+  it.each([
+    [undefined, "Network connection lost."],
+    ["CONNECTION_CLOSED", "write CONNECTION_CLOSED"],
+    ["08006", "connection failure"],
+    ["58000", "Internal error."],
+  ])("recovers a failed secondary storage read (%s)", async (code, message) => {
+    const { secondaryStorage, read, state } = failingDrizzleRead(code, message);
+    await expect(secondaryStorage.get("sensitive-session-key")).resolves.toBe(
+      "current-session",
+    );
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(state.writes).toHaveLength(0);
+    expect(state.deleteCount).toBe(0);
+  });
+
+  it("still checks expiration when a storage read recovers", async () => {
+    const { secondaryStorage, read, state } = failingDrizzleRead("EPIPE");
+    state.rows = [{ value: "expired-session", expiresAt: new Date(0) }];
+    await expect(secondaryStorage.get("sensitive-session-key")).resolves.toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(state.deleteCount).toBe(1);
+  });
+
+  it("rejects a second connection failure without leaking the key", async () => {
+    const { secondaryStorage, read, failure } = failingDrizzleRead("ECONNRESET");
+    read.mockRejectedValueOnce(failure);
+    await expect(secondaryStorage.get("sensitive-session-key")).rejects.toThrow(
+      /^Auth storage read failed \(ECONNRESET\)$/,
+    );
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("propagates non-query failures unchanged without retrying", async () => {
+    const failure = new TypeError("Unexpected storage result");
+    const { secondaryStorage, read } = failingStorageRead(failure);
+
+    await expect(secondaryStorage.get("session-key")).rejects.toBe(failure);
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [undefined, "unknown"],
+    ["42501", "42501"],
+    ["58000", "58000"],
+    ["unrecognized-private-data", "unknown"],
+  ])("does not retry other storage errors (%s)", async (code, safeCode) => {
+    const { secondaryStorage, read } = failingDrizzleRead(code);
+    await expect(
+      secondaryStorage.get("sensitive-session-key"),
+    ).rejects.toMatchObject({ message: `Auth storage read failed (${safeCode})` });
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it("atomically reserves JTI keys before Better Auth stores them", async () => {

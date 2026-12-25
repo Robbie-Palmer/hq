@@ -1,9 +1,10 @@
 "use client";
 
+import { badgeVariants } from "@hq/ui/badge";
+import { cn } from "@hq/ui/styles";
 import { BellRing, Pause, Timer, X } from "lucide-react";
 import { useCallback } from "react";
 import { AddTimerPopover } from "@/components/recipes/add-timer-popover";
-import { badgeVariants } from "@/components/ui/badge";
 import { useCookingTimer } from "@/hooks/use-cooking-timers";
 import {
   type CookingTimerState,
@@ -13,7 +14,6 @@ import {
   resumeTimer,
   startTimer,
 } from "@/lib/cooking/timerStore";
-import { cn } from "@/lib/generic/styles";
 
 type InlineTimerState = CookingTimerState | "idle";
 

@@ -1,13 +1,8 @@
 "use client";
 
+import { Card, CardDescription, CardHeader, CardTitle } from "@hq/ui/card";
 import Link from "next/link";
 import posthog from "posthog-js";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 
 interface Section {
   title: string;

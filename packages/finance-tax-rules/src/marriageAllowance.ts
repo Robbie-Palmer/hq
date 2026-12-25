@@ -1,3 +1,4 @@
+import { applyBasisPoints } from "finance-money";
 import { ruleDataset } from "./data";
 import type { Jurisdiction } from "./schema";
 
@@ -152,9 +153,7 @@ const marriageAllowanceRules: MarriageAllowanceRule[] = taxYears.map(
             .effectiveTo
         : "",
       transferableAllowancePence,
-      maximumRecipientReductionPence: Math.round(
-        (transferableAllowancePence * basicRateBasisPoints) / 10_000,
-      ),
+      maximumRecipientReductionPence: applyBasisPoints(transferableAllowancePence, basicRateBasisPoints),
       jurisdictions,
       application: {
         currentYearEffectiveFrom: "tax-year-start",
@@ -391,9 +390,7 @@ const taxWithAllowance = (
         name: band.name,
         amountPence,
         rateBasisPoints: band.rateBasisPoints,
-        taxPence: Math.round(
-          (amountPence * band.rateBasisPoints) / 10_000,
-        ),
+        taxPence: applyBasisPoints(amountPence, band.rateBasisPoints),
       });
       remaining -= amountPence;
     }

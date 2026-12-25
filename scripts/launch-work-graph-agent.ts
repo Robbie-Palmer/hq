@@ -6,7 +6,7 @@ import {
   T3Client,
   threadId,
   type ModelSelection,
-  type OrchestrationThreadShell,
+  type OrchestrationV2ThreadShell,
   type StartTurnInput,
   type ThreadId,
   type TurnHandle,
@@ -348,9 +348,9 @@ export function selectCodexProviders(
 }
 
 interface RecoveryThreadsClient {
-  get(threadId: ThreadId): Promise<OrchestrationThreadShell | undefined>;
+  get(threadId: ThreadId): Promise<OrchestrationV2ThreadShell | undefined>;
+  interrupt(threadId: ThreadId): Promise<void>;
   startTurn(input: StartTurnInput): Promise<TurnHandle>;
-  stopSession(threadId: ThreadId): Promise<void>;
 }
 
 export interface ProviderTurnAttempt {
@@ -391,14 +391,14 @@ async function stopFailedProviderSession(
   thread: ThreadId,
   timeoutMs: number,
 ): Promise<void> {
-  await threads.stopSession(thread);
+  await threads.interrupt(thread);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() <= deadline) {
     const shell = await threads.get(thread);
-    if (shell?.session === null || shell?.session?.status === "stopped") return;
+    if (shell?.activeRunId === null) return;
     await delay(100); // NOSONAR: Polling must wait for each session state before checking again.
   }
-  throw new Error(`T3 provider session for ${thread} did not stop cleanly`);
+  throw new Error(`T3 provider run for ${thread} did not stop cleanly`);
 }
 
 export async function startTurnWithProviderRecovery(input: {
@@ -626,7 +626,24 @@ async function main(): Promise<void> {
     const prompt = buildWorkerPrompt(selection.ticket.id, workGraphCli);
 
     const id = threadId(randomUUID());
-    const createdAt = new Date().toISOString();
+    const firstAttempt = attempts[0];
+    if (firstAttempt === undefined) {
+      throw new Error("No provider attempt is available");
+    }
+    await client.threads.launch({
+      threadId: id,
+      projectId: project.id,
+      title: `Work Graph: ${selection.ticket.title}`,
+      modelSelection: firstAttempt.modelSelection,
+      runtimeMode,
+      interactionMode: "default",
+      workspace: {
+        type: "worktree",
+        baseRef: baseBranch,
+        branch: `work-graph/${id}`,
+        startFromOrigin: true,
+      },
+    });
     const recovered = await startTurnWithProviderRecovery({
       attempts,
       threadId: id,
@@ -640,30 +657,6 @@ async function main(): Promise<void> {
         modelSelection: attempt.modelSelection,
         runtimeMode,
         interactionMode: "default",
-        ...(attemptIndex === 0
-          ? {
-              bootstrap: {
-                createThread: {
-                  projectId: project.id,
-                  title: `Work Graph: ${selection.ticket.title}`,
-                  modelSelection: attempt.modelSelection,
-                  runtimeMode,
-                  interactionMode: "default" as const,
-                  branch: null,
-                  worktreePath: null,
-                  createdAt,
-                },
-                prepareWorktree: {
-                  projectCwd: project.workspaceRoot,
-                  baseBranch,
-                  branch: `work-graph/${id}`,
-                  startFromOrigin: true,
-                  requireWorktree: true,
-                },
-                runSetupScript: true,
-              },
-            }
-          : {}),
       }),
     });
     const { provider, turn } = recovered;
