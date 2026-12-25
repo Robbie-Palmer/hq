@@ -41,7 +41,7 @@ const GithubAlertListItemSchema = z.looseObject({
   number: z.number().int().positive(),
   state: z.literal("open"),
   security_advisory: z.looseObject({
-    severity: z.enum(["low", "moderate", "high", "critical"]),
+    severity: z.enum(["low", "moderate", "medium", "high", "critical"]),
   }),
 });
 
@@ -110,7 +110,7 @@ function controllerReference(policy: VulnerabilityControllerPolicy) {
 
 function admissionSeverity(severity: string): "low" | "medium" | "high" | "critical" {
   if (severity === "moderate") return "medium";
-  return z.enum(["low", "high", "critical"]).parse(severity);
+  return z.enum(["low", "medium", "high", "critical"]).parse(severity);
 }
 
 export function workerRequired(decision: VulnerabilityCorrelationDecision): boolean {
@@ -150,7 +150,7 @@ async function listOpenAlertNumbers(
   repository: string,
   severities: readonly string[],
 ): Promise<number[]> {
-  const page = await github.paginateByPageNumber<unknown>(
+  const page = await github.paginateByCursor<unknown>(
     `/repos/${repository.split("/").map(encodeURIComponent).join("/")}/dependabot/alerts`,
     { perPage: 100, maxPages: 10, query: { state: "open" } },
   );
@@ -434,6 +434,24 @@ function requiredEnvironment(name: string): string {
   return z.string().min(1).parse(process.env[name]);
 }
 
+export function readControllerAccessToken(file: string): string {
+  return z.string().trim().min(1).parse(readFileSync(file, "utf8"));
+}
+
+export async function withRotatingControllerAccessToken<T>(
+  file: string,
+  operation: (accessToken: string) => Promise<T>,
+): Promise<T> {
+  const initialToken = readControllerAccessToken(file);
+  try {
+    return await operation(initialToken);
+  } catch (error) {
+    const replacementToken = readControllerAccessToken(file);
+    if (replacementToken === initialToken) throw error;
+    return operation(replacementToken);
+  }
+}
+
 export function loadPolicy(directory: string): {
   authorizer: ControllerAuthorizer;
   policy: VulnerabilityControllerPolicy;
@@ -480,13 +498,17 @@ export function t3WorkerLauncher(input: {
       const url = new URL(`/${descriptor.environmentId}/${id}`, input.origin).toString();
       let existing = await client.threads.get(id);
       if (
-        existing?.latestTurn?.state === "running" ||
-        existing?.latestTurn?.state === "completed"
+        existing?.status === "preparing" ||
+        existing?.status === "queued" ||
+        existing?.status === "running" ||
+        existing?.status === "starting" ||
+        existing?.status === "waiting" ||
+        existing?.status === "completed"
       ) {
         return { threadId: id, url };
       }
       if (
-        existing?.latestTurn === null &&
+        existing?.status === "idle" &&
         existing.worktreePath === null
       ) {
         await client.threads.delete(id);
@@ -510,7 +532,26 @@ export function t3WorkerLauncher(input: {
         serviceTier: "priority",
       });
       const prompt = buildVulnerabilityWorkerPrompt(decision);
-      const createdAt = new Date().toISOString();
+      if (existing === undefined) {
+        const firstAttempt = attempts[0];
+        if (firstAttempt === undefined) {
+          throw new Error("No provider attempt is available");
+        }
+        await client.threads.launch({
+          threadId: id,
+          projectId: project.id,
+          title: `Severe vulnerability: ${decision.alert.package.name}`,
+          modelSelection: firstAttempt.modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          workspace: {
+            type: "worktree",
+            baseRef: input.baseBranch,
+            branch: `agent-coordinator/${id}`,
+            startFromOrigin: true,
+          },
+        });
+      }
       await startTurn({
         attempts,
         threadId: id,
@@ -526,30 +567,6 @@ export function t3WorkerLauncher(input: {
           ),
           runtimeMode: "full-access",
           interactionMode: "default",
-          ...(existing === undefined && attemptIndex === 0
-            ? {
-                bootstrap: {
-                  createThread: {
-                    projectId: project.id,
-                    title: `Severe vulnerability: ${decision.alert.package.name}`,
-                    modelSelection: attempt.modelSelection,
-                    runtimeMode: "full-access" as const,
-                    interactionMode: "default" as const,
-                    branch: null,
-                    worktreePath: null,
-                    createdAt,
-                  },
-                  prepareWorktree: {
-                    projectCwd: project.workspaceRoot,
-                    baseBranch: input.baseBranch,
-                    branch: `agent-coordinator/${id}`,
-                    startFromOrigin: true,
-                    requireWorktree: true,
-                  },
-                  runSetupScript: true,
-                },
-              }
-            : {}),
         }),
       });
       return { threadId: id, url };
@@ -567,29 +584,38 @@ async function main(): Promise<void> {
   const workGraph = new WorkGraphClient(
     resolveClientConfig({ accessAllowedOrigins: [] }, process.env),
   );
-  const launcher = t3WorkerLauncher({
-    accessToken: requiredEnvironment("T3_ACCESS_TOKEN"),
-    baseBranch: process.env.AGENT_COORDINATOR_BASE_BRANCH ?? "main",
-    origin: requiredEnvironment("T3_ORIGIN"),
-    projectRoot: requiredEnvironment("AGENT_COORDINATOR_PROJECT_ROOT"),
-  });
-  try {
-    while (true) {
-      const result = await reconcileSevereVulnerabilities({
-        authorizer,
-        github,
-        launchWorker: (decision) => launcher.launch(decision),
-        now: () => new Date(),
-        policy,
-        workGraph,
-      });
-      process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), ...result })}\n`);
-      await new Promise((resolve) =>
-        setTimeout(resolve, policy.reconciliation.intervalSeconds * 1_000),
-      );
-    }
-  } finally {
-    await launcher.client.close();
+  const tokenFile = requiredEnvironment("T3_CONTROLLER_TOKEN_FILE");
+  const baseBranch = process.env.AGENT_COORDINATOR_BASE_BRANCH ?? "main";
+  const origin = requiredEnvironment("T3_ORIGIN");
+  const projectRoot = requiredEnvironment("AGENT_COORDINATOR_PROJECT_ROOT");
+  while (true) {
+    const result = await withRotatingControllerAccessToken(
+      tokenFile,
+      async (accessToken) => {
+        const launcher = t3WorkerLauncher({
+          accessToken,
+          baseBranch,
+          origin,
+          projectRoot,
+        });
+        try {
+          return await reconcileSevereVulnerabilities({
+            authorizer,
+            github,
+            launchWorker: (decision) => launcher.launch(decision),
+            now: () => new Date(),
+            policy,
+            workGraph,
+          });
+        } finally {
+          await launcher.client.close();
+        }
+      },
+    );
+    process.stdout.write(`${JSON.stringify({ at: new Date().toISOString(), ...result })}\n`);
+    await new Promise((resolve) =>
+      setTimeout(resolve, policy.reconciliation.intervalSeconds * 1_000),
+    );
   }
 }
 

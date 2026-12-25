@@ -1,18 +1,18 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@hq/ui/tooltip";
 import { Check, Link2, Linkedin } from "lucide-react";
 import Link from "next/link";
 import posthog from "posthog-js";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { siX, siYcombinator } from "simple-icons";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   getShareUrl,
   type SharePlatform,

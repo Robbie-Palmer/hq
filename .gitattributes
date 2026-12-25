@@ -9,3 +9,7 @@ ui/public/recipe-site-design/** linguist-generated
 packages/work-graph-cli/src/generated/** linguist-generated
 workers/work-graph-api/openapi.json linguist-generated
 workers/recipe-api/openapi.json linguist-generated
+
+# Unified diffs use a leading space for context, including blank context lines;
+# checking the patch artifact as ordinary source produces false whitespace errors.
+homelab/images/shelfbridge/*.patch -whitespace

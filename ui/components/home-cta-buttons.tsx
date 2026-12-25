@@ -1,8 +1,8 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import Link from "next/link";
 import posthog from "posthog-js";
-import { Button } from "@/components/ui/button";
 
 interface CTAButtonProps {
   href: string;

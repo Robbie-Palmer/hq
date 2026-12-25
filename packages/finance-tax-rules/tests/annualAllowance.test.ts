@@ -445,3 +445,11 @@ describe("pension annual allowance", () => {
     });
   });
 });
+
+it("rejects a supplied gross pension that contradicts the cash deduction", () => {
+  const income = { ...zeroIncome(), reliefAtSourceGrossContributionsPence: 120012,
+    reliefAtSourceNetContributionsPence: 96011 };
+  expect(calculatePensionAnnualAllowanceIncome("2026-27", income, [])).toMatchObject({
+    available: false, issues: [{ detail: expect.stringContaining("reconcile") }],
+  });
+});

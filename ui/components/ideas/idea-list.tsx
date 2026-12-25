@@ -1,15 +1,10 @@
 "use client";
 
+import { Card, CardDescription, CardHeader, CardTitle } from "@hq/ui/card";
 import Fuse, { type IFuseOptions } from "fuse.js";
 import { Lightbulb, Network } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { SearchControl } from "@/components/ui/filter-bar";
 import { useDebouncedSearchTracking } from "@/hooks/use-debounced-search-tracking";
 import type { IdeaSummary } from "@/lib/api/ideas";

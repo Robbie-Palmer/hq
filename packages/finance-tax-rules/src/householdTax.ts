@@ -1,4 +1,6 @@
+import { applyBasisPoints as roundTax } from "finance-money";
 import { ruleDataset } from "./data";
+import { personalAllowance as taperedAllowance } from "./personalAllowance";
 import type { Jurisdiction, PensionContributionMethod } from "./schema";
 
 export type TaxEvidence = {
@@ -33,6 +35,8 @@ export type HouseholdTaxIncome = {
   memberId: string;
   accountId?: string;
   employmentId?: string;
+  /** Earnings before net-pay pension deductions. Defaults to taxable pay. */
+  nationalInsurancePayPence?: number;
   kind: "employment" | "savings-interest" | "dividend";
   amountPence: number;
   evidence: TaxEvidence;
@@ -163,9 +167,6 @@ export type HouseholdTaxEstimate = {
     rounding: string;
   };
 };
-
-const roundTax = (amountPence: number, rateBasisPoints: number) =>
-  Math.round((amountPence * rateBasisPoints) / 10_000);
 
 const sum = (values: readonly number[]) =>
   values.reduce((total, value) => total + value, 0);
@@ -353,21 +354,10 @@ function calculatePersonalAllowance(
   reliefAtSourcePence: number,
   incomeRule: (typeof ruleDataset.incomeTax)[number] | undefined,
 ): number {
-  if (incomeRule == null) return 0;
-  const excessIncome = Math.max(
-    0,
-    employmentPence +
-      savingsPence +
-      dividendPence -
-      reliefAtSourcePence -
-      incomeRule.personalAllowanceTaper.adjustedNetIncomeStartsAtPence,
-  );
-  const reduction =
-    Math.ceil(
-      excessIncome /
-        incomeRule.personalAllowanceTaper.perExcessIncomePence,
-    ) * incomeRule.personalAllowanceTaper.allowanceReductionPence;
-  return Math.max(0, incomeRule.standardPersonalAllowancePence - reduction);
+  return incomeRule ? taperedAllowance(
+    employmentPence + savingsPence + dividendPence - reliefAtSourcePence,
+    incomeRule,
+  ) : 0;
 }
 
 function calculatePensionAllowance(
@@ -376,7 +366,7 @@ function calculatePensionAllowance(
   savingsPence: number,
   dividendPence: number,
   reliefAtSourcePence: number,
-  employerPensionContributions: number,
+  adjustedIncomeAddBackPence: number,
   pensionRule: (typeof ruleDataset.pensions)[number] | undefined,
 ): number {
   if (pensionRule == null) return 0;
@@ -386,7 +376,7 @@ function calculatePensionAllowance(
     employmentPence +
     savingsPence +
     dividendPence +
-    employerPensionContributions;
+    adjustedIncomeAddBackPence;
   let allowance = pensionRule.annualAllowancePence;
   const taperedAllowance = pensionRule.taperedAnnualAllowance;
   if (
@@ -646,7 +636,8 @@ function employmentNationalInsurance(
     const employmentId = record.employmentId ?? record.id;
     employmentByJob.set(
       employmentId,
-      (employmentByJob.get(employmentId) ?? 0) + record.amountPence,
+      (employmentByJob.get(employmentId) ?? 0) +
+        (record.nationalInsurancePayPence ?? record.amountPence),
     );
   }
   return sum(
@@ -764,40 +755,16 @@ function flagExceededContributionAllowances({
   });
 }
 
-function calculatePerson(
-  person: HouseholdTaxPerson,
-  request: HouseholdTaxRequest,
-): PersonTaxEstimate {
-  const unsupported = unsupportedForPerson(person, request);
-  const { householdRule, incomeRule, niRule, pensionRule } =
-    resolvePersonRules(person, request, unsupported);
-
-  const {
-    contributions,
-    excludedDisposals,
-    excludedIncome,
-    taxableDisposals,
-    taxableIncome,
-  } = selectPersonRecords(person, request, unsupported);
-  const isaContributions = contributions.filter(({ kind }) => kind === "isa");
-  const pensionContributions = contributions.filter(
-    ({ kind }) => kind === "pension",
-  );
-  flagMissingPensionMethod(person, pensionContributions, unsupported);
-  const employment = taxableIncome.filter(({ kind }) => kind === "employment");
-  const savings = taxableIncome.filter(
-    ({ kind }) => kind === "savings-interest",
-  );
-  const dividends = taxableIncome.filter(({ kind }) => kind === "dividend");
-  const employmentPence = sum(employment.map(({ amountPence }) => amountPence));
-  const savingsPence = sum(savings.map(({ amountPence }) => amountPence));
-  const dividendPence = sum(dividends.map(({ amountPence }) => amountPence));
-  const reliefAtSourcePence = sum(
-    pensionContributions
-      .filter(({ pensionMethod }) => pensionMethod === "relief-at-source")
-      .map(({ amountPence }) => amountPence),
-  );
-
+/** Shared annual band calculation. The same taxable income fills the basic
+ * rate band before a disposal, including dividends taxed at zero percent. */
+export function annualIncomeTaxes(
+  incomeRule: (typeof ruleDataset.incomeTax)[number] | undefined,
+  householdRule: HouseholdRule,
+  employmentPence: number,
+  savingsPence: number,
+  dividendPence: number,
+  reliefAtSourcePence = 0,
+) {
   const personalAllowance = calculatePersonalAllowance(
     employmentPence,
     savingsPence,
@@ -863,6 +830,73 @@ function calculatePerson(
     higherBandWidth,
   );
 
+  function capitalGainsTax(netGainPence: number) {
+    const annualExemptAmountPence = householdRule?.capitalGains.annualExemptAmountPence ?? 0;
+    const taxableGainPence = Math.max(
+      0,
+      netGainPence - annualExemptAmountPence,
+    );
+    const unusedBasicBand = Math.max(0, basicBandWidth - totalTaxableIncome);
+    const basicRateGain = Math.min(taxableGainPence, unusedBasicBand);
+    const higherRateGain = taxableGainPence - basicRateGain;
+    return householdRule
+      ? roundTax(
+          basicRateGain,
+          householdRule.capitalGains.basicRateBasisPoints,
+        ) +
+        roundTax(
+          higherRateGain,
+          householdRule.capitalGains.higherRateBasisPoints,
+        )
+      : 0;
+  }
+
+  return {
+    personalAllowance, startingRateForSavingsPence, personalSavingsAllowance,
+    incomeTaxPence, savingsTaxPence, dividendTaxPence, capitalGainsTax,
+  };
+}
+
+function calculatePerson(
+  person: HouseholdTaxPerson,
+  request: HouseholdTaxRequest,
+): PersonTaxEstimate {
+  const unsupported = unsupportedForPerson(person, request);
+  const { householdRule, incomeRule, niRule, pensionRule } =
+    resolvePersonRules(person, request, unsupported);
+
+  const {
+    contributions,
+    excludedDisposals,
+    excludedIncome,
+    taxableDisposals,
+    taxableIncome,
+  } = selectPersonRecords(person, request, unsupported);
+  const isaContributions = contributions.filter(({ kind }) => kind === "isa");
+  const pensionContributions = contributions.filter(
+    ({ kind }) => kind === "pension",
+  );
+  flagMissingPensionMethod(person, pensionContributions, unsupported);
+  const employment = taxableIncome.filter(({ kind }) => kind === "employment");
+  const savings = taxableIncome.filter(
+    ({ kind }) => kind === "savings-interest",
+  );
+  const dividends = taxableIncome.filter(({ kind }) => kind === "dividend");
+  const employmentPence = sum(employment.map(({ amountPence }) => amountPence));
+  const savingsPence = sum(savings.map(({ amountPence }) => amountPence));
+  const dividendPence = sum(dividends.map(({ amountPence }) => amountPence));
+  const reliefAtSourcePence = sum(
+    pensionContributions
+      .filter(({ pensionMethod }) => pensionMethod === "relief-at-source")
+      .map(({ amountPence }) => amountPence),
+  );
+
+  const {
+    personalAllowance, startingRateForSavingsPence, personalSavingsAllowance,
+    incomeTaxPence, savingsTaxPence, dividendTaxPence, capitalGainsTax,
+  } = annualIncomeTaxes(
+    incomeRule, householdRule, employmentPence, savingsPence, dividendPence, reliefAtSourcePence,
+  );
   const nationalInsurancePence = employmentNationalInsurance(
     employment,
     niRule,
@@ -933,27 +967,7 @@ function calculatePerson(
       annualExemptAmountPence,
     }),
   };
-  const taxableGainPence = Math.max(
-    0,
-    netGainPence - annualExemptAmountPence,
-  );
-  const taxableIncomeForBands =
-    employmentAfterAllowance +
-    savingsAfterPersonalAllowance +
-    dividendsAfterPersonalAllowance;
-  const unusedBasicBand = Math.max(0, basicBandWidth - taxableIncomeForBands);
-  const basicRateGain = Math.min(taxableGainPence, unusedBasicBand);
-  const higherRateGain = taxableGainPence - basicRateGain;
-  const capitalGainsTaxPence = householdRule
-    ? roundTax(
-        basicRateGain,
-        householdRule.capitalGains.basicRateBasisPoints,
-      ) +
-      roundTax(
-        higherRateGain,
-        householdRule.capitalGains.higherRateBasisPoints,
-      )
-    : 0;
+  const capitalGainsTaxPence = capitalGainsTax(netGainPence);
 
   const totalPensionContributions = sum(
     pensionContributions.map(({ amountPence }) => amountPence),
@@ -963,9 +977,12 @@ function calculatePerson(
       .filter(({ evidence }) => countsToDate(evidence))
       .map(({ amountPence }) => amountPence),
   );
-  const employerPensionContributions = sum(
+  const adjustedIncomeAddBackPence = sum(
     pensionContributions
-      .filter(({ employerContribution }) => employerContribution)
+      // Net-pay contributions have already reduced taxable employment pay (HMRC PTM057100).
+      .filter(({ employerContribution, pensionMethod }) =>
+        employerContribution || pensionMethod === "net-pay",
+      )
       .map(({ amountPence }) => amountPence),
   );
   const pensionAllowance = calculatePensionAllowance(
@@ -974,7 +991,7 @@ function calculatePerson(
     savingsPence,
     dividendPence,
     reliefAtSourcePence,
-    employerPensionContributions,
+    adjustedIncomeAddBackPence,
     pensionRule,
   );
   const isaContributionTotal = sum(
@@ -1130,4 +1147,23 @@ export function calculateHouseholdTaxPosition(
       rounding: "Each tax component is rounded to the nearest penny after applying its rate.",
     },
   };
+}
+
+// Tax on extra taxable income is the change in non-savings Income Tax, including
+// any Personal Allowance taper. Payroll NI is separate.
+export function incrementalIncomeTaxPence(
+  taxYear: string,
+  jurisdiction: Jurisdiction,
+  otherIncomePence: number,
+  additionalPence: number,
+) {
+  const rule = ruleDataset.incomeTax.find(
+    r => r.taxYear === taxYear && r.jurisdictions.includes(jurisdiction),
+  );
+  if (!rule) throw new Error("No Income Tax rules for this projection.");
+  const tax = (income: number) => {
+    const allowance = calculatePersonalAllowance(income, 0, 0, 0, rule);
+    return taxAcrossBands(Math.max(0, income - allowance), rule.bands);
+  };
+  return tax(otherIncomePence + additionalPence) - tax(otherIncomePence);
 }
