@@ -1,0 +1,81 @@
+name: Finance model CI
+
+on:
+  pull_request:
+    paths:
+      - ".github/actions/setup-mise/**"
+      - ".github/workflows/finance-model-ci.yml"
+      - ".github/workflows/finance-signoff.yml"
+      - "homelab/finance-signoff/**"
+      - "scripts/run-finance-signoff.sh"
+      - ".mise.toml"
+      - "package.json"
+      - "packages/finance-imports/**"
+      - "packages/finance-portfolio/**"
+      - "packages/finance-money/**"
+      - "packages/finance-tax-rules/**"
+      - "packages/personal-finance-contracts/**"
+      - "packages/personal-finance-data/**"
+      - "packages/ts-base/**"
+      - "patches/postgres*.patch"
+      - "workers/personal-finance-api/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "scripts/testing/financeProperties.ts"
+      - "ui/personal-finance-app/domain/**"
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finance-model-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  signoff:
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    uses: ./.github/workflows/finance-signoff.yml # zizmor: ignore[self-repository]
+
+  check:
+    needs: signoff
+    if: ${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Test finance merge evidence policy
+        run: mise run //:finance:signoff:test
+
+      - name: Check domain packages and reference scenarios
+        run: mise run //:finance:check
+
+      - name: Exercise the Finance Worker in workerd with disposable PostgreSQL
+        run: mise run //workers/personal-finance-api:test:integration
+
+      - name: Check reproducible property cases
+        if: github.event_name == 'pull_request'
+        env:
+          FC_SEED: "20261215"
+          FC_RUNS: "2000"
+        run: mise run //:finance:test:fuzz
+
+      - name: Explore new property cases
+        if: github.event_name != 'pull_request'
+        env:
+          FC_RUNS: "20000"
+        run: mise run //:finance:test:fuzz
+
+      - name: Check ledger mutation score
+        if: github.event_name != 'pull_request'
+        run: mise run //packages/finance-portfolio:test:mutation

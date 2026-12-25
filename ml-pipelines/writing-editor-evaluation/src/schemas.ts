@@ -524,7 +524,7 @@ export const GectorProducerRunSchema = z.object({
   runtime: z.object({
     pythonVersion: z.literal("3.14.7"),
     torchVersion: z.literal("2.13.0+cu126"),
-    transformersVersion: z.literal("5.17.0"),
+    transformersVersion: z.literal("5.25.0"),
     cudaVersion: z.literal("12.6"),
     device: z.literal("cuda"),
     computeCapability: z.string().regex(/^\d+\.\d+$/),

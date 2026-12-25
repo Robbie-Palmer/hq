@@ -6,6 +6,11 @@ on:
       - main
     paths:
       - "ui/**"
+      - "scripts/affected-projects.mjs"
+      - "scripts/sonar-reports.mjs"
+      - ".github/workflows/affected-projects.yml"
+      - "mise.lock"
+      - "patches/**"
       - "cpp/autonomic-satellite-swarm/**"
       - "cpp/mise.toml"
       - "functions/**"
@@ -16,6 +21,10 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
   workflow_call:
+    inputs:
+      deploy_site:
+        type: boolean
+        default: true
     secrets:
       CLOUDFLARE_ACCOUNT_ID:
         required: true
@@ -26,12 +35,16 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: production-site-ui
-  cancel-in-progress: true
-
 jobs:
+  scope:
+    uses: ./.github/workflows/affected-projects.yml # zizmor: ignore[self-repository]
+
   deploy:
+    needs: scope
+    if: needs.scope.outputs.site == 'true' || inputs.deploy_site
+    concurrency:
+      group: production-site-ui
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -70,7 +83,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ui/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**') }}
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('ui/app/**', 'ui/components/**', 'ui/content/**', 'ui/lib/**', 'packages/ui/src/**', 'packages/browser-base/src/**') }}
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             nextjs-${{ runner.os }}-
@@ -96,3 +109,37 @@ jobs:
 
       - name: Smoke-test production site
         run: mise run //ui:smoke:production
+
+  deploy-finance:
+    name: Deploy The Long Sum
+    needs: scope
+    if: github.ref == 'refs/heads/main' && needs.scope.outputs.finance == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: production-thelongsum
+      cancel-in-progress: true
+    environment:
+      name: production-site-ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Test the finance app and standalone layout
+        run: mise run //ui:finance:test
+
+      - name: Build and verify the finance routes
+        run: mise run //ui:finance:build
+
+      # Upload the verified build without rebuilding it with deployment credentials.
+      - name: Publish to thelongsum Pages
+        run: mise run --skip-deps //ui:finance:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check the finance domain and route isolation
+        run: mise run //ui:finance:smoke -- --verify-build

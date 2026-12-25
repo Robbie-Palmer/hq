@@ -11,14 +11,15 @@ for (const width of [375, 1280]) {
       page.on("pageerror", (error) => pageErrors.push(String(error)));
 
       await page.goto("/projects/agent-coordinator");
+      await page.getByRole("tab", { name: "Overview" }).click();
 
-      const diagram = page.locator(".mermaid-diagram");
+      const diagram = page.locator(".mermaid-diagram").first();
       const svg = diagram.locator("svg");
       await expect(svg).toBeVisible();
-      await expect(svg).toContainText("Agent Coordinator");
+      await expect(svg).toContainText("Security controller thread");
       await expect(svg).toContainText("Work Graph");
-      await expect(svg).toContainText("Candidate actors");
-      await expect(svg).toContainText("Model providers");
+      await expect(svg).toContainText("T3 Code worker threads");
+      await expect(svg).toContainText("Renovate");
 
       const layout = await diagram.evaluate((container) => {
         const labels = Array.from(
@@ -58,7 +59,7 @@ for (const width of [375, 1280]) {
       expect(pageErrors).toEqual([]);
       expect(layout.pageOverflows).toBe(false);
       expect(layout.overflowingLabels).toEqual([]);
-      expect(layout.renderedFontSizes).toHaveLength(5);
+      expect(layout.renderedFontSizes).toHaveLength(7);
       expect(Math.min(...layout.renderedFontSizes)).toBeGreaterThanOrEqual(14);
     });
   });

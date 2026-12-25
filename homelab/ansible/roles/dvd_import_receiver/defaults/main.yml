@@ -1,0 +1,5 @@
+---
+dvd_import_receiver_asus_tailnet_ip: 100.106.128.66
+dvd_import_receiver_asus_public_key: >-
+  ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKcGN7/0Agw804OE48VLjq9ZFmFhCjf3H+cquanHpzym
+  dvd-import@asus-desktop

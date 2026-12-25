@@ -1,5 +1,16 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@hq/ui/card";
+import { Input } from "@hq/ui/input";
+import { cn } from "@hq/ui/styles";
 import {
   ArrowRight,
   BedDouble,
@@ -52,17 +63,6 @@ import {
   type ShareMode,
   ShareModeSchema,
 } from "@/app/_projects/wedding-planner/application/values";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/generic/styles";
 import { AccommodationInventoryEditor } from "./accommodation-inventory-editor";
 import { DataControls } from "./data-controls";
 import {

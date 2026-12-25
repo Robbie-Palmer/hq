@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -10,8 +11,12 @@ describe("inflation dataset artifacts", () => {
   it("passes structural, registry, and coverage validation", () => {
     const dataset = validateDataset(inflationDataset);
 
-    expect(dataset.datasetVersion).toBe("2026.10.0");
-    expect(dataset.releases.map(({ index }) => index).sort()).toEqual([
+    expect(dataset.supersedes).toBeTruthy();
+    const previous = JSON.parse(
+      readFileSync(resolve(packageRoot, `artifacts/releases/${dataset.supersedes}.json`), "utf8"),
+    );
+    expect(dataset.releases).toEqual(expect.arrayContaining(previous.releases));
+    expect([...new Set(dataset.releases.map(({ index }) => index))].sort()).toEqual([
       "CPI",
       "CPIH",
       "RPI",
@@ -27,7 +32,7 @@ describe("inflation dataset artifacts", () => {
       '"sourceContentSha256"',
     );
     expect(
-      first.get("artifacts/coverage-matrix/2026.10.0.json"),
+      first.get(`artifacts/coverage-matrix/${inflationDataset.datasetVersion}.json`),
     ).toContain('"indexSubstitution": "never"');
   });
 });

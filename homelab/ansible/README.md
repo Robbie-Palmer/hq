@@ -17,6 +17,9 @@ mise run //homelab:ansible-test
 mise run //homelab:ansible-facts
 mise run //homelab:ansible-discover-pi
 mise run //homelab:ansible-verify
+mise run //homelab:ansible-bootstrap-vector-controller-identity
+mise run //homelab:ansible-check-pi
+mise run //homelab:ansible-configure-pi
 mise run //homelab:ansible-check-mac
 mise run //homelab:ansible-configure-mac
 mise run //homelab:ansible-verify-ente-fail-closed
@@ -40,6 +43,80 @@ read service configuration files, which may contain credentials.
 The dated findings live in
 [`hosts/raspberry-pi/README.md`](../hosts/raspberry-pi/README.md).
 
+## Vector update controller
+
+The `vector_update_controller` role installs a root-owned systemd timer on the
+Raspberry Pi. Every 15 minutes, with up to two minutes of jitter, it fetches
+the public `main` branch without a GitHub credential and compares the newest
+commit that touched a path in `vector-development-update-paths.txt` with the
+last successful update. It does not run a GitHub Actions runner and accepts no
+inbound webhook.
+
+Before starting a rebuild and again immediately before requesting the reboot,
+the controller checks for every emulator configured in Vector's Steam library.
+If a game is running, it records the update as pending and retries on a later
+timer run without interrupting the gaming session. The second check covers a
+game launched while a NixOS generation is being built.
+
+The reconciler is a checked-in Python program. Pydantic validates its settings
+and state model, and it writes `state.json` atomically. The shell apply program
+only sequences the existing wake, rebuild, reboot, and health commands. TCP
+probing and Wake-on-LAN packet construction live in a separate tested Python
+helper; neither shell program contains an embedded Python heredoc.
+
+The activation manifest is the safety switch. Until that file exists on the
+remote `main` branch, polling records an `inactive` state and makes no change to
+Vector. A relevant commit is not recorded as successful until the Pi has woken
+and unlocked Vector, staged it as the next boot generation, rebooted it,
+unlocked it again, verified the exact NixOS configuration revision, and passed
+the full health check. Staging before reboot keeps a driver update from mixing
+new NVIDIA userspace with the running old kernel module. A failed attempt
+remains eligible for the next timer run. TCP probes cannot distinguish a
+powered-off machine from one that is booting, so the controller treats an
+unreachable initial state as unknown. It leaves Vector awake after the update
+rather than risk shutting down a machine that was already running.
+
+Renovate's Nix manager and lock-file maintenance own routine package revision
+updates. The controller deploys the committed lock after it reaches `main`; it
+does not create an unreviewed lock during deployment.
+
+For a first installation or replacement Pi, bootstrap the identity before
+configuring the controller:
+
+```bash
+mise run //homelab:ansible-bootstrap-vector-controller-identity
+```
+
+The playbook prints only the public key. Pin that exact key in
+`vector_update_controller_public_key` and Vector's `operatorKeys`, deploy the
+updated NixOS configuration to Vector, then continue. The controller role
+refuses to install or enable the timer until the bootstrapped key matches both
+checked-in pins.
+
+Preview and apply the controller, then create the config-scoped, read-only
+Doppler token through the authenticated workstation:
+
+```bash
+mise run //homelab:ansible-check-pi
+mise run //homelab:ansible-configure-pi
+mise run //homelab:vector-update-controller-credentials
+```
+
+The credential installer waits for any active reconciliation, sends the token
+over SSH standard input, stores it at mode `0600`, and revokes the previous
+controller token only after installation.
+The Pi also uses a dedicated root-only SSH key pinned in the Vector NixOS and
+initrd configurations. Normal and initrd SSH host keys remain pinned. The
+controller reaches Vector over the home LAN, so it does not depend on an
+interactive Tailscale SSH session or grant a GitHub runner access to the
+tailnet.
+
+The fleet verification reports the timer, credential permissions, state-file
+permissions, and reconciler status without reading or printing the credential.
+For a local pre-merge test, supply a clean temporary Git worktree directly to
+the root-only reconciler with `--source-directory` and `--force`; do not point
+the timer at an unreviewed branch.
+
 `ansible-check-mac` previews the permanent Mac host changes. The apply command
 installs the pinned Ente CLI, wrappers, launchd jobs, and Netdata alarms. It
 does not start an export or a worktree cleanup. The Ente job retains its 03:00
@@ -60,13 +137,13 @@ another checked-in host configuration and the launchd jobs have been retired.
 
 The `t3_worktree_cleanup` role installs a daily 04:30 LaunchAgent. It reads
 T3's local SQLite projection and considers only worktrees for threads that
-were deleted for at least two days, archived for at least seven days, or
-settled for at least seven days. It skips pinned threads, active provider
-sessions, pending approvals, pending user input, Git index locks, and
-worktrees referenced by a running process. An unknown database schema stops
-the entire run. The Bash script handles orchestration only. Ansible installs
-its SQLite queries as separate `.sql` files under
-`~/.local/share/homelab/t3-worktree-cleanup/sql`.
+were deleted, archived, or settled for at least 21 days. It skips pinned
+threads, active provider sessions, provider threads with pending background
+work, pending approvals, pending user input, Git index locks, and worktrees
+referenced by a running process. Stale `todo_list` nodes do not block cleanup.
+An unknown database schema stops the entire run. The Bash script handles
+orchestration only. Ansible installs its SQLite queries as separate `.sql`
+files under `~/.local/share/homelab/t3-worktree-cleanup/sql`.
 
 Clean worktrees are removed with `git worktree remove`. Before removing a
 dirty worktree, the script stashes tracked and untracked files and copies the
