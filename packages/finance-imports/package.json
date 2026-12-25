@@ -1,0 +1,31 @@
+{
+  "name": "finance-imports",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts",
+    "./frame": "./src/frame.ts",
+    "./history": "./src/pastedHistory.ts",
+    "./browser": "./src/browser.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "arquero": "^8.0.3",
+    "csv-parse": "^6.1.0",
+    "date-fns": "^4.1.0",
+    "finance-money": "workspace:*",
+    "read-excel-file": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "fast-check": "^4.10.2",
+    "@vitest/coverage-v8": "^5.0.0",
+    "typescript": "^6.0.0",
+    "vitest": "^5.0.0"
+  }
+}

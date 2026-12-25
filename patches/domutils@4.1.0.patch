@@ -1,0 +1,29 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index c55fb099d336a6ce734af89296e6e9538ceafb7b..d9c88fac9d8757c51b38b6576c0b0d0b41d865ec 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -5,4 +5,5 @@ export * from "./manipulation.js";
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++export { isTag } from "domhandler";
+ //# sourceMappingURL=index.d.ts.map
+diff --git a/dist/index.js b/dist/index.js
+index 6ad123e0a01223041414bdc70c94fc6e0815e1c2..051b792494ec22a737ffba44aa8d0c440170e83d 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,4 +5,5 @@ export * from "./manipulation.js";
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++export { isTag } from "domhandler";
+ //# sourceMappingURL=index.js.map
+diff --git a/src/index.ts b/src/index.ts
+index 82058a3929b19aff74389bec7fca65be5344e9ac..5f1dd4e97de2317d4a433b081dfc0a12eb936148 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -5,3 +5,4 @@ export * from "./manipulation.js";
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++export { isTag } from "domhandler";

@@ -1,0 +1,88 @@
+---
+title: "ADR 035: Use Bindery and ShelfBridge for ebook acquisition"
+date: "2026-12-20"
+status: "Accepted"
+tech_stack: ["Bindery", "ShelfBridge"]
+---
+
+## Context
+
+The media stack automates films and television through Prowlarr, qBittorrent,
+Sonarr, and Radarr, but it has no maintained equivalent for ebooks or
+audiobooks. Readarr is no longer a suitable foundation for a new deployment,
+and a collection of downloader scripts would have to recreate library state,
+search, import decisions, and operator visibility without an application-owned
+data model.
+
+[ADR 014](/projects/homelab/adrs/014-prowlarr-indexer-management) keeps indexer
+configuration behind Prowlarr, while
+[ADR 024](/projects/homelab/adrs/024-proton-vpn-programmable-egress) requires
+public acquisition traffic to fail closed through programmable VPN egress.
+[ADR 029](/projects/homelab/adrs/029-flaresolverr-indexer-compatibility) permits
+a bounded browser adapter for challenged sources, but it does not provide a
+book library manager or a Torznab interface for sources outside Prowlarr's
+built-in catalog.
+
+## Decision
+
+Run [Bindery](https://github.com/vavallee/bindery) as the book library manager
+and [ShelfBridge](https://github.com/selmant/shelfbridge) as an internal
+Torznab bridge. Bindery owns ebook and audiobook import decisions and stores
+its database on a retained host-backed volume. It shares the existing download
+and media volumes, placing final files under the dedicated Books and
+Audiobooks library paths.
+
+Build ShelfBridge from an exact upstream commit into a node-local image. Carry
+reviewed patches that reject unknown or non-English results, keep structured
+author metadata without duplicating it in titles, and separate search and file
+transfer timeouts with bounded mirror retries. Run the image without root,
+with a read-only root filesystem and no published LAN service. Treat the patch
+set and pinned source revision as one reviewed artifact; an upstream update
+must rebuild and retest all patches before deployment.
+
+Send both applications' public HTTP traffic through Gluetun's internal proxy.
+Apply an egress policy before either workload so direct public fallback is
+denied while cluster-local Prowlarr, qBittorrent, and ShelfBridge calls remain
+available. Generate independent API keys into owner-only host files and copy
+only those values into namespaced Kubernetes Secrets.
+
+## Alternatives
+
+### Deploy Readarr
+
+Readarr matches the existing Arr operating model, but its abandoned upstream
+and book-specific metadata limitations make it a poor new dependency. It would
+reduce initial integration work at the cost of adopting an application without
+a credible maintenance path.
+
+### Use Prowlarr and scripts without a library manager
+
+Small scripts could search, download, and move files. They would also become
+the source of truth for author identity, editions, import history, duplicates,
+and recovery. That is more bespoke stateful code than operating a dedicated
+manager.
+
+### Expose ShelfBridge directly
+
+A LAN service would simplify manual testing, but ShelfBridge exists only to
+serve in-cluster clients and holds a credentialed download endpoint. Keeping
+it cluster-internal reduces its caller surface without limiting the intended
+workflow.
+
+## Consequences
+
+The media plane gains a maintained application boundary for books and a
+replaceable adapter for sources that Prowlarr cannot represent directly.
+Configuration and library data survive pod and VM replacement, while a VPN or
+proxy outage stops public acquisition instead of changing its route.
+
+The lab now owns a small ShelfBridge patch stack and must rebuild a local image
+on the K3s node before deployment. Bindery adds another database, login,
+credential pair, persistent volume, backup target, and upgrade path. The first
+foundation deployment intentionally does not activate an indexer or mutate
+qBittorrent configuration; those integrations require separate reviewed
+changes and end-to-end tests before book acquisition is considered automatic.
+
+Revisit the decision if ShelfBridge's upstream adopts the required filtering
+and reliability behavior, Bindery stops being maintained, or another active
+manager provides the same library model with fewer local patches.

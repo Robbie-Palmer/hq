@@ -51,6 +51,10 @@ const credentialSchema = z
     owner_root: z.string().min(1),
     migration_ticket: z.string().min(1),
     resources: z.array(z.string().min(1)).min(1),
+    zone_grants: z.record(z.hostname(), z.object({
+      id: z.string().regex(/^[0-9a-f]{32}$/),
+      permissions: z.array(z.enum(["DNS Write", "Dynamic URL Redirects Write"])).min(1),
+    }).strict()).optional(),
     permission_groups: z.array(permissionGroupSchema).min(1),
     consumer_verification: z
       .array(z.string().regex(/^mise \/\/[a-zA-Z0-9/:.-]+/))
@@ -211,11 +215,10 @@ function markdownHeadingAnchors(source: string): Set<string> {
 }
 
 async function loadMiseTaskNames(repositoryRoot: string): Promise<Set<string>> {
-  const { stdout } = await execFileAsync("mise", ["task", "--all", "--json"], {
+  const { stdout } = await execFileAsync("mise", ["task", "--all", "--name-only"], {
     cwd: repositoryRoot,
   });
-  const tasks = z.array(z.object({ name: z.string() })).parse(JSON.parse(stdout));
-  return new Set(tasks.map(({ name }) => name));
+  return new Set(stdout.trim().split(/\r?\n/));
 }
 
 type Credential = CloudflareTokenMigrationManifest["credentials"][number];
@@ -380,6 +383,21 @@ export async function validateCloudflareTokenMigrationRepositoryReferences(
   return [...errors.flat(), ...boundaryErrors];
 }
 
+function validateZoneGrants(credential: Credential): string[] {
+  const errors: string[] = [];
+  for (const [zone, grant] of Object.entries(credential.zone_grants ?? {})) {
+    if (!credential.resources.includes(`zone:${zone}`)) {
+      errors.push(`${credential.id}: grant requires an explicit zone resource for ${zone}`);
+    }
+    for (const name of grant.permissions) {
+      if (!credential.permission_groups.some((group) => group.scope === "zone" && group.name === name)) {
+        errors.push(`${credential.id}: undeclared zone permission '${name}' for ${zone}`);
+      }
+    }
+  }
+  return errors;
+}
+
 function validateCredential(
   manifest: CloudflareTokenMigrationManifest,
   credential: CloudflareTokenMigrationManifest["credentials"][number],
@@ -411,6 +429,7 @@ function validateCredential(
     errors.push(`${credential.id}: multiple source locations must declare a shared credential`);
   }
 
+  errors.push(...validateZoneGrants(credential));
   if (!credential.resources.includes(`account:${manifest.cloudflare_account_id}`)) {
     errors.push(`${credential.id}: resources must name the audited Cloudflare account`);
   }

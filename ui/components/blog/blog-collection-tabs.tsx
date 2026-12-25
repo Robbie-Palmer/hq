@@ -1,18 +1,18 @@
 "use client";
 
-import posthog from "posthog-js";
-import { useCallback, useState } from "react";
-import { BlogCarousel } from "@/components/blog/blog-carousel";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@hq/ui/select";
+import { cn } from "@hq/ui/styles";
+import posthog from "posthog-js";
+import { useCallback, useState } from "react";
+import { BlogCarousel } from "@/components/blog/blog-carousel";
 import type { BlogPost } from "@/lib/api/blog";
 import type { BlogCollectionWithId } from "@/lib/api/blog-collections";
-import { cn } from "@/lib/generic/styles";
 
 type BlogCollectionTabsProps = {
   collections: BlogCollectionWithId[];

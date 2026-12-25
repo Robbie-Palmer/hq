@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: shelfbridge
+  namespace: media
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: shelfbridge
+  ports:
+    - name: http
+      port: 8787
+      targetPort: http
+      protocol: TCP

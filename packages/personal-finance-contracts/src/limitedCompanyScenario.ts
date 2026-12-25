@@ -1,3 +1,4 @@
+import { Decimal, applyBasisPoints as roundRate } from "finance-money";
 import {
   calculateHouseholdTaxPosition,
   type HouseholdTaxContribution,
@@ -259,9 +260,6 @@ type PeriodPlan = LimitedCompanyScenarioInput["strategies"][number]["periodPlans
 
 const sum = (values: readonly number[]) =>
   values.reduce((total, value) => total + value, 0);
-
-const roundRate = (amountPence: number, rateBasisPoints: number) =>
-  Math.round((amountPence * rateBasisPoints) / 10_000);
 
 const uniqueIssues = (issues: ScenarioIssue[]) =>
   issues.filter(
@@ -799,13 +797,10 @@ function corporationTax({
     taxableProfitPence,
     rule.mainRateBasisPoints,
   );
-  const marginalReliefPence = Math.round(
-    ((upperLimitPence - augmentedProfitsPence) *
-      rule.marginalReliefNumerator *
-      taxableProfitPence) /
-      rule.marginalReliefDenominator /
-      augmentedProfitsPence,
-  );
+  const marginalReliefPence = new Decimal(upperLimitPence).minus(augmentedProfitsPence)
+    .times(rule.marginalReliefNumerator).times(taxableProfitPence)
+    .div(rule.marginalReliefDenominator).div(augmentedProfitsPence)
+    .round().toNumber();
   const tax = mainRateTaxPence - marginalReliefPence;
   return {
     band: "marginal-relief" as const,
