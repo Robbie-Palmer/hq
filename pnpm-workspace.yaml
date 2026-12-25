@@ -91,7 +91,7 @@ peerDependencyRules:
 # ml-pipelines/recipe-parsing and is API-compatible (image serving uses
 # Cloudflare Images, so Next's sharp path is not exercised at runtime).
 #
-# Pin vulnerable glob releases to 14.0.2 for GHSA-3g3m-2fjr-6pw4. remark-cli
+# Pin vulnerable glob releases to 14.0.6 for GHSA-3g3m-2fjr-6pw4. remark-cli
 # and Lighthouse still pull glob 10 and 13, respectively; both are development
 # tools and use the stable glob iteration API retained by 14.x.
 #
@@ -128,7 +128,7 @@ overrides:
   'compression@<1.8.2': '1.8.2'
   'cross-spawn@<7.1.1': '7.1.1'
   'domutils@<4.1.0': '4.1.0'
-  'glob@>=9.0.0 <14.0.2': '14.0.2'
+  'glob@>=9.0.0 <14.0.2': '14.0.6'
   'katex@<0.18.2': '0.18.2'
   'lighthouse>@sentry/node': '^11.0.0'
   'lighthouse>ws': '7.5.14'
