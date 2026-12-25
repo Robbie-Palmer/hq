@@ -1,18 +1,18 @@
 "use client";
 
+import { Input } from "@hq/ui/input";
+import { ScrollArea } from "@hq/ui/scroll-area";
+import { Separator } from "@hq/ui/separator";
+import { cn } from "@hq/ui/styles";
 import Fuse, { type FuseResult } from "fuse.js";
 import { Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { useDebouncedSearchTracking } from "@/hooks/use-debounced-search-tracking";
 import { getTechIconUrl } from "@/lib/api/tech-icons";
 import type { TechnologyBadgeView } from "@/lib/domain/technology/technologyViews";
-import { cn } from "@/lib/generic/styles";
 
 interface TechNavContentProps {
   technologies: TechnologyBadgeView[];

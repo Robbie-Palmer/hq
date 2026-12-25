@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,10 +16,12 @@ import {
   buildVulnerabilityWorkerPrompt,
   loadPolicy,
   reconcileSevereVulnerabilities,
+  readControllerAccessToken,
   t3WorkerLauncher,
   type T3ControllerClient,
   vulnerabilityWorkerIdentity,
   vulnerabilityWorkerThreadId,
+  withRotatingControllerAccessToken,
   workerRequired,
 } from "./reconcile-severe-vulnerabilities.js";
 import type { startTurnWithProviderRecovery } from "./launch-work-graph-agent.js";
@@ -41,19 +45,68 @@ const authorizer: ControllerAuthorizer = {
   authorize: () => ({ decision: "allow", determiningPolicies: ["test-policy"] }),
 };
 
-function githubWithoutRenovate(alertNumbers: readonly number[]): GithubClient {
-  return {
-    paginateByPageNumber: vi.fn(async (path: string) => {
-      if (path.endsWith("/dependabot/alerts")) {
-        return {
-          complete: true,
-          items: alertNumbers.map((number) => ({
-            number,
-            state: "open",
-            security_advisory: { severity: "critical" },
-          })),
-        };
+describe("rotating T3 controller access", () => {
+  it("reads a trimmed token and retries once when rotation replaced it", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
+    const tokenFile = join(directory, "token");
+    writeFileSync(tokenFile, "initial-token\n");
+    const operation = vi.fn(async (token: string) => {
+      if (token === "initial-token") {
+        writeFileSync(tokenFile, "replacement-token\n");
+        throw new Error("token expired");
       }
+      return token;
+    });
+
+    try {
+      expect(readControllerAccessToken(tokenFile)).toBe("initial-token");
+      await expect(
+        withRotatingControllerAccessToken(tokenFile, operation),
+      ).resolves.toBe("replacement-token");
+      expect(operation).toHaveBeenCalledTimes(2);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("does not retry an unrelated failure while the token is unchanged", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
+    const tokenFile = join(directory, "token");
+    writeFileSync(tokenFile, "stable-token\n");
+    const operation = vi.fn(async () => {
+      throw new Error("upstream failed");
+    });
+
+    try {
+      await expect(
+        withRotatingControllerAccessToken(tokenFile, operation),
+      ).rejects.toThrow("upstream failed");
+      expect(operation).toHaveBeenCalledOnce();
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+});
+
+function githubWithoutRenovate(
+  alertNumbers: readonly number[],
+  listedSeverity = "critical",
+): GithubClient {
+  return {
+    paginateByCursor: vi.fn(async (path: string) => {
+      if (!path.endsWith("/dependabot/alerts")) {
+        throw new Error(`Unexpected cursor pagination path ${path}`);
+      }
+      return {
+        complete: true,
+        items: alertNumbers.map((number) => ({
+          number,
+          state: "open",
+          security_advisory: { severity: listedSeverity },
+        })),
+      };
+    }),
+    paginateByPageNumber: vi.fn(async (path: string) => {
       if (path.endsWith("/pulls")) return { complete: true, items: [] };
       throw new Error(`Unexpected pagination path ${path}`);
     }),
@@ -345,6 +398,23 @@ describe("severe vulnerability reconciliation", () => {
     ).toEqual(["admitted", "worker-linked"]);
   });
 
+  it("accepts GitHub's medium severity spelling and filters it by policy", async () => {
+    const graph = workGraph();
+    const launchWorker = vi.fn();
+
+    const result = await reconcileSevereVulnerabilities({
+      authorizer,
+      github: githubWithoutRenovate([7], "medium"),
+      launchWorker,
+      now: () => new Date(NOW),
+      policy,
+      workGraph: graph.client,
+    });
+
+    expect(result).toEqual({ admitted: [], launched: [], observed: 0 });
+    expect(launchWorker).not.toHaveBeenCalled();
+  });
+
   it("reuses an incident that already has a linked worker", async () => {
     const incidentId = "github:repository:123:dependabot-alert:7";
     const graph = workGraph(
@@ -614,7 +684,7 @@ describe("severe vulnerability reconciliation", () => {
       threads: {
         get: vi.fn(async () => ({
           id: "existing",
-          latestTurn: { state: "completed" },
+          status: "completed",
         })),
       },
     } as unknown as T3ControllerClient;
@@ -646,7 +716,7 @@ describe("severe vulnerability reconciliation", () => {
       },
       threads: {
         get: vi.fn(async () => ({
-          latestTurn: { state: "error" },
+          status: "failed",
           worktreePath: "/worktrees/incident",
         })),
       },
@@ -663,7 +733,7 @@ describe("severe vulnerability reconciliation", () => {
       ): Promise<Awaited<ReturnType<typeof startTurnWithProviderRecovery>>> => {
         const attempt = input.attempts[0];
         if (attempt === undefined) throw new Error("missing provider attempt");
-        expect(input.buildTurnInput(attempt, 0).bootstrap).toBeUndefined();
+        expect(input.buildTurnInput(attempt, 0)).not.toHaveProperty("bootstrap");
         return {} as Awaited<ReturnType<typeof startTurnWithProviderRecovery>>;
       },
     );
@@ -684,7 +754,10 @@ describe("severe vulnerability reconciliation", () => {
   it("fails before launch when the T3 project is missing", async () => {
     const client = {
       server: { environment: vi.fn(async () => ({ environmentId: "vector" })) },
-      threads: { get: vi.fn(async () => undefined) },
+      threads: {
+        get: vi.fn(async () => undefined),
+        launch: vi.fn(async () => ({})),
+      },
       projects: { findByWorkspaceRoot: vi.fn(async () => undefined) },
     } as unknown as T3ControllerClient;
     const launcher = t3WorkerLauncher({
@@ -708,7 +781,10 @@ describe("severe vulnerability reconciliation", () => {
           providers: [readyProvider()],
         })),
       },
-      threads: { get: vi.fn(async () => undefined) },
+      threads: {
+        get: vi.fn(async () => undefined),
+        launch: vi.fn(async () => ({})),
+      },
       projects: {
         findByWorkspaceRoot: vi.fn(async () => ({
           id: "project-hq",
@@ -725,13 +801,8 @@ describe("severe vulnerability reconciliation", () => {
         const first = input.buildTurnInput(attempt, 0);
         const retry = input.buildTurnInput(attempt, 1);
         expect(first.text).toContain("Resolve Work Graph incident");
-        expect(first.bootstrap?.prepareWorktree).toMatchObject({
-          projectCwd: "/work/hq",
-          baseBranch: "main",
-          startFromOrigin: true,
-          requireWorktree: true,
-        });
-        expect(retry.bootstrap).toBeUndefined();
+        expect(first).not.toHaveProperty("bootstrap");
+        expect(retry).not.toHaveProperty("bootstrap");
         expect(retry.text).toContain("previous approved provider failed");
         return {} as Awaited<ReturnType<typeof startTurnWithProviderRecovery>>;
       },
@@ -752,6 +823,16 @@ describe("severe vulnerability reconciliation", () => {
         "github:repository:123:dependabot-alert:7",
       ),
     });
+    expect(client.threads.launch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspace: {
+          type: "worktree",
+          baseRef: "main",
+          branch: expect.stringContaining("agent-coordinator/"),
+          startFromOrigin: true,
+        },
+      }),
+    );
     expect(startTurn).toHaveBeenCalledOnce();
   });
 });

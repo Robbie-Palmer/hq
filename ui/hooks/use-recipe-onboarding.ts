@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAbortError } from "browser-base/errors";
+import { readBrowserStorage, writeBrowserStorage } from "browser-base/storage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isRecipeSlug } from "recipe-domain/slugs";
 import { captureRecipeEvent } from "@/lib/analytics/recipe-product";
@@ -16,7 +17,6 @@ import type { RecipeCardView } from "@/lib/api/recipes";
 import { recipeRecordsToCards } from "@/lib/api/recipes";
 import { fetchAllSavedRecipes } from "@/lib/api/saved-recipes";
 import { authClient } from "@/lib/auth-client";
-import { readBrowserStorage, writeBrowserStorage } from "@/lib/browser/storage";
 import { buildEffectiveDiet, filterRecipesForDiet } from "@/lib/domain/diet";
 import {
   buildRecipeAuthoringHref,

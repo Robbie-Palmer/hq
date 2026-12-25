@@ -1,0 +1,61 @@
+---
+title: "PDR 013: Apply reviewed Vector updates without local interaction"
+date: "2026-12-20"
+status: "Proposed"
+---
+
+## Context
+
+Vector is normally asleep and may be closed beside the television. Its NixOS
+configuration is reviewable and rollback-capable, but applying a merged change
+still requires an operator to wake, unlock, rebuild, reboot, unlock again, and
+verify the laptop. That manual sequence delays security and reliability fixes
+and makes it tempting to activate a new userspace without rebooting into its
+matching kernel and NVIDIA driver.
+
+The always-on Raspberry Pi can already reach Vector's LAN wake and initrd
+unlock paths. GitHub-hosted automation should not receive a route into the home
+network or a disk-unlock credential merely to finish a deployment.
+
+## Decision
+
+Let an always-on home controller reconcile reviewed Vector changes from the
+public repository `main` branch. A commit may trigger a deployment only when
+its changed paths intersect a path or pattern listed in an explicit activation
+manifest. Include the manifest itself in that trigger set so changes to the
+deployment boundary are applied. The controller must stage the new NixOS
+generation, reboot, unlock, verify the exact configuration revision, run the
+full health check, and retain the previous generation for rollback.
+
+Keep the controller pull-based. Do not expose a webhook, run a general GitHub
+Actions runner on the home network, or let the controller create unreviewed
+dependency updates. Use dedicated, root-only credentials for Doppler and the
+two constrained SSH paths. If the laptop began powered off, return it to that
+state only after successful verification. If it was already awake, defer the
+reboot until the configured maintenance window and until every interactive
+session is idle, no game or emulator is running, and no shutdown inhibitor is
+active. An uncertain or busy state leaves the generation staged for a later
+retry rather than forcing an interruption.
+
+## Consequences
+
+Reviewed host changes can reach Vector without somebody opening the laptop.
+Repository merge remains separate from deployment, and an unavailable home
+network delays reconciliation instead of blocking the merge.
+
+The Raspberry Pi gains authority to wake, unlock, rebuild, reboot, and shut
+down Vector. A mistake in the activation manifest or controller therefore has
+host-wide impact. The implementation needs strict host-key pinning,
+least-privilege credentials, idempotent state, failure retries, and evidence
+that it never advances its successful revision before health verification or
+interrupts an active session.
+
+## Evaluation
+
+Accept the proposal after a reviewed test change is applied from an initially
+powered-off Vector, survives the required reboot, reports the exact merged
+revision as healthy, and powers the machine off again. A simulated failed
+health check must keep the change eligible for retry and must not report the
+revision as successfully deployed. A second acceptance case must stage an
+update while Vector is in use, prove that no reboot occurs, then complete the
+same update after the maintenance and idle gates pass.

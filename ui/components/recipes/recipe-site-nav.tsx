@@ -1,9 +1,9 @@
 "use client";
 
+import { Skeleton } from "@hq/ui/skeleton";
 import { usePathname } from "next/navigation";
 import { RecipeMobileNav } from "@/components/recipes/recipe-mobile-nav";
 import { RecipeNavTabs } from "@/components/recipes/recipe-nav-tabs";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useSelectedRecipeCount } from "@/hooks/use-shopping-list";
 import { authClient } from "@/lib/auth-client";
 

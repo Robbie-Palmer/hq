@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bindery
+  namespace: media
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bindery
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bindery
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        homelab.dev/storage-media: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 501
+        runAsGroup: 20
+        fsGroup: 20
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bindery
+          image: ghcr.io/vavallee/bindery:v1.56.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: TZ
+              value: Europe/Dublin
+            - name: BINDERY_PORT
+              value: "8787"
+            - name: BINDERY_DB_PATH
+              value: /config/bindery.db
+            - name: BINDERY_DATA_DIR
+              value: /config
+            - name: BINDERY_LOG_LEVEL
+              value: info
+            - name: BINDERY_PUID
+              value: "501"
+            - name: BINDERY_PGID
+              value: "20"
+            - name: BINDERY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: bindery-api-key
+                  key: BINDERY_API_KEY
+            - name: BINDERY_DOWNLOAD_DIR
+              value: /downloads
+            - name: BINDERY_AUDIOBOOK_DOWNLOAD_DIR
+              value: /downloads/audiobooks
+            - name: BINDERY_LIBRARY_DIR
+              value: /media/Books
+            - name: BINDERY_AUDIOBOOK_DIR
+              value: /media/Audiobooks
+            - name: BINDERY_DIR_MODE
+              value: "0750"
+            - name: BINDERY_OUTBOUND_PROXY
+              value: http://media-vpn-proxy:8888
+          ports:
+            - name: http
+              containerPort: 8787
+              protocol: TCP
+          startupProbe:
+            tcpSocket:
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: http
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            failureThreshold: 5
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /config
+            - name: downloads
+              mountPath: /downloads
+            - name: media
+              mountPath: /media
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          persistentVolumeClaim:
+            claimName: bindery-config
+        - name: downloads
+          persistentVolumeClaim:
+            claimName: downloads
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-library

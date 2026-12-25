@@ -1,9 +1,9 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { cn } from "@hq/ui/styles";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import type { RoleListItemView } from "@/lib/domain/role/roleViews";
-import { cn } from "@/lib/generic/styles";
 
 interface ProjectRoleBadgeProps {
   role: RoleListItemView;

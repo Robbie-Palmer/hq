@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import { Check, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useUnitPreference } from "@/hooks/use-unit-preference";
@@ -13,7 +14,6 @@ import {
   type UnitPreference,
   type UnitTier,
 } from "@/lib/domain/recipe/unit";
-import { cn } from "@/lib/generic/styles";
 import { PanelHead } from "./panel-head";
 
 const PRESETS: {
