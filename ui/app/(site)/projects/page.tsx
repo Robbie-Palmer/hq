@@ -1,3 +1,4 @@
+import { Button } from "@hq/ui/button";
 import { Rss } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -5,7 +6,6 @@ import { InitiativeList } from "@/components/initiatives/initiative-list";
 import { ProjectList } from "@/components/projects/project-list";
 import { ProjectTabsSkeleton } from "@/components/projects/project-tabs-skeleton";
 import { ProjectsPageTabs } from "@/components/projects/projects-page-tabs";
-import { Button } from "@/components/ui/button";
 import { getAllInitiatives } from "@/lib/api/initiatives";
 import { getAllProjects } from "@/lib/api/projects";
 

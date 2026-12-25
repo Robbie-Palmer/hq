@@ -1,9 +1,9 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { isAbortError } from "browser-base/errors";
 import { Share2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 
 export function ShareRecipeButton({
   recipeSlug,

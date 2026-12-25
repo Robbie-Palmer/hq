@@ -15,6 +15,12 @@ export interface JsonClientOptions {
   wait?: (milliseconds: number) => Promise<void>;
 }
 
+export interface JsonResponse<T> {
+  data: T;
+  headers: Headers;
+  status: number;
+}
+
 export interface FetchWithRetryOptions {
   attempts?: number;
   fetch?: typeof fetch;
@@ -93,7 +99,7 @@ function requestError(error: unknown): Error {
 }
 
 type RequestAttempt<T> =
-  | { complete: true; value: T }
+  | { complete: true; value: JsonResponse<T> }
   | { complete: false; retryAfter: string | null };
 
 function requestUrl(
@@ -146,6 +152,14 @@ export class JsonClient {
     path: string,
     options: JsonRequestOptions = {},
   ): Promise<T> {
+    return (await this.requestWithResponse<T>(method, path, options)).data;
+  }
+
+  async requestWithResponse<T>(
+    method: string,
+    path: string,
+    options: JsonRequestOptions = {},
+  ): Promise<JsonResponse<T>> {
     const retries =
       options.retries ??
       (IDEMPOTENT_METHODS.has(method.toUpperCase()) ? this.#retries : 1);
@@ -194,7 +208,14 @@ export class JsonClient {
     });
     if (response.ok) {
       const raw = await response.text();
-      return { complete: true, value: (raw ? JSON.parse(raw) : undefined) as T };
+      return {
+        complete: true,
+        value: {
+          data: (raw ? JSON.parse(raw) : undefined) as T,
+          headers: response.headers,
+          status: response.status,
+        },
+      };
     }
 
     const detail = (await response.text()).slice(0, 1_000);

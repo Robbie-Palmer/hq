@@ -1,3 +1,5 @@
+import { Decimal, applyBasisPoints as percentage } from "finance-money";
+import { distributePayPence } from "./payrollPeriods";
 import { z } from "zod";
 import { ruleDataset } from "./data";
 import {
@@ -62,10 +64,10 @@ export const workplacePensionEmployerPolicySchema = z.discriminatedUnion(
           .array(
             z.object({
               employeeRateUpToBasisPoints: rateBasisPointsSchema,
-              matchRatioBasisPoints: z.number().int().min(0).max(100_000),
+              matchRatioBasisPoints: z.number().int().min(0).max(100_000).meta({ format: "int32" }),
             }),
           )
-          .min(1),
+          .min(1).max(10_001),
         ...employerPolicyLimitsSchema.shape,
       })
       .superRefine(({ tiers }, context) => {
@@ -183,22 +185,13 @@ function selectedPensionRule(effectiveDate: string) {
   );
 }
 
-function distributedPeriods(total: number, periods: number): number[] {
-  const base = Math.floor(total / periods);
-  const remainder = total - base * periods;
-  return Array.from(
-    { length: periods },
-    (_, index) => base + (index < remainder ? 1 : 0),
-  );
-}
-
 function payByPeriod(
   total: number,
   variables: readonly number[],
   periods: number,
 ): number[] {
   const variableTotal = variables.reduce((sum, amount) => sum + amount, 0);
-  const pay = distributedPeriods(total - variableTotal, periods);
+  const pay = distributePayPence(total - variableTotal, periods);
   for (const [index, amount] of variables.entries()) {
     pay[index % periods] = (pay[index % periods] ?? 0) + amount;
   }
@@ -239,15 +232,11 @@ function basisAmount(
   return request.annualPensionablePayPence ?? null;
 }
 
-function percentage(amount: number, rateBasisPoints: number): number {
-  return Math.round((amount * rateBasisPoints) / 10_000);
-}
-
 function distributeByBasis(total: number, basis: readonly number[]): number[] {
   const basisTotal = basis.reduce((sum, amount) => sum + amount, 0);
   if (total === 0 || basisTotal === 0) return basis.map(() => 0);
   const amounts = basis.map((amount) =>
-    Math.floor((total * amount) / basisTotal),
+    new Decimal(total).times(amount).div(basisTotal).floor().toNumber(),
   );
   let remainder = total - amounts.reduce((sum, amount) => sum + amount, 0);
   let index = 0;
@@ -420,7 +409,7 @@ function employeeContributionByPeriod(
   } else if (request.employee.basis === "qualifying-earnings") {
     basis = qualifyingEarningsPence ?? grossPay.map(() => 0);
   } else {
-    basis = distributedPeriods(
+    basis = distributePayPence(
       request.annualPensionablePayPence ?? 0,
       periods,
     );

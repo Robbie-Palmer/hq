@@ -1,3 +1,4 @@
+import * as observability from "observability";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecipeApiProxyContext } from "../../../functions/api/auth/routing";
 import { onRequest as onHouseholdRequest } from "../../../functions/api/households/[[path]]";
@@ -162,6 +163,41 @@ describe("household proxy", () => {
 });
 
 describe("pantry proxy", () => {
+  it.each([
+    { upgrade: true, status: 101, attached: true },
+    { upgrade: true, status: 101, attached: false },
+    { upgrade: true, status: 403, attached: false },
+    { upgrade: false, status: 426, attached: false },
+  ])(
+    "records the realtime handoff for %o",
+    async ({ upgrade, status, attached }) => {
+      const trace = vi.spyOn(observability, "withPostHogSpan");
+      // Node's Response constructor cannot create a Workers WebSocket upgrade.
+      const upstream = Object.defineProperties(new Response(null), {
+        status: { value: status },
+        webSocket: { value: attached ? {} : null },
+      });
+      globalThis.fetch = vi.fn(async () => upstream);
+      const response = await onPantryRequest({
+        request: new Request("https://robbiepalmer.me/api/pantry/realtime", {
+          headers: upgrade ? { upgrade: "WebSocket" } : {},
+        }),
+        env: { RECIPE_API_URL: "https://recipe-api.example.test" },
+      });
+
+      expect(response).toBe(upstream);
+      const options = trace.mock.calls[0]?.[0];
+      expect(options?.attributes).toMatchObject({
+        "app.websocket.requested": upgrade,
+        "app.websocket.forwarded": upgrade,
+      });
+      expect(options?.resultAttributes?.(upstream)).toEqual({
+        "http.response.status_code": status,
+        "app.websocket.attached": attached,
+      });
+    },
+  );
+
   it("preserves a same-origin realtime WebSocket upgrade", async () => {
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -187,6 +223,7 @@ describe("pantry proxy", () => {
   });
 
   it("strips WebSocket-only headers from non-upgrade requests", async () => {
+    const trace = vi.spyOn(observability, "withPostHogSpan");
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -209,9 +246,14 @@ describe("pantry proxy", () => {
     }
     expect(forwarded.headers.get("upgrade")).toBeNull();
     expect(forwarded.headers.get("sec-websocket-protocol")).toBeNull();
+    expect(trace.mock.calls[0]?.[0].attributes).toMatchObject({
+      "app.websocket.requested": true,
+      "app.websocket.forwarded": false,
+    });
   });
 
   it("maps pantry item requests and query parameters to the Worker URL", async () => {
+    const trace = vi.spyOn(observability, "withPostHogSpan");
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -237,5 +279,9 @@ describe("pantry proxy", () => {
     );
     expect(forwarded.method).toBe("PUT");
     expect(forwarded.headers.get("idempotency-key")).toBe("test-operation-id");
+    expect(trace.mock.calls[0]?.[0].resultAttributes).toBeUndefined();
+    expect(trace.mock.calls[0]?.[0].attributes).not.toHaveProperty(
+      "app.websocket.requested",
+    );
   });
 });

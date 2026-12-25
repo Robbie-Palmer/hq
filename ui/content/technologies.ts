@@ -1645,6 +1645,59 @@ Timers can also have names. For example, \`~pasta{10%minutes}\` creates a ten-mi
     type: "platform",
   },
   {
+    name: "Attic",
+    added: "2026-12-13",
+    description:
+      "Self-hosted Nix binary cache with authenticated uploads, managed signing, deduplicated storage, and garbage collection",
+    website: "https://docs.attic.rs",
+    type: "tool",
+  },
+  {
+    name: "Steam",
+    added: "2026-12-20",
+    description:
+      "PC game platform and controller-first library used as the Vector couch-gaming shell",
+    website: "https://store.steampowered.com",
+    type: "platform",
+  },
+  {
+    name: "RetroArch",
+    added: "2026-12-20",
+    description:
+      "Cross-platform frontend and libretro runtime for console emulation",
+    website: "https://www.retroarch.com",
+    type: "tool",
+  },
+  {
+    name: "Dolphin Emulator",
+    added: "2026-12-20",
+    description: "GameCube and Wii emulator with controller and save support",
+    website: "https://dolphin-emu.org",
+    type: "tool",
+  },
+  {
+    name: "RPCS3",
+    added: "2026-12-20",
+    description: "Open-source PlayStation 3 emulator and debugger",
+    website: "https://rpcs3.net",
+    type: "tool",
+  },
+  {
+    name: "RomM",
+    added: "2026-12-20",
+    description:
+      "Self-hosted game-library catalog with platform metadata, artwork, and private browser access",
+    website: "https://romm.app",
+    type: "tool",
+  },
+  {
+    name: "MariaDB",
+    added: "2026-12-20",
+    description: "Open-source relational database compatible with MySQL",
+    website: "https://mariadb.org",
+    type: "database",
+  },
+  {
     name: "msi-ec",
     added: "2026-11-02",
     description:
@@ -1732,6 +1785,29 @@ Timers can also have names. For example, \`~pasta{10%minutes}\` creates a ten-mi
     description:
       "Indexer manager that proxies search results to Sonarr, Radarr, and other PVR apps",
     website: "https://prowlarr.com",
+    type: "tool",
+  },
+  {
+    name: "FlareSolverr",
+    added: "2026-12-19",
+    description: "Headless-browser compatibility proxy for challenged indexers",
+    website: "https://github.com/FlareSolverr/FlareSolverr",
+    type: "tool",
+  },
+  {
+    name: "Bindery",
+    added: "2026-12-20",
+    description:
+      "Self-hosted ebook and audiobook manager for acquiring and organizing a personal library",
+    website: "https://github.com/vavallee/bindery",
+    type: "tool",
+  },
+  {
+    name: "ShelfBridge",
+    added: "2026-12-20",
+    description:
+      "Torznab bridge that presents ebook search sources to indexer and library managers",
+    website: "https://github.com/selmant/shelfbridge",
     type: "tool",
   },
   {

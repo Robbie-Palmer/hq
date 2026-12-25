@@ -2,6 +2,7 @@
 
 This repo uses Doppler as the source of truth for both secrets and deploy-time
 configuration. Non-secret values such as `RECIPE_API_URL`,
+`PERSONAL_FINANCE_API_URL`,
 `CF_PAGES_HOST`, and `NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH` belong in Doppler too
 when they are needed by CI/CD or runtime builds. Mark those values unmasked in
 Doppler so the manual GitHub sync script publishes them as GitHub Actions
@@ -107,6 +108,8 @@ Current Pages Function config:
 
 - `RECIPE_API_URL` - production Worker origin override
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE` - maps PR aliases to preview Workers
+- `PERSONAL_FINANCE_API_URL` - Personal Finance production Worker origin
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE` - maps PR aliases to isolated Personal Finance Workers
 - `CF_PAGES_HOST` - recognizes canonical PR aliases
 - `POSTHOG_API_HOST` - optional PostHog ingest proxy override
 - `POSTHOG_ASSETS_HOST` - optional PostHog assets proxy override
@@ -193,6 +196,8 @@ Pages:
 
 - `RECIPE_API_URL`
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE`
+- `PERSONAL_FINANCE_API_URL`
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`
 - `CF_PAGES_HOST`
 - `POSTHOG_KEY` / `NEXT_PUBLIC_POSTHOG_KEY`
 - `POSTHOG_HOST` / `NEXT_PUBLIC_POSTHOG_HOST`
@@ -306,6 +311,8 @@ origin, `https://eu.posthog.com` for the current project, not the
 - `CF_PAGES_HOST`
 - `RECIPE_API_URL`
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE`
+- `PERSONAL_FINANCE_API_URL`
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`
 - `POSTHOG_KEY` / `NEXT_PUBLIC_POSTHOG_KEY` if preview analytics are enabled
 - `POSTHOG_HOST` / `NEXT_PUBLIC_POSTHOG_HOST` if preview analytics are enabled
 
@@ -344,6 +351,8 @@ spend-limited `OPENROUTER_API_KEY` so recipe imports can be QA'd end to end.
 - `NEXT_PUBLIC_POSTHOG_HOST`
 - `RECIPE_API_URL`
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE`
+- `PERSONAL_FINANCE_API_URL`
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`
 - `CF_PAGES_HOST`
 
 `prd_site_ui` should own production UI deploy credentials:

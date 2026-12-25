@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button } from "@hq/ui/button";
 
 export function ViewControls({
   zoom,
