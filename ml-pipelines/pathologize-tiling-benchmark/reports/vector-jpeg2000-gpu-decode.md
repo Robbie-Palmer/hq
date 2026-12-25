@@ -93,7 +93,7 @@ encoded PNG in 2.00 ms. These viewer numbers are not a concurrency or HTTP-servi
 The registry-free Vector task should be used for the admitted rerun:
 
 ```bash
-mise run //homelab:pathologize-gpu-image-build-check
+mise run //ml-pipelines/pathologize-tiling-benchmark:gpu-image-build-check
 mise run //homelab:pathologize-gpu-image-load-vector
 mise run //homelab:vector-gpu-benchmark -- create pathologize-decode-001 \
   ghcr.io/robbie-palmer/pathologize-gpu-benchmark@sha256:<printed-local-digest>

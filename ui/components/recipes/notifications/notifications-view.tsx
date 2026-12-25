@@ -1,12 +1,12 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAbortError } from "browser-base/errors";
 import { Bell, LoaderCircle, Lock, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { NotificationContent } from "@/components/recipes/notifications/notification-content";
-import { Button } from "@/components/ui/button";
 import {
   clearAllNotifications,
   getNotificationPage,

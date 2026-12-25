@@ -1,0 +1,120 @@
+---
+title: "ADR 032: Use a controller-first Steam session for Vector gaming"
+date: "2026-12-20"
+status: "Accepted"
+tech_stack: ["Steam", "RetroArch", "Dolphin Emulator", "RPCS3"]
+implements_product_decisions:
+  - "homelab:012-play-owned-games-from-the-sofa"
+---
+
+## Context
+
+[PDR 012](/projects/homelab/pdrs/012-play-owned-games-from-the-sofa)
+requires a console-like path on the television without giving up Vector's
+development workstation role. The tested library spans native Steam games and
+dumps from several console generations. No single emulator covers those
+systems well, and opening standalone emulator windows from GNOME leaves focus,
+controller mapping, full-screen behaviour, and exit handling inconsistent.
+
+Steam's controller interface already provides the desired couch library and
+overlay. Steam ROM Manager can generate non-Steam shortcuts, while specialist
+emulators retain their own compatibility databases and save formats. The
+remaining architecture problem is isolating mutable gaming state and making
+the generated library reproducible without pretending that credentials, ROMs,
+firmware, or saves are declarative configuration.
+
+## Decision
+
+Create a locked `gaming` user and automatically start a GNOME session for that
+account on the television. Start Steam in its controller interface after a
+declarative display setup and an idempotent library-generation service. Keep
+the normal `robbie` desktop available through the display manager rather than
+turning the whole host into a games appliance.
+
+Use Steam as the controller-visible shell. Generate one shortcut per canonical
+game and let the appropriate native emulator execute it:
+RetroArch for compatible classic systems and Nintendo DS, Dolphin for
+GameCube and Wii, RPCS3 for PlayStation 3, and specialist launchers for other
+supported systems. Keep game-specific compatibility settings in the emulator
+when they cannot be expressed safely as a fleet-wide default.
+
+Declare controller profiles, emulator launchers, package versions, display
+selection, shortcut generation, and backup timers in NixOS. Preserve
+controller-visible escape and fast-forward actions without remapping ordinary
+gameplay buttons. Steam Input may translate a controller for an emulator, but
+only one layer may own each physical input to avoid doubled menu actions and
+background shortcuts.
+
+Keep mutable state under `/home/gaming`: the playable ROM set, Steam login,
+firmware supplied from owned consoles or vendors, emulator caches, memory
+cards, save data, local trophies, and controller calibration. Back up saves
+and trophies independently of ROMs. Do not put account credentials, firmware,
+or game dumps in the Nix store or repository.
+
+<Mermaid
+  chart={`flowchart LR
+Controller["Wireless controller"] --> Steam["Steam controller UI"]
+Steam --> Native["Native PC game"]
+Steam --> Retro["RetroArch cores"]
+Steam --> Dolphin["Dolphin"]
+Steam --> RPCS3["RPCS3"]
+Library["Generated shortcuts"] --> Steam
+ROMs[("Vector-local ROMs")] --> Retro
+ROMs --> Dolphin
+ROMs --> RPCS3
+Native --> Saves[("Saves and trophies")]
+Retro --> Saves
+Dolphin --> Saves
+RPCS3 --> Saves
+Backup["Daily save backup"] --> Saves
+
+classDef shell fill:#2563eb,color:#fff,stroke:#1d4ed8
+classDef runtime fill:#0f766e,color:#fff,stroke:#115e59
+classDef data fill:#4338ca,color:#fff,stroke:#3730a3
+class Steam shell
+class Native,Retro,Dolphin,RPCS3,Backup runtime
+class ROMs,Saves,Library data
+`}
+/>
+
+## Alternatives
+
+### Use a gamescope-only console session
+
+A dedicated gamescope session is closer to SteamOS and reduces desktop chrome.
+On this hybrid-graphics laptop it produced display, focus, and controller
+problems during acceptance. GNOME already owns the reliable HDMI, audio, and
+NVIDIA offload path, so keeping Steam inside that session is the smaller
+operational boundary.
+
+### Launch emulators directly from GNOME
+
+This exposes every emulator's own file picker and window controls. It is useful
+for administration, but it does not satisfy a controller-first library or a
+consistent return-to-menu path.
+
+### Use one multi-system frontend instead of Steam
+
+A dedicated frontend can offer richer ROM metadata and themes. Steam is still
+needed for native PC games and provides the existing controller overlay,
+input translation, purchases, updates, and couch UI. Adding a second launch
+shell would duplicate navigation and focus rules without removing the
+individual emulators.
+
+## Consequences
+
+The normal experience is one controller-visible library and one Home-button
+overlay. Emulator-specific compatibility remains available without exposing
+its administrative UI during every launch.
+
+The generated shortcuts and declarative profiles must tolerate Steam and
+emulator upgrades. Some controller features, especially vendor back buttons,
+may appear as ordinary face-button combinations unless the controller exposes
+them as distinct inputs. Rumble, overlays, and Steam Input can also interfere
+with emulators, so acceptance must cover movement, ordinary face buttons,
+special actions, save creation, and exit for each emulator family.
+
+The machine owner retains administrative authority over the gaming user. The
+separate account limits accidental writes and keeps game state out of the
+development desktop. A failed emulator must leave the normal GNOME login
+available for repair.

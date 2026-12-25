@@ -1,18 +1,18 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { cn } from "@hq/ui/styles";
 import type { EmblaCarouselType, EmblaOptionsType } from "embla-carousel";
 import AutoScroll from "embla-carousel-auto-scroll";
 import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
 import {
   DotButton,
   useDotButton,
   usePrevNextButtons,
 } from "@/components/ui/carousel";
 import { defaultCarouselConfig } from "@/lib/config/carousel-config";
-import { cn } from "@/lib/generic/styles";
 
 export type ContentCarouselProps<T> = {
   items: T[];

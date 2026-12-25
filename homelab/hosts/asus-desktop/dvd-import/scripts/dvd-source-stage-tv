@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_directory/dvd-dev-runtime" ]]; then
+  # shellcheck source=/dev/null
+  source "$script_directory/dvd-dev-runtime"
+fi
+unset script_directory
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: dvd-source-stage-tv DEVICE OUTPUT_DIRECTORY" >&2
+  exit 64
+fi
+
+adapter="${DVD_TV_SOURCE_ADAPTER:-makemkv}"
+
+case "$adapter" in
+  makemkv)
+    exec dvd-source-stage-tv-makemkv "$@"
+    ;;
+  *)
+    echo "Unknown TV DVD source adapter: $adapter" >&2
+    exit 64
+    ;;
+esac

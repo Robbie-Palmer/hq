@@ -13,24 +13,26 @@ implements_product_decisions:
 Grammarly catches useful issues during the final editorial pass, but
 [ADR 002](/projects/agent-first-writing/adrs/002-grammarly-as-an-automated-backend)
 rejects it as an automated backend. Its documented APIs do not return the
-suggestions and edit decisions that this project needs.
+suggestions and edit decisions this project needs, so the decision favours a
+browser-assisted handoff instead.
 
-The remaining option is a browser-assisted handoff.
 [Playwright](https://playwright.dev/docs/api/class-browsertype#browser-type-launch-persistent-context)
 can launch a headed browser with a persistent local profile, which keeps the
-author's login between sessions.
+author logged in between sessions.
 [Browserbase](https://docs.browserbase.com/platform/browser/core-features/contexts)
 offers persistent remote contexts and a live view, but it would send the draft
 and authenticated browser state to another hosted service.
 
-Neither tool makes Grammarly's private interface stable or supported. The
-current [Grammarly Acceptable Use Policy](https://www.grammarly.com/acceptable-use-policy)
-requires supported interfaces and forbids circumventing access controls. The
-project must verify that Grammarly permits the proposed personal automation
-under its current terms before relying on either tool.
+Neither tool provides a stable or supported version of Grammarly's private
+interface. The current [Grammarly Acceptable Use Policy](https://www.grammarly.com/acceptable-use-policy)
+requires the use of supported interfaces and explicitly prohibits circumventing
+access controls. The project must confirm that Grammarly would permit the
+proposed personal automation under its current terms before it can rely on
+either tool.
 
 [PDR 000](/projects/agent-first-writing/pdrs/000-author-controlled-editing-and-publication)
-requires the author to review the returned change before publication. [PDR 002](/projects/agent-first-writing/pdrs/002-private-editorial-evidence)
+requires the author to review the returned change before publication.
+[PDR 002](/projects/agent-first-writing/pdrs/002-private-editorial-evidence)
 defines transfer and corpus retention. Corpus capture also depends on the
 accepted private DVC boundary in
 [ADR 004](/projects/agent-first-writing/adrs/004-dvc-writing-evaluation-pipeline).
@@ -38,7 +40,8 @@ accepted private DVC boundary in
 # Decision
 
 Prototype a local, headed Playwright handoff. A user must start and supervise
-every session. The first version will:
+every session because the first version is intended to keep the author in
+control. The first version will:
 
 1. copy the current draft for transfer;
 2. open Grammarly in a dedicated persistent browser profile;
@@ -46,61 +49,70 @@ every session. The first version will:
 4. accept revised text copied back by the author; and
 5. show a local diff before replacing the repository draft.
 
-Do not scrape Grammarly suggestions, automate accepting them, intercept private
-network calls, bypass authentication or bot controls, or run unattended batches.
-The evaluation set may record the before-and-after text and the author's final
-decision. It must not claim suggestion-level provenance that Grammarly does not
-expose.
+Don't scrape Grammarly suggestions, don't automatically accept them, don't
+intercept private network calls, don't circumvent auth or bot controls and don't
+run unattended batches. The evaluation set may record the pre and post text as
+well as the author's final decision. Don't go so far as to claim
+suggestion-level provenance that Grammarly doesn't actually provide.
 
-Enforce PDR 002 at the integration boundary. Keep clipboard transfer data
-session-local. Send selected before-and-after pairs only to the private DVC
-corpus from ADR 004, and use its manifest removal and cache-purge path.
+Enforce PDR 002 at the integration boundary. Keep the clipboard transfer data
+session local. Only send the selected before and after pairs to the private DVC
+corpus from ADR 004 and use its manifest removal and cache purge path.
 
-Do not use Browserbase for the first version. Reconsider it only if remote
-human-in-the-loop sessions solve a demonstrated problem and the privacy, session
-recording, terms, and cost tradeoffs are acceptable.
+Don't use Browserbase for the first version. Only reconsider it if remote
+human-in-the-loop sessions solve a demonstrable problem and the privacy,
+session recording, terms, and cost implications are acceptable for that
+workflow.
 
 # Alternatives
 
 ## Use the Grammarly browser extension directly
 
-This is simpler if the eventual editor exposes a compatible editing field. It
-does not help an agent prepare the handoff or import the result. It does avoid
-automation against Grammarly's own site. Test this before building the
-Playwright prototype.
+This was the simpler option because it avoided automation against Grammarly's
+own site. The supervised run on 30 November 2026 authenticated the extension in
+a compatible editing field, but Grammarly did not show its normal proofreading
+suggestions. Selecting text exposed an AI rewrite action instead. The same draft
+did receive proofreading suggestions after a manual paste into Grammarly Docs.
+The full editor also provided the
+[Humanizer](https://support.grammarly.com/hc/en-us/articles/38552339652109-Humanizer-user-guide)
+and [AI Detector](https://support.grammarly.com/hc/en-us/articles/28936304999949-AI-Detector-user-guide)
+agents. Reject the extension route because it omits the review and analysis
+tools available in Grammarly Docs.
 
 ## Automate the Grammarly interface
 
-DOM selectors and private network calls could extract more detail. They would
-turn an undocumented interface into a dependency, create account risk, and
-still fail to provide a stable suggestion contract. Rejected.
+DOM selectors and private network calls could actually get us more detail.
+They'd turn an undocumented interface into a dependency, create account risk
+and still not give us a stable suggestion contract. Don't go down this route as
+it undermines the whole basis of the decision.
 
 ## Use Browserbase from the start
 
-Browserbase would make a remote session observable and reusable. That is useful
-for a distributed workflow, but this project has one author and private drafts.
-The extra service and data exposure do not yet solve a real constraint.
+Browserbase would make a remote session observable and reusable. That's useful
+in a distributed workflow, but this project has just one author and private
+drafts. The extra service and the extra data exposure don't really address any
+constraint we have.
 
 # Acceptance criteria
 
-Keep this ADR Proposed until a spike can:
+Keep this ADR Proposed until a spike confirms the workflow complies with the
+current Grammarly terms.
 
-* document that the workflow complies with the current Grammarly terms;
-* round-trip representative Markdown without changes outside the edits the
-  author made;
-* keep Grammarly credentials and browser state on the local machine;
-* discard transfer data by default and use the accepted ADR 004 pipeline to
-  enforce its retention and deletion rules whenever the author enables corpus
-  capture;
-* show the imported diff before changing a repository file;
-* save time compared with the existing manual Grammarly pass; and
-* stop cleanly when login, page structure, or clipboard transfer fails.
+* Round-trip representative Markdown without changes beyond the author's edits
+* Keep Grammarly credentials and browser state on the local machine
+* Discard transfer data by default, and use the accepted ADR 004 pipeline to
+  enforce retention and deletion whenever the author enables corpus capture
+* Show the imported diff before changing a repository file
+* Save time compared with the existing manual Grammarly pass
+* Stop cleanly when login, page structure, or clipboard transfer fails
 
 # Consequences
 
 The experiment may remove repetitive copying while keeping the editorial choice
 with the author. It does not make Grammarly reproducible infrastructure, and it
-cannot supply the structured evidence expected from native producers.
+cannot supply the structured evidence expected from native producers. Keep the
+proposal scoped to a local handoff for that reason.
 
-If the workflow needs selectors for suggestion internals or regular repairs for
-page changes, reject the proposal and keep Grammarly fully manual.
+If the workflow requires selectors for suggestion internals or regular page
+change fixes, then the proposal is to be rejected, and Grammarly remains fully
+manual.
