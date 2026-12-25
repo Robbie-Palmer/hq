@@ -1,69 +1,10 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import puppeteer, { type Browser } from "puppeteer";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  getWranglerTestRepoRoot,
-  killProcessGroup,
-  waitForServer,
-} from "./wrangler-test-utils";
-
-const SERVER_PORT = 8792;
-const BASE_URL = `http://127.0.0.1:${SERVER_PORT}`;
-const UI_ROOT = resolve(getWranglerTestRepoRoot(), "ui");
-
-function findSystemChrome(): string | undefined {
-  const candidates = [
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-  ];
-
-  return candidates.find(
-    (candidate): candidate is string =>
-      candidate !== undefined && existsSync(candidate),
-  );
-}
+import { describe, expect, it } from "vitest";
+import { UI_ROOT, useExportBrowser } from "./export-browser";
 
 describe("Visualization browser rendering", () => {
-  let browser: Browser;
-  let serverProcess: ChildProcess;
-
-  beforeAll(async () => {
-    serverProcess = spawn(
-      "pnpm",
-      [
-        "exec",
-        "serve",
-        "out",
-        "--listen",
-        `tcp://127.0.0.1:${SERVER_PORT}`,
-        "--no-clipboard",
-        "--no-port-switching",
-        "--no-request-logging",
-      ],
-      {
-        cwd: UI_ROOT,
-        stdio: ["ignore", "pipe", "pipe"],
-        detached: true,
-      },
-    );
-
-    await waitForServer(serverProcess, 30_000, "Accepting connections at");
-    browser = await puppeteer.launch({
-      headless: true,
-      args: ["--disable-setuid-sandbox", "--no-sandbox"],
-      executablePath: findSystemChrome(),
-    });
-  }, 60_000);
-
-  afterAll(async () => {
-    await browser?.close();
-    killProcessGroup(serverProcess);
-  });
+  const { baseURL: BASE_URL, browser } = useExportBrowser("out", 8792);
 
   it("serves the exported HTML byte-for-byte through the static server", async () => {
     const relativePath = "projects/recipe-site/deck.html";
@@ -76,7 +17,7 @@ describe("Visualization browser rendering", () => {
   });
 
   it("enters and exits fullscreen from the Leaflet map control", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -119,7 +60,7 @@ describe("Visualization browser rendering", () => {
   }, 30_000);
 
   it("renders the initiative operating loop without duplicate actors", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -186,7 +127,7 @@ describe("Visualization browser rendering", () => {
   }, 30_000);
 
   it("runs the reveal.js integration fixture on its technology page", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -342,7 +283,7 @@ describe("Visualization browser rendering", () => {
   }, 30_000);
 
   it("loads the embedded project deck fully styled and counted", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -391,7 +332,7 @@ describe("Visualization browser rendering", () => {
   }, 30_000);
 
   it("keeps recipe styling in overview and scroll views", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -490,7 +431,7 @@ describe("Visualization browser rendering", () => {
   }, 30_000);
 
   it("fits the recipe diagrams into phone-sized slides", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -594,7 +535,7 @@ describe("Visualization browser rendering", () => {
   }, 30_000);
 
   it("uses swipeable slides and a pannable overview on phones", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
 
@@ -759,7 +700,7 @@ describe("Visualization browser rendering", () => {
   }, 30_000);
 
   it("keeps overview and scroll content stable and opens speaker previews", async () => {
-    const page = await browser.newPage();
+    const page = await browser().newPage();
 
     try {
       await page.goto(`${BASE_URL}/projects/agentic-code-review/deck`, {
@@ -866,7 +807,7 @@ describe("Visualization browser rendering", () => {
 
       expect(await page.$('a[aria-label="Print PDF"]')).toBeNull();
 
-      const speakerTarget = browser.waitForTarget(
+      const speakerTarget = browser().waitForTarget(
         (target) => target.opener() === page.target(),
         { timeout: 10_000 },
       );
@@ -1032,7 +973,7 @@ describe("Visualization browser rendering", () => {
   ])(
     "lazy-loads charts for %s",
     async (_label, path, expectedCharts) => {
-      const page = await browser.newPage();
+      const page = await browser().newPage();
       const pageErrors: string[] = [];
       page.on("pageerror", (error) => pageErrors.push(String(error)));
 

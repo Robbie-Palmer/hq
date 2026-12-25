@@ -1,6 +1,6 @@
+import { Badge } from "@hq/ui/badge";
 import { Lightbulb } from "lucide-react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import type { IdeaLinkView } from "@/lib/domain/idea";
 
 export function IdeaBadges({ ideas }: Readonly<{ ideas: IdeaLinkView[] }>) {

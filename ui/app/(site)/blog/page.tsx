@@ -1,9 +1,9 @@
+import { Button } from "@hq/ui/button";
 import { Rss } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { preload } from "react-dom";
 import { BlogList } from "@/components/blog/blog-list";
-import { Button } from "@/components/ui/button";
 import { CardGridSkeleton } from "@/components/ui/card-grid-skeleton";
 import { getAllPosts } from "@/lib/api/blog";
 import { siteConfig } from "@/lib/config/site-config";

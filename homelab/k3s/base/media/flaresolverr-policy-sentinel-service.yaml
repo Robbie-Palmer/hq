@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: flaresolverr-policy-sentinel
+  namespace: media
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: flaresolverr-policy-sentinel
+  ports:
+    - name: control
+      port: 8080
+      targetPort: control
+      protocol: TCP
+    - name: blocked
+      port: 8081
+      targetPort: blocked
+      protocol: TCP

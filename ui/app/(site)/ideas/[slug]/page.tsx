@@ -1,3 +1,5 @@
+import { Button } from "@hq/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle } from "@hq/ui/card";
 import {
   Blocks,
   ExternalLink,
@@ -13,13 +15,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IdeaBadges } from "@/components/ideas/idea-badges";
 import { Markdown } from "@/components/markdown";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { getAllIdeaSlugs, getIdea } from "@/lib/api/ideas";
 import { siteConfig } from "@/lib/config/site-config";
 import { productDecisionPath } from "@/lib/domain/product-decision";

@@ -7,6 +7,7 @@ package-lock.json
 .pnp.js
 
 # Next.js
+/ui/personal-finance-app/public/company-logos/
 .next/
 .next-dev/
 out/
@@ -25,6 +26,7 @@ ui/public/simulations/autonomic-satellite-swarm/wasm/
 # Testing
 coverage/
 packages/project-economics-domain/reports/
+packages/finance-portfolio/reports/
 .stryker-tmp/
 lighthouse-reports/
 playwright-report/

@@ -171,6 +171,12 @@ in
       "/"
       dataMount
     ];
+    binaryCaches = [
+      {
+        url = "https://vector-development.tailaa0e46.ts.net:8443/homelab";
+        publicKey = "homelab:3R+xNnNwYwQydO6lruvsqTcbF59LBu1pJAmiXZKuSBs=";
+      }
+    ];
     secretBootstrapPaths = [
       dataKeyFile
       "${observabilitySecretsDirectory}/env"

@@ -13,9 +13,6 @@ const LEGACY_ADR_ALIAS_PATHS = new Set(
   }),
 );
 
-// Subdomain projects that have their own routing and should not be in main sitemap
-const SUBDOMAIN_PROJECTS = new Set(["assettracker"]);
-
 // Static, non-page HTML artifacts served from /public (e.g. the embedded recipe
 // design prototype) — versioned and served, but not navigable pages, so they
 // are intentionally excluded from the sitemap.
@@ -65,8 +62,6 @@ function expectedUrlForFile(
   const topLevelSegment = relativePath.split("/")[0];
   const fileNameWithoutExt = relativePath.replace(/\.html$/, "");
   const excluded =
-    (topLevelSegment && SUBDOMAIN_PROJECTS.has(topLevelSegment)) ||
-    SUBDOMAIN_PROJECTS.has(fileNameWithoutExt) ||
     (topLevelSegment && STATIC_ASSET_SEGMENTS.has(topLevelSegment)) ||
     NOINDEX_PAGES.has(fileNameWithoutExt) ||
     LEGACY_ADR_ALIAS_PATHS.has(fileNameWithoutExt) ||
@@ -86,6 +81,12 @@ function expectedUrlForFile(
 }
 
 describe("Sitemap Integration Test", () => {
+  it.each(["assettracker", "finance"])("does not export /%s", (route) => {
+    for (const suffix of ["", ".html", ".txt"]) {
+      expect(fs.existsSync(path.join(OUT_DIR, route + suffix))).toBe(false);
+    }
+  });
+
   it("should have a sitemap.xml that includes all generated pages", () => {
     expect(
       fs.existsSync(SITEMAP_PATH),

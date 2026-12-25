@@ -1,4 +1,4 @@
-import datasetJson from "../artifacts/releases/2026.10.0.json";
+import datasetJson from "../artifacts/releases/2026.12.0.json";
 import {
   type InflationDataset,
   InflationDatasetSchema,

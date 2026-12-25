@@ -1,9 +1,9 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import * as Dialog from "@radix-ui/react-dialog";
 import { FileText, Monitor, Smartphone, X } from "lucide-react";
 import { useState } from "react";
-import { cn } from "@/lib/generic/styles";
 
 type PreviewMode = "desktop" | "mobile";
 
