@@ -204,6 +204,44 @@ it("only accepts reviewed, unambiguous and correctly denominated policy figures"
   ).toEqual([]);
 });
 
+it("parses supported quote labels without scanning ambiguous amounts", () => {
+  const terms = readPolicyTerms(
+    "Monthly cover - £1,250.50 Sum assured – £40,000 Deferred period 1 year Maximum claim period: 18 months",
+  );
+  expect(terms).toMatchObject({
+    conflicts: [],
+    suggestions: [
+      { key: "monthly", value: 1250.5 },
+      { key: "lump", value: 40000 },
+      { key: "wait", value: 12 },
+      { key: "limit", value: 18 },
+    ],
+  });
+  expect(
+    readPolicyTerms(
+      "Monthly premium £1,2 Monthly benefit £200 annually Life cover £500. Maximum benefit period 121 years",
+    ),
+  ).toEqual({ suggestions: [], conflicts: ["Maximum months paid"] });
+});
+
+it("handles long pasted quote text in linear time", () => {
+  const padding = "9".repeat(100_000);
+  const terms = readPolicyTerms(
+    `Monthly premium £${padding}% Monthly payment £900 /yr Payment period 2 months`,
+  );
+  expect(terms).toEqual({
+    suggestions: [
+      {
+        key: "limit",
+        label: "Maximum months paid",
+        value: 2,
+        source: "Payment period 2 months",
+      },
+    ],
+    conflicts: [],
+  });
+});
+
 it("only defers retirement for a worker still earning at the planned stop", () => {
   const { plan } = example();
   const extended = { ...plan, endDate: "2029-03-01" };

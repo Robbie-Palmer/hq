@@ -10,29 +10,30 @@ import {
   type TradeoffProps,
 } from "./tradeoff-fields";
 
-type Props = Fields & {
-  pay: TradeoffProps["pay"];
-  birth?: string;
-  plan: HouseholdPlan;
-  stop?: string;
-  evidence?: PensionEvidence;
-};
+type Props = Fields &
+  Readonly<{
+    pay: TradeoffProps["pay"];
+    birth?: string;
+    plan: HouseholdPlan;
+    stop?: string;
+    evidence?: PensionEvidence;
+  }>;
 type Settings = NonNullable<Fields["policy"]["sickness"]>;
 
 function Esa({
   value,
   edit,
   birth,
-}: {
+}: Readonly<{
   value: Settings;
   edit: (v: Partial<Settings>) => void;
   birth?: string;
-}) {
+}>) {
   const spa = birth && statePensionMonth(birth)?.startDate;
   return (
     <>
       <label className="grid min-w-0 gap-1 text-xs">
-        After SSP · main scenario
+        <span>After SSP · main scenario</span>
         <select
           className={selection}
           value={value.esa}
@@ -126,11 +127,11 @@ function SicknessInputs({
   value,
   edit,
   birth,
-}: {
+}: Readonly<{
   value: Settings;
   edit: (patch: Partial<Settings>) => void;
   birth?: string;
-}) {
+}>) {
   return (
     <>
       <Amount
@@ -149,7 +150,7 @@ function SicknessInputs({
         onChange={(otherIncome) => edit({ otherIncome })}
       />
       <label className="grid min-w-0 gap-1 text-xs">
-        Income tax region
+        <span>Income tax region</span>
         <select
           className={selection}
           value={value.jurisdiction}
@@ -175,11 +176,11 @@ function SicknessEvidence({
   props,
   value,
   edit,
-}: {
+}: Readonly<{
   props: Props;
   value: Settings;
   edit: (patch: Partial<Settings>) => void;
-}) {
+}>) {
   return (
     <>
       <ContributionCheck
@@ -194,7 +195,7 @@ function SicknessEvidence({
           checked={!!value.creditSsp}
           onChange={(event) => edit({ creditSsp: event.target.checked })}
         />
-        Assume an application for NI credits during SSP succeeds
+        <span>Assume an application for NI credits during SSP succeeds</span>
       </label>
       <p className="col-span-full text-xs text-muted-foreground">
         Check pay for the incident month.{" "}
@@ -266,7 +267,7 @@ export function SicknessSupport({
             })
           }
         />
-        Estimate UK sick pay after tax instead of manual sick pay
+        <span>Estimate UK sick pay after tax instead of manual sick pay</span>
       </label>
       {v && (
         <div className={fieldGrid}>

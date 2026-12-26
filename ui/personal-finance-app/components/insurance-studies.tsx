@@ -31,6 +31,31 @@ type Metric = (typeof metrics)[number];
 
 const isSensitivity = (m: Metric) =>
   m === "Incident age" || m === "Time off" || m === "Retirement delay";
+function sensitivityValue(
+  value: Output<"sensitivities">["byDate"][number]["values"][number],
+  delay: boolean,
+) {
+  if (!delay) return value.loss;
+  return value.delay === -1 ? 6 : value.delay;
+}
+
+function comparisonValue(
+  metric: Metric,
+  pathIndex: number,
+  quoteIndex: number,
+  result: Comparisons,
+  paths: Comparisons["without"][],
+) {
+  if (metric !== "Premium cost") {
+    const key = metric === "Available" ? "accessible" : "netWorth";
+    return paths[quoteIndex]!.path[pathIndex]![key];
+  }
+  if (quoteIndex === 0) return 0;
+  return (
+    result.base.path[pathIndex]!.netWorth -
+    result.comparisons[quoteIndex - 1]!.noIncident.path[pathIndex]!.netWorth
+  );
+}
 function curves(
   result: Comparisons,
   metric: Metric,
@@ -65,9 +90,7 @@ function curves(
       : study.byDate.map((d) =>
           point(
             monthDistance(first, d.date),
-            d.values.map((v) =>
-              delay ? (v.delay === -1 ? 6 : v.delay) : v.loss,
-            ),
+            d.values.map((v) => sensitivityValue(v, delay)),
           ),
         );
     return {
@@ -83,7 +106,6 @@ function curves(
       delay,
     };
   }
-  const key = metric === "Available" ? "accessible" : "netWorth";
   const paths = [
     result.without,
     ...result.comparisons
@@ -93,14 +115,7 @@ function curves(
   const data = dates.map((_, i) =>
     point(
       i,
-      paths.map((p, j) =>
-        metric === "Premium cost"
-          ? j === 0
-            ? 0
-            : result.base.path[i]!.netWorth -
-              result.comparisons[j - 1]!.noIncident.path[i]!.netWorth
-          : p.path[i]![key],
-      ),
+      paths.map((_, j) => comparisonValue(metric, i, j, result, paths)),
     ),
   );
   return {
@@ -131,13 +146,13 @@ function SeriesPlot({
   input,
   result,
   study,
-}: {
+}: Readonly<{
   metric: Metric;
   input: Study;
   result: Comparisons;
   study?: Output<"sensitivities">;
-}) {
-  const [range, zoom] = useState<[number, number] | null>(null);
+}>) {
+  const [range, setRange] = useState<[number, number] | null>(null);
   const { lines, data, label, delay } = curves(
     result,
     metric,
@@ -178,7 +193,7 @@ function SeriesPlot({
           dates={dates}
           name="Provider comparison"
           range={[first, last]}
-          onChange={zoom}
+          onChange={setRange}
         />
       )}
     </>
@@ -187,11 +202,11 @@ function SeriesPlot({
 function OverlayChart({
   result,
   input,
-}: {
+}: Readonly<{
   result: Comparisons;
   input: Study;
-}) {
-  const [metric, set] = useState<Metric>("Available");
+}>) {
+  const [metric, setMetric] = useState<Metric>("Available");
   const trial = useComparison(input.s, "sensitivities");
   const sensitivity = isSensitivity(metric);
   return (
@@ -206,7 +221,7 @@ function OverlayChart({
               aria-pressed={metric === m}
               variant={metric === m ? "secondary" : "ghost"}
               onClick={() => {
-                set(m);
+                setMetric(m);
                 if (isSensitivity(m) && !trial.pending && !trial.result)
                   void trial.run(input);
               }}
@@ -217,7 +232,7 @@ function OverlayChart({
       </div>
       <p className="text-xs text-muted-foreground">{caption[metric]}</p>
       {sensitivity && !trial.result ? (
-        <p role="status">{trial.status}</p>
+        <output>{trial.status}</output>
       ) : (
         <SeriesPlot
           metric={metric}
@@ -255,10 +270,10 @@ function priceRows(result: Comparisons, input: Study) {
 function PriceAndCover({
   result,
   input,
-}: {
+}: Readonly<{
   result: Comparisons;
   input: Study;
-}) {
+}>) {
   const rows = priceRows(result, input);
   return (
     <details className="border-y py-2">
@@ -311,11 +326,11 @@ function QuoteOutcomes({
   result,
   index,
   pick,
-}: {
+}: Readonly<{
   result: Comparisons;
   index: number;
   pick: (i: number) => void;
-}) {
+}>) {
   return (
     <div className="divide-y text-xs tabular-nums">
       {result.comparisons.map((c) => {
@@ -344,7 +359,7 @@ function QuoteOutcomes({
                 onClick={() => pick(i)}
                 aria-pressed={i === index}
               >
-                Details {String.fromCharCode(65 + i)}
+                Details {String.fromCodePoint(65 + i)}
               </Button>
             )}
           </div>
@@ -358,16 +373,20 @@ export function InsuranceCharts({
   input,
   pick,
   index,
-}: {
+}: Readonly<{
   result: Comparisons;
   input: Study;
   pick: (i: number) => void;
   index: number;
-}) {
+}>) {
   const bare = result.without;
-  const floor = bare.path
-    .filter((r) => r.date.slice(0, 7) >= input.start.slice(0, 7))
-    .reduce((a, b) => (a.accessible < b.accessible ? a : b));
+  const visible = bare.path.filter(
+    (r) => r.date.slice(0, 7) >= input.start.slice(0, 7),
+  );
+  const floor = visible.reduce(
+    (a, b) => (a.accessible < b.accessible ? a : b),
+    visible[0]!,
+  );
   const shortlist = result.comparisons
     .filter((c) => !c.withCover.shortfall)
     .sort((a, b) => a.premiums - b.premiums);
@@ -423,16 +442,16 @@ export function riskHeadline(r: Risk) {
 function RetirementDistribution({
   row,
   r,
-}: {
+}: Readonly<{
   row: Risk["rows"][number];
   r: Risk;
-}) {
+}>) {
   return (
     <>
       <div className="flex h-2 overflow-hidden rounded">
         {row.delays.map((n, i) => (
           <span
-            key={i}
+            key={retirementLabels[i]}
             style={{
               width: (100 * n) / r.trials + "%",
               backgroundColor: i === 4 ? "#dc5353" : planningSeriesColor(i),
@@ -442,7 +461,7 @@ function RetirementDistribution({
       </div>
       <div className="flex flex-wrap gap-x-3 text-xs">
         {row.delays.map((n, i) => (
-          <span key={i}>
+          <span key={retirementLabels[i]}>
             <span
               style={{
                 color: i === 4 ? "#dc5353" : planningSeriesColor(i),
@@ -450,19 +469,22 @@ function RetirementDistribution({
             >
               ●
             </span>{" "}
-            {
-              ["Planned", "+1 yr", "+3 yr", "+5 yr", "Unfunded / unavailable"][
-                i
-              ]
-            }{" "}
-            {((100 * n) / r.trials).toFixed(1)}%
+            {retirementLabels[i]} {((100 * n) / r.trials).toFixed(1)}%
           </span>
         ))}
       </div>
     </>
   );
 }
-function RiskResults({ r }: { r: Risk }) {
+const retirementLabels = [
+  "Planned",
+  "+1 yr",
+  "+3 yr",
+  "+5 yr",
+  "Unfunded / unavailable",
+] as const;
+
+function RiskResults({ r }: Readonly<{ r: Risk }>) {
   return (
     <div className="space-y-3 border-t pt-3 text-sm tabular-nums">
       <h4 className="font-semibold">{riskHeadline(r)}</h4>
@@ -516,11 +538,11 @@ function Percent({
   label,
   value,
   onChange,
-}: {
+}: Readonly<{
   label: string;
   value?: number;
   onChange: (v: number | undefined) => void;
-}) {
+}>) {
   const id = useId();
   return (
     <label htmlFor={id} className="grid gap-1 text-xs">
@@ -545,17 +567,17 @@ function Percent({
   );
 }
 
-type Assumptions = { p: Cover; change: (v: Cover) => void };
+type Assumptions = Readonly<{ p: Cover; change: (v: Cover) => void }>;
 function IncidentChances({
   p,
   birth,
   change,
-}: Assumptions & { birth?: string }) {
+}: Assumptions & Readonly<{ birth?: string }>) {
   return (
     <>
       {p.type === "Life" && (
         <label className="grid gap-1 text-xs">
-          Annual mortality source
+          <span>Annual mortality source</span>
           <select
             className={selection}
             value={p.mortality ?? ""}
@@ -608,7 +630,7 @@ function RiskTargets({ p, change }: Assumptions) {
     <>
       {quotes(p).map((q, i) => (
         <Percent
-          key={i}
+          key={quoteLabel(q, i)}
           label={quoteLabel(q, i) + " · claim excluded (%)"}
           value={q.declinedPercent}
           onChange={(declinedPercent) =>
@@ -644,14 +666,14 @@ export function InsuranceSimulation({
   input,
   change,
   run,
-}: {
+}: Readonly<{
   input: Study;
   change: (v: Cover) => void;
   run: InsuranceRun;
-}) {
+}>) {
   const { s, policy: p, plan, birth } = input;
   const { mix, ready } = useMarketMix(plan, s.riskMix);
-  const [trials, set] = useState(100);
+  const [trials, setTrials] = useState(100);
   return (
     <details className="space-y-3 border-t pt-3">
       <summary className="cursor-pointer font-medium">
@@ -661,13 +683,13 @@ export function InsuranceSimulation({
         <IncidentChances p={p} birth={birth} change={change} />
         <RiskTargets change={change} p={p} />
         <label className="grid gap-1 text-xs">
-          Market paths
+          <span>Market paths</span>
           <select
             value={trials}
             className={selection}
             onChange={(e) => {
               run.reset();
-              set(Number(e.target.value));
+              setTrials(Number(e.target.value));
             }}
           >
             {[100, 500, 2000].map((n) => (
@@ -694,7 +716,7 @@ export function InsuranceSimulation({
       >
         {run.pending ? "Cancel simulation" : "Simulate policies"}
       </Button>
-      {run.status && <p role="status">{run.status}</p>}
+      {run.status && <output>{run.status}</output>}
       {run.result && <RiskResults r={run.result} />}
     </details>
   );

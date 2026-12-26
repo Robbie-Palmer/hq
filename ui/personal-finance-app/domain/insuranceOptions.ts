@@ -34,7 +34,7 @@ export function quotes(p: Cover) {
   return [first, ...(p.alternatives ?? [])];
 }
 export function quoteLabel(q: PolicyQuote, i: number) {
-  return [String.fromCharCode(65 + i), q.provider?.trim(), q.product?.trim()]
+  return [String.fromCodePoint(65 + i), q.provider?.trim(), q.product?.trim()]
     .filter(Boolean)
     .join(" · ");
 }
@@ -124,11 +124,7 @@ export function cashEvents(
   declined: boolean[] = [],
 ) {
   const premiums = indices.flatMap((i) =>
-    incident
-      ? declined[i]
-        ? terms[i]!.declinedCosts
-        : terms[i]!.costs
-      : terms[i]!.term,
+    costsForPath(terms[i]!, incident, declined[i] ?? false),
   );
   const payouts = incident
     ? indices.flatMap((i) => (declined[i] ? [] : terms[i]!.receipts))
@@ -138,6 +134,11 @@ export function cashEvents(
     payouts,
     events: [...(incident ? terms[0]!.shared : []), ...premiums, ...payouts],
   };
+}
+
+function costsForPath(term: Booking, incident: boolean, declined: boolean) {
+  if (!incident) return term.term;
+  return declined ? term.declinedCosts : term.costs;
 }
 export function incidentMonths({ policy, s, start }: Study) {
   const stop = s.members.find((m) => m.memberId === policy.memberId)?.stopDate;

@@ -38,16 +38,21 @@ function impact(row: Row, base: Row) {
   if (!("peakDebt" in row && "peakDebt" in base))
     throw new Error("Inconsistent ESA comparison.");
   const delta = base.peakDebt - row.peakDebt;
+  const debtChange =
+    Math.abs(delta) < 0.005
+      ? "Same peak debt"
+      : gbp(Math.abs(delta)) + debtDirection(delta);
   return {
     main: gbp(row.peakDebt) + " peak debt",
     detail: row.shortfall
       ? "First shortfall " + monthLabel(row.shortfall)
       : "Spending covered",
-    change:
-      Math.abs(delta) < 0.005
-        ? "Same peak debt"
-        : gbp(Math.abs(delta)) + (delta > 0 ? " less debt" : " more debt"),
+    change: debtChange,
   };
+}
+
+function debtDirection(delta: number) {
+  return delta > 0 ? " less debt" : " more debt";
 }
 
 function BranchCard({
@@ -58,7 +63,7 @@ function BranchCard({
   max,
   trials,
   until,
-}: {
+}: Readonly<{
   branch: Branch;
   first: Branch;
   index: number;
@@ -66,7 +71,7 @@ function BranchCard({
   max: number;
   trials: number;
   until?: string;
-}) {
+}>) {
   const row = branch.rows[index]!;
   const { main, detail, change } = impact(row, baseline);
   const gain = (branch.net ?? 0) - (first.net ?? 0);
@@ -103,12 +108,12 @@ function EsaHeader({
   first,
   index,
   select,
-}: {
+}: Readonly<{
   debt: boolean;
   first: Branch;
   index: number;
   select: (index: number) => void;
-}) {
+}>) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h4 className="text-sm font-semibold">
@@ -140,12 +145,12 @@ export function EsaComparison({
   branches,
   trials = 0,
   until,
-}: {
+}: Readonly<{
   branches: Branches;
   trials?: number;
   until?: string;
-}) {
-  const [choice, select] = useState(0);
+}>) {
+  const [choice, setChoice] = useState(0);
   const first = branches[0]!;
   const index = first.rows[choice] ? choice : 0;
   const baseline = first.rows[index]!;
@@ -156,7 +161,7 @@ export function EsaComparison({
       aria-label={debt ? "ESA and borrowing" : "ESA and retirement"}
       className="space-y-3 rounded-md border p-3"
     >
-      <EsaHeader debt={debt} first={first} index={index} select={select} />
+      <EsaHeader debt={debt} first={first} index={index} select={setChoice} />
       <p className="text-xs text-muted-foreground">
         Total SSP and ESA after tax during the absence. Changes compare the same
         cover with no ESA.

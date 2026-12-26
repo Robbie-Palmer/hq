@@ -41,7 +41,12 @@ function workChange(row: Result["rows"][number]) {
   if (!row.saved) return `${work} · same as self-insuring`;
   return `${work} · ${duration(Math.abs(row.saved))} ${row.saved > 0 ? "less" : "more"} than self-insuring`;
 }
-function Support({ support: v }: { support: NonNullable<Result["support"]> }) {
+function Support({
+  support: v,
+}: Readonly<{ support: NonNullable<Result["support"]> }>) {
+  const creditDescription = v.credit
+    ? `NI credits add ${v.credit.years} qualifying ${yearLabel(v.credit.years)} · ${gbp(v.credit.pensionGain)} more State Pension per year`
+    : "Add a qualifying-years estimate to see how NI credits affect State Pension.";
   return (
     <div className="space-y-1 text-sm">
       <p>
@@ -51,36 +56,36 @@ function Support({ support: v }: { support: NonNullable<Result["support"]> }) {
       <p className="text-xs text-muted-foreground">
         SSP {gbp(v.ssp)} + ESA {gbp(v.esa)} − income tax {gbp(v.tax)}
       </p>
-      <p>
-        {v.credit
-          ? `NI credits add ${v.credit.years} qualifying ${v.credit.years === 1 ? "year" : "years"} · ${gbp(v.credit.pensionGain)} more State Pension per year`
-          : "Add a qualifying-years estimate to see how NI credits affect State Pension."}
-      </p>
+      <p>{creditDescription}</p>
     </div>
   );
+}
+
+function yearLabel(years: number) {
+  return years === 1 ? "year" : "years";
 }
 
 function OutcomeRow({
   row,
   result,
   person,
-}: {
+}: Readonly<{
   row: Result["rows"][number];
   result: Result;
   person: Person;
-}) {
+}>) {
   const age = row.date && ageInMonth(person.birthMonth, row.date);
+  const ageLabel = age == null ? "" : ` · age ${age}`;
+  const dateLabel = row.date
+    ? monthLabel(row.date) + ageLabel
+    : "No funded date found";
   return (
     <div className="space-y-1 border-t pt-2">
       <div className="flex flex-wrap justify-between gap-x-3 text-sm font-medium">
         <span>
           {row.label} · £{row.premium.toFixed(2)}/mo
         </span>
-        <span>
-          {row.date
-            ? `${monthLabel(row.date)}${age != null ? ` · age ${age}` : ""}`
-            : "No funded date found"}
-        </span>
+        <span>{dateLabel}</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted">
         <div
@@ -108,7 +113,10 @@ function OutcomeRow({
   );
 }
 
-function Outcomes({ result: r, person }: { result: Result; person: Person }) {
+function Outcomes({
+  result: r,
+  person,
+}: Readonly<{ result: Result; person: Person }>) {
   return (
     <div className="space-y-3" aria-live="polite">
       {r.branches && (
@@ -130,7 +138,7 @@ function Outcomes({ result: r, person }: { result: Result; person: Person }) {
   );
 }
 
-type RetirementControlsProps = {
+type RetirementControlsProps = Readonly<{
   input: Study;
   people: Person[];
   person: Person;
@@ -138,7 +146,7 @@ type RetirementControlsProps = {
   spa?: string;
   until: string;
   change: (value: Study["policy"]) => void;
-};
+}>;
 
 function WorkerSelect({
   input,
@@ -150,7 +158,7 @@ function WorkerSelect({
   if (people.length < 2) return null;
   return (
     <label className="grid gap-1 text-xs">
-      Who keeps working?
+      <span>Who keeps working?</span>
       <select
         className={selection}
         value={person.id}
@@ -239,13 +247,13 @@ function RetirementActions({
   until,
   reset,
   test,
-}: {
+}: Readonly<{
   pending: boolean;
   ready: boolean;
   until: string;
   reset: () => void;
   test: (trials: number) => void;
-}) {
+}>) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -275,11 +283,19 @@ function RetirementActions({
   );
 }
 
-type InsuranceRetirementProps = {
+type InsuranceRetirementProps = Readonly<{
   input: Study;
   people: Person[];
   change: (v: Study["policy"]) => void;
-};
+}>;
+
+function ComparisonStatus({
+  pending,
+  status,
+}: Readonly<{ pending: boolean; status?: string }>) {
+  if (!status) return null;
+  return pending ? <output>{status}</output> : <p role="alert">{status}</p>;
+}
 
 export function InsuranceRetirement({
   input,
@@ -332,9 +348,7 @@ export function InsuranceRetirement({
         reset={run.reset}
         test={test}
       />
-      {run.status && (
-        <p role={run.pending ? "status" : "alert"}>{run.status}</p>
-      )}
+      <ComparisonStatus pending={run.pending} status={run.status} />
       {run.result && <Outcomes result={run.result} person={person} />}
     </section>
   );

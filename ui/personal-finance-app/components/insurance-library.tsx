@@ -12,21 +12,31 @@ const definitions = [
   ["premiumBasis", "Premium terms", ["Guaranteed", "Reviewable"]],
   ["indexation", "Benefits", ["Level", "Increasing"]],
 ] as const;
-type Props = {
+type Props = Readonly<{
   policy: Cover;
   change: (p: Cover) => void;
   index: number;
   pick: (i: number) => void;
-};
+}>;
 
-type ListProps = { list: PolicyQuote[]; save: (items: PolicyQuote[]) => void };
+type ListProps = Readonly<{
+  list: PolicyQuote[];
+  save: (items: PolicyQuote[]) => void;
+}>;
+
+function quoteBenefit(q: PolicyQuote, recurring: boolean) {
+  if (q.lump) return `£${q.lump} lump sum`;
+  return recurring ? `${q.limit} months max` : "No lump sum";
+}
 function QuoteList({
   list,
   index,
   pick,
   save,
   recurring,
-}: ListProps & Pick<Props, "index" | "pick"> & { recurring: boolean }) {
+}: ListProps &
+  Pick<Props, "index" | "pick"> &
+  Readonly<{ recurring: boolean }>) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -51,7 +61,7 @@ function QuoteList({
         {list.map((q, i) => (
           <button
             type="button"
-            key={i}
+            key={quoteLabel(q, i)}
             aria-pressed={index === i}
             className="grid w-full grid-cols-[1fr_auto] items-center gap-1 px-3 py-2 text-left text-sm hover:bg-muted aria-pressed:bg-muted sm:grid-cols-[minmax(0,1fr)_1fr_auto]"
             onClick={() => pick(i)}
@@ -62,11 +72,7 @@ function QuoteList({
             </span>
             <span className="row-start-2 text-xs text-muted-foreground sm:col-start-2 sm:row-start-1">
               {recurring && `£${q.monthly}/mo after ${q.wait} mo · `}
-              {q.lump
-                ? `£${q.lump} lump sum`
-                : recurring
-                  ? `${q.limit} months max`
-                  : "No lump sum"}
+              {quoteBenefit(q, recurring)}
             </span>
             <span className="text-right tabular-nums">£{q.premium}/mo</span>
           </button>
@@ -75,10 +81,10 @@ function QuoteList({
     </>
   );
 }
-type ReviewProps = {
+type ReviewProps = Readonly<{
   chosen: PolicyQuote;
   edit: (patch: Partial<PolicyQuote>) => void;
-};
+}>;
 function QuoteNames({ chosen, edit }: ReviewProps) {
   const id = useId();
   return (
@@ -101,7 +107,7 @@ function Wording({
   chosen,
   edit,
   list,
-}: ReviewProps & { list: PolicyQuote[] }) {
+}: ReviewProps & Readonly<{ list: PolicyQuote[] }>) {
   return (
     <details className="text-sm">
       <summary className="cursor-pointer font-medium">
@@ -125,7 +131,7 @@ function Wording({
         ))}
       </div>
       <label className="mt-3 grid gap-1 text-xs">
-        Review notes for this quote
+        <span>Review notes for this quote</span>
         <textarea
           rows={2}
           maxLength={1000}
@@ -139,7 +145,7 @@ function Wording({
     </details>
   );
 }
-function WordingSummary({ list }: { list: PolicyQuote[] }) {
+function WordingSummary({ list }: Readonly<{ list: PolicyQuote[] }>) {
   return (
     <>
       <p className="mt-2 text-xs text-muted-foreground">
@@ -157,7 +163,7 @@ function WordingSummary({ list }: { list: PolicyQuote[] }) {
         of level cover.
       </p>
       {list.map((q, i) => (
-        <p key={i} className="break-words border-b py-2 text-xs">
+        <p key={quoteLabel(q, i)} className="break-words border-b py-2 text-xs">
           <strong>{quoteLabel(q, i)}</strong> ·{" "}
           {q.occupation ?? "Definition unchecked"} ·{" "}
           {q.premiumBasis ?? "Premium unchecked"} ·{" "}
@@ -188,8 +194,10 @@ function ManageQuotes({
                 change({ ...p, combine: e.target.checked || undefined })
               }
             />
-            Test combinations too. I’ve checked these benefits can be added
-            together.
+            <span>
+              Test combinations too. I’ve checked these benefits can be added
+              together.
+            </span>
           </label>
           <Button
             variant="ghost"
@@ -259,7 +267,10 @@ export function InsuranceLibrary({ policy: p, change, index, pick }: Props) {
   );
 }
 
-export type Fields = { policy: Cover; update: (patch: Partial<Cover>) => void };
+export type Fields = Readonly<{
+  policy: Cover;
+  update: (patch: Partial<Cover>) => void;
+}>;
 
 type NumericKey = {
   [K in keyof Cover]-?: NonNullable<Cover[K]> extends number ? K : never;
@@ -270,21 +281,26 @@ export function amountField({ policy, update }: Fields) {
       label={label}
       value={policy[key] ?? 0}
       step={months ? 1 : 0.01}
-      max={months ? 1440 : key === "benefitTaxPercent" ? 100 : undefined}
+      max={maximumAmount(key, months)}
       onChange={(value) => update({ [key]: value })}
     />
   );
+}
+
+function maximumAmount(key: NumericKey, months: boolean) {
+  if (months) return 1440;
+  return key === "benefitTaxPercent" ? 100 : undefined;
 }
 
 export function PolicyMonth({
   label,
   value,
   onChange,
-}: {
+}: Readonly<{
   label: string;
   value?: string;
   onChange: (value: string) => void;
-}) {
+}>) {
   const id = useId();
   return (
     <label htmlFor={id} className="grid min-w-0 gap-1 text-xs">
@@ -300,7 +316,7 @@ export function PolicyMonth({
   );
 }
 
-function QuoteNotes({ recurring }: { recurring: boolean }) {
+function QuoteNotes({ recurring }: Readonly<{ recurring: boolean }>) {
   return (
     <p className="text-xs text-muted-foreground">
       All amounts in today’s pounds. Premiums start next month. Leave cover end
@@ -321,7 +337,7 @@ function RecurringTerms(props: Fields) {
       {field("wait", "Waiting period (months)", true)}
       {field("limit", "Maximum months paid", true)}
       <label className="grid min-w-0 gap-1 text-xs">
-        Stop premiums
+        <span>Stop premiums</span>
         <select
           className={selection}
           value={policy.premiumWaiver ?? "incident"}

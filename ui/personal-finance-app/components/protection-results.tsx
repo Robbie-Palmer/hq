@@ -12,11 +12,11 @@ import {
 import { compact, gbp, monthLabel } from "./tradeoff-fields";
 
 type Paths = ReturnType<typeof protectionScenarios>;
-type Props = {
+type Props = Readonly<{
   result: Results;
   paths: Paths;
   apply: (s: HouseholdScenario) => void;
-};
+}>;
 const series = [
   { id: "without", label: "Self-insure", color: planningSeriesColor(1) },
   { id: "excluded", label: "Claim excluded", color: planningSeriesColor(2) },
@@ -56,7 +56,7 @@ function chartWindow(
   return { dates, incident, start, end, data };
 }
 function ProtectionChart({ result, paths }: Pick<Props, "result" | "paths">) {
-  const [metric, select] = useState<"accessible" | "netWorth">("accessible");
+  const [metric, setMetric] = useState<"accessible" | "netWorth">("accessible");
   const [range, setRange] = useState<[number, number] | null>(null);
   const { dates, incident, start, end, data } = chartWindow(
     result,
@@ -73,7 +73,7 @@ function ProtectionChart({ result, paths }: Pick<Props, "result" | "paths">) {
             size="sm"
             variant={metric === key ? "secondary" : "ghost"}
             aria-pressed={metric === key}
-            onClick={() => select(key)}
+            onClick={() => setMetric(key)}
           >
             {key === "accessible"
               ? "Accessible assets less borrowing"
@@ -112,7 +112,14 @@ function ProtectionChart({ result, paths }: Pick<Props, "result" | "paths">) {
   );
 }
 
-function Payout({ paths: p }: { paths: Paths }) {
+function payoutStatus(paths: Paths) {
+  if (paths.expired) return "The incident falls after cover ends.";
+  if (!paths.benefits)
+    return "No payout with these amounts and dates. Check the waiting period, term and benefit limit.";
+  return null;
+}
+
+function Payout({ paths: p }: Readonly<{ paths: Paths }>) {
   return (
     <div className="space-y-1">
       <p className="font-semibold">
@@ -127,11 +134,7 @@ function Payout({ paths: p }: { paths: Paths }) {
         </p>
       )}
       <p className="text-muted-foreground">
-        {p.expired
-          ? "The incident falls after cover ends."
-          : !p.benefits
-            ? "No payout with these amounts and dates. Check the waiting period, term and benefit limit."
-            : null}
+        {payoutStatus(p)}
         {p.lumpDate && <>Lump sum due {monthLabel(p.lumpDate)}. </>}
         {p.firstPayment && p.lastPayment && (
           <>
@@ -151,20 +154,17 @@ function RetirementImpact({
 }: Pick<Props, "result" | "paths">) {
   const diff = r.withCover.atRetirement - r.without.atRetirement;
   const change = r.noIncident.atRetirement - r.base.atRetirement;
+  const difference =
+    Math.abs(diff) < 0.5
+      ? "unchanged compared with self-insuring"
+      : gbp(Math.abs(diff)) + direction(diff) + " than self-insuring";
   return (
     <div className="space-y-1 border-t pt-3">
       <h4 className="font-semibold">
         At planned retirement · {monthLabel(r.stop)}
       </h4>
       <p>
-        With cover, projected net worth is{" "}
-        <strong>
-          {Math.abs(diff) < 0.5
-            ? "unchanged compared with self-insuring"
-            : gbp(Math.abs(diff)) +
-              (diff > 0 ? " higher" : " lower") +
-              " than self-insuring"}
-        </strong>
+        With cover, projected net worth is <strong>{difference}</strong>
         {Math.abs(diff) < 0.5 ? " to the nearest pound" : ""}.
       </p>
       <p className="text-xs text-muted-foreground">
@@ -174,6 +174,10 @@ function RetirementImpact({
       </p>
     </div>
   );
+}
+
+function direction(value: number) {
+  return value > 0 ? " higher" : " lower";
 }
 
 function Outcomes({ result, paths, apply }: Props) {

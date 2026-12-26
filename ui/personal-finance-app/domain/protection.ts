@@ -58,14 +58,10 @@ function premiumPeriod(
     monthDistance(start, last),
     monthDistance(start, end),
   );
-  const premiumMonths =
-    policy.premiumWaiver === "never"
-      ? termMonths
-      : policy.premiumWaiver === "claim"
-        ? paid
-          ? beforeIncident + policy.wait
-          : termMonths
-        : beforeIncident;
+  let premiumMonths = beforeIncident;
+  if (policy.premiumWaiver === "never") premiumMonths = termMonths;
+  if (policy.premiumWaiver === "claim")
+    premiumMonths = paid ? beforeIncident + policy.wait : termMonths;
   return { premiumMonths, termMonths };
 }
 function checkIncident(

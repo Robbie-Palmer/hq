@@ -4,12 +4,16 @@ import type { PolicyQuote } from "personal-finance-contracts/planner-drafts";
 import { useState } from "react";
 import { approvedTerms, readPolicyTerms } from "../domain/quoteImport";
 
-type ImportProps = {
+type ImportProps = Readonly<{
   apply: (terms: Partial<PolicyQuote>) => void;
   recurring: boolean;
-};
-function Review({ text, recurring, apply }: ImportProps & { text: string }) {
-  const [checked, check] = useState<string[]>([]);
+}>;
+function Review({
+  text,
+  recurring,
+  apply,
+}: ImportProps & Readonly<{ text: string }>) {
+  const [checked, setChecked] = useState<string[]>([]);
   const review = readPolicyTerms(text);
   const fields = review.suggestions.filter(
     (v) => recurring || v.key === "premium" || v.key === "lump",
@@ -30,7 +34,7 @@ function Review({ text, recurring, apply }: ImportProps & { text: string }) {
             type="checkbox"
             checked={checked.includes(v.key)}
             onChange={(e) =>
-              check(
+              setChecked(
                 e.target.checked
                   ? [...checked, v.key]
                   : checked.filter((k) => k !== v.key),
@@ -62,13 +66,13 @@ function DocumentInput({
   loading,
   busy,
   tell,
-}: {
+}: Readonly<{
   text: string;
   replace: (value: string) => void;
   loading: boolean;
   busy: (b: boolean) => void;
   tell: (s: string) => void;
-}) {
+}>) {
   return (
     <>
       <Input
@@ -106,12 +110,12 @@ function DocumentInput({
   );
 }
 export function InsuranceImport({ apply, recurring }: ImportProps) {
-  const [text, set] = useState("");
-  const [message, tell] = useState("");
-  const [loading, busy] = useState(false);
+  const [text, setText] = useState("");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
   function replace(value: string) {
-    set(value);
-    tell("");
+    setText(value);
+    setMessage("");
   }
   return (
     <details className="rounded-md border p-2 text-sm">
@@ -127,8 +131,8 @@ export function InsuranceImport({ apply, recurring }: ImportProps) {
           text={text}
           replace={replace}
           loading={loading}
-          busy={busy}
-          tell={tell}
+          busy={setLoading}
+          tell={setMessage}
         />
         <Review
           key={text}
@@ -137,11 +141,11 @@ export function InsuranceImport({ apply, recurring }: ImportProps) {
           apply={(terms) => {
             apply(terms);
             replace("");
-            tell("Reviewed terms added to the draft.");
+            setMessage("Reviewed terms added to the draft.");
           }}
         />
         {(loading || message) && (
-          <p role="status">{loading ? "Reading PDF…" : message}</p>
+          <output>{loading ? "Reading PDF…" : message}</output>
         )}
       </div>
     </details>

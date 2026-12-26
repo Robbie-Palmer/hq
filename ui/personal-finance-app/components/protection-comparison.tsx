@@ -31,7 +31,7 @@ import { SicknessSupport } from "./sickness-support";
 import { gbp, selection } from "./tradeoff-fields";
 import { useComparison } from "./use-comparison";
 
-type Props = {
+type Props = Readonly<{
   s: HouseholdScenario;
   change: (policy: Cover | undefined) => void;
   start: string;
@@ -41,7 +41,7 @@ type Props = {
   plan: HouseholdPlan;
 
   apply: (s: HouseholdScenario) => void;
-};
+}>;
 function resetCover(type: Cover["type"]): Partial<Cover> {
   return {
     alternatives: undefined,
@@ -85,7 +85,7 @@ function PersonAndPolicy({
   return (
     <>
       <label className="col-span-2 grid min-w-0 gap-1 text-xs sm:col-span-1">
-        Cover
+        <span>Cover</span>
         <select
           className={selection}
           value={p.type}
@@ -104,7 +104,7 @@ function PersonAndPolicy({
         </select>
       </label>
       <label className="grid min-w-0 gap-1 text-xs">
-        Whose income stops?
+        <span>Whose income stops?</span>
         <select
           className={selection}
           value={p.memberId}
@@ -137,10 +137,10 @@ type IncidentProps = Fields &
 function IncidentSupport({
   props,
   person,
-}: {
+}: Readonly<{
   props: IncidentProps;
   person?: HouseholdScenario["members"][number];
-}) {
+}>) {
   const { policy: p, update, s } = props;
   return (
     <>
@@ -215,8 +215,10 @@ function Incident(props: IncidentProps) {
               checked={!!p.both}
               onChange={(e) => update({ both: e.target.checked })}
             />
-            All earners lose work together. Cover applies to the selected
-            person.
+            <span>
+              All earners lose work together. Cover applies to the selected
+              person.
+            </span>
           </label>
         )}
         {p.type !== "Life" && p.type !== "Redundancy" && !p.sickness && (
@@ -233,7 +235,7 @@ function Incident(props: IncidentProps) {
 
 function useQuotes({ s, start, people, plan }: Props) {
   const policy = s.protection ?? initialCover(s, start);
-  const [editing, pick] = useState(0);
+  const [editing, setEditing] = useState(0);
   const list = quotes(policy);
   const index = Math.min(editing, list.length - 1);
   const study = {
@@ -244,20 +246,20 @@ function useQuotes({ s, start, people, plan }: Props) {
     birth: people.find((m) => m.id === policy.memberId)?.birthMonth,
   };
   const comparison = useComparison(s, "quotes");
-  const [error, warn] = useState<{
+  const [error, setError] = useState<{
     source: HouseholdScenario;
     message: string;
   }>();
   const results = comparison.result;
   const selected = results?.comparisons[index];
   function compare() {
-    warn(undefined);
+    setError(undefined);
     try {
       for (const q of list)
         protectionScenarios(s, start, withQuote(policy, q), study.birth);
       void comparison.run(study);
     } catch (e) {
-      warn({
+      setError({
         source: s,
         message: e instanceof Error ? e.message : "Check quote details.",
       });
@@ -275,7 +277,7 @@ function useQuotes({ s, start, people, plan }: Props) {
   return {
     study,
     policy,
-    pick,
+    pick: setEditing,
     index,
     comparison,
     compare,
@@ -290,7 +292,7 @@ function Controls({
   model,
   change,
   s,
-}: Pick<Props, "change" | "s"> & { model: QuoteStudy }) {
+}: Pick<Props, "change" | "s"> & Readonly<{ model: QuoteStudy }>) {
   const { compare, comparison, pick, error } = model;
   return (
     <>
@@ -316,11 +318,12 @@ function Controls({
             Clear quotes
           </Button>
         )}
-        {comparison.status && (
-          <span role={comparison.pending ? "status" : "alert"}>
-            {comparison.status}
-          </span>
-        )}
+        {comparison.status &&
+          (comparison.pending ? (
+            <output>{comparison.status}</output>
+          ) : (
+            <span role="alert">{comparison.status}</span>
+          ))}
       </div>
       {error?.source === s && <p role="alert">{error.message}</p>}
     </>
@@ -329,10 +332,10 @@ function Controls({
 function Detail({
   model,
   apply,
-}: {
+}: Readonly<{
   model: QuoteStudy;
   apply: Props["apply"];
-}) {
+}>) {
   const { results, selected, paths, study, pick, index } = model;
   return (
     <>
