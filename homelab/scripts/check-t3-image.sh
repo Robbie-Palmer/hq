@@ -23,12 +23,14 @@ package_version() {
 }
 
 package_lock_version() {
+  local package_name="$1"
+
   node -e '
     const lockfile = require(process.argv[1]);
     const version = lockfile.packages?.[`node_modules/${process.argv[2]}`]?.version;
     if (typeof version !== "string") process.exit(1);
     process.stdout.write(version);
-  ' "${image_directory}/package-lock.json" "$1"
+  ' "${image_directory}/package-lock.json" "$package_name"
 }
 
 override_version() {
