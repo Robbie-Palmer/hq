@@ -340,7 +340,10 @@ locals {
             can_admins_bypass    = false
             reviewer_usernames   = ["Robbie-Palmer"]
             custom_branch_policy = true
-            branch_patterns      = { main = null }
+            branch_patterns = {
+              main                = null
+              "refs/pull/*/merge" = null
+            }
           }
         }
       }
