@@ -26,9 +26,10 @@ function apiError<T>(response: Response, payload: CloudflareResponse<T>): Error 
     .map(({ message }) => (typeof message === "string" ? message : ""))
     .filter(Boolean)
     .join("; ");
+  const detail = messages ? `: ${messages}` : "";
   return new CloudflareR2RequestError(
     response.status,
-    `Cloudflare R2 request failed (${response.status})${messages ? `: ${messages}` : ""}`,
+    `Cloudflare R2 request failed (${response.status})${detail}`,
   );
 }
 

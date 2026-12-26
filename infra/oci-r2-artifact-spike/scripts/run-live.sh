@@ -46,6 +46,7 @@ container_name=oci-r2-artifact-spike-zot
 scrub_container_name=oci-r2-artifact-spike-scrub
 registry_endpoint="localhost:$ZOT_PORT"
 registry_url="http://$registry_endpoint" # NOSONAR: loopback-only disposable registry.
+curl_http_code_format='%{http_code}'
 bucket="$R2_BUCKET"
 registry_username=spike
 registry_password="$(openssl rand -hex 24)"
@@ -120,7 +121,7 @@ start_zot() {
     "$image" serve /etc/zot/config.json >/dev/null
   local status=000
   for _ in $(seq 1 60); do
-    status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+    status="$(curl --silent --output /dev/null --write-out "$curl_http_code_format" \
       --user "$registry_username:$registry_password" "$registry_url/v2/" || true)"
     [[ "$status" == 200 ]] && return 0
     sleep 1
@@ -163,9 +164,9 @@ render_config "$state_root/config/zot.json" false
 render_config "$state_root/config/zot-gc.json" true
 start_zot "$ZOT_PREVIOUS_IMAGE" "$state_root/config/zot.json"
 
-[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$registry_url/v2/")" == 401 ]]
-[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --user "$registry_username:wrong" "$registry_url/v2/")" == 401 ]]
-[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --user "$registry_username:$registry_password" "$registry_url/v2/")" == 200 ]]
+[[ "$(curl --silent --output /dev/null --write-out "$curl_http_code_format" "$registry_url/v2/")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out "$curl_http_code_format" --user "$registry_username:wrong" "$registry_url/v2/")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out "$curl_http_code_format" --user "$registry_username:$registry_password" "$registry_url/v2/")" == 200 ]]
 record authentication "The temporary R2 session rejected an invalid secret; zot rejected missing and invalid registry credentials"
 
 printf '%s' "$registry_password" | oras login "${oras_auth[@]}" \
@@ -271,7 +272,7 @@ release_digest="$(oras resolve "${oras_auth[@]}" "$registry_endpoint/spike/relea
 discover="$(oras discover "${oras_auth[@]}" --format json \
   "$registry_endpoint/spike/release@$release_digest")"
 [[ "$(jq '.referrers | length' <<<"$discover")" -ge 1 ]]
-[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+[[ "$(curl --silent --output /dev/null --write-out "$curl_http_code_format" \
   --user "$registry_username:$registry_password" \
   "$registry_url/v2/spike/release/referrers/$release_digest")" == 200 ]]
 record referrers-and-artifacts "ORAS release and model artifacts, Helm, and a native OCI 1.1 SBOM referrer round-tripped"

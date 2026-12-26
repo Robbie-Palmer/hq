@@ -65,13 +65,12 @@ if [[ -z "$members" ]]; then
 fi
 
 for member in $members; do
-  if [[ ! -r "/proc/$member/environ" ]] ||
+  if { [[ ! -r "/proc/$member/environ" ]] ||
     ! tr '\0' '\n' < "/proc/$member/environ" |
-      grep -Fxq "HQ_R2_CONSUMER_GROUP_TOKEN=$group_token"; then
-    if kill -0 "$member" 2>/dev/null; then
-      echo "Process $member in the recorded group lacks the expected identity token" >&2
-      exit 1
-    fi
+      grep -Fxq "HQ_R2_CONSUMER_GROUP_TOKEN=$group_token"; } &&
+    kill -0 "$member" 2>/dev/null; then
+    echo "Process $member in the recorded group lacks the expected identity token" >&2
+    exit 1
   fi
 done
 
