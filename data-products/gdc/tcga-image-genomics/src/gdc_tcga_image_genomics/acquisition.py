@@ -51,6 +51,26 @@ def _query_parameters(query: QuerySpec, offset: int) -> dict[str, str]:
     }
 
 
+def _validate_page(query: QuerySpec, page: ApiPage, offset: int, total: int | None) -> int:
+    for file in page.data.hits:
+        _validate_source_file(file, query)
+    pagination = page.data.pagination
+    if pagination.from_ != offset or pagination.count != len(page.data.hits):
+        raise ProductError(f"{query.query_id}: GDC returned non-contiguous pagination")
+    if total is None:
+        total = pagination.total
+        if total != query.expected_full_release_count:
+            raise ProductError(
+                f"{query.query_id}: release count is {total}, "
+                f"expected {query.expected_full_release_count}"
+            )
+    elif total != pagination.total:
+        raise ProductError(f"{query.query_id}: GDC total changed during retrieval")
+    if pagination.count == 0 and offset < total:
+        raise ProductError(f"{query.query_id}: GDC returned an empty page before completion")
+    return total
+
+
 def _fetch_query(query: QuerySpec, destination: Path) -> int:
     destination.mkdir(parents=True, exist_ok=True)
     for stale_page in destination.glob("page-*.json"):
@@ -61,22 +81,8 @@ def _fetch_query(query: QuerySpec, destination: Path) -> int:
     while total is None or offset < total:
         payload = _get_json(str(query.endpoint), _query_parameters(query, offset))
         page = ApiPage.model_validate(payload)
-        for file in page.data.hits:
-            _validate_source_file(file, query)
         pagination = page.data.pagination
-        if pagination.from_ != offset or pagination.count != len(page.data.hits):
-            raise ProductError(f"{query.query_id}: GDC returned non-contiguous pagination")
-        if total is None:
-            total = pagination.total
-            if total != query.expected_full_release_count:
-                raise ProductError(
-                    f"{query.query_id}: release count is {total}, "
-                    f"expected {query.expected_full_release_count}"
-                )
-        elif total != pagination.total:
-            raise ProductError(f"{query.query_id}: GDC total changed during retrieval")
-        if pagination.count == 0 and offset < total:
-            raise ProductError(f"{query.query_id}: GDC returned an empty page before completion")
+        total = _validate_page(query, page, offset, total)
         _write_json(destination, f"page-{page_number:05d}.json", payload)
         offset += pagination.count
         page_number += 1
