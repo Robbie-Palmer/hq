@@ -670,6 +670,22 @@ run = "bash scripts/home-virgin-tv.sh dry-run"
 description = "Install or replace the encrypted K3s Virgin TV runtime secret"
 run = "bash scripts/install-home-virgin-tv-secret.sh"
 
+[tasks.virgin-tv-session-browser-install]
+description = "Install the isolated Chromium runtime used for Virgin TV session recovery"
+run = "uv run --no-build --script scripts/recover_virgin_tv_session.py install-browser"
+
+[tasks.virgin-tv-session-profile-trust]
+description = "Open the dedicated Virgin TV browser profile for one-time manual trust"
+run = "uv run --no-build --script scripts/recover_virgin_tv_session.py trust-profile"
+
+[tasks.virgin-tv-credentials-store]
+description = "Store the Virgin TV account login in its isolated Doppler config"
+run = "bash scripts/store-home-virgin-tv-credentials.sh"
+
+[tasks.virgin-tv-session-recover]
+description = "Recover and install a Virgin TV refresh token using Doppler credentials"
+run = "bash scripts/recover-home-virgin-tv-session.sh"
+
 [tasks.k3s-deploy-home-virgin-tv]
 description = "Deploy and verify the home Virgin TV automation controller"
 depends = ["//homelab:virgin-tv-schedule-check"]

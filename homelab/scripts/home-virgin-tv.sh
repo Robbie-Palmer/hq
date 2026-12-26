@@ -91,9 +91,10 @@ case "${action}" in
   lint)
     uvx --no-build --from ruff==0.17.3 ruff check services/virgin-tv-remote
     uvx --no-build --from ruff==0.17.3 ruff format --check services/virgin-tv-remote
-    MYPYPATH=services/virgin-tv-remote uv run --no-build --no-project \
+    MYPYPATH=services/virgin-tv-remote uv run --python 3.13 --no-build --no-project \
       --with mypy==2.4.1 \
       --with lghorizon==0.12.8 \
+      --with playwright==1.62.0 \
       --with pydantic==2.13.5 \
       --with pydantic-settings==2.15.0 \
       --with pytest==9.2.0 \
@@ -103,28 +104,59 @@ case "${action}" in
       services/virgin-tv-remote/settings.py \
       services/virgin-tv-remote/token_store.py \
       services/virgin-tv-remote/tests/test_app.py \
+      scripts/recover_virgin_tv_session.py \
       scripts/validate_virgin_tv_schedule.py
     uvx --no-build --from ruff==0.17.3 ruff check \
+      scripts/recover_virgin_tv_session.py \
+      tests/test_recover_virgin_tv_session.py \
       scripts/validate_virgin_tv_schedule.py
     uvx --no-build --from ruff==0.17.3 ruff format --check \
+      scripts/recover_virgin_tv_session.py \
+      tests/test_recover_virgin_tv_session.py \
       scripts/validate_virgin_tv_schedule.py
+    recovery_coverage_file=$(mktemp "${TMPDIR:-/tmp}/virgin-tv-recovery-coverage.XXXXXX")
+    trap 'rm -f -- "${recovery_coverage_file}"' EXIT
+    COVERAGE_FILE="${recovery_coverage_file}" PYTHONPATH=scripts \
+      uv run --no-build --no-project \
+      --with fire==0.7.1 \
+      --with playwright==1.62.0 \
+      --with pydantic==2.13.5 \
+      --with pytest==9.2.0 \
+      --with pytest-cov==7.0.0 \
+      pytest tests/test_recover_virgin_tv_session.py \
+      --cov=recover_virgin_tv_session \
+      --cov-config=tests/coverage-recovery.ini \
+      --cov-report=term-missing \
+      --cov-fail-under=80
+    rm -f -- "${recovery_coverage_file}"
+    trap - EXIT
     node --check services/virgin-tv-remote/app.js
     node --test services/virgin-tv-remote/tests/test_app_js.mjs
     for script in \
       scripts/home-virgin-tv.sh \
       scripts/install-home-virgin-tv-secret.sh \
       scripts/load-home-virgin-tv-image.sh \
+      scripts/recover-home-virgin-tv-session.sh \
+      scripts/store-home-virgin-tv-credentials.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/port-forward.sh \
       services/virgin-tv-remote/run-tests.sh \
+      tests/home-virgin-tv-session-recovery.test.sh \
+      tests/home-virgin-tv-credentials.test.sh \
       tests/home-virgin-tv-script.test.sh; do
       bash -n "${script}"
     done
-    plutil -lint \
-      hosts/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
+    if [[ $(uname -s) == Darwin ]]; then
+      plutil -lint \
+        hosts/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
+    fi
     bash tests/home-virgin-tv-secret.test.sh
+    bash tests/home-virgin-tv-credentials.test.sh
+    bash tests/home-virgin-tv-session-recovery.test.sh
     bash tests/home-virgin-tv-script.test.sh
-    bash tests/home-virgin-tv-tunnel.test.sh
+    if [[ $(uname -s) == Darwin ]]; then
+      bash tests/home-virgin-tv-tunnel.test.sh
+    fi
     ;;
   validate-schedule)
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=services/virgin-tv-remote \
