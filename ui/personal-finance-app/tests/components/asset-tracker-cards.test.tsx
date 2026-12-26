@@ -394,7 +394,10 @@ afterEach(() => {
 });
 
 describe("HousingStrategyPlanner", () => {
-  it("compares four strategies while keeping net worth and withdrawal capital distinct", async () => {
+  it("compares four strategies while keeping net worth and withdrawal capital distinct", async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(stubResizeObserver());
     mockAssetTracker({
       housingPlanningPosition: {
         asOfDate: "2026-01-01",
@@ -406,6 +409,17 @@ describe("HousingStrategyPlanner", () => {
         annualNonHousingExpenditure: 24_000,
         annualInvestableIncome: 48_000,
         annualMortgageExpenditureRemoved: 0,
+        annualMortgageCashRequired: 10_000,
+        mortgagePayments: [
+          {
+            accountId: "mortgage",
+            date: "2046-01-01",
+            openingBalance: 200_000,
+            principal: 200_000,
+            interest: 0,
+            fees: 0,
+          },
+        ],
         expectedRealReturn: 0.04,
         withdrawalRate: 0.04,
         mortgagePayoffDate: "2046-01-01",
@@ -414,6 +428,18 @@ describe("HousingStrategyPlanner", () => {
 
     render(<HousingStrategyPlanner />);
 
+    const annualSpending = screen.getByRole("list", {
+      name: "Annual spending",
+    });
+    expect(annualSpending).toHaveTextContent("Stay£34,000");
+    expect(annualSpending).toHaveTextContent("Sell and rentEnter annual rent");
+    expect(annualSpending).toHaveTextContent(
+      "DownsizeEnter a replacement home price",
+    );
+    expect(annualSpending).toHaveTextContent(
+      "Equity releaseEnter a gross advance",
+    );
+    await userEvent.click(screen.getByText("Housing comparison figures"));
     const table = screen.getByRole("table", {
       name: "Housing strategy comparison",
     });
@@ -421,15 +447,8 @@ describe("HousingStrategyPlanner", () => {
       within(table).getByRole("rowheader", { name: "Stay" }),
     ).toBeVisible();
     expect(
-      within(table).getByRole("rowheader", { name: "Sell and rent" }),
+      screen.getByRole("button", { name: "Available capital" }),
     ).toBeVisible();
-    expect(
-      within(table).getByRole("rowheader", { name: "Downsize" }),
-    ).toBeVisible();
-    expect(
-      within(table).getByRole("rowheader", { name: "Equity release" }),
-    ).toBeVisible();
-    expect(screen.getByText("Available capital")).toBeVisible();
     expect(screen.getByLabelText("Housing move date")).not.toBeVisible();
 
     await userEvent.click(screen.getByText("Adjust assumptions"));
@@ -449,6 +468,52 @@ describe("HousingStrategyPlanner", () => {
       .closest("tr");
     expect(sellRow).not.toBeNull();
     expect(sellRow).toHaveTextContent("£42,000");
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Sell and rent Transaction costs",
+      }),
+      { target: { value: "8000" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Net worth after transaction" }),
+    );
+    expect(
+      screen.getByRole("list", { name: "Net worth after transaction" }),
+    ).toHaveTextContent("Sell and rent£492,000");
+
+    await userEvent.click(
+      screen.getByText("Equity release", { selector: "summary" }),
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release Gross equity advance",
+      }),
+      { target: { value: "40000" } },
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release New mortgage rate (%)",
+      }),
+      { target: { value: "6" } },
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release Annual mortgage payment",
+      }),
+      { target: { value: "0" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Cumulative mortgage interest" }),
+    );
+    const interestChart = screen.getByRole("img", {
+      name: "Cumulative mortgage interest",
+    });
+    const chartData = within(interestChart)
+      .getByTestId("line-chart")
+      .getAttribute("data-chart-data");
+    expect(JSON.parse(chartData ?? "[]")[1]).toMatchObject({
+      "equity-release": 1200,
+    });
 
     await userEvent.clear(
       screen.getByLabelText("Housing move date", { selector: "input" }),
@@ -456,6 +521,80 @@ describe("HousingStrategyPlanner", () => {
     expect(screen.getByLabelText("Housing move date")).toHaveValue(
       "2026-01-01",
     );
+  });
+
+  it("keeps settlement feedback while qualifying incomplete mortgage figures", async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(stubResizeObserver());
+    mockAssetTracker({
+      housingPlanningPosition: {
+        asOfDate: "2026-01-01",
+        totalNetWorth: 500_000,
+        withdrawalCapital: 300_000,
+        liquidCapital: 20_000,
+        homeValue: 400_000,
+        mortgageBalance: 200_000,
+        homeEquity: 200_000,
+        annualNonHousingExpenditure: 24_000,
+        annualInvestableIncome: 48_000,
+        annualMortgageExpenditureRemoved: 0,
+        annualMortgageCashRequired: undefined,
+        mortgagePayments: undefined,
+        expectedRealReturn: 0.04,
+        withdrawalRate: 0.04,
+        mortgagePayoffDate: null,
+      },
+    });
+
+    render(<HousingStrategyPlanner />);
+
+    expect(
+      screen.getByRole("list", { name: "Annual spending" }),
+    ).toHaveTextContent("StayAdd current mortgage terms");
+
+    await userEvent.click(screen.getByText("Adjust assumptions"));
+    await userEvent.click(
+      screen.getByText("Downsize", { selector: "summary" }),
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: "Downsize Replacement home" }),
+      { target: { value: "250000" } },
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Downsize needs £50,000 at completion",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This comparison checks current liquid funds",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Available capital" }),
+    );
+    expect(
+      screen.getByRole("list", { name: "Available capital" }),
+    ).toHaveTextContent("DownsizeCheck funding");
+
+    fireEvent.change(
+      screen.getByLabelText("Housing move date", { selector: "input" }),
+      { target: { value: "2027-01-01" } },
+    );
+    await userEvent.click(
+      screen.getByText("Equity release", { selector: "summary" }),
+    );
+    for (const [name, value] of [
+      ["Equity release Gross equity advance", "40000"],
+      ["Equity release New mortgage rate (%)", "6"],
+      ["Equity release Annual mortgage payment", "0"],
+    ]) {
+      fireEvent.change(screen.getByRole("spinbutton", { name }), {
+        target: { value },
+      });
+    }
+    expect(
+      screen.queryByRole("img", { name: "Mortgage debt" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/future equity release/)).toBeVisible();
   });
 });
 

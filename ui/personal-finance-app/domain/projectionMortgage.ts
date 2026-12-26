@@ -21,6 +21,16 @@ export type TrackedMortgage = {
   })[];
 };
 
+export type ConvertedMortgagePayment = ProjectedMortgagePayment & {
+  accountId: string;
+  openingBalance: number;
+};
+
+export type ConvertedMortgageSchedule = {
+  accountId: string;
+  payments: ConvertedMortgagePayment[];
+};
+
 function trackedMortgage(
   accountId: string,
   schedule: readonly MortgageScheduleRow[],
@@ -95,6 +105,7 @@ function scheduledMortgage(
   const converted = schedule.map((row) => ({
     accountId: account.id,
     date: row.date,
+    openingBalance: row.openingBalance * exchange,
     principal: row.principal * exchange,
     interest: row.interest * exchange,
     fees: sumAmounts(row.fees, row.overpaymentCharge) * exchange,
@@ -118,15 +129,16 @@ export function portfolioMortgagePlan(
   asOfDate: string,
 ) {
   const mortgages: TrackedMortgage[] = [];
+  const mortgageSchedules: ConvertedMortgageSchedule[] = [];
   const summaries: MortgageCashFlowSummary[] = [];
-  const mortgagePayments: (ProjectedMortgagePayment & { accountId: string })[] =
-    [];
+  const mortgagePayments: ConvertedMortgagePayment[] = [];
   const openingBalances = new Map<string, number>();
   const scheduledPrincipalAccounts = new Set<string>();
   for (const account of repository.accounts.values()) {
     const loan = scheduledMortgage(repository, account, asOfDate);
     if (!loan) continue;
     if (loan.tracked) mortgages.push(loan.tracked);
+    mortgageSchedules.push({ accountId: account.id, payments: loan.converted });
     openingBalances.set(account.id, loan.opening);
     mortgagePayments.push(...loan.converted);
     if (!loan.cashFlow) continue;
@@ -152,6 +164,7 @@ export function portfolioMortgagePlan(
     mortgagePayments,
     payments,
     mortgages,
+    mortgageSchedules,
     mortgageCashFlow: combinedCashFlow(summaries),
     scheduledPrincipalAccounts,
   };

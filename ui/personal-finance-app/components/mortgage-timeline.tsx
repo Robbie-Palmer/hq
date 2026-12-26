@@ -164,14 +164,16 @@ function TimelineWindow({
   );
 }
 
-function MortgageTimeline({
+export function MortgageTimeline({
   label,
   views,
   currency,
+  description,
 }: Readonly<{
   label: string;
   views: readonly TimelineView[];
   currency: Currency;
+  description?: string;
 }>) {
   const [measure, setMeasure] = useState<string | null>(null);
   const [ranges, setRanges] = useState<Record<string, [number, number] | null>>(
@@ -189,6 +191,9 @@ function MortgageTimeline({
   return (
     <section aria-label={label} className="min-w-0 space-y-3">
       <h3 className="font-medium">{label}</h3>
+      {description && (
+        <p className="text-sm text-muted-foreground">{description}</p>
+      )}
       <fieldset
         className="flex min-w-0 flex-wrap gap-1"
         aria-label={`${label} measure`}
