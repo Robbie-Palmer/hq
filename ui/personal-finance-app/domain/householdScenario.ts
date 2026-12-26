@@ -9,6 +9,7 @@ export function householdWorkPlan(
   initial: HouseholdPlan,
   scenario: HouseholdScenario,
   jobs: readonly JobMoveScenario[] = [],
+  moveMortgages: Readonly<Record<string, readonly string[]>> = {},
 ): HouseholdPlan {
   const base = applyPropertyChanges(initial, scenario);
   const { members } = scenario;
@@ -50,5 +51,6 @@ export function householdWorkPlan(
     },
     scenario,
     linkedJobs(scenario, jobs),
+    moveMortgages,
   );
 }

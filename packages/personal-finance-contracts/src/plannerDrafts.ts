@@ -376,6 +376,8 @@ export const HouseholdScenarioSchema = z.object({
   if(protection) validateProtection(protection,members,currency,ctx);
   if (scopeMemberId && (members.length !== 1 || members[0]?.memberId !== scopeMemberId))
     ctx.addIssue({code: "custom", message: "Choose only the person in this view."});
+  if (scopeMemberId && events?.some((event) => event.kind === "move"))
+    ctx.addIssue({code: "custom", message: "Move home from the household view."});
   if (events) validateTimeline(events, members, endDate, currency, ctx);
   const seen = new Set<string>();
   const pensions = new Set<string>();

@@ -425,3 +425,287 @@ it("resumes the last saved pay after a break spanning the opening balance", () =
     }),
   ]);
 });
+
+describe("home moves", () => {
+  const cash = { ...account, balance: 100000 };
+  const home: PlanAccount = {
+    ...account,
+    id: "home",
+    name: "Original home",
+    kind: "property",
+    balance: 200000,
+    accessibleFrom: null,
+  };
+  const loan: PlanAccount = {
+    ...account,
+    id: "mortgage",
+    name: "Home loan",
+    kind: "debt",
+    balance: -140000,
+    isMortgage: true,
+    accessibleFrom: null,
+  };
+  const use = {
+    date: "2015-01-01",
+    use: "home" as const,
+    rent: 0,
+    management: 0,
+    vacancy: 0,
+    repairs: 0,
+    insurance: 0,
+  };
+  const property = {
+    id: home.id,
+    basis: 150000,
+    share: 1,
+    mortgageIds: [loan.id],
+    owners: [{ memberId: "a", income: 0, laterIncome: 0, share: 100 }],
+    history: [use],
+  };
+  const payment = (date: string) => ({
+    date,
+    debtId: loan.id,
+    amount: -600,
+    principal: 200,
+    label: "Mortgage",
+  });
+  const periods = [
+    { date: startDate, flows: [] },
+    { date: "2027-02-28", flows: [payment("2027-02-10")] },
+    { date: "2027-03-31", flows: [payment("2027-03-10")] },
+    { date: "2027-04-30", flows: [payment("2027-04-10")] },
+    { date: "2027-05-31", flows: [payment("2027-05-10")] },
+  ];
+  const base: HouseholdPlan = {
+    ...plan,
+    accounts: [cash, home, loan],
+    annualSpending: 0,
+    properties: [property],
+    flows: [],
+    periods,
+    withdrawalOrder: [cash.id],
+  };
+  const members = s.members.map((member) => ({
+    ...member,
+    monthlyPension: 0,
+    pensionAccountId: undefined,
+    monthlyTakeHome: 0,
+  }));
+  const move = {
+    ...s,
+    members,
+    events: [
+      {
+        id: "relocate",
+        label: "Move home",
+        kind: "move" as const,
+        date: "2027-03-15",
+        propertyId: home.id,
+        cashId: cash.id,
+        salePrice: 130000,
+        replacementPrice: 0,
+        fees: 1000,
+        tax: 500,
+      },
+    ],
+  };
+
+  it("settles after the statement mortgage payment and removes later payments", () => {
+    const result = scenarioProjection(
+      householdWorkPlan(
+        { ...base, accounts: [{ ...cash, balance: 20000 }, home, loan] },
+        move,
+      ),
+    );
+    const sale = result.rows[2];
+    expect(sale).toMatchObject({
+      date: "2027-03-31",
+      saleFunding: [
+        {
+          loan: 139600,
+          negativeEquity: 9600,
+          cashRequired: 11100,
+          gap: 0,
+        },
+      ],
+      balances: { bank: 7700, home: 0, mortgage: 0 },
+      tax: 500,
+      fees: 1000,
+    });
+    expect(sale?.ledger.movements.map((entry) => entry.kind)).toEqual([
+      "instalment",
+      "release",
+    ]);
+    expect(result.rows[3]).toMatchObject({
+      balances: { mortgage: 0, home: 0 },
+    });
+    expect(result.rows[3]?.instalments).toBeUndefined();
+    expect(result.plan.periods?.[3]?.flows).toEqual([]);
+    expect(base.periods?.[3]?.flows).toHaveLength(1);
+  });
+
+  it("settles every linked mortgage when the home has no property profile", () => {
+    const secondLoan = {
+      ...loan,
+      id: "second-mortgage",
+      name: "Second home loan",
+      balance: -20000,
+    };
+    const unprofiled: HouseholdPlan = {
+      ...base,
+      accounts: [cash, home, loan, secondLoan],
+      properties: undefined,
+      periods: base.periods?.map((period, index) => ({
+        ...period,
+        flows:
+          index === 0
+            ? [...period.flows]
+            : [
+                ...period.flows,
+                {
+                  ...payment(period.date),
+                  debtId: secondLoan.id,
+                  amount: -150,
+                  principal: 100,
+                },
+              ],
+      })),
+    };
+    const result = scenarioProjection(
+      householdWorkPlan(unprofiled, move, [], {
+        [home.id]: [loan.id, secondLoan.id],
+      }),
+    );
+    expect(result.rows[2]).toMatchObject({
+      balances: { home: 0, mortgage: 0, "second-mortgage": 0 },
+      saleFunding: [{ loan: 159400 }],
+    });
+    expect(result.rows[3]?.instalments).toBeUndefined();
+    expect(result.plan.periods?.[3]?.flows).toEqual([]);
+  });
+
+  it("keeps a let home and its mortgage until its recorded sale", () => {
+    const originalMove = move.events?.[0];
+    if (originalMove?.kind !== "move") throw new Error("Missing move event");
+    const trial: HouseholdScenario = {
+      ...move,
+      events: [
+        {
+          ...originalMove,
+          retain: true,
+          replacementPrice: 80000,
+          salePrice: 0,
+        },
+      ],
+      propertyChanges: [
+        {
+          ...use,
+          propertyId: home.id,
+          date: "2027-03-01",
+          use: "rental",
+          rent: 1000,
+          saleFees: 0,
+        },
+        {
+          ...use,
+          propertyId: home.id,
+          date: "2027-04-01",
+          use: "sell",
+          saleFees: 1000,
+        },
+      ],
+    };
+    const result = scenarioProjection(
+      householdWorkPlan(base, HouseholdScenarioSchema.parse(trial)),
+    );
+    expect(result.rows[2]?.balances).toMatchObject({
+      home: 200000,
+      "replacement:relocate": 80000,
+      mortgage: -139600,
+    });
+    expect(result.rows[3]?.balances).toMatchObject({
+      home: 0,
+      "replacement:relocate": 80000,
+      mortgage: 0,
+    });
+    expect(result.rows[3]?.propertyMonths?.[0]).toMatchObject({
+      sale: true,
+      loan: 139400,
+    });
+    expect(base.accounts).toHaveLength(3);
+    expect(base.properties?.[0]?.history).toEqual([use]);
+  });
+
+  it("rejects expired, scoped, conflicting and mismatched moves", () => {
+    const run = (scenario: HouseholdScenario, input = base) =>
+      householdWorkPlan(input, scenario);
+    expect(() =>
+      run({
+        ...move,
+        events: move.events?.map((event) => ({
+          ...event,
+          date: startDate,
+        })),
+      }),
+    ).toThrow(/after the opening balances/);
+    expect(() => run({ ...move, scopeMemberId: "a" })).toThrow(
+      /household view/,
+    );
+    expect(
+      HouseholdScenarioSchema.safeParse({ ...move, scopeMemberId: "a" })
+        .success,
+    ).toBe(false);
+    expect(() =>
+      run({
+        ...move,
+        events: move.events?.map((event) => ({
+          ...event,
+          date: "2027-06-01",
+        })),
+      }),
+    ).toThrow(/forecast statement/);
+    expect(() =>
+      run(move, {
+        ...base,
+        periods: base.periods?.map((period, index) =>
+          index === 1
+            ? {
+                ...period,
+                flows: [
+                  ...period.flows,
+                  {
+                    date: period.date,
+                    amount: 0,
+                    label: "Existing sale",
+                    housingRelease: {
+                      id: "existing",
+                      date: period.date,
+                      sourcePropertyAccountId: home.id,
+                      destinationAccountId: cash.id,
+                      grossProceeds: 200000,
+                      retainedHousingValue: 0,
+                      tax: 0,
+                      fees: 0,
+                      liabilitySettlements: [],
+                    },
+                  },
+                ],
+              }
+            : period,
+        ),
+      }),
+    ).toThrow(/already has a sale/);
+    expect(() =>
+      run(
+        {
+          ...move,
+          events: move.events?.map((event) => ({
+            ...event,
+            mortgageId: "other",
+          })),
+        },
+        { ...base, accounts: [...base.accounts, { ...loan, id: "other" }] },
+      ),
+    ).toThrow(/mortgage linked/);
+  });
+});

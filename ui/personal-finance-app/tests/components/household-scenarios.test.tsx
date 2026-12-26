@@ -1447,6 +1447,156 @@ it("edits a rental, inspects the sale statement and saves only scenario data", a
   expect(screen.queryByText(/Net sale proceeds/)).toBeNull();
 });
 
+it("models and saves a home move from recorded accounts", async () => {
+  const setup = propertySetup();
+  const { input, tracker } = setup;
+  const home = tracker.accountDetails.find((account) => account.id === "home");
+  const cash = input.facts.accounts.find((account) => account.id === "cash");
+  if (!home || !cash) throw new Error("Missing move accounts");
+  home.latestBalance = 100000;
+  tracker.accountDetails.push({
+    ...home,
+    id: cash.id,
+    name: cash.name,
+    assetType: "cash",
+    latestBalance: cash.balance,
+    linkedAccountId: undefined,
+    propertyProfile: undefined,
+  });
+  await show(setup);
+  change("Add to timeline", "move");
+  click("Add event");
+  change("Current home", "let");
+  expect(
+    screen.getByText(/Set the letting start and rent in Recorded properties/),
+  ).toBeVisible();
+  change("Current home", "sell");
+  change("Property sold", "home");
+  expect(screen.getByText(/Mortgages to clear/)).toHaveTextContent("Home loan");
+  change("Cash account for sale", "cash");
+  change("Sale price", "130000");
+  change("Replacement home price", "80000");
+  change("Moving and legal fees", "1000");
+  change("Taxes on move", "500");
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  const saved = vi.mocked(tracker.saveHouseholdScenario).mock.calls[0]?.[0]
+    .scenario;
+  expect(saved?.events).toEqual([
+    expect.objectContaining({
+      kind: "move",
+      propertyId: "home",
+      mortgageId: "loan",
+      cashId: "cash",
+      salePrice: 130000,
+      replacementPrice: 80000,
+      fees: 1000,
+      tax: 500,
+    }),
+  ]);
+  const comparison = saved && compareHousehold(input, tracker, saved);
+  expect(comparison?.error).toBeUndefined();
+  expect(comparison?.result?.rows[1]).toMatchObject({
+    date: "2027-02-28",
+    balances: { home: 80000, loan: 0 },
+  });
+});
+
+it("settles every linked mortgage when moving from an unprofiled home", () => {
+  const { input, tracker } = propertySetup();
+  const home = tracker.accountDetails.find((account) => account.id === "home");
+  const loan = tracker.accountDetails.find((account) => account.id === "loan");
+  const loanAccount = input.facts.accounts.find(
+    (account) => account.id === "loan",
+  );
+  const cash = input.facts.accounts[0];
+  if (!home || !loan || !loanAccount || !cash)
+    throw new Error("Missing move accounts");
+  home.propertyProfile = undefined;
+  tracker.accountDetails.push({
+    ...loan,
+    id: "second-loan",
+    name: "Second home loan",
+    latestBalance: -20000,
+  });
+  input.facts.accounts.push({
+    ...loanAccount,
+    id: "second-loan",
+    name: "Second home loan",
+    balance: -20000,
+  });
+  input.facts.mortgagePayments = [
+    ...(input.facts.mortgagePayments ?? []),
+    ...["2027-02-10", "2027-03-10", "2027-04-10"].map((date) => ({
+      accountId: "second-loan",
+      date,
+      principal: 100,
+      interest: 50,
+      fees: 0,
+    })),
+  ];
+  const draft = fresh(input, tracker);
+  draft.events = [
+    {
+      id: "move",
+      kind: "move",
+      label: "Move home",
+      date: "2027-02-01",
+      propertyId: home.id,
+      mortgageId: loan.id,
+      cashId: cash.id,
+      salePrice: 130000,
+      replacementPrice: 0,
+      fees: 0,
+      tax: 0,
+    },
+  ];
+  const { result, error } = compareHousehold(input, tracker, draft);
+  expect(error).toBeUndefined();
+  expect(result?.rows[1]?.balances).toMatchObject({
+    home: 0,
+    loan: 0,
+    "second-loan": 0,
+  });
+  expect(result?.rows[2]?.instalments).toBeUndefined();
+});
+
+it("keeps home moves in household scope and requires mortgage links", async () => {
+  const setup = propertySetup();
+  setup.tracker.household.activeScope = { kind: "member", memberId: "a" };
+  await show(setup);
+  expect(
+    within(screen.getByLabelText("Add to timeline")).queryByRole("option", {
+      name: "Move home",
+    }),
+  ).toBeNull();
+
+  const household = propertySetup();
+  const loan = household.tracker.accountDetails.find(
+    (account) => account.id === "loan",
+  );
+  if (!loan) throw new Error("Missing mortgage");
+  loan.linkedAccountId = undefined;
+  const scenario = fresh(household.input, household.tracker);
+  scenario.events = [
+    {
+      kind: "move",
+      id: "move",
+      label: "Move home",
+      date: "2027-02-01",
+      propertyId: "home",
+      cashId: "cash",
+      salePrice: 100000,
+      replacementPrice: 0,
+      fees: 0,
+      tax: 0,
+    },
+  ];
+  expect(
+    compareHousehold(household.input, household.tracker, scenario).error,
+  ).toMatch(/Link each mortgage/);
+});
+
 it("schedules changes after today and the property's latest planned use", async () => {
   await show(propertySetup(), "2027-02-14");
   click("Change use or sell");

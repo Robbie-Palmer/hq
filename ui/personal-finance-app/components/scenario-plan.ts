@@ -8,7 +8,10 @@ import {
 } from "../domain/futureCashFlow";
 import { applyScenarioSavings } from "../domain/householdOptimiser";
 import { householdWorkPlan } from "../domain/householdScenario";
-import { linkProperties } from "../domain/propertyScenario";
+import {
+  linkedPropertyMortgages,
+  linkProperties,
+} from "../domain/propertyScenario";
 import {
   type RetirementStopSearchInput,
   retirementStopScenarios,
@@ -151,13 +154,27 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
     },
   });
   const base = retirementRiskPlan(retired, input.assumption, retired.startDate);
+  const linked = linkProperties(t, base, s);
+  const moveMortgages = Object.fromEntries(
+    (s.events ?? []).flatMap((event) =>
+      event.kind === "move" && !event.retain
+        ? [
+            [
+              event.propertyId,
+              linkedPropertyMortgages(t, linked, event.propertyId),
+            ],
+          ]
+        : [],
+    ),
+  );
   const plan = householdWorkPlan(
     {
-      ...linkProperties(t, base, s.propertyChanges),
+      ...linked,
       shortfallBorrowingRate: 0.07,
     },
     s,
     t.jobMoveScenarios,
+    moveMortgages,
   );
   if (!s.savings) return { ...scenarioProjection(plan), base: plan };
   const today = planningStart(plan.startDate);

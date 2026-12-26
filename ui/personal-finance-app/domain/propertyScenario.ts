@@ -64,6 +64,21 @@ function mortgageLink(t: PropertyTracker, a: AccountDetailView) {
     t.householdAccounts.find((h) => h.id === a.id)?.linkedAccountId
   );
 }
+export function linkedPropertyMortgages(
+  t: PropertyTracker,
+  plan: HouseholdPlan,
+  id: string,
+) {
+  return t.accountDetails
+    .filter(
+      (account) =>
+        account.assetType === "mortgage" &&
+        account.isOpen &&
+        mortgageLink(t, account) === id &&
+        plan.accounts.some((candidate) => candidate.id === account.id),
+    )
+    .map((account) => account.id);
+}
 function property(
   t: PropertyTracker,
   plan: HouseholdPlan,
@@ -81,15 +96,7 @@ function property(
     owners,
     history: profile.history,
     basis: (profile.purchasePrice + profile.allowableCosts) * share,
-    mortgageIds: t.accountDetails
-      .filter(
-        (a) =>
-          a.assetType === "mortgage" &&
-          a.isOpen &&
-          mortgageLink(t, a) === id &&
-          plan.accounts.some((b) => b.id === a.id),
-      )
-      .map((a) => a.id),
+    mortgageIds: linkedPropertyMortgages(t, plan, id),
     receiptId: cash(profile.receiptId),
     expenseId: cash(profile.expenseId),
   };
@@ -97,8 +104,12 @@ function property(
 export function linkProperties(
   t: PropertyTracker,
   plan: HouseholdPlan,
-  changes: HouseholdScenario["propertyChanges"],
+  scenario: Pick<HouseholdScenario, "events" | "propertyChanges">,
 ) {
+  const changes = scenario.propertyChanges;
+  for (const move of scenario.events ?? [])
+    if (move.kind === "move" && !move.retain)
+      checkLoans(t, plan, move.propertyId);
   if (t.baseCurrency !== "GBP") return plan;
   const properties = plan.accounts.flatMap((a) => {
     if (a.kind !== "property") return [];
