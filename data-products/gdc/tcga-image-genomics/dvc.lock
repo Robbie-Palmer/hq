@@ -1,0 +1,77 @@
+schema: '2.0'
+stages:
+  verify_release_46_metadata:
+    cmd: uv run --locked gdc-tcga-image-genomics verify
+    deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 73a3be9501c998640dc8b0f9ccb656ae
+      size: 3334
+    - path: .python-version
+      hash: md5
+      md5: 61939823fbcc7e8de3b61ab105331baf
+      size: 5
+    - path: contracts
+      hash: md5
+      md5: c8f8eaaad03263e693bbf5c1b52dcde5.dir
+      size: 7685
+      nfiles: 3
+    - path: fixtures/release-46.0
+      hash: md5
+      md5: f511702a621c7eb296ade91843413a49.dir
+      size: 10490
+      nfiles: 4
+    - path: pyproject.toml
+      hash: md5
+      md5: e1c8ae7964b73ce8557c11bec37d772e
+      size: 1224
+    - path: src/gdc_tcga_image_genomics
+      hash: md5
+      md5: eb4c0936a1eb1c0b5e113ddde51099e3.dir
+      size: 40640
+      nfiles: 5
+    - path: uv.lock
+      hash: md5
+      md5: 46ed6cba080e9d311a96d9ca28643cb0
+      size: 38992
+    outs:
+    - path: outputs/verification/annotations.jsonl
+      hash: md5
+      md5: 12bb2da02df09c0eeb4ae66742c04795
+      size: 562
+    - path: outputs/verification/artifacts.jsonl
+      hash: md5
+      md5: ec6e03626022115ac260e9340edaa057
+      size: 1757
+    - path: outputs/verification/case-links.jsonl
+      hash: md5
+      md5: a35efe2083751972b60ffdb2a0d0ac60
+      size: 822
+    - path: outputs/verification/generation.json
+      hash: md5
+      md5: 773f3d81537bc7b5a4526d2fe6fdec02
+      size: 1368
+    - path: outputs/verification/leakage-groups.jsonl
+      hash: md5
+      md5: 7b720584d2f22119b5afc42efb873bda
+      size: 438
+    - path: outputs/verification/lineage.json
+      hash: md5
+      md5: d36538f8bfb9c4a8f66e6eed738f02db
+      size: 536
+    - path: outputs/verification/metrics.json
+      hash: md5
+      md5: 523c74ef76e8801a27f38713b4a2348b
+      size: 411
+    - path: outputs/verification/missingness.json
+      hash: md5
+      md5: c1af510156bb96b80561a48b438b59ef
+      size: 8966
+    - path: outputs/verification/native-records.jsonl
+      hash: md5
+      md5: 5138d2c29ff6b68e832918560635dc7d
+      size: 9380
+    - path: outputs/verification/source-semantics.json
+      hash: md5
+      md5: 84ebc20e59b32bc9f6f7304fe41fd758
+      size: 579
