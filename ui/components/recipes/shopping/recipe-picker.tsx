@@ -1,11 +1,11 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
 import { Minus, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useEquipmentReadiness } from "@/components/recipes/equipment-readiness-provider";
 import { RecipeMatchCard } from "@/components/recipes/recipe-card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useKitchenStock } from "@/hooks/use-kitchen-stock";
 import { useShoppingList } from "@/hooks/use-shopping-list";
 import type { ShoppingRecipe } from "@/lib/api/shopping";

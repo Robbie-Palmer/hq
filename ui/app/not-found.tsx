@@ -34,7 +34,7 @@ const sections = [
   {
     title: "Asset Tracker",
     description: "Track and manage your assets",
-    href: "/assettracker",
+    href: "https://thelongsum.com/assettracker",
   },
   {
     title: "Satellite Swarm",

@@ -1,6 +1,7 @@
 export * from "./canonical-json";
 export * from "./decisions";
 export * from "./findings";
+export * from "./grammarly-handoff";
 export * from "./passage-context";
 export * from "./passage-evaluation";
 export * from "./passage-rewrite";

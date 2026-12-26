@@ -35,10 +35,18 @@
       pkgsFor = system: import nixpkgs { inherit system; };
       configurationRevision =
         let
+          stagedRevisionPath = ./configuration-revision;
+          stagedRevision =
+            if builtins.pathExists stagedRevisionPath then
+              nixpkgs.lib.strings.removeSuffix "\n" (builtins.readFile stagedRevisionPath)
+            else
+              null;
           cleanRevision = self.rev or null;
           dirtyRevision = self.dirtyRev or null;
         in
-        if cleanRevision != null then
+        if stagedRevision != null && stagedRevision != "" then
+          stagedRevision
+        else if cleanRevision != null then
           cleanRevision
         else if dirtyRevision != null then
           dirtyRevision
@@ -72,6 +80,10 @@
           vectorLifecycle = self.nixosConfigurations.vector-development.config.homelab.hostLifecycle;
           vectorNvidiaContainerToolkit =
             self.nixosConfigurations.vector-development.config.hardware.nvidia-container-toolkit;
+          vectorCaches =
+            self.nixosConfigurations.vector-development.config.homelab.hostLifecycle.binaryCaches;
+          remoteCaches =
+            self.nixosConfigurations.remote-development.config.homelab.hostLifecycle.binaryCaches;
           vectorPowerProfile =
             self.nixosConfigurations.vector-development.config.systemd.services.vector-development-power-profile;
         in
@@ -106,6 +118,11 @@
             assert vectorLifecycle.requiredMounts == [ "/" ];
             assert builtins.length remoteLifecycle.k3s.nodeLabels == 3;
             assert builtins.length vectorLifecycle.k3s.nodeLabels == 4;
+            assert vectorCaches == remoteCaches;
+            assert builtins.length vectorCaches == 1;
+            assert self.nixosConfigurations.vector-development.config.nix.settings.connect-timeout == 3;
+            assert self.nixosConfigurations.vector-development.config.nix.settings.download-attempts == 1;
+            assert self.nixosConfigurations.vector-development.config.nix.settings.fallback;
             assert vectorNvidiaContainerToolkit.device-name-strategy == "uuid";
             assert vectorPowerProfile.wantedBy == [ "graphical.target" ];
             assert builtins.elem "power-profiles-daemon.service" vectorPowerProfile.after;
@@ -118,6 +135,11 @@
       formatter = forAllSystems (system: (pkgsFor system).nixfmt-rfc-style);
 
       packages.x86_64-linux.nixos-anywhere = nixos-anywhere.packages.x86_64-linux.default;
+
+      packages.x86_64-linux.finance-signoff-image =
+        import ./finance-signoff/image.nix nixpkgs2605.legacyPackages.x86_64-linux;
+
+      packages.x86_64-linux.finance-signoff-node = nixpkgs2605.legacyPackages.x86_64-linux.nodejs_24;
 
       packages.x86_64-linux.host-lifecycle-vm-test =
         let
@@ -185,6 +207,7 @@
 
       nixosConfigurations.vector-development = nixpkgs2605.lib.nixosSystem {
         system = "x86_64-linux";
+        specialArgs.stablePkgs = nixpkgs.legacyPackages.x86_64-linux;
         modules = [
           disko.nixosModules.disko
           self.nixosModules.host-lifecycle

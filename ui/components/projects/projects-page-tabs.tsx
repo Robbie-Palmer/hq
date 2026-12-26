@@ -1,11 +1,11 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hq/ui/tabs";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface ProjectsPageTabsProps {
   initiatives: React.ReactNode;

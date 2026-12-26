@@ -390,13 +390,13 @@ describe("Work Graph ticket routing", () => {
           : runningTurn,
       );
     });
-    const stopSession = vi.fn(() => {
+    const interrupt = vi.fn(() => {
       calls.push("stop");
       return Promise.resolve();
     });
     const get = vi.fn(() => {
       calls.push("get");
-      return Promise.resolve({ session: { status: "stopped" } });
+      return Promise.resolve({ activeRunId: null });
     });
     const providers = [provider("codex_2"), provider("codex")];
 
@@ -413,7 +413,7 @@ describe("Work Graph ticket routing", () => {
       startupObservationMs: 1,
       stopTimeoutMs: 100,
       threadId: "thread-1",
-      threads: { get, startTurn, stopSession },
+      threads: { get, interrupt, startTurn },
     } as Parameters<typeof startTurnWithProviderRecovery>[0]);
 
     expect(recovered.provider.instanceId).toBe("codex");
@@ -430,7 +430,7 @@ describe("Work Graph ticket routing", () => {
         }),
       }),
     );
-    const stopSession = vi.fn(() => Promise.resolve());
+    const interrupt = vi.fn(() => Promise.resolve());
 
     await expect(
       startTurnWithProviderRecovery({
@@ -448,19 +448,19 @@ describe("Work Graph ticket routing", () => {
         threadId: "thread-1",
         threads: {
           get: vi.fn(() =>
-            Promise.resolve({ session: { status: "stopped" } }),
+            Promise.resolve({ activeRunId: null }),
           ),
           startTurn,
-          stopSession,
+          interrupt,
         },
       } as Parameters<typeof startTurnWithProviderRecovery>[0]),
     ).rejects.toThrow("Repository setup failed");
-    expect(stopSession).toHaveBeenCalledOnce();
+    expect(interrupt).toHaveBeenCalledOnce();
     expect(startTurn).toHaveBeenCalledOnce();
   });
 
   it("cleans up when startup observation itself fails", async () => {
-    const stopSession = vi.fn(() => Promise.resolve());
+    const interrupt = vi.fn(() => Promise.resolve());
 
     await expect(
       startTurnWithProviderRecovery({
@@ -477,17 +477,17 @@ describe("Work Graph ticket routing", () => {
         stopTimeoutMs: 100,
         threadId: "thread-1",
         threads: {
-          get: vi.fn(() => Promise.resolve({ session: null })),
+          get: vi.fn(() => Promise.resolve({ activeRunId: null })),
           startTurn: vi.fn(() =>
             Promise.resolve({
               completion: Promise.reject(new Error("watch disconnected")),
             }),
           ),
-          stopSession,
+          interrupt,
         },
       } as Parameters<typeof startTurnWithProviderRecovery>[0]),
     ).rejects.toThrow("watch disconnected");
-    expect(stopSession).toHaveBeenCalledOnce();
+    expect(interrupt).toHaveBeenCalledOnce();
   });
 
   it("reports every provider when all approved profiles hit capacity", async () => {
@@ -516,9 +516,9 @@ describe("Work Graph ticket routing", () => {
         stopTimeoutMs: 100,
         threadId: "thread-1",
         threads: {
-          get: vi.fn(() => Promise.resolve({ session: null })),
+          get: vi.fn(() => Promise.resolve({ activeRunId: null })),
+          interrupt: vi.fn(() => Promise.resolve()),
           startTurn,
-          stopSession: vi.fn(() => Promise.resolve()),
         },
       } as Parameters<typeof startTurnWithProviderRecovery>[0]),
     ).rejects.toThrow(

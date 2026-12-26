@@ -1,6 +1,6 @@
 [tools]
 arduino-cli = "1.5.1"
-"npm:@types/node" = "26.6.4"
+"npm:@types/node" = "26.6.11"
 "npm:typescript" = "5.9.3"
 
 [tasks.configure]
@@ -163,8 +163,44 @@ tools = { "conda:clang-tools" = "23.1.4", "conda:clangxx" = "23.1.4" }
 run = "bash scripts/run-codechecker-ctu.sh"
 
 [tasks."codeql:build"]
-description = "Build every maintained native and firmware C++ target for CodeQL tracing"
+description = "Build native targets and both firmware targets in parallel for CodeQL tracing"
 run = "bash scripts/run-codeql-build.sh"
+
+[tasks."codeql:build:host"]
+description = "Build only native targets for CodeQL tracing"
+run = "CODEQL_CPP_FIRMWARE_TARGETS=none bash scripts/run-codeql-build.sh"
+
+[tasks."codeql:build:uno"]
+description = "Build native and Uno firmware targets for CodeQL tracing"
+run = "CODEQL_CPP_FIRMWARE_TARGETS=uno bash scripts/run-codeql-build.sh"
+
+[tasks."codeql:build:esp32"]
+description = "Build native and ESP32 firmware targets for CodeQL tracing"
+run = "CODEQL_CPP_FIRMWARE_TARGETS=esp32 bash scripts/run-codeql-build.sh"
+
+[tasks.nix-flake-check]
+description = "Build the locked Nix package and flake contract checks"
+run = "bash scripts/nix-command.sh flake check --no-update-lock-file"
+
+[tasks.nix-flake-show]
+description = "Show the locked Nix flake outputs without building them"
+run = "bash scripts/nix-command.sh flake show"
+
+[tasks.nix-build]
+description = "Build the locked C++ package through Nix"
+run = "bash scripts/nix-command.sh build --no-update-lock-file"
+
+[tasks.nix-format]
+description = "Format the project Nix declarations"
+run = "bash scripts/nix-command.sh develop --command nixfmt flake.nix"
+
+[tasks.nix-update-nixpkgs]
+description = "Update the project-owned nixpkgs lock"
+run = "bash scripts/nix-command.sh flake update nixpkgs"
+
+[tasks.nix-develop]
+description = "Enter the locked C++ development shell"
+run = "bash scripts/nix-command.sh develop"
 
 [tasks.sanitize]
 description = "Run tests with AddressSanitizer and UndefinedBehaviorSanitizer"

@@ -5,7 +5,17 @@ import {
   createAgentAuthSecondaryStorage,
   createBetterAuthRateLimitStorage,
 } from "agent-auth";
-import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  DrizzleQueryError,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "recipe-db";
 import * as schema from "recipe-db/schema";
 import { createRecipeAgentAuthPlugin } from "./agent-auth";
@@ -105,20 +115,67 @@ function rateLimitStorage(db: Db) {
   });
 }
 
+const connectionFailures = new Set([
+  "CONNECTION_CLOSED",
+  "ECONNRESET",
+  "EPIPE",
+  "08001", // unable to establish connection
+  "08003", // connection does not exist
+  "08006", // connection failure
+]);
+
+function authReadFailure(cause: unknown) {
+  if (cause instanceof Error && cause.message === "Network connection lost.") {
+    return { code: "NETWORK_LOST", retryable: true };
+  }
+  if (
+    !(cause instanceof Error) ||
+    !("code" in cause) ||
+    typeof cause.code !== "string"
+  ) {
+    return { code: "unknown", retryable: false };
+  }
+  const { code } = cause;
+  if (connectionFailures.has(code)) return { code, retryable: true };
+  // Hyperdrive also uses 58000 for permanent configuration errors.
+  return {
+    code: /^[0-9A-Z]{5}$/.test(code) ? code : "unknown",
+    retryable: code === "58000" && cause.message === "Internal error.",
+  };
+}
+
+async function readAuthEntry(
+  db: Db,
+  key: string,
+  retry = true,
+): Promise<{ value: string; expiresAt: Date } | null> {
+  try {
+    const [entry] = await db
+      .select({
+        value: schema.authSecondaryStorage.value,
+        expiresAt: schema.authSecondaryStorage.expiresAt,
+      })
+      .from(schema.authSecondaryStorage)
+      .where(eq(schema.authSecondaryStorage.key, key))
+      .limit(1);
+    return entry ?? null;
+  } catch (error) {
+    if (!(error instanceof DrizzleQueryError)) throw error;
+    const { code, retryable } = authReadFailure(error.cause);
+    if (retry && retryable) {
+      console.warn("Retrying auth storage read", { code });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return readAuthEntry(db, key, false);
+    }
+    // Better Auth logs the error message. Drizzle includes the session key in it.
+    throw new Error(`Auth storage read failed (${code})`);
+  }
+}
+
 function authSecondaryStorage(db: Db) {
   return createAgentAuthSecondaryStorage({
     adapter: {
-      read: async (key) => {
-        const [entry] = await db
-          .select({
-            value: schema.authSecondaryStorage.value,
-            expiresAt: schema.authSecondaryStorage.expiresAt,
-          })
-          .from(schema.authSecondaryStorage)
-          .where(eq(schema.authSecondaryStorage.key, key))
-          .limit(1);
-        return entry ?? null;
-      },
+      read: (key) => readAuthEntry(db, key),
       reserve: (key, value, expiresAt, now) =>
         db.transaction(async (tx) => {
           await tx
