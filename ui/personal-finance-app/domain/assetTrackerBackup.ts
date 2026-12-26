@@ -6,6 +6,7 @@ import {
   hasHousingRentAssumptions,
   hasPayrollSettings,
   hasPropertyProfiles,
+  hasSameMonthRoleBreaks,
   hasSavedFiProjection,
 } from "./assetTrackerData";
 import { buildRepository } from "./assetTrackerRepository";
@@ -13,7 +14,7 @@ import { CurrencySchema } from "./currency";
 
 export const ASSET_TRACKER_BACKUP_FORMAT =
   "assettracker-household-backup" as const;
-export const ASSET_TRACKER_BACKUP_VERSION = 14 as const;
+export const ASSET_TRACKER_BACKUP_VERSION = 15 as const;
 
 const AssetTrackerBackupBalanceSchema = z.object({
   currency: CurrencySchema,
@@ -41,6 +42,7 @@ export const AssetTrackerBackupSchema = z.object({
     11,
     12,
     13,
+    14,
     ASSET_TRACKER_BACKUP_VERSION,
   ]),
   createdAt: z.iso.datetime({ offset: true }),
@@ -63,6 +65,7 @@ const SummarizedBackupSchema = AssetTrackerBackupSchema.extend({
     11,
     12,
     13,
+    14,
     ASSET_TRACKER_BACKUP_VERSION,
   ]),
 });
@@ -77,6 +80,7 @@ export interface AssetTrackerBackup {
     | 11
     | 12
     | 13
+    | 14
     | typeof ASSET_TRACKER_BACKUP_VERSION;
   createdAt: string;
   summary: AssetTrackerBackupSummary;
@@ -205,7 +209,8 @@ function parseBackupData(raw: unknown): AssetTrackerData {
 
 // Write the oldest compatible format for builds that predate these features.
 function backupVersion(data: AssetTrackerData) {
-  if (hasHousingRentAssumptions(data)) return ASSET_TRACKER_BACKUP_VERSION;
+  if (hasSameMonthRoleBreaks(data)) return ASSET_TRACKER_BACKUP_VERSION;
+  if (hasHousingRentAssumptions(data)) return 14;
   if (hasPropertyProfiles(data)) return 13;
   if (hasSavedFiProjection(data)) return 12;
   if (data.householdScenarios?.length) return 11;

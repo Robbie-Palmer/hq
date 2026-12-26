@@ -226,6 +226,29 @@ export function hasHousingRentAssumptions(data: AssetTrackerData) {
   );
 }
 
+export function hasSameMonthRoleBreaks(data: AssetTrackerData) {
+  return (
+    data.householdScenarios?.some((scenario) => {
+      const events = [...(scenario.events ?? [])].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      );
+      return events.some(
+        (event, index) =>
+          event.kind === "break" &&
+          events
+            .slice(0, index)
+            .some(
+              (previous) =>
+                "memberId" in previous &&
+                previous.memberId === event.memberId &&
+                previous.kind !== "break" &&
+                previous.date.slice(0, 7) === event.date.slice(0, 7),
+            ),
+      );
+    }) ?? false
+  );
+}
+
 export function hasSavedFiProjection(data: AssetTrackerData) {
   return data.decisionRecords?.some(
     (record) =>

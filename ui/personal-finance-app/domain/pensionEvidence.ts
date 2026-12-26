@@ -1,7 +1,8 @@
 import { Decimal, minorUnits } from "finance-money";
-import { statePensionMonth } from "finance-portfolio";
+import { type HouseholdPlan, statePensionMonth } from "finance-portfolio";
 import { ruleDataset } from "finance-tax-rules/dataset";
 import { ukTaxYearForDate } from "finance-tax-rules/historical-salary";
+import { esaContributionYears } from "finance-tax-rules/sickness";
 import type { AssetTrackerData } from "./assetTrackerData";
 import { incomeOwner, salaryMemberId } from "./household";
 import { taxJurisdiction } from "./jobMoveScenario";
@@ -9,6 +10,7 @@ import {
   currentSalaryHistory,
   type SalaryHistoryRecord,
 } from "./salaryHistory";
+import { monthAt } from "./workSpending";
 
 type EvidenceData = Pick<
   AssetTrackerData,
@@ -165,3 +167,84 @@ export function pensionEvidence(data: EvidenceData, today: string) {
   });
 }
 export type PensionEvidence = ReturnType<typeof pensionEvidence>[number];
+
+const evidenceDetail = {
+  salary: "Salary evidence",
+  income: "Income only",
+  partial: "Partial earnings evidence",
+} as const;
+
+function plannedContributionMonths(
+  plan: HouseholdPlan,
+  memberId: string,
+  first: string,
+) {
+  const roles = plan.work.filter((work) => work.memberId === memberId);
+  const credits = plan.statePensions?.find(
+    (pension) => pension.memberId === memberId,
+  )?.creditPeriods;
+  let paid = 0;
+  let credited = 0;
+  for (let index = 0; index < 12; index++) {
+    const key = monthAt(`${first}-01`, index).slice(0, 7);
+    if (
+      roles.some(
+        (work) =>
+          work.startDate.slice(0, 7) <= key &&
+          (!work.endDate || key < work.endDate.slice(0, 7)) &&
+          (work.countsForStatePension ?? work.annualNetPay > 0),
+      )
+    )
+      paid++;
+    else if (
+      credits?.some(
+        (period) =>
+          period.from.slice(0, 7) <= key && key <= period.through.slice(0, 7),
+      )
+    )
+      credited++;
+  }
+  return { paid, credited };
+}
+
+// Earnings evidence cannot prove how many weeks were paid or credited. Keep
+// that evidence separate from the eventual benefit decision.
+export function esaEvidence(
+  plan: HouseholdPlan,
+  memberId: string,
+  incident: string,
+  stop: string,
+  evidence?: PensionEvidence,
+) {
+  if (!incident || !stop) return [];
+  const years = esaContributionYears(
+    `${incident.slice(0, 7)}-01`,
+    `${stop.slice(0, 7)}-01`,
+  );
+  return years.map((year) => {
+    const saved =
+      evidence?.memberId === memberId
+        ? evidence.years.find((row) => row.year === year)
+        : undefined;
+    if (saved)
+      return {
+        year,
+        detail: evidenceDetail[saved.basis],
+      };
+    const first = `${year.slice(0, 4)}-04`;
+    if (first <= plan.startDate.slice(0, 7))
+      return { year, detail: "Check NI record" };
+    const { paid, credited } = plannedContributionMonths(plan, memberId, first);
+    const gap = 12 - paid - credited;
+    return {
+      year,
+      detail: [
+        `${paid} mo planned work`,
+        credited ? `${credited} mo credits` : "",
+        gap ? `${gap} mo gap` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  });
+}

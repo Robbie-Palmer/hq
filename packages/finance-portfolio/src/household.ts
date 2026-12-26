@@ -672,13 +672,11 @@ function payJob(
   depositPension(math, row, job, pension);
 }
 
-// Dated savings and property tax need the original work periods, but pay
-// is unavailable to bills before payday.
+// Dated plans pay retained jobs on the statement date. Callers may instead
+// fold pay into period.netIncome and clear work when they do not need the
+// original employment windows.
 function statementJobs(plan: HouseholdPlan): WorkPeriod[] | undefined {
-  return plan.periods &&
-    (plan.savingPolicy || plan.properties?.length || plan.rental)
-    ? []
-    : undefined;
+  return plan.periods ? [] : undefined;
 }
 
 function applyWork(

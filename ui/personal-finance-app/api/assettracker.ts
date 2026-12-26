@@ -95,6 +95,7 @@ import {
   hasHousingRentAssumptions,
   hasPayrollSettings,
   hasPropertyProfiles,
+  hasSameMonthRoleBreaks,
   hasSavedFiProjection,
   type ImportAccountHistoryInput,
   type ImportIncomeHistoryInput,
@@ -334,7 +335,8 @@ const scenarioStorageVersion = 9;
 const fiStorageVersion = 10;
 const propertyStorageVersion = 11;
 const housingStrategyStorageVersion = 12;
-const latestStorageVersion = housingStrategyStorageVersion;
+const protectionStorageVersion = 13;
+const latestStorageVersion = protectionStorageVersion;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -356,6 +358,7 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
+  if (hasSameMonthRoleBreaks(data)) return protectionStorageVersion;
   if (hasHousingRentAssumptions(data)) return housingStrategyStorageVersion;
   if (hasPropertyProfiles(data)) return propertyStorageVersion;
   if (hasSavedFiProjection(data)) return fiStorageVersion;
