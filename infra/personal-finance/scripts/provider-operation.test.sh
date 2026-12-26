@@ -295,7 +295,7 @@ case "$url" in
       exit 28
     fi
     if [[ "$status" == "200" ]]; then
-      printf '%s\n' '{"status":"ok"}' >"$output"
+      printf '%s\n' "${FAKE_HEALTH_BODY:-{\"status\":\"ok\"}}" >"$output"
     else
       printf '%s\n' '{"status":"starting"}' >"$output"
     fi
@@ -348,6 +348,16 @@ assert_fails env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 
 grep -Fq 'preview health returned HTTP 503' "$temp_dir/stderr"
 grep -Fqx 1 "$fake_health_attempts"
 [[ ! -s "$fake_sleep_log" ]] || fail "preview smoke retried a non-404 response"
+
+printf '0\n' >"$fake_health_attempts"
+: >"$fake_sleep_log"
+assert_fails env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
+  PATH="$fake_api_bin:$PATH" FAKE_HEALTH_ATTEMPTS="$fake_health_attempts" \
+  FAKE_HEALTH_RESPONSES=200 FAKE_HEALTH_BODY='{"status":"starting"}' \
+  FAKE_SLEEP_LOG="$fake_sleep_log" bash "$provider" preview-smoke
+grep -Fq 'preview health response was invalid' "$temp_dir/stderr"
+grep -Fqx 1 "$fake_health_attempts"
+[[ ! -s "$fake_sleep_log" ]] || fail "preview smoke retried an invalid health body"
 
 printf '0\n' >"$fake_health_attempts"
 : >"$fake_sleep_log"
