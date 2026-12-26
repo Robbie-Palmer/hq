@@ -1,6 +1,8 @@
 name: R2 OCI Canary
 
 on:
+  pull_request:
+    types: [labeled]
   workflow_dispatch:
     inputs:
       recovery_run_id:
@@ -18,7 +20,12 @@ concurrency:
 
 jobs:
   canary:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+       github.event.label.name == 'r2-canary' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.author_association == 'OWNER')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment:
@@ -27,6 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
       - uses: $/.github/actions/setup-mise
 
@@ -99,3 +107,12 @@ jobs:
             jq . "$SCORECARD"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain redacted evidence
+        if: success() && inputs.recovery_run_id == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: r2-oci-evidence-${{ github.run_id }}
+          path: infra/oci-r2-artifact-spike/evidence/scorecard.json
+          if-no-files-found: error
+          retention-days: 90
