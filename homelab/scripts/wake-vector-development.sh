@@ -29,6 +29,7 @@ if [[ ! ${lan_grace_seconds} =~ ^[0-9]+$ ]]; then
   echo "VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS must be a non-negative integer" >&2
   exit 2
 fi
+lan_grace_seconds=$((10#${lan_grace_seconds}))
 
 secret() {
   local name=$1
@@ -91,8 +92,12 @@ vector_network() {
 port_open() {
   local host=$1
   local port=$2
+  local timeout_seconds=${3:-2}
 
-  vector_network port-open --host "${host}" --port "${port}" --timeout-seconds 2
+  vector_network port-open \
+    --host "${host}" \
+    --port "${port}" \
+    --timeout-seconds "${timeout_seconds}"
 }
 
 send_magic_packet() {
@@ -100,16 +105,31 @@ send_magic_packet() {
 }
 
 running_target() {
-  local attempt
+  local deadline
+  local probe_timeout
+  local remaining
 
   if port_open "${address}" 22; then
     printf '%s\n' "${lan_target}"
     return
   fi
   if [[ ${tailnet_host} != "${address}" ]] && port_open "${tailnet_host}" 22; then
-    for ((attempt = 0; attempt < lan_grace_seconds; attempt++)); do
+    deadline=$(($(date +%s) + lan_grace_seconds))
+    while true; do
+      remaining=$((deadline - $(date +%s)))
+      if ((remaining <= 0)); then
+        break
+      fi
       sleep 1
-      if port_open "${address}" 22; then
+      remaining=$((deadline - $(date +%s)))
+      if ((remaining <= 0)); then
+        break
+      fi
+      probe_timeout=${remaining}
+      if ((probe_timeout > 2)); then
+        probe_timeout=2
+      fi
+      if port_open "${address}" 22 "${probe_timeout}"; then
         printf '%s\n' "${lan_target}"
         return
       fi

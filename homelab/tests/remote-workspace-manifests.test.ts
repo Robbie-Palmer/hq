@@ -1128,13 +1128,36 @@ test("Vector gives Ethernet a bounded grace period before tailnet fallback", () 
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-lan-grace-"));
   const binaryDirectory = join(temporaryDirectory, "bin");
   const counterPath = join(temporaryDirectory, "lan-attempts");
-  const wakeScript = fileURLToPath(
+  const clockPath = join(temporaryDirectory, "clock");
+  const healthTargetPath = join(temporaryDirectory, "health-target");
+  const wakeScriptSource = fileURLToPath(
     new URL("../scripts/wake-vector-development.sh", import.meta.url),
   );
+  const wakeScript = join(temporaryDirectory, "wake-vector-development.sh");
 
   try {
     mkdirSync(binaryDirectory);
+    writeFileSync(wakeScript, readFileSync(wakeScriptSource));
+    writeFileSync(join(temporaryDirectory, "vector_network.py"), "");
+    const healthScript = join(
+      temporaryDirectory,
+      "vector-development-health.sh",
+    );
+    writeFileSync(
+      healthScript,
+      `#!/usr/bin/env bash
+set -eu
+printf '%s\\n' "$VECTOR_DEVELOPMENT_TAILNET_TARGET" >"$VECTOR_HEALTH_TARGET_FILE"
+`,
+    );
+    chmodSync(healthScript, 0o755);
     const commands: Record<string, string> = {
+      date: `#!/usr/bin/env bash
+set -eu
+[[ \${1:-} == +%s ]]
+[[ -f $VECTOR_TEST_CLOCK_FILE ]] || printf '0\\n' >"$VECTOR_TEST_CLOCK_FILE"
+cat "$VECTOR_TEST_CLOCK_FILE"
+`,
       doppler: `#!/usr/bin/env bash
 set -eu
 case "\${3:-}" in
@@ -1147,7 +1170,12 @@ case "\${3:-}" in
   *) exit 64 ;;
 esac
 `,
-      sleep: "#!/usr/bin/env bash\nexit 0\n",
+      sleep: `#!/usr/bin/env bash
+set -eu
+clock=0
+[[ ! -f $VECTOR_TEST_CLOCK_FILE ]] || clock=$(<"$VECTOR_TEST_CLOCK_FILE")
+printf '%s\\n' "$((clock + \${1:-0}))" >"$VECTOR_TEST_CLOCK_FILE"
+`,
       ssh: "#!/usr/bin/env bash\nexit 99\n",
       uv: `#!/usr/bin/env bash
 set -eu
@@ -1180,7 +1208,9 @@ fi
     }
 
     const runWake = (lanOpenAfter: number, graceSeconds = "3") => {
-      rmSync(counterPath, { force: true });
+      for (const path of [clockPath, counterPath, healthTargetPath]) {
+        rmSync(path, { force: true });
+      }
       return spawnSync("bash", [wakeScript], {
         encoding: "utf8",
         env: {
@@ -1188,8 +1218,9 @@ fi
           LAN_OPEN_AFTER: String(lanOpenAfter),
           PATH: `${binaryDirectory}:${process.env.PATH ?? ""}`,
           VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS: graceSeconds,
-          VECTOR_DEVELOPMENT_SKIP_HEALTH: "1",
+          VECTOR_HEALTH_TARGET_FILE: healthTargetPath,
           VECTOR_NETWORK_COUNTER_FILE: counterPath,
+          VECTOR_TEST_CLOCK_FILE: clockPath,
         },
         timeout: 5000,
       });
@@ -1198,10 +1229,20 @@ fi
     const ethernetWins = runWake(3);
     assert.equal(ethernetWins.status, 0, ethernetWins.stderr);
     assert.equal(readFileSync(counterPath, "utf8"), "3\n");
+    assert.equal(readFileSync(healthTargetPath, "utf8"), "root@192.0.2.10\n");
 
     const tailnetFallback = runWake(100);
     assert.equal(tailnetFallback.status, 0, tailnetFallback.stderr);
-    assert.equal(readFileSync(counterPath, "utf8"), "4\n");
+    assert.equal(readFileSync(clockPath, "utf8"), "3\n");
+    assert.equal(readFileSync(counterPath, "utf8"), "3\n");
+    assert.equal(
+      readFileSync(healthTargetPath, "utf8"),
+      "root@vector-development.tailaa0e46.ts.net\n",
+    );
+
+    const leadingZeroGrace = runWake(3, "08");
+    assert.equal(leadingZeroGrace.status, 0, leadingZeroGrace.stderr);
+    assert.equal(readFileSync(healthTargetPath, "utf8"), "root@192.0.2.10\n");
 
     const invalidGrace = runWake(1, "invalid");
     assert.equal(invalidGrace.status, 2);
