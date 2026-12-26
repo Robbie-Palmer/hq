@@ -300,8 +300,52 @@ function ForecastNotes({
   );
 }
 
+function ForecastReport({
+  comparison,
+  editor,
+  result,
+  tax,
+}: Readonly<{
+  comparison: Comparison;
+  editor: ResultsProps["editor"];
+  result: NonNullable<Comparison["result"]>;
+  tax: NonNullable<Comparison["tax"]>;
+}>) {
+  const { baseline } = comparison;
+  return (
+    <div className="space-y-3">
+      {baseline ? (
+        <ComparisonTable comparison={comparison} />
+      ) : (
+        <p role="alert">{comparison.referenceError}</p>
+      )}
+      <SavingSummary plan={result.plan} rows={result.rows} />
+      {baseline && (
+        <p>
+          Change in final net worth{" "}
+          <strong>
+            {gbp(result.summary.netWorth - baseline.summary.netWorth)}
+          </strong>
+        </p>
+      )}
+      <ForecastNotes tax={tax} />
+      {baseline && (
+        <TimelineComparison
+          baseline={baseline}
+          scenario={result}
+          reference={comparison.comparedTo}
+          title={comparison.title}
+          mix={editor.draft.riskMix}
+          changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
+        />
+      )}
+      <ScenarioStatement projection={result} />
+    </div>
+  );
+}
+
 function Results({ comparison, editor, input, tracker }: ResultsProps) {
-  const { baseline, result, tax } = comparison;
+  const { result, tax } = comparison;
   const correctionPlan = useMemo(() => {
     if (result || !editor.draft.protection || editor.draft.currency !== "GBP")
       return;
@@ -315,35 +359,13 @@ function Results({ comparison, editor, input, tracker }: ResultsProps) {
   const protectionPlan = result?.plan ?? correctionPlan;
   return (
     <div className="space-y-3" aria-live="polite">
-      {result ? (
-        <div className="space-y-3">
-          {baseline ? (
-            <ComparisonTable comparison={comparison} />
-          ) : (
-            <p role="alert">{comparison.referenceError}</p>
-          )}
-          <SavingSummary plan={result.plan} rows={result.rows} />
-          {baseline && (
-            <p>
-              Change in final net worth{" "}
-              <strong>
-                {gbp(result.summary.netWorth - baseline.summary.netWorth)}
-              </strong>
-            </p>
-          )}
-          <ForecastNotes tax={tax} />
-          {baseline && (
-            <TimelineComparison
-              baseline={baseline}
-              scenario={result}
-              reference={comparison.comparedTo}
-              title={comparison.title}
-              mix={editor.draft.riskMix}
-              changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
-            />
-          )}
-          <ScenarioStatement projection={result} />
-        </div>
+      {result && tax ? (
+        <ForecastReport
+          comparison={comparison}
+          editor={editor}
+          result={result}
+          tax={tax}
+        />
       ) : (
         <p role="alert">{comparison.error}</p>
       )}
