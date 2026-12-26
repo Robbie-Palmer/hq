@@ -1188,6 +1188,13 @@ it("compares protection quotes and materialises the insured path as a new timeli
   ).toBeVisible();
   change("Monthly premium", "35");
   change("Monthly benefit (£)", "2500");
+  change("Months off work", "1.5");
+  expect(screen.getByLabelText("Months off work")).toHaveValue(1.5);
+  change("Months off work", "12");
+  fireEvent.click(screen.getByText("Compare insurance and protection"));
+  expect(
+    await screen.findByRole("button", { name: "Compare cover" }),
+  ).toBeVisible();
   await runStudy("Compare cover");
   const outcomes = screen.getByRole("region", {
     name: "Protection outcomes",

@@ -10,6 +10,7 @@ import { HouseholdScenarioSchema } from "personal-finance-contracts/planner-draf
 import { expect, it } from "vitest";
 import { householdWorkPlan } from "../../domain/householdScenario";
 import {
+  book,
   gaps,
   options,
   overlay,
@@ -207,6 +208,12 @@ it("only accepts reviewed, unambiguous and correctly denominated policy figures"
     readPolicyTerms("Monthly benefit £200 per week Monthly premium £33.765")
       .suggestions,
   ).toEqual([]);
+  expect(
+    readPolicyTerms(
+      "Monthly cover £100 /week Monthly premium £240 /year Life cover £10 per annum",
+    ).suggestions,
+  ).toEqual([]);
+  expect(readPolicyTerms("Monthly premium £.").suggestions).toEqual([]);
 });
 
 it("parses supported quote labels without scanning ambiguous amounts", () => {
@@ -266,7 +273,7 @@ it("posts insurance cash on statement dates before measuring a dated plan", () =
       ...account,
       balance: 100,
     })),
-    periods: ["2027-02-28", "2027-03-31"].map((date) => ({
+    periods: ["2027-01-31", "2027-02-28", "2027-03-31"].map((date) => ({
       date,
       flows: [],
     })),
@@ -287,6 +294,19 @@ it("posts insurance cash on statement dates before measuring a dated plan", () =
     "2027-03-31",
   ]);
   expect(gaps(path).worth).toBe(80);
+});
+
+it("keeps sensitivity samples whose delayed lump falls beyond the forecast", async () => {
+  const input = example();
+  Object.assign(input.policy, { lump: 1000, lumpDelay: 2 });
+  expect(() => book(input, "2028-01-01", 1)).toThrow(/Extend the forecast/);
+  expect(
+    book(input, "2028-01-01", 1, true)[0]?.receipts.some((event) =>
+      event.label.includes("lump sum"),
+    ),
+  ).toBe(false);
+  const result = await sensitivities(input, signal, () => {});
+  expect(result.byDate.at(-1)?.date).toBe("2028-01-01");
 });
 
 it("only defers retirement for a worker still earning at the planned stop", () => {

@@ -84,7 +84,12 @@ function checkIncident(
     throw new Error("Choose a last month of cover after the start month.");
   return member;
 }
-function terms(s: HouseholdScenario, start: string, policy: Cover) {
+function terms(
+  s: HouseholdScenario,
+  start: string,
+  policy: Cover,
+  withinForecastOnly = false,
+) {
   const {
     type,
     incident,
@@ -119,8 +124,10 @@ function terms(s: HouseholdScenario, start: string, policy: Cover) {
   const paid = net
     ? Math.max(0, Math.min(duration - wait, limit, remaining - wait))
     : 0;
-  const lumpDate = lump && !expired ? monthAt(date, lumpDelay) : undefined;
-  if (lumpDate && lumpDate > month(s.endDate))
+  let lumpDate = lump && !expired ? monthAt(date, lumpDelay) : undefined;
+  if (lumpDate && lumpDate > month(s.endDate) && withinForecastOnly)
+    lumpDate = undefined;
+  else if (lumpDate && lumpDate > month(s.endDate))
     throw new Error("Extend the forecast to include the lump sum.");
   return {
     date,
@@ -178,6 +185,7 @@ export function protectionEvents(
   start: string,
   policy: Cover,
   birth?: string,
+  withinForecastOnly = false,
 ) {
   const {
     type,
@@ -199,7 +207,7 @@ export function protectionEvents(
     lumpDate,
     premiumMonths,
     termMonths,
-  } = terms(s, start, policy);
+  } = terms(s, start, policy, withinForecastOnly);
   const shared: TimelineEvent[] = [];
   const receipts: TimelineEvent[] = [];
   const costs: TimelineEvent[] = [];

@@ -282,9 +282,59 @@ type ResultsProps = Readonly<{
   tracker: ScenarioTracker;
 }>;
 
+function ProtectionCorrection({
+  editor,
+  input,
+  tracker,
+}: Omit<ResultsProps, "comparison">) {
+  const plan = useMemo(() => {
+    if (!editor.draft.protection || editor.draft.currency !== "GBP") return;
+    return compareHousehold(
+      input,
+      tracker,
+      { ...editor.draft, protection: undefined, riskMix: undefined },
+      editor.source,
+    ).result?.plan;
+  }, [editor.draft, editor.source, input, tracker]);
+  if (!plan) return null;
+  return (
+    <ProtectionSection
+      editor={editor}
+      input={input}
+      tracker={tracker}
+      plan={plan}
+      initialOpen
+    />
+  );
+}
+
+function ForecastNotes({
+  tax,
+}: Readonly<{ tax: NonNullable<Comparison["tax"]> }>) {
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        Cash can run out before other accessible accounts. Unfunded spending
+        adds to borrowing at 7% a year with no repayments.
+      </p>
+      <TaxSummary tax={tax} />
+      <p className="text-xs text-muted-foreground">
+        Payroll estimates are already reflected in take-home pay. Partial totals
+        include only months with a known breakdown.
+      </p>
+    </>
+  );
+}
+
 function Results({ comparison, editor, input, tracker }: ResultsProps) {
   const { baseline, result, tax } = comparison;
-  if (!result) return <p role="alert">{comparison.error}</p>;
+  if (!result)
+    return (
+      <div className="space-y-3">
+        <p role="alert">{comparison.error}</p>
+        <ProtectionCorrection editor={editor} input={input} tracker={tracker} />
+      </div>
+    );
   const summary = result.summary;
   return (
     <div className="space-y-3" aria-live="polite">
@@ -300,15 +350,7 @@ function Results({ comparison, editor, input, tracker }: ResultsProps) {
           <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
         </p>
       )}
-      <p className="text-xs text-muted-foreground">
-        Cash can run out before other accessible accounts. Unfunded spending
-        adds to borrowing at 7% a year with no repayments.
-      </p>
-      <TaxSummary tax={tax} />
-      <p className="text-xs text-muted-foreground">
-        Payroll estimates are already reflected in take-home pay. Partial totals
-        include only months with a known breakdown.
-      </p>
+      <ForecastNotes tax={tax} />
       {baseline && (
         <TimelineComparison
           baseline={baseline}
@@ -322,6 +364,7 @@ function Results({ comparison, editor, input, tracker }: ResultsProps) {
       <ScenarioStatement projection={result} />
       {editor.draft.currency === "GBP" && (
         <ProtectionSection
+          key="protection-results"
           editor={editor}
           input={input}
           tracker={tracker}
@@ -344,17 +387,20 @@ function ProtectionSection({
   input,
   tracker,
   plan,
+  initialOpen = false,
 }: Readonly<{
   editor: ReturnType<typeof useTimelineDraft>;
   input: ScenarioInput;
   tracker: ScenarioTracker;
   plan: NonNullable<Comparison["result"]>["plan"];
+  initialOpen?: boolean;
 }>) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const { draft, set } = editor;
   return (
     <details
       className="space-y-3 border-t pt-3"
+      open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">

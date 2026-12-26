@@ -146,7 +146,7 @@ export async function sensitivities(
   let index = 0;
   async function sample(date: string, months: number) {
     await step(index++, timings.length + durations.length);
-    const terms = book(input, date, months);
+    const terms = book(input, date, months, true);
     return choices.map(({ indices }) => {
       const path = overlay(plan, cashEvents(terms, indices, true).events);
       const result = gaps(path);

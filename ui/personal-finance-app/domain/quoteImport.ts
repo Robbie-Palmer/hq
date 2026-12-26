@@ -62,12 +62,16 @@ function occurrences(source: string, alternatives: string[]) {
 function scanNumber(source: string, from: number) {
   let index = from;
   const start = index;
-  while (index < source.length && "0123456789,".includes(source[index]!))
+  while (index < source.length && "0123456789,".includes(source[index] ?? ""))
     index++;
   if (source[index] === ".") {
     index++;
     let decimals = 0;
-    while (decimals < 2 && "0123456789".includes(source[index] ?? "")) {
+    while (
+      decimals < 2 &&
+      index < source.length &&
+      "0123456789".includes(source[index] ?? "")
+    ) {
       index++;
       decimals++;
     }
@@ -97,8 +101,15 @@ function forbiddenMoneySuffix(source: string, end: number) {
   return (
     suffix.startsWith("per year") ||
     suffix.startsWith("per week") ||
+    suffix.startsWith("per annum") ||
     suffix.startsWith("annually") ||
-    suffix.startsWith("/yr")
+    suffix.startsWith("yearly") ||
+    suffix.startsWith("weekly") ||
+    suffix.startsWith("/yr") ||
+    suffix.startsWith("/year") ||
+    suffix.startsWith("/annum") ||
+    suffix.startsWith("/wk") ||
+    suffix.startsWith("/week")
   );
 }
 
@@ -132,7 +143,8 @@ function moneyMatches(source: string, alternatives: string[]): Match[] {
 function periodMatches(source: string, alternatives: string[]): Match[] {
   return occurrences(source, alternatives).flatMap(({ start, value }) => {
     let end = value;
-    while (end < source.length && "0123456789".includes(source[end]!)) end++;
+    while (end < source.length && "0123456789".includes(source[end] ?? ""))
+      end++;
     if (end === value) return [];
     const amount = Number(source.slice(value, end));
     while (source[end] === " ") end++;

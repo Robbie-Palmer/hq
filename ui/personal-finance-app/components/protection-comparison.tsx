@@ -4,7 +4,7 @@ import {
   type HouseholdScenario,
   ProtectionSchema,
 } from "personal-finance-contracts/planner-drafts";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { quotes, withQuote } from "../domain/insuranceOptions";
 import {
   type Cover,
@@ -234,18 +234,19 @@ function Incident(props: IncidentProps) {
 }
 
 function useQuotes({ s, start, people, plan }: Props) {
-  const policy = s.protection ?? initialCover(s, start);
+  const policy = useMemo(
+    () => s.protection ?? initialCover(s, start),
+    [s, start],
+  );
   const [editing, setEditing] = useState(0);
   const list = quotes(policy);
   const index = Math.min(editing, list.length - 1);
-  const study = {
-    s,
-    start,
-    policy,
-    plan,
-    birth: people.find((m) => m.id === policy.memberId)?.birthMonth,
-  };
-  const comparison = useComparison(s, "quotes");
+  const birth = people.find((m) => m.id === policy.memberId)?.birthMonth;
+  const study = useMemo(
+    () => ({ s, start, policy, plan, birth }),
+    [s, start, policy, plan, birth],
+  );
+  const comparison = useComparison(study, "quotes");
   const [error, setError] = useState<{
     source: HouseholdScenario;
     message: string;
@@ -366,9 +367,9 @@ function Detail({
 }
 export function ProtectionComparison(props: Props) {
   const { s, change, people, apply } = props;
-  const risk: InsuranceRun = useComparison(s, "insuranceRisk");
   const model = useQuotes(props);
   const { study, policy, pick, index } = model;
+  const risk: InsuranceRun = useComparison(study, "insuranceRisk");
   return (
     <section
       className="min-w-0 space-y-4 rounded-lg border p-3 sm:p-4"

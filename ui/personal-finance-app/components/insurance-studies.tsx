@@ -207,7 +207,7 @@ function OverlayChart({
   input: Study;
 }>) {
   const [metric, setMetric] = useState<Metric>("Available");
-  const trial = useComparison(input.s, "sensitivities");
+  const trial = useComparison(input, "sensitivities");
   const sensitivity = isSensitivity(metric);
   return (
     <div className="space-y-2">

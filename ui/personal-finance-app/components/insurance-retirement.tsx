@@ -303,7 +303,7 @@ export function InsuranceRetirement({
   change,
 }: InsuranceRetirementProps) {
   const { plan, policy: p, s } = input;
-  const run = useComparison(s, "insuranceRetirement");
+  const run = useComparison(input, "insuranceRetirement");
   const { mix, ready } = useMarketMix(plan, s.riskMix);
   const others = people.filter(
     (a) => a.id !== p.memberId && s.members.some((m) => m.memberId === a.id),

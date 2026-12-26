@@ -164,7 +164,7 @@ export async function insuranceRisk(
       eligibility = draw();
     const date = dates[distribution.findIndex((v) => v > threshold)];
     const months = recoveryMonths(recovery, (p.recovery ?? 0) / 100, p.absent);
-    const terms = date ? book(input, date, months) : fixed;
+    const terms = date ? book(input, date, months, true) : fixed;
     if (date) incidents++;
     const excluded = policies.map(
       (q) => eligibility < (q.declinedPercent ?? 0) / 100,

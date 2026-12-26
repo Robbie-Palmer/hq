@@ -69,6 +69,7 @@ export function book(
   { s, start, policy, birth }: Study,
   incident = policy.incident,
   absent = policy.absent,
+  withinForecastOnly = false,
 ) {
   return quotes(policy).map((q) =>
     protectionEvents(
@@ -76,6 +77,7 @@ export function book(
       start,
       { ...withQuote(policy, q), incident, absent },
       birth,
+      withinForecastOnly,
     ),
   );
 }
@@ -102,8 +104,9 @@ function pause(
   });
 }
 export function overlay(plan: HouseholdPlan, events: TimelineEvent[]) {
-  const dates =
-    plan.periods?.map((period) => period.date) ?? forecastMonths(plan);
+  const dates = (
+    plan.periods?.map((period) => period.date) ?? forecastMonths(plan)
+  ).filter((date) => date.slice(0, 7) > plan.startDate.slice(0, 7));
   const incoming: PlanFlow[] = [],
     outgoing: PlanFlow[] = [];
   let work = plan.work;
