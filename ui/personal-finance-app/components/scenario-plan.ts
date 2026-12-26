@@ -39,6 +39,7 @@ export const scenarioFields = selectAssetTrackerFields(
   "taxEstimate",
   "accountDetails",
   "emergencyFundAnalysis",
+  "pensionEvidence",
 );
 export type ScenarioTracker = ReturnType<typeof scenarioFields>;
 export type ScenarioInput = RetirementStopSearchInput;

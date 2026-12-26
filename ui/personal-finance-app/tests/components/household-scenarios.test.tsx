@@ -66,6 +66,7 @@ function setup() {
     ],
     householdScenarios: [],
     saveHouseholdScenario: vi.fn(),
+    pensionEvidence: () => [],
     futureCashFlows: [],
     jobMoveScenarios: [],
   } as unknown as ScenarioTracker;
@@ -1168,6 +1169,113 @@ async function runStudy(label: string) {
     run.mockRestore();
   }
 }
+
+it("compares protection quotes and materialises the insured path as a new timeline", {
+  timeout: 20000,
+}, async () => {
+  await show();
+  fireEvent.click(screen.getByText("Compare insurance and protection"));
+  expect(
+    await screen.findByRole("region", {
+      name: "Insurance and protection",
+    }),
+  ).toBeVisible();
+  change("Monthly premium", "35");
+  change("Monthly benefit (£)", "2500");
+  await runStudy("Compare cover");
+  const outcomes = screen.getByRole("region", {
+    name: "Protection outcomes",
+  });
+  expect(outcomes).toHaveTextContent("With cover");
+  expect(outcomes).toHaveTextContent("Self-insure");
+  expect(
+    screen.getByRole("region", { name: "Household protection gap" }),
+  ).toBeVisible();
+  fireEvent.click(
+    screen.getByText("Premiums, payouts and savings needed during the wait"),
+  );
+  expect(screen.getByText("Total net payout")).toBeVisible();
+  await runStudy("Incident date");
+  expect(
+    screen.getByRole("img", { name: "Provider comparison" }),
+  ).toBeVisible();
+  fireEvent.click(
+    within(outcomes).getByRole("button", {
+      name: "Use With cover as new scenario",
+    }),
+  );
+  expect(screen.getByLabelText("Timeline name")).toHaveValue(
+    "Income protection · insured · Household timeline",
+  );
+});
+
+it("reviews pasted quote terms and compares statutory sickness support", {
+  timeout: 30000,
+}, async () => {
+  const state = setup();
+  state.input.endDate = "2030-07-31";
+  state.input.facts.plannedRetirementDate = "2028-05-31";
+  await show(state);
+  change(
+    "Monthly take-home",
+    "900",
+    within(screen.getByRole("group", { name: "Sam" })),
+  );
+  fireEvent.click(screen.getByText("Compare insurance and protection"));
+  await screen.findByRole("region", { name: "Insurance and protection" });
+
+  fireEvent.click(screen.getByText("Read terms from a PDF or pasted quote"));
+  const importer = screen
+    .getByText("Read terms from a PDF or pasted quote")
+    .closest("details");
+  if (!importer) throw new Error("Missing quote importer");
+  change(
+    "Paste policy terms",
+    "Monthly premium: £17.40 Monthly benefit £2,500 Waiting period: 3 months Maximum payment period 2 years",
+    within(importer),
+  );
+  for (const field of within(importer).getAllByRole("checkbox"))
+    fireEvent.click(field);
+  fireEvent.click(
+    within(importer).getByRole("button", { name: "Apply reviewed terms" }),
+  );
+  expect(screen.getByLabelText("Monthly premium")).toHaveValue(17.4);
+  expect(screen.getByLabelText("Monthly benefit (£)")).toHaveValue(2500);
+  expect(screen.getByLabelText("Maximum months paid")).toHaveValue(24);
+
+  fireEvent.click(screen.getByRole("button", { name: "Add quote" }));
+  change("Provider", "Second insurer");
+  change("Monthly premium", "25");
+  fireEvent.click(screen.getByText("Compare wording and provider checks"));
+  change("Incapacity definition", "Own");
+  change("Premium terms", "Guaranteed");
+  change("Benefits", "Increasing");
+  fireEvent.click(screen.getByLabelText(/Test combinations too/));
+
+  fireEvent.click(screen.getByLabelText(/Estimate UK sick pay/));
+  change("Normal taxable salary (£/year)", "48000");
+  change("Average weekly earnings for SSP (£)", "900");
+  change("Stop ESA and credits from", "2030-01");
+  change("Latest retirement to test", "2029-05");
+  await runStudy("Compare retirement dates");
+  expect(screen.getByText(/Extra work from/)).toBeVisible();
+  expect(screen.getByText(/Statutory support during absence/)).toBeVisible();
+  expect(
+    screen.getByRole("region", { name: "ESA and retirement" }),
+  ).toHaveTextContent(/No ESA.*Up to one year.*Support group/);
+
+  await runStudy("Compare cover");
+  expect(
+    screen.getByRole("region", { name: "ESA and borrowing" }),
+  ).toHaveTextContent(/No ESA.*Up to one year.*Support group/);
+  fireEvent.click(
+    screen.getByText("Simulate risk and find the lowest-cost option"),
+  );
+  change("Annual incident chance (%)", "2");
+  change("Monthly return to work chance (%)", "10");
+  change("Maximum shortfall risk (%)", "4");
+  expect(screen.getByText(/Simulations use/)).toBeVisible();
+});
 
 it("checks a monthly split on the dated timeline without saving over the original", {
   timeout: 20000,
