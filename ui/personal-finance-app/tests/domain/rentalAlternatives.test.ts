@@ -139,4 +139,114 @@ describe("rental alternatives", () => {
       "stress",
     ]);
   });
+
+  it("keeps dated salary in the rental tax bands and pays it on statement day", () => {
+    const dated: HouseholdPlan = {
+      ...plan,
+      periods: [
+        "2027-01-01",
+        "2027-02-01",
+        "2027-03-01",
+        "2027-04-01",
+        "2027-05-01",
+        "2027-06-01",
+        "2027-07-01",
+      ].map((date) => ({ date, flows: [] })),
+    };
+    const taxedRental: RentalProperty = {
+      ...rental,
+      existing: true,
+      start: plan.startDate,
+      saleDate: undefined,
+      loan: 0,
+      owners: [{ memberId: "a", share: 100, income: 50_000, laterIncome: 0 }],
+    };
+    const trial: HouseholdScenario = {
+      id: "taxed-let",
+      name: "Taxed let",
+      currency: "GBP",
+      annualSpending: 0.01,
+      endDate: plan.endDate,
+      members: [
+        {
+          memberId: "a",
+          stopDate: plan.endDate,
+          monthlyTakeHome: 3000,
+          monthlyPension: 0,
+          monthlyLaterIncome: 0,
+        },
+      ],
+      rental: taxedRental,
+    };
+
+    const projection = rentalAlternatives(
+      householdWorkPlan(dated, trial),
+      taxedRental,
+    )[0];
+
+    expect(projection?.rows[1]?.earnings).toBe(3000);
+    expect(
+      projection?.rows.reduce(
+        (total, row) => total + (row.rental?.incomeTax ?? 0),
+        0,
+      ),
+    ).toBeGreaterThan(0);
+  });
+
+  it("includes dated plan flows in retirement ranking", async () => {
+    const cost: HouseholdPlan = {
+      ...plan,
+      accounts: [{ ...account, balance: 0 }],
+      periods: [
+        "2027-01-01",
+        "2027-02-01",
+        "2027-03-01",
+        "2027-04-01",
+        "2027-05-01",
+        "2027-06-01",
+        "2027-07-01",
+      ].map((date) => ({ date, flows: [] })),
+      flows: [{ date: "2027-03-01", label: "Planned cost", amount: -1000 }],
+    };
+
+    const result = await rankTimelines(
+      {
+        candidates: [{ key: "cost", label: "Cost", plan: cost }],
+        today: startDate,
+      },
+      new AbortController().signal,
+      () => {},
+    );
+
+    expect(result.rows[0]?.now).toBeNull();
+  });
+
+  it("places the default sale on the last available statement", () => {
+    const monthEnd: HouseholdPlan = {
+      ...plan,
+      startDate: "2027-01-31",
+      endDate: "2027-07-15",
+      retirementDate: "2027-07-15",
+      periods: [
+        "2027-01-31",
+        "2027-02-28",
+        "2027-03-31",
+        "2027-04-30",
+        "2027-05-31",
+        "2027-06-30",
+      ].map((date) => ({ date, flows: [] })),
+    };
+    const existing = {
+      ...rental,
+      existing: true,
+      start: monthEnd.startDate,
+      saleDate: undefined,
+    };
+    const paths = rentalAlternatives(withRental(monthEnd, existing), existing);
+    const sale = paths.find((path) => path.key === "sale");
+
+    expect(sale?.label).toBe("Sell Jun 2027");
+    expect(sale?.plan.rental?.rows.at(-1)?.sale).toBe(true);
+    expect(sale?.rows.at(-1)?.balances["rental:property"]).toBe(0);
+  });
 });

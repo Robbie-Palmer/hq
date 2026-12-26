@@ -675,7 +675,10 @@ function payJob(
 // Dated savings and property tax need the original work periods, but pay
 // is unavailable to bills before payday.
 function statementJobs(plan: HouseholdPlan): WorkPeriod[] | undefined {
-  return plan.periods && (plan.savingPolicy || plan.properties?.length) ? [] : undefined;
+  return plan.periods &&
+    (plan.savingPolicy || plan.properties?.length || plan.rental)
+    ? []
+    : undefined;
 }
 
 function applyWork(

@@ -72,7 +72,8 @@ export async function rankTimelines(
       excluded.push(`${label} · ${error ?? "Check the forecast dates."}`);
       continue;
     }
-    const tests = retirementStressTests(plan, today);
+    const prepared = statementPayroll(plan, true);
+    const tests = retirementStressTests(prepared, today);
     const run = async (trial: HouseholdPlan, offset: number) => {
       await next(index * 3 + offset, 3 * candidates.length);
       return earliestRetirement(extendFinalRoles(trial), today);
@@ -80,7 +81,7 @@ export async function rankTimelines(
     rows.push({
       key,
       label,
-      now: await run(plan, 0),
+      now: await run(prepared, 0),
       higherSpending: await run(tests.higherSpending, 1),
       shock: await run(tests.shock, 2),
     });
@@ -92,7 +93,7 @@ export async function rankTimelines(
 // month's earnings at the opening would fund bills that fall before payday.
 export function statementPayroll(
   plan: HouseholdPlan,
-  keepJobs = !!plan.savingPolicy || !!plan.properties?.length,
+  keepJobs = !!plan.savingPolicy || !!plan.properties?.length || !!plan.rental,
 ): HouseholdPlan {
   if (!plan.periods) return plan;
   // Savings and property tax need the original employment windows. Credit

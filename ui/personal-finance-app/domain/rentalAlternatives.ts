@@ -4,6 +4,29 @@ import type { RentalProperty } from "personal-finance-contracts/planner-drafts";
 import { scenarioProjection } from "./scenarioComparison";
 import { monthAt } from "./workSpending";
 
+const month = (date: string) => date.slice(0, 7);
+
+function comparisonSaleDate(
+  plan: HouseholdPlan,
+  rental: RentalProperty,
+): string | undefined {
+  const start = rental.existing ? plan.startDate : rental.start;
+  const fallback = monthAt(start, 120);
+  const preferred =
+    rental.saleDate ??
+    (month(fallback) < month(plan.endDate) ? fallback : plan.endDate);
+  if (!plan.periods) return preferred;
+  if (rental.saleDate)
+    return plan.periods.find(
+      (period) => month(period.date) === month(rental.saleDate ?? ""),
+    )?.date;
+  return plan.periods.findLast(
+    (period) =>
+      month(period.date) > month(start) &&
+      month(period.date) <= month(preferred),
+  )?.date;
+}
+
 export function rentalAlternatives(
   plan: HouseholdPlan,
   rental: RentalProperty,
@@ -15,20 +38,17 @@ export function rentalAlternatives(
     accounts: plan.accounts.filter((account) => !ids.has(account.id)),
   };
   const hold = { ...rental, saleDate: undefined };
-  const fallback = monthAt(
-    rental.existing ? plan.startDate : rental.start,
-    120,
-  );
-  const saleDate =
-    rental.saleDate ?? (fallback < plan.endDate ? fallback : plan.endDate);
-  const sale = {
-    ...rental,
-    saleDate,
-    resetDate:
-      rental.resetDate && rental.resetDate < saleDate
-        ? rental.resetDate
-        : undefined,
-  };
+  const saleDate = comparisonSaleDate(plan, rental);
+  const sale = saleDate
+    ? {
+        ...rental,
+        saleDate,
+        resetDate:
+          rental.resetDate && rental.resetDate < saleDate
+            ? rental.resetDate
+            : undefined,
+      }
+    : undefined;
   const candidates = [
     {
       key: "hold",
@@ -47,12 +67,13 @@ export function rentalAlternatives(
     },
   ];
   if (
-    saleDate.slice(0, 7) >
-    (rental.existing ? plan.startDate : rental.start).slice(0, 7)
+    sale &&
+    month(sale.saleDate) >
+      month(rental.existing ? plan.startDate : rental.start)
   )
     candidates.splice(1, 0, {
       key: "sale",
-      label: `Sell ${format(parseISO(saleDate), "MMM yyyy")}`,
+      label: `Sell ${format(parseISO(sale.saleDate), "MMM yyyy")}`,
       plan: rental.saleDate ? plan : withRental(base, sale),
     });
   return candidates.map((candidate) => ({
