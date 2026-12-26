@@ -1,17 +1,17 @@
 "use client";
 
+import { Input } from "@hq/ui/input";
+import { ScrollArea } from "@hq/ui/scroll-area";
+import { Separator } from "@hq/ui/separator";
+import { cn } from "@hq/ui/styles";
 import Fuse, { type FuseResult } from "fuse.js";
 import { Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { useDebouncedSearchTracking } from "@/hooks/use-debounced-search-tracking";
 import type { ProjectWithADRs } from "@/lib/api/projects";
 import { formatADRSlugIndex, normalizeADRTitle } from "@/lib/domain/adr/adr";
-import { cn } from "@/lib/generic/styles";
 import { ADRBadge } from "./adr-badge";
 
 interface ADRNavContentProps {

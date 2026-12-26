@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -12,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,7 +73,6 @@ test("the Vector root filesystem and initrd support project quotas", () => {
     ),
     "utf8",
   );
-
   assert.ok(diskConfig.includes('"project,quota"'));
   assert.ok(diskConfig.includes('"quotatype=prjquota"'));
   assert.ok(diskConfig.includes('"prjquota"'));
@@ -82,6 +82,346 @@ test("the Vector root filesystem and initrd support project quotas", () => {
       'quota_status="$(quotaon --project --print-state / 2>&1 || true)"',
     ),
   );
+});
+
+test("Vector exposes a bounded tailnet-only Attic cache with local-build fallback", () => {
+  const vectorHost = readFileSync(
+    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const remoteHost = readFileSync(
+    new URL("../hosts/remote-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const lifecycle = readFileSync(
+    new URL("../modules/host-lifecycle.nix", import.meta.url),
+    "utf8",
+  );
+  const quotaScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/apply-project-quotas.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const atticQuotaScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/apply-attic-project-quota.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const serveScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-tailscale-serve.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const secretInstaller = readFileSync(
+    new URL("../scripts/install-vector-attic-secret.sh", import.meta.url),
+    "utf8",
+  );
+  const cacheInitializer = readFileSync(
+    new URL("../scripts/initialize-vector-attic-cache.sh", import.meta.url),
+    "utf8",
+  );
+  const vectorRunbook = readFileSync(
+    new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
+  const vectorHealth = readFileSync(
+    new URL("../scripts/vector-development-health.sh", import.meta.url),
+    "utf8",
+  );
+
+  const cacheUrl =
+    "https://vector-development.tailaa0e46.ts.net:8443/homelab";
+  const publicKey =
+    "homelab:3R+xNnNwYwQydO6lruvsqTcbF59LBu1pJAmiXZKuSBs=";
+  assert.ok(
+    vectorHost.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal Nix interpolation in the source.
+      'url = "https://${atticTailnetHost}:${toString atticTailnetPort}/homelab"',
+    ),
+  );
+  assert.ok(
+    remoteHost
+      .split("\n")
+      .some((line) => line.trim() === `url = "${cacheUrl}";`),
+  );
+  assert.ok(vectorHost.includes(publicKey));
+  assert.ok(remoteHost.includes(publicKey));
+  assert.ok(vectorHost.includes("package = stablePkgs.attic-server"));
+  assert.ok(vectorHost.includes('listen = "127.0.0.1:8080"'));
+  assert.ok(vectorHost.includes('atticBlockHardLimit = "100G"'));
+  assert.ok(vectorHost.includes('projectQuotaLayoutVersion = "2"'));
+  assert.ok(
+    atticQuotaScript.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'find "${VECTOR_ATTIC_DATA_PATH}" -xdev -type d -exec chattr +P {} +',
+    ),
+  );
+  assert.ok(atticQuotaScript.includes("!attic_found"));
+  assert.ok(!quotaScript.includes("VECTOR_ATTIC"));
+  const k3sService = vectorHost.match(
+    /systemd\.services\.k3s = \{([\s\S]*?)\n  \};/,
+  )?.[1];
+  assert.ok(k3sService);
+  assert.ok(!k3sService.includes("attic"));
+  assert.ok(
+    serveScript.includes(
+      "tailscale serve --bg --https=8443 http://127.0.0.1:8080",
+    ),
+  );
+  assert.ok(
+    serveScript.indexOf("--https=8443") > serveScript.lastIndexOf("done"),
+  );
+  assert.ok(lifecycle.includes("connect-timeout = 3"));
+  assert.ok(lifecycle.includes("download-attempts = 1"));
+  assert.ok(lifecycle.includes("fallback = true"));
+
+  assert.ok(secretInstaller.includes("test ! -L"));
+  assert.ok(secretInstaller.includes("root:root"));
+  assert.ok(secretInstaller.includes("chmod 0600"));
+  assert.ok(
+    secretInstaller.includes(
+      'ln -- \\"\\${secret_tmp}\\" /etc/secrets/atticd.env',
+    ),
+  );
+  assert.ok(
+    !secretInstaller.includes(
+      'mv -fT -- \\"\\${secret_tmp}\\" /etc/secrets/atticd.env',
+    ),
+  );
+  assert.ok(secretInstaller.includes("Refusing to replace an existing invalid Attic secret"));
+  assert.doesNotMatch(secretInstaller, /doppler|ATTIC_TOKEN=/);
+  assert.ok(cacheInitializer.includes("--validity 10m"));
+  assert.ok(cacheInitializer.includes("--validity 1y"));
+  assert.ok(cacheInitializer.includes("--retention-period \"3 months\""));
+  assert.ok(
+    cacheInitializer.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'token-file = "${root_config}/attic/vector.token"',
+    ),
+  );
+  assert.ok(!cacheInitializer.includes("attic login"));
+  assert.ok(
+    cacheInitializer.includes("fi\n\nwriter_token=$("),
+    "the initializer must rotate the writer token even when public cache metadata is readable",
+  );
+  assert.ok(!vectorRunbook.includes("attic login"));
+  assert.ok(vectorRunbook.includes('token-file = "$attic_config_dir/vector.token"'));
+  assert.ok(cacheInitializer.includes("Attic cache public key mismatch"));
+  assert.ok(cacheInitializer.includes(publicKey));
+  assert.ok(
+    vectorHealth
+      .split("\n")
+      .some(
+        (line) => line.trim() === `${cacheUrl}/nix-cache-info \\`,
+      ),
+  );
+  assert.ok(
+    cacheInitializer.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'chmod 0600 "${writer_token_tmp}" "${writer_config_tmp}"',
+    ),
+  );
+});
+
+test("Vector exposes a read-only tailnet RomM catalog with isolated state", () => {
+  const resources = parseResources(overlays.vector);
+  const vectorHost = readFileSync(
+    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const quotaScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/apply-romm-project-quota.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const serveScript = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-tailscale-serve.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const bootstrap = readFileSync(
+    new URL("../scripts/bootstrap-vector-gaming-secrets.sh", import.meta.url),
+    "utf8",
+  );
+  const health = readFileSync(
+    new URL("../scripts/vector-development-health.sh", import.meta.url),
+    "utf8",
+  );
+  const runbook = readFileSync(
+    new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
+
+  resource(resources, "Namespace", "gaming");
+  const romm = resource(resources, "Deployment", "romm", "gaming");
+  resource(resources, "StatefulSet", "romm-db", "gaming");
+  const service = resource(resources, "Service", "romm", "gaming");
+  const secret = resource(resources, "DopplerSecret", "romm", "gaming");
+  const webPolicy = resource(
+    resources,
+    "NetworkPolicy",
+    "romm-web",
+    "gaming",
+  );
+  const stateVolume = resource(
+    resources,
+    "PersistentVolume",
+    "romm-state-vector-development",
+  );
+  const stateClaim = resource(
+    resources,
+    "PersistentVolumeClaim",
+    "romm-state",
+    "gaming",
+  );
+  const libraryVolume = resource(
+    resources,
+    "PersistentVolume",
+    "romm-library-vector-development",
+  );
+  const libraryClaim = resource(
+    resources,
+    "PersistentVolumeClaim",
+    "romm-library",
+    "gaming",
+  );
+
+  assert.equal(valueAt(service, ["spec", "type"]), "ClusterIP");
+  assert.equal(valueAt(service, ["spec", "clusterIP"]), "10.43.80.80");
+  assert.equal(valueAt(stateVolume, ["spec", "capacity", "storage"]), "100Gi");
+  assert.equal(
+    valueAt(stateClaim, ["spec", "resources", "requests", "storage"]),
+    "100Gi",
+  );
+  assert.deepEqual(valueAt(stateClaim, ["spec", "accessModes"]), [
+    "ReadWriteOnce",
+  ]);
+  assert.equal(
+    valueAt(libraryVolume, ["spec", "capacity", "storage"]),
+    "10Ti",
+  );
+  assert.deepEqual(valueAt(libraryVolume, ["spec", "accessModes"]), [
+    "ReadWriteOnce",
+  ]);
+  assert.equal(
+    valueAt(libraryClaim, ["spec", "resources", "requests", "storage"]),
+    "10Ti",
+  );
+  assert.deepEqual(valueAt(libraryClaim, ["spec", "accessModes"]), [
+    "ReadWriteOnce",
+  ]);
+  assert.deepEqual(valueAt(webPolicy, ["spec", "podSelector", "matchLabels"]), {
+    "app.kubernetes.io/component": "web",
+    "app.kubernetes.io/name": "romm",
+  });
+  assert.deepEqual(valueAt(webPolicy, ["spec", "policyTypes"]), ["Ingress"]);
+  assert.deepEqual(valueAt(webPolicy, ["spec", "ingress"]), []);
+
+  const mounts = valueAt(romm, [
+    "spec",
+    "template",
+    "spec",
+    "containers",
+    0,
+    "volumeMounts",
+  ]);
+  assert.ok(Array.isArray(mounts));
+  const libraryMount = mounts.find(
+    (mount) =>
+      typeof mount === "object" &&
+      mount !== null &&
+      "name" in mount &&
+      mount.name === "library",
+  );
+  assert.ok(libraryMount);
+  assert.equal(valueAt(libraryMount, ["readOnly"]), true);
+  assert.equal(
+    valueAt(romm, [
+      "spec",
+      "template",
+      "spec",
+      "volumes",
+      1,
+      "persistentVolumeClaim",
+      "readOnly",
+    ]),
+    true,
+  );
+
+  assert.equal(valueAt(secret, ["spec", "project"]), "gaming");
+  assert.equal(valueAt(secret, ["spec", "config"]), "prd");
+  assert.deepEqual(valueAt(secret, ["spec", "secrets"]), [
+    "ROMM_AUTH_SECRET_KEY",
+    "ROMM_DB_PASSWORD",
+    "ROMM_DB_ROOT_PASSWORD",
+  ]);
+
+  const gamingResources = resources.filter(
+    ({ metadata }) => metadata.namespace === "gaming",
+  );
+  assert.equal(
+    gamingResources.some(({ kind }) =>
+      ["Ingress", "Gateway", "HTTPRoute"].includes(kind),
+    ),
+    false,
+  );
+  assert.ok(vectorHost.includes('rommBlockHardLimit = "20G"'));
+  assert.ok(vectorHost.includes('rommProjectId = "3003"'));
+  assert.ok(
+    vectorHost.includes("systemd.services.vector-development-romm-project-quota"),
+  );
+  const k3sService = vectorHost.match(
+    /systemd\.services\.k3s = \{([\s\S]*?)\n {2}\};/,
+  )?.[1];
+  assert.ok(k3sService);
+  assert.ok(!k3sService.includes("romm"));
+  assert.ok(
+    quotaScript.includes(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: Assert the literal shell interpolation in the source.
+      'find "${VECTOR_ROMM_DATA_PATH}" -xdev -type d -exec chattr +P {} +',
+    ),
+  );
+  assert.ok(quotaScript.includes("!romm_found"));
+
+  assert.ok(
+    serveScript.includes(
+      "tailscale serve --bg --https=8080 http://10.43.80.80:8080",
+    ),
+  );
+  assert.ok(
+    serveScript.includes(
+      "Tailscale Serve terminates HTTPS before this same-host, ClusterIP-only hop.",
+    ),
+  );
+  assert.ok(
+    serveScript.indexOf("--https=8080") > serveScript.indexOf("--https=8443"),
+  );
+  assert.match(bootstrap, /^project=gaming$/m);
+  assert.match(bootstrap, /^config=prd$/m);
+  assert.ok(bootstrap.includes("--only-names"));
+  assert.ok(!bootstrap.includes("prd_vector_development"));
+  assert.ok(health.includes("rollout status deployment/romm"));
+  const healthLines = health.split("\n").map((line) => line.trim());
+  const rommEndpointLine = healthLines.indexOf(
+    "https://vector-development.tailaa0e46.ts.net:8080/ >/dev/null",
+  );
+  assert.ok(rommEndpointLine > 0);
+  assert.equal(
+    healthLines[rommEndpointLine - 1],
+    "curl --connect-timeout 3 --max-time 10 --fail --silent --show-error \\",
+  );
+  assert.ok(runbook.includes("Mac mini's 10 TB media drive"));
+  assert.ok(runbook.includes("independent `gaming/prd`"));
 });
 
 test("Serve health accepts the private Netdata route and rejects unexpected routes", () => {
@@ -173,6 +513,39 @@ function run(
     `${command} ${args.join(" ")} failed\n${result.error?.message || result.stderr || result.stdout}`,
   );
   return { stdout: result.stdout, stderr: result.stderr };
+}
+
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMilliseconds = 5000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMilliseconds;
+  while (!predicate()) {
+    assert.ok(Date.now() < deadline, "timed out waiting for the expected process state");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMilliseconds: number,
+): Promise<T> {
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("timed out waiting for the process to exit")),
+          timeoutMilliseconds,
+        );
+      }),
+    ]);
+  } finally {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  }
 }
 
 test("the agent coordinator enforces the pilot budget and skips documentation", () => {
@@ -2343,15 +2716,24 @@ esac
 
 test("the Pathologize GPU benchmark image pins CUDA dependencies and public inputs", () => {
   const dockerfile = readFileSync(
-    new URL("../images/pathologize-gpu-benchmark/Dockerfile", import.meta.url),
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/container/Dockerfile",
+      import.meta.url,
+    ),
     "utf8",
   );
   const installer = readFileSync(
-    new URL("../images/pathologize-gpu-benchmark/install.sh", import.meta.url),
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/container/install.sh",
+      import.meta.url,
+    ),
     "utf8",
   );
   const buildScript = readFileSync(
-    new URL("../scripts/build-pathologize-gpu-benchmark-image.sh", import.meta.url),
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/scripts/build-gpu-image.sh",
+      import.meta.url,
+    ),
     "utf8",
   );
   const loadScript = readFileSync(
@@ -2360,6 +2742,13 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   );
   const homelabMise = readFileSync(
     new URL("../mise.toml", import.meta.url),
+    "utf8",
+  );
+  const benchmarkMise = readFileSync(
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/mise.toml",
+      import.meta.url,
+    ),
     "utf8",
   );
 
@@ -2394,8 +2783,12 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   assert.match(loadScript, /k3s crictl inspecti/);
   assert.match(loadScript, /\.metadata\.labels\.homelab\\\.dev\/location/);
   assert.match(
+    benchmarkMise,
+    /\[tasks\.gpu-image-push\][\s\S]*?depends = \["gpu-image-check"\]/,
+  );
+  assert.match(
     homelabMise,
-    /\[tasks\.pathologize-gpu-image-push\][\s\S]*?depends = \["pathologize-gpu-image-check"\]/,
+    /\[tasks\.pathologize-gpu-image-load-vector\][\s\S]*?depends = \["\/\/ml-pipelines\/pathologize-tiling-benchmark:gpu-image-check"\]/,
   );
 });
 
@@ -2444,7 +2837,14 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       metadata.namespace === "t3-code" &&
       metadata.name.startsWith("agent-coordinator-vulnerability-controller-"),
   );
+  const controllerRuntime = resources.find(
+    ({ kind, metadata }) =>
+      kind === "ConfigMap" &&
+      metadata.namespace === "t3-code" &&
+      metadata.name.startsWith("agent-coordinator-vulnerability-runtime-"),
+  );
   assert.ok(controllerConfig);
+  assert.ok(controllerRuntime);
   assert.equal(valueAt(service, ["spec", "type"]), "NodePort");
   assert.equal(
     resources.some(({ kind }) => kind === "Ingress" || kind === "Gateway"),
@@ -2469,6 +2869,116 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     "utf8",
   );
   assert.equal(valueAt(controllerConfig, ["data", "controller-policy.json"]), expectedPolicy);
+  const controllerLauncher = valueAt(controllerRuntime, [
+    "data",
+    "run-vulnerability-controller",
+  ]);
+  const controllerTokenIssuer = valueAt(controllerRuntime, [
+    "data",
+    "issue-controller-token",
+  ]);
+  const controllerCheckoutRefresh = valueAt(controllerRuntime, [
+    "data",
+    "refresh-vulnerability-controller-checkout",
+  ]);
+  const controllerTokenMinter = valueAt(controllerRuntime, [
+    "data",
+    "mint-controller-token",
+  ]);
+  const t3Launcher = valueAt(controllerRuntime, ["data", "run-t3-code"]);
+  assert.equal(typeof controllerLauncher, "string");
+  assert.equal(typeof controllerTokenIssuer, "string");
+  assert.equal(typeof controllerCheckoutRefresh, "string");
+  assert.equal(typeof controllerTokenMinter, "string");
+  assert.equal(typeof t3Launcher, "string");
+  assert.match(controllerTokenIssuer as string, /--ttl 365d/);
+  assert.match(controllerTokenIssuer as string, /--scope access:write/);
+  assert.match(controllerTokenIssuer as string, /--scope orchestration:read/);
+  assert.match(controllerTokenIssuer as string, /--scope orchestration:operate/);
+  assert.match(controllerTokenIssuer as string, /T3_CONTROLLER_ROTATION_INTERVAL_SECONDS:-2160000/);
+  assert.match(controllerTokenIssuer as string, /next_rotation_delay/);
+  assert.match(controllerTokenIssuer as string, /remaining \/ 2/);
+  assert.match(
+    controllerTokenIssuer as string,
+    /T3_CONTROLLER_TOKEN_RETRY_SECONDS:-2/,
+  );
+  assert.match(controllerTokenIssuer as string, /trap 'terminate 130' INT/);
+  assert.match(controllerTokenIssuer as string, /trap 'terminate 143' TERM/);
+  assert.match(
+    controllerTokenIssuer as string,
+    /T3_CONTROLLER_TOKEN_DIRECTORY:-\/var\/run\/t3-controller\/runtime/,
+  );
+  assert.match(
+    controllerTokenIssuer as string,
+    /T3_CONTROLLER_BOOTSTRAP_DIRECTORY:-\/var\/run\/t3-controller\/bootstrap/,
+  );
+  assert.match(controllerTokenIssuer as string, /node "\$\{controller_mint_script\}" &/);
+  assert.match(controllerTokenIssuer as string, /mv -f -- "\$\{token_temporary\}"/);
+  assert.match(controllerTokenMinter as string, /\/api\/auth\/pairing-token/);
+  assert.match(controllerTokenMinter as string, /\/oauth\/token/);
+  assert.match(
+    controllerTokenMinter as string,
+    /controllerScopes = \["orchestration:read", "orchestration:operate"\]/,
+  );
+  assert.match(controllerTokenMinter as string, /T3_ORIGIN must be an unauthenticated loopback/);
+  assert.match(t3Launcher as string, /"\$\{controller_issuer\}" bootstrap/);
+  assert.match(t3Launcher as string, /"\$\{controller_issuer\}" bootstrap-health/);
+  assert.match(t3Launcher as string, /exec t3 serve/);
+  assert.match(controllerLauncher as string, /T3_CONTROLLER_TOKEN_FILE/);
+  assert.match(controllerLauncher as string, /AGENT_COORDINATOR_CHECKOUT_ROOT/);
+  assert.match(controllerLauncher as string, /controller_project_root/);
+  assert.match(controllerLauncher as string, /while true/);
+  assert.match(controllerLauncher as string, /controller_status=\$\?/);
+  assert.match(controllerLauncher as string, /retrying in \$\{controller_retry_seconds\} seconds/);
+  assert.match(controllerLauncher as string, /prepare_controller &/);
+  assert.match(controllerLauncher as string, /run_controller &/);
+  assert.match(
+    controllerLauncher as string,
+    /mise run --skip-tools \/\/:install/,
+  );
+  assert.match(
+    controllerLauncher as string,
+    /MISE_EXEC_AUTO_INSTALL=false[\s\\]+exec mise exec/,
+  );
+  assert.match(controllerLauncher as string, /trap 'terminate 143' TERM/);
+  assert.doesNotMatch(controllerLauncher as string, /t3 auth session issue/);
+  assert.match(
+    controllerCheckoutRefresh as string,
+    /AGENT_COORDINATOR_CHECKOUT_ROOT:-\$\{workspace_root\}\/controller-hq/,
+  );
+  assert.match(controllerCheckoutRefresh as string, /git clone/);
+  assert.match(controllerCheckoutRefresh as string, /controller-hq\.previous/);
+  assert.doesNotMatch(controllerCheckoutRefresh as string, /\/workspace\/hq/);
+  const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
+  const tokenIssuerScript = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+  try {
+    writeFileSync(join(tokenDirectory, "token"), "test-token\n");
+    writeFileSync(
+      join(tokenDirectory, "expires-at"),
+      `${Math.floor(Date.now() / 1000) + 60}\n`,
+    );
+    run("bash", [tokenIssuerScript, "health"], undefined, {
+      ...process.env,
+      T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+    });
+    writeFileSync(join(tokenDirectory, "expires-at"), "1\n");
+    const expired = spawnSync("bash", [tokenIssuerScript, "health"], {
+      cwd: homelabDirectory,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+      },
+    });
+    assert.equal(expired.status, 1);
+  } finally {
+    rmSync(tokenDirectory, { force: true, recursive: true });
+  }
   assert.equal(
     Object.hasOwn(
       valueAt(controllerConfig, ["data"]) as Record<string, unknown>,
@@ -2494,13 +3004,89 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     assert.equal(valueAt(controllerConfig, ["data", fileName]), expected);
   }
   const containers = valueAt(deployment, ["spec", "template", "spec", "containers"]);
+  const initContainers = valueAt(deployment, [
+    "spec",
+    "template",
+    "spec",
+    "initContainers",
+  ]);
   assert.ok(Array.isArray(containers));
+  assert.ok(Array.isArray(initContainers));
+  const checkoutRefreshContainer = initContainers.find(
+    ({ name }) => name === "prepare-vulnerability-controller-checkout",
+  );
   const t3Container = containers.find(({ name }) => name === "t3-code");
   const controllerContainer = containers.find(
     ({ name }) => name === "severe-vulnerability-controller",
   );
+  const tokenIssuerContainer = containers.find(
+    ({ name }) => name === "severe-vulnerability-token-issuer",
+  );
   assert.ok(t3Container);
   assert.ok(controllerContainer);
+  assert.ok(tokenIssuerContainer);
+  assert.ok(checkoutRefreshContainer);
+  assert.equal(
+    initContainers.some(({ name }) => name === "severe-vulnerability-token-bootstrap"),
+    false,
+  );
+  assert.equal(
+    valueAt(deployment, [
+      "spec",
+      "template",
+      "spec",
+      "securityContext",
+      "fsGroup",
+    ]),
+    2000,
+  );
+  assert.deepEqual(tokenIssuerContainer.command, [
+    "/opt/agent-coordinator/issue-controller-token",
+    "run",
+  ]);
+  assert.deepEqual(tokenIssuerContainer.resources, {
+    limits: { cpu: "1", memory: "512Mi" },
+    requests: { cpu: "10m", memory: "64Mi" },
+  });
+  assert.deepEqual(checkoutRefreshContainer.command, [
+    "/opt/agent-coordinator/refresh-vulnerability-controller-checkout",
+  ]);
+  assert.deepEqual(
+    Object.fromEntries(
+      checkoutRefreshContainer.env.map(
+        ({ name, value }: { name: string; value: string }) => [name, value],
+      ),
+    ),
+    {
+      AGENT_COORDINATOR_CHECKOUT_ROOT: "/workspace/controller-hq",
+      AGENT_COORDINATOR_REPOSITORY_URL: "https://github.com/Robbie-Palmer/hq.git",
+      AGENT_COORDINATOR_REVISION: "main",
+      AGENT_COORDINATOR_WORKSPACE_ROOT: "/workspace",
+    },
+  );
+  assert.deepEqual(checkoutRefreshContainer.resources, {
+    limits: { cpu: "1", memory: "512Mi" },
+    requests: { cpu: "10m", memory: "64Mi" },
+  });
+  assert.deepEqual(checkoutRefreshContainer.volumeMounts, [
+    {
+      mountPath: "/opt/agent-coordinator",
+      name: "agent-coordinator-vulnerability-runtime",
+      readOnly: true,
+    },
+    { mountPath: "/workspace", name: "data", subPath: "workspaces" },
+  ]);
+  assert.deepEqual(t3Container.command, [
+    "/usr/bin/tini",
+    "--",
+    "/opt/agent-coordinator/run-t3-code",
+    "run",
+  ]);
+  assert.deepEqual(t3Container.livenessProbe.exec.command, [
+    "/opt/agent-coordinator/run-t3-code",
+    "health",
+  ]);
+  assert.equal(t3Container.livenessProbe.tcpSocket, undefined);
   assert.deepEqual(controllerContainer.command, [
     "/opt/agent-coordinator/run-vulnerability-controller",
   ]);
@@ -2509,6 +3095,48 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       ({ name }: { name: string }) => name === "T3_ORIGIN",
     )?.value,
     "http://127.0.0.1:3773",
+  );
+  assert.equal(
+    controllerContainer.env.find(
+      ({ name }: { name: string }) => name === "AGENT_COORDINATOR_CHECKOUT_ROOT",
+    )?.value,
+    "/workspace/controller-hq",
+  );
+  assert.equal(
+    controllerContainer.env.find(
+      ({ name }: { name: string }) => name === "AGENT_COORDINATOR_PROJECT_ROOT",
+    )?.value,
+    "/data/workspaces/hq",
+  );
+  assert.equal(
+    controllerContainer.env.find(
+      ({ name }: { name: string }) => name === "MISE_TRUSTED_CONFIG_PATHS",
+    )?.value,
+    "/workspace/controller-hq",
+  );
+  assert.equal(
+    controllerContainer.env.find(
+      ({ name }: { name: string }) => name === "T3_CONTROLLER_TOKEN_FILE",
+    )?.value,
+    "/var/run/t3-controller/runtime/token",
+  );
+  assert.equal(
+    tokenIssuerContainer.env.find(
+      ({ name }: { name: string }) => name === "T3_CONTROLLER_TOKEN_DIRECTORY",
+    )?.value,
+    "/var/run/t3-controller/runtime",
+  );
+  assert.equal(
+    tokenIssuerContainer.env.find(
+      ({ name }: { name: string }) => name === "T3_CONTROLLER_BOOTSTRAP_FILE",
+    )?.value,
+    "/var/run/t3-controller/bootstrap/token",
+  );
+  assert.equal(
+    controllerContainer.env.some(
+      ({ name }: { name: string }) => name === "T3CODE_HOME",
+    ),
+    false,
   );
   assert.deepEqual(
     controllerContainer.envFrom.map(
@@ -2522,14 +3150,20 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
     )?.valueFrom,
     {
       secretKeyRef: {
-        key: "GH_TOKEN",
+        key: "VULNERABILITY_CONTROLLER_GH_TOKEN",
         name: "t3-code-runtime",
-        optional: false,
+        optional: true,
       },
     },
   );
   const mounts = valueAt(t3Container, ["volumeMounts"]);
   assert.ok(Array.isArray(mounts));
+  assert.deepEqual(
+    mounts.find(
+      ({ name, mountPath }) => name === "data" && mountPath === "/data",
+    ),
+    { mountPath: "/data", name: "data" },
+  );
   assert.deepEqual(
     mounts.find(({ name }) => name === "agent-coordinator-vulnerability-controller"),
     {
@@ -2537,6 +3171,88 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       name: "agent-coordinator-vulnerability-controller",
       readOnly: true,
     },
+  );
+  assert.deepEqual(
+    mounts.find(({ name }) => name === "agent-coordinator-vulnerability-runtime"),
+    {
+      mountPath: "/opt/agent-coordinator",
+      name: "agent-coordinator-vulnerability-runtime",
+      readOnly: true,
+    },
+  );
+  assert.deepEqual(
+    mounts.find(({ name }) => name === "severe-vulnerability-controller-bootstrap"),
+    {
+      mountPath: "/var/run/t3-controller/bootstrap",
+      name: "severe-vulnerability-controller-bootstrap",
+    },
+  );
+  assert.deepEqual(
+    controllerContainer.volumeMounts.map(
+      ({ name, mountPath, readOnly, subPath }: Record<string, unknown>) => ({
+        name,
+        mountPath,
+        readOnly: readOnly ?? false,
+        subPath: subPath ?? null,
+      }),
+    ),
+    [
+      {
+        name: "agent-coordinator-vulnerability-controller",
+        mountPath: "/etc/agent-coordinator",
+        readOnly: true,
+        subPath: null,
+      },
+      {
+        name: "agent-coordinator-vulnerability-runtime",
+        mountPath: "/opt/agent-coordinator",
+        readOnly: true,
+        subPath: null,
+      },
+      {
+        name: "data",
+        mountPath: "/workspace",
+        readOnly: false,
+        subPath: "workspaces",
+      },
+      {
+        name: "severe-vulnerability-controller-token",
+        mountPath: "/var/run/t3-controller",
+        readOnly: true,
+        subPath: null,
+      },
+      {
+        name: "tmp",
+        mountPath: "/tmp",
+        readOnly: false,
+        subPath: null,
+      },
+    ],
+  );
+  assert.equal(
+    controllerContainer.volumeMounts.some(
+      ({ mountPath }: { mountPath: string }) => mountPath === "/data",
+    ),
+    false,
+  );
+  assert.deepEqual(
+    tokenIssuerContainer.volumeMounts.find(
+      ({ name }: { name: string }) => name === "severe-vulnerability-controller-bootstrap",
+    ),
+    {
+      mountPath: "/var/run/t3-controller/bootstrap",
+      name: "severe-vulnerability-controller-bootstrap",
+    },
+  );
+  assert.equal(
+    tokenIssuerContainer.volumeMounts.some(({ name }: { name: string }) => name === "data"),
+    false,
+  );
+  assert.equal(
+    controllerContainer.volumeMounts.some(
+      ({ name }: { name: string }) => name === "severe-vulnerability-controller-bootstrap",
+    ),
+    false,
   );
   const volumes = valueAt(deployment, ["spec", "template", "spec", "volumes"]);
   assert.ok(Array.isArray(volumes));
@@ -2548,6 +3264,18 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       defaultMode: 292,
       name: controllerConfig.metadata.name,
     },
+  );
+  assert.deepEqual(
+    volumes.find(
+      ({ name }) => name === "severe-vulnerability-controller-token",
+    )?.emptyDir,
+    { medium: "Memory", sizeLimit: "1Mi" },
+  );
+  assert.deepEqual(
+    volumes.find(
+      ({ name }) => name === "severe-vulnerability-controller-bootstrap",
+    )?.emptyDir,
+    { medium: "Memory", sizeLimit: "1Mi" },
   );
   assert.deepEqual(
     volumes.find(
@@ -2563,6 +3291,708 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
       )?.metadata.name,
     },
   );
+});
+
+test("the Vector controller bootstrap session is offline and narrowly scoped", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-bootstrap-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const argumentsFile = join(temporaryDirectory, "arguments");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  chmodSync(bootstrapDirectory, 0o750);
+  writeFileSync(
+    join(binDirectory, "install"),
+    `#!/usr/bin/env bash
+exit 77
+`,
+  );
+  writeFileSync(
+    join(binDirectory, "t3"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$@" >"\${ISSUANCE_ARGUMENTS_FILE}"
+printf 'test-bootstrap-token\n'
+`,
+  );
+  chmodSync(join(binDirectory, "install"), 0o755);
+  chmodSync(join(binDirectory, "t3"), 0o755);
+
+  try {
+    run("bash", [tokenIssuer, "bootstrap"], undefined, {
+      ...process.env,
+      ISSUANCE_ARGUMENTS_FILE: argumentsFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+    });
+    assert.equal(readFileSync(join(bootstrapDirectory, "token"), "utf8"), "test-bootstrap-token\n");
+    assert.equal(statSync(bootstrapDirectory).mode & 0o777, 0o750);
+    assert.deepEqual(readFileSync(argumentsFile, "utf8").trim().split("\n"), [
+      "auth",
+      "session",
+      "issue",
+      "--base-dir",
+      "/data/home/.t3",
+      "--ttl",
+      "365d",
+      "--label",
+      "severe-vulnerability-controller-issuer",
+      "--subject",
+      "severe-vulnerability-controller-issuer",
+      "--scope",
+      "access:write",
+      "--scope",
+      "orchestration:read",
+      "--scope",
+      "orchestration:operate",
+      "--token-only",
+    ]);
+    run("bash", [tokenIssuer, "bootstrap-health"], undefined, {
+      ...process.env,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+    });
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector T3 launcher refreshes bootstrap authority before serving", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-launcher-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const issuer = join(temporaryDirectory, "issuer");
+  const orderFile = join(temporaryDirectory, "order");
+  const launcher = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-t3-code.sh",
+      import.meta.url,
+    ),
+  );
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(
+    issuer,
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$1" >>"\${ORDER_FILE}"
+`,
+  );
+  writeFileSync(
+    join(binDirectory, "t3"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$1" >>"\${ORDER_FILE}"
+`,
+  );
+  chmodSync(issuer, 0o755);
+  chmodSync(join(binDirectory, "t3"), 0o755);
+
+  try {
+    run("bash", [launcher, "run"], undefined, {
+      ...process.env,
+      ORDER_FILE: orderFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_ISSUER_SCRIPT: issuer,
+    });
+    assert.deepEqual(readFileSync(orderFile, "utf8").trim().split("\n"), [
+      "bootstrap",
+      "serve",
+    ]);
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller token minter delegates only orchestration scopes", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-mint-"));
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const bootstrapFile = join(bootstrapDirectory, "token");
+  const minter = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/mint-controller-token.mjs",
+      import.meta.url,
+    ),
+  );
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  mkdirSync(tokenDirectory, { recursive: true });
+  writeFileSync(bootstrapFile, "test-bootstrap-token\n", { mode: 0o600 });
+
+  let pairingRequests = 0;
+  let tokenRequests = 0;
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks).toString("utf8");
+    response.setHeader("content-type", "application/json");
+    if (request.url === "/api/auth/pairing-token") {
+      pairingRequests += 1;
+      const payload = JSON.parse(body);
+      if (pairingRequests === 1) {
+        assert.equal(request.headers.authorization, "Bearer test-bootstrap-token");
+        assert.deepEqual(payload, {
+          label: "severe-vulnerability-controller-issuer",
+          scopes: ["access:write", "orchestration:read", "orchestration:operate"],
+        });
+        response.end(JSON.stringify({ credential: "test-bootstrap-pairing-token" }));
+        return;
+      }
+      assert.equal(request.headers.authorization, "Bearer test-next-bootstrap-token");
+      assert.deepEqual(payload, {
+        label: "severe-vulnerability-controller",
+        scopes: ["orchestration:read", "orchestration:operate"],
+      });
+      response.end(JSON.stringify({ credential: "test-controller-pairing-token" }));
+      return;
+    }
+    if (request.url === "/oauth/token") {
+      tokenRequests += 1;
+      const form = new URLSearchParams(body);
+      if (tokenRequests === 1) {
+        assert.equal(form.get("subject_token"), "test-bootstrap-pairing-token");
+        assert.equal(
+          form.get("scope"),
+          "access:write orchestration:read orchestration:operate",
+        );
+        response.end(
+          JSON.stringify({
+            access_token: "test-next-bootstrap-token",
+            expires_in: 2592000,
+            scope: "access:write orchestration:read orchestration:operate",
+            token_type: "Bearer",
+          }),
+        );
+        return;
+      }
+      assert.equal(form.get("subject_token"), "test-controller-pairing-token");
+      assert.equal(form.get("scope"), "orchestration:read orchestration:operate");
+      response.end(
+        JSON.stringify({
+          access_token: "test-controller-token",
+          expires_in: 86400,
+          scope: "orchestration:read orchestration:operate",
+          token_type: "Bearer",
+        }),
+      );
+      return;
+    }
+    response.statusCode = 404;
+    response.end("{}");
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const child = spawn(process.execPath, [minter], {
+      env: {
+        ...process.env,
+        T3_CONTROLLER_BOOTSTRAP_FILE: bootstrapFile,
+        T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+        T3_ORIGIN: `http://127.0.0.1:${address.port}`,
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const result = await withTimeout(
+      new Promise<{ code: number | null; stderr: string }>((resolve) => {
+        let stderr = "";
+        child.stderr.on("data", (chunk) => {
+          stderr += chunk.toString();
+        });
+        child.once("exit", (code) => resolve({ code, stderr }));
+      }),
+      5000,
+    );
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(pairingRequests, 2);
+    assert.equal(tokenRequests, 2);
+    assert.equal(readFileSync(join(tokenDirectory, "token"), "utf8"), "test-controller-token\n");
+    assert.equal(statSync(join(tokenDirectory, "token")).mode & 0o777, 0o600);
+    assert.equal(
+      readFileSync(join(bootstrapDirectory, "token"), "utf8"),
+      "test-next-bootstrap-token\n",
+    );
+    assert.equal(statSync(join(bootstrapDirectory, "token")).mode & 0o777, 0o600);
+    const expiresAt = Number.parseInt(
+      readFileSync(join(tokenDirectory, "expires-at"), "utf8"),
+      10,
+    );
+    assert.ok(expiresAt > Math.floor(Date.now() / 1000) + 86000);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller token issuer retries quickly and stops promptly", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-issuer-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const countFile = join(temporaryDirectory, "issuance-count");
+  const sleepFile = join(temporaryDirectory, "sleep-delays");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  writeFileSync(join(bootstrapDirectory, "token"), "test-bootstrap-token\n");
+  writeFileSync(
+    join(bootstrapDirectory, "expires-at"),
+    `${Math.floor(Date.now() / 1000) + 60}\n`,
+  );
+  writeFileSync(
+    join(binDirectory, "node"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+count=0
+[[ ! -f \${ISSUANCE_COUNT_FILE} ]] || count=$(<"\${ISSUANCE_COUNT_FILE}")
+count=$((count + 1))
+printf '%s\n' "\${count}" >"\${ISSUANCE_COUNT_FILE}"
+if [[ \${count} -eq 1 ]]; then
+  exit 1
+fi
+mkdir -p "\${T3_CONTROLLER_TOKEN_DIRECTORY}"
+printf 'test-controller-token\n' >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/token"
+printf '%s\n' "$(( $(date +%s) + 60 ))" >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/expires-at"
+`,
+  );
+  chmodSync(join(binDirectory, "node"), 0o755);
+  writeFileSync(
+    join(binDirectory, "sleep"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$1" >>"\${SLEEP_FILE}"
+exec /bin/sleep "$1"
+`,
+  );
+  chmodSync(join(binDirectory, "sleep"), 0o755);
+
+  const startedAt = Date.now();
+  const issuer = spawn("bash", [tokenIssuer, "run"], {
+    env: {
+      ...process.env,
+      ISSUANCE_COUNT_FILE: countFile,
+      SLEEP_FILE: sleepFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+      T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+      T3_CONTROLLER_TOKEN_RETRY_SECONDS: "1",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      issuer.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(
+      () =>
+        existsSync(join(tokenDirectory, "token")) &&
+        existsSync(countFile) &&
+        readFileSync(countFile, "utf8") === "2\n" &&
+        existsSync(sleepFile) &&
+        readFileSync(sleepFile, "utf8").trim().split("\n").length >= 2,
+    );
+    assert.ok(Date.now() - startedAt < 4000, "initial token retry was not bounded");
+    const delays = readFileSync(sleepFile, "utf8").trim().split("\n").map(Number);
+    assert.equal(delays[0], 1);
+    const rotationDelay = delays[1];
+    assert.ok(
+      rotationDelay !== undefined && rotationDelay >= 1 && rotationDelay <= 30,
+      "rotation ignored the earliest expiry",
+    );
+    assert.equal(issuer.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 1000), { code: 143, signal: null });
+  } finally {
+    if (issuer.exitCode === null && issuer.signalCode === null) {
+      issuer.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller token issuer recovers after bootstrap replacement", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-recovery-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const attemptsFile = join(temporaryDirectory, "attempts");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  writeFileSync(join(bootstrapDirectory, "token"), "expired-bootstrap-token\n");
+  writeFileSync(join(bootstrapDirectory, "expires-at"), "1\n");
+  writeFileSync(
+    join(binDirectory, "node"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+attempts=0
+[[ ! -f \${ATTEMPTS_FILE} ]] || attempts=$(<"\${ATTEMPTS_FILE}")
+printf '%s\n' "$((attempts + 1))" >"\${ATTEMPTS_FILE}"
+expires_at=$(<"\${T3_CONTROLLER_BOOTSTRAP_DIRECTORY}/expires-at")
+(( expires_at > $(date +%s) )) || exit 1
+mkdir -p "\${T3_CONTROLLER_TOKEN_DIRECTORY}"
+printf 'recovered-controller-token\n' >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/token"
+printf '%s\n' "$(( $(date +%s) + 60 ))" >"\${T3_CONTROLLER_TOKEN_DIRECTORY}/expires-at"
+`,
+  );
+  chmodSync(join(binDirectory, "node"), 0o755);
+
+  const issuer = spawn("bash", [tokenIssuer, "run"], {
+    env: {
+      ...process.env,
+      ATTEMPTS_FILE: attemptsFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+      T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+      T3_CONTROLLER_TOKEN_RETRY_SECONDS: "1",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      issuer.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(
+      () => existsSync(attemptsFile) && Number(readFileSync(attemptsFile, "utf8")) >= 2,
+    );
+    assert.equal(issuer.exitCode, null);
+    writeFileSync(
+      join(bootstrapDirectory, "expires-at"),
+      `${Math.floor(Date.now() / 1000) + 60}\n`,
+    );
+    await waitFor(() => existsSync(join(tokenDirectory, "token")));
+    assert.equal(
+      readFileSync(join(tokenDirectory, "token"), "utf8"),
+      "recovered-controller-token\n",
+    );
+    assert.equal(issuer.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 1000), { code: 143, signal: null });
+  } finally {
+    if (issuer.exitCode === null && issuer.signalCode === null) {
+      issuer.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller token issuer forwards termination during issuance", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-issuer-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const bootstrapDirectory = join(temporaryDirectory, "bootstrap");
+  const tokenDirectory = join(temporaryDirectory, "token");
+  const runningFile = join(temporaryDirectory, "issuance-running");
+  const signalFile = join(temporaryDirectory, "issuance-signal");
+  const tokenIssuer = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(bootstrapDirectory, { recursive: true });
+  writeFileSync(join(bootstrapDirectory, "token"), "test-bootstrap-token\n");
+  writeFileSync(
+    join(bootstrapDirectory, "expires-at"),
+    `${Math.floor(Date.now() / 1000) + 60}\n`,
+  );
+  writeFileSync(
+    join(binDirectory, "node"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+trap 'printf "TERM\\n" >"\${ISSUANCE_SIGNAL_FILE}"; exit 143' TERM
+printf 'running\n' >"\${ISSUANCE_RUNNING_FILE}"
+while true; do
+  sleep 0.05
+done
+`,
+  );
+  chmodSync(join(binDirectory, "node"), 0o755);
+
+  const issuer = spawn("bash", [tokenIssuer, "run"], {
+    env: {
+      ...process.env,
+      ISSUANCE_RUNNING_FILE: runningFile,
+      ISSUANCE_SIGNAL_FILE: signalFile,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      T3_CONTROLLER_BOOTSTRAP_DIRECTORY: bootstrapDirectory,
+      T3_CONTROLLER_TOKEN_DIRECTORY: tokenDirectory,
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      issuer.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(() => existsSync(runningFile));
+    assert.equal(issuer.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 1000), { code: 143, signal: null });
+    assert.equal(readFileSync(signalFile, "utf8"), "TERM\n");
+  } finally {
+    if (issuer.exitCode === null && issuer.signalCode === null) {
+      issuer.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector controller refresh preserves dirty PVC checkouts", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "t3-controller-refresh-"));
+  const repositoryDirectory = join(temporaryDirectory, "repository");
+  const workspaceDirectory = join(temporaryDirectory, "workspace");
+  const legacyCheckout = join(workspaceDirectory, "hq");
+  const controllerCheckout = join(workspaceDirectory, "controller-hq");
+  const controllerBackup = join(workspaceDirectory, ".controller-hq.previous");
+  const refreshScript = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/refresh-vulnerability-controller-checkout.sh",
+      import.meta.url,
+    ),
+  );
+  const gitEnvironment = {
+    ...process.env,
+    GIT_AUTHOR_EMAIL: "controller-test@example.invalid",
+    GIT_AUTHOR_NAME: "Controller Test",
+    GIT_COMMITTER_EMAIL: "controller-test@example.invalid",
+    GIT_COMMITTER_NAME: "Controller Test",
+  };
+  const refreshEnvironment = {
+    ...process.env,
+    AGENT_COORDINATOR_CHECKOUT_BACKUP: controllerBackup,
+    AGENT_COORDINATOR_CHECKOUT_ROOT: controllerCheckout,
+    AGENT_COORDINATOR_REPOSITORY_URL: repositoryDirectory,
+    AGENT_COORDINATOR_REVISION: "main",
+    AGENT_COORDINATOR_WORKSPACE_ROOT: workspaceDirectory,
+  };
+
+  try {
+    mkdirSync(legacyCheckout, { recursive: true });
+    writeFileSync(join(legacyCheckout, "dirty-state"), "preserve me\n");
+    run("git", ["init", "--initial-branch=main", repositoryDirectory]);
+    writeFileSync(join(repositoryDirectory, "package.json"), '{"version":1}\n');
+    run("git", ["-C", repositoryDirectory, "add", "package.json"]);
+    run(
+      "git",
+      ["-C", repositoryDirectory, "commit", "-m", "initial controller source"],
+      undefined,
+      gitEnvironment,
+    );
+
+    run("bash", [refreshScript], undefined, refreshEnvironment);
+    assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":1}\n');
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    for (const unsafeEnvironment of [
+      { AGENT_COORDINATOR_CHECKOUT_ROOT: `${legacyCheckout}/` },
+      { AGENT_COORDINATOR_CHECKOUT_ROOT: join(legacyCheckout, "nested") },
+      {
+        AGENT_COORDINATOR_CHECKOUT_ROOT: join(
+          workspaceDirectory,
+          "controller-hq",
+          "..",
+          "hq",
+        ),
+      },
+      { AGENT_COORDINATOR_CHECKOUT_BACKUP: `${legacyCheckout}/` },
+      { AGENT_COORDINATOR_CHECKOUT_BACKUP: join(legacyCheckout, "nested") },
+    ]) {
+      const unsafeRefresh = spawnSync("bash", [refreshScript], {
+        cwd: homelabDirectory,
+        encoding: "utf8",
+        env: { ...refreshEnvironment, ...unsafeEnvironment },
+      });
+      assert.equal(unsafeRefresh.status, 2);
+      assert.match(unsafeRefresh.stderr, /must not replace the existing hq workspace/);
+    }
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    const unavailableRefresh = run("bash", [refreshScript], undefined, {
+      ...refreshEnvironment,
+      AGENT_COORDINATOR_REPOSITORY_URL: join(temporaryDirectory, "unavailable"),
+    });
+    assert.match(
+      unavailableRefresh.stderr,
+      /refresh failed; retaining any existing managed checkout/,
+    );
+    assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":1}\n');
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+
+    const firstBootWorkspace = join(temporaryDirectory, "first-boot-workspace");
+    const firstBootRefresh = run("bash", [refreshScript], undefined, {
+      ...refreshEnvironment,
+      AGENT_COORDINATOR_CHECKOUT_BACKUP: join(firstBootWorkspace, ".controller-hq.previous"),
+      AGENT_COORDINATOR_CHECKOUT_ROOT: join(firstBootWorkspace, "controller-hq"),
+      AGENT_COORDINATOR_REPOSITORY_URL: join(temporaryDirectory, "unavailable"),
+      AGENT_COORDINATOR_WORKSPACE_ROOT: firstBootWorkspace,
+    });
+    assert.match(
+      firstBootRefresh.stderr,
+      /refresh failed; retaining any existing managed checkout/,
+    );
+    assert.equal(existsSync(join(firstBootWorkspace, "controller-hq")), false);
+
+    writeFileSync(join(controllerCheckout, "package.json"), "dirty controller state\n");
+    writeFileSync(join(repositoryDirectory, "package.json"), '{"version":2}\n');
+    run("git", ["-C", repositoryDirectory, "add", "package.json"]);
+    run(
+      "git",
+      ["-C", repositoryDirectory, "commit", "-m", "update controller source"],
+      undefined,
+      gitEnvironment,
+    );
+
+    run("bash", [refreshScript], undefined, refreshEnvironment);
+    assert.equal(readFileSync(join(controllerCheckout, "package.json"), "utf8"), '{"version":2}\n');
+    assert.equal(
+      readFileSync(join(controllerBackup, "package.json"), "utf8"),
+      "dirty controller state\n",
+    );
+    assert.equal(readFileSync(join(legacyCheckout, "dirty-state"), "utf8"), "preserve me\n");
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("the Vector vulnerability reconciler stays alive after a controller failure", async () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vulnerability-controller-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const checkoutDirectory = join(temporaryDirectory, "checkout");
+  const homeDirectory = join(temporaryDirectory, "home");
+  const countFile = join(temporaryDirectory, "controller-runs");
+  const runningFile = join(temporaryDirectory, "controller-running");
+  const setupCountFile = join(temporaryDirectory, "setup-runs");
+  const signalFile = join(temporaryDirectory, "controller-signal");
+  const tokenFile = join(temporaryDirectory, "controller-token");
+  const runner = fileURLToPath(
+    new URL(
+      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  mkdirSync(join(checkoutDirectory, "homelab"), { recursive: true });
+  mkdirSync(homeDirectory, { recursive: true });
+  writeFileSync(join(checkoutDirectory, "package.json"), "{}\n");
+  writeFileSync(tokenFile, "test-token\n");
+  writeFileSync(
+    join(binDirectory, "mise"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+if [[ \${1:-} == -C && \${3:-} == current ]]; then
+  echo 3.13.5
+  exit 0
+fi
+if [[ \${1:-} == -C && \${3:-} == install ]]; then
+  setup_count=0
+  [[ ! -f \${SETUP_COUNT_FILE} ]] || setup_count=$(<"\${SETUP_COUNT_FILE}")
+  echo "$((setup_count + 1))" >"\${SETUP_COUNT_FILE}"
+  [[ \${setup_count} -gt 0 ]] || exit 41
+  exit 0
+fi
+if [[ \${1:-} == exec ]]; then
+  [[ \${MISE_EXEC_AUTO_INSTALL:-} == false ]] || exit 44
+  count=0
+  [[ ! -f \${CONTROLLER_COUNT_FILE} ]] || count=$(<"\${CONTROLLER_COUNT_FILE}")
+  echo "$((count + 1))" >"\${CONTROLLER_COUNT_FILE}"
+  [[ \${count} -gt 0 ]] || exit 42
+  trap 'echo TERM >"\${CONTROLLER_SIGNAL_FILE}"; exit 0' TERM
+  touch "\${CONTROLLER_RUNNING_FILE}"
+  while true; do sleep 1; done
+fi
+if [[ \${1:-} == run ]]; then
+  [[ \${2:-} == --skip-tools && \${3:-} == //:install ]] || exit 43
+  exit 0
+fi
+exit 0
+`,
+  );
+  for (const command of ["curl", "pnpm"]) {
+    writeFileSync(join(binDirectory, command), "#!/usr/bin/env bash\nexit 0\n");
+  }
+  for (const command of ["curl", "mise", "pnpm"]) {
+    chmodSync(join(binDirectory, command), 0o755);
+  }
+
+  let stderr = "";
+  const controller = spawn("bash", [runner], {
+    env: {
+      ...process.env,
+      AGENT_COORDINATOR_CHECKOUT_ROOT: checkoutDirectory,
+      AGENT_COORDINATOR_PROJECT_ROOT: checkoutDirectory,
+      CONTROLLER_COUNT_FILE: countFile,
+      CONTROLLER_RUNNING_FILE: runningFile,
+      CONTROLLER_SIGNAL_FILE: signalFile,
+      HOME: homeDirectory,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      SETUP_COUNT_FILE: setupCountFile,
+      T3_CONTROLLER_TOKEN_FILE: tokenFile,
+      VULNERABILITY_CONTROLLER_RETRY_SECONDS: "1",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  controller.stderr.setEncoding("utf8");
+  controller.stderr.on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve) => {
+      controller.once("exit", (code, signal) => resolve({ code, signal }));
+    },
+  );
+
+  try {
+    await waitFor(() => existsSync(runningFile));
+    assert.match(
+      stderr,
+      /controller setup exited with status 41; retrying in 1 seconds/,
+    );
+    assert.match(
+      stderr,
+      /controller runtime exited with status 42; retrying in 1 seconds/,
+    );
+    assert.equal(controller.kill("SIGTERM"), true);
+    assert.deepEqual(await withTimeout(exited, 3000), { code: 143, signal: null });
+    assert.equal(readFileSync(setupCountFile, "utf8"), "2\n");
+    assert.equal(readFileSync(countFile, "utf8"), "2\n");
+    assert.equal(readFileSync(signalFile, "utf8"), "TERM\n");
+  } finally {
+    if (controller.exitCode === null && controller.signalCode === null) {
+      controller.kill("SIGKILL");
+      await withTimeout(exited, 1000);
+    }
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
 });
 
 test("the remote overlay isolates durable data from rebuildable caches", () => {
@@ -3505,6 +4935,10 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
     /systemd\.services\.vector-development-power-profile = \{[\s\S]*?wantedBy = \[ "graphical\.target" \];/,
   );
   assert.match(
+    hostConfig,
+    /systemd\.services\.vector-development-wired-profile = \{[\s\S]*?before = \[ "network-online\.target" \];[\s\S]*?NetworkManager-ensure-profiles\.service[\s\S]*?ExecStart = "-\$\{pkgs\.networkmanager\}\/bin\/nmcli connection up vector-development-wired"/,
+  );
+  assert.match(
     healthCheck,
     /Vector health check failed at remote line %s: %s/,
   );
@@ -3533,6 +4967,17 @@ test("the Vector health check validates the NVIDIA runtime and browser sandbox",
   );
   assert.match(healthCheck, /test -x \/sbin\/apparmor_parser/);
   assert.match(healthCheck, /test -r \/etc\/apparmor\.d\/tunables\/global/);
+  assert.match(
+    healthCheck,
+    /GENERAL\.CONNECTION device show enp58s0\)" = vector-development-wired/,
+  );
+  assert.match(
+    healthCheck,
+    /ipv4\.route-metric connection show vector-development-wired\)" = 100/,
+  );
+  assert.match(healthCheck, /route show default dev enp58s0/);
+  assert.match(healthCheck, /GENERAL\.STATE device show wlo1/);
+  assert.match(healthCheck, /route show default dev wlo1/);
   assert.match(healthCheck, /timeout 30s chromium/);
   assert.match(healthCheck, /--dump-dom about:blank/);
   assert.match(healthCheck, /vector-gpu-benchmark smoke/);
@@ -3581,6 +5026,20 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
     ),
     "utf8",
   );
+  const vulnerabilityControllerInstaller = readFileSync(
+    new URL(
+      "../scripts/install-vector-vulnerability-controller-credential.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const vulnerabilityControllerTokenCheck = readFileSync(
+    new URL(
+      "../scripts/check-vector-vulnerability-controller-token.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const dopplerWrapper = readFileSync(
     new URL(
       "../k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh",
@@ -3623,7 +5082,50 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
   assert.doesNotMatch(installer, /gh auth setup-git[^\n]*--force/);
   assert.doesNotMatch(installer, /echo[^\n]*(github_token|doppler_tokens)/);
 
+  assert.ok(vulnerabilityControllerInstaller.includes("check-t3-idle.mjs"));
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VECTOR_VULNERABILITY_CONTROLLER_GH_TOKEN_FILE",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VULNERABILITY_CONTROLLER_GH_TOKEN",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "VULNERABILITY_CONTROLLER_CREDENTIAL_REVISION",
+    ),
+  );
+  assert.ok(
+    vulnerabilityControllerInstaller.includes(
+      "check-vector-vulnerability-controller-token.sh",
+    ),
+  );
+  assert.equal(
+    vulnerabilityControllerInstaller.match(/doppler secrets upload/g)?.length,
+    1,
+  );
+  assert.doesNotMatch(
+    vulnerabilityControllerInstaller,
+    /echo[^\n]*controller_github_token/,
+  );
+
   assert.ok(healthCheck.includes('gh auth status --hostname github.com'));
+  assert.ok(
+    healthCheck.includes("check-vector-vulnerability-controller-token.sh"),
+  );
+  assert.ok(healthCheck.includes("controller_token_present"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("dependabot/alerts"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("/check-runs"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("/statuses/"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes("git/refs"));
+  assert.ok(vulnerabilityControllerTokenCheck.includes('&& $2 == "403"'));
+  assert.doesNotMatch(
+    vulnerabilityControllerTokenCheck,
+    /echo[^\n]*(GH_TOKEN|github_token)/,
+  );
   assert.ok(
     healthCheck.includes(
       'test "$(command -v work-graph)" = /opt/vector/bin/work-graph',
@@ -3689,6 +5191,83 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
   );
   assert.ok(vectorHealthCheck.includes("posthog-query homepage-vitals"));
   assert.ok(vectorHealthCheck.includes("POSTHOG_PERSONAL_API_KEY"));
+});
+
+test("the Vector controller token check rejects every writable permission", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-controller-token-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const gh = join(binDirectory, "gh");
+  const checker = fileURLToPath(
+    new URL(
+      "../scripts/check-vector-vulnerability-controller-token.sh",
+      import.meta.url,
+    ),
+  );
+  const writablePaths = [
+    "repos/Robbie-Palmer/hq/git/refs",
+    "repos/Robbie-Palmer/hq/pulls",
+    "repos/Robbie-Palmer/hq/check-runs",
+    `repos/Robbie-Palmer/hq/statuses/${"0".repeat(40)}`,
+    "repos/Robbie-Palmer/hq/dependabot/alerts/0",
+  ];
+
+  try {
+    mkdirSync(binDirectory, { recursive: true });
+    writeFileSync(
+      gh,
+      `#!/usr/bin/env bash
+set -euo pipefail
+method=GET
+path=
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --method)
+      method=$2
+      shift 2
+      ;;
+    repos/*)
+      path=$1
+      shift
+      ;;
+    *) shift ;;
+  esac
+done
+if [[ $method != GET ]]; then
+  code=403
+  if [[ \${FAKE_WRITE_PATH:-} == "$path" ]]; then
+    code=422
+  fi
+  printf 'HTTP/2 %s\\n' "$code"
+  exit 1
+fi
+printf '{}\\n'
+`,
+    );
+    chmodSync(gh, 0o755);
+    const environment = {
+      ...process.env,
+      GH_TOKEN: "test-controller-token",
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      VECTOR_VULNERABILITY_CONTROLLER_MAIN_REVISION: "main",
+    };
+    const readOnly = spawnSync("bash", [checker], {
+      encoding: "utf8",
+      env: environment,
+      timeout: 5000,
+    });
+    assert.equal(readOnly.status, 0, readOnly.stderr);
+
+    for (const writablePath of writablePaths) {
+      const writable = spawnSync("bash", [checker], {
+        encoding: "utf8",
+        env: { ...environment, FAKE_WRITE_PATH: writablePath },
+        timeout: 5000,
+      });
+      assert.notEqual(writable.status, 0, writablePath);
+    }
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
 });
 
 test("the Vector Doppler wrapper confines callers to declared dev configs", () => {
@@ -3980,6 +5559,702 @@ test("the Vector applies a guarded zero-RPM idle fan curve", () => {
   assert.ok(health.includes("history.jsonl"));
 });
 
+test("Vector power control accepts only health and shutdown", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-power-control-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const callsPath = join(temporaryDirectory, "systemctl-calls");
+  const powerControlPath = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/vector-power-control.bash",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(join(binDirectory, "hostname"), "#!/bin/sh\nprintf '%s\\n' vector-development\n");
+  writeFileSync(
+    join(binDirectory, "systemctl"),
+    `#!/bin/sh
+printf '%s\\n' "$*" >>"$VECTOR_POWER_SYSTEMCTL_CALLS"
+if [ -n "\${VECTOR_POWER_FAIL_SERVICE:-}" ] && [ "\${VECTOR_POWER_FAIL_SERVICE:-}" = "\${3:-}" ]; then
+  exit 1
+fi
+`,
+  );
+  chmodSync(join(binDirectory, "hostname"), 0o755);
+  chmodSync(join(binDirectory, "systemctl"), 0o755);
+
+  const invoke = (command: string, failService = "") => {
+    writeFileSync(callsPath, "");
+    const result = spawnSync("bash", [powerControlPath], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+        SSH_ORIGINAL_COMMAND: command,
+        VECTOR_POWER_FAIL_SERVICE: failService,
+        VECTOR_POWER_SYSTEMCTL_CALLS: callsPath,
+      },
+      timeout: 5000,
+    });
+    return {
+      calls: readFileSync(callsPath, "utf8").trim().split("\n").filter(Boolean),
+      result,
+    };
+  };
+
+  try {
+    const health = invoke("health");
+    assert.equal(health.result.status, 0, health.result.stderr);
+    assert.equal(health.result.stdout, "Vector is healthy\n");
+    assert.deepEqual(health.calls, [
+      "is-active --quiet NetworkManager.service",
+      "is-active --quiet tailscaled.service",
+      "is-active --quiet k3s.service",
+      "is-active --quiet vector-development-fan-curve.service",
+    ]);
+
+    const shutdown = invoke("shutdown");
+    assert.equal(shutdown.result.status, 0, shutdown.result.stderr);
+    assert.equal(shutdown.result.stdout, "Vector shutdown requested\n");
+    assert.deepEqual(shutdown.calls, ["poweroff"]);
+
+    const failedHealth = invoke("health", "tailscaled.service");
+    assert.notEqual(failedHealth.result.status, 0);
+    assert.deepEqual(failedHealth.calls, [
+      "is-active --quiet NetworkManager.service",
+      "is-active --quiet tailscaled.service",
+    ]);
+
+    for (const unsupportedCommand of ["", "reboot", "shutdown now"]) {
+      const unsupported = invoke(unsupportedCommand);
+      assert.equal(unsupported.result.status, 64);
+      assert.match(
+        unsupported.result.stderr,
+        /only health and shutdown are available/,
+      );
+      assert.deepEqual(unsupported.calls, []);
+    }
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("Vector couch gaming is declarative and preserves saves and credentials", () => {
+  const hostConfig = readFileSync(
+    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    "utf8",
+  );
+  const gamingConfig = readFileSync(
+    new URL("../hosts/vector-development/gaming.nix", import.meta.url),
+    "utf8",
+  );
+  const controllerRemap = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/remap-gaming-controller.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const gamingDisplay = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-gaming-display.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const emulatorFastForward = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const dolphinHotkeys = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/dolphin-hotkeys-8bitdo.ini",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchController = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const retroArchPs1Controller = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-ps1-controller.cfg",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const saveBackup = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/backup-emulator-saves.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const rpcnInstaller = readFileSync(
+    new URL("../scripts/configure-vector-rpcn.sh", import.meta.url),
+    "utf8",
+  );
+  const rpcnWriter = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-rpcn.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const romLibrary = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-steam-rom-library.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const xeniaLauncher = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+
+  assert.ok(hostConfig.includes("./gaming.nix"));
+  assert.ok(gamingConfig.includes("hardware.graphics.enable32Bit = true"));
+  assert.ok(gamingConfig.includes("programs.steam"));
+  assert.ok(gamingConfig.includes('user = "gaming"'));
+  assert.ok(gamingConfig.includes('initialHashedPassword = "!"'));
+  assert.ok(gamingConfig.includes("steam-big-picture"));
+  assert.ok(gamingConfig.includes("emulator-save-backup"));
+  assert.ok(gamingConfig.includes("ludusavi-save-backup"));
+  assert.ok(gamingConfig.includes("rugratsSteamArtwork"));
+  assert.ok(
+    gamingConfig.includes(
+      'glob = "**/\\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)"',
+    ),
+  );
+
+  assert.ok(controllerRemap.includes("grab persist=reopen"));
+  assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
+  assert.ok(controllerRemap.includes("btn:trigger_happy2@controller"));
+  assert.ok(controllerRemap.includes("toggle=xenia-fast-forward"));
+  assert.ok(controllerRemap.includes("key:kpplus@keyboard"));
+  assert.ok(controllerRemap.includes("key:kpasterisk@keyboard"));
+  assert.ok(controllerRemap.includes("--block btn:mode@controller"));
+  assert.ok(
+    controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
+  );
+  assert.ok(
+    gamingDisplay.includes(
+      "org.gnome.desktop.notifications.application:/org/gnome/desktop/notifications/application/steam/",
+    ),
+  );
+  assert.ok(gamingDisplay.includes("show-banners false"));
+  assert.ok(retroArchController.includes('input_player1_start_btn = "11"'));
+  assert.ok(retroArchController.includes('input_player1_select_btn = "10"'));
+  assert.ok(retroArchController.includes('input_player1_b_btn = "0"'));
+  assert.ok(retroArchController.includes('input_player1_x_btn = "4"'));
+  assert.ok(retroArchController.includes('input_player1_y_btn = "3"'));
+  assert.ok(retroArchController.includes('input_player1_l_btn = "6"'));
+  assert.ok(retroArchController.includes('input_player1_r_btn = "7"'));
+  assert.ok(retroArchController.includes('input_toggle_fast_forward = "f10"'));
+  assert.ok(retroArchController.includes('fastforward_ratio = "2.000000"'));
+  assert.ok(
+    retroArchPs1Controller.includes(
+      'input_player1_analog_dpad_mode = "1"',
+    ),
+  );
+  assert.ok(!retroArchPs1Controller.includes("fastforward_ratio"));
+  assert.ok(
+    gamingConfig.includes(
+      "${retroArchCouchHotkeys}|${retroArchPs1Controller}",
+    ),
+  );
+  assert.ok(gamingConfig.includes("emulator-fast-forward-config"));
+  assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
+  assert.ok(!emulatorFastForward.includes("SpeedToggle"));
+  assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
+  assert.ok(emulatorFastForward.includes("'16733 -1'"));
+  for (const commit of [
+    "71c9faaba83a25510300dd528ab3fb1db3e0fb01",
+    "31ab6b8164755f0759b933647e3d43a166a9ed0b",
+    "d61727782fa472b9c664a23a0c9ab42a63c9d0ec",
+  ]) {
+    assert.ok(gamingConfig.includes(`cemu-project/Cemu/commit/${commit}.patch`));
+  }
+  assert.ok(gamingConfig.includes("pkgs.fetchpatch"));
+  assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.ico"'));
+  assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.png"'));
+  assert.ok(gamingConfig.includes("cemu-toggle-fast-forward-2x.patch"));
+  assert.ok(
+    dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
+  );
+  assert.ok(dolphinHotkeys.includes("XInput2/0/Virtual core pointer:F10"));
+
+  assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
+  assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
+  assert.ok(saveBackup.includes("skipping save backup while"));
+  assert.ok(saveBackup.includes("-mtime +30 -delete"));
+
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_USERNAME"));
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_PASSWORD"));
+  assert.ok(rpcnInstaller.includes("--only-secrets RPCN_TOKEN"));
+  assert.ok(rpcnInstaller.includes("--project gaming"));
+  assert.ok(rpcnInstaller.includes("--config prd"));
+  assert.ok(!rpcnInstaller.includes("prd_tailnet_values_vector_gaming"));
+  assert.ok(!rpcnInstaller.includes("--config prd_vector_development"));
+  assert.ok(rpcnInstaller.includes("hashlib.pbkdf2_hmac"));
+  assert.ok(rpcnInstaller.includes("unset RPCN_PASSWORD"));
+  assert.ok(rpcnWriter.includes("umask 077"));
+  assert.ok(rpcnWriter.includes("runuser -u gaming"));
+  assert.ok(!rpcnWriter.includes("chown gaming:gaming"));
+  assert.ok(rpcnWriter.includes("chmod 0600"));
+
+  assert.ok(romLibrary.includes("move_retroarch_rom_if_present"));
+  assert.ok(romLibrary.includes("shortcut_id_for_title"));
+  assert.ok(romLibrary.includes("install_rugrats_artwork"));
+  assert.ok(romLibrary.includes("Nickelodeon Rugrats in Paris - The Movie"));
+  assert.ok(romLibrary.includes(".config/retroarch/saves"));
+  assert.ok(romLibrary.includes(".config/retroarch/states"));
+  assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
+  assert.ok(xeniaLauncher.includes("--logged_profile_slot_0_xuid="));
+  assert.ok(
+    xeniaLauncher.includes("restart gaming-controller-remap.service"),
+  );
+  assert.ok(!xeniaLauncher.includes("restore the emulator save backup"));
+});
+
+test("Vector L4 fast-forward configuration preserves emulator settings", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-fast-forward-"));
+  const gamingHome = join(temporaryDirectory, "gaming");
+  const azaharConfig = join(gamingHome, ".config/azahar-emu/qt-config.ini");
+  const ppssppConfig = join(
+    gamingHome,
+    ".config/ppsspp/PSP/SYSTEM/ppsspp.ini",
+  );
+  const ppssppControls = join(
+    gamingHome,
+    ".config/ppsspp/PSP/SYSTEM/controls.ini",
+  );
+  const binDirectory = join(temporaryDirectory, "bin");
+  const cemuConfig = join(gamingHome, ".config/Cemu/settings.xml");
+  const configurator = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(join(gamingHome, ".config/azahar-emu"), { recursive: true });
+  mkdirSync(join(gamingHome, ".config/ppsspp/PSP/SYSTEM"), {
+    recursive: true,
+  });
+  mkdirSync(join(gamingHome, ".config/Cemu"), { recursive: true });
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(join(binDirectory, "flock"), "#!/usr/bin/env bash\nexit 0\n");
+  chmodSync(join(binDirectory, "flock"), 0o755);
+  writeFileSync(
+    azaharConfig,
+    "[Renderer]\nresolution_factor=4\n\n[UI]\nfullscreen=true\n",
+  );
+  writeFileSync(
+    ppssppConfig,
+    "[Graphics]\nFrameRate = 60\n\n[Achievements]\nAchievementsEnable = True\n",
+  );
+  writeFileSync(
+    ppssppControls,
+    "[ControlMapping]\nPause = 1-111\nSpeedToggle = 1-68\n",
+  );
+  writeFileSync(
+    cemuConfig,
+    '<?xml version="1.0" encoding="UTF-8"?><content><mlc_path>/srv/cemu</mlc_path></content>',
+  );
+
+  try {
+    const initialResult = spawnSync("bash", [configurator, gamingHome], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
+      timeout: 5000,
+    });
+    assert.equal(initialResult.status, 0, initialResult.stderr);
+    assert.ok(
+      readFileSync(cemuConfig, "utf8").includes(
+        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+      ),
+    );
+
+    writeFileSync(
+      cemuConfig,
+      '<?xml version="1.0" encoding="UTF-8"?><content><mlc_path>/srv/cemu</mlc_path><Hotkeys><ToggleFastForward>1 -1</ToggleFastForward><OtherHotkey>keep</OtherHotkey></Hotkeys><language>en</language></content>',
+    );
+
+    for (let run = 0; run < 2; run += 1) {
+      const result = spawnSync("bash", [configurator, gamingHome], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
+        timeout: 5000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+    }
+
+    const azahar = readFileSync(azaharConfig, "utf8");
+    assert.ok(azahar.includes("resolution_factor=4"));
+    assert.ok(azahar.includes("turbo_limit=200"));
+    assert.ok(
+      azahar.includes(
+        "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq=Ctrl+F10",
+      ),
+    );
+    assert.equal(azahar.split("turbo_limit=200").length - 1, 1);
+
+    const ppsspp = readFileSync(ppssppConfig, "utf8");
+    const controls = readFileSync(ppssppControls, "utf8");
+    assert.ok(ppsspp.includes("FrameRate=120"));
+    assert.ok(ppsspp.includes("AchievementsEnable = True"));
+    assert.ok(controls.includes("Pause = 1-111"));
+    assert.ok(controls.includes("SpeedToggle = 1-68"));
+    assert.equal(controls.split("SpeedToggle").length - 1, 1);
+
+    const cemu = readFileSync(cemuConfig, "utf8");
+    assert.ok(cemu.includes("<mlc_path>/srv/cemu</mlc_path>"));
+    assert.ok(cemu.includes("<OtherHotkey>keep</OtherHotkey>"));
+    assert.ok(cemu.includes("<language>en</language>"));
+    assert.ok(
+      cemu.includes(
+        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+      ),
+    );
+    assert.equal(cemu.split("<ToggleFastForward>").length - 1, 1);
+
+    assert.match(
+      readFileSync(`${azaharConfig}.vector-l4-backup`, "utf8"),
+      /resolution_factor=4/,
+    );
+    assert.match(
+      readFileSync(`${ppssppConfig}.vector-l4-backup`, "utf8"),
+      /FrameRate = 60/,
+    );
+
+    writeFileSync(cemuConfig, "<not-cemu />");
+    const partialFailure = spawnSync("bash", [configurator, gamingHome], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` },
+      timeout: 5000,
+    });
+    assert.equal(partialFailure.status, 1);
+    assert.match(partialFailure.stderr, /Failed to configure cemu/);
+    assert.equal(readFileSync(cemuConfig, "utf8"), "<not-cemu />");
+    assert.match(readFileSync(azaharConfig, "utf8"), /turbo_limit=200/);
+    assert.match(readFileSync(ppssppConfig, "utf8"), /FrameRate=120/);
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profiles", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-gaming-"));
+  const testHome = join(temporaryDirectory, "home");
+  const binDirectory = join(temporaryDirectory, "bin");
+  const romDirectory = join(testHome, "ROMs", "n64");
+  const saveDirectory = join(testHome, ".config", "retroarch", "saves");
+  const stateDirectory = join(testHome, ".config", "retroarch", "states");
+  const steamConfigDirectory = join(
+    testHome,
+    ".local",
+    "share",
+    "Steam",
+    "userdata",
+    "70619935",
+    "config",
+  );
+  const steamGridDirectory = join(steamConfigDirectory, "grid");
+  const artworkDirectory = join(temporaryDirectory, "artwork");
+  const xeniaProfileRoot = join(testHome, "xenia-content");
+  const xeniaArguments = join(temporaryDirectory, "xenia-arguments");
+  const romLibrary = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/configure-steam-rom-library.bash",
+      import.meta.url,
+    ),
+  );
+  const xeniaLauncher = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
+      import.meta.url,
+    ),
+  );
+
+  try {
+    mkdirSync(binDirectory, { recursive: true });
+    mkdirSync(romDirectory, { recursive: true });
+    mkdirSync(saveDirectory, { recursive: true });
+    mkdirSync(stateDirectory, { recursive: true });
+    mkdirSync(steamGridDirectory, { recursive: true });
+    mkdirSync(artworkDirectory, { recursive: true });
+
+    writeFileSync(join(romDirectory, "DK64 - Tag Anywhere.n64"), "rom");
+    writeFileSync(join(saveDirectory, "DK64 - Tag Anywhere.srm"), "save");
+    writeFileSync(join(stateDirectory, "DK64 - Tag Anywhere.state1"), "state");
+    const configSource = join(temporaryDirectory, "config.json");
+    const settingsSource = join(temporaryDirectory, "settings.json");
+    const melonDsSource = join(temporaryDirectory, "melonds.opt");
+    writeFileSync(configSource, "{}\n");
+    writeFileSync(settingsSource, "{}\n");
+    writeFileSync(melonDsSource, "option = value\n");
+
+    const reptarAppId = 2_885_808_280;
+    const appIdBytes = Buffer.alloc(4);
+    appIdBytes.writeUInt32LE(reptarAppId);
+    writeFileSync(
+      join(steamConfigDirectory, "shortcuts.vdf"),
+      Buffer.concat([
+        Buffer.from("\x00shortcuts\x00\x000\x00\x02appid\x00", "latin1"),
+        appIdBytes,
+        Buffer.from(
+          "\x01appname\x00Nickelodeon Rugrats - Search for Reptar (Europe)\x00\x08\x08",
+          "latin1",
+        ),
+      ]),
+    );
+    writeFileSync(join(artworkDirectory, "reptar.png"), "horizontal");
+    writeFileSync(join(artworkDirectory, "reptarp.jpg"), "portrait");
+    writeFileSync(join(artworkDirectory, "reptar_icon.ico"), "replacement icon");
+    writeFileSync(join(artworkDirectory, "reptar_hero.remove"), "");
+    writeFileSync(join(artworkDirectory, "reptar_logo.remove"), "");
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.jpg`), "old cover");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.png`),
+      "wrong hero",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_notes.png`),
+      "unrelated",
+    );
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_icon.png`),
+      "referenced icon",
+    );
+
+    writeFileSync(
+      join(binDirectory, "id"),
+      "#!/usr/bin/env bash\nprintf 'gaming\\n'\n",
+    );
+    writeFileSync(join(binDirectory, "pgrep"), "#!/usr/bin/env bash\nexit 1\n");
+    writeFileSync(
+      join(binDirectory, "steam-rom-manager"),
+      "#!/usr/bin/env bash\nexit 0\n",
+    );
+    writeFileSync(
+      join(binDirectory, "find"),
+      "#!/usr/bin/env bash\nfor argument in \"$@\"; do\n  [[ ${argument} == -printf ]] && exit 0\ndone\nexec /usr/bin/find \"$@\"\n",
+    );
+    writeFileSync(join(binDirectory, "sort"), "#!/usr/bin/env bash\ncat\n");
+    writeFileSync(
+      join(binDirectory, "umu-run"),
+      "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >\"${XENIA_ARGUMENTS_LOG}\"\n",
+    );
+    writeFileSync(join(binDirectory, "xenia_canary.exe"), "#!/usr/bin/env bash\n");
+    writeFileSync(join(binDirectory, "sudo"), "#!/usr/bin/env bash\nexit 0\n");
+    writeFileSync(join(binDirectory, "systemctl"), "#!/usr/bin/env bash\nexit 0\n");
+    for (const command of [
+      "id",
+      "pgrep",
+      "steam-rom-manager",
+      "find",
+      "sort",
+      "umu-run",
+      "xenia_canary.exe",
+      "sudo",
+      "systemctl",
+    ]) {
+      chmodSync(join(binDirectory, command), 0o755);
+    }
+
+    const environment = {
+      ...process.env,
+      HOME: testHome,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+    };
+    const libraryResult = spawnSync(
+      "bash",
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(libraryResult.status, 0, libraryResult.stderr);
+    assert.ok(
+      existsSync(
+        join(
+          testHome,
+          "ROMs",
+          "n64-mods",
+          "tag-anywhere",
+          "Donkey Kong 64 - Tag Anywhere.n64",
+        ),
+      ),
+    );
+    assert.equal(
+      readFileSync(
+        join(saveDirectory, "Donkey Kong 64 - Tag Anywhere.srm"),
+        "utf8",
+      ),
+      "save",
+    );
+    assert.equal(
+      readFileSync(
+        join(stateDirectory, "Donkey Kong 64 - Tag Anywhere.state1"),
+        "utf8",
+      ),
+      "state",
+    );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}p.jpg`), "utf8"),
+      "portrait",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}.jpg`)),
+      false,
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.png`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.ico`),
+        "utf8",
+      ),
+      "replacement icon",
+    );
+
+    writeFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "stale");
+    writeFileSync(
+      join(steamGridDirectory, `${reptarAppId}_hero.jpg`),
+      "wrong hero",
+    );
+    const cachedLibraryResult = spawnSync(
+      "bash",
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+      ],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(cachedLibraryResult.status, 0, cachedLibraryResult.stderr);
+    assert.match(cachedLibraryResult.stdout, /already current/);
+    assert.equal(
+      readFileSync(join(steamGridDirectory, `${reptarAppId}.png`), "utf8"),
+      "horizontal",
+    );
+    assert.equal(
+      existsSync(join(steamGridDirectory, `${reptarAppId}_hero.jpg`)),
+      false,
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_notes.png`),
+        "utf8",
+      ),
+      "unrelated",
+    );
+    assert.equal(
+      readFileSync(
+        join(steamGridDirectory, `${reptarAppId}_icon.png`),
+        "utf8",
+      ),
+      "referenced icon",
+    );
+
+    const xboxRom = join(testHome, "halo.iso");
+    const couchControllerLink = join(temporaryDirectory, "couch-controller");
+    writeFileSync(xboxRom, "rom");
+    writeFileSync(couchControllerLink, "controller");
+    const xeniaEnvironment = {
+      ...environment,
+      XENIA_ARGUMENTS_LOG: xeniaArguments,
+      XENIA_PROFILE_ROOT: xeniaProfileRoot,
+      XENIA_PROFILE_XUID: "E0300000C06C287C",
+      VECTOR_COUCH_CONTROLLER_LINK: couchControllerLink,
+      VECTOR_SUDO_COMMAND: join(binDirectory, "sudo"),
+    };
+    const firstLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
+      encoding: "utf8",
+      env: xeniaEnvironment,
+    });
+    assert.equal(firstLaunch.status, 0, firstLaunch.stderr);
+    assert.match(firstLaunch.stdout, /create its default profile/);
+    assert.doesNotMatch(
+      readFileSync(xeniaArguments, "utf8"),
+      /logged_profile_slot_0_xuid/,
+    );
+
+    const generatedXuid = "E0123456789ABCDE";
+    mkdirSync(
+      join(
+        xeniaProfileRoot,
+        generatedXuid,
+        "FFFE07D1",
+        "00010000",
+        generatedXuid,
+      ),
+      { recursive: true },
+    );
+    writeFileSync(
+      join(
+        xeniaProfileRoot,
+        generatedXuid,
+        "FFFE07D1",
+        "00010000",
+        generatedXuid,
+        "Account",
+      ),
+      "account",
+    );
+    const subsequentLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
+      encoding: "utf8",
+      env: xeniaEnvironment,
+    });
+    assert.equal(subsequentLaunch.status, 0, subsequentLaunch.stderr);
+    assert.match(
+      readFileSync(xeniaArguments, "utf8"),
+      new RegExp(`--logged_profile_slot_0_xuid=${generatedXuid}`),
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
 test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", () => {
   const hostConfig = readFileSync(
     new URL("../hosts/vector-development/default.nix", import.meta.url),
@@ -4007,6 +6282,10 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
     new URL("../scripts/wake-vector-development.sh", import.meta.url),
     "utf8",
   );
+  const vectorNetwork = readFileSync(
+    new URL("../scripts/vector_network.py", import.meta.url),
+    "utf8",
+  );
   const shutdown = readFileSync(
     new URL("../scripts/shutdown-vector-development.sh", import.meta.url),
     "utf8",
@@ -4018,16 +6297,30 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
     ),
     "utf8",
   );
+  const powerControl = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/vector-power-control.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
 
   assert.ok(hostConfig.includes("interfaces.enp58s0.wakeOnLan"));
   assert.ok(hostConfig.includes('policy = [ "magic" ]'));
   assert.ok(hostConfig.includes('"ethernet.wake-on-lan" = 64'));
   assert.ok(hostConfig.includes("ensureProfiles.profiles.vector-development-wired"));
   assert.ok(hostConfig.includes("down-on-poweroff = 0"));
+  assert.ok(hostConfig.includes("route-metric = 100"));
   assert.ok(hardwareConfig.includes('"r8169"'));
   assert.ok(hostConfig.includes("network.ssh"));
   assert.ok(hostConfig.includes("port = 2222"));
   assert.ok(hostConfig.includes('restrict,command="/bin/vector-remote-unlock"'));
+  assert.ok(hostConfig.includes("operatorKeys ++ [ powerControllerKey ]"));
+  assert.ok(
+    hostConfig.includes(
+      'restrict,command="${vectorPowerControl}/bin/vector-power-control"',
+    ),
+  );
   assert.ok(hostConfig.includes("AllowTcpForwarding no"));
   assert.ok(hostConfig.includes("PermitTTY no"));
   assert.ok(
@@ -4037,6 +6330,9 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   );
   assert.ok(remoteUnlock.includes("systemd-reply-password"));
   assert.ok(remoteUnlock.includes("cryptsetup:*"));
+  assert.ok(powerControl.includes('case "${SSH_ORIGINAL_COMMAND:-}"'));
+  assert.ok(powerControl.includes("systemctl poweroff"));
+  assert.ok(powerControl.includes('echo "only health and shutdown are available"'));
   assert.ok(hostConfig.includes('matchConfig.Name = "enp58s0"'));
   assert.ok(hostConfig.includes('ClientIdentifier = "mac"'));
 
@@ -4059,7 +6355,21 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   assert.ok(wake.includes("VECTOR_DEVELOPMENT_LUKS_REMOTE_KEY"));
   assert.ok(wake.includes("StrictHostKeyChecking=yes"));
   assert.ok(wake.includes("VECTOR_DEVELOPMENT_INITRD_HOST_PUBLIC_KEY"));
-  assert.ok(wake.includes("for port in (7, 9)"));
+  assert.ok(wake.includes("network_helper=${script_dir}/vector_network.py"));
+  assert.ok(wake.includes("vector_network send-magic-packet"));
+  assert.ok(
+    wake.includes(
+      "tailnet_target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development.tailaa0e46.ts.net}",
+    ),
+  );
+  assert.ok(wake.includes("if port_open \"${address}\" 22"));
+  assert.ok(wake.includes("port_open \"${tailnet_host}\" 22"));
+  assert.ok(vectorNetwork.includes("for port in (7, 9)"));
+  assert.ok(
+    vectorNetwork.includes(
+      'wake_socket.sendto(packet, ("255.255.255.255", port))',
+    ),
+  );
   assert.ok(wake.includes("wake_attempt % 5"));
   assert.ok(wake.includes("for health_attempt in $(seq 1 12)"));
   assert.ok(shutdown.includes('test "$(hostname)" = vector-development'));

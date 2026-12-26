@@ -11,6 +11,7 @@ vertica = "vertica" # Vertica analytics database
 sie = "sie" # split from the SIEM(s) acronym
 ome = "ome" # Open Microscopy Environment
 nd = "nd" # NoDerivatives token in the CC BY-NC-ND SPDX identifier
+sav = "sav" # common emulator save-file extension
 
 [default.extend-identifiers]
 CelesTrak = "CelesTrak" # orbital-data and reference-software publisher
@@ -29,6 +30,8 @@ extend-exclude = [
     "data-products/airaqc/tcga-public-pilot/contracts/assets.json",
     "data-products/airaqc/tcga-public-pilot/contracts/source-index.json",
     "data-products/airaqc/tcga-public-pilot/records/native-corpus.json",
+    # Publisher organ-role evidence retains TCGA patient and tissue-source IDs.
+    "data-products/monusac/challenge-2020/contracts/organ-roles.json",
     # Publisher-authored CryoNuSeg review notes retain their original spelling.
     "data-products/cryonuseg/frozen-he/records/selected-wsis.csv",
     # The pinned PRIDE response retains publisher field names and protocol text.
@@ -36,6 +39,9 @@ extend-exclude = [
     # Vendored CelesTrak SGP4 reference code retains upstream identifiers and
     # comments so local changes remain auditable against the pinned source.
     "cpp/autonomic-satellite-swarm/third_party/sgp4/",
+    # Reviewed upstream patches contain opaque Git object IDs and preserve
+    # upstream source text verbatim.
+    "homelab/images/shelfbridge/*.patch",
     # Deliberate typo examples demonstrating fuzzy search ("machne" -> "machine")
     "ui/content/projects/personal-knowledge-graph/adrs/022-fuse-js.mdx",
     # The typos ADR quotes the misspellings it fixed

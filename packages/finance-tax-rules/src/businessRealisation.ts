@@ -1,3 +1,4 @@
+import { applyBasisPoints as roundTax } from "finance-money";
 import { ruleDataset } from "./data";
 
 export const BUSINESS_REALISATION_TAX_CALCULATION_VERSION =
@@ -200,9 +201,6 @@ export type CapitalRealisationTaxResult = {
     sourceIds: string[];
   };
 };
-
-const roundTax = (amountPence: number, rateBasisPoints: number): number =>
-  Math.round((amountPence * rateBasisPoints) / 10_000);
 
 function qualifiesForBusinessAssetDisposalRelief(
   eligibility: Extract<

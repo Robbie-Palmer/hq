@@ -1,0 +1,88 @@
+---
+title: "ADR 029: Use FlareSolverr as a bounded indexer compatibility adapter"
+date: "2026-12-19"
+status: "Accepted"
+tech_stack: ["FlareSolverr"]
+---
+
+# Context
+
+[ADR 014](/projects/homelab/adrs/014-prowlarr-indexer-management) makes
+Prowlarr the single indexer manager. Some otherwise useful public indexers
+present browser challenges that Prowlarr's HTTP client cannot complete. A
+failing challenge must not encourage disabling TLS validation, adding an
+unreviewed custom scraper, or sending requests outside the programmable VPN
+boundary from
+[ADR 024](/projects/homelab/adrs/024-proton-vpn-programmable-egress).
+
+FlareSolverr accepts a request over a small HTTP API, opens the target in a
+headless browser, and returns the resulting response and cookies. Its
+[official interface](https://github.com/FlareSolverr/FlareSolverr#usage)
+supports an upstream proxy, but the extra browser process has a larger memory
+and security surface than an ordinary indexer request. Challenge providers can
+also change faster than the adapter, so a healthy process does not prove a
+particular indexer works.
+
+# Decision
+
+Run a pinned FlareSolverr deployment as an internal-only K3s service. Route its
+browser traffic through Gluetun's cluster-only HTTP proxy and deny direct
+public egress with a Kubernetes network policy. Restrict callers to Prowlarr,
+and allow FlareSolverr egress only to Gluetun's proxy port, cluster DNS, and a
+policy sentinel's control port. Before every browser container start, an init
+container must reach the sentinel's allowed port, observe its second port as
+blocked, and then re-confirm the allowed port. Do not publish port 8191 to the
+LAN or tailnet.
+
+Configure FlareSolverr in Prowlarr only for explicitly tagged indexers. Keep an
+indexer disabled when its current challenge still fails an end-to-end test;
+FlareSolverr availability alone is not grounds to enable it. Avoid persistent
+browser sessions unless a measured compatibility need justifies retaining
+cookies and browser state.
+
+# Alternatives
+
+## Drop every browser-challenged indexer
+
+This has the smallest attack and maintenance surface. It remains the default
+for an indexer with a working alternative, and it becomes the rollback when
+FlareSolverr no longer solves the challenge. It was not selected as the only
+policy because the maintained ebook acquisition path currently has too few
+independent sources.
+
+## Maintain a custom scraper
+
+A purpose-built client could expose less browser machinery, but it would bind
+the lab to undocumented challenge behavior and require continuous maintenance.
+That is a poor trade for a small personal media workload.
+
+## Expose one unrestricted shared browser service
+
+A general browser endpoint would serve more workloads, but it would also turn
+arbitrary URLs into browser activity from the home network. This decision
+keeps the service private, VPN-routed, and limited to Prowlarr's tagged
+indexers.
+
+# Consequences
+
+Prowlarr can use sources that require a browser challenge without bypassing
+the Proton egress boundary. The declarative deployment, probes, resource
+limits, and network policy make the service observable and fail closed. The
+deployment task applies the FlareSolverr policies before the workload. A small
+internal sentinel serves an allowed and a blocked port from the same process.
+Every FlareSolverr pod proves its own policy enforcement by reaching the
+control port, observing the second port as blocked, and reaching the control
+port again before Kubernetes starts the browser container. A timeout against
+an arbitrary public endpoint is not treated as proof of policy enforcement.
+
+The stack now runs a headless browser with up to 1 GiB of memory and inherits
+FlareSolverr's upstream compatibility and security risks. Indexer provisioning
+must test the complete Prowlarr-to-FlareSolverr-to-indexer path, and must leave
+failed sources disabled. Revisit this decision when maintained non-browser
+sources cover the same content or FlareSolverr stops passing the required
+challenge.
+
+Rollback must disable affected Prowlarr indexers, withdraw the FlareSolverr
+Service, stop its Deployment, and only then remove its network policies.
+Applying an older Kustomize revision does not prune resources that revision no
+longer declares.

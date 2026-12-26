@@ -176,11 +176,11 @@ export const coverageContract = {
           evidence: {
             implementationPaths: [
               "packages/finance-tax-rules/src/historicalSalary.ts",
-              "ui/app/_projects/personal-finance-app/domain/salaryCalculation.ts",
+              "ui/personal-finance-app/domain/salaryCalculation.ts",
             ],
             testPaths: [
               "packages/finance-tax-rules/tests/historicalSalary.test.ts",
-              "ui/app/_projects/personal-finance-app/tests/domain/salaryCalculation.test.ts",
+              "ui/personal-finance-app/tests/domain/salaryCalculation.test.ts",
             ],
             officialRuleSourceIds: [
               "hmrc-income-tax-current-and-past",
@@ -262,12 +262,12 @@ export const coverageContract = {
             implementationPaths: [
               "packages/finance-tax-rules/src/historicalSalary.ts",
               "packages/finance-tax-rules/src/workplacePension.ts",
-              "ui/app/_projects/personal-finance-app/domain/jobMoveScenario.ts",
+              "ui/personal-finance-app/domain/jobMoveScenario.ts",
             ],
             testPaths: [
               "packages/finance-tax-rules/tests/historicalSalary.test.ts",
               "packages/finance-tax-rules/tests/workplacePension.test.ts",
-              "ui/app/_projects/personal-finance-app/tests/domain/jobMoveScenario.test.ts",
+              "ui/personal-finance-app/tests/domain/jobMoveScenario.test.ts",
             ],
             officialRuleSourceIds: [
               "dwp-automatic-enrolment-earnings-bands",
@@ -368,12 +368,12 @@ export const coverageContract = {
               "packages/personal-finance-contracts/src/soleTraderRules.ts",
               "packages/personal-finance-contracts/src/soleTraderScenario.ts",
               "packages/personal-finance-contracts/src/soleTraderTax.ts",
-              "ui/app/_projects/personal-finance-app/components/sole-trader-scenarios.tsx",
+              "ui/personal-finance-app/components/sole-trader-scenarios.tsx",
             ],
             testPaths: [
               "packages/personal-finance-contracts/tests/soleTraderRules.test.ts",
               "packages/personal-finance-contracts/tests/soleTraderScenario.test.ts",
-              "ui/app/_projects/personal-finance-app/tests/components/routes.test.tsx",
+              "ui/personal-finance-app/tests/components/routes.test.tsx",
             ],
             fixturePaths: [
               "packages/personal-finance-contracts/src/soleTraderSyntheticScenarios.ts",

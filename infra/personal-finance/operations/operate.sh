@@ -85,6 +85,13 @@ run_age() {
   mise x age@1.3.2 -- age "$@"
 }
 
+run_terraform() {
+  local mode="$1"
+  shift
+  DOPPLER_PERSONAL_FINANCE_ENV_WRAPPED=1 \
+    bash "$terraform_root/scripts/doppler-terraform-env.sh" "$mode" "$@"
+}
+
 run_step() {
   local id="$1"
   shift
@@ -118,7 +125,8 @@ write_evidence() {
   timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   revision="$(git -C "$terraform_root" rev-parse HEAD)"
   mkdir -p "$evidence_dir"
-  local destination="$evidence_dir/${action}-$(date -u +%Y%m%dT%H%M%SZ).json"
+  local destination
+  destination="$evidence_dir/${action}-$(date -u +%Y%m%dT%H%M%SZ).json"
   jq -n \
     --arg project "project:$project_id" \
     --arg action "$action" \
@@ -193,8 +201,8 @@ production_plan() {
   local plan_file="$evidence_dir/production.tfplan"
   local encrypted_plan="$evidence_dir/production.tfplan.age"
   sensitive_temp_files+=("$plan_file")
-  run_step "terraform-init" terraform -chdir="$terraform_root" init -input=false || return
-  run_step "terraform-plan" terraform -chdir="$terraform_root" plan \
+  run_step "terraform-init" run_terraform plan terraform -chdir="$terraform_root" init -input=false || return
+  run_step "terraform-plan" run_terraform plan terraform -chdir="$terraform_root" plan \
     -input=false -out="$plan_file" || return
   sha256sum "$plan_file" >"$evidence_dir/production.tfplan.sha256" || return
   PLAN_DIGEST="$(cut -d ' ' -f 1 "$evidence_dir/production.tfplan.sha256")" || return
@@ -240,8 +248,8 @@ production_apply() {
     "$actual_digest" "$EXPECTED_PLAN_SHA256" || return
   PLAN_DIGEST="$actual_digest"
   export PLAN_DIGEST
-  run_step "terraform-init" terraform -chdir="$terraform_root" init -input=false || return
-  run_step "terraform-apply-reviewed-plan" terraform -chdir="$terraform_root" apply \
+  run_step "terraform-init" run_terraform apply terraform -chdir="$terraform_root" init -input=false || return
+  run_step "terraform-apply-reviewed-plan" run_terraform apply terraform -chdir="$terraform_root" apply \
     -input=false "$plan_file" || return
   run_step "production-migrate" hook_production_migrate || return
   run_step "production-deploy" hook_production_deploy || return
@@ -258,6 +266,13 @@ require_command mise
 require_command sha256sum
 
 command_name="${1:-}"
+if [[ "$command_name" == production-apply || "$command_name" == production-rollback ]]; then
+  if [[ "${PERSONAL_FINANCE_DEPLOY_DRY_RUN_ONLY:-0}" != 0 || "${PERSONAL_FINANCE_OPERATION_CHECK_ONLY:-0}" != 0 ]]; then
+    echo "Validation-only flags cannot be used to release or roll back production." >&2
+    exit 1
+  fi
+  unset ROLLBACK_REVISION
+fi
 case "$command_name" in
   preview-up)
     [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || usage

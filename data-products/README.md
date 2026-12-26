@@ -15,6 +15,9 @@ Current products:
 - `grandqc/mpp20`: source-native GrandQC MPP20 patch pairs and masks.
 - `nucls/corrected-single-rater`: source-native NuCLS fields of view,
   annotations, ontology, and official fold roles.
+- `monusac/challenge-2020`: source-native MoNuSAC organs, challenge image
+  records, instance annotations, cell classes, annotator roles, and publisher
+  split roles.
 - `pannuke/published-folds`: source-native PanNuke images, six-channel
   instance masks, tissue identities, and three publisher folds.
 - `panda/challenge-2020`: source-native PANDA prostate-biopsy slides, grades,
@@ -46,3 +49,11 @@ Current products:
 
 Projects under `ml-pipelines/` consume these products for training and
 evaluation. Shared packages and orchestration do not own product semantics.
+
+The Pathologize-specific boundary contract lives in
+`packages/pathologize-data-products`. It validates source ownership, stable
+artifact references, composed records, new derived artifacts, and recursive
+lineage through derived products. It also holds bounded migration plans for
+the products listed above. Derived products can consume segmentation masks,
+measurements, embeddings, bags, instances, label evidence, features, and model
+inputs by reference without making this layer responsible for model training.

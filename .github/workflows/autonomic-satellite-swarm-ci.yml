@@ -31,6 +31,19 @@ permissions:
   contents: read
 
 jobs:
+  nix-package:
+    name: Locked Nix package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Build and test the locked package
+        run: mise run //cpp/autonomic-satellite-swarm:nix-flake-check
+
   host:
     name: Host checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
