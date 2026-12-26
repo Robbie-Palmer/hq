@@ -1,22 +1,9 @@
 "use client";
 import type { RentalMonth } from "finance-portfolio";
 import { useState } from "react";
-import { gbp, monthLabel } from "./tradeoff-fields";
+import { gbp, monthLabel, SummaryFigures } from "./tradeoff-fields";
 
-const small = "text-xs text-muted-foreground";
 const panel = "rounded-lg border p-3 space-y-3";
-function Figures({ items }: Readonly<{ items: [string, string][] }>) {
-  return (
-    <dl className="grid grid-cols-2 gap-3 tabular-nums md:grid-cols-4">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt className={small}>{label}</dt>
-          <dd className="font-semibold">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 export function RentalBreakdown({
   months,
 }: Readonly<{ months: RentalMonth[] }>) {
@@ -51,7 +38,7 @@ export function RentalBreakdown({
         value={position}
         onChange={(e) => setIndex(Number(e.target.value))}
       />
-      <Figures
+      <SummaryFigures
         items={[
           ["Rent collected", gbp(m.rent)],
           ["Management", gbp(-m.management)],

@@ -18,6 +18,21 @@ export const selection =
   "h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm";
 export const fieldGrid = "grid grid-cols-2 items-end gap-3 lg:grid-cols-3";
 
+export function SummaryFigures({
+  items,
+}: Readonly<{ items: [string, string][] }>) {
+  return (
+    <dl className="grid grid-cols-2 gap-3 tabular-nums md:grid-cols-4">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="font-semibold">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Amount({
   label,
   value,

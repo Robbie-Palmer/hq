@@ -18,24 +18,11 @@ import {
 import { RentalBreakdown } from "./rental-breakdown";
 import { RetirementRanking } from "./retirement-ranking";
 import { SaleFunding } from "./sale-funding";
-import { compact, gbp, monthLabel } from "./tradeoff-fields";
+import { compact, gbp, monthLabel, SummaryFigures } from "./tradeoff-fields";
 import { useComparison } from "./use-comparison";
 
 const small = "text-xs text-muted-foreground";
 const panel = "rounded-lg border p-3 space-y-3";
-
-function Figures({ items }: Readonly<{ items: [string, string][] }>) {
-  return (
-    <dl className="grid grid-cols-2 gap-3 tabular-nums md:grid-cols-4">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt className={small}>{label}</dt>
-          <dd className="font-semibold">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 type Alternatives = ReturnType<typeof rentalAlternatives>;
 function Paths({ paths }: Readonly<{ paths: Alternatives }>) {
@@ -97,7 +84,7 @@ function Paths({ paths }: Readonly<{ paths: Alternatives }>) {
         <section className="space-y-1 border-t pt-2" key={key}>
           <h5 className="font-medium">{label}</h5>
           <SaleFunding plan={plan} rows={rows} currency="GBP" />
-          <Figures
+          <SummaryFigures
             items={[
               ["End net worth", compact(summary.netWorth)],
               ["End accessible", compact(rows.at(-1)?.accessible ?? 0)],
@@ -215,7 +202,7 @@ export function RentalResults({
   return (
     <>
       <section className="rounded-lg bg-muted/40 border space-y-2 p-3">
-        <Figures
+        <SummaryFigures
           items={[
             [
               rental.existing ? "Opening equity" : "Upfront cash",
@@ -241,7 +228,7 @@ export function RentalResults({
               First {year.length} {year.length === 1 ? "month" : "months"} of
               letting
             </h5>
-            <Figures
+            <SummaryFigures
               items={[
                 ["Rent collected", total("rent")],
                 ["Loan payments and fees", gbp(service)],
