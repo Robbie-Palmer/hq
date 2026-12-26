@@ -12,10 +12,12 @@ import {
   savedRetirementScenarioInput,
   useSavedRetirementScenarioInput,
 } from "../../components/retirement-stress-planner";
+import { initialDraft } from "../../components/retirement-stress-planner-model";
 import {
   type PropertyPeriod,
   propertyTaxes,
 } from "../../domain/propertyForecast";
+import { retirementDefaults } from "../../domain/retirementDefaults";
 import { completionFlows, lettingFlows } from "../../lib/propertySankey";
 import { createAssetTrackerStore } from "../../state/asset-tracker-store";
 
@@ -284,4 +286,91 @@ it("keeps regular cash flows alone for a household without properties", () => {
   );
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.getByText("Own cash flows")).toBeVisible();
+});
+
+it("keeps recorded property tax independent of unrelated saved timelines", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
+  const tracker = selectAssetTrackerViews(createAssetTrackerStore().getState());
+  const saved = savedRetirementScenarioInput({
+    ...tracker,
+    saveRetirementDraft: vi.fn(),
+  });
+  if (!saved.input) throw new Error(saved.error ?? "Missing retirement plan");
+  saved.input.facts.startDate = "2025-04-06";
+  addPropertyForecastFixture(tracker, saved.input.endDate);
+  const rental = tracker.accountDetails.find(
+    (account) => account.id === "cardiff-property",
+  )?.propertyProfile;
+  if (!rental) throw new Error("Missing rental profile");
+  const history = rental.history[0];
+  if (!history) throw new Error("Missing rental history");
+  rental.history[0] = {
+    ...history,
+    rent: 5000,
+    vacancy: 0,
+    management: 0,
+    repairs: 0,
+    insurance: 0,
+  };
+  const unrelated = tracker.householdScenarios[0];
+  if (!unrelated) throw new Error("Missing unrelated timeline");
+  tracker.householdScenarios[0] = {
+    ...unrelated,
+    members: unrelated.members.map((member) => ({
+      ...member,
+      monthlyTakeHome: 100_000,
+    })),
+  };
+  vi.mocked(useAssetTracker, { partial: true }).mockReturnValue(tracker);
+  vi.mocked(useSavedRetirementScenarioInput).mockReturnValue(saved);
+  let periods: PropertyPeriod[] = [];
+  const show = () =>
+    render(
+      <PropertyForecast>
+        {(rows) => {
+          periods = rows;
+          return null;
+        }}
+      </PropertyForecast>,
+    );
+  const incomeTax = () =>
+    [...new Set(periods.map((period) => period.year))].reduce(
+      (total, year) =>
+        total +
+        propertyTaxes(periods, year).reduce(
+          (tax, owner) => tax + owner.incomeTax,
+          0,
+        ),
+      0,
+    );
+  const withUnrelatedPlan = show();
+  const plannedTax = incomeTax();
+  withUnrelatedPlan.unmount();
+  tracker.householdScenarios = [];
+  show();
+  expect(plannedTax).toBeGreaterThan(0);
+  expect(plannedTax).toBeCloseTo(incomeTax(), 2);
+});
+
+it("opens property forecasts on the latest statement after a saved plan", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
+  const tracker = selectAssetTrackerViews(createAssetTrackerStore().getState());
+  const opening = tracker.valuationDate;
+  if (!opening) throw new Error("Missing statement date");
+  tracker.retirementDraft = {
+    ...initialDraft(retirementDefaults("2020-01-01", 42_000, [])),
+    currency: "GBP",
+    plannedRetirementDate: "2020-01-01",
+  };
+  const saved = savedRetirementScenarioInput({
+    ...tracker,
+    saveRetirementDraft: vi.fn(),
+  });
+  expect(saved.error).toBeNull();
+  expect(saved.input?.facts).toMatchObject({
+    startDate: opening,
+    plannedRetirementDate: opening,
+  });
 });

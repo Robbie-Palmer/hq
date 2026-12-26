@@ -10,6 +10,7 @@ import { ukProperty } from "../domain/recordedProperties";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { useSavedRetirementScenarioInput } from "./retirement-stress-planner";
 import {
+  availablePensions,
   compareHousehold,
   fresh,
   type ScenarioInput,
@@ -24,20 +25,21 @@ function scopeMemberId(tracker: ScenarioTracker) {
 }
 
 function recordedScenario(tracker: ScenarioTracker, input: ScenarioInput) {
-  const saved = tracker.householdScenarios.find(
-    (scenario) =>
-      scenario.scopeMemberId === scopeMemberId(tracker) &&
-      scenario.currency === "GBP" &&
-      scenario.endDate === input.endDate,
+  const scenario = fresh(input, tracker);
+  const planned = new Set(
+    input.facts.contributionPlans?.map((plan) => plan.accountId),
   );
-  if (!saved) return fresh(input, tracker);
   return {
-    ...saved,
-    compareId: undefined,
-    events: undefined,
-    propertyChanges: undefined,
-    rental: undefined,
-    savings: undefined,
+    ...scenario,
+    members: scenario.members.map((member) => {
+      if (!member.monthlyPension || member.pensionAccountId) return member;
+      const pensions = availablePensions(input, tracker, member.memberId);
+      const destination =
+        pensions.find((pension) => planned.has(pension.id)) ?? pensions[0];
+      return destination
+        ? { ...member, pensionAccountId: destination.id }
+        : { ...member, monthlyPension: 0 };
+    }),
   };
 }
 

@@ -111,23 +111,29 @@ export function savedRetirementScenarioInput(tracker: PlannerTracker) {
   try {
     const { inputs, defaults } = trackedInputs(tracker);
     const saved = tracker.retirementDraft;
-    const draft: RetirementStressDraft =
+    const stored: RetirementStressDraft =
       saved?.currency === tracker.baseCurrency
         ? {
             ...saved,
             pensionAccessOverride: saved.pensionAccessOverride ?? "",
           }
         : initialDraft(defaults);
-    const planned =
-      draft.startDate === defaults.startDate
-        ? inputs
-        : plannerInputs(tracker, draft.startDate);
-    if (!planned.accounts.some((account) => account.latestBalance != null))
+    // Current balances supersede the saved opening date. A work change that
+    // has already passed becomes an immediate change at the new opening.
+    const draft = {
+      ...stored,
+      startDate: defaults.startDate,
+      plannedRetirementDate:
+        stored.plannedRetirementDate < defaults.startDate
+          ? defaults.startDate
+          : stored.plannedRetirementDate,
+    };
+    if (!inputs.accounts.some((account) => account.latestBalance != null))
       return { error: "Add an opening balance before forecasting property." };
     if (draft.annualSpending <= 0)
       return { error: "Add annual spending before forecasting property." };
     const schedule = retirementMortgagePlan(
-      planned.accounts,
+      inputs.accounts,
       tracker.financialIndependence.mortgages ?? [],
       { startDate: draft.startDate, valuationDate: defaults.startDate },
       tracker.financialIndependence.spendingBasis,
@@ -140,7 +146,7 @@ export function savedRetirementScenarioInput(tracker: PlannerTracker) {
         tracker.baseCurrency,
         draft.startDate,
       ),
-      recurringFlows: planned.recurringFlows,
+      recurringFlows: inputs.recurringFlows,
       housingAccounts: retirementHousingAccounts(tracker),
     });
     return {
