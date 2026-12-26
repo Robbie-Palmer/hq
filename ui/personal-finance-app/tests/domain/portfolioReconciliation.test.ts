@@ -616,6 +616,7 @@ describe("reconcilePortfolio", () => {
     expect(housingPosition?.mortgagePayments?.length).toBeGreaterThan(0);
     expect(housingPosition?.mortgagePayments?.[0]).toMatchObject({
       accountId: "mortgage",
+      openingBalance: expect.any(Number),
       principal: expect.any(Number),
       interest: expect.any(Number),
       fees: expect.any(Number),

@@ -45,7 +45,14 @@ describe("projectHousingCosts", () => {
     const currentPosition = {
       ...position,
       mortgagePayments: [
-        { date: "2026-02-01", principal: 500, interest: 750, fees: 20 },
+        {
+          accountId: "mortgage",
+          date: "2026-02-01",
+          openingBalance: 200_000,
+          principal: 500,
+          interest: 750,
+          fees: 20,
+        },
       ],
     };
     const outcome = compareHousingStrategy(
@@ -62,6 +69,69 @@ describe("projectHousingCosts", () => {
       netWorth: 499_230,
       mortgageDebt: 199_500,
       cumulativeInterest: 750,
+    });
+  });
+
+  it("uses the scheduled balance and clears stale debt after the final payment", () => {
+    const currentPosition = {
+      ...position,
+      mortgageBalance: 300,
+      mortgagePayments: [
+        {
+          accountId: "mortgage",
+          date: "2026-01-01",
+          openingBalance: 200,
+          principal: 150,
+          interest: 0,
+          fees: 0,
+        },
+        {
+          accountId: "mortgage",
+          date: "2026-02-01",
+          openingBalance: 50,
+          principal: 50,
+          interest: 0,
+          fees: 0,
+        },
+      ],
+    };
+    const outcome = compareHousingStrategy(
+      currentPosition,
+      assumptions({ annualOwnershipCost: 0 }),
+    );
+
+    expect(
+      projectHousingCosts(currentPosition, outcome, "2026-03-01", 0)[0],
+    ).toMatchObject({ mortgageDebt: 0 });
+  });
+
+  it("includes interest and fees due on the projection start date", () => {
+    const currentPosition = {
+      ...position,
+      mortgageBalance: 200,
+      mortgagePayments: [
+        {
+          accountId: "mortgage",
+          date: position.asOfDate,
+          openingBalance: 200,
+          principal: 150,
+          interest: 10,
+          fees: 9,
+        },
+      ],
+    };
+    const outcome = compareHousingStrategy(
+      currentPosition,
+      assumptions({ annualOwnershipCost: 0 }),
+    );
+
+    expect(
+      projectHousingCosts(currentPosition, outcome, position.asOfDate, 0)[0],
+    ).toEqual({
+      date: position.asOfDate,
+      netWorth: 499_981,
+      mortgageDebt: 50,
+      cumulativeInterest: 10,
     });
   });
 

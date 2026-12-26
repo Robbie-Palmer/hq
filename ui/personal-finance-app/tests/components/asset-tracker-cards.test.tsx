@@ -410,7 +410,16 @@ describe("HousingStrategyPlanner", () => {
         annualInvestableIncome: 48_000,
         annualMortgageExpenditureRemoved: 0,
         annualMortgageCashRequired: 10_000,
-        mortgagePayments: [],
+        mortgagePayments: [
+          {
+            accountId: "mortgage",
+            date: "2046-01-01",
+            openingBalance: 200_000,
+            principal: 200_000,
+            interest: 0,
+            fees: 0,
+          },
+        ],
         expectedRealReturn: 0.04,
         withdrawalRate: 0.04,
         mortgagePayoffDate: "2046-01-01",

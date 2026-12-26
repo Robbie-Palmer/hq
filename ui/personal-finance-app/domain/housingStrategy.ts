@@ -24,6 +24,11 @@ export type HousingStrategyKind =
   | "downsize"
   | "equity-release";
 
+export type HousingMortgagePayment = ProjectedMortgagePayment & {
+  accountId: string;
+  openingBalance: number;
+};
+
 export type HousingPlanningPosition = {
   asOfDate: string;
   totalNetWorth: number;
@@ -41,7 +46,7 @@ export type HousingPlanningPosition = {
   /** Mortgage interest and fees removed from the long-term spending basis. */
   annualMortgageExpenditureRemoved: number;
   annualMortgageCashRequired?: number;
-  mortgagePayments?: readonly ProjectedMortgagePayment[];
+  mortgagePayments?: readonly HousingMortgagePayment[];
   expectedRealReturn: number;
   withdrawalRate: number;
   mortgagePayoffDate: string | null;
@@ -419,7 +424,7 @@ function housingMortgagePayments(
   repository: AssetTrackerRepository,
   financialIndependence: PortfolioFinancialIndependence,
   balances: ReadonlyMap<string, number>,
-): readonly ProjectedMortgagePayment[] | undefined {
+): readonly HousingMortgagePayment[] | undefined {
   const mortgageIds = [...repository.accounts.values()]
     .filter(
       (account) =>
@@ -439,6 +444,7 @@ function housingMortgagePayments(
     (tracked.get(id)?.payments ?? []).map((payment) => ({
       accountId: id,
       date: payment.date,
+      openingBalance: payment.openingBalance,
       principal: payment.principal,
       interest: payment.interest,
       fees: payment.fees,

@@ -1,25 +1,50 @@
 import { addMonths, format, parseISO } from "date-fns";
 import { closingBalance } from "finance-portfolio/ledger";
 import type {
+  HousingMortgagePayment,
   HousingPlanningPosition,
   HousingStrategyOutcome,
 } from "./housingStrategy";
+
+const NO_PAYMENTS = { principal: 0, interest: 0, fees: 0 };
+
+function totalPayments(payments: readonly HousingMortgagePayment[]) {
+  return payments.reduce(
+    (total, payment) => ({
+      principal: total.principal + payment.principal,
+      interest: total.interest + payment.interest,
+      fees: total.fees + payment.fees,
+    }),
+    NO_PAYMENTS,
+  );
+}
 
 function paymentsDuring(
   payments: NonNullable<HousingPlanningPosition["mortgagePayments"]>,
   after: string,
   through: string,
 ) {
-  return payments
-    .filter(({ date }) => date > after && date <= through)
-    .reduce(
-      (total, payment) => ({
-        principal: total.principal + payment.principal,
-        interest: total.interest + payment.interest,
-        fees: total.fees + payment.fees,
-      }),
-      { principal: 0, interest: 0, fees: 0 },
+  return totalPayments(
+    payments.filter(({ date }) => date > after && date <= through),
+  );
+}
+
+function scheduledMortgageBalance(
+  payments: NonNullable<HousingPlanningPosition["mortgagePayments"]>,
+  startDate: string,
+) {
+  const balances = new Map<string, number>();
+  for (const payment of payments.toSorted((a, b) =>
+    a.date.localeCompare(b.date),
+  )) {
+    if (payment.date < startDate || balances.has(payment.accountId)) continue;
+    const principalDue = payment.date === startDate ? payment.principal : 0;
+    balances.set(
+      payment.accountId,
+      Math.max(0, payment.openingBalance - principalDue),
     );
+  }
+  return [...balances.values()].reduce((total, balance) => total + balance, 0);
 }
 
 export function projectHousingCosts(
@@ -30,19 +55,25 @@ export function projectHousingCosts(
 ) {
   const start = parseISO(startDate);
   const payments = position.mortgagePayments ?? [];
-  const paidBeforeStart = paymentsDuring(payments, "", startDate).principal;
-  const currentMortgage = Math.max(
-    0,
-    position.mortgageBalance - paidBeforeStart,
-  );
+  const currentMortgage =
+    position.mortgagePayments == null
+      ? position.mortgageBalance
+      : scheduledMortgageBalance(position.mortgagePayments, startDate);
   const refinancing = outcome.kind === "equity-release";
   const staying = outcome.kind === "stay";
+  const openingPayment =
+    staying || refinancing
+      ? totalPayments(payments.filter(({ date }) => date === startDate))
+      : NO_PAYMENTS;
   let mortgageDebt = 0;
   if (staying) mortgageDebt = currentMortgage;
   else if (refinancing)
     mortgageDebt = currentMortgage + outcome.equityReleaseAdvance;
-  let netWorth = outcome.totalNetWorth;
-  let cumulativeInterest = 0;
+  let netWorth = closingBalance(outcome.totalNetWorth, {
+    withdrawals: openingPayment.interest,
+    fees: openingPayment.fees,
+  });
+  let cumulativeInterest = openingPayment.interest;
   const annualRunningCosts =
     outcome.annualRent +
     outcome.annualOwnershipCost +
