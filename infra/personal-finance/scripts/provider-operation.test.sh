@@ -238,6 +238,123 @@ grep -Fq '"deployment":"preview"' "$temp_dir/stderr"
 if grep -Eq 'postgresql://|sensitive-fixture' "$temp_dir/stdout" "$temp_dir/stderr"; then
   fail "preview migration diagnostics leaked"
 fi
+
+fake_health_attempts="$temp_dir/health-attempts"
+fake_sleep_log="$temp_dir/sleep.log"
+cat >"$fake_api_bin/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+output=""
+request="GET"
+url=""
+write_out=""
+while (($# > 0)); do
+  case "$1" in
+    --output)
+      output="$2"
+      shift 2
+      ;;
+    --request)
+      request="$2"
+      shift 2
+      ;;
+    --url)
+      url="$2"
+      shift 2
+      ;;
+    --write-out)
+      write_out="$2"
+      shift 2
+      ;;
+    --connect-timeout | --max-time | --header | --data | --data-binary)
+      shift 2
+      ;;
+    --fail | --silent | --show-error)
+      shift
+      ;;
+    *)
+      echo "Unexpected fake curl argument: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[[ -n "$output" && -n "$url" ]]
+case "$url" in
+  */health)
+    [[ "$write_out" == '%{http_code}' ]]
+    attempts="$(cat "$FAKE_HEALTH_ATTEMPTS" 2>/dev/null || printf '0')"
+    attempts="$((attempts + 1))"
+    printf '%s\n' "$attempts" >"$FAKE_HEALTH_ATTEMPTS"
+    status="$(printf '%s\n' "$FAKE_HEALTH_RESPONSES" | cut -d, -f"$attempts")"
+    if [[ -z "$status" ]]; then
+      status="${FAKE_HEALTH_RESPONSES##*,}"
+    fi
+    if [[ "$status" == "200" ]]; then
+      printf '%s\n' '{"status":"ok"}' >"$output"
+    else
+      printf '%s\n' '{"status":"starting"}' >"$output"
+    fi
+    printf '%s' "$status"
+    ;;
+  */api/canary/household)
+    [[ "$request" == "GET" || "$request" == "PUT" ]]
+    printf '%s\n' '{"id":"synthetic-household-preview-canary","classification":"synthetic-only","label":"synthetic household"}' >"$output"
+    ;;
+  */api/v1/households)
+    [[ "$write_out" == '%{http_code}' ]]
+    printf '%s\n' '{}' >"$output"
+    printf '401'
+    ;;
+  */capture/)
+    [[ "$request" == "POST" ]]
+    printf '%s\n' '{}' >"$output"
+    ;;
+  *)
+    echo "Unexpected fake curl request: $request $url" >&2
+    exit 2
+    ;;
+esac
+EOF
+chmod 700 "$fake_api_bin/curl"
+cat >"$fake_api_bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == "5" ]]
+printf '%s\n' "$1" >>"$FAKE_SLEEP_LOG"
+EOF
+chmod 700 "$fake_api_bin/sleep"
+
+printf '0\n' >"$fake_health_attempts"
+: >"$fake_sleep_log"
+assert_fails env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
+  PATH="$fake_api_bin:$PATH" FAKE_HEALTH_ATTEMPTS="$fake_health_attempts" \
+  FAKE_HEALTH_RESPONSES=503 FAKE_SLEEP_LOG="$fake_sleep_log" \
+  bash "$provider" preview-smoke
+grep -Fq 'preview health returned HTTP 503' "$temp_dir/stderr"
+grep -Fqx 1 "$fake_health_attempts"
+[[ ! -s "$fake_sleep_log" ]] || fail "preview smoke retried a non-404 response"
+
+printf '0\n' >"$fake_health_attempts"
+: >"$fake_sleep_log"
+assert_fails env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
+  PATH="$fake_api_bin:$PATH" FAKE_HEALTH_ATTEMPTS="$fake_health_attempts" \
+  FAKE_HEALTH_RESPONSES=404 FAKE_SLEEP_LOG="$fake_sleep_log" \
+  bash "$provider" preview-smoke
+grep -Fq 'preview route did not become ready' "$temp_dir/stderr"
+grep -Fqx 6 "$fake_health_attempts"
+[[ "$(wc -l <"$fake_sleep_log")" == "5" ]] || fail "preview smoke exceeded its retry delay bound"
+
+printf '0\n' >"$fake_health_attempts"
+: >"$fake_sleep_log"
+assert_succeeds env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
+  PATH="$fake_api_bin:$PATH" FAKE_HEALTH_ATTEMPTS="$fake_health_attempts" \
+  FAKE_HEALTH_RESPONSES=404,404,200 FAKE_SLEEP_LOG="$fake_sleep_log" \
+  bash "$provider" preview-smoke
+grep -Fqx 3 "$fake_health_attempts"
+[[ "$(wc -l <"$fake_sleep_log")" == "2" ]] || fail "preview smoke used an unexpected retry delay count"
+unlink "$fake_api_bin/sleep"
 unlink "$preview_context"
 
 production_origin=https://example.invalid
