@@ -45,6 +45,7 @@ import { RetirementStopSearch } from "./retirement-stop-search";
 import { RetirementStressAssumptions } from "./retirement-stress-assumptions";
 import {
   calculateRetirementStressComparison,
+  initialDraft,
   type RetirementPlannerAccount,
   type RetirementStressDraft,
   retirementAccounts,
@@ -104,6 +105,71 @@ function trackedInputs(tracker: PlannerTracker) {
       }
     : null;
   return { inputs, defaults, continuation };
+}
+
+export function savedRetirementScenarioInput(tracker: PlannerTracker) {
+  try {
+    const { inputs, defaults } = trackedInputs(tracker);
+    const saved = tracker.retirementDraft;
+    const stored: RetirementStressDraft =
+      saved?.currency === tracker.baseCurrency
+        ? {
+            ...saved,
+            pensionAccessOverride: saved.pensionAccessOverride ?? "",
+          }
+        : initialDraft(defaults);
+    // Current balances supersede the saved opening date. A work change that
+    // has already passed becomes an immediate change at the new opening.
+    const draft = {
+      ...stored,
+      startDate: defaults.startDate,
+      plannedRetirementDate:
+        stored.plannedRetirementDate < defaults.startDate
+          ? defaults.startDate
+          : stored.plannedRetirementDate,
+    };
+    if (!inputs.accounts.some((account) => account.latestBalance != null))
+      return { error: "Add an opening balance before forecasting property." };
+    if (draft.annualSpending <= 0)
+      return { error: "Add annual spending before forecasting property." };
+    const schedule = retirementMortgagePlan(
+      inputs.accounts,
+      tracker.financialIndependence.mortgages ?? [],
+      { startDate: draft.startDate, valuationDate: defaults.startDate },
+      tracker.financialIndependence.spendingBasis,
+    );
+    const { comparison, error } = calculateRetirementStressComparison({
+      draft,
+      ...schedule,
+      plannedFlows: plannedMovements(
+        tracker.baselineCashFlows ?? [],
+        tracker.baseCurrency,
+        draft.startDate,
+      ),
+      recurringFlows: inputs.recurringFlows,
+      housingAccounts: retirementHousingAccounts(tracker),
+    });
+    return {
+      input: comparison?.stopSearch,
+      error: error ?? (comparison ? null : "Check the retirement plan."),
+    };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof Error ? cause.message : "Check the retirement plan.",
+    };
+  }
+}
+
+export function useSavedRetirementScenarioInput(enabled = true) {
+  const tracker = useAssetTracker(selectRetirementStressPlanner);
+  return useMemo(
+    () =>
+      enabled
+        ? savedRetirementScenarioInput(tracker)
+        : { input: undefined, error: null },
+    [tracker, enabled],
+  );
 }
 
 function SpendingAssumptions({

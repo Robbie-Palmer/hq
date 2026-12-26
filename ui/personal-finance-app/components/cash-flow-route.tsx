@@ -6,6 +6,8 @@ import { CashCalendar } from "./cash-calendar";
 import { FlowSankeyChart } from "./flow-sankey-chart";
 import { IncomeExpenditureChart } from "./income-expenditure-chart";
 import { IncomeHistoryImportDrawer } from "./income-history-import-drawer";
+import { PropertyFlows } from "./property-flows";
+import { PropertyForecast } from "./property-forecast";
 import { RecordTransferDrawer } from "./record-transfer-drawer";
 import { RecurringFlowsManager } from "./recurring-flows-manager";
 import { SpendingReview } from "./spending-review";
@@ -31,7 +33,16 @@ export function CashFlowRoute() {
             id: "map",
             label: "Flow map",
             content: (
-              <FlowSankeyChart data={flowSankeyData} currency={baseCurrency} />
+              <PropertyForecast
+                regular={
+                  <FlowSankeyChart
+                    data={flowSankeyData}
+                    currency={baseCurrency}
+                  />
+                }
+              >
+                {(periods) => <PropertyFlows periods={periods} />}
+              </PropertyForecast>
             ),
           },
           {
