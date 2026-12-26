@@ -343,7 +343,7 @@ export function applyTimeline(
   return plan;
 }
 
-function addCashFlows(
+export function addCashFlows(
   flows: PlanFlow[],
   e: Extract<TimelineEvent, { amount: number }>,
   dates: string[],
@@ -361,7 +361,7 @@ function addCashFlows(
 
 // Credits can run beyond employment. Both the preview and a saved copy
 // attach them to the claimant, without creating a fictitious paid role.
-function withCredits(plan: HouseholdPlan, events: TimelineEvent[]) {
+export function withCredits(plan: HouseholdPlan, events: TimelineEvent[]) {
   return plan.statePensions?.map((p) => {
     const credits = events.flatMap((e) =>
       e.kind === "break" && e.memberId === p.memberId && e.niCredits

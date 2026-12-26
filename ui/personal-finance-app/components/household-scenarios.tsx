@@ -6,10 +6,12 @@ import {
   RiskMixSchema,
 } from "personal-finance-contracts/planner-drafts";
 import { useId, useMemo, useState } from "react";
+import { planningMembers } from "../domain/statePension";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { HouseholdAllocation } from "./household-allocation";
 import { HousingAlternatives } from "./housing-alternatives";
 import { MonthlyOptimiser } from "./monthly-optimiser";
+import { ProtectionComparison } from "./protection-comparison";
 import { RecordedProperties } from "./recorded-properties";
 import { RentalPlanner } from "./rental-planner";
 import { SavingSchedule, SavingSummary } from "./saving-schedule";
@@ -273,13 +275,14 @@ function SavingSearch({
   );
 }
 
-function Results({
-  comparison,
-  editor,
-}: Readonly<{
+type ResultsProps = Readonly<{
   comparison: Comparison;
   editor: ReturnType<typeof useTimelineDraft>;
-}>) {
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+}>;
+
+function Results({ comparison, editor, input, tracker }: ResultsProps) {
   const { baseline, result, tax } = comparison;
   if (!result) return <p role="alert">{comparison.error}</p>;
   const summary = result.summary;
@@ -317,6 +320,14 @@ function Results({
         />
       )}
       <ScenarioStatement projection={result} />
+      {editor.draft.currency === "GBP" && (
+        <ProtectionSection
+          editor={editor}
+          input={input}
+          tracker={tracker}
+          plan={result.plan}
+        />
+      )}
       <SavingSearch result={result} editor={editor} />
       <HouseholdAllocation
         plan={result.plan}
@@ -325,6 +336,44 @@ function Results({
       />
       <Balances result={result} />
     </div>
+  );
+}
+
+function ProtectionSection({
+  editor,
+  input,
+  tracker,
+  plan,
+}: Readonly<{
+  editor: ReturnType<typeof useTimelineDraft>;
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+  plan: NonNullable<Comparison["result"]>["plan"];
+}>) {
+  const [open, setOpen] = useState(false);
+  const { draft, set } = editor;
+  return (
+    <details
+      className="space-y-3 border-t pt-3"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-medium">
+        Compare insurance and protection
+      </summary>
+      {open && (
+        <ProtectionComparison
+          key={draft.id}
+          s={draft}
+          change={(protection) => set({ ...draft, protection })}
+          start={input.facts.startDate}
+          people={planningMembers(tracker.household)}
+          pay={tracker.employmentPayReferences}
+          evidence={tracker.pensionEvidence()}
+          plan={plan}
+          apply={set}
+        />
+      )}
+    </details>
   );
 }
 function Introduction({ start }: Readonly<{ start: string }>) {
@@ -458,7 +507,12 @@ function Editor({
       <Button variant="outline" onClick={() => editor.open()}>
         Reset household timeline
       </Button>
-      <Results comparison={comparison} editor={editor} />
+      <Results
+        comparison={comparison}
+        editor={editor}
+        input={input}
+        tracker={tracker}
+      />
     </fieldset>
   );
 }
