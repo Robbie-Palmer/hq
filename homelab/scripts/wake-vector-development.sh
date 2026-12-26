@@ -4,6 +4,7 @@ set -euo pipefail
 doppler_project=${VECTOR_DEVELOPMENT_DOPPLER_PROJECT:-homelab}
 doppler_config=${VECTOR_DEVELOPMENT_DOPPLER_CONFIG:-prd_remote_development_host}
 skip_health=${VECTOR_DEVELOPMENT_SKIP_HEALTH:-0}
+lan_grace_seconds=${VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS:-10}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 network_helper=${script_dir}/vector_network.py
 known_hosts=$(mktemp "${TMPDIR:-/tmp}/vector-initrd-known-hosts.XXXXXX")
@@ -24,6 +25,11 @@ if [[ ${skip_health} != 0 && ${skip_health} != 1 ]]; then
   echo "VECTOR_DEVELOPMENT_SKIP_HEALTH must be 0 or 1" >&2
   exit 2
 fi
+if [[ ! ${lan_grace_seconds} =~ ^[0-9]+$ ]]; then
+  echo "VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS must be a non-negative integer" >&2
+  exit 2
+fi
+lan_grace_seconds=$((10#${lan_grace_seconds}))
 
 secret() {
   local name=$1
@@ -86,8 +92,12 @@ vector_network() {
 port_open() {
   local host=$1
   local port=$2
+  local timeout_seconds=${3:-2}
 
-  vector_network port-open --host "${host}" --port "${port}" --timeout-seconds 2
+  vector_network port-open \
+    --host "${host}" \
+    --port "${port}" \
+    --timeout-seconds "${timeout_seconds}"
 }
 
 send_magic_packet() {
@@ -95,11 +105,35 @@ send_magic_packet() {
 }
 
 running_target() {
+  local deadline
+  local probe_timeout
+  local remaining
+
   if port_open "${address}" 22; then
     printf '%s\n' "${lan_target}"
     return
   fi
   if [[ ${tailnet_host} != "${address}" ]] && port_open "${tailnet_host}" 22; then
+    deadline=$(($(date +%s) + lan_grace_seconds))
+    while true; do
+      remaining=$((deadline - $(date +%s)))
+      if ((remaining <= 0)); then
+        break
+      fi
+      sleep 1
+      remaining=$((deadline - $(date +%s)))
+      if ((remaining <= 0)); then
+        break
+      fi
+      probe_timeout=${remaining}
+      if ((probe_timeout > 2)); then
+        probe_timeout=2
+      fi
+      if port_open "${address}" 22 "${probe_timeout}"; then
+        printf '%s\n' "${lan_target}"
+        return
+      fi
+    done
     printf '%s\n' "${tailnet_target}"
     return
   fi
