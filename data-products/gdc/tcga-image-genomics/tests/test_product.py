@@ -22,6 +22,7 @@ from gdc_tcga_image_genomics.product import (
     _output_path,
     load_contracts,
     load_native_records,
+    load_published_generation,
     publish_product,
     validate_partitions,
     validate_status,
@@ -233,6 +234,41 @@ def test_failed_directory_replacement_restores_the_previous_product(
 
     assert {path.name: path.read_bytes() for path in output.iterdir()} == before
     assert not list(tmp_path.glob(".outputs.*-*"))
+
+
+def test_snapshot_reader_retries_when_publication_changes_mid_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "outputs"
+    publish_product(FIXTURE_ROOT, output)
+    changed_source = tmp_path / "changed-source"
+    shutil.copytree(FIXTURE_ROOT, changed_source)
+    page_path = changed_source / "molecular_evidence/page-00000.json"
+    page = json.loads(page_path.read_text(encoding="utf-8"))
+    page["data"]["hits"][0]["file_name"] = "changed-generation.tsv"
+    page_path.write_text(json.dumps(page), encoding="utf-8")
+    read_bytes = Path.read_bytes
+    publication_changed = False
+
+    def read_across_publication(path: Path) -> bytes:
+        nonlocal publication_changed
+        content = read_bytes(path)
+        if not publication_changed and path.parent == output and path.name == "artifacts.jsonl":
+            publication_changed = True
+            publish_product(changed_source, output)
+        return content
+
+    monkeypatch.setattr(Path, "read_bytes", read_across_publication)
+
+    generation = load_published_generation(output)
+    artifacts = [json.loads(line) for line in generation.files["artifacts.jsonl"].splitlines()]
+
+    assert publication_changed
+    assert "changed-generation.tsv" in {artifact["file_name"] for artifact in artifacts}
+    assert (
+        generation.generation_id
+        == json.loads(read_bytes(output / "generation.json"))["generation_id"]
+    )
 
 
 @pytest.mark.parametrize(

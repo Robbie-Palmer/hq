@@ -27,8 +27,8 @@ stages:
       size: 1224
     - path: src/gdc_tcga_image_genomics
       hash: md5
-      md5: 4f13e26b7d159bcbf604d59baf7ffa35.dir
-      size: 37689
+      md5: 6c7dba95b6465a550bea9b331432a92c.dir
+      size: 40492
       nfiles: 5
     - path: uv.lock
       hash: md5
@@ -47,6 +47,10 @@ stages:
       hash: md5
       md5: a35efe2083751972b60ffdb2a0d0ac60
       size: 822
+    - path: outputs/verification/generation.json
+      hash: md5
+      md5: 773f3d81537bc7b5a4526d2fe6fdec02
+      size: 1368
     - path: outputs/verification/leakage-groups.jsonl
       hash: md5
       md5: 7b720584d2f22119b5afc42efb873bda

@@ -16,6 +16,7 @@ from gdc_tcga_image_genomics.models import (
     AssociatedEntity,
     BiospecimenChain,
     GdcFile,
+    GenerationManifest,
     NativeRecord,
     PartitionAssignment,
     QueryContract,
@@ -25,10 +26,27 @@ from gdc_tcga_image_genomics.models import (
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 _SLIDE_IMAGE_DATA_TYPE = "Slide Image"
+_PRODUCT_FILENAMES = (
+    "annotations.jsonl",
+    "artifacts.jsonl",
+    "case-links.jsonl",
+    "leakage-groups.jsonl",
+    "lineage.json",
+    "metrics.json",
+    "missingness.json",
+    "native-records.jsonl",
+    "source-semantics.json",
+)
 
 
 class ProductError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class PublishedGeneration:
+    generation_id: str
+    files: dict[str, bytes]
 
 
 def _read_object(path: Path) -> dict[str, Any]:
@@ -491,6 +509,41 @@ def load_native_records(path: Path) -> list[NativeRecord]:
     ]
 
 
+def load_published_generation(output_root: Path, *, attempts: int = 3) -> PublishedGeneration:
+    if attempts < 1:
+        raise ValueError("publication read attempts must be positive")
+    manifest_path = output_root / "generation.json"
+    for _attempt in range(attempts):
+        try:
+            manifest_bytes = manifest_path.read_bytes()
+            manifest = GenerationManifest.model_validate_json(manifest_bytes)
+            if set(manifest.files) != set(_PRODUCT_FILENAMES):
+                raise ProductError("publication manifest has an unexpected file set")
+            manifest_files = {
+                filename: details.model_dump(mode="json")
+                for filename, details in manifest.files.items()
+            }
+            if manifest.generation_id != artifact_files.sha256_bytes(
+                artifact_files.canonical_bytes(manifest_files)
+            ):
+                raise ProductError("publication manifest has an invalid generation ID")
+            files = {
+                filename: (output_root / filename).read_bytes() for filename in _PRODUCT_FILENAMES
+            }
+            if manifest_path.read_bytes() != manifest_bytes:
+                continue
+        except FileNotFoundError:
+            continue
+        if any(
+            artifact_files.sha256_bytes(files[filename]) != manifest.files[filename].sha256
+            or len(files[filename]) != manifest.files[filename].bytes
+            for filename in _PRODUCT_FILENAMES
+        ):
+            continue
+        return PublishedGeneration(generation_id=manifest.generation_id, files=files)
+    raise ProductError("could not read one complete published generation")
+
+
 def _remove_directory(path: Path) -> None:
     if path.is_symlink():
         path.unlink()
@@ -584,6 +637,21 @@ def _write_product_outputs(
                 "or split semantics."
             ),
         },
+    )
+    files = {
+        filename: {
+            "bytes": (output_root / filename).stat().st_size,
+            "sha256": artifact_files.sha256_file(output_root / filename),
+        }
+        for filename in _PRODUCT_FILENAMES
+    }
+    _write_json(
+        output_root,
+        "generation.json",
+        GenerationManifest(
+            generation_id=artifact_files.sha256_bytes(artifact_files.canonical_bytes(files)),
+            files=files,
+        ),
     )
 
 

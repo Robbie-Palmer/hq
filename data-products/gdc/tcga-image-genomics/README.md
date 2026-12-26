@@ -29,7 +29,9 @@ no GDC token.
 
 Publication stages the complete output beside its destination, then replaces
 the product directory as one generation. A staging failure leaves the previous
-published generation unchanged.
+published generation unchanged. Multi-file consumers use
+`load_published_generation` to read and verify one manifest-pinned snapshot;
+direct multi-file reads are not a supported publication protocol.
 
 ```bash
 mise //data-products/gdc/tcga-image-genomics:repro

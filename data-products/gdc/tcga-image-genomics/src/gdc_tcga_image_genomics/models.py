@@ -171,3 +171,14 @@ class ApplicationInput(StrictModel):
 class PartitionValidationInput(StrictModel):
     assignments: str = Field(min_length=1)
     records: str = Field(min_length=1)
+
+
+class GenerationFile(StrictModel):
+    bytes: int = Field(ge=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class GenerationManifest(StrictModel):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    generation_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    files: dict[str, GenerationFile]

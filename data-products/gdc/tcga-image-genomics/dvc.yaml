@@ -13,6 +13,7 @@ stages:
       - outputs/verification/artifacts.jsonl
       - outputs/verification/annotations.jsonl
       - outputs/verification/case-links.jsonl
+      - outputs/verification/generation.json
       - outputs/verification/leakage-groups.jsonl
       - outputs/verification/lineage.json
       - outputs/verification/missingness.json
