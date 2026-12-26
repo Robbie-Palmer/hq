@@ -610,6 +610,17 @@ describe("reconcilePortfolio", () => {
     expect(housingPosition?.annualMortgageExpenditureRemoved).toBeCloseTo(
       removedMortgageCost,
     );
+    expect(housingPosition?.annualMortgageCashRequired).toBeCloseTo(
+      result.mortgageCashFlow?.annualRequiredCashFlow ?? 0,
+    );
+    expect(housingPosition?.mortgagePayments?.length).toBeGreaterThan(0);
+    expect(housingPosition?.mortgagePayments?.[0]).toMatchObject({
+      accountId: "mortgage",
+      principal: expect.any(Number),
+      interest: expect.any(Number),
+      fees: expect.any(Number),
+    });
+    expect(housingPosition?.liquidCapital).toBe(result.runway.liquid.balance);
     expect(housingPosition?.annualInvestableIncome).toBeCloseTo(
       (result.annualExpenditureAfterMortgage ?? 0) +
         (result.representativeAnnualSavings ?? 0) +

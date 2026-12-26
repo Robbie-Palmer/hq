@@ -394,7 +394,10 @@ afterEach(() => {
 });
 
 describe("HousingStrategyPlanner", () => {
-  it("compares four strategies while keeping net worth and withdrawal capital distinct", async () => {
+  it("compares four strategies while keeping net worth and withdrawal capital distinct", async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(stubResizeObserver());
     mockAssetTracker({
       housingPlanningPosition: {
         asOfDate: "2026-01-01",
@@ -406,6 +409,8 @@ describe("HousingStrategyPlanner", () => {
         annualNonHousingExpenditure: 24_000,
         annualInvestableIncome: 48_000,
         annualMortgageExpenditureRemoved: 0,
+        annualMortgageCashRequired: 10_000,
+        mortgagePayments: [],
         expectedRealReturn: 0.04,
         withdrawalRate: 0.04,
         mortgagePayoffDate: "2046-01-01",
@@ -414,6 +419,18 @@ describe("HousingStrategyPlanner", () => {
 
     render(<HousingStrategyPlanner />);
 
+    const annualSpending = screen.getByRole("list", {
+      name: "Annual spending",
+    });
+    expect(annualSpending).toHaveTextContent("Stay£34,000");
+    expect(annualSpending).toHaveTextContent("Sell and rentEnter annual rent");
+    expect(annualSpending).toHaveTextContent(
+      "DownsizeEnter a replacement home price",
+    );
+    expect(annualSpending).toHaveTextContent(
+      "Equity releaseEnter a gross advance",
+    );
+    await userEvent.click(screen.getByText("Housing comparison figures"));
     const table = screen.getByRole("table", {
       name: "Housing strategy comparison",
     });
@@ -421,15 +438,8 @@ describe("HousingStrategyPlanner", () => {
       within(table).getByRole("rowheader", { name: "Stay" }),
     ).toBeVisible();
     expect(
-      within(table).getByRole("rowheader", { name: "Sell and rent" }),
+      screen.getByRole("button", { name: "Available capital" }),
     ).toBeVisible();
-    expect(
-      within(table).getByRole("rowheader", { name: "Downsize" }),
-    ).toBeVisible();
-    expect(
-      within(table).getByRole("rowheader", { name: "Equity release" }),
-    ).toBeVisible();
-    expect(screen.getByText("Available capital")).toBeVisible();
     expect(screen.getByLabelText("Housing move date")).not.toBeVisible();
 
     await userEvent.click(screen.getByText("Adjust assumptions"));
@@ -449,6 +459,52 @@ describe("HousingStrategyPlanner", () => {
       .closest("tr");
     expect(sellRow).not.toBeNull();
     expect(sellRow).toHaveTextContent("£42,000");
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Sell and rent Transaction costs",
+      }),
+      { target: { value: "8000" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Net worth after transaction" }),
+    );
+    expect(
+      screen.getByRole("list", { name: "Net worth after transaction" }),
+    ).toHaveTextContent("Sell and rent£492,000");
+
+    await userEvent.click(
+      screen.getByText("Equity release", { selector: "summary" }),
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release Gross equity advance",
+      }),
+      { target: { value: "40000" } },
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release New mortgage rate (%)",
+      }),
+      { target: { value: "6" } },
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release Annual mortgage payment",
+      }),
+      { target: { value: "0" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Cumulative mortgage interest" }),
+    );
+    const interestChart = screen.getByRole("img", {
+      name: "Cumulative mortgage interest",
+    });
+    const chartData = within(interestChart)
+      .getByTestId("line-chart")
+      .getAttribute("data-chart-data");
+    expect(JSON.parse(chartData ?? "[]")[1]).toMatchObject({
+      "equity-release": 1200,
+    });
 
     await userEvent.clear(
       screen.getByLabelText("Housing move date", { selector: "input" }),

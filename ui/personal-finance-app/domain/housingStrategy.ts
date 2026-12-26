@@ -5,10 +5,13 @@ import {
   parseISO,
 } from "date-fns";
 import type { HousingValue } from "finance-housing-indices/browser";
+import { propertySale } from "finance-portfolio";
+import { growBalance } from "finance-portfolio/ledger";
 import { isLiability } from "./account";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import type { PortfolioFinancialIndependence } from "./portfolioReconciliation";
 import { latestValuedBalances } from "./portfolioValuation";
+import type { ProjectedMortgagePayment } from "./retirementCapital";
 
 export type HousingValueRange = {
   lower: number;
@@ -25,6 +28,7 @@ export type HousingPlanningPosition = {
   asOfDate: string;
   totalNetWorth: number;
   withdrawalCapital: number;
+  liquidCapital?: number;
   homeValue: number;
   homeValueRange?: HousingValueRange;
   propertyValueRanges?: Record<string, HousingValueRange>;
@@ -36,6 +40,8 @@ export type HousingPlanningPosition = {
   annualInvestableIncome: number;
   /** Mortgage interest and fees removed from the long-term spending basis. */
   annualMortgageExpenditureRemoved: number;
+  annualMortgageCashRequired?: number;
+  mortgagePayments?: readonly ProjectedMortgagePayment[];
   expectedRealReturn: number;
   withdrawalRate: number;
   mortgagePayoffDate: string | null;
@@ -53,6 +59,7 @@ export type HousingStrategyAssumptions = {
   annualOwnershipCost: number;
   annualBorrowingCost: number;
   equityReleaseAdvance: number;
+  equityReleaseAnnualRate?: number;
 };
 
 export type HousingStrategyTimelinePhase = {
@@ -65,11 +72,14 @@ export type HousingStrategyTimelinePhase = {
 export type HousingStrategyOutcome = HousingStrategyAssumptions & {
   label: string;
   releasedCapital: number;
+  cashRequired: number;
+  negativeEquity: number;
   retainedEquity: number;
   fundingShortfall: boolean;
   totalNetWorth: number;
   withdrawalCapital: number;
   annualExpenditure: number;
+  annualSpendingAtStart: number;
   annualSavings: number;
   fiTarget: number;
   projectedFiDate: string | null;
@@ -104,7 +114,7 @@ function projectCapital(
   const monthlyReturn = (1 + annualReturn) ** (1 / 12) - 1;
   let capital = openingCapital;
   for (let month = 0; month < months; month++) {
-    capital = capital * (1 + monthlyReturn) + annualSavings / 12;
+    capital = growBalance(capital, monthlyReturn, annualSavings / 12);
   }
   return capital;
 }
@@ -122,7 +132,7 @@ function projectedFiDate(input: {
   let capital = input.openingCapital;
   const monthlyReturn = (1 + input.annualReturn) ** (1 / 12) - 1;
   for (let month = 1; month <= 1_200; month++) {
-    capital = capital * (1 + monthlyReturn) + input.annualSavings / 12;
+    capital = growBalance(capital, monthlyReturn, input.annualSavings / 12);
     if (capital >= input.target) {
       return {
         date: format(addMonths(parseISO(input.startDate), month), "yyyy-MM-dd"),
@@ -185,45 +195,31 @@ function timelineFor(
     : [beforeMove, afterMovePhase];
 }
 
-export function compareHousingStrategy(
+function housingSettlement(
   position: HousingPlanningPosition,
   assumptions: HousingStrategyAssumptions,
-): HousingStrategyOutcome {
-  const homeValueRange = position.homeValueRange ?? {
-    lower: position.homeValue,
-    upper: position.homeValue,
-  };
-  const saleNet =
-    assumptions.salePrice -
-    assumptions.mortgageSettlement -
-    assumptions.transactionCosts -
-    assumptions.taxesAndFees;
+) {
+  const selling =
+    assumptions.kind === "sell-and-rent" || assumptions.kind === "downsize";
+  const sale = propertySale(
+    assumptions.salePrice,
+    assumptions.mortgageSettlement,
+    assumptions.transactionCosts,
+    assumptions.taxesAndFees,
+    assumptions.kind === "downsize" ? assumptions.replacementHousingCost : 0,
+  );
+  const cashRequired = selling ? sale.cashRequired : 0;
+  const negativeEquity = selling ? sale.negativeEquity : 0;
   let releasedCapital = 0;
   let retainedEquity = position.homeEquity;
   let netWorthAdjustment = 0;
 
   switch (assumptions.kind) {
     case "sell-and-rent":
-      releasedCapital = saleNet;
-      retainedEquity = 0;
-      netWorthAdjustment =
-        assumptions.salePrice -
-        position.homeValue +
-        position.mortgageBalance -
-        assumptions.mortgageSettlement -
-        assumptions.transactionCosts -
-        assumptions.taxesAndFees;
-      break;
     case "downsize":
-      releasedCapital = saleNet - assumptions.replacementHousingCost;
-      retainedEquity = assumptions.replacementHousingCost;
-      netWorthAdjustment =
-        assumptions.salePrice -
-        position.homeValue +
-        position.mortgageBalance -
-        assumptions.mortgageSettlement -
-        assumptions.transactionCosts -
-        assumptions.taxesAndFees;
+      releasedCapital = sale.releasedCapital;
+      retainedEquity = sale.replacement;
+      netWorthAdjustment = sale.proceeds + retainedEquity - position.homeEquity;
       break;
     case "equity-release":
       releasedCapital =
@@ -238,9 +234,41 @@ export function compareHousingStrategy(
       break;
   }
 
-  const fundingShortfall = releasedCapital < 0 || retainedEquity < 0;
-  releasedCapital = Math.max(releasedCapital, 0);
-  retainedEquity = Math.max(retainedEquity, 0);
+  const invalidAdvance =
+    assumptions.kind === "equity-release" &&
+    (releasedCapital < 0 || retainedEquity < 0);
+  if (invalidAdvance) {
+    releasedCapital = Math.max(releasedCapital, 0);
+    retainedEquity = Math.max(retainedEquity, 0);
+  }
+  return {
+    selling,
+    releasedCapital,
+    retainedEquity,
+    cashRequired,
+    negativeEquity,
+    invalidAdvance,
+    netWorthAdjustment,
+  };
+}
+
+export function compareHousingStrategy(
+  position: HousingPlanningPosition,
+  assumptions: HousingStrategyAssumptions,
+): HousingStrategyOutcome {
+  const homeValueRange = position.homeValueRange ?? {
+    lower: position.homeValue,
+    upper: position.homeValue,
+  };
+  const {
+    selling,
+    releasedCapital,
+    retainedEquity,
+    cashRequired,
+    negativeEquity,
+    invalidAdvance,
+    netWorthAdjustment,
+  } = housingSettlement(position, assumptions);
   const annualExpenditure =
     position.annualNonHousingExpenditure +
     assumptions.annualRent +
@@ -258,7 +286,13 @@ export function compareHousingStrategy(
     position.expectedRealReturn,
     moveMonthCount,
   );
-  const withdrawalCapital = capitalAtMove + releasedCapital;
+  // The comparison only knows current liquidity. The monthly plan checks
+  // account access and tax at completion, including any future contributions.
+  const withdrawalCapital = capitalAtMove + releasedCapital - cashRequired;
+  const fundingShortfall =
+    invalidAdvance ||
+    (cashRequired > 0 &&
+      (cashRequired > (position.liquidCapital ?? 0) || withdrawalCapital < 0));
   const fiTarget = annualExpenditure / position.withdrawalRate;
   const projection = projectedFiDate({
     startDate: assumptions.moveDate,
@@ -267,30 +301,13 @@ export function compareHousingStrategy(
     annualSavings,
     annualReturn: position.expectedRealReturn,
   });
-  const totalNetWorthAt = (homeValue: number) => {
-    const positionNetWorth =
-      position.totalNetWorth + homeValue - position.homeValue;
-    if (assumptions.kind === "stay") return positionNetWorth;
-    if (assumptions.kind === "equity-release") {
-      return (
-        positionNetWorth -
-        assumptions.transactionCosts -
-        assumptions.taxesAndFees
-      );
-    }
-    return (
-      positionNetWorth +
-      assumptions.salePrice -
-      homeValue +
-      position.mortgageBalance -
-      assumptions.mortgageSettlement -
-      assumptions.transactionCosts -
-      assumptions.taxesAndFees
-    );
-  };
+  const totalNetWorthAt = (homeValue: number) =>
+    position.totalNetWorth +
+    netWorthAdjustment +
+    (selling ? 0 : homeValue - position.homeValue);
   const retainedEquityAt = (homeValue: number) => {
     if (assumptions.kind === "stay") {
-      return Math.max(homeValue - position.mortgageBalance, 0);
+      return homeValue - position.mortgageBalance;
     }
     if (assumptions.kind === "equity-release") {
       return Math.max(
@@ -305,15 +322,23 @@ export function compareHousingStrategy(
     ...assumptions,
     label: LABELS[assumptions.kind],
     releasedCapital,
+    negativeEquity,
+    cashRequired,
     retainedEquity,
     fundingShortfall,
     totalNetWorth: position.totalNetWorth + netWorthAdjustment,
     withdrawalCapital,
     annualExpenditure,
+    annualSpendingAtStart:
+      annualExpenditure +
+      (assumptions.kind === "stay"
+        ? (position.annualMortgageCashRequired ??
+          position.annualMortgageExpenditureRemoved)
+        : 0),
     annualSavings,
     fiTarget,
-    projectedFiDate: projection.date,
-    yearsToFi: projection.years,
+    projectedFiDate: fundingShortfall ? null : projection.date,
+    yearsToFi: fundingShortfall ? null : projection.years,
     timeline: timelineFor(position, assumptions),
     valuationSensitivity: {
       homeEquity: {
@@ -390,6 +415,37 @@ function housingPositionTotals(
   return totals;
 }
 
+function housingMortgagePayments(
+  repository: AssetTrackerRepository,
+  financialIndependence: PortfolioFinancialIndependence,
+  balances: ReadonlyMap<string, number>,
+): readonly ProjectedMortgagePayment[] | undefined {
+  const mortgageIds = [...repository.accounts.values()]
+    .filter(
+      (account) =>
+        account.assetType === "mortgage" &&
+        account.closedAt == null &&
+        (balances.get(account.id) ?? 0) < 0,
+    )
+    .map(({ id }) => id);
+  const tracked = new Map(
+    financialIndependence.mortgages.map((mortgage) => [
+      mortgage.accountId,
+      mortgage,
+    ]),
+  );
+  if (mortgageIds.some((id) => !tracked.has(id))) return undefined;
+  return mortgageIds.flatMap((id) =>
+    (tracked.get(id)?.payments ?? []).map((payment) => ({
+      accountId: id,
+      date: payment.date,
+      principal: payment.principal,
+      interest: payment.interest,
+      fees: payment.fees,
+    })),
+  );
+}
+
 function mortgageExpenditureRemoved(
   financialIndependence: PortfolioFinancialIndependence,
 ): number {
@@ -426,11 +482,19 @@ export function getHousingPlanningPosition(
     financialIndependence,
   );
   const totalNetWorth = financialIndependence.runway.total.balance;
+  const mortgagePayments = housingMortgagePayments(
+    repository,
+    financialIndependence,
+    balances,
+  );
+  const hasCompleteMortgageSchedule =
+    totals.mortgageBalance <= 0 || mortgagePayments != null;
 
   return {
     asOfDate,
     totalNetWorth,
     withdrawalCapital: totals.withdrawalCapital,
+    liquidCapital: financialIndependence.runway.liquid.balance,
     homeValue: totals.homeValue,
     homeValueRange: {
       lower: totals.homeValueLower,
@@ -450,9 +514,14 @@ export function getHousingPlanningPosition(
       annualSavings +
       annualMortgageExpenditureRemoved,
     annualMortgageExpenditureRemoved,
+    annualMortgageCashRequired: hasCompleteMortgageSchedule
+      ? financialIndependence.mortgageCashFlow?.annualRequiredCashFlow
+      : undefined,
+    mortgagePayments,
     expectedRealReturn: financialIndependence.expectedRealReturn ?? 0,
     withdrawalRate: repository.settings.withdrawalRate,
-    mortgagePayoffDate:
-      financialIndependence.mortgageCashFlow?.payoffDate ?? null,
+    mortgagePayoffDate: hasCompleteMortgageSchedule
+      ? (financialIndependence.mortgageCashFlow?.payoffDate ?? null)
+      : null,
   };
 }

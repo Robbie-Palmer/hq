@@ -8,20 +8,23 @@ import {
   CardTitle,
 } from "@hq/ui/card";
 import { format, parseISO } from "date-fns";
+import Link from "next/link";
 import { useState } from "react";
 import {
   compareHousingStrategy,
-  type HousingStrategyAssumptions,
   type HousingStrategyKind,
 } from "@/personal-finance-app/domain";
 import { formatCurrency } from "@/personal-finance-app/lib";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { HousingCostTimeline } from "./housing-cost-timeline";
 import {
   createInitialHousingAssumptions,
   HOUSING_STRATEGIES,
   HousingAssumptionControls,
+  type HousingAssumptionEdits,
   type HousingMoneyField,
+  missingHousingInput,
 } from "./housing-strategy-assumptions";
 import {
   HousingCalculatedMeasures,
@@ -35,13 +38,24 @@ function warningsFor(
   outcomes: ReturnType<typeof compareHousingStrategy>[],
   moveDate: string,
   asOfDate: string,
+  money: (amount: number) => string,
 ): string[] {
   const warnings: string[] = [];
   if (moveDate < asOfDate) {
     warnings.push("Move date cannot be before the household position date.");
   }
   for (const outcome of outcomes) {
-    if (outcome.fundingShortfall) {
+    if (outcome.cashRequired > 0) {
+      const equity = outcome.negativeEquity
+        ? ` including ${money(outcome.negativeEquity)} of negative equity`
+        : "";
+      const funding = outcome.fundingShortfall
+        ? "Check funding in Decisions before relying on an FI date."
+        : "Deducted from the portfolio. Check withdrawal costs in Decisions.";
+      warnings.push(
+        `${outcome.label} needs ${money(outcome.cashRequired)} at completion${equity}. ${funding}`,
+      );
+    } else if (outcome.fundingShortfall) {
       warnings.push(
         `${outcome.label} requires more funding than the strategy provides. Check the advance or replacement financing.`,
       );
@@ -62,15 +76,23 @@ const selectView = selectAssetTrackerFields(
 
 export function HousingStrategyPlanner() {
   const { baseCurrency, housingPlanningPosition } = useAssetTracker(selectView);
-  const [editedAssumptions, setEditedAssumptions] = useState<
-    HousingStrategyAssumptions[] | null
-  >(null);
+  const { edits, updateScenario } = useHousingEdits();
   const [editedMoveDate, setEditedMoveDate] = useState<string | null>(null);
   const [editedAnnualSpending, setEditedAnnualSpending] = useState<
     number | null
   >(null);
 
-  if (housingPlanningPosition == null) return null;
+  if (housingPlanningPosition == null)
+    return (
+      <p>
+        To compare housing choices, check your home value and any missing
+        portfolio prices in{" "}
+        <Link className="underline" href="/assettracker/accounts">
+          Accounts
+        </Link>
+        .
+      </p>
+    );
 
   const position = {
     ...housingPlanningPosition,
@@ -79,29 +101,11 @@ export function HousingStrategyPlanner() {
       housingPlanningPosition.annualNonHousingExpenditure,
   };
   const moveDate = editedMoveDate ?? position.asOfDate;
-  const assumptions =
-    editedAssumptions ??
-    HOUSING_STRATEGIES.map((kind) =>
-      createInitialHousingAssumptions(kind, position),
-    );
-  const outcomes = assumptions.map((scenario) =>
-    compareHousingStrategy(position, {
-      ...scenario,
-      moveDate: scenario.kind === "stay" ? position.asOfDate : moveDate,
-    }),
+  const { assumptions, rows, outcomes } = strategyOptions(
+    position,
+    edits,
+    moveDate,
   );
-
-  function updateScenario(
-    kind: HousingStrategyKind,
-    field: HousingMoneyField,
-    value: number,
-  ) {
-    setEditedAssumptions(
-      assumptions.map((scenario) =>
-        scenario.kind === kind ? { ...scenario, [field]: value } : scenario,
-      ),
-    );
-  }
 
   const money = (value: number) =>
     formatCurrency(Math.round(value), baseCurrency);
@@ -118,14 +122,11 @@ export function HousingStrategyPlanner() {
       </CardHeader>
       <CardContent className="space-y-5 px-4 sm:px-6">
         <HousingPositionSummary position={position} money={money} />
-        <HousingStrategySummary
-          outcomes={outcomes}
-          money={money}
-          fiDate={fiDate}
-        />
+        <HousingStrategySummary rows={rows} money={money} fiDate={fiDate} />
         <HousingAssumptionControls
           asOfDate={position.asOfDate}
           assumptions={assumptions}
+          edits={edits}
           annualNonHousingExpenditure={position.annualNonHousingExpenditure}
           moveDate={moveDate}
           onAnnualSpendingChange={setEditedAnnualSpending}
@@ -133,7 +134,13 @@ export function HousingStrategyPlanner() {
           onScenarioChange={updateScenario}
         />
         <HousingWarnings
-          warnings={warningsFor(outcomes, moveDate, position.asOfDate)}
+          warnings={warningsFor(outcomes, moveDate, position.asOfDate, money)}
+        />
+        <HousingCostTimeline
+          position={position}
+          outcomes={outcomes}
+          moveDate={moveDate}
+          currency={baseCurrency}
         />
         <HousingCalculatedMeasures
           outcomes={outcomes}
@@ -144,4 +151,50 @@ export function HousingStrategyPlanner() {
       </CardContent>
     </Card>
   );
+}
+
+function strategyOptions(
+  position: Parameters<typeof createInitialHousingAssumptions>[1],
+  edits: HousingAssumptionEdits,
+  moveDate: string,
+) {
+  const assumptions = HOUSING_STRATEGIES.map((kind) => ({
+    ...createInitialHousingAssumptions(kind, position),
+    ...edits[kind],
+    moveDate: kind === "stay" ? position.asOfDate : moveDate,
+  }));
+  const rows = assumptions.map((scenario) => {
+    const missingInput = missingHousingInput(scenario, edits[scenario.kind]);
+    return {
+      kind: scenario.kind,
+      missingInput,
+      outcome:
+        missingInput == null
+          ? compareHousingStrategy(position, scenario)
+          : null,
+    };
+  });
+  const outcomes = rows.flatMap(({ outcome }) =>
+    outcome == null ? [] : [outcome],
+  );
+
+  return { assumptions, rows, outcomes };
+}
+
+function useHousingEdits() {
+  const [edits, setEdits] = useState<HousingAssumptionEdits>({});
+  function updateScenario(
+    kind: HousingStrategyKind,
+    field: HousingMoneyField,
+    value: number | null,
+  ) {
+    setEdits((previous) => {
+      const next = { ...previous[kind] };
+      if (value == null) delete next[field];
+      else next[field] = value;
+      return { ...previous, [kind]: next };
+    });
+  }
+
+  return { edits, updateScenario };
 }

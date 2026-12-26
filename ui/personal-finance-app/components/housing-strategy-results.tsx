@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import type {
   HousingPlanningPosition,
+  HousingStrategyKind,
   HousingStrategyOutcome,
 } from "@/personal-finance-app/domain";
+import { HOUSING_STRATEGY_LABELS } from "./housing-strategy-assumptions";
 import { HousingValueDisclosure } from "./housing-value-disclosure";
+import { PlanningComparisonBars } from "./planning-comparison-bars";
 
 type Formatters = {
   money: (value: number) => string;
@@ -95,17 +98,59 @@ export function HousingPositionSummary({
   );
 }
 
-export function HousingStrategySummary({
+type HousingStrategyRow = {
+  kind: HousingStrategyKind;
+  outcome: HousingStrategyOutcome | null;
+  missingInput: string | null;
+};
+
+function HousingComparisonRow({
+  outcome,
+  money,
+  fiDate,
+}: Readonly<{ outcome: HousingStrategyOutcome }> & Formatters) {
+  const totalRange = outcome.valuationSensitivity.totalNetWorth;
+  return (
+    <tr className="border-t">
+      <th
+        scope="row"
+        className="whitespace-nowrap px-3 py-3 text-left font-medium"
+      >
+        {outcome.label}
+      </th>
+      <td className="px-3 py-3 text-right">
+        <span>{money(outcome.totalNetWorth)}</span>
+        {totalRange.lower !== totalRange.upper && (
+          <span className="block text-xs text-muted-foreground">
+            {money(totalRange.lower)} to {money(totalRange.upper)}
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-3 text-right">
+        {money(outcome.withdrawalCapital)}
+      </td>
+      <td className="px-3 py-3 text-right">
+        {money(outcome.annualSpendingAtStart)}
+      </td>
+      <td className="px-3 py-3 text-right">
+        {money(outcome.annualExpenditure)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-3">
+        {outcome.fundingShortfall
+          ? "Check funding"
+          : fiDate(outcome.projectedFiDate)}
+      </td>
+    </tr>
+  );
+}
+
+function HousingComparisonTable({
   outcomes,
   money,
   fiDate,
-}: Readonly<
-  {
-    outcomes: HousingStrategyOutcome[];
-  } & Formatters
->) {
+}: Readonly<{ outcomes: HousingStrategyOutcome[] }> & Formatters) {
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <ExpandableTable label="Housing comparison figures">
       <table
         className="w-full min-w-[680px] text-sm"
         aria-label="Housing strategy comparison"
@@ -113,44 +158,77 @@ export function HousingStrategySummary({
         <HousingTableHeader
           columns={[
             { label: "Strategy" },
-            { label: "Net worth", align: "right" },
+            { label: "Net worth after transaction", align: "right" },
             { label: "Available capital", align: "right" },
+            { label: "Annual spending", align: "right" },
             { label: "FI spending / yr", align: "right" },
             { label: "Projected FI" },
           ]}
         />
         <tbody>
           {outcomes.map((outcome) => (
-            <tr className="border-t" key={outcome.kind}>
-              <th
-                scope="row"
-                className="whitespace-nowrap px-3 py-3 text-left font-medium"
-              >
-                {outcome.label}
-              </th>
-              <td className="px-3 py-3 text-right">
-                <span>{money(outcome.totalNetWorth)}</span>
-                {outcome.valuationSensitivity.totalNetWorth.lower !==
-                  outcome.valuationSensitivity.totalNetWorth.upper && (
-                  <span className="block text-xs text-muted-foreground">
-                    {money(outcome.valuationSensitivity.totalNetWorth.lower)} to{" "}
-                    {money(outcome.valuationSensitivity.totalNetWorth.upper)}
-                  </span>
-                )}
-              </td>
-              <td className="px-3 py-3 text-right">
-                {money(outcome.withdrawalCapital)}
-              </td>
-              <td className="px-3 py-3 text-right">
-                {money(outcome.annualExpenditure)}
-              </td>
-              <td className="whitespace-nowrap px-3 py-3">
-                {fiDate(outcome.projectedFiDate)}
-              </td>
-            </tr>
+            <HousingComparisonRow
+              key={outcome.kind}
+              outcome={outcome}
+              money={money}
+              fiDate={fiDate}
+            />
           ))}
         </tbody>
       </table>
+    </ExpandableTable>
+  );
+}
+
+export function HousingStrategySummary({
+  rows,
+  money,
+  fiDate,
+}: Readonly<
+  {
+    rows: HousingStrategyRow[];
+  } & Formatters
+>) {
+  const outcomes = rows.flatMap(({ outcome }) =>
+    outcome == null ? [] : [outcome],
+  );
+  return (
+    <div className="space-y-3">
+      <PlanningComparisonBars
+        label="Housing options"
+        items={rows}
+        description="Annual spending uses costs at the start of each option. Net worth uses today's values and includes sale price differences and one-off costs."
+        identify={(row) => row.kind}
+        describe={(row) => HOUSING_STRATEGY_LABELS[row.kind]}
+        missingValue={(row) => row.missingInput ?? "Unavailable"}
+        metrics={[
+          {
+            label: "Annual spending",
+            value: (row: HousingStrategyRow) =>
+              row.outcome?.annualSpendingAtStart ?? null,
+            format: money,
+          },
+          {
+            label: "Available capital",
+            value: (row: HousingStrategyRow) =>
+              row.outcome?.fundingShortfall
+                ? null
+                : (row.outcome?.withdrawalCapital ?? null),
+            format: money,
+          },
+          {
+            label: "Net worth after transaction",
+            value: (row: HousingStrategyRow) =>
+              row.outcome?.totalNetWorth ?? null,
+            format: money,
+          },
+        ]}
+      />
+      <HousingComparisonTable
+        outcomes={outcomes}
+        money={money}
+        fiDate={fiDate}
+      />
     </div>
   );
 }
@@ -189,6 +267,8 @@ export function HousingCalculatedMeasures({
     ["Rent / yr", "annualRent"],
     ["Ownership / yr", "annualOwnershipCost"],
     ["Borrowing / yr", "annualBorrowingCost"],
+    ["Negative equity on sale", "negativeEquity"],
+    ["Cash needed", "cashRequired"],
     ["Released", "releasedCapital"],
     ["Retained", "retainedEquity"],
     ["Net worth", "totalNetWorth"],
@@ -227,7 +307,9 @@ export function HousingCalculatedMeasures({
                 </td>
               ))}
               <td className="whitespace-nowrap px-3 py-2">
-                {fiDate(outcome.projectedFiDate)}
+                {outcome.fundingShortfall
+                  ? "Check funding"
+                  : fiDate(outcome.projectedFiDate)}
               </td>
             </tr>
           ))}
