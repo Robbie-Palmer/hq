@@ -82,6 +82,48 @@ describe("cooking timer effects adapter", () => {
     expect(localStorage.getItem("cooking-timers:v2:cook-1")).toBeNull();
   });
 
+  it("persists and schedules a timer when analytics throws", () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    analytics.mockImplementationOnce(() => {
+      throw new Error("analytics unavailable");
+    });
+
+    bundle.commands.start(INPUT);
+
+    expect(localStorage.getItem("cooking-timers:v2:cook-1")).toContain(
+      '"id":"toast"',
+    );
+    expect(retainWakeLock).toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledWith(
+      "Unable to record cooking timer analytics",
+      expect.any(Error),
+    );
+
+    nowMs = 11_000;
+    vi.advanceTimersByTime(250);
+    expect(selectCookingTimers(bundle.store.getState())[0]?.state).toBe(
+      "completed",
+    );
+  });
+
+  it("alerts when pause catches a deadline before the next tick", () => {
+    bundle.commands.start(INPUT);
+    nowMs = 11_001;
+
+    bundle.commands.pause(INPUT.id);
+
+    expect(selectCookingTimers(bundle.store.getState())[0]).toMatchObject({
+      state: "completed",
+      remainingSeconds: 0,
+    });
+    expect(playAlert).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("cooking-timers:v2:cook-1")).toContain(
+      '"state":"completed"',
+    );
+  });
+
   it("catches up through the visibility adapter", () => {
     bundle.commands.start(INPUT);
     nowMs = 11_000;
