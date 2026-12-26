@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22
+image=ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-23
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mise_version="$(<"${script_dir}/../../.github/actions/setup-mise/mise-version.txt")"
 package_json="${script_dir}/../images/t3-code/package.json"
@@ -22,6 +22,17 @@ package_version() {
   ' "$package_json" "$1"
 }
 
+package_lock_version() {
+  local package_name="$1"
+
+  node -e '
+    const lockfile = require(process.argv[1]);
+    const version = lockfile.packages?.[`node_modules/${process.argv[2]}`]?.version;
+    if (typeof version !== "string") process.exit(1);
+    process.stdout.write(version);
+  ' "${image_directory}/package-lock.json" "$package_name"
+}
+
 override_version() {
   node -e '
     const manifest = require(process.argv[1]);
@@ -34,6 +45,7 @@ override_version() {
 claude_version="$(package_version @anthropic-ai/claude-code)"
 agent_auth_version="$(package_version @auth/agent-cli)"
 codex_version="$(package_version @openai/codex)"
+cross_spawn_version="$(package_lock_version cross-spawn)"
 doppler_version="$(mise_tool_version doppler)"
 grok_version="$(package_version @xai-official/grok)"
 image_mise_version="$(sed -n \
@@ -80,6 +92,7 @@ docker run --rm \
   --env "EXPECTED_CLAUDE_VERSION=${claude_version}" \
   --env "EXPECTED_AGENT_AUTH_VERSION=${agent_auth_version}" \
   --env "EXPECTED_CODEX_VERSION=${codex_version}" \
+  --env "EXPECTED_CROSS_SPAWN_VERSION=${cross_spawn_version}" \
   --env "EXPECTED_DOPPLER_VERSION=${doppler_version}" \
   --env "EXPECTED_GROK_VERSION=${grok_version}" \
   --env "EXPECTED_MISE_VERSION=${mise_version}" \
@@ -106,6 +119,7 @@ docker run --rm \
     test -r /usr/local/lib/agent-auth-mcp/src/storage.mjs
     test "$(node -p "require(\"/usr/local/lib/t3-code/node_modules/@auth/agent-cli/package.json\").version")" = "$EXPECTED_AGENT_AUTH_VERSION"
     test "$(codex --version)" = "codex-cli $EXPECTED_CODEX_VERSION"
+    test "$(node -p "require(\"/usr/local/lib/t3-code/node_modules/cross-spawn/package.json\").version")" = "$EXPECTED_CROSS_SPAWN_VERSION"
     test "$(claude --version)" = "$EXPECTED_CLAUDE_VERSION (Claude Code)"
     test "$(opencode --version)" = "$EXPECTED_OPENCODE_VERSION"
     test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"

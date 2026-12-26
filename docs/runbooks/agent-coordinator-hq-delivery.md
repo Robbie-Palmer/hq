@@ -11,6 +11,11 @@ service, requires a data migration, or cannot be validated through the UI CD
 path and the incident-specific smoke test. Request attention instead of applying
 this contract to another target.
 
+A fix to the shared T3 Code image follows the
+[T3 Code image delivery contract](agent-coordinator-t3-code-image-delivery.md).
+Do not use the Pages rollout or production smoke test as evidence for an image
+change.
+
 ## Delivery gates
 
 ### Local checks
