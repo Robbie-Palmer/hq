@@ -144,6 +144,11 @@ function eventEnd(event: TimelineEvent) {
   return "through" in event ? event.through ?? event.date : event.date;
 }
 
+type WorkBoundary = {
+  kind: Extract<TimelineEvent, { memberId: string }>["kind"];
+  through: string;
+};
+
 function validateCredits(event:TimelineEvent,endDate:string,currency:string,fail:(message:string)=>void) {
   if (event.kind !== "break" || !event.niCredits) return;
   const {from,through} = event.niCredits;
@@ -161,7 +166,7 @@ function validateTimeline(
 ) {
   const ids = new Set<string>();
   const jobs = new Set<string>();
-  const workThrough = new Map<string, string>();
+  const workThrough = new Map<string, WorkBoundary>();
   events.slice().sort((a,b) => a.date.localeCompare(b.date)).forEach(event => {
     const fail = (message: string) => ctx.addIssue({code: "custom", message: `${event.label} · ${message}`});
     const through = eventEnd(event);
@@ -185,16 +190,24 @@ function validateWorkChange(
   event: Extract<TimelineEvent, { memberId: string }>,
   members: z.infer<typeof scenarioMember>[],
   through: string,
-  workThrough: Map<string, string>,
+  workThrough: Map<string, WorkBoundary>,
   fail: (message: string) => void,
 ) {
   const person = members.find(m => m.memberId === event.memberId);
   if (!person || through.slice(0,7) >= person.stopDate.slice(0,7)) fail("Choose a person working during these months.");
   if ("monthlyPension" in event && event.monthlyPension && !person?.pensionAccountId)
     fail("Choose a pension account for this person.");
-  if ((workThrough.get(event.memberId) ?? "") >= event.date.slice(0,7))
+  const previous = workThrough.get(event.memberId);
+  const date = event.date.slice(0, 7);
+  const startsBreakAfterRoleChange =
+    previous?.through === date && previous.kind !== "break" && event.kind === "break";
+  if (
+    previous &&
+    (previous.through > date ||
+      (previous.through === date && !startsBreakAfterRoleChange))
+  )
     fail("Work changes for one person cannot overlap.");
-  workThrough.set(event.memberId, through.slice(0,7));
+  workThrough.set(event.memberId, { kind: event.kind, through: through.slice(0, 7) });
 }
 
 const percentRisk = z.number().min(0).max(100);

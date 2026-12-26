@@ -466,7 +466,27 @@ it("splits a generated absence around existing work changes and merges leave", (
   expect(path.events?.filter((event) => "memberId" in event)).toMatchObject([
     { kind: "break", date: "2027-02-01", through: "2027-05-01" },
     { kind: "work", date: "2027-06-01" },
-    { kind: "break", date: "2027-07-01", through: "2027-09-01" },
+    { kind: "break", date: "2027-06-01", through: "2027-09-01" },
+  ]);
+  expect(
+    householdWorkPlan(input.plan, path)
+      .work.filter((period) => period.memberId === "p")
+      .map(({ startDate, endDate, annualNetPay }) => ({
+        startDate,
+        endDate,
+        annualNetPay,
+      })),
+  ).toEqual([
+    {
+      startDate: "2027-01-01",
+      endDate: "2027-02-01",
+      annualNetPay: 6000,
+    },
+    {
+      startDate: "2027-10-01",
+      endDate: "2028-02-01",
+      annualNetPay: 4800,
+    },
   ]);
 });
 

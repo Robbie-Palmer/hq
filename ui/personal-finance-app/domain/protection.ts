@@ -401,7 +401,9 @@ function splitBreak(span: BreakSpan, changes: WorkEvent[]) {
   for (const boundary of boundaries) {
     const end = monthAt(boundary, -1);
     if (from <= end) segments.push(workBreak(base, from, end, segments.length));
-    from = monthAt(boundary, 1);
+    // Apply the new role, then pause it in the same month so it resumes after
+    // the absence without crediting a paid month during leave.
+    from = boundary;
   }
   if (from <= month(through))
     segments.push(workBreak(base, from, month(through), segments.length));
