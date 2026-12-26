@@ -100,15 +100,16 @@ export function HousingPositionSummary({
 
 type HousingStrategyRow = {
   kind: HousingStrategyKind;
-  outcome: HousingStrategyOutcome | null;
+  outcome: HousingStrategyOutcome;
   missingInput: string | null;
 };
 
 function HousingComparisonRow({
-  outcome,
+  row,
   money,
   fiDate,
-}: Readonly<{ outcome: HousingStrategyOutcome }> & Formatters) {
+}: Readonly<{ row: HousingStrategyRow }> & Formatters) {
+  const { missingInput, outcome } = row;
   const totalRange = outcome.valuationSensitivity.totalNetWorth;
   return (
     <tr className="border-t">
@@ -130,25 +131,29 @@ function HousingComparisonRow({
         {money(outcome.withdrawalCapital)}
       </td>
       <td className="px-3 py-3 text-right">
-        {money(outcome.annualSpendingAtStart)}
+        {missingInput ??
+          (outcome.annualSpendingAtStart == null
+            ? "Add current mortgage terms"
+            : money(outcome.annualSpendingAtStart))}
       </td>
       <td className="px-3 py-3 text-right">
-        {money(outcome.annualExpenditure)}
+        {missingInput ?? money(outcome.annualExpenditure)}
       </td>
       <td className="whitespace-nowrap px-3 py-3">
-        {outcome.fundingShortfall
-          ? "Check funding"
-          : fiDate(outcome.projectedFiDate)}
+        {missingInput ??
+          (outcome.fundingShortfall
+            ? "Check funding"
+            : fiDate(outcome.projectedFiDate))}
       </td>
     </tr>
   );
 }
 
 function HousingComparisonTable({
-  outcomes,
+  rows,
   money,
   fiDate,
-}: Readonly<{ outcomes: HousingStrategyOutcome[] }> & Formatters) {
+}: Readonly<{ rows: HousingStrategyRow[] }> & Formatters) {
   return (
     <ExpandableTable label="Housing comparison figures">
       <table
@@ -166,10 +171,10 @@ function HousingComparisonTable({
           ]}
         />
         <tbody>
-          {outcomes.map((outcome) => (
+          {rows.map((row) => (
             <HousingComparisonRow
-              key={outcome.kind}
-              outcome={outcome}
+              key={row.kind}
+              row={row}
               money={money}
               fiDate={fiDate}
             />
@@ -189,9 +194,6 @@ export function HousingStrategySummary({
     rows: HousingStrategyRow[];
   } & Formatters
 >) {
-  const outcomes = rows.flatMap(({ outcome }) =>
-    outcome == null ? [] : [outcome],
-  );
   return (
     <div className="space-y-3">
       <PlanningComparisonBars
@@ -200,35 +202,42 @@ export function HousingStrategySummary({
         description="Annual spending uses costs at the start of each option. Net worth uses today's values and includes sale price differences and one-off costs."
         identify={(row) => row.kind}
         describe={(row) => HOUSING_STRATEGY_LABELS[row.kind]}
-        missingValue={(row) => row.missingInput ?? "Unavailable"}
+        missingValue={(row, metricLabel) => {
+          if (
+            metricLabel === "Available capital" &&
+            row.outcome.fundingShortfall
+          )
+            return "Check funding";
+          if (row.missingInput != null) return row.missingInput;
+          if (row.outcome.annualSpendingAtStart == null)
+            return "Add current mortgage terms";
+          return "Unavailable";
+        }}
         metrics={[
           {
             label: "Annual spending",
             value: (row: HousingStrategyRow) =>
-              row.outcome?.annualSpendingAtStart ?? null,
+              row.missingInput == null
+                ? row.outcome.annualSpendingAtStart
+                : null,
             format: money,
           },
           {
             label: "Available capital",
             value: (row: HousingStrategyRow) =>
-              row.outcome?.fundingShortfall
+              row.outcome.fundingShortfall
                 ? null
-                : (row.outcome?.withdrawalCapital ?? null),
+                : row.outcome.withdrawalCapital,
             format: money,
           },
           {
             label: "Net worth after transaction",
-            value: (row: HousingStrategyRow) =>
-              row.outcome?.totalNetWorth ?? null,
+            value: (row: HousingStrategyRow) => row.outcome.totalNetWorth,
             format: money,
           },
         ]}
       />
-      <HousingComparisonTable
-        outcomes={outcomes}
-        money={money}
-        fiDate={fiDate}
-      />
+      <HousingComparisonTable rows={rows} money={money} fiDate={fiDate} />
     </div>
   );
 }

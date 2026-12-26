@@ -5,6 +5,7 @@ import type {
   HousingPlanningPosition,
   HousingStrategyOutcome,
 } from "./housingStrategy";
+import { mortgageBalanceAt } from "./housingStrategy";
 
 const NO_PAYMENTS = { principal: 0, interest: 0, fees: 0 };
 
@@ -29,24 +30,6 @@ function paymentsDuring(
   );
 }
 
-function scheduledMortgageBalance(
-  payments: NonNullable<HousingPlanningPosition["mortgagePayments"]>,
-  startDate: string,
-) {
-  const balances = new Map<string, number>();
-  for (const payment of payments.toSorted((a, b) =>
-    a.date.localeCompare(b.date),
-  )) {
-    if (payment.date < startDate || balances.has(payment.accountId)) continue;
-    const principalDue = payment.date === startDate ? payment.principal : 0;
-    balances.set(
-      payment.accountId,
-      Math.max(0, payment.openingBalance - principalDue),
-    );
-  }
-  return [...balances.values()].reduce((total, balance) => total + balance, 0);
-}
-
 export function projectHousingCosts(
   position: HousingPlanningPosition,
   outcome: HousingStrategyOutcome,
@@ -55,23 +38,24 @@ export function projectHousingCosts(
 ) {
   const start = parseISO(startDate);
   const payments = position.mortgagePayments ?? [];
-  const currentMortgage =
-    position.mortgagePayments == null
-      ? position.mortgageBalance
-      : scheduledMortgageBalance(position.mortgagePayments, startDate);
+  const currentMortgage = mortgageBalanceAt(position, startDate);
   const refinancing = outcome.kind === "equity-release";
   const staying = outcome.kind === "stay";
-  const openingPayment =
-    staying || refinancing
-      ? totalPayments(payments.filter(({ date }) => date === startDate))
-      : NO_PAYMENTS;
+  const costsBeforeStart = totalPayments(
+    payments.filter(
+      ({ date }) => date >= position.asOfDate && date < startDate,
+    ),
+  );
+  const openingPayment = totalPayments(
+    payments.filter(({ date }) => date === startDate),
+  );
   let mortgageDebt = 0;
   if (staying) mortgageDebt = currentMortgage;
   else if (refinancing)
     mortgageDebt = currentMortgage + outcome.equityReleaseAdvance;
   let netWorth = closingBalance(outcome.totalNetWorth, {
-    withdrawals: openingPayment.interest,
-    fees: openingPayment.fees,
+    withdrawals: costsBeforeStart.interest + openingPayment.interest,
+    fees: costsBeforeStart.fees + openingPayment.fees,
   });
   let cumulativeInterest = openingPayment.interest;
   const annualRunningCosts =

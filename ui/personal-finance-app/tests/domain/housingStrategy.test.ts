@@ -135,6 +135,44 @@ describe("projectHousingCosts", () => {
     });
   });
 
+  it("deducts mortgage charges incurred before a future projection starts", () => {
+    const currentPosition = {
+      ...position,
+      mortgageBalance: 200,
+      mortgagePayments: [
+        {
+          accountId: "mortgage",
+          date: "2026-01-15",
+          openingBalance: 200,
+          principal: 50,
+          interest: 10,
+          fees: 2,
+        },
+        {
+          accountId: "mortgage",
+          date: "2026-02-01",
+          openingBalance: 150,
+          principal: 50,
+          interest: 20,
+          fees: 3,
+        },
+      ],
+    };
+    const outcome = compareHousingStrategy(
+      currentPosition,
+      assumptions({ annualOwnershipCost: 0 }),
+    );
+
+    expect(
+      projectHousingCosts(currentPosition, outcome, "2026-02-01", 0)[0],
+    ).toEqual({
+      date: "2026-02-01",
+      netWorth: 499_965,
+      mortgageDebt: 100,
+      cumulativeInterest: 20,
+    });
+  });
+
   it("counts interest once whether paid or rolled into the refinanced mortgage", () => {
     const refinancing = assumptions({
       kind: "equity-release",
@@ -285,6 +323,26 @@ describe("compareHousingStrategy", () => {
     });
   });
 
+  it("reports equity-release costs above the advance as completion cash", () => {
+    const result = compareHousingStrategy(
+      { ...position, liquidCapital: 10_000 },
+      assumptions({
+        kind: "equity-release",
+        equityReleaseAdvance: 1_000,
+        transactionCosts: 3_000,
+        taxesAndFees: 2_000,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      releasedCapital: 0,
+      cashRequired: 4_000,
+      withdrawalCapital: 296_000,
+      totalNetWorth: 495_000,
+      fundingShortfall: false,
+    });
+  });
+
   it("reports a funding shortfall before clamping unavailable equity", () => {
     const downsize = compareHousingStrategy(
       position,
@@ -345,7 +403,39 @@ describe("compareHousingStrategy", () => {
     expect(result.retainedEquity).toBe(120_000);
     expect(result.totalNetWorth).toBe(495_000);
     expect(result.withdrawalCapital).toBe(375_000);
-    expect(result.annualExpenditure).toBe(35_000);
+    expect(result.annualSpendingAtStart).toBe(35_000);
+    expect(result.annualExpenditure).toBe(30_000);
+  });
+
+  it("treats an equity-release mortgage payment as finite spending", () => {
+    const result = compareHousingStrategy(
+      { ...position, expectedRealReturn: 0 },
+      assumptions({
+        kind: "equity-release",
+        equityReleaseAdvance: 40_000,
+        equityReleaseAnnualRate: 0,
+        annualOwnershipCost: 0,
+        annualBorrowingCost: 24_000,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      annualSpendingAtStart: 48_000,
+      annualExpenditure: 24_000,
+      fiTarget: 600_000,
+      projectedFiDate: "2046-11-01",
+      yearsToFi: 250 / 12,
+    });
+  });
+
+  it("withholds current Stay spending when mortgage cash is unknown", () => {
+    const result = compareHousingStrategy(
+      { ...position, annualMortgageCashRequired: undefined },
+      assumptions({}),
+    );
+
+    expect(result.annualSpendingAtStart).toBeNull();
+    expect(result.annualExpenditure).toBe(30_000);
   });
 
   it("shows how valuation uncertainty changes equity without changing future sale assumptions", () => {

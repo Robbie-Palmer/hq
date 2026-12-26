@@ -35,7 +35,10 @@ import {
 } from "./housing-strategy-results";
 
 function warningsFor(
-  outcomes: ReturnType<typeof compareHousingStrategy>[],
+  candidates: {
+    outcome: ReturnType<typeof compareHousingStrategy>;
+    complete: boolean;
+  }[],
   moveDate: string,
   asOfDate: string,
   money: (amount: number) => string,
@@ -44,13 +47,13 @@ function warningsFor(
   if (moveDate < asOfDate) {
     warnings.push("Move date cannot be before the household position date.");
   }
-  for (const outcome of outcomes) {
+  for (const { outcome, complete } of candidates) {
     if (outcome.cashRequired > 0) {
       const equity = outcome.negativeEquity
         ? ` including ${money(outcome.negativeEquity)} of negative equity`
         : "";
       const funding = outcome.fundingShortfall
-        ? "Check funding in Decisions before relying on an FI date."
+        ? "This comparison checks current liquid funds. Confirm completion-date funding in Decisions before relying on an FI date."
         : "Deducted from the portfolio. Check withdrawal costs in Decisions.";
       warnings.push(
         `${outcome.label} needs ${money(outcome.cashRequired)} at completion${equity}. ${funding}`,
@@ -60,7 +63,7 @@ function warningsFor(
         `${outcome.label} requires more funding than the strategy provides. Check the advance or replacement financing.`,
       );
     }
-    if (outcome.annualSavings < 0) {
+    if (complete && outcome.annualSavings < 0) {
       warnings.push(
         `${outcome.label} spends more than the modelled annual income.`,
       );
@@ -101,7 +104,7 @@ export function HousingStrategyPlanner() {
       housingPlanningPosition.annualNonHousingExpenditure,
   };
   const moveDate = editedMoveDate ?? position.asOfDate;
-  const { assumptions, rows, outcomes } = strategyOptions(
+  const { assumptions, rows, outcomes, warningCandidates } = strategyOptions(
     position,
     edits,
     moveDate,
@@ -134,7 +137,12 @@ export function HousingStrategyPlanner() {
           onScenarioChange={updateScenario}
         />
         <HousingWarnings
-          warnings={warningsFor(outcomes, moveDate, position.asOfDate, money)}
+          warnings={warningsFor(
+            warningCandidates,
+            moveDate,
+            position.asOfDate,
+            money,
+          )}
         />
         <HousingCostTimeline
           position={position}
@@ -168,17 +176,18 @@ function strategyOptions(
     return {
       kind: scenario.kind,
       missingInput,
-      outcome:
-        missingInput == null
-          ? compareHousingStrategy(position, scenario)
-          : null,
+      outcome: compareHousingStrategy(position, scenario),
     };
   });
-  const outcomes = rows.flatMap(({ outcome }) =>
-    outcome == null ? [] : [outcome],
+  const outcomes = rows.flatMap(({ missingInput, outcome }) =>
+    missingInput == null ? [outcome] : [],
   );
+  const warningCandidates = rows.map(({ missingInput, outcome }) => ({
+    outcome,
+    complete: missingInput == null,
+  }));
 
-  return { assumptions, rows, outcomes };
+  return { assumptions, rows, outcomes, warningCandidates };
 }
 
 function useHousingEdits() {

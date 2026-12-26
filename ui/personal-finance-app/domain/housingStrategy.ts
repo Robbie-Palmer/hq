@@ -11,7 +11,10 @@ import { isLiability } from "./account";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import type { PortfolioFinancialIndependence } from "./portfolioReconciliation";
 import { latestValuedBalances } from "./portfolioValuation";
-import type { ProjectedMortgagePayment } from "./retirementCapital";
+import type {
+  ConvertedMortgagePayment,
+  ConvertedMortgageSchedule,
+} from "./projectionMortgage";
 
 export type HousingValueRange = {
   lower: number;
@@ -24,10 +27,7 @@ export type HousingStrategyKind =
   | "downsize"
   | "equity-release";
 
-export type HousingMortgagePayment = ProjectedMortgagePayment & {
-  accountId: string;
-  openingBalance: number;
-};
+export type HousingMortgagePayment = ConvertedMortgagePayment;
 
 export type HousingPlanningPosition = {
   asOfDate: string;
@@ -84,7 +84,7 @@ export type HousingStrategyOutcome = HousingStrategyAssumptions & {
   totalNetWorth: number;
   withdrawalCapital: number;
   annualExpenditure: number;
-  annualSpendingAtStart: number;
+  annualSpendingAtStart: number | null;
   annualSavings: number;
   fiTarget: number;
   projectedFiDate: string | null;
@@ -110,6 +110,25 @@ function monthsBetween(startDate: string, endDate: string): number {
   );
 }
 
+export function mortgageBalanceAt(
+  position: HousingPlanningPosition,
+  date: string,
+): number {
+  if (position.mortgagePayments == null) return position.mortgageBalance;
+  const balances = new Map<string, number>();
+  for (const payment of position.mortgagePayments.toSorted((a, b) =>
+    a.date.localeCompare(b.date),
+  )) {
+    if (payment.date < date || balances.has(payment.accountId)) continue;
+    const principalDue = payment.date === date ? payment.principal : 0;
+    balances.set(
+      payment.accountId,
+      Math.max(0, payment.openingBalance - principalDue),
+    );
+  }
+  return [...balances.values()].reduce((total, balance) => total + balance, 0);
+}
+
 function projectCapital(
   openingCapital: number,
   annualSavings: number,
@@ -130,15 +149,48 @@ function projectedFiDate(input: {
   target: number;
   annualSavings: number;
   annualReturn: number;
+  withdrawalRate: number;
+  temporaryMortgage?: {
+    openingBalance: number;
+    annualRate: number;
+    annualPayment: number;
+  };
 }): { date: string | null; years: number | null } {
-  if (input.openingCapital >= input.target) {
+  let mortgageBalance = input.temporaryMortgage?.openingBalance ?? 0;
+  const temporaryAnnualSpending =
+    mortgageBalance > 0 ? (input.temporaryMortgage?.annualPayment ?? 0) : 0;
+  if (
+    input.openingCapital >=
+    input.target + temporaryAnnualSpending / input.withdrawalRate
+  ) {
     return { date: input.startDate, years: 0 };
   }
   let capital = input.openingCapital;
   const monthlyReturn = (1 + input.annualReturn) ** (1 / 12) - 1;
   for (let month = 1; month <= 1_200; month++) {
-    capital = growBalance(capital, monthlyReturn, input.annualSavings / 12);
-    if (capital >= input.target) {
+    let mortgagePayment = 0;
+    if (mortgageBalance > 0 && input.temporaryMortgage != null) {
+      const interest =
+        (mortgageBalance * input.temporaryMortgage.annualRate) / 12;
+      mortgagePayment = Math.min(
+        mortgageBalance + interest,
+        input.temporaryMortgage.annualPayment / 12,
+      );
+      mortgageBalance = Math.max(
+        0,
+        mortgageBalance + interest - mortgagePayment,
+      );
+    }
+    capital = growBalance(
+      capital,
+      monthlyReturn,
+      input.annualSavings / 12 - mortgagePayment,
+    );
+    const temporaryTarget =
+      mortgageBalance > 0
+        ? (input.temporaryMortgage?.annualPayment ?? 0) / input.withdrawalRate
+        : 0;
+    if (capital >= input.target + temporaryTarget) {
       return {
         date: format(addMonths(parseISO(input.startDate), month), "yyyy-MM-dd"),
         years: month / 12,
@@ -213,7 +265,16 @@ function housingSettlement(
     assumptions.taxesAndFees,
     assumptions.kind === "downsize" ? assumptions.replacementHousingCost : 0,
   );
-  const cashRequired = selling ? sale.cashRequired : 0;
+  const equityReleaseCashRequired =
+    assumptions.kind === "equity-release"
+      ? Math.max(
+          0,
+          assumptions.transactionCosts +
+            assumptions.taxesAndFees -
+            assumptions.equityReleaseAdvance,
+        )
+      : 0;
+  const cashRequired = selling ? sale.cashRequired : equityReleaseCashRequired;
   const negativeEquity = selling ? sale.negativeEquity : 0;
   let releasedCapital = 0;
   let retainedEquity = position.homeEquity;
@@ -227,10 +288,12 @@ function housingSettlement(
       netWorthAdjustment = sale.proceeds + retainedEquity - position.homeEquity;
       break;
     case "equity-release":
-      releasedCapital =
+      releasedCapital = Math.max(
         assumptions.equityReleaseAdvance -
-        assumptions.transactionCosts -
-        assumptions.taxesAndFees;
+          assumptions.transactionCosts -
+          assumptions.taxesAndFees,
+        0,
+      );
       retainedEquity = position.homeEquity - assumptions.equityReleaseAdvance;
       netWorthAdjustment =
         -assumptions.transactionCosts - assumptions.taxesAndFees;
@@ -240,8 +303,7 @@ function housingSettlement(
   }
 
   const invalidAdvance =
-    assumptions.kind === "equity-release" &&
-    (releasedCapital < 0 || retainedEquity < 0);
+    assumptions.kind === "equity-release" && retainedEquity < 0;
   if (invalidAdvance) {
     releasedCapital = Math.max(releasedCapital, 0);
     retainedEquity = Math.max(retainedEquity, 0);
@@ -274,11 +336,15 @@ export function compareHousingStrategy(
     invalidAdvance,
     netWorthAdjustment,
   } = housingSettlement(position, assumptions);
+  const equityReleaseMortgagePayment =
+    assumptions.kind === "equity-release" ? assumptions.annualBorrowingCost : 0;
   const annualExpenditure =
     position.annualNonHousingExpenditure +
     assumptions.annualRent +
     assumptions.annualOwnershipCost +
-    assumptions.annualBorrowingCost;
+    (assumptions.kind === "equity-release"
+      ? 0
+      : assumptions.annualBorrowingCost);
   const annualSavings = position.annualInvestableIncome - annualExpenditure;
   const annualSavingsBeforeMove =
     position.annualInvestableIncome -
@@ -299,12 +365,24 @@ export function compareHousingStrategy(
     (cashRequired > 0 &&
       (cashRequired > (position.liquidCapital ?? 0) || withdrawalCapital < 0));
   const fiTarget = annualExpenditure / position.withdrawalRate;
+  const temporaryMortgage =
+    assumptions.kind === "equity-release"
+      ? {
+          openingBalance:
+            mortgageBalanceAt(position, assumptions.moveDate) +
+            assumptions.equityReleaseAdvance,
+          annualRate: assumptions.equityReleaseAnnualRate ?? 0,
+          annualPayment: equityReleaseMortgagePayment,
+        }
+      : undefined;
   const projection = projectedFiDate({
     startDate: assumptions.moveDate,
     openingCapital: withdrawalCapital,
     target: fiTarget,
     annualSavings,
     annualReturn: position.expectedRealReturn,
+    withdrawalRate: position.withdrawalRate,
+    temporaryMortgage,
   });
   const totalNetWorthAt = (homeValue: number) =>
     position.totalNetWorth +
@@ -322,6 +400,17 @@ export function compareHousingStrategy(
     }
     return retainedEquity;
   };
+  let annualSpendingAtStart: number | null =
+    annualExpenditure + equityReleaseMortgagePayment;
+  if (
+    assumptions.kind === "stay" &&
+    mortgageBalanceAt(position, position.asOfDate) > 0
+  ) {
+    annualSpendingAtStart =
+      position.annualMortgageCashRequired == null
+        ? null
+        : annualExpenditure + position.annualMortgageCashRequired;
+  }
 
   return {
     ...assumptions,
@@ -334,12 +423,7 @@ export function compareHousingStrategy(
     totalNetWorth: position.totalNetWorth + netWorthAdjustment,
     withdrawalCapital,
     annualExpenditure,
-    annualSpendingAtStart:
-      annualExpenditure +
-      (assumptions.kind === "stay"
-        ? (position.annualMortgageCashRequired ??
-          position.annualMortgageExpenditureRemoved)
-        : 0),
+    annualSpendingAtStart,
     annualSavings,
     fiTarget,
     projectedFiDate: fundingShortfall ? null : projection.date,
@@ -433,23 +517,18 @@ function housingMortgagePayments(
         (balances.get(account.id) ?? 0) < 0,
     )
     .map(({ id }) => id);
-  const tracked = new Map(
-    financialIndependence.mortgages.map((mortgage) => [
-      mortgage.accountId,
-      mortgage,
-    ]),
+  const fallbackSchedules: ConvertedMortgageSchedule[] =
+    financialIndependence.mortgages.map(({ accountId, payments }) => ({
+      accountId,
+      payments: payments.map((payment) => ({ accountId, ...payment })),
+    }));
+  const schedules = new Map(
+    (financialIndependence.mortgageSchedules ?? fallbackSchedules).map(
+      (mortgage) => [mortgage.accountId, mortgage],
+    ),
   );
-  if (mortgageIds.some((id) => !tracked.has(id))) return undefined;
-  return mortgageIds.flatMap((id) =>
-    (tracked.get(id)?.payments ?? []).map((payment) => ({
-      accountId: id,
-      date: payment.date,
-      openingBalance: payment.openingBalance,
-      principal: payment.principal,
-      interest: payment.interest,
-      fees: payment.fees,
-    })),
-  );
+  if (mortgageIds.some((id) => !schedules.has(id))) return undefined;
+  return mortgageIds.flatMap((id) => schedules.get(id)?.payments ?? []);
 }
 
 function mortgageExpenditureRemoved(

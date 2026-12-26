@@ -15,7 +15,7 @@ type ComparisonProps<Item> = Readonly<{
     format(value: number): string;
   }[];
   selectedId?: string;
-  missingValue?(item: Item): string;
+  missingValue?(item: Item, metricLabel: string): string;
   description?: string;
 }>;
 
@@ -92,7 +92,7 @@ function ComparisonValues<Item>({
               </span>
               {value == null ? (
                 <span className="text-right text-muted-foreground">
-                  {missingValue?.(item) ?? "Unavailable"}
+                  {missingValue?.(item, metric.label) ?? "Unavailable"}
                 </span>
               ) : (
                 <span className="tabular-nums">{metric.format(value)}</span>

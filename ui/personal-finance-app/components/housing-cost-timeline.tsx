@@ -23,11 +23,14 @@ export function HousingCostTimeline({
   moveDate: string;
   currency: Currency;
 }>) {
+  const startDate = moveDate < position.asOfDate ? position.asOfDate : moveDate;
   const needsMortgageTerms =
     position.mortgageBalance > 0 && position.mortgagePayments == null;
-  const startDate = moveDate < position.asOfDate ? position.asOfDate : moveDate;
   const paths = outcomes.flatMap((outcome) =>
-    outcome.fundingShortfall || (outcome.kind === "stay" && needsMortgageTerms)
+    outcome.fundingShortfall ||
+    (needsMortgageTerms &&
+      (outcome.kind === "stay" ||
+        (outcome.kind === "equity-release" && startDate > position.asOfDate)))
       ? []
       : [
           {
@@ -57,7 +60,8 @@ export function HousingCostTimeline({
       />
       {needsMortgageTerms && (
         <p className="text-sm text-muted-foreground">
-          Add your current mortgage terms to project the cost of staying.
+          Add your current mortgage terms to project the cost of staying or a
+          future equity release.
         </p>
       )}
     </div>
