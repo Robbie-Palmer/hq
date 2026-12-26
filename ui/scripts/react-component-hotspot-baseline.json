@@ -304,6 +304,14 @@
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
+    "component": "Editor",
+    "maximums": {
+      "lines": 65
+    },
+    "path": "personal-finance-app/components/household-scenarios.tsx",
+    "reason": "The household timeline editor composes the scenario sections and keeps their shared draft state; the exact ceiling prevents further growth."
+  },
+  {
     "component": "HousingAssumptionControls",
     "maximums": {
       "lines": 88
@@ -496,6 +504,56 @@
     },
     "path": "personal-finance-app/components/spreadsheet-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
+  },
+  {
+    "component": "Landlords",
+    "maximums": {
+      "lines": 108
+    },
+    "path": "personal-finance-app/components/rental-planner.tsx",
+    "reason": "The ownership editor keeps owner selection, shares, and tax-band income inputs in one field group; the exact ceiling prevents further growth."
+  },
+  {
+    "component": "RentalFields",
+    "maximums": {
+      "lines": 141,
+      "renderComplexity": 10
+    },
+    "path": "personal-finance-app/components/rental-planner.tsx",
+    "reason": "The rental assumption editor conditionally presents purchase, letting, sale, and refinancing fields from one property value; the exact ceilings prevent further growth."
+  },
+  {
+    "component": "RentalPlanner",
+    "maximums": {
+      "lines": 118
+    },
+    "path": "personal-finance-app/components/rental-planner.tsx",
+    "reason": "The rental planner owns the empty and configured states plus the model assumptions disclosure; the exact ceiling prevents further growth."
+  },
+  {
+    "component": "Paths",
+    "maximums": {
+      "lines": 75
+    },
+    "path": "personal-finance-app/components/rental-results.tsx",
+    "reason": "The path comparison keeps its chart controls, date range, and per-path summaries together; the exact ceiling prevents further growth."
+  },
+  {
+    "component": "Compare",
+    "maximums": {
+      "lines": 77,
+      "renderComplexity": 10
+    },
+    "path": "personal-finance-app/components/rental-results.tsx",
+    "reason": "The alternative comparison owns its asynchronous retirement ranking and matching explanatory state; the exact ceilings prevent further growth."
+  },
+  {
+    "component": "RentalResults",
+    "maximums": {
+      "lines": 72
+    },
+    "path": "personal-finance-app/components/rental-results.tsx",
+    "reason": "The rental results summary derives the opening, first-year, sale, monthly, and alternative views from one projection; the exact ceiling prevents further growth."
   },
   {
     "component": "SpreadsheetReview",

@@ -10,6 +10,7 @@ import { useAssetTracker } from "./asset-tracker-provider";
 import { HouseholdAllocation } from "./household-allocation";
 import { MonthlyOptimiser } from "./monthly-optimiser";
 import { RecordedProperties } from "./recorded-properties";
+import { RentalPlanner } from "./rental-planner";
 import { SavingSchedule, SavingSummary } from "./saving-schedule";
 import { ScenarioEvents } from "./scenario-events";
 import {
@@ -406,6 +407,17 @@ function Editor({
         rows={comparison.result?.rows}
         edit={(propertyChanges) => setDraft({ ...draft, propertyChanges })}
       />
+      {draft.currency === "GBP" && (
+        <RentalPlanner
+          scenario={draft}
+          plan={comparison.result?.plan}
+          months={comparison.result?.rows.flatMap((row) => row.rental ?? [])}
+          start={input.facts.startDate}
+          people={tracker.household.members}
+          pay={tracker.employmentPayReferences}
+          change={(rental) => setDraft({ ...draft, rental })}
+        />
+      )}
       <SavingSchedule
         input={input}
         tracker={tracker}

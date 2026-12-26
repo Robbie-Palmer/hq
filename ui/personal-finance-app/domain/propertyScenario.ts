@@ -22,7 +22,7 @@ type PropertyTracker = {
     pensionMethod?: string | null;
   }[];
 };
-function landlordIncome(
+export function landlordIncome(
   pay:
     | NonNullable<PropertyTracker["employmentPayReferences"]>[number]
     | undefined,

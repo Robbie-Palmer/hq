@@ -68,6 +68,29 @@ it("reconciles purchase, rent, refinancing and sale against investing the deposi
   expect(stress[4]?.rental?.interest).toBe(400);
 });
 
+it("posts a rental purchase and sale on dated statement boundaries", () => {
+  const statements = {
+    ...plan,
+    endDate: date(5),
+    periods: [1, 2, 3, 4, 5].map((index) => ({
+      date: date(index).replace("-01", index === 2 ? "-28" : "-27"),
+      flows: [],
+    })),
+  };
+
+  const rows = projectHousehold(withRental(statements, rental));
+
+  expect(rows.find((row) => row.rental?.purchase)?.rental).toMatchObject({
+    purchase: true,
+    date: "2027-02-27",
+  });
+  expect(rows.at(-1)?.rental).toMatchObject({
+    sale: true,
+    date: "2027-06-27",
+    proceeds: 39_200,
+  });
+});
+
 it("sells an underwater rental using savings and records any remaining gap", () => {
   const r = { ...rental, existing: true, loan: 160000, saleDate: date(1), rent: 0, rate: 0 };
   const sale = projectHousehold(withRental(plan, r, "invest"))[1]!;
