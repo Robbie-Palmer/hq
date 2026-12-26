@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 from pathlib import Path
 from typing import Any, cast
 from urllib.request import Request
@@ -7,12 +8,14 @@ from urllib.request import Request
 import pytest
 
 from gdc_tcga_image_genomics import acquisition
+from gdc_tcga_image_genomics import product as product_module
 from gdc_tcga_image_genomics.acquisition import (
     _allowed_url,
     _fetch_query,
     _query_parameters,
     refresh_product,
 )
+from gdc_tcga_image_genomics.cli import main
 from gdc_tcga_image_genomics.models import PartitionAssignment, QuerySpec
 from gdc_tcga_image_genomics.product import (
     ProductError,
@@ -175,6 +178,77 @@ def test_controlled_file_is_rejected(tmp_path: Path) -> None:
         publish_product(source, tmp_path / "outputs")
 
 
+def test_molecular_file_outside_the_query_contract_is_rejected(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    shutil.copytree(FIXTURE_ROOT, source)
+    page_path = source / "molecular_evidence/page-00000.json"
+    page = json.loads(page_path.read_text(encoding="utf-8"))
+    page["data"]["hits"][0]["data_type"] = "Clinical Supplement"
+    page_path.write_text(json.dumps(page), encoding="utf-8")
+
+    with pytest.raises(ProductError, match="unsupported molecular data type"):
+        publish_product(source, tmp_path / "outputs")
+
+
+def test_failed_publication_preserves_the_complete_previous_product(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "outputs"
+    publish_product(FIXTURE_ROOT, output)
+    (output / "previous-generation.txt").write_text("keep", encoding="utf-8")
+    before = {path.name: path.read_bytes() for path in output.iterdir()}
+    write_json = product_module._write_json
+
+    def fail_while_staging(root: Path, filename: str, value: object) -> None:
+        if filename == "metrics.json":
+            raise OSError("simulated staging failure")
+        write_json(root, filename, value)
+
+    monkeypatch.setattr(product_module, "_write_json", fail_while_staging)
+
+    with pytest.raises(OSError, match="simulated staging failure"):
+        publish_product(FIXTURE_ROOT, output)
+
+    assert {path.name: path.read_bytes() for path in output.iterdir()} == before
+    assert not list(tmp_path.glob(".outputs.staging-*"))
+
+
+def test_failed_directory_replacement_restores_the_previous_product(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "outputs"
+    publish_product(FIXTURE_ROOT, output)
+    before = {path.name: path.read_bytes() for path in output.iterdir()}
+    replace = Path.replace
+
+    def fail_staging_replacement(path: Path, target: Path) -> Path:
+        if path.name.startswith(".outputs.staging-") and target == output:
+            raise OSError("simulated replacement failure")
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", fail_staging_replacement)
+
+    with pytest.raises(OSError, match="simulated replacement failure"):
+        publish_product(FIXTURE_ROOT, output)
+
+    assert {path.name: path.read_bytes() for path in output.iterdir()} == before
+    assert not list(tmp_path.glob(".outputs.*-*"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["--root=[]", "verify"],
+        ["validate-partitions", "--assignments=[]", "--records=[]"],
+    ],
+)
+def test_cli_reports_invalid_path_argument_types(
+    command: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(command) == 1
+    assert "Input should be a valid string" in capsys.readouterr().out
+
+
 def test_gdc_url_allowlist_is_exact() -> None:
     assert _allowed_url("https://api.gdc.cancer.gov/files")
     assert not _allowed_url("http://api.gdc.cancer.gov/files")
@@ -292,9 +366,7 @@ def test_get_json_sends_the_gdc_request_contract_and_closes_response(
         assert request.full_url == (
             "https://api.gdc.cancer.gov/status?fields=case_id%2Cfile_id&size=1"
         )
-        assert request.get_header("User-agent") == (
-            "gdc-tcga-image-genomics/0.1 (+data-product)"
-        )
+        assert request.get_header("User-agent") == ("gdc-tcga-image-genomics/0.1 (+data-product)")
         assert timeout == 120
         return response
 

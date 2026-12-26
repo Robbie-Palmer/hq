@@ -162,3 +162,12 @@ class ArtifactReference(StrictModel):
 class PartitionAssignment(StrictModel):
     record_id: str
     partition: str = Field(min_length=1)
+
+
+class ApplicationInput(StrictModel):
+    root: str | None = None
+
+
+class PartitionValidationInput(StrictModel):
+    assignments: str = Field(min_length=1)
+    records: str = Field(min_length=1)

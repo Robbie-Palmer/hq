@@ -8,7 +8,11 @@ import fire
 from pydantic import ValidationError
 
 from gdc_tcga_image_genomics.acquisition import refresh_product
-from gdc_tcga_image_genomics.models import PartitionAssignment
+from gdc_tcga_image_genomics.models import (
+    ApplicationInput,
+    PartitionAssignment,
+    PartitionValidationInput,
+)
 from gdc_tcga_image_genomics.product import (
     PROJECT_DIR,
     ProductError,
@@ -20,7 +24,8 @@ from gdc_tcga_image_genomics.product import (
 
 class Application:
     def __init__(self, root: str | None = None) -> None:
-        self.root = Path(root).resolve() if root is not None else PROJECT_DIR
+        command = ApplicationInput.model_validate({"root": root})
+        self.root = Path(command.root).resolve() if command.root is not None else PROJECT_DIR
 
     def verify(self) -> None:
         metrics = publish_product(
@@ -35,8 +40,11 @@ class Application:
         print(json.dumps(result, sort_keys=True))
 
     def validate_partitions(self, assignments: str, records: str) -> None:
-        assignment_path = Path(assignments).resolve()
-        record_path = Path(records).resolve()
+        command = PartitionValidationInput.model_validate(
+            {"assignments": assignments, "records": records}
+        )
+        assignment_path = Path(command.assignments).resolve()
+        record_path = Path(command.records).resolve()
         values = [
             PartitionAssignment.model_validate_json(line)
             for line in assignment_path.read_text(encoding="utf-8").splitlines()

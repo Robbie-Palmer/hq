@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -239,8 +241,19 @@ def _validate_source_file(file: GdcFile, query: QuerySpec) -> None:
             or file.experimental_strategy != "Diagnostic Slide"
         ):
             raise ProductError(f"{file.file_id}: record is not a GDC diagnostic slide")
-    elif file.data_type == _SLIDE_IMAGE_DATA_TYPE:
-        raise ProductError(f"{file.file_id}: slide entered the molecular record set")
+    elif file.data_type not in _query_filter_values(query, "data_type"):
+        raise ProductError(f"{file.file_id}: unsupported molecular data type {file.data_type!r}")
+
+
+def _query_filter_values(query: QuerySpec, field: str) -> set[str]:
+    for clause in _items(query.filters.get("content")):
+        content = clause.get("content")
+        if not isinstance(content, dict) or content.get("field") != field:
+            continue
+        values = content.get("value")
+        if isinstance(values, list) and values and all(isinstance(value, str) for value in values):
+            return set(values)
+    raise ProductError(f"{query.query_id}: query contract has no {field} filter")
 
 
 def _artifact(file: GdcFile, release: ReleaseContract) -> ArtifactReference:
@@ -478,6 +491,102 @@ def load_native_records(path: Path) -> list[NativeRecord]:
     ]
 
 
+def _remove_directory(path: Path) -> None:
+    if path.is_symlink():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+
+
+def _replace_output_directory(staging_root: Path, output_root: Path) -> None:
+    output_root.parent.mkdir(parents=True, exist_ok=True)
+    backup_root = Path(
+        tempfile.mkdtemp(prefix=f".{output_root.name}.backup-", dir=output_root.parent)
+    )
+    backup_root.rmdir()
+    had_previous = output_root.exists() or output_root.is_symlink()
+    if had_previous:
+        output_root.replace(backup_root)
+    try:
+        staging_root.replace(output_root)
+    except BaseException:
+        if had_previous:
+            backup_root.replace(output_root)
+        raise
+    if had_previous:
+        _remove_directory(backup_root)
+
+
+def _write_product_outputs(
+    output_root: Path,
+    release: ReleaseContract,
+    records: list[NativeRecord],
+    artifacts: list[ArtifactReference],
+    annotations: dict[str, dict[str, Any]],
+    links: list[dict[str, Any]],
+    groups: list[dict[str, Any]],
+    missingness: list[dict[str, Any]],
+    metrics: dict[str, object],
+) -> None:
+    _write_jsonl(
+        output_root,
+        "native-records.jsonl",
+        [record.model_dump(mode="json") for record in records],
+    )
+    _write_jsonl(
+        output_root,
+        "artifacts.jsonl",
+        [artifact.model_dump(mode="json") for artifact in artifacts],
+    )
+    _write_jsonl(
+        output_root,
+        "annotations.jsonl",
+        [annotations[key] for key in sorted(annotations)],
+    )
+    _write_jsonl(output_root, "case-links.jsonl", links)
+    _write_jsonl(output_root, "leakage-groups.jsonl", groups)
+    _write_json(output_root, "missingness.json", {"fields": missingness})
+    _write_json(output_root, "metrics.json", metrics)
+    _write_json(
+        output_root,
+        "lineage.json",
+        {
+            "dataset_id": release.dataset_id,
+            "data_release": release.data_release,
+            "release_date": release.release_date,
+            "official_active_manifest": release.official_active_manifest.model_dump(mode="json"),
+            "query_contract": "contracts/queries.json",
+            "rights_contract": "contracts/rights.json",
+            "native_record_id_format": "gdc:file:<file_id>",
+            "artifact_id_format": "<GDC file_id>",
+        },
+    )
+    _write_json(
+        output_root,
+        "source-semantics.json",
+        {
+            "dataset_id": release.dataset_id,
+            "publisher": "NCI Genomic Data Commons",
+            "program": "TCGA",
+            "publisher_roles": [],
+            "publisher_role_status": (
+                "GDC publishes no train, validation, or test roles for these records."
+            ),
+            "participant_identity": (
+                "The GDC case submitter ID is retained as the TCGA participant barcode."
+            ),
+            "leakage_unit": "GDC case UUID",
+            "stain_policy": (
+                "Preserve GDC stain_type. Do not infer a stain when the field is absent."
+            ),
+            "downstream_boundary": (
+                "No Pathologize cohort, tissue, stain, molecular-status, ontology, "
+                "or split semantics."
+            ),
+        },
+    )
+
+
 def publish_product(
     source_root: Path,
     output_root: Path,
@@ -537,61 +646,28 @@ def publish_product(
         "molecular_workflows": dict(sorted(workflow_counts.items())),
         "patient_leakage_count": 0,
     }
-    _write_jsonl(
-        output_root,
-        "native-records.jsonl",
-        [record.model_dump(mode="json") for record in records],
+    if not output_root.name:
+        raise ProductError("output root must name a product directory")
+    output_root = output_root.parent.resolve() / output_root.name
+    if output_root.is_symlink() or (output_root.exists() and not output_root.is_dir()):
+        raise ProductError("output root must be an owned product directory")
+    output_root.parent.mkdir(parents=True, exist_ok=True)
+    staging_root = Path(
+        tempfile.mkdtemp(prefix=f".{output_root.name}.staging-", dir=output_root.parent)
     )
-    _write_jsonl(
-        output_root,
-        "artifacts.jsonl",
-        [artifact.model_dump(mode="json") for artifact in artifacts],
-    )
-    _write_jsonl(
-        output_root,
-        "annotations.jsonl",
-        [annotations[key] for key in sorted(annotations)],
-    )
-    _write_jsonl(output_root, "case-links.jsonl", links)
-    _write_jsonl(output_root, "leakage-groups.jsonl", groups)
-    _write_json(output_root, "missingness.json", {"fields": missingness})
-    _write_json(output_root, "metrics.json", metrics)
-    _write_json(
-        output_root,
-        "lineage.json",
-        {
-            "dataset_id": release.dataset_id,
-            "data_release": release.data_release,
-            "release_date": release.release_date,
-            "official_active_manifest": release.official_active_manifest.model_dump(mode="json"),
-            "query_contract": "contracts/queries.json",
-            "rights_contract": "contracts/rights.json",
-            "native_record_id_format": "gdc:file:<file_id>",
-            "artifact_id_format": "<GDC file_id>",
-        },
-    )
-    _write_json(
-        output_root,
-        "source-semantics.json",
-        {
-            "dataset_id": release.dataset_id,
-            "publisher": "NCI Genomic Data Commons",
-            "program": "TCGA",
-            "publisher_roles": [],
-            "publisher_role_status": (
-                "GDC publishes no train, validation, or test roles for these records."
-            ),
-            "participant_identity": (
-                "The GDC case submitter ID is retained as the TCGA participant barcode."
-            ),
-            "leakage_unit": "GDC case UUID",
-            "stain_policy": (
-                "Preserve GDC stain_type. Do not infer a stain when the field is absent."
-            ),
-            "downstream_boundary": (
-                "No Pathologize cohort, tissue, stain, molecular-status, ontology, "
-                "or split semantics."
-            ),
-        },
-    )
+    try:
+        _write_product_outputs(
+            staging_root,
+            release,
+            records,
+            artifacts,
+            annotations,
+            links,
+            groups,
+            missingness,
+            metrics,
+        )
+        _replace_output_directory(staging_root, output_root)
+    finally:
+        _remove_directory(staging_root)
     return metrics

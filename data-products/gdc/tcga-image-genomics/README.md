@@ -27,6 +27,10 @@ open molecular files, one case annotation, an aliquot-level association, and a
 portion-level association. Verification downloads no dataset files and needs
 no GDC token.
 
+Publication stages the complete output beside its destination, then replaces
+the product directory as one generation. A staging failure leaves the previous
+published generation unchanged.
+
 ```bash
 mise //data-products/gdc/tcga-image-genomics:repro
 mise //data-products/gdc/tcga-image-genomics:check
