@@ -102,9 +102,10 @@ export function HousingAlternatives({
       </summary>
       <p className="text-xs text-muted-foreground">
         Both paths use the same sale, mortgage settlement, fees and household
-        forecast. Buying uses the replacement price. Renting releases that cash
-        and pays {gbp(move.monthlyRent ?? 0)} on each forecast statement from
-        the move month.
+        forecast. Buying uses the replacement price. For {move.label} in{" "}
+        {monthLabel(move.date)}, renting releases that cash and pays{" "}
+        {gbp(move.monthlyRent ?? 0)} on each forecast statement from the move
+        month. Other moves keep their buying assumptions.
       </p>
       <HousingComparisonTable buy={buy} rent={rent} />
       <p>

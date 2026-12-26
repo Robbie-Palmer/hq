@@ -323,6 +323,57 @@ describe("createLocalAssetTrackerApi", () => {
     expect(window.localStorage.getItem("assettracker:data:v9")).toBeTruthy();
   });
 
+  it("reserves new workspace and backup versions for move rent", async () => {
+    mockLocks();
+    const api = createApi();
+    const scenario = {
+      id: "rent-after-move",
+      name: "Rent after moving",
+      currency: "GBP" as const,
+      annualSpending: 24000,
+      endDate: "2060-01-01",
+      members: ["alex", "sam"].map((memberId) => ({
+        memberId,
+        monthlyTakeHome: 2000,
+        monthlyPension: 0,
+        monthlyLaterIncome: 0,
+        stopDate: "2040-05-01",
+      })),
+      events: [
+        {
+          id: "move",
+          kind: "move" as const,
+          label: "Move home",
+          date: "2030-01-01",
+          propertyId: "cardiff-property",
+          cashId: "nationwide-current",
+          salePrice: 250000,
+          replacementPrice: 0,
+          monthlyRent: 1250,
+          fees: 2500,
+          tax: 0,
+        },
+      ],
+    };
+
+    const saved = await api.saveHouseholdScenario({
+      scenario,
+      localDatasetId: undefined,
+    });
+
+    expect(window.localStorage.getItem("assettracker:data:v12")).toContain(
+      '"monthlyRent":1250',
+    );
+    expect(window.localStorage.getItem("assettracker:data:v11")).toContain(
+      "assettracker-moved-to-v12",
+    );
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(14);
+    expect((await api.restoreBackup(backup)).householdScenarios).toContainEqual(
+      scenario,
+    );
+  });
+
   it("keeps other members’ saving scenarios and rejects stale saves and deletes", async () => {
     mockLocks();
     const api = createApi();
@@ -512,7 +563,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v12", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v13", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -522,7 +573,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v12")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v13")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);

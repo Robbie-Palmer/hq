@@ -1567,6 +1567,7 @@ it("models and saves a home move from recorded accounts", async () => {
   expect(
     screen.getByRole("columnheader", { name: "Rent after move" }),
   ).toBeVisible();
+  expect(screen.getByText(/For Move home in Feb 2027/)).toBeVisible();
   click("Save timeline");
   await screen.findByText("Timeline saved.");
   const saved = vi.mocked(tracker.saveHouseholdScenario).mock.calls[0]?.[0]

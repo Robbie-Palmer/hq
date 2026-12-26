@@ -92,6 +92,7 @@ import {
   type DeleteSnapshotInput,
   getEmptyData,
   type HouseholdScope,
+  hasHousingRentAssumptions,
   hasPayrollSettings,
   hasPropertyProfiles,
   hasSavedFiProjection,
@@ -331,7 +332,9 @@ const relationshipStorageVersion = 7;
 const payrollStorageVersion = 8;
 const scenarioStorageVersion = 9;
 const fiStorageVersion = 10;
-const latestStorageVersion = 11;
+const propertyStorageVersion = 11;
+const housingStrategyStorageVersion = 12;
+const latestStorageVersion = housingStrategyStorageVersion;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -353,7 +356,8 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
-  if (hasPropertyProfiles(data)) return latestStorageVersion;
+  if (hasHousingRentAssumptions(data)) return housingStrategyStorageVersion;
+  if (hasPropertyProfiles(data)) return propertyStorageVersion;
   if (hasSavedFiProjection(data)) return fiStorageVersion;
   if (data.householdScenarios?.length) return scenarioStorageVersion;
   if (hasPayrollSettings(data)) return payrollStorageVersion;

@@ -216,6 +216,16 @@ export function hasPropertyProfiles(data: AssetTrackerData) {
   return data.accounts.some((a) => a.propertyProfile != null);
 }
 
+export function hasHousingRentAssumptions(data: AssetTrackerData) {
+  return (
+    data.householdScenarios?.some((scenario) =>
+      scenario.events?.some(
+        (event) => event.kind === "move" && event.monthlyRent != null,
+      ),
+    ) ?? false
+  );
+}
+
 export function hasSavedFiProjection(data: AssetTrackerData) {
   return data.decisionRecords?.some(
     (record) =>
