@@ -1555,8 +1555,18 @@ it("models and saves a home move from recorded accounts", async () => {
   change("Cash account for sale", "cash");
   change("Sale price", "130000");
   change("Replacement home price", "80000");
+  change("Monthly rent after move", "1200");
   change("Moving and legal fees", "1000");
   change("Taxes on move", "500");
+  expect(
+    screen.getByText("Compare buying and renting after this move"),
+  ).toBeVisible();
+  fireEvent.click(
+    screen.getByText("Compare buying and renting after this move"),
+  );
+  expect(
+    screen.getByRole("columnheader", { name: "Rent after move" }),
+  ).toBeVisible();
   click("Save timeline");
   await screen.findByText("Timeline saved.");
   const saved = vi.mocked(tracker.saveHouseholdScenario).mock.calls[0]?.[0]
@@ -1569,6 +1579,7 @@ it("models and saves a home move from recorded accounts", async () => {
       cashId: "cash",
       salePrice: 130000,
       replacementPrice: 80000,
+      monthlyRent: 1200,
       fees: 1000,
       tax: 500,
     }),

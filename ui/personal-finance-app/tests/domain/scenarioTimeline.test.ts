@@ -584,6 +584,37 @@ describe("home moves", () => {
     expect(result.plan.periods?.[3]?.flows).toEqual([]);
   });
 
+  it("pays rent on actual statements when the move does not buy a replacement", () => {
+    const event = move.events?.[0];
+    if (event?.kind !== "move") throw new Error("Missing move event");
+    const result = scenarioProjection(
+      householdWorkPlan(base, {
+        ...move,
+        events: [{ ...event, monthlyRent: 1000 }],
+      }),
+    );
+
+    expect(
+      result.plan.flows
+        .filter((flow) => flow.label === "Move home rent")
+        .map((flow) => [flow.date, flow.amount]),
+    ).toEqual([
+      ["2027-03-31", -1000],
+      ["2027-04-30", -1000],
+      ["2027-05-31", -1000],
+    ]);
+    expect(
+      result.rows
+        .slice(2)
+        .map(
+          (row) =>
+            row.ledger.movements.find(
+              (movement) => movement.label === "Move home rent",
+            )?.amount,
+        ),
+    ).toEqual([-1000, -1000, -1000]);
+  });
+
   it("keeps a let home and its mortgage until its recorded sale", () => {
     const originalMove = move.events?.[0];
     if (originalMove?.kind !== "move") throw new Error("Missing move event");
