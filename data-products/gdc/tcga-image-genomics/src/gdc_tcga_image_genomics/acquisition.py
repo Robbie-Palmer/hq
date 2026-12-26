@@ -10,6 +10,7 @@ from gdc_tcga_image_genomics.models import ApiPage, QuerySpec
 from gdc_tcga_image_genomics.product import (
     PROJECT_DIR,
     ProductError,
+    _validate_source_file,
     _write_json,
     load_contracts,
     publish_product,
@@ -60,6 +61,8 @@ def _fetch_query(query: QuerySpec, destination: Path) -> int:
     while total is None or offset < total:
         payload = _get_json(str(query.endpoint), _query_parameters(query, offset))
         page = ApiPage.model_validate(payload)
+        for file in page.data.hits:
+            _validate_source_file(file, query)
         pagination = page.data.pagination
         if pagination.from_ != offset or pagination.count != len(page.data.hits):
             raise ProductError(f"{query.query_id}: GDC returned non-contiguous pagination")

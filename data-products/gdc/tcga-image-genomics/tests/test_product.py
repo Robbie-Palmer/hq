@@ -307,6 +307,23 @@ def test_fetch_query_rejects_release_count_drift(
         _fetch_query(query, tmp_path)
 
 
+def test_fetch_query_does_not_retain_controlled_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _release, queries = load_contracts()
+    query = queries.queries[1].model_copy(update={"expected_full_release_count": 2})
+    page = json.loads(
+        (FIXTURE_ROOT / "molecular_evidence/page-00000.json").read_text(encoding="utf-8")
+    )
+    page["data"]["hits"][0]["access"] = "controlled"
+    monkeypatch.setattr(acquisition, "_get_json", lambda *_args, **_kwargs: page)
+
+    with pytest.raises(ProductError, match="controlled file"):
+        _fetch_query(query, tmp_path)
+
+    assert not list(tmp_path.glob("page-*.json"))
+
+
 def test_refresh_checks_status_and_publishes_pages(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
