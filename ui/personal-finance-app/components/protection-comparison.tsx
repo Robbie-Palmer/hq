@@ -257,7 +257,13 @@ function useQuotes({ s, start, people, plan }: Props) {
     setError(undefined);
     try {
       for (const q of list)
-        protectionScenarios(s, start, withQuote(policy, q), study.birth);
+        protectionScenarios(
+          s,
+          start,
+          withQuote(policy, q),
+          study.birth,
+          plan.work,
+        );
       void comparison.run(study);
     } catch (e) {
       setError({
@@ -273,6 +279,7 @@ function useQuotes({ s, start, people, plan }: Props) {
           start,
           withQuote(policy, list[index]!),
           study.birth,
+          plan.work,
         )
       : undefined;
   return {

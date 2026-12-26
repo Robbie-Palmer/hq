@@ -6,6 +6,7 @@ import {
   statePensionEstimates,
   ukDeathProbability,
 } from "finance-portfolio";
+import { JobMoveScenarioSchema } from "personal-finance-contracts/job-move-scenarios";
 import { HouseholdScenarioSchema } from "personal-finance-contracts/planner-drafts";
 import { expect, it } from "vitest";
 import { householdWorkPlan } from "../../domain/householdScenario";
@@ -459,10 +460,16 @@ it("splits a generated absence around existing work changes and merges leave", (
       },
     ],
   });
-  const path = protectionScenarios(stored, start, {
-    ...input.policy,
-    absent: 8,
-  }).withCover;
+  const path = protectionScenarios(
+    stored,
+    start,
+    {
+      ...input.policy,
+      absent: 8,
+    },
+    undefined,
+    householdWorkPlan(input.plan, stored).work,
+  ).withCover;
   expect(path.events?.filter((event) => "memberId" in event)).toMatchObject([
     { kind: "break", date: "2027-02-01", through: "2027-05-01" },
     { kind: "work", date: "2027-06-01" },
@@ -486,6 +493,75 @@ it("splits a generated absence around existing work changes and merges leave", (
       startDate: "2027-10-01",
       endDate: "2028-02-01",
       annualNetPay: 4800,
+    },
+  ]);
+});
+
+it("preserves a saved job transition gap through protection leave", () => {
+  const input = example();
+  const job = JobMoveScenarioSchema.parse({
+    id: "role",
+    name: "New job",
+    employmentStatus: "employed",
+    householdMemberId: "p",
+    transitionDate: "2027-03-01",
+    roleStartDate: "2027-04-01",
+    employer: "Example",
+    baseGrossPay: 30000,
+    currency: "GBP",
+    jurisdiction: "Ireland",
+    annualTakeHomeOverride: 24000,
+    annualEmployeePensionOverride: 0,
+    annualEmployerPensionOverride: 0,
+    destinationAccountId: "cash",
+    replacedRecurringFlowIds: ["salary"],
+    createdAt: "2027-01-01T00:00:00Z",
+    updatedAt: "2027-01-01T00:00:00Z",
+  });
+  const stored = HouseholdScenarioSchema.parse({
+    ...input.s,
+    events: [
+      {
+        id: "job",
+        kind: "job",
+        memberId: "p",
+        jobId: job.id,
+        label: job.name,
+        date: job.transitionDate,
+      },
+    ],
+  });
+  const work = householdWorkPlan(input.plan, stored, [job]).work;
+  const path = protectionScenarios(
+    stored,
+    start,
+    { ...input.policy, absent: 8 },
+    undefined,
+    work,
+  ).withCover;
+  expect(path.events?.filter((event) => "memberId" in event)).toMatchObject([
+    { kind: "break", date: "2027-02-01", through: "2027-02-01" },
+    { kind: "job", date: "2027-03-01" },
+    { kind: "break", date: "2027-04-01", through: "2027-09-01" },
+  ]);
+  expect(
+    householdWorkPlan(input.plan, path, [job])
+      .work.filter((period) => period.memberId === "p")
+      .map(({ startDate, endDate, annualNetPay }) => ({
+        startDate,
+        endDate,
+        annualNetPay,
+      })),
+  ).toEqual([
+    {
+      startDate: "2027-01-01",
+      endDate: "2027-02-01",
+      annualNetPay: 6000,
+    },
+    {
+      startDate: "2027-10-01",
+      endDate: "2028-02-01",
+      annualNetPay: 24000,
     },
   ]);
 });
