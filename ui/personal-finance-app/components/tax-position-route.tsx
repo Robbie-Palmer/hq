@@ -32,6 +32,8 @@ import {
 } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { householdRelationshipLabels } from "./household-relationships";
+import { PropertyForecast } from "./property-forecast";
+import { PropertyTax } from "./property-tax";
 import { RelationshipForecast } from "./relationship-forecast";
 import { SoleTraderScenarios } from "./sole-trader-scenarios";
 import {
@@ -900,6 +902,46 @@ function useTaxView({
   };
 }
 
+function PropertyTaxForecast({
+  members,
+  memberIds,
+}: Readonly<{
+  members: ReturnType<typeof selectTaxPositionRoute>["household"]["members"];
+  memberIds?: readonly string[];
+}>) {
+  return (
+    <PropertyForecast>
+      {(periods) => (
+        <PropertyTax
+          periods={periods}
+          members={members}
+          memberIds={memberIds}
+        />
+      )}
+    </PropertyForecast>
+  );
+}
+
+function PersonTaxCards({
+  people,
+  showExplanations,
+}: Readonly<{
+  people: ReturnType<typeof taxViewResult>["visiblePeople"];
+  showExplanations: boolean;
+}>) {
+  return (
+    <div className="space-y-6">
+      {people.map((person) => (
+        <PersonTaxCard
+          key={person.memberId}
+          person={person}
+          showExplanations={showExplanations}
+        />
+      ))}
+    </div>
+  );
+}
+
 function TaxPosition(
   props: Readonly<ReturnType<typeof selectTaxPositionRoute>>,
 ) {
@@ -939,6 +981,10 @@ function TaxPosition(
         count={visiblePeople.length}
         estimatedPayIds={props.estimatedPayIds}
       />
+      <PropertyTaxForecast
+        members={props.household.members}
+        memberIds={memberIds}
+      />
       <TaxSetupForm
         key={view.id}
         householdMemberIds={householdMemberIds}
@@ -946,15 +992,10 @@ function TaxPosition(
         selfMemberId={selfMemberId}
       />
       <SoleTraderScenarios key={`sole:${view.id}`} memberIds={memberIds} />
-      <div className="space-y-6">
-        {visiblePeople.map((person) => (
-          <PersonTaxCard
-            key={person.memberId}
-            person={person}
-            showExplanations={showExplanations}
-          />
-        ))}
-      </div>
+      <PersonTaxCards
+        people={visiblePeople}
+        showExplanations={showExplanations}
+      />
       {householdView && <CalculationLineage estimate={taxEstimate} />}
     </div>
   );
