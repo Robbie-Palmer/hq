@@ -282,32 +282,6 @@ type ResultsProps = Readonly<{
   tracker: ScenarioTracker;
 }>;
 
-function ProtectionCorrection({
-  editor,
-  input,
-  tracker,
-}: Omit<ResultsProps, "comparison">) {
-  const plan = useMemo(() => {
-    if (!editor.draft.protection || editor.draft.currency !== "GBP") return;
-    return compareHousehold(
-      input,
-      tracker,
-      { ...editor.draft, protection: undefined, riskMix: undefined },
-      editor.source,
-    ).result?.plan;
-  }, [editor.draft, editor.source, input, tracker]);
-  if (!plan) return null;
-  return (
-    <ProtectionSection
-      editor={editor}
-      input={input}
-      tracker={tracker}
-      plan={plan}
-      initialOpen
-    />
-  );
-}
-
 function ForecastNotes({
   tax,
 }: Readonly<{ tax: NonNullable<Comparison["tax"]> }>) {
@@ -328,56 +302,72 @@ function ForecastNotes({
 
 function Results({ comparison, editor, input, tracker }: ResultsProps) {
   const { baseline, result, tax } = comparison;
-  if (!result)
-    return (
-      <div className="space-y-3">
-        <p role="alert">{comparison.error}</p>
-        <ProtectionCorrection editor={editor} input={input} tracker={tracker} />
-      </div>
-    );
-  const summary = result.summary;
+  const correctionPlan = useMemo(() => {
+    if (result || !editor.draft.protection || editor.draft.currency !== "GBP")
+      return;
+    return compareHousehold(
+      input,
+      tracker,
+      { ...editor.draft, protection: undefined, riskMix: undefined },
+      editor.source,
+    ).result?.plan;
+  }, [editor.draft, editor.source, input, result, tracker]);
+  const protectionPlan = result?.plan ?? correctionPlan;
   return (
     <div className="space-y-3" aria-live="polite">
-      {baseline ? (
-        <ComparisonTable comparison={comparison} />
+      {result ? (
+        <div className="space-y-3">
+          {baseline ? (
+            <ComparisonTable comparison={comparison} />
+          ) : (
+            <p role="alert">{comparison.referenceError}</p>
+          )}
+          <SavingSummary plan={result.plan} rows={result.rows} />
+          {baseline && (
+            <p>
+              Change in final net worth{" "}
+              <strong>
+                {gbp(result.summary.netWorth - baseline.summary.netWorth)}
+              </strong>
+            </p>
+          )}
+          <ForecastNotes tax={tax} />
+          {baseline && (
+            <TimelineComparison
+              baseline={baseline}
+              scenario={result}
+              reference={comparison.comparedTo}
+              title={comparison.title}
+              mix={editor.draft.riskMix}
+              changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
+            />
+          )}
+          <ScenarioStatement projection={result} />
+        </div>
       ) : (
-        <p role="alert">{comparison.referenceError}</p>
+        <p role="alert">{comparison.error}</p>
       )}
-      <SavingSummary plan={result.plan} rows={result.rows} />
-      {baseline && (
-        <p>
-          Change in final net worth{" "}
-          <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
-        </p>
-      )}
-      <ForecastNotes tax={tax} />
-      {baseline && (
-        <TimelineComparison
-          baseline={baseline}
-          scenario={result}
-          reference={comparison.comparedTo}
-          title={comparison.title}
-          mix={editor.draft.riskMix}
-          changeMix={(riskMix) => editor.set({ ...editor.draft, riskMix })}
-        />
-      )}
-      <ScenarioStatement projection={result} />
-      {editor.draft.currency === "GBP" && (
+      {protectionPlan && (
         <ProtectionSection
           key="protection-results"
           editor={editor}
           input={input}
           tracker={tracker}
-          plan={result.plan}
+          plan={protectionPlan}
+          initialOpen={!result}
         />
       )}
-      <SavingSearch result={result} editor={editor} />
-      <HouseholdAllocation
-        plan={result.plan}
-        allocation={editor.draft.allocation}
-        change={(allocation) => editor.set({ ...editor.draft, allocation })}
-      />
-      <Balances result={result} />
+      {result && (
+        <div className="space-y-3">
+          <SavingSearch result={result} editor={editor} />
+          <HouseholdAllocation
+            plan={result.plan}
+            allocation={editor.draft.allocation}
+            change={(allocation) => editor.set({ ...editor.draft, allocation })}
+          />
+          <Balances result={result} />
+        </div>
+      )}
     </div>
   );
 }

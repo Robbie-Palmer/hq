@@ -155,7 +155,7 @@ export function incidentMonths({ policy, s, start }: Study) {
   );
 }
 export function gaps(plan: HouseholdPlan) {
-  const rows = simulateHousehold(statementPayroll(plan));
+  const rows = simulateHousehold(statementPayroll(plan, true));
   if (rows.some((r) => r.ledger.unpostedIncome >= 0.005))
     throw new Error("Choose an accessible account for surplus income.");
   const atStop = rows.find(

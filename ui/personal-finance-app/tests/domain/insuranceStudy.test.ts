@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {
+  forecastMonths,
   type HouseholdPlan,
   incidentDistribution,
   recoveryMonths,
@@ -454,26 +455,20 @@ it("splits a generated absence around existing work changes and merges leave", (
         kind: "work",
         memberId: "p",
         label: "New hours",
-        date: "2027-06-01",
+        date: "2027-06-15",
         monthlyTakeHome: 400,
         monthlyPension: 0,
       },
     ],
   });
-  const path = protectionScenarios(
-    stored,
-    start,
-    {
-      ...input.policy,
-      absent: 8,
-    },
-    undefined,
-    householdWorkPlan(input.plan, stored).work,
-  ).withCover;
+  const path = protectionScenarios(stored, start, {
+    ...input.policy,
+    absent: 8,
+  }).withCover;
   expect(path.events?.filter((event) => "memberId" in event)).toMatchObject([
     { kind: "break", date: "2027-02-01", through: "2027-05-01" },
-    { kind: "work", date: "2027-06-01" },
-    { kind: "break", date: "2027-06-01", through: "2027-09-01" },
+    { kind: "work", date: "2027-06-15" },
+    { kind: "break", date: "2027-06-15", through: "2027-09-01" },
   ]);
   expect(
     householdWorkPlan(input.plan, path)
@@ -529,21 +524,35 @@ it("preserves a saved job transition gap through protection leave", () => {
         label: job.name,
         date: job.transitionDate,
       },
+      {
+        id: "leave",
+        kind: "break",
+        memberId: "p",
+        label: "Existing leave",
+        date: "2027-04-01",
+        through: "2027-05-01",
+      },
     ],
   });
-  const work = householdWorkPlan(input.plan, stored, [job]).work;
-  const path = protectionScenarios(
-    stored,
-    start,
-    { ...input.policy, absent: 8 },
-    undefined,
-    work,
-  ).withCover;
+  const path = protectionScenarios(stored, start, {
+    ...input.policy,
+    incident: "2027-03-01",
+    absent: 7,
+    sickness: {
+      annualPay: 24000,
+      weeklyEarnings: 460,
+      jurisdiction: "england-and-northern-ireland",
+      esa: "none",
+      creditSsp: true,
+    },
+  }).withCover;
   expect(path.events?.filter((event) => "memberId" in event)).toMatchObject([
-    { kind: "break", date: "2027-02-01", through: "2027-02-01" },
     { kind: "job", date: "2027-03-01" },
-    { kind: "break", date: "2027-04-01", through: "2027-09-01" },
+    { kind: "break", date: "2027-03-01", through: "2027-09-01" },
   ]);
+  expect(
+    path.events?.find((event) => event.kind === "break")?.niCredits?.from,
+  ).toBe("2027-03-01");
   expect(
     householdWorkPlan(input.plan, path, [job])
       .work.filter((period) => period.memberId === "p")
@@ -555,7 +564,7 @@ it("preserves a saved job transition gap through protection leave", () => {
   ).toEqual([
     {
       startDate: "2027-01-01",
-      endDate: "2027-02-01",
+      endDate: "2027-03-01",
       annualNetPay: 6000,
     },
     {
@@ -564,6 +573,118 @@ it("preserves a saved job transition gap through protection leave", () => {
       annualNetPay: 24000,
     },
   ]);
+});
+
+it("preserves disjoint historical leave while normalising a future absence", () => {
+  const input = example();
+  const stored = HouseholdScenarioSchema.parse({
+    ...input.s,
+    events: [
+      {
+        id: "historical-leave",
+        kind: "break",
+        memberId: "p",
+        label: "Historical leave",
+        date: "2027-02-15",
+        through: "2027-02-28",
+      },
+    ],
+  });
+  const path = protectionScenarios(stored, start, {
+    ...input.policy,
+    incident: "2027-04-01",
+    absent: 2,
+  }).withCover;
+  expect(path.events?.find((event) => event.id === "historical-leave")).toEqual(
+    stored.events?.[0],
+  );
+});
+
+it("keeps separate NI credit periods across one generated absence", () => {
+  const input = example();
+  const stored = HouseholdScenarioSchema.parse({
+    ...input.s,
+    events: [
+      {
+        id: "first-credit",
+        kind: "break",
+        memberId: "p",
+        label: "First credited leave",
+        date: "2027-04-01",
+        through: "2027-04-01",
+        niCredits: { from: "2027-04-01", through: "2027-06-01" },
+      },
+      {
+        id: "second-credit",
+        kind: "break",
+        memberId: "p",
+        label: "Second credited leave",
+        date: "2027-05-01",
+        through: "2027-05-01",
+        niCredits: { from: "2027-08-01", through: "2027-09-01" },
+      },
+    ],
+  });
+  const path = protectionScenarios(stored, start, {
+    ...input.policy,
+    absent: 8,
+  }).withCover;
+  expect(
+    path.events?.flatMap((event) =>
+      event.kind === "break" && event.niCredits ? [event.niCredits] : [],
+    ),
+  ).toEqual([
+    { from: "2027-04-01", through: "2027-06-01" },
+    { from: "2027-08-01", through: "2027-09-01" },
+  ]);
+});
+
+it("keeps dated jobs for State Pension accrual and routes unassigned pay", () => {
+  const startDate = "2026-03-01";
+  const endDate = "2027-05-01";
+  const plan: HouseholdPlan = {
+    startDate,
+    endDate,
+    retirementDate: "2027-04-01",
+    accounts: [
+      {
+        id: "cash",
+        name: "Cash",
+        balance: 0,
+        kind: "cash",
+        annualRealReturn: 0,
+        accessibleFrom: startDate,
+        taxRate: 0,
+        feeRate: 0,
+      },
+    ],
+    withdrawalOrder: ["cash"],
+    annualSpending: 0,
+    annualInflation: 0,
+    withdrawalRate: 0.04,
+    work: [
+      {
+        startDate,
+        endDate: "2027-04-01",
+        annualNetPay: 1200,
+        annualPension: 0,
+      },
+    ],
+    statePension: {
+      startDate: "2027-04-06",
+      annualNet: 1200,
+      qualifyingYears: 9,
+      source: "NI record",
+    },
+    flows: [],
+    periods: forecastMonths({ startDate, endDate }).map((date) => ({
+      date,
+      flows: [],
+    })),
+  };
+  const result = gaps(plan);
+  expect(result.gap).toBe(0);
+  expect(result.worth).toBeCloseTo(1228.57, 2);
 });
 
 it("measures reliance on ESA across the same insurance quotes and partner's work dates", async () => {

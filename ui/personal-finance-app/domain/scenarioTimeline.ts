@@ -113,8 +113,16 @@ export function workHistory(
   let current = opening;
   for (const e of events) {
     if (!("memberId" in e) || e.memberId !== person.memberId) continue;
-    if (current !== opening && month(e.date) < month(current.startDate))
-      throw new Error(`${e.label} overlaps the gap before the next job.`);
+    if (current !== opening && month(e.date) < month(current.startDate)) {
+      if (e.kind !== "break")
+        throw new Error(`${e.label} overlaps the gap before the next job.`);
+      if (month(e.through) >= month(current.startDate))
+        current = {
+          ...current,
+          startDate: monthAt(`${e.through.slice(0, 7)}-01`, 1),
+        };
+      continue;
+    }
     periods.push({ ...current, endDate: e.date });
     current =
       e.kind === "break"

@@ -280,7 +280,7 @@ it("keeps credits with their claimant and avoids duplicating a replacement pensi
   });
   expect(override.statePensions?.map((p) => p.memberId)).toEqual(["b"]);
 });
-it("rejects a job after retirement, a change during the transition and a missing contribution destination", () => {
+it("rejects a job after retirement, a role change during the transition and a missing contribution destination", () => {
   const job = JobMoveScenarioSchema.parse({
     id: "later",
     name: "Later",
@@ -310,7 +310,11 @@ it("rejects a job after retirement, a change during the transition and a missing
     label: job.name,
   };
   expect(() =>
-    householdWorkPlan(plan, { ...s, events: [event, leave] }, [job]),
+    householdWorkPlan(
+      plan,
+      { ...s, events: [event, { ...reduced, date: "2027-03-01" }] },
+      [job],
+    ),
   ).toThrow(/overlaps/);
   expect(() =>
     householdWorkPlan(plan, { ...s, events: [event] }, [

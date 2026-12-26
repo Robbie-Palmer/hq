@@ -1,5 +1,5 @@
 import { Decimal, scaleAmount, settle, sumAmounts } from "finance-money";
-import { type HouseholdPlan, statePensionMonth } from "finance-portfolio";
+import { statePensionMonth } from "finance-portfolio";
 import { sicknessSupport } from "finance-tax-rules/sickness";
 import {
   type HouseholdScenario,
@@ -305,7 +305,6 @@ export function protectionScenarios(
   start: string,
   policy: Cover,
   birth?: string,
-  work: HouseholdPlan["work"] = [],
 ) {
   const { shared, costs, declinedCosts, receipts, term, ...details } =
     protectionEvents(s, start, policy, birth);
@@ -321,7 +320,7 @@ export function protectionScenarios(
       ...(s.events ?? []),
     ];
     const events = incident
-      ? normaliseWorkEvents(combined, absences, work)
+      ? normaliseWorkEvents(combined, absences)
       : combined;
     const parsed = HouseholdScenarioSchema.safeParse({
       ...s,
@@ -350,13 +349,9 @@ export function protectionScenarios(
 
 type WorkEvent = Extract<TimelineEvent, { memberId: string }>;
 type WorkBreak = Extract<WorkEvent, { kind: "break" }>;
-type BreakSpan = { base: WorkBreak; through: string; credits: WorkBreak[] };
+type BreakSpan = { base: WorkBreak; through: string; sources: WorkBreak[] };
 
-function normaliseWorkEvents(
-  events: TimelineEvent[],
-  generated: Set<string>,
-  projectedWork: HouseholdPlan["work"],
-) {
+function normaliseWorkEvents(events: TimelineEvent[], generated: Set<string>) {
   const other = events.filter(
     (event): event is Exclude<TimelineEvent, WorkEvent> =>
       !("memberId" in event),
@@ -372,7 +367,9 @@ function normaliseWorkEvents(
       .filter((event) => event.kind !== "break")
       .sort((a, b) => a.date.localeCompare(b.date));
     const breaks = mergeBreaks(memberEvents).flatMap((span) =>
-      splitBreak(span, changes, projectedWork),
+      span.sources.some((source) => generated.has(source.id))
+        ? splitBreak(span, changes)
+        : span.sources,
     );
     return [...changes, ...breaks];
   });
@@ -388,69 +385,70 @@ function mergeBreaks(events: WorkEvent[]) {
     const previous = spans.at(-1);
     if (previous && month(leave.date) <= monthAt(previous.through, 1)) {
       if (leave.through > previous.through) previous.through = leave.through;
-      previous.credits.push(leave);
+      previous.sources.push(leave);
     } else {
-      spans.push({ base: leave, through: leave.through, credits: [leave] });
+      spans.push({ base: leave, through: leave.through, sources: [leave] });
     }
   }
   return spans;
 }
 
-function splitBreak(
-  span: BreakSpan,
-  changes: WorkEvent[],
-  work: HouseholdPlan["work"],
-) {
-  const { base, through, credits } = span;
+function splitBreak(span: BreakSpan, changes: WorkEvent[]) {
+  const { base, through, sources } = span;
   const boundaries = changes
     .filter(
-      (event) =>
-        month(event.date) >= month(base.date) &&
-        month(event.date) <= month(through),
+      (event) => event.date >= base.date && month(event.date) <= month(through),
     )
-    .map((event) => ({ event, date: month(event.date) }));
+    .map((event) => ({ event, date: event.date }));
   const segments: WorkBreak[] = [];
-  let from = month(base.date);
+  let from = base.date;
   for (const { event, date } of boundaries) {
-    const end = monthAt(date, -1);
+    const end = monthAt(month(date), -1);
     if (from <= end) segments.push(workBreak(base, from, end, segments.length));
-    // A saved job may have an unpaid transition gap. Pause its projected role
-    // when that role starts, while immediate work changes pause in-place.
-    from = projectedRoleStart(event, work);
+    // Apply the role change first, then pause that role for the rest of leave.
+    // Exact dates keep mid-month changes ordered before their replacement break.
+    from = event.date;
   }
-  if (from <= month(through))
-    segments.push(workBreak(base, from, month(through), segments.length));
-  attachCredits(segments, credits);
+  if (month(from) <= month(through))
+    segments.push(workBreak(base, from, through, segments.length));
+  attachCredits(segments, sources);
   return segments;
 }
 
-function projectedRoleStart(event: WorkEvent, work: HouseholdPlan["work"]) {
-  return month(
-    work
-      .filter(
-        (period) =>
-          period.memberId === event.memberId &&
-          month(period.startDate) >= month(event.date),
-      )
-      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]?.startDate ??
-      event.date,
+function attachCredits(segments: WorkBreak[], sources: WorkBreak[]) {
+  const periods = mergeCreditPeriods(
+    sources.flatMap((source) => (source.niCredits ? [source.niCredits] : [])),
   );
+  for (const period of periods) {
+    let index = segments.findLastIndex((part) => part.date <= period.from);
+    if (index < 0) index = 0;
+    let segment = segments[index];
+    if (!segment) continue;
+    if (
+      segment.niCredits &&
+      month(period.from) > month(segment.date) &&
+      month(period.from) <= month(segment.through)
+    ) {
+      const through = segment.through;
+      segment.through = monthAt(month(period.from), -1);
+      segment = workBreak(segment, period.from, through, segments.length);
+      segments.splice(index + 1, 0, segment);
+    }
+    segment.niCredits = period;
+  }
 }
 
-function attachCredits(segments: WorkBreak[], sources: WorkBreak[]) {
-  const periods = sources.flatMap((source) =>
-    source.niCredits ? [source.niCredits] : [],
-  );
-  const creditFrom = periods.reduce(
-    (value, period) => (period.from < value ? period.from : value),
-    periods[0]?.from ?? "",
-  );
-  const creditThrough = periods.reduce(
-    (value, period) => (period.through > value ? period.through : value),
-    periods[0]?.through ?? "",
-  );
-  const segment = segments.findLast((part) => part.date <= creditFrom);
-  if (segment) segment.niCredits = { from: creditFrom, through: creditThrough };
+function mergeCreditPeriods(periods: NonNullable<WorkBreak["niCredits"]>[]) {
+  const merged: NonNullable<WorkBreak["niCredits"]>[] = [];
+  for (const period of periods.sort((a, b) => a.from.localeCompare(b.from))) {
+    const previous = merged.at(-1);
+    if (previous && month(period.from) <= monthAt(previous.through, 1)) {
+      if (period.through > previous.through) previous.through = period.through;
+    } else {
+      merged.push({ ...period });
+    }
+  }
+  return merged;
 }
 
 function workBreak(
