@@ -1,18 +1,18 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
-import Link from "next/link";
-import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import { cn } from "@hq/ui/styles";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "@hq/ui/tooltip";
+import { ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
 import { hasTechIcon, TechIcon } from "@/lib/api/tech-icons";
-import { cn } from "@/lib/generic/styles";
 
 interface TechStackItem {
   name: string;

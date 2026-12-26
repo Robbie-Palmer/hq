@@ -12,15 +12,22 @@ retains source lineage.
 
 Current products:
 
+- `gtex/histology`: source-native GTEx histology, preanalytic metadata, original
+  AnVIL SVS inventory, and IDC-harmonized DICOM inventory.
 - `grandqc/mpp20`: source-native GrandQC MPP20 patch pairs and masks.
 - `nucls/corrected-single-rater`: source-native NuCLS fields of view,
   annotations, ontology, and official fold roles.
+- `monusac/challenge-2020`: source-native MoNuSAC organs, challenge image
+  records, instance annotations, cell classes, annotator roles, and publisher
+  split roles.
 - `pannuke/published-folds`: source-native PanNuke images, six-channel
   instance masks, tissue identities, and three publisher folds.
 - `panda/challenge-2020`: source-native PANDA prostate-biopsy slides, grades,
   provider-specific masks, rights, checksums, and gated access contract.
 - `airaqc/tcga-public-pilot`: source-native AIRAQc annotations and referenced
   TCGA slides for the fixed 24-slide pilot.
+- `camelyon/roi`: source-native CAMELYON16 slides and compatible annotated
+  CAMELYON17 slides, XML lesion ROIs, rights, checksums, and challenge roles.
 - `gdc/tcga-image-genomics`: source-native GDC metadata linking TCGA diagnostic
   slides, cases, biospecimens, annotations, and open molecular evidence.
 - `sicapv2/mendeley-v2`: source-native SICAPv2 patients, slides, patches,
@@ -40,6 +47,17 @@ Current products:
   with frozen patient- and slide-disjoint roles.
 - `pathologize/roi-segmentation`: the multi-source slide-coordinate ROI
   composition contract, adapters, group-safe roles, and reconciliation reports.
+- `pathologize/tissue-segmentation`: the assay-aware, multi-source semantic
+  tissue-segmentation product for BCSS, SegPath, and colorectal epithelium
+  records.
 
 Projects under `ml-pipelines/` consume these products for training and
 evaluation. Shared packages and orchestration do not own product semantics.
+
+The Pathologize-specific boundary contract lives in
+`packages/pathologize-data-products`. It validates source ownership, stable
+artifact references, composed records, new derived artifacts, and recursive
+lineage through derived products. It also holds bounded migration plans for
+the products listed above. Derived products can consume segmentation masks,
+measurements, embeddings, bags, instances, label evidence, features, and model
+inputs by reference without making this layer responsible for model training.

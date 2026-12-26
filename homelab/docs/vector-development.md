@@ -19,6 +19,82 @@ root filesystem on the remaining space.
 T3 Code state lives under `/srv/vector-development/t3-code` with a 500 GiB
 project quota. Rebuildable caches live under
 `/srv/vector-development/t3-code-cache` with a 250 GiB project quota.
+Attic stores the shared Nix binary cache under `/srv/vector-development/attic`
+with its own 100 GiB project quota. The declared project quotas leave about
+100 GiB unallocated before optional services. RomM may use 20 GiB of that
+headroom for its metadata and database, leaving about 80 GiB for the local Nix
+store, filesystem overhead, and other host data. Attic data is rebuildable and
+excluded from the workstation backup set.
+
+## Shared Nix cache
+
+[ADR 030](../../ui/content/projects/homelab/adrs/030-disposable-attic-shared-nix-cache.mdx)
+introduced Attic as a disposable optimization rather than an artifact store.
+[ADR 036](../../ui/content/projects/homelab/adrs/036-bound-vector-attic-failure-domain.mdx)
+bounds its storage and isolates its failures from K3s and existing tailnet
+routes.
+[ADR 031](../../ui/content/projects/homelab/adrs/031-demand-driven-nix-cache-distribution.mdx)
+keeps distribution demand-driven instead of mirroring whole Nix stores.
+
+Vector runs the stable Nixpkgs Attic server with SQLite and local chunk
+storage. The server listens on loopback; Tailscale Serve publishes it only to
+the tailnet at `https://vector-development.tailaa0e46.ts.net:8443/`. The
+`homelab` cache allows unauthenticated reads from tailnet clients, while pushes
+require a cache-scoped token. Attic expires paths after three months without
+access, and the filesystem quota caps the service at 100 GiB. Attic's data
+layout and quota units are prerequisites for Attic alone, so a cache-specific
+provisioning failure does not block K3s.
+
+Install the server's JWT signing secret before the first rebuild, then create
+the cache after the service starts:
+
+```bash
+mise run //homelab:vector-attic-secret-install
+VECTOR_DEVELOPMENT_SKIP_HEALTH=1 mise run //homelab:vector-rebuild
+mise run //homelab:vector-attic-initialize
+mise run //homelab:vector-health
+```
+
+The secret installer preserves a valid existing secret. The initializer uses
+a ten-minute administration token to make the cache public and rotates a
+one-year, cache-scoped writer token in root's Attic configuration on every
+run.
+
+The cache's public signing key is committed in the Vector and
+`remote-development` lifecycle settings. Clients make one connection attempt,
+stop waiting after three seconds, and fall back to local builds when Vector is
+asleep. The health task checks the advertised tailnet URL from the invoking
+client as well as the loopback service on Vector. A new client can
+consume the cache through `homelab.hostLifecycle.binaryCaches`. To give a
+machine push access, generate a dedicated token on Vector, then store it in a
+mode-0600 token file on that client without putting it in shell history or a
+process argument:
+
+```bash
+sudo atticd-atticadm make-token \
+  --sub "$MACHINE_NAME" \
+  --validity 1y \
+  --pull homelab \
+  --push homelab
+read -r -s ATTIC_TOKEN
+attic_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/attic"
+install -d -m 0700 "$attic_config_dir"
+umask 077
+printf '%s\n' "$ATTIC_TOKEN" >"$attic_config_dir/vector.token"
+unset ATTIC_TOKEN
+cat >"$attic_config_dir/config.toml" <<EOF
+[servers.vector]
+endpoint = "https://vector-development.tailaa0e46.ts.net:8443/"
+token-file = "$attic_config_dir/vector.token"
+EOF
+chmod 0600 "$attic_config_dir/config.toml"
+attic push vector:homelab ./result
+```
+
+Treat writer tokens as secrets. The endpoint and public signing key are safe
+to commit; JWTs and the server's token-signing secret are not. If the Attic
+database is discarded, recreate the cache and update the committed public key
+before clients trust its replacement.
 
 ## Preflight
 
@@ -214,7 +290,7 @@ Vector's K3s containerd. The import task prints the immutable local reference
 accepted by the benchmark launcher:
 
 ```bash
-mise run //homelab:pathologize-gpu-image-build-check
+mise run //ml-pipelines/pathologize-tiling-benchmark:gpu-image-build-check
 mise run //homelab:pathologize-gpu-image-load-vector
 ```
 
@@ -239,7 +315,7 @@ the report.
 The local import requires the guarded root SSH path because Docker and K3s use
 separate image stores. It verifies Vector's hostname and location label before
 writing to containerd, then checks the digest through the CRI. For shared or CI
-runs, the optional `pathologize-gpu-image-push` task can publish the same image
+runs, the optional `//ml-pipelines/pathologize-tiling-benchmark:gpu-image-push` task can publish the same image
 to GHCR when a `write:packages` credential is available. The `ghcr.io` prefix
 remains in the local image name so the admission contract has a stable,
 repository-qualified OCI reference; the import path does not contact GHCR.
@@ -306,17 +382,25 @@ to `Robbie-Palmer/hq`, with repository contents, pull requests, workflows,
 Deployments read/write, and the read permissions needed for checks. Do not
 paste it into chat or a shell argument.
 
+The severe-vulnerability sidecar uses a different fine-grained token. Grant it
+read-only repository metadata, Dependabot alerts, pull requests, checks, and
+commit statuses. Do not grant repository contents or any write permission. The
+installer rejects the token unless every required read succeeds and GitHub
+forbids inert write probes for each required permission family.
+
 Wait until the Vector server has no active T3 work, then run the guarded
 interactive installer from the controller:
 
 ```bash
 mise run //homelab:vector-agent-auth-install
+mise run //homelab:vector-vulnerability-controller-credential-install
 mise run //homelab:vector-agent-auth-health
 ```
 
-The installer refuses to continue while T3 has active work. It accepts the
-GitHub credential without echoing it, creates four config-scoped Doppler
-tokens, and uploads all five credentials plus a revision marker to
+The agent installer refuses to continue while T3 has active work. It accepts
+the write-enabled GitHub credential without echoing it, creates four
+config-scoped Doppler tokens, and uploads all five credentials plus a revision
+marker to
 `homelab/prd_vector_development` in one request. It waits through the configured
 Doppler sync interval for the managed Secret and a replacement `t3-code`
 Deployment pod to load that revision, then configures Git to use GitHub CLI as
@@ -327,6 +411,14 @@ printing secret names or values. It also checks the image-installed
 a separate read-only Doppler token. Agent sessions inherit that ready-to-use
 command and do not need a personal Doppler login. The installer revokes the
 previous four service tokens only after those checks pass.
+
+The vulnerability-controller installer has the same idle guard. It uploads only
+the read-only controller token and its revision marker, waits for Doppler to
+replace the pod, then proves the token can read controller inputs but cannot
+write repository contents, pull requests, checks, commit statuses, or
+Dependabot alerts. The general agent health check reports an absent controller
+token without failing so the installer remains usable during first
+commissioning and recovery.
 
 ## Connect and operate
 
@@ -340,46 +432,194 @@ Brave runs directly on the host. GNOME applications send print jobs to the
 `canon-mg3100` queue served by CUPS on
 `raspberrypi.tailaa0e46.ts.net`.
 
-## Severe vulnerability controller
+## Couch gaming and emulation
 
-The Vector overlay mounts the versioned controller policy, Cedar schema,
-subsystem policy modules, and prompt at `/etc/agent-coordinator`. The JSON
-manifest pins the exact Cedar bundle digest. The controller must stop if the
-digest, schema validation, request validation, or policy evaluation fails.
-T3 Code remains a private NodePort reached through the tailnet. Do not add a
-public Kubernetes Ingress, Gateway, LoadBalancer, or a second Cloudflare
-Tunnel. T3 Connect supplies the public webhook URL and holds requests while
-Vector is offline.
+GDM automatically signs the restricted `gaming` account into GNOME. A user
+service selects the known Sony TV as the only display at 1920x1080 and 60 Hz,
+selects its NVIDIA HDMI audio output, and starts Steam in its controller
+interface on the NVIDIA GPU. If the TV is absent, GNOME retains its automatic
+display layout and Steam opens on the laptop. Idle blanking and screen locking
+are disabled only for this dedicated account.
 
-Create one persistent controller thread in the `hq` project and bind one
-disabled webhook task to it. Copy the task schedule from
-`controller-policy.json`. Configure the GitHub webhook with JSON content and
-the same secret as the task's HMAC-SHA256 signature. Subscribe only to
-`dependabot_alert`. The task must retain its repository, action, severity, and
-alert-number filters, `X-GitHub-Delivery` replay key, and 15-minute delivery age
-limit.
+Sign into Steam manually on first launch, complete Steam Guard, and let Steam
+remember its own login token. Do not put a Steam password or Steam Guard secret
+in Nix or Doppler. The `gaming` account has a locked password, no sudo, SSH
+keys, development credentials, or network-administration access. Its groups
+grant only GameMode and GPU access.
 
-Reconcile the repository webhook with the checked-in task. Supply the T3
-Connect URL and both secrets through the environment and private files so they
-do not enter Git, Terraform state, command arguments, or logs:
+Embedded Gamescope remains disabled for the full Steam session because its
+NVIDIA DRM backend corrupts repainted portions of Big Picture on this machine.
+Gamescope remains installed for individual games. Steam also includes 32-bit
+graphics support, GE-Proton, Protontricks, GameMode, and MangoHud. A demanding
+game can use this launch option:
 
-```bash
-CONTROLLER_WEBHOOK_URL="https://relay.t3.codes/v1/hooks/..." \
-CONTROLLER_WEBHOOK_SECRET_FILE=/private/path/hmac-secret \
-CONTROLLER_GITHUB_TOKEN_FILE=/private/path/github-token \
-CONTROLLER_WEBHOOK_ACTIVE=false \
-  mise run //homelab:vector-controller-webhook-configure
+```text
+gamemoderun mangohud %command%
 ```
 
-`CONTROLLER_GITHUB_TOKEN_FILE` must contain a separate, short-lived fine-grained
-token limited to `Robbie-Palmer/hq` with repository **Webhooks: Read and write**.
-Do not use the ordinary Vector agent token for this commissioning operation.
-The HMAC secret file must contain the exact secret without a terminal newline.
+Steam ROM Manager scans `~/ROMs` before Steam starts. It adds each supported
+dump as a controller-accessible Steam tile, downloads available artwork, and
+groups entries by console. It keeps regional N64 variants out of Steam,
+separates labelled Donkey Kong 64 modifications, and presents the two Metal
+Gear Solid: The Twin Snakes discs distinctly without changing filenames used
+for save lookup.
 
-The commissioning command is idempotent for the exact T3 Connect URL. It
-creates the hook inactive, or reconciles that hook without modifying other
-repository hooks. Keep the GitHub hook inactive while running the admission
-matrix directly against the T3 Connect URL.
+The installed emulator families are:
+
+| Systems | Emulator |
+| --- | --- |
+| Nintendo 64 | Mupen64Plus through RetroArch |
+| PlayStation | PCSX-ReARMed through RetroArch with HLE BIOS |
+| PlayStation 2 | Play! through RetroArch with high-level emulation |
+| Dreamcast | Flycast through RetroArch |
+| Nintendo DS | melonDS DS through RetroArch |
+| Nintendo 3DS | Azahar |
+| GameCube and Wii | Dolphin |
+| Wii U | Cemu |
+| PlayStation Portable | PPSSPP |
+| PlayStation 3 | RPCS3 |
+| Xbox 360 | Xenia Canary's Windows build through GE-Proton and UMU |
+
+The couch library omits Saturn and original Xbox because their practical Linux
+emulators require proprietary console firmware. PlayStation and PlayStation 2
+use high-level emulation to avoid proprietary firmware, with lower
+compatibility than firmware-backed emulators. RPCS3 uses Sony's published PS3
+firmware. Nintendo 3DS dumps must be decrypted before copying them to Vector.
+
+The primary couch controller is an 8BitDo Ultimate 2 Wireless Controller using
+its 2.4 GHz receiver in DInput mode. Hold B while powering it on to choose that
+mode. The host grabs the physical controller and exposes the stable virtual
+`Vector 8BitDo Couch Controller`; emulator profiles target that device. Rumble
+is deliberately omitted because forwarding it through the remapper can stall
+input and leave a direction held.
+
+L4 toggles fast-forward across RetroArch, Dolphin, Azahar, PPSSPP, RPCS3, Cemu,
+and Xenia. RetroArch, Azahar, PPSSPP, Cemu, and Xenia use a 2x target, while
+Dolphin and RPCS3 disable their frame limit and may run at a game-dependent
+speed. RetroArch retains View + L and Dolphin retains
+View + Y as fallback fast-forward chords. View + Menu exits RetroArch and
+Dolphin. Home is consumed by the remapper and emits Alt + Tab, switching
+directly between an emulator and Steam. R4 stops the active Steam game
+supervisor and returns to the library. The L4 and R4 events are consumed
+instead of also reaching the game as face buttons.
+
+The `emulator-save-backup` user timer creates a compressed archive daily under
+`~/SaveBackups/automatic` and keeps thirty days. It skips backups while an
+emulator is running. Coverage includes RetroArch, Dolphin, Azahar, PPSSPP,
+RPCS3, Cemu, Xenia, sidecar saves beside ROMs, and RPCS3's local trophy
+database. RPCN does not synchronize trophies to a web profile. Ludusavi makes
+a separate daily backup of Steam and Proton saves under
+`~/SaveBackups/ludusavi`.
+
+RetroAchievements authentication remains in private emulator configuration,
+not Git or Doppler. Exchange the account password for a login token and run
+`vector-development-configure-retroachievements` as `gaming`, providing the
+username and token on separate input lines. The helper configures RetroArch,
+Dolphin, and PPSSPP without retaining the password. Softcore achievements stay
+enabled so save states continue to work.
+
+RPCN provides RPCS3's online-network account. RetroAchievements is a separate
+service. The recoverable RPCN login lives in the independent `gaming/prd`
+Doppler project and config as `RPCN_USERNAME`, `RPCN_PASSWORD`, and
+`RPCN_TOKEN`. Install it with:
+
+```bash
+mise run //homelab:vector-rpcn-configure
+```
+
+This separate config is not synchronized to the `t3-code-runtime` Kubernetes
+secret used by agents. The installer derives RPCS3's one-way password locally
+and sends only that derived value and the activation token over verified
+tailnet SSH. The resulting `/home/gaming/.config/rpcs3/rpcn.yml` belongs to
+`gaming` with mode `0600` and continues to work offline. Neither the raw
+password nor a Doppler service token is installed on Vector. Proton Pass can be
+selected instead with `VECTOR_RPCN_SECRET_PROVIDER=proton-pass` when the account
+includes CLI access.
+
+The system supplies no games, console firmware, encryption keys, or
+copyrighted BIOS images. Put dumps from hardware and media you own in the
+matching folder below `~/ROMs`; the next gaming login refreshes Steam. `igir`,
+7-Zip, and `chdman` are installed for staging, verification, and lossless disc
+compression.
+
+The 10 TB media drive remains attached to the Mac mini. Keep Vector's playable
+set locally so couch gaming does not depend on the Mac or network. An external
+NVMe SSD is suitable for a larger local Steam or ROM library after adding a
+stable ext4 mount by filesystem UUID; keep Proton prefixes off exFAT.
+
+## RomM game catalog
+
+[ADR 033](../../ui/content/projects/homelab/adrs/033-tailnet-romm-game-catalog.mdx)
+keeps browsing separate from launching. RomM and MariaDB run in Vector's K3s
+plane, while Steam remains the couch launcher. The catalog mounts
+`/home/gaming/ROMs` read-only and cannot rename, delete, or download into the
+playable library.
+
+RomM's database, artwork, configuration, and cache use
+`/srv/vector-development/romm`, which has an independent 20 GiB project quota.
+The already-bound Kubernetes claims retain their historical metadata: 100 GiB
+for state and 10 TiB for the library. Those values neither provision nor expand
+the local paths. The project quota enforces the state limit, and the library
+claim exposes only Vector's existing `/home/gaming/ROMs` path through a
+read-only container mount. It does not claim the Mac mini's 10 TB media drive
+as local storage. Failure of the RomM layout or quota unit does not block K3s,
+Steam, emulators, or Attic.
+
+The service has the fixed cluster-only address `10.43.80.80:8080`. Tailscale
+Serve publishes it only to the tailnet at:
+
+```text
+https://vector-development.tailaa0e46.ts.net:8080
+```
+
+There is no NodePort, public ingress, or LAN listener. RomM's own account login
+remains enabled as a second boundary. The first visit presents RomM's setup
+wizard and creates the local administrator.
+
+RomM uses only generated credentials from the independent `gaming/prd`
+Doppler scope. The operator copies the three explicitly allowlisted values into
+the `gaming` namespace; it does not expose the broader Vector host or agent
+runtime secret scopes. Bootstrap and deploy it with:
+
+```bash
+mise run //homelab:vector-gaming-secrets-bootstrap
+mise run //homelab:doppler-operator-install-vector
+mise run //homelab:vector-rebuild
+mise run //homelab:k3s-deploy-vector
+mise run //homelab:vector-health
+```
+
+The generated database and application secrets are recoverable from Doppler.
+The local administrator and catalog metadata live in the retained RomM volume;
+if that volume is deliberately discarded, run the setup wizard again and
+rescan the read-only library. Emulator saves and Steam shortcuts are unaffected.
+Optional ScreenScraper, SteamGridDB, and RetroAchievements API credentials may
+be added later by storing them in `gaming/prd` and extending the explicit
+`DopplerSecret` allowlist.
+
+## Severe vulnerability controller
+
+The Vector overlay mounts the versioned controller policy, Cedar schema, and
+subsystem policy modules at `/etc/agent-coordinator`. A dedicated sidecar runs
+the checked-in reconciler every 60 seconds. It reads the current open
+Dependabot alerts from GitHub and therefore catches up after Vector has been
+offline without replaying webhook text. The JSON manifest pins the exact Cedar
+bundle digest. The controller stops if the digest, schema validation, request
+validation, or policy evaluation fails.
+
+The controller is ordinary code. It leaves an exact passing Renovate pull
+request to Renovate without starting an agent. When a proposal needs repair,
+no proposal exists, or the alert needs a code mitigation, it admits one Work
+Graph incident and calls the authenticated T3 API directly. T3 creates the
+worker's worktree and provider session. There is no persistent controller
+thread or scheduled controller task.
+
+T3 Code remains a private NodePort reached through the tailnet. Do not add a
+public Kubernetes Ingress, Gateway, LoadBalancer, webhook, or second Cloudflare
+Tunnel for this controller. The sidecar receives its dedicated read-only
+GitHub credential and the Work Graph credentials from scoped Kubernetes
+secrets. It does not copy those values into Work Graph, logs, prompts, or
+repository files.
 
 The controller uses one Cedar decision point with separate policy modules for
 GitHub, T3 Code, Work Graph, and deployment operations. It evaluates concrete
@@ -390,17 +630,13 @@ Repository writes must use a controller-owned non-default ref. Cedar forbids
 direct default-branch writes, while the GitHub ruleset remains an independent
 provider-side control.
 
-Run the admission test before enabling unattended incident work. Enable the T3
-webhook task while leaving the GitHub hook inactive. Send a signed candidate
-with a unique delivery ID, then repeat that request with the same ID. Also send
-an invalid signature, a wrong repository, an out-of-policy severity, an
-out-of-policy action, and a relay-held request older than 15 minutes. Inspect
-T3 Code's delivery records and the bound thread. The candidate must reach the
-controller exactly once. The other requests must not start a controller turn
-or worker thread. If any case fails, disable the T3 task and leave the GitHub
-hook inactive. Only after every case passes, keep the task enabled and rerun
-the guarded commissioning command with `CONTROLLER_WEBHOOK_ACTIVE=true` to
-enable normal GitHub delivery.
+Before unattended incident work, run the domain, launcher, and rendered
+manifest checks. Start the sidecar with its GitHub credential unable to write
+the repository. A usable Renovate proposal must not create an incident or
+launch a T3 worker. A broken or absent proposal must create one Work Graph
+incident and one deterministic T3 thread, then reuse both on the next
+reconciliation. Keep any retired T3 webhook task and repository webhook
+disabled; remove them after the sidecar has passed this proof.
 
 Deploy later host changes from another tailnet member:
 
@@ -441,7 +677,9 @@ forward ports, or allocate a terminal.
 The laptop must be connected to AC power and wired Ethernet. In UEFI setup,
 enable Wake-on-LAN and disable ErP if it prevents the network adapter receiving
 standby power. Reserve the laptop's wired MAC address in DHCP so its address
-does not change.
+does not change. The wired NetworkManager profile has a lower route metric than
+Wi-Fi, so Ethernet is preferred while it has carrier. Wi-Fi remains connected
+as a fallback and becomes the default route if Ethernet is unplugged.
 
 Provision the host-control Doppler secrets, initrd host key, and extra LUKS
 keyslot once. The task discovers the wired address and MAC from the host,
@@ -466,13 +704,81 @@ mise run //homelab:vector-shutdown
 ```
 
 `vector-wake` pins the initrd host public key from Doppler before sending the
-LUKS key over SSH. It then waits for the normal host SSH service and runs the
-full Vector health check. `vector-shutdown` checks the remote hostname and
-requires `vector-development` to be typed before it powers off the laptop.
-GNOME login is not required for K3s, Tailscale, or T3 Code to start.
+LUKS key over SSH. Wake-on-LAN and initrd unlock use the reserved wired LAN
+address. Once NixOS is running, the task prefers the LAN address for SSH and
+health checks, with the Tailnet hostname as a fallback. `vector-shutdown` checks
+the remote hostname and requires `vector-development` to be typed before it
+powers off the laptop. GNOME login is not required for K3s, Tailscale, or T3
+Code to start.
 
 Keep the original LUKS passphrase. It remains the local recovery path if the
 Mac mini, Doppler, DHCP, Ethernet, or initrd SSH is unavailable. To revoke the
 remote path, remove its LUKS keyslot before deleting or rotating the Doppler
 secret. Test the replacement key with `cryptsetup open --test-passphrase`
 before removing the old slot.
+
+## Reviewed NixOS update polling
+
+The Raspberry Pi polls the public repository `main` branch every 15 minutes,
+with a randomized delay of up to two minutes. This avoids coupling a merge to
+an immediately available home network: a push or merge succeeds normally, and
+the Pi catches up on its next run. There is no repository webhook, self-hosted
+GitHub Actions runner, GitHub credential, or inbound port for this path.
+
+`vector-development-update-paths.txt` is both the activation manifest and the
+reviewed list of paths that can trigger a rebuild. The timer remains inert
+until that manifest reaches `main`. Commits outside the list are ignored. A
+failed update does not advance the successful revision, so it is retried on a
+later poll.
+
+The reconciler is typed Python rather than a shell state machine. Pydantic
+validates and atomically serializes its JSON state. The remaining shell apply
+program sequences system commands only. A separate checked-in Python helper
+owns TCP probing and Wake-on-LAN packet construction, with direct unit tests.
+
+For a relevant commit, the Pi checks the running system over the LAN, with a
+Tailnet fallback. Wake-on-LAN and initrd unlock always use the wired LAN
+address. The Pi wakes and unlocks Vector if necessary, stages the checked-out
+revision as the next boot generation, reboots, unlocks it again, and runs the
+full Vector health check over the first reachable path. Staging avoids
+activating a new NVIDIA userspace against the old running kernel module. The
+controller then verifies that
+`nixos-version --configuration-revision` exactly matches the polled commit.
+It checks for a running configured emulator before the rebuild and again before
+the reboot. An active game leaves the update pending for a later timer run; the
+second check protects a game launched while the new generation is building.
+TCP probes cannot distinguish a powered-off machine from one that is booting,
+so an unreachable initial state remains unknown. The controller leaves Vector
+awake after the update rather than shut down a machine that may already have
+been running.
+
+Renovate owns routine package revision updates. Its Nix manager and automatic
+lock-file maintenance update the committed `flake.lock` after the configured
+release-age delay and repository checks. The Pi never rewrites the lock during
+deployment. It applies the reviewed lock after the change reaches `main`, so
+the running configuration remains reproducible. For a local candidate, run
+`mise run //homelab:nix-update-nixpkgs` in a disposable checkout before passing
+that clean checkout to the reconciler.
+
+Install or update the Pi role and its scoped Doppler credential from the
+controlling workstation:
+
+```bash
+mise run //homelab:ansible-bootstrap-vector-controller-identity
+mise run //homelab:ansible-check-pi
+mise run //homelab:ansible-configure-pi
+mise run //homelab:vector-update-controller-credentials
+mise run //homelab:ansible-verify -- --limit raspberry-pi
+```
+
+Run the bootstrap task only to create or display the Pi identity. Before the
+first controller installation or after replacing the Pi, pin its printed
+public key in the Ansible role default and Vector's `operatorKeys`, then deploy
+that NixOS change to Vector. `ansible-configure-pi` refuses to enable the timer
+when the on-disk identity differs from either checked-in pin.
+
+The Pi holds a dedicated SSH private key and a read-only service token for the
+existing controller-only Doppler config. Both are root-only files. The same
+public key is accepted by normal SSH and by the initrd's forced unlock command;
+it cannot obtain an initrd shell or port forwarding. The controller connects
+to Vector on the home LAN and keeps strict host-key verification enabled.

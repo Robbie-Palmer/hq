@@ -1,3 +1,10 @@
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@hq/ui/card";
 import { formatMinorCurrency } from "ts-base/money";
 import type { AccommodationSetup } from "@/app/_projects/wedding-planner/application/setup";
 import type {
@@ -7,13 +14,6 @@ import type {
   Room,
 } from "@/app/_projects/wedding-planner/application/types";
 import type { BookingParty } from "@/app/_projects/wedding-planner/application/values";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 
 function propertyDescription(
   property: Property,

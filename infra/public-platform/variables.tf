@@ -144,6 +144,63 @@ variable "recipe_api_preview_origin_template" {
   }
 }
 
+variable "personal_finance_production_access_client_id" {
+  description = "Cloudflare Access client id for Pages requests to the production Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
+variable "personal_finance_production_access_client_secret" {
+  description = "Cloudflare Access client secret for Pages requests to the production Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
+variable "personal_finance_preview_access_client_id" {
+  description = "Cloudflare Access client id for Pages requests to the preview Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
+variable "personal_finance_preview_access_client_secret" {
+  description = "Cloudflare Access client secret for Pages requests to the preview Finance Worker"
+  type        = string
+  sensitive   = true
+  default     = ""
+  nullable    = false
+}
+
+variable "personal_finance_api_url" {
+  description = "URL of the Personal Finance API Worker for the same-origin browser proxy"
+  type        = string
+  default     = "https://personal-finance-api.robbiepalmer95.workers.dev"
+
+  validation {
+    condition     = can(regex("^https://[A-Za-z0-9.-]+(:[0-9]+)?$", var.personal_finance_api_url))
+    error_message = "personal_finance_api_url must be an HTTPS origin with no path, query, or fragment."
+  }
+}
+
+variable "personal_finance_api_preview_origin_template" {
+  description = "Personal Finance preview Worker origin template; {pr} is replaced with the PR number"
+  type        = string
+  default     = "https://personal-finance-api-pr-{pr}.robbiepalmer95.workers.dev"
+
+  validation {
+    condition = (
+      length(regexall("\\{pr\\}", var.personal_finance_api_preview_origin_template)) == 1 &&
+      can(regex("^https://[A-Za-z0-9.-]*\\{pr\\}[A-Za-z0-9.-]*(:[0-9]+)?$", var.personal_finance_api_preview_origin_template))
+    )
+    error_message = "personal_finance_api_preview_origin_template must be an HTTPS origin template containing exactly one {pr} placeholder and no path or query."
+  }
+}
+
 variable "cf_pages_host" {
   description = "Cloudflare Pages project hostname used to recognize canonical PR aliases"
   type        = string

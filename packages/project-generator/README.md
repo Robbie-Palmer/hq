@@ -66,6 +66,12 @@ automation combines these entries with `project-ui` component `name` and
 `mount_path` fields. Validation rejects duplicate names and any mount path used
 by both sources in one profile.
 
+Use `standalone-ui` for a separately deployed Next.js app in the shared UI
+workspace. Its source lives in `ui/{project}` during migration. Supply a
+`task_namespace` such as `finance` to select app-specific build, clean, test
+and typecheck tasks. Installation, formatting and linting remain shared.
+Standalone apps have no shared-site mount path or preview link.
+
 Profiles that own a stateful serverless service can declare
 `rollout.stateful_operations`. The contract names repository mise hooks,
 protected GitHub environments, and redacted `doppler://project/config`

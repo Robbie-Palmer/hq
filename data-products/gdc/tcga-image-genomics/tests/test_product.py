@@ -2,6 +2,7 @@ import io
 import json
 from pathlib import Path
 from typing import Any, cast
+from urllib.request import Request
 
 import pytest
 
@@ -282,11 +283,36 @@ def test_get_json_rejects_non_allowlisted_url() -> None:
         acquisition._get_json("https://example.test/status")
 
 
-def test_get_json_reads_a_json_object(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_get_json_sends_the_gdc_request_contract_and_closes_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response = io.BytesIO(b'{"data_release":"Data Release 46.0"}')
+
+    def fake_urlopen(request: Request, *, timeout: int) -> io.BytesIO:
+        assert request.full_url == (
+            "https://api.gdc.cancer.gov/status?fields=case_id%2Cfile_id&size=1"
+        )
+        assert request.get_header("User-agent") == (
+            "gdc-tcga-image-genomics/0.1 (+data-product)"
+        )
+        assert timeout == 120
+        return response
+
+    monkeypatch.setattr(acquisition, "urlopen", fake_urlopen)
+
+    assert acquisition._get_json(
+        "https://api.gdc.cancer.gov/status",
+        {"fields": "case_id,file_id", "size": "1"},
+    ) == {"data_release": "Data Release 46.0"}
+    assert response.closed
+
+
+def test_get_json_rejects_a_non_object_response(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         acquisition,
         "urlopen",
-        lambda _request, **_kwargs: io.BytesIO(b'{"ok":true}'),
+        lambda _request, **_kwargs: io.BytesIO(b"[]"),
     )
 
-    assert acquisition._get_json("https://api.gdc.cancer.gov/status") == {"ok": True}
+    with pytest.raises(ProductError, match="not an object"):
+        acquisition._get_json("https://api.gdc.cancer.gov/status")

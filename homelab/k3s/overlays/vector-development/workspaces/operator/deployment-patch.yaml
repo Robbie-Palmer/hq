@@ -51,8 +51,48 @@ spec:
           volumeMounts:
             - name: docker-data
               mountPath: /home/rootless/.local/share/docker
+        - name: prepare-vulnerability-controller-checkout
+          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22
+          command:
+            - /opt/agent-coordinator/refresh-vulnerability-controller-checkout
+          env:
+            - name: AGENT_COORDINATOR_CHECKOUT_ROOT
+              value: /workspace/controller-hq
+            - name: AGENT_COORDINATOR_REPOSITORY_URL
+              value: https://github.com/Robbie-Palmer/hq.git
+            - name: AGENT_COORDINATOR_REVISION
+              value: main
+            - name: AGENT_COORDINATOR_WORKSPACE_ROOT
+              value: /workspace
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
+            - name: data
+              mountPath: /workspace
+              subPath: workspaces
       containers:
         - name: t3-code
+          command:
+            - /usr/bin/tini
+            - --
+            - /opt/agent-coordinator/run-t3-code
+            - run
           env:
             - name: DOCKER_HOST
               value: tcp://127.0.0.1:2375
@@ -134,6 +174,16 @@ spec:
             - secretRef:
                 name: t3-code-runtime
                 optional: true
+          livenessProbe:
+            $patch: replace
+            exec:
+              command:
+                - /opt/agent-coordinator/run-t3-code
+                - health
+            failureThreshold: 3
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
           resources:
             requests:
               cpu: "2"
@@ -155,9 +205,14 @@ spec:
             seccompProfile:
               type: Unconfined
           volumeMounts:
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
             - name: agent-coordinator-vulnerability-controller
               mountPath: /etc/agent-coordinator
               readOnly: true
+            - name: severe-vulnerability-controller-bootstrap
+              mountPath: /var/run/t3-controller/bootstrap
             - name: gpu-benchmark-kubernetes-api
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
@@ -179,6 +234,127 @@ spec:
             - name: cache
               mountPath: /data/cache/shared-task-cache
               subPath: shared-task-cache
+        - name: severe-vulnerability-token-issuer
+          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22
+          command:
+            - /opt/agent-coordinator/issue-controller-token
+            - run
+          env:
+            - name: T3_ORIGIN
+              value: http://127.0.0.1:3773
+            - name: T3_CONTROLLER_BOOTSTRAP_FILE
+              value: /var/run/t3-controller/bootstrap/token
+            - name: T3_CONTROLLER_TOKEN_DIRECTORY
+              value: /var/run/t3-controller/runtime
+          startupProbe:
+            exec:
+              command:
+                - /opt/agent-coordinator/issue-controller-token
+                - health
+            failureThreshold: 30
+            periodSeconds: 2
+            timeoutSeconds: 2
+          readinessProbe:
+            exec:
+              command:
+                - /opt/agent-coordinator/issue-controller-token
+                - health
+            periodSeconds: 30
+            timeoutSeconds: 2
+          livenessProbe:
+            exec:
+              command:
+                - /opt/agent-coordinator/issue-controller-token
+                - health
+            failureThreshold: 3
+            periodSeconds: 60
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
+            - name: severe-vulnerability-controller-bootstrap
+              mountPath: /var/run/t3-controller/bootstrap
+            - name: severe-vulnerability-controller-token
+              mountPath: /var/run/t3-controller
+            - name: tmp
+              mountPath: /tmp
+        - name: severe-vulnerability-controller
+          image: ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-22
+          command:
+            - /opt/agent-coordinator/run-vulnerability-controller
+          env:
+            - name: HOME
+              value: /tmp/controller-home
+            - name: T3_CONTROLLER_TOKEN_FILE
+              value: /var/run/t3-controller/runtime/token
+            - name: AGENT_COORDINATOR_POLICY_DIRECTORY
+              value: /etc/agent-coordinator
+            - name: AGENT_COORDINATOR_CHECKOUT_ROOT
+              value: /workspace/controller-hq
+            - name: AGENT_COORDINATOR_PROJECT_ROOT
+              value: /data/workspaces/hq
+            - name: MISE_TRUSTED_CONFIG_PATHS
+              value: /workspace/controller-hq
+            - name: T3_ORIGIN
+              value: http://127.0.0.1:3773
+            - name: GH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: t3-code-runtime
+                  key: VULNERABILITY_CONTROLLER_GH_TOKEN
+                  optional: true
+          envFrom:
+            - secretRef:
+                name: t3-code-work-graph
+                optional: false
+          resources:
+            requests:
+              cpu: 100m
+              ephemeral-storage: 256Mi
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              ephemeral-storage: 2Gi
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: agent-coordinator-vulnerability-controller
+              mountPath: /etc/agent-coordinator
+              readOnly: true
+            - name: agent-coordinator-vulnerability-runtime
+              mountPath: /opt/agent-coordinator
+              readOnly: true
+            - name: data
+              mountPath: /workspace
+              subPath: workspaces
+            - name: severe-vulnerability-controller-token
+              mountPath: /var/run/t3-controller
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
         - name: docker
           image: docker:29.8.2-dind-rootless@sha256:c652fa9cebdaa3d655c33c6389c3c409f9a0fea6449c7d7c56c486fe71af0591
           env:
@@ -240,6 +416,10 @@ spec:
           configMap:
             name: agent-coordinator-vulnerability-controller
             defaultMode: 292
+        - name: agent-coordinator-vulnerability-runtime
+          configMap:
+            name: agent-coordinator-vulnerability-runtime
+            defaultMode: 365
         - name: gpu-benchmark-kubernetes-api
           projected:
             defaultMode: 292
@@ -268,6 +448,14 @@ spec:
         - name: docker-data
           emptyDir:
             sizeLimit: 24Gi
+        - name: severe-vulnerability-controller-token
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: severe-vulnerability-controller-bootstrap
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
         - name: tmp
           emptyDir:
             sizeLimit: 16Gi

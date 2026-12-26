@@ -9,6 +9,7 @@ import {
 import {
   parseProjectProfile,
   parseProjectProfileContracts,
+  projectProfileSchema,
   resolveProjectProfile,
   serializeResolvedBlueprint,
 } from "../src/profile.js";
@@ -49,6 +50,20 @@ async function productionBlueprint() {
 }
 
 describe("Personal Finance production profile", () => {
+  it("requires a task namespace only for standalone UI components", async () => {
+    const profile = parseProjectProfile(await readFile(profileUrl, "utf8"));
+    const { components } = profile;
+    for (const kind of ["standalone-ui", "typescript-package"]) {
+      const invalid = components.map((component) =>
+        component.kind === kind
+          ? { ...component, task_namespace: kind === "standalone-ui" ? undefined : "finance" }
+          : component,
+      );
+      expect(() => projectProfileSchema.parse({ ...profile, components: invalid }))
+        .toThrow("task_namespace");
+    }
+  });
+
   it("resolves the current project boundary deterministically", async () => {
     const first = await productionBlueprint();
     const second = await productionBlueprint();
@@ -70,9 +85,24 @@ describe("Personal Finance production profile", () => {
         path: "packages/finance-housing-indices",
       },
       {
+        id: "finance-imports",
+        kind: "typescript-package",
+        path: "packages/finance-imports",
+      },
+      {
         id: "finance-inflation-indices",
         kind: "typescript-package",
         path: "packages/finance-inflation-indices",
+      },
+      {
+        id: "finance-money",
+        kind: "typescript-package",
+        path: "packages/finance-money",
+      },
+      {
+        id: "finance-portfolio",
+        kind: "typescript-package",
+        path: "packages/finance-portfolio",
       },
       {
         id: "finance-tax-rules",
@@ -106,11 +136,17 @@ describe("Personal Finance production profile", () => {
       },
       {
         id: "web",
-        kind: "project-ui",
-        path: "ui/app/_projects/personal-finance-app",
-        mount_path: "/assettracker",
+        kind: "standalone-ui",
+        path: "ui/personal-finance-app",
       },
     ]);
+    expect(first.blueprint.components.find(({ id }) => id === "web")?.tasks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "build", target: "//ui:finance:build" }),
+        expect.objectContaining({ name: "test", target: "//ui:finance:test" }),
+        expect.objectContaining({ name: "install", target: "//ui:install" }),
+      ]),
+    );
     expect(first.blueprint.nix).toEqual({ enabled: false });
     expect(first.blueprint.opentelemetry).toMatchObject({
       enabled: true,
@@ -164,7 +200,7 @@ describe("Personal Finance production profile", () => {
         {
           id: "browser-export-recovery",
           command:
-            "mise //ui:test -- app/_projects/personal-finance-app/tests/domain/assetTrackerBackup.test.ts app/_projects/personal-finance-app/tests/api/assettracker.test.ts",
+            "mise //ui:finance:unit -- personal-finance-app/tests/domain/assetTrackerBackup.test.ts personal-finance-app/tests/api/assettracker.test.ts",
         },
         {
           id: "compiled-provider-boundary",
@@ -223,15 +259,17 @@ describe("Personal Finance production profile", () => {
     ]);
     const receipt = parse(receiptSource) as {
       blueprint: {
-        components: Array<{ id: string; path: string }>;
+        components: Array<{ id: string; path: string; stable_id: string }>;
         repository_paths: typeof blueprint.repository_paths;
       };
     };
 
-    expect(
-      blueprint.components.map(({ id, path }) => ({ id, path })),
-    ).toEqual(
-      receipt.blueprint.components.map(({ id, path }) => ({ id, path })),
+    expect(blueprint.components).toMatchObject(
+      receipt.blueprint.components.map(({ id, path, stable_id }) => ({
+        id,
+        path,
+        stable_id,
+      })),
     );
     expect(blueprint.repository_paths).toEqual(
       receipt.blueprint.repository_paths,
@@ -254,13 +292,13 @@ describe("Personal Finance production profile", () => {
     );
 
     expect(blueprint.components.find(({ id }) => id === "web")?.path).toBe(
-      "ui/app/_projects/personal-finance-app",
+      "ui/personal-finance-app",
     );
     expect(target.components).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: "web",
-          path: "typescript/apps/site-ui/features/personal-finance-app",
+          path: "typescript/apps/site-ui/sites/personal-finance-app",
         }),
         expect.objectContaining({
           id: "personal-finance-api",
@@ -279,14 +317,14 @@ describe("Personal Finance production profile", () => {
       blueprint.components
         .find(({ id }) => id === "web")
         ?.tasks.find(({ name }) => name === "typecheck-or-compile"),
-    ).toMatchObject({ disposition: "delegated", target: "//ui:typecheck" });
+    ).toMatchObject({ disposition: "delegated", target: "//ui:finance:typecheck" });
     expect(
       target.components
         .find(({ id }) => id === "web")
         ?.tasks.find(({ name }) => name === "typecheck-or-compile"),
     ).toMatchObject({
       disposition: "delegated",
-      target: "//typescript/apps/site-ui:typecheck",
+      target: "//typescript/apps/site-ui:finance:typecheck",
     });
   });
 
@@ -307,18 +345,21 @@ describe("Personal Finance production profile", () => {
     expect(template).toMatchObject({
       id: "monorepo-project",
       source: "https://github.com/Robbie-Palmer/hq.git",
-      revision: "4b70db2d7edb71fb71041e5e9253c6757f84e8ff",
+      revision: "4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4",
     });
     expect(plan.owned_paths).toEqual([
       "infra/personal-finance",
       "packages/finance-housing-indices",
+      "packages/finance-imports",
       "packages/finance-inflation-indices",
+      "packages/finance-money",
+      "packages/finance-portfolio",
       "packages/finance-tax-rules",
       "packages/personal-finance-contracts",
       "packages/personal-finance-data",
       "packages/planning-case-domain",
-      "ui/app/_projects/personal-finance-app",
       "ui/content/projects/personal-finance-app",
+      "ui/personal-finance-app",
       "workers/personal-finance-api",
     ]);
     expect(plan.shared_manifest_edits).toContainEqual({
@@ -450,6 +491,10 @@ describe("Personal Finance production profile", () => {
     expect(terraformSource).toContain('module "neon"');
     expect(terraformSource).toContain('module "telemetry"');
     expect(terraformSource).toContain('module "posthog_alerts"');
+    expect(terraformSource).toContain(`provider "posthog" {
+  host       = var.posthog_alerting.host
+  project_id = var.posthog_alerting.project_id
+}`);
     expect(terraformSource).not.toMatch(
       /NEON_DATABASE_URL|R2_SECRET_ACCESS_KEY|POSTHOG_KEY/,
     );

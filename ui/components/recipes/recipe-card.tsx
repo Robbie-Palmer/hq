@@ -1,14 +1,14 @@
+import { Badge } from "@hq/ui/badge";
+import { Card, CardContent } from "@hq/ui/card";
+import { cn } from "@hq/ui/styles";
 import { Check, ChefHat, Plus, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DietWarning } from "@/components/recipes/diet-notice";
 import { RecipePageLink } from "@/components/recipes/recipe-page-link";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import type { DietMatch } from "@/lib/domain/diet";
 import type { KitchenRecipeMatch } from "@/lib/domain/recipe/kitchen";
 import { recipePageHref } from "@/lib/domain/recipe/recipeDraft";
-import { cn } from "@/lib/generic/styles";
 import { getImageUrl } from "@/lib/integrations/cloudflare-images";
 
 export function formatRecipeTime(

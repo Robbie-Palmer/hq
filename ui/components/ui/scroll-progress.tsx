@@ -1,8 +1,7 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import { type MotionProps, motion, useScroll } from "motion/react";
-
-import { cn } from "@/lib/generic/styles";
 
 interface ScrollProgressProps
   extends Omit<React.HTMLAttributes<HTMLElement>, keyof MotionProps> {
