@@ -291,6 +291,9 @@ case "$url" in
     if [[ -z "$status" ]]; then
       status="${FAKE_HEALTH_RESPONSES##*,}"
     fi
+    if [[ "$status" == "transport-error" ]]; then
+      exit 28
+    fi
     if [[ "$status" == "200" ]]; then
       printf '%s\n' '{"status":"ok"}' >"$output"
     else
@@ -325,6 +328,16 @@ set -euo pipefail
 printf '%s\n' "$1" >>"$FAKE_SLEEP_LOG"
 EOF
 chmod 700 "$fake_api_bin/sleep"
+
+printf '0\n' >"$fake_health_attempts"
+: >"$fake_sleep_log"
+assert_fails env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
+  PATH="$fake_api_bin:$PATH" FAKE_HEALTH_ATTEMPTS="$fake_health_attempts" \
+  FAKE_HEALTH_RESPONSES=transport-error FAKE_SLEEP_LOG="$fake_sleep_log" \
+  bash "$provider" preview-smoke
+grep -Fq 'preview health request failed' "$temp_dir/stderr"
+grep -Fqx 1 "$fake_health_attempts"
+[[ ! -s "$fake_sleep_log" ]] || fail "preview smoke retried a transport error"
 
 printf '0\n' >"$fake_health_attempts"
 : >"$fake_sleep_log"
