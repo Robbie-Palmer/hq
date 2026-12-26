@@ -1129,6 +1129,7 @@ test("Vector gives Ethernet a bounded grace period before tailnet fallback", () 
   const binaryDirectory = join(temporaryDirectory, "bin");
   const counterPath = join(temporaryDirectory, "lan-attempts");
   const clockPath = join(temporaryDirectory, "clock");
+  const healthAttemptsPath = join(temporaryDirectory, "health-attempts");
   const healthTargetPath = join(temporaryDirectory, "health-target");
   const wakeScriptSource = fileURLToPath(
     new URL("../scripts/wake-vector-development.sh", import.meta.url),
@@ -1147,6 +1148,12 @@ test("Vector gives Ethernet a bounded grace period before tailnet fallback", () 
       healthScript,
       `#!/usr/bin/env bash
 set -eu
+attempts=0
+[[ ! -f $VECTOR_HEALTH_ATTEMPTS_FILE ]] \
+  || attempts=$(<"$VECTOR_HEALTH_ATTEMPTS_FILE")
+attempts=$((attempts + 1))
+printf '%s\\n' "$attempts" >"$VECTOR_HEALTH_ATTEMPTS_FILE"
+((attempts >= VECTOR_HEALTH_SUCCEEDS_AFTER)) || exit 1
 printf '%s\\n' "$VECTOR_DEVELOPMENT_TAILNET_TARGET" >"$VECTOR_HEALTH_TARGET_FILE"
 `,
     );
@@ -1207,8 +1214,17 @@ fi
       chmodSync(path, 0o755);
     }
 
-    const runWake = (lanOpenAfter: number, graceSeconds = "3") => {
-      for (const path of [clockPath, counterPath, healthTargetPath]) {
+    const runWake = (
+      lanOpenAfter: number,
+      graceSeconds = "3",
+      healthSucceedsAfter = 1,
+    ) => {
+      for (const path of [
+        clockPath,
+        counterPath,
+        healthAttemptsPath,
+        healthTargetPath,
+      ]) {
         rmSync(path, { force: true });
       }
       return spawnSync("bash", [wakeScript], {
@@ -1218,6 +1234,8 @@ fi
           LAN_OPEN_AFTER: String(lanOpenAfter),
           PATH: `${binaryDirectory}:${process.env.PATH ?? ""}`,
           VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS: graceSeconds,
+          VECTOR_HEALTH_ATTEMPTS_FILE: healthAttemptsPath,
+          VECTOR_HEALTH_SUCCEEDS_AFTER: String(healthSucceedsAfter),
           VECTOR_HEALTH_TARGET_FILE: healthTargetPath,
           VECTOR_NETWORK_COUNTER_FILE: counterPath,
           VECTOR_TEST_CLOCK_FILE: clockPath,
@@ -1243,6 +1261,11 @@ fi
     const leadingZeroGrace = runWake(3, "08");
     assert.equal(leadingZeroGrace.status, 0, leadingZeroGrace.stderr);
     assert.equal(readFileSync(healthTargetPath, "utf8"), "root@192.0.2.10\n");
+
+    const slowServices = runWake(1, "3", 14);
+    assert.equal(slowServices.status, 0, slowServices.stderr);
+    assert.equal(readFileSync(healthAttemptsPath, "utf8"), "14\n");
+    assert.match(slowServices.stderr, /Vector services are not ready yet \(13\/30\)/);
 
     const invalidGrace = runWake(1, "invalid");
     assert.equal(invalidGrace.status, 2);
@@ -6536,7 +6559,7 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
     ),
   );
   assert.ok(wake.includes("wake_attempt % 5"));
-  assert.ok(wake.includes("for health_attempt in $(seq 1 12)"));
+  assert.ok(wake.includes("for health_attempt in $(seq 1 30)"));
   assert.ok(shutdown.includes('test "$(hostname)" = vector-development'));
   assert.ok(shutdown.includes("systemctl poweroff"));
 

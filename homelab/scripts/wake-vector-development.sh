@@ -140,14 +140,34 @@ running_target() {
   return 1
 }
 
+wait_for_health() {
+  local health_attempt
+  local target=$1
+
+  for health_attempt in $(seq 1 30); do
+    if VECTOR_DEVELOPMENT_TAILNET_TARGET="${target}" \
+      "${script_dir}/vector-development-health.sh"; then
+      return 0
+    fi
+    echo "Vector services are not ready yet (${health_attempt}/30)" >&2
+    if ((health_attempt < 30)); then
+      sleep 10
+    fi
+  done
+  return 1
+}
+
 if target=$(running_target); then
   if [[ ${skip_health} == 1 ]]; then
     echo "Vector is already running"
     exit 0
   fi
   echo "Vector is already running; checking its services"
-  VECTOR_DEVELOPMENT_TAILNET_TARGET="${target}" "${script_dir}/vector-development-health.sh"
-  exit 0
+  if wait_for_health "${target}"; then
+    exit 0
+  fi
+  echo "Vector is running but did not pass its service health check" >&2
+  exit 1
 fi
 
 send_magic_packet
@@ -192,14 +212,9 @@ for _ in $(seq 1 90); do
       echo "Vector SSH is ready"
       exit 0
     fi
-    for health_attempt in $(seq 1 12); do
-      if VECTOR_DEVELOPMENT_TAILNET_TARGET="${target}" \
-        "${script_dir}/vector-development-health.sh"; then
-        exit 0
-      fi
-      echo "Vector services are not ready yet (${health_attempt}/12)" >&2
-      sleep 10
-    done
+    if wait_for_health "${target}"; then
+      exit 0
+    fi
     echo "Vector booted but did not pass its service health check" >&2
     exit 1
   fi
