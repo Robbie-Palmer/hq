@@ -1024,6 +1024,8 @@ test("the T3 deployment idle check fails closed for legacy and v2 work", () => {
       );
       CREATE TABLE orchestration_v2_projection_threads (
         thread_id TEXT PRIMARY KEY,
+        title TEXT,
+        updated_at TEXT,
         deleted_at TEXT
       );
       CREATE TABLE orchestration_v2_projection_turn_items (
@@ -1037,9 +1039,19 @@ test("the T3 deployment idle check fails closed for legacy and v2 work", () => {
         status TEXT NOT NULL
       );
       INSERT INTO orchestration_v2_projection_threads
-        VALUES ('v2-thread', NULL);
+        VALUES (
+          'v2-thread',
+          'Vector maintenance proof',
+          '2026-12-26T10:11:08.034Z',
+          NULL
+        );
       INSERT INTO orchestration_v2_projection_threads
-        VALUES ('deleted-v2-thread', '2026-10-24T20:49:08.914Z');
+        VALUES (
+          'deleted-v2-thread',
+          'Deleted thread',
+          '2026-10-24T20:49:08.914Z',
+          '2026-10-24T20:49:08.914Z'
+        );
       INSERT INTO orchestration_v2_projection_provider_threads
         VALUES (
           'v2-thread',
@@ -1062,7 +1074,7 @@ test("the T3 deployment idle check fails closed for legacy and v2 work", () => {
 
     const staleTodo = new DatabaseSync(v2Path);
     staleTodo.exec(`
-      INSERT INTO orchestration_v2_projection_nodes
+      INSERT INTO orchestration_v2_projection_nodes (thread_id, kind, status)
         VALUES ('v2-thread', 'todo_list', 'running')
     `);
     staleTodo.close();
@@ -1070,7 +1082,7 @@ test("the T3 deployment idle check fails closed for legacy and v2 work", () => {
 
     const deletedExecutionNode = new DatabaseSync(v2Path);
     deletedExecutionNode.exec(`
-      INSERT INTO orchestration_v2_projection_nodes
+      INSERT INTO orchestration_v2_projection_nodes (thread_id, kind, status)
         VALUES ('deleted-v2-thread', 'tool_call', 'running')
     `);
     deletedExecutionNode.close();
@@ -1078,13 +1090,125 @@ test("the T3 deployment idle check fails closed for legacy and v2 work", () => {
 
     const liveExecutionNode = new DatabaseSync(v2Path);
     liveExecutionNode.exec(`
-      INSERT INTO orchestration_v2_projection_nodes
+      INSERT INTO orchestration_v2_projection_nodes (thread_id, kind, status)
         VALUES ('v2-thread', 'root_turn', 'running')
     `);
     liveExecutionNode.close();
     const liveExecutionNodeResult = check(v2Path);
     assert.equal(liveExecutionNodeResult.status, 20);
     assert.match(liveExecutionNodeResult.stderr, /execution node root_turn running/);
+    assert.match(liveExecutionNodeResult.stderr, /Vector maintenance proof/);
+    assert.match(liveExecutionNodeResult.stderr, /2026-12-26T10:11:08.034Z/);
+
+    const queuedLaunch = new DatabaseSync(v2Path);
+    queuedLaunch.exec(`
+      DELETE FROM orchestration_v2_projection_nodes
+      WHERE thread_id = 'v2-thread' AND kind = 'root_turn';
+      INSERT INTO orchestration_v2_projection_threads
+        VALUES (
+          'mcp:launch:queued',
+          'Asset Tracker release',
+          '2026-12-24T17:27:56.788Z',
+          NULL
+        );
+      INSERT INTO orchestration_v2_projection_runs
+        VALUES ('mcp:launch:queued', 'queued');
+    `);
+    queuedLaunch.close();
+    const queuedLaunchResult = check(v2Path);
+    assert.equal(queuedLaunchResult.status, 20);
+    assert.match(queuedLaunchResult.stderr, /run queued/);
+    assert.match(queuedLaunchResult.stderr, /Asset Tracker release/);
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
+});
+
+test("Vector gives Ethernet a bounded grace period before tailnet fallback", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-lan-grace-"));
+  const binaryDirectory = join(temporaryDirectory, "bin");
+  const counterPath = join(temporaryDirectory, "lan-attempts");
+  const wakeScript = fileURLToPath(
+    new URL("../scripts/wake-vector-development.sh", import.meta.url),
+  );
+
+  try {
+    mkdirSync(binaryDirectory);
+    const commands: Record<string, string> = {
+      doppler: `#!/usr/bin/env bash
+set -eu
+case "\${3:-}" in
+  VECTOR_DEVELOPMENT_LAN_ADDRESS) printf '192.0.2.10\\n' ;;
+  VECTOR_DEVELOPMENT_WOL_MAC) printf '02:00:00:00:00:10\\n' ;;
+  VECTOR_DEVELOPMENT_INITRD_SSH_PORT) printf '2222\\n' ;;
+  VECTOR_DEVELOPMENT_INITRD_HOST_PUBLIC_KEY)
+    printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest\\n'
+    ;;
+  *) exit 64 ;;
+esac
+`,
+      sleep: "#!/usr/bin/env bash\nexit 0\n",
+      ssh: "#!/usr/bin/env bash\nexit 99\n",
+      uv: `#!/usr/bin/env bash
+set -eu
+host=
+port=
+while (($# > 0)); do
+  case $1 in
+    --host) host=$2; shift 2 ;;
+    --port) port=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[[ $port == 22 ]] || exit 1
+if [[ $host == 192.0.2.10 ]]; then
+  count=0
+  [[ ! -f $VECTOR_NETWORK_COUNTER_FILE ]] \
+    || count=$(<"$VECTOR_NETWORK_COUNTER_FILE")
+  count=$((count + 1))
+  printf '%s\\n' "$count" >"$VECTOR_NETWORK_COUNTER_FILE"
+  ((count >= LAN_OPEN_AFTER))
+  exit
+fi
+[[ $host == vector-development.tailaa0e46.ts.net ]]
+`,
+    };
+    for (const [name, content] of Object.entries(commands)) {
+      const path = join(binaryDirectory, name);
+      writeFileSync(path, content);
+      chmodSync(path, 0o755);
+    }
+
+    const runWake = (lanOpenAfter: number, graceSeconds = "3") => {
+      rmSync(counterPath, { force: true });
+      return spawnSync("bash", [wakeScript], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          LAN_OPEN_AFTER: String(lanOpenAfter),
+          PATH: `${binaryDirectory}:${process.env.PATH ?? ""}`,
+          VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS: graceSeconds,
+          VECTOR_DEVELOPMENT_SKIP_HEALTH: "1",
+          VECTOR_NETWORK_COUNTER_FILE: counterPath,
+        },
+        timeout: 5000,
+      });
+    };
+
+    const ethernetWins = runWake(3);
+    assert.equal(ethernetWins.status, 0, ethernetWins.stderr);
+    assert.equal(readFileSync(counterPath, "utf8"), "3\n");
+
+    const tailnetFallback = runWake(100);
+    assert.equal(tailnetFallback.status, 0, tailnetFallback.stderr);
+    assert.equal(readFileSync(counterPath, "utf8"), "4\n");
+
+    const invalidGrace = runWake(1, "invalid");
+    assert.equal(invalidGrace.status, 2);
+    assert.match(
+      invalidGrace.stderr,
+      /VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS must be a non-negative integer/,
+    );
   } finally {
     rmSync(temporaryDirectory, { force: true, recursive: true });
   }

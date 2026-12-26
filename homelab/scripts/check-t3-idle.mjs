@@ -87,7 +87,7 @@ function v2Activity() {
     throw new Error(`Invalid provider-thread state in ${databasePath}`);
   }
 
-  return database
+  const activity = database
     .prepare(`
       SELECT thread_id AS threadId, 'run ' || status AS reason
       FROM orchestration_v2_projection_runs
@@ -121,6 +121,20 @@ function v2Activity() {
       ORDER BY threadId, reason
     `)
     .all();
+
+  const readThread = database.prepare(`
+    SELECT title, updated_at AS updatedAt
+    FROM orchestration_v2_projection_threads
+    WHERE thread_id = ?
+  `);
+  return activity.map((item) => {
+    const thread = readThread.get(item.threadId);
+    return {
+      ...item,
+      title: thread?.title ?? null,
+      updatedAt: thread?.updatedAt ?? null,
+    };
+  });
 }
 
 const activity = hasTable("orchestration_v2_projection_runs")

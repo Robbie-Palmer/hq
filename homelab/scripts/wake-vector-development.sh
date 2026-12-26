@@ -4,6 +4,7 @@ set -euo pipefail
 doppler_project=${VECTOR_DEVELOPMENT_DOPPLER_PROJECT:-homelab}
 doppler_config=${VECTOR_DEVELOPMENT_DOPPLER_CONFIG:-prd_remote_development_host}
 skip_health=${VECTOR_DEVELOPMENT_SKIP_HEALTH:-0}
+lan_grace_seconds=${VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS:-10}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 network_helper=${script_dir}/vector_network.py
 known_hosts=$(mktemp "${TMPDIR:-/tmp}/vector-initrd-known-hosts.XXXXXX")
@@ -22,6 +23,10 @@ if [[ ! -f ${network_helper} ]]; then
 fi
 if [[ ${skip_health} != 0 && ${skip_health} != 1 ]]; then
   echo "VECTOR_DEVELOPMENT_SKIP_HEALTH must be 0 or 1" >&2
+  exit 2
+fi
+if [[ ! ${lan_grace_seconds} =~ ^[0-9]+$ ]]; then
+  echo "VECTOR_DEVELOPMENT_LAN_GRACE_SECONDS must be a non-negative integer" >&2
   exit 2
 fi
 
@@ -95,11 +100,20 @@ send_magic_packet() {
 }
 
 running_target() {
+  local attempt
+
   if port_open "${address}" 22; then
     printf '%s\n' "${lan_target}"
     return
   fi
   if [[ ${tailnet_host} != "${address}" ]] && port_open "${tailnet_host}" 22; then
+    for ((attempt = 0; attempt < lan_grace_seconds; attempt++)); do
+      sleep 1
+      if port_open "${address}" 22; then
+        printf '%s\n' "${lan_target}"
+        return
+      fi
+    done
     printf '%s\n' "${tailnet_target}"
     return
   fi
