@@ -74,6 +74,7 @@ const projectKindSchema = z.enum([
 const componentKindSchema = z.enum([
   "ui",
   "project-ui",
+  "standalone-ui",
   "project-content",
   "worker",
   "typescript-package",
@@ -269,12 +270,20 @@ const componentSchema = z
     kind: componentKindSchema,
     name: z.string().min(1),
     mount_path: webMountPathSchema.optional(),
+    task_namespace: slugSchema.optional(),
     template_ownership: templateOwnershipSchema.optional(),
     runtime_role: runtimeRoleSchema.optional(),
     task_exceptions: z.array(taskExceptionSchema).default([]),
   })
   .strict()
   .superRefine((component, context) => {
+    if ((component.kind === "standalone-ui") !== (component.task_namespace !== undefined)) {
+      context.addIssue({
+        code: "custom",
+        path: ["task_namespace"],
+        message: "is required exclusively for a standalone-ui component",
+      });
+    }
     if (component.kind === "project-ui" && component.mount_path === undefined) {
       context.addIssue({
         code: "custom",
@@ -566,7 +575,7 @@ function validateProfile(profile: ProjectProfileInput, context: z.RefinementCtx)
   );
 
   const compatibleKinds: Record<z.infer<typeof projectKindSchema>, readonly z.infer<typeof componentKindSchema>[]> = {
-    application: ["ui", "project-ui", "project-content", "worker"],
+    application: ["ui", "project-ui", "standalone-ui", "project-content", "worker"],
     service: ["worker", "python-pipeline"],
     library: ["typescript-package", "cpp-project"],
     "data-pipeline": ["python-pipeline"],
@@ -1079,6 +1088,7 @@ function resolveComponentTask(
   name: z.infer<typeof taskNameSchema>,
   componentKind: RepositoryLayoutContract["component_kinds"][number],
   exceptionReason: string | undefined,
+  namespace: string | undefined,
   layout: ProjectProfileContracts["layout"],
 ): ResolvedProjectBlueprint["components"][number]["tasks"][number] {
   if (exceptionReason !== undefined) {
@@ -1100,10 +1110,14 @@ function resolveComponentTask(
       );
     }
     const taskName = name === "typecheck-or-compile" ? "typecheck" : name;
+    // Installation, formatting and linting still belong to the shared workspace.
+    const prefix = namespace && ["build", "clean", "test", "typecheck"].includes(taskName)
+      ? `${namespace}:`
+      : "";
     return {
       name,
       disposition: "delegated",
-      target: `${target}:${taskName}`,
+      target: `${target}:${prefix}${taskName}`,
     };
   }
   return { name, disposition: "generated" };
@@ -1170,6 +1184,7 @@ function resolveComponents(profile: ProjectProfile, contracts: ProjectProfileCon
             name,
             componentKind,
             exceptions.get(name),
+            component.task_namespace,
             contracts.layout,
           ),
         ),

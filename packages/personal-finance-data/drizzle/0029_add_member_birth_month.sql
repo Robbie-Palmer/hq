@@ -1,0 +1,2 @@
+ALTER TABLE "financial_entity" ADD COLUMN "birth_month" text;--> statement-breakpoint
+ALTER TABLE "financial_entity" ADD CONSTRAINT "financial_entity_birth_month_check" CHECK ("financial_entity"."birth_month" is null or ("financial_entity"."kind" = 'person' and "financial_entity"."birth_month" ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'));

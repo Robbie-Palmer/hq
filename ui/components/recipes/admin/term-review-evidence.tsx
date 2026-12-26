@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button } from "@hq/ui/button";
 import type { TermReviewQueueItem } from "@/lib/api/term-resolution";
 import { rankedCandidates } from "./term-review-types";
 

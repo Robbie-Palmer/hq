@@ -1,9 +1,9 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
 import type { PlannerApplication } from "../application/application";
 import type { TableAllocation, WeddingPlanDraft } from "../application/types";
 import { DataControls } from "../components/data-controls";

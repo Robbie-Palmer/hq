@@ -1,0 +1,43 @@
+---
+- name: Restart Mac Netdata
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - kickstart
+      - -k
+      - "gui/{{ ansible_facts.user_uid }}/{{ netdata_launchd_label }}"
+  changed_when: true
+
+- name: Inspect the Netdata log maintenance job
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - print
+      - "gui/{{ ansible_facts.user_uid }}/{{ netdata_log_maintenance_label }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  register: mac_netdata_loaded_maintenance_job
+  listen: Reload Netdata log maintenance job
+
+- name: Unload the Netdata log maintenance job
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - bootout
+      - "gui/{{ ansible_facts.user_uid }}/{{ netdata_log_maintenance_label }}"
+  changed_when: true
+  when: mac_netdata_loaded_maintenance_job.rc == 0
+  listen: Reload Netdata log maintenance job
+
+- name: Load the Netdata log maintenance job
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - bootstrap
+      - "gui/{{ ansible_facts.user_uid }}"
+      - >-
+        {{ ansible_facts.env.HOME }}/Library/LaunchAgents/
+        {{ netdata_log_maintenance_label }}.plist
+  changed_when: true
+  listen: Reload Netdata log maintenance job
