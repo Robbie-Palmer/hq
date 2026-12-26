@@ -26,7 +26,7 @@ const panel = "rounded-lg border p-3 space-y-3";
 
 type Alternatives = ReturnType<typeof rentalAlternatives>;
 function Paths({ paths }: Readonly<{ paths: Alternatives }>) {
-  const [metric, choose] = useState<"accessible" | "netWorth">("netWorth");
+  const [metric, setMetric] = useState<"accessible" | "netWorth">("netWorth");
   const [range, setRange] = useState<[number, number] | null>(null);
   const dates = paths[0]?.rows.map((row) => row.date) ?? [];
   const [start, end] = planningDateWindow(dates.length, range);
@@ -45,7 +45,7 @@ function Paths({ paths }: Readonly<{ paths: Alternatives }>) {
             size="sm"
             variant={metric === key ? "secondary" : "ghost"}
             aria-pressed={metric === key}
-            onClick={() => choose(key)}
+            onClick={() => setMetric(key)}
           >
             {key === "netWorth" ? "Net worth" : "Accessible assets"}
           </Button>
@@ -154,7 +154,7 @@ function Compare({
         {pending ? "Cancel search" : "Compare paths and retirement dates"}
       </Button>
       {trial?.source === plan && <Paths paths={trial.paths} />}
-      {status && <p role="status">{status}</p>}
+      {status && <output>{status}</output>}
       {result && (
         <>
           <h5 className="font-semibold">Earliest funded retirement</h5>

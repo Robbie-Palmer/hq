@@ -47,9 +47,9 @@ function owner(props: Props, memberId: string, share: number): Owner {
 
 function example(props: Props, existing: boolean): RentalProperty {
   const opening = props.plan?.startDate ?? props.start;
-  const start = existing
-    ? opening
-    : monthAt(opening > todayIsoDate() ? opening : todayIsoDate(), 1);
+  const today = todayIsoDate();
+  const firstPurchaseMonth = opening > today ? opening : today;
+  const start = existing ? opening : monthAt(firstPurchaseMonth, 1);
   const first = props.scenario.members[0];
   return {
     existing,
@@ -266,7 +266,7 @@ function RentalFields({ rental, edit }: Fields) {
                 change={(value) => value && edit({ start: value })}
               />
               <label className="grid gap-1 text-xs">
-                Property location
+                <span>Property location</span>
                 <select
                   className={selection}
                   value={rental.region}
@@ -290,7 +290,7 @@ function RentalFields({ rental, edit }: Fields) {
                     edit({ additional: event.target.checked })
                   }
                 />
-                Additional dwelling rates
+                <span>Additional dwelling rates</span>
               </label>
             </>
           )}
@@ -317,7 +317,7 @@ function RentalFields({ rental, edit }: Fields) {
           </summary>
           <div className={grid}>
             <label className="grid gap-1 text-xs">
-              Loan type
+              <span>Loan type</span>
               <select
                 className={selection}
                 value={rental.interestOnly ? "interest" : "repay"}

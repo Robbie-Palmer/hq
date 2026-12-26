@@ -68,11 +68,7 @@ export async function rankTimelines(
   const excluded: string[] = [];
   for (const [index, candidate] of candidates.entries()) {
     const { key, label, plan, error } = candidate;
-    if (
-      !plan ||
-      plan.startDate !== basis.startDate ||
-      plan.endDate !== basis.endDate
-    ) {
+    if (plan?.startDate !== basis.startDate || plan.endDate !== basis.endDate) {
       excluded.push(`${label} · ${error ?? "Check the forecast dates."}`);
       continue;
     }

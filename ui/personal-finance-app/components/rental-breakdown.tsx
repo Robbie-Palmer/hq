@@ -4,19 +4,21 @@ import { useState } from "react";
 import { gbp, monthLabel, SummaryFigures } from "./tradeoff-fields";
 
 const panel = "rounded-lg border p-3 space-y-3";
+
+function initialMonth(months: RentalMonth[]): number {
+  if (months[0]?.property)
+    return Math.max(
+      0,
+      months.findIndex((month) => month.use === "rental" || month.sale),
+    );
+  if (months[0]?.purchase) return 1;
+  return 0;
+}
+
 export function RentalBreakdown({
   months,
 }: Readonly<{ months: RentalMonth[] }>) {
-  const [index, setIndex] = useState(() =>
-    months[0]?.property
-      ? Math.max(
-          0,
-          months.findIndex((m) => m.use === "rental" || m.sale),
-        )
-      : months[0]?.purchase
-        ? 1
-        : 0,
-  );
+  const [index, setIndex] = useState(() => initialMonth(months));
   const position = Math.min(index, months.length - 1);
   const m = months[position];
   if (!m) return null;
