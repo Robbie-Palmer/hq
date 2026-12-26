@@ -279,6 +279,7 @@ it("keeps regular cash flows alone for a household without properties", () => {
     },
     householdScenarios: [],
   });
+  vi.mocked(useSavedRetirementScenarioInput).mockClear();
   render(
     <PropertyForecast regular={<p>Own cash flows</p>}>
       {() => null}
@@ -286,6 +287,7 @@ it("keeps regular cash flows alone for a household without properties", () => {
   );
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.getByText("Own cash flows")).toBeVisible();
+  expect(useSavedRetirementScenarioInput).toHaveBeenCalledWith(false);
 });
 
 it("keeps recorded property tax independent of unrelated saved timelines", () => {
@@ -357,6 +359,7 @@ it("opens property forecasts on the latest statement after a saved plan", () => 
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
   const tracker = selectAssetTrackerViews(createAssetTrackerStore().getState());
+  tracker.valuationDate = "2025-04-06";
   const opening = tracker.valuationDate;
   if (!opening) throw new Error("Missing statement date");
   tracker.retirementDraft = {
@@ -373,4 +376,30 @@ it("opens property forecasts on the latest statement after a saved plan", () => 
     startDate: opening,
     plannedRetirementDate: opening,
   });
+  if (!saved.input) throw new Error("Missing current retirement input");
+  addPropertyForecastFixture(tracker, saved.input.endDate);
+  const scenario = tracker.householdScenarios[0];
+  if (!scenario) throw new Error("Missing saved property timeline");
+  const previousYear = Number(saved.input.endDate.slice(0, 4)) - 1;
+  tracker.householdScenarios[0] = {
+    ...scenario,
+    endDate: `${previousYear}${saved.input.endDate.slice(4)}`,
+  };
+  vi.mocked(useAssetTracker, { partial: true }).mockReturnValue(tracker);
+  vi.mocked(useSavedRetirementScenarioInput).mockReturnValue(saved);
+  let periods: PropertyPeriod[] = [];
+  render(
+    <PropertyForecast>
+      {(rows) => {
+        periods = rows;
+        return null;
+      }}
+    </PropertyForecast>,
+  );
+  fireEvent.change(screen.getByLabelText("Property scenario"), {
+    target: { value: "plan-sell-cardiff" },
+  });
+  if (!periods.some((period) => period.sale))
+    throw new Error(document.body.textContent ?? "Missing saved sale");
+  expect(tracker.householdScenarios[0]?.endDate).not.toBe(saved.input.endDate);
 });

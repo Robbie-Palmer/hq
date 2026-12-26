@@ -161,9 +161,15 @@ export function savedRetirementScenarioInput(tracker: PlannerTracker) {
   }
 }
 
-export function useSavedRetirementScenarioInput() {
+export function useSavedRetirementScenarioInput(enabled = true) {
   const tracker = useAssetTracker(selectRetirementStressPlanner);
-  return useMemo(() => savedRetirementScenarioInput(tracker), [tracker]);
+  return useMemo(
+    () =>
+      enabled
+        ? savedRetirementScenarioInput(tracker)
+        : { input: undefined, error: null },
+    [tracker, enabled],
+  );
 }
 
 function SpendingAssumptions({

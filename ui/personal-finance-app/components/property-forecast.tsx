@@ -49,11 +49,10 @@ function forecast(
   scenario?: HouseholdScenario,
 ) {
   try {
-    const comparison = compareHousehold(
-      input,
-      tracker,
-      scenario ?? recordedScenario(tracker, input),
-    );
+    const timeline = scenario
+      ? { ...scenario, endDate: input.endDate }
+      : recordedScenario(tracker, input);
+    const comparison = compareHousehold(input, tracker, timeline);
     if (!comparison.result)
       return { error: comparison.error ?? "Check the plan in Decisions." };
     return {
@@ -110,12 +109,12 @@ type ViewProps = Readonly<{
 
 export function PropertyForecast({ regular, children }: ViewProps) {
   const tracker = useAssetTracker(scenarioFields);
-  const savedPlan = useSavedRetirementScenarioInput();
   const choices = propertyChoices(tracker);
   const [id, setId] = useState("");
   const selected =
     choices.find((choice) => choice.id === id) ??
     (regular ? undefined : choices[0]);
+  const savedPlan = useSavedRetirementScenarioInput(!!selected);
   const enabled = !!selected && !!savedPlan.input;
   const result = useMemo(
     () =>
