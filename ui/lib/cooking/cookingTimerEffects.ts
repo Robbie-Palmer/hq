@@ -205,14 +205,14 @@ export function registerCookingTimerListeners(
     effect(action, api) {
       if (!timerStateChanged(api)) return;
       adapters.audio.unlock();
-      adapters.analytics.timerStarted({
+      persistAndSync(api.getState(), adapters, runtime, api);
+      captureTimerStartedSafely(adapters, {
         recipeSlug: action.payload.input.recipeSlug,
         durationSeconds: action.payload.input.durationSeconds,
         kind: action.payload.input.id.startsWith("custom:")
           ? "custom"
           : "recipe",
       });
-      persistAndSync(api.getState(), adapters, runtime, api);
     },
   });
 
@@ -233,25 +233,20 @@ export function registerCookingTimerListeners(
       cookingTimerEvents.timerPaused,
       cookingTimerEvents.timerDismissed,
     ),
-    effect(_action, api) {
+    effect(action, api) {
       if (!timerStateChanged(api)) return;
       persistAndSync(api.getState(), adapters, runtime, api);
+      if (cookingTimerEvents.timerPaused.match(action) && timerCompleted(api)) {
+        adapters.audio.playAlert();
+      }
     },
   });
 
   listener.startListening({
     matcher: cookingTimerEvents.clockTicked.match,
     effect(_action, api) {
-      const before = selectCookingTimers(api.getOriginalState());
       const after = selectCookingTimers(api.getState());
-      const previouslyCompleted = new Set(
-        before.filter(({ state }) => state === "completed").map(({ id }) => id),
-      );
-      const completedNow = after.some(
-        ({ id, state }) =>
-          state === "completed" && !previouslyCompleted.has(id),
-      );
-      if (completedNow) {
+      if (timerCompleted(api)) {
         const userId = api.getState().recipeSession.userId;
         if (userId) adapters.persistence.save(userId, after);
         adapters.audio.playAlert();
@@ -281,6 +276,31 @@ function timerStateChanged(api: {
   getState(): TimerRootState;
 }): boolean {
   return api.getOriginalState().cookingTimers !== api.getState().cookingTimers;
+}
+
+function timerCompleted(api: {
+  getOriginalState(): TimerRootState;
+  getState(): TimerRootState;
+}): boolean {
+  const previouslyCompleted = new Set(
+    selectCookingTimers(api.getOriginalState())
+      .filter(({ state }) => state === "completed")
+      .map(({ id }) => id),
+  );
+  return selectCookingTimers(api.getState()).some(
+    ({ id, state }) => state === "completed" && !previouslyCompleted.has(id),
+  );
+}
+
+function captureTimerStartedSafely(
+  adapters: CookingTimerEffectAdapters,
+  input: Parameters<CookingTimerEffectAdapters["analytics"]["timerStarted"]>[0],
+): void {
+  try {
+    adapters.analytics.timerStarted(input);
+  } catch (error) {
+    console.error("Unable to record cooking timer analytics", error);
+  }
 }
 
 function persistAndSync(

@@ -116,8 +116,8 @@ export const cookingTimersSlice = createSlice({
       if (timer?.state !== "running" || timer.endTimeMs === null) {
         return;
       }
-      timer.state = "paused";
       timer.remainingSeconds = remainingFrom(timer.endTimeMs, payload.nowMs);
+      timer.state = timer.remainingSeconds === 0 ? "completed" : "paused";
       timer.endTimeMs = null;
     },
     timerResumed(

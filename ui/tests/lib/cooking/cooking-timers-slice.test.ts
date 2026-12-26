@@ -81,6 +81,24 @@ describe("cookingTimersSlice", () => {
     expect(resumedWhileRunning).toBe(started);
   });
 
+  it("completes a timer paused after its deadline but before the next tick", () => {
+    const started = cookingTimersSlice.reducer(
+      undefined,
+      cookingTimerEvents.timerStarted({ input: INPUT, nowMs: 1_000 }),
+    );
+
+    const completed = cookingTimersSlice.reducer(
+      started,
+      cookingTimerEvents.timerPaused({ id: INPUT.id, nowMs: 61_001 }),
+    );
+
+    expect(completed.timers[0]).toMatchObject({
+      state: "completed",
+      remainingSeconds: 0,
+      endTimeMs: null,
+    });
+  });
+
   it("selects the collection, one timer, and the running invariant", () => {
     const cookingTimers = cookingTimersSlice.reducer(
       undefined,
