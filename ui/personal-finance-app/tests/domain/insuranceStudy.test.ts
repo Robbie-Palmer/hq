@@ -627,7 +627,7 @@ it("keeps separate NI credit periods across one generated absence", () => {
   });
   const path = protectionScenarios(stored, start, {
     ...input.policy,
-    absent: 8,
+    absent: 2,
   }).withCover;
   expect(
     path.events?.flatMap((event) =>

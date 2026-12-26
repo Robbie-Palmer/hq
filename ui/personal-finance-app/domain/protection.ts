@@ -424,14 +424,25 @@ function attachCredits(segments: WorkBreak[], sources: WorkBreak[]) {
     if (index < 0) index = 0;
     let segment = segments[index];
     if (!segment) continue;
-    if (
-      segment.niCredits &&
-      month(period.from) > month(segment.date) &&
-      month(period.from) <= month(segment.through)
-    ) {
-      const through = segment.through;
-      segment.through = monthAt(month(period.from), -1);
-      segment = workBreak(segment, period.from, through, segments.length);
+    if (segment.niCredits) {
+      index = segments.findLastIndex(
+        (part) =>
+          part.niCredits &&
+          part.date <= period.from &&
+          month(part.date) < month(part.through),
+      );
+      const available = segments[index];
+      if (!available)
+        throw new Error(
+          "Separate National Insurance credit periods need distinct leave months.",
+        );
+      const date =
+        month(period.from) <= month(available.through)
+          ? period.from
+          : month(available.through);
+      const through = available.through;
+      available.through = monthAt(month(date), -1);
+      segment = workBreak(available, date, through, segments.length);
       segments.splice(index + 1, 0, segment);
     }
     segment.niCredits = period;
