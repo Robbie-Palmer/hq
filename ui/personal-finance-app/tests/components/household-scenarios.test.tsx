@@ -1156,6 +1156,7 @@ it("uses the same person's second pension for partial transfers without stopping
 // The browser tests run the real simulations on the main thread. Wait for
 // the submitted comparison instead of racing the DOM query timeout under coverage.
 async function runStudy(label: string) {
+  mockResizeObserver();
   const run = vi.spyOn(comparisons, "runComparison");
   try {
     await act(async () => {
@@ -1445,6 +1446,84 @@ it("edits a rental, inspects the sale statement and saves only scenario data", a
   expect(saved?.[0]).not.toHaveProperty("rowId");
   click("Remove change");
   expect(screen.queryByText(/Net sale proceeds/)).toBeNull();
+});
+
+it("compares a separate buy-to-let plan and restores it after saving", async () => {
+  const { input, tracker } = setup();
+  const firstView = await show({ input, tracker });
+
+  click("Try buying");
+  expect(screen.getByText(/Buy to let/)).toHaveTextContent("Feb 2027");
+  expect(screen.getByText("Let or invest?")).toBeVisible();
+  change("Monthly rent (£)", "1200");
+  change("Sale month · blank to hold", "2027-05");
+  expect(screen.getByText(/Net sale proceeds in May 2027/)).toBeVisible();
+  await runStudy("Compare paths and retirement dates");
+  expect(
+    screen.getByRole("img", { name: "Rental alternatives" }),
+  ).toBeVisible();
+  expect(screen.getByText("Earliest funded retirement")).toBeVisible();
+  change("Rental month", "0");
+  expect(
+    screen
+      .getAllByText(/purchase tax/)
+      .some((element) => element.textContent?.startsWith("Upfront cash")),
+  ).toBe(true);
+
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  const saved = vi.mocked(tracker.saveHouseholdScenario).mock.calls[0]?.[0]
+    .scenario;
+  expect(saved?.rental).toMatchObject({
+    existing: false,
+    start: "2027-02-28",
+    rent: 1200,
+    saleDate: "2027-05-01",
+    owners: [{ memberId: "a", share: 100 }],
+  });
+
+  firstView.unmount();
+  tracker.householdScenarios = saved ? [saved] : [];
+  vi.mocked(tracker.saveHouseholdScenario).mockClear();
+  const view = render(<HouseholdScenarios input={input} />);
+  const comparison = screen.getByText("Compare household timelines");
+  fireEvent.click(comparison);
+  expect(await screen.findByLabelText("Monthly rent (£)")).toHaveValue(1200);
+  expect(screen.getByLabelText("Sale month · blank to hold")).toHaveValue(
+    "2027-05",
+  );
+  view.unmount();
+});
+
+it("models an underwater existing let, joint owners and refinancing", async () => {
+  await show();
+
+  click("Model an existing let");
+  expect(screen.getByText(/Existing let/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "outside England and Northern Ireland",
+  );
+  change("Balance owed (£)", "220000");
+  await runStudy("Compare paths and retirement dates");
+  expect(screen.getAllByText(/needed at completion/).length).toBeGreaterThan(0);
+  expect(
+    screen
+      .getAllByText(/still needed/)
+      .some((element) =>
+        element.textContent?.includes("Financing is unconfirmed"),
+      ),
+  ).toBe(true);
+
+  click("Split equally");
+  expect(screen.getAllByLabelText("Share (%)")).toHaveLength(2);
+  change("Loan type", "repay");
+  change("Refinance month (optional)", "2027-04");
+  expect(screen.getByLabelText("New rate (%)")).toHaveValue(6);
+  change("Balance owed (£)", "0");
+  expect(screen.queryByLabelText("New rate (%)")).toBeNull();
+
+  click("Remove from plan");
+  expect(screen.getByRole("button", { name: "Try buying" })).toBeVisible();
 });
 
 it("models and saves a home move from recorded accounts", async () => {

@@ -18,6 +18,7 @@ import {
 } from "./retirementRisk";
 import { type Allocation, compareAllocations } from "./savingAllocation";
 import { compareSavingPaths, type PathInput } from "./savingPaths";
+import { rankTimelines } from "./scenarioComparison";
 import { compareTimelines } from "./timelineMilestones";
 import { compareWithdrawals, type DrawRequest } from "./withdrawalComparison";
 import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
@@ -37,6 +38,7 @@ type Requests = {
   risk: { plan: RiskPlan; mix: RiskMix; experiment: Experiment };
   stop: StopRequest;
   work: WorkRequest;
+  rank: Parameters<typeof rankTimelines>[0];
 };
 type Results = {
   joint: Awaited<ReturnType<typeof jointStudy>>;
@@ -53,6 +55,7 @@ type Results = {
   risk: RiskStudy;
   stop: Awaited<ReturnType<typeof stopDates>>;
   work: Awaited<ReturnType<typeof workSpendingAnalysis>>;
+  rank: Awaited<ReturnType<typeof rankTimelines>>;
 };
 export type Comparison = keyof Requests;
 export type Input<K extends Comparison = Comparison> = Requests[K];
@@ -91,6 +94,8 @@ export async function execute(
     return retirementGrid(input, signal, progress);
   if (key === "work" && "role" in input)
     return workSpendingAnalysis(input, signal, progress);
+  if (key === "rank" && "candidates" in input)
+    return rankTimelines(input, signal, progress);
   if (key === "stop" && "facts" in input)
     return stopDates(input, signal, progress);
   return executeScenarioStudy(key, input, signal, progress);

@@ -21,10 +21,14 @@ export function RentalBreakdown({
   months,
 }: Readonly<{ months: RentalMonth[] }>) {
   const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      months.findIndex((m) => m.use === "rental" || m.sale),
-    ),
+    months[0]?.property
+      ? Math.max(
+          0,
+          months.findIndex((m) => m.use === "rental" || m.sale),
+        )
+      : months[0]?.purchase
+        ? 1
+        : 0,
   );
   const position = Math.min(index, months.length - 1);
   const m = months[position];
@@ -63,6 +67,12 @@ export function RentalBreakdown({
           ["Refinance fee", gbp(-m.resetFee)],
         ]}
       />
+      {m.purchase && (
+        <p>
+          Upfront cash {gbp(m.openingCost)} including {gbp(m.duty)} purchase
+          tax. Letting begins next month.
+        </p>
+      )}
       {m.sale && (
         <p>
           {m.proceeds < 0 ? "Sale needs" : "Sale releases"}{" "}
