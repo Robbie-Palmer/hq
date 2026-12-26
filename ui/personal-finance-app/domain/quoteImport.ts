@@ -132,7 +132,7 @@ function moneyMatches(source: string, alternatives: string[]): Match[] {
 function periodMatches(source: string, alternatives: string[]): Match[] {
   return occurrences(source, alternatives).flatMap(({ start, value }) => {
     let end = value;
-    while ("0123456789".includes(source[end] ?? "")) end++;
+    while (end < source.length && "0123456789".includes(source[end]!)) end++;
     if (end === value) return [];
     const amount = Number(source.slice(value, end));
     while (source[end] === " ") end++;

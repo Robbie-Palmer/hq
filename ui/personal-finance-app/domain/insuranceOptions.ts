@@ -14,6 +14,7 @@ import {
   type TimelineEvent,
 } from "personal-finance-contracts/planner-drafts";
 import { type Cover, protectionEvents } from "./protection";
+import { statementPayroll } from "./scenarioComparison";
 import { addCashFlows, withCredits } from "./scenarioTimeline";
 import { monthAt, monthDistance } from "./workSpending";
 
@@ -101,7 +102,8 @@ function pause(
   });
 }
 export function overlay(plan: HouseholdPlan, events: TimelineEvent[]) {
-  const dates = forecastMonths(plan);
+  const dates =
+    plan.periods?.map((period) => period.date) ?? forecastMonths(plan);
   const incoming: PlanFlow[] = [],
     outgoing: PlanFlow[] = [];
   let work = plan.work;
@@ -150,7 +152,7 @@ export function incidentMonths({ policy, s, start }: Study) {
   );
 }
 export function gaps(plan: HouseholdPlan) {
-  const rows = simulateHousehold(plan);
+  const rows = simulateHousehold(statementPayroll(plan));
   if (rows.some((r) => r.ledger.unpostedIncome >= 0.005))
     throw new Error("Choose an accessible account for surplus income.");
   const atStop = rows.find(

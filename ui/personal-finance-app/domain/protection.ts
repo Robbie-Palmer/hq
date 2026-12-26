@@ -301,9 +301,19 @@ export function protectionScenarios(
   const { shared, costs, declinedCosts, receipts, term, ...details } =
     protectionEvents(s, start, policy, birth);
   const type = policy.type;
+  const absences = new Set(
+    shared.flatMap((event) => (event.kind === "break" ? [event.id] : [])),
+  );
   const variant = (label: string, extra: TimelineEvent[], incident = true) => {
     // Same-month insurance receipts must reach cash before related costs.
-    const events = [...extra, ...(incident ? shared : []), ...(s.events ?? [])];
+    const combined = [
+      ...extra,
+      ...(incident ? shared : []),
+      ...(s.events ?? []),
+    ];
+    const events = incident
+      ? normaliseWorkEvents(combined, absences)
+      : combined;
     const parsed = HouseholdScenarioSchema.safeParse({
       ...s,
       id: crypto.randomUUID(),
@@ -326,6 +336,99 @@ export function protectionScenarios(
     excluded: variant("claim excluded", declinedCosts),
     noIncident: variant("no incident", term, false),
     ...details,
+  };
+}
+
+type WorkEvent = Extract<TimelineEvent, { memberId: string }>;
+type WorkBreak = Extract<WorkEvent, { kind: "break" }>;
+type BreakSpan = { base: WorkBreak; through: string; credits: WorkBreak[] };
+
+function normaliseWorkEvents(events: TimelineEvent[], generated: Set<string>) {
+  const other = events.filter(
+    (event): event is Exclude<TimelineEvent, WorkEvent> =>
+      !("memberId" in event),
+  );
+  const members = Map.groupBy(
+    events.filter((event): event is WorkEvent => "memberId" in event),
+    (event) => event.memberId,
+  );
+  const work = [...members.values()].flatMap((memberEvents) => {
+    if (!memberEvents.some((event) => generated.has(event.id)))
+      return memberEvents;
+    const changes = memberEvents
+      .filter((event) => event.kind !== "break")
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const breaks = mergeBreaks(memberEvents).flatMap((span) =>
+      splitBreak(span, changes),
+    );
+    return [...changes, ...breaks];
+  });
+  return [...other, ...work].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function mergeBreaks(events: WorkEvent[]) {
+  const spans: BreakSpan[] = [];
+  const breaks = events
+    .filter((event): event is WorkBreak => event.kind === "break")
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const leave of breaks) {
+    const previous = spans.at(-1);
+    if (previous && month(leave.date) <= monthAt(previous.through, 1)) {
+      if (leave.through > previous.through) previous.through = leave.through;
+      previous.credits.push(leave);
+    } else {
+      spans.push({ base: leave, through: leave.through, credits: [leave] });
+    }
+  }
+  return spans;
+}
+
+function splitBreak(span: BreakSpan, changes: WorkEvent[]) {
+  const { base, through, credits } = span;
+  const boundaries = changes
+    .map((event) => month(event.date))
+    .filter((date) => date >= month(base.date) && date <= month(through));
+  const segments: WorkBreak[] = [];
+  let from = month(base.date);
+  for (const boundary of boundaries) {
+    const end = monthAt(boundary, -1);
+    if (from <= end) segments.push(workBreak(base, from, end, segments.length));
+    from = monthAt(boundary, 1);
+  }
+  if (from <= month(through))
+    segments.push(workBreak(base, from, month(through), segments.length));
+  attachCredits(segments, credits);
+  return segments;
+}
+
+function attachCredits(segments: WorkBreak[], sources: WorkBreak[]) {
+  const periods = sources.flatMap((source) =>
+    source.niCredits ? [source.niCredits] : [],
+  );
+  const creditFrom = periods.reduce(
+    (value, period) => (period.from < value ? period.from : value),
+    periods[0]?.from ?? "",
+  );
+  const creditThrough = periods.reduce(
+    (value, period) => (period.through > value ? period.through : value),
+    periods[0]?.through ?? "",
+  );
+  const segment = segments.findLast((part) => part.date <= creditFrom);
+  if (segment) segment.niCredits = { from: creditFrom, through: creditThrough };
+}
+
+function workBreak(
+  base: WorkBreak,
+  date: string,
+  through: string,
+  index: number,
+): WorkBreak {
+  return {
+    ...base,
+    id: index ? crypto.randomUUID() : base.id,
+    date,
+    through,
+    niCredits: undefined,
   };
 }
 

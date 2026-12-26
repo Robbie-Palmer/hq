@@ -9,7 +9,12 @@ import {
 import { HouseholdScenarioSchema } from "personal-finance-contracts/planner-drafts";
 import { expect, it } from "vitest";
 import { householdWorkPlan } from "../../domain/householdScenario";
-import { options, overlay, type Study } from "../../domain/insuranceOptions";
+import {
+  gaps,
+  options,
+  overlay,
+  type Study,
+} from "../../domain/insuranceOptions";
 import { insuranceRetirement } from "../../domain/insuranceRetirement";
 import {
   delay,
@@ -242,6 +247,48 @@ it("handles long pasted quote text in linear time", () => {
   });
 });
 
+it("returns immediately when a pasted waiting period has no unit yet", () => {
+  expect(readPolicyTerms("Waiting period 3")).toEqual({
+    suggestions: [],
+    conflicts: [],
+  });
+});
+
+it("posts insurance cash on statement dates before measuring a dated plan", () => {
+  const plan: HouseholdPlan = {
+    ...example().plan,
+    startDate: "2027-01-31",
+    endDate: "2027-03-31",
+    retirementDate: "2027-03-31",
+    work: [],
+    annualSpending: 0,
+    accounts: example().plan.accounts.map((account) => ({
+      ...account,
+      balance: 100,
+    })),
+    periods: ["2027-02-28", "2027-03-31"].map((date) => ({
+      date,
+      flows: [],
+    })),
+    flows: [],
+  };
+  const path = overlay(plan, [
+    {
+      id: "premium",
+      kind: "cost",
+      label: "Premium",
+      amount: 10,
+      date: "2027-02-01",
+      through: "2027-03-01",
+    },
+  ]);
+  expect(path.flows.map((flow) => flow.date)).toEqual([
+    "2027-02-28",
+    "2027-03-31",
+  ]);
+  expect(gaps(path).worth).toBe(80);
+});
+
 it("only defers retirement for a worker still earning at the planned stop", () => {
   const { plan } = example();
   const extended = { ...plan, endDate: "2029-03-01" };
@@ -366,6 +413,41 @@ it("keeps the NI record and taxable receipts identical in the preview and saved 
     through: "2031-02-01",
   });
   expect(paths.noIncident.events?.some((e) => e.kind === "break")).toBe(false);
+});
+
+it("splits a generated absence around existing work changes and merges leave", () => {
+  const input = example();
+  const stored = HouseholdScenarioSchema.parse({
+    ...input.s,
+    events: [
+      {
+        id: "leave",
+        kind: "break",
+        memberId: "p",
+        label: "Existing leave",
+        date: "2027-04-01",
+        through: "2027-05-01",
+      },
+      {
+        id: "hours",
+        kind: "work",
+        memberId: "p",
+        label: "New hours",
+        date: "2027-06-01",
+        monthlyTakeHome: 400,
+        monthlyPension: 0,
+      },
+    ],
+  });
+  const path = protectionScenarios(stored, start, {
+    ...input.policy,
+    absent: 8,
+  }).withCover;
+  expect(path.events?.filter((event) => "memberId" in event)).toMatchObject([
+    { kind: "break", date: "2027-02-01", through: "2027-05-01" },
+    { kind: "work", date: "2027-06-01" },
+    { kind: "break", date: "2027-07-01", through: "2027-09-01" },
+  ]);
 });
 
 it("measures reliance on ESA across the same insurance quotes and partner's work dates", async () => {

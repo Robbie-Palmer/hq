@@ -23,6 +23,7 @@ import {
 } from "./insuranceOptions";
 import { commonMarketPaths } from "./pairedRisk";
 import { ageInMonth } from "./profileAge";
+import { statementPayroll } from "./scenarioComparison";
 import { monthAt, monthDistance } from "./workSpending";
 
 export function eventDistribution(input: Study, dates = incidentMonths(input)) {
@@ -66,13 +67,14 @@ function randomDraw() {
 // Only people still in work at the planned stop can extend their final role.
 // No return to work is assumed after a permanent absence or death.
 export function delay(plan: HouseholdPlan) {
-  const { work } = extendFinalRoles(plan);
+  const prepared = statementPayroll(plan, true);
+  const { work } = extendFinalRoles(prepared);
   if (!work.some((w) => !w.endDate)) return -1;
-  const funded = householdFundingTest({ ...plan, work }, "simulation");
+  const funded = householdFundingTest({ ...prepared, work }, "simulation");
   for (const years of [1, 3, 5]) {
-    const retirementDate = monthAt(plan.retirementDate, years * 12);
+    const retirementDate = monthAt(prepared.retirementDate, years * 12);
     if (
-      retirementDate.slice(0, 7) < plan.endDate.slice(0, 7) &&
+      retirementDate.slice(0, 7) < prepared.endDate.slice(0, 7) &&
       funded({ retirementDate })
     )
       return years;

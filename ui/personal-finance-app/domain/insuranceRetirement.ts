@@ -16,6 +16,7 @@ import {
   supportCases,
 } from "./insuranceOptions";
 import { commonMarketPaths } from "./pairedRisk";
+import { statementPayroll } from "./scenarioComparison";
 import { monthAt, monthDistance } from "./workSpending";
 
 // Keep the claimant's break and every other role fixed, even if both people
@@ -165,13 +166,14 @@ async function compare(
   paths: ReturnType<typeof commonMarketPaths>["paths"],
   tick: (n: number) => Promise<void>,
 ) {
-  const at = (n: number) => extend(path, memberId, stop, monthAt(stop, n));
+  const prepared = statementPayroll(path, true);
+  const at = (n: number) => extend(prepared, memberId, stop, monthAt(stop, n));
   const selected = at(months);
   const ledger = projectHousehold(selected);
   if (ledger.some((r) => r.ledger.unpostedIncome >= 0.005))
     throw new Error("Choose an accessible account for surplus income.");
   const gap = ledger.find((r) => r.shortfall >= 0.005)?.date;
-  const test = householdFundingTest(path);
+  const test = householdFundingTest(prepared);
   let extra: number | undefined;
   // A timed expense or shock can make later dates worse. Scan in order.
   for (let n = 0; n <= months; n++) {

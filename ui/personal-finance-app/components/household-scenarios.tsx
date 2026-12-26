@@ -370,7 +370,7 @@ function ProtectionSection({
           pay={tracker.employmentPayReferences}
           evidence={tracker.pensionEvidence()}
           plan={plan}
-          apply={set}
+          apply={editor.copyFrom}
         />
       )}
     </details>

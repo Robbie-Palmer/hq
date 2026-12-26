@@ -1173,7 +1173,13 @@ async function runStudy(label: string) {
 it("compares protection quotes and materialises the insured path as a new timeline", {
   timeout: 20000,
 }, async () => {
-  await show();
+  const state = setup();
+  const original = {
+    ...fresh(state.input, state.tracker),
+    name: "Saved household timeline",
+  };
+  state.tracker.householdScenarios = [original];
+  await show(state);
   fireEvent.click(screen.getByText("Compare insurance and protection"));
   expect(
     await screen.findByRole("region", {
@@ -1205,7 +1211,17 @@ it("compares protection quotes and materialises the insured path as a new timeli
     }),
   );
   expect(screen.getByLabelText("Timeline name")).toHaveValue(
-    "Income protection · insured · Household timeline",
+    "Income protection · insured · Saved household timeline",
+  );
+  click("Save timeline");
+  await screen.findByText("Timeline saved.");
+  expect(state.tracker.saveHouseholdScenario).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      previous: undefined,
+      scenario: expect.objectContaining({
+        name: "Income protection · insured · Saved household timeline",
+      }),
+    }),
   );
 });
 
