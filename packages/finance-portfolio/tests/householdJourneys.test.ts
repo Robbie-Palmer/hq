@@ -340,3 +340,30 @@ it("uses the statement containing the mortgage and keeps salary unavailable unti
   });
   expect(rows[2]?.propertyMonths?.[0]?.netRent).toBe(0);
 });
+
+it("keeps salary unavailable before payday without property features", () => {
+  const rows = projectHousehold({
+    ...plan,
+    startDate: "2027-01-15",
+    endDate: "2027-03-15",
+    retirementDate: "2027-03-15",
+    accounts: [account("bank", "cash", 0)],
+    work: [
+      {
+        memberId: "a",
+        startDate,
+        annualNetPay: 12000,
+        annualPension: 0,
+      },
+    ],
+    periods: [
+      {
+        date: "2027-02-15",
+        flows: [{ date: "2027-01-30", label: "Bill", amount: -400 }],
+      },
+      { date: "2027-03-15", flows: [] },
+    ],
+  });
+  expect(rows[1]?.ledger.earlyShortfall).toBe(400);
+  expect(rows[1]?.earnings).toBe(1000);
+});
