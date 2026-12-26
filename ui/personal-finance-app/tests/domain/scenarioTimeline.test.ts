@@ -615,6 +615,45 @@ describe("home moves", () => {
     ).toEqual([-1000, -1000, -1000]);
   });
 
+  it("stops rent when the household moves again", () => {
+    const event = move.events?.[0];
+    if (event?.kind !== "move") throw new Error("Missing move event");
+    const secondHome = {
+      ...home,
+      id: "second-home",
+      name: "Second home",
+      balance: 100000,
+    };
+    const result = householdWorkPlan(
+      { ...base, accounts: [...base.accounts, secondHome] },
+      {
+        ...move,
+        events: [
+          { ...event, monthlyRent: 1000 },
+          {
+            ...event,
+            id: "second-move",
+            label: "Move again",
+            date: "2027-05-15",
+            propertyId: secondHome.id,
+            salePrice: 100000,
+            monthlyRent: 750,
+          },
+        ],
+      },
+    );
+
+    expect(
+      result.flows
+        .filter((flow) => flow.label.endsWith(" rent"))
+        .map((flow) => [flow.date, flow.label, flow.amount]),
+    ).toEqual([
+      ["2027-03-31", "Move home rent", -1000],
+      ["2027-04-30", "Move home rent", -1000],
+      ["2027-05-31", "Move again rent", -750],
+    ]);
+  });
+
   it("keeps a let home and its mortgage until its recorded sale", () => {
     const originalMove = move.events?.[0];
     if (originalMove?.kind !== "move") throw new Error("Missing move event");

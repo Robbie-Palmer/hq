@@ -873,7 +873,7 @@ export const householdScenarioEvent = pgTable("household_scenario_event", {
   cashId: uuid(),
   mortgageId: uuid(),
   retain: boolean(), salePrice: decimal(),
-  replacementPrice: decimal(),
+  replacementPrice: decimal(), monthlyRent: decimal(),
   fees: decimal(),
   tax: decimal(),
 }, (t) => [

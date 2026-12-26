@@ -275,6 +275,7 @@ function applyMove(
   event: Move,
   linkedMortgages: readonly string[],
   dates: string[],
+  rentThrough: string,
 ) {
   if (scenario.scopeMemberId)
     throw new Error("Move home from the household view, not a member view.");
@@ -287,7 +288,7 @@ function applyMove(
         kind: "cost",
         label: `${event.label} rent`,
         amount: event.monthlyRent,
-        through: scenario.endDate,
+        through: rentThrough,
       },
       dates,
     );
@@ -321,9 +322,20 @@ export function applyTimeline(
   });
   // Apply receipts before costs on the same statement, regardless of event order.
   const incoming: PlanFlow[] = [];
-  for (const e of events) {
-    if (e.kind === "move")
-      applyMove(plan, s, e, moveMortgages[e.propertyId] ?? [], dates);
+  for (const [index, e] of events.entries()) {
+    if (e.kind === "move") {
+      const nextMove = events
+        .slice(index + 1)
+        .find((candidate) => candidate.kind === "move");
+      applyMove(
+        plan,
+        s,
+        e,
+        moveMortgages[e.propertyId] ?? [],
+        dates,
+        nextMove ? monthAt(nextMove.date, -1) : s.endDate,
+      );
+    }
     if (e.kind !== "cost" && e.kind !== "receipt") continue;
     addCashFlows(e.kind === "receipt" ? incoming : plan.flows, e, dates);
   }
