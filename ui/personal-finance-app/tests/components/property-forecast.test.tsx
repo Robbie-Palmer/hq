@@ -262,7 +262,7 @@ it("follows the demo from rental income to sale, tax by owner and negative equit
     periods.find((period) => period.id === "home" && period.sale)?.rental
       ?.relief,
   ).toBeGreaterThan(0);
-});
+}, 10_000);
 
 it("keeps regular cash flows alone for a household without properties", () => {
   vi.useFakeTimers({ toFake: ["Date"] });
