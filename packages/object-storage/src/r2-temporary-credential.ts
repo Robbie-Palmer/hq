@@ -40,6 +40,12 @@ export type {
 
 const temporaryCredentialTtlMaximum = 604_800;
 
+function brokerEnvironment(
+  environment: Readonly<Record<string, string | undefined>> | undefined,
+): Readonly<Record<string, string | undefined>> {
+  return environment ?? process.env;
+}
+
 function requiredString(value: unknown, label: string): string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(`${label} must be a non-empty string`);
@@ -117,6 +123,7 @@ export async function runR2CredentialBroker(
   dependencies: R2CredentialBrokerDependencies,
 ): Promise<{ bucket: string }> {
   validateInput(input);
+  const sourceEnvironment = brokerEnvironment(input.environment);
   const releaseReceiptLock = await acquireReceiptLock(input.receiptPath);
   try {
     const fetchImplementation = dependencies.fetch ?? globalThis.fetch;
@@ -167,6 +174,7 @@ export async function runR2CredentialBroker(
       await proveScope(
         dependencies.runProcess,
         input.helperCommand,
+        sourceEnvironment,
         endpoint,
         allowedBucket,
         deniedBucket,
@@ -176,7 +184,7 @@ export async function runR2CredentialBroker(
         command: input.command,
         arguments: input.commandArguments,
         environment: safeConsumerEnvironment(
-          input.environment ?? process.env,
+          sourceEnvironment,
           endpoint,
           allowedBucket,
           credentials,
@@ -201,6 +209,7 @@ export async function runR2CredentialBroker(
           client,
           dependencies.runProcess,
           input.helperCommand,
+          sourceEnvironment,
           endpoint,
           receipt,
           input.parentCredentials,
@@ -222,13 +231,14 @@ export async function recoverR2CredentialBroker(
   input: R2CredentialRecoveryInput,
   dependencies: Pick<R2CredentialBrokerDependencies, "fetch" | "runProcess">,
 ): Promise<void> {
+  const sourceEnvironment = brokerEnvironment(input.environment);
   const releaseReceiptLock = await acquireReceiptLock(input.receiptPath);
   try {
     if (input.guardCommand) {
       const guard = await dependencies.runProcess({
         command: input.guardCommand,
         arguments: input.guardArguments ?? [],
-        environment: safeGuardEnvironment(input.environment ?? process.env),
+        environment: safeGuardEnvironment(sourceEnvironment),
         inheritOutput: true,
       });
       if (guard.exitCode !== 0) {
@@ -250,6 +260,7 @@ export async function recoverR2CredentialBroker(
       client,
       dependencies.runProcess,
       input.helperCommand,
+      sourceEnvironment,
       `https://${input.accountId}.r2.cloudflarestorage.com`,
       receipt,
       input.parentCredentials,

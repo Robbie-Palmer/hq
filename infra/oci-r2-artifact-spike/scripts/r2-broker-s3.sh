@@ -59,5 +59,5 @@ r2 s3 rm "s3://$bucket" --recursive --only-show-errors
 
 remaining_objects="$(r2 s3api list-objects-v2 --bucket "$bucket" --output json)"
 remaining_uploads="$(r2 s3api list-multipart-uploads --bucket "$bucket" --output json)"
-jq -e '.KeyCount == 0' >/dev/null <<<"$remaining_objects"
+jq -e '(.KeyCount // 0) == 0' >/dev/null <<<"$remaining_objects"
 jq -e '(.Uploads // []) | length == 0' >/dev/null <<<"$remaining_uploads"

@@ -36,12 +36,12 @@ function inheritedEnvironment(
 }
 
 function s3Environment(
+  source: Readonly<Record<string, string | undefined>>,
   endpoint: string,
   credentials: R2TemporaryCredentials | R2ParentCredentials,
 ): Record<string, string> {
   return {
-    PATH: process.env.PATH ?? "",
-    HOME: process.env.HOME ?? "",
+    ...inheritedEnvironment(source),
     AWS_ACCESS_KEY_ID: credentials.accessKeyId,
     AWS_SECRET_ACCESS_KEY: credentials.secretAccessKey,
     ...("sessionToken" in credentials
@@ -90,12 +90,13 @@ async function requireProcessSuccess(
 export async function proveScope(
   runner: BrokerProcessRunner,
   helperCommand: string,
+  sourceEnvironment: Readonly<Record<string, string | undefined>>,
   endpoint: string,
   allowedBucket: string,
   deniedBucket: string,
   credentials: R2TemporaryCredentials,
 ): Promise<void> {
-  const environment = s3Environment(endpoint, credentials);
+  const environment = s3Environment(sourceEnvironment, endpoint, credentials);
   await requireProcessSuccess(
     runner,
     {
@@ -128,6 +129,7 @@ export async function destroyBuckets(
   client: CloudflareR2AdminClient,
   runner: BrokerProcessRunner,
   helperCommand: string,
+  sourceEnvironment: Readonly<Record<string, string | undefined>>,
   endpoint: string,
   receipt: BrokerReceipt,
   parentCredentials: R2ParentCredentials,
@@ -139,7 +141,7 @@ export async function destroyBuckets(
     const purged = await runner({
       command: helperCommand,
       arguments: ["purge", bucket],
-      environment: s3Environment(endpoint, parentCredentials),
+      environment: s3Environment(sourceEnvironment, endpoint, parentCredentials),
       inheritOutput: false,
     });
     if (purged.exitCode !== 0) {

@@ -103,6 +103,8 @@ function brokerInput(receipt: string) {
     environment: {
       PATH: "/tools",
       HOME: "/home/runner",
+      DOCKER_HOST: "unix:///run/user/1000/docker.sock",
+      XDG_RUNTIME_DIR: "/run/user/1000",
       CLOUDFLARE_R2_PARENT_CREDENTIALS: "must-not-leak",
       GH_TOKEN: "must-not-leak",
     },
@@ -167,6 +169,8 @@ describe("R2 temporary credential broker", () => {
     const purges = requests.filter(({ arguments: arguments_ }) => arguments_[0] === "purge");
     expect(purges).toHaveLength(2);
     expect(purges[0]?.environment).toMatchObject({
+      DOCKER_HOST: "unix:///run/user/1000/docker.sock",
+      XDG_RUNTIME_DIR: "/run/user/1000",
       AWS_ACCESS_KEY_ID: parentCredentials.accessKeyId,
       AWS_SECRET_ACCESS_KEY: parentCredentials.secretAccessKey,
     });
