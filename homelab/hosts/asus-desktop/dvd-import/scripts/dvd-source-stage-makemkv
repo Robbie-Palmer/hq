@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_directory/dvd-dev-runtime" ]]; then
+  # shellcheck source=/dev/null
+  source "$script_directory/dvd-dev-runtime"
+fi
+unset script_directory
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: dvd-source-stage-makemkv DEVICE OUTPUT_DIRECTORY" >&2
+  exit 64
+fi
+
+device="$1"
+output_directory="$2"
+
+if [[ ! -b "$device" ]]; then
+  echo "No optical drive found at $device." >&2
+  exit 3
+fi
+
+if [[ -e "$output_directory" ]]; then
+  echo "Source staging directory already exists: $output_directory" >&2
+  exit 1
+fi
+
+# The adapter owns source policy. The import workflow only consumes the
+# resulting full-quality MKV and has no knowledge of protection mechanisms.
+dvd-protection-status "$device" >&2
+
+mkdir -p "$output_directory"
+log_file="$output_directory/makemkv.log"
+
+echo "Staging the original DVD streams with MakeMKV..." >&2
+if ! makemkvcon --robot --minlength=600 \
+  mkv "dev:$device" all "$output_directory" \
+  2>&1 | tee "$log_file" >&2; then
+  echo "MakeMKV failed. Its log remains at $log_file." >&2
+  exit 1
+fi
+
+mapfile -d '' title_files < <(
+  find "$output_directory" -maxdepth 1 -type f -name '*.mkv' -print0
+)
+
+if (( ${#title_files[@]} == 0 )); then
+  echo "MakeMKV did not produce a title of at least ten minutes." >&2
+  exit 1
+fi
+
+selected_file=""
+selected_duration="0"
+
+for title_file in "${title_files[@]}"; do
+  duration="$(ffprobe -v error -show_entries format=duration \
+    -of default=noprint_wrappers=1:nokey=1 "$title_file" || true)"
+  duration="${duration:-0}"
+
+  if awk -v candidate="$duration" -v selected="$selected_duration" \
+    'BEGIN { exit !(candidate > selected) }'; then
+    selected_file="$title_file"
+    selected_duration="$duration"
+  fi
+done
+
+if [[ -z "$selected_file" ]]; then
+  echo "Could not select a staged DVD title." >&2
+  exit 1
+fi
+
+printf '%s\n' "$selected_file"

@@ -61,7 +61,7 @@ class Preparation(StrictModel):
 
 class SourceManifest(StrictModel):
     schema_version: Literal["1.0.0"]
-    dataset_id: Literal["gtex-histology-source-idc-v25-2026-11-11"]
+    dataset_id: Literal["gtex-histology-source-idc-v26-2026-12-26"]
     snapshot_date: date
     title: str = Field(min_length=1)
     collection_context: CollectionContext

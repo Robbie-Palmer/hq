@@ -1,0 +1,3 @@
+ALTER TABLE "transfer_fact" ADD COLUMN "flow_plan_id" uuid;--> statement-breakpoint
+ALTER TABLE "transfer_fact" ADD CONSTRAINT "transfer_fact_flow_plan_fk" FOREIGN KEY ("household_id","flow_plan_id") REFERENCES "public"."plan_record"("household_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "transfer_fact_flow_plan_idx" ON "transfer_fact" USING btree ("household_id","flow_plan_id");

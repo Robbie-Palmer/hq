@@ -1,0 +1,5 @@
+Player 1 Input:
+  Handler: SDL
+  Device: Vector 8BitDo Couch Controller 1
+  Config:
+    PS Button: "Back&Start"

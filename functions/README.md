@@ -22,6 +22,19 @@ Worker. `RECIPE_API_URL` configures the deployed Worker URL.
 Proxies same-origin diet profile reads and writes to the recipe API Worker so
 the browser can use the same session cookies and CSRF origin checks as auth.
 
+### `/api/finance/*` - Personal Finance API Proxy
+
+**File:** `api/finance/[[path]].ts`
+
+Proxies Personal Finance authentication and versioned data requests through
+the site origin. `/api/finance/auth/*` retains its path for Better Auth;
+`/api/finance/v1/*` maps to the Worker's `/api/v1/*` contract. Production and
+canonical PR aliases use separate Worker origins configured by
+`PERSONAL_FINANCE_API_URL` and
+`PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`. Each deployed proxy requires
+its own [Finance service token](../infra/public-platform/README.md#finance-api-credentials-for-pages).
+Missing credentials return HTTP 503 before the request leaves Pages.
+
 ### `/api/notifications/*` - Recipe Notifications Proxy
 
 **File:** `api/notifications/[[path]].ts`
@@ -82,6 +95,15 @@ The root middleware creates an OpenTelemetry server span for `/api/*` Pages
 Function requests. The API proxy injects W3C `traceparent` and `tracestate`
 headers into the request to `recipe-api`, and the browser supplies PostHog
 person/session IDs so correlated backend logs can link to session replay.
+
+For a failed `GET /api/pantry/realtime`, use the trace ID to find the
+`recipe-pages` client log named `HTTP GET recipe-api`. It records whether
+Pages saw the WebSocket upgrade (`app.websocket.requested`) and passed it on
+(`app.websocket.forwarded`). Compare `http.response.status_code` and
+`app.websocket.attached` on that log with the API and Pages server logs.
+The client log captures the response before it returns through Pages middleware.
+A `101` with an attached socket at that point still needs a successful browser
+handshake and a `subscription.ready` message to confirm the connection works.
 
 Pages Functions export OTLP/protobuf traces and logs directly to PostHog using:
 

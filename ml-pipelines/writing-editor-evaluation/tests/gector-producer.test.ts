@@ -138,7 +138,7 @@ describe("GECToR producer", () => {
       runtime: {
         python_version: "3.14.7",
         torch_version: "2.13.0+cu126",
-        transformers_version: "5.17.0",
+        transformers_version: "5.25.0",
         cuda_version: "12.6",
         device: "cuda",
         compute_capability: "8.9",

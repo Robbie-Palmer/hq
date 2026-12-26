@@ -94,6 +94,20 @@ function paginationBounds(options: GithubPaginationOptions): {
   return { perPage, maxPages };
 }
 
+function nextCursor(linkHeader: string | null): string | undefined {
+  if (linkHeader === null) return undefined;
+  for (const link of linkHeader.split(",")) {
+    const match = /^\s*<([^>]+)>;\s*rel="([^"]+)"\s*$/u.exec(link);
+    if (match?.[2] !== "next") continue;
+    const cursor = new URL(match[1] ?? "").searchParams.get("after");
+    if (cursor === null) {
+      throw new Error("GitHub next-page link did not contain an after cursor");
+    }
+    return cursor;
+  }
+  return undefined;
+}
+
 export class GithubClient extends JsonClient {
   constructor(token: string, options: GithubClientOptions) {
     const { userAgent, ...clientOptions } = options;
@@ -120,6 +134,34 @@ export class GithubClient extends JsonClient {
       (response) => response,
       options,
     );
+  }
+
+  /** Paginates endpoints documented to use GitHub's before/after cursors. */
+  async paginateByCursor<T>(
+    path: string,
+    options: GithubPaginationOptions = {},
+  ): Promise<GithubPaginatedResult<T>> {
+    const { perPage, maxPages } = paginationBounds(options);
+    const items: T[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    while (pages < maxPages) {
+      const response = await this.requestWithResponse<T[]>("GET", path, {
+        query: {
+          ...options.query,
+          per_page: perPage,
+          ...(cursor === undefined ? {} : { after: cursor }),
+        },
+      });
+      if (!Array.isArray(response.data)) {
+        throw new TypeError("GitHub paginated endpoint must return an array");
+      }
+      items.push(...response.data);
+      pages += 1;
+      cursor = nextCursor(response.headers.get("link"));
+      if (cursor === undefined) return { items, pages, complete: true };
+    }
+    return { items, pages, complete: false };
   }
 
   /** Paginates endpoints whose collection is nested inside each response. */

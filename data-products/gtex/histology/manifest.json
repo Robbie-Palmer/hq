@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
-  "dataset_id": "gtex-histology-source-idc-v25-2026-11-11",
-  "snapshot_date": "2026-11-11",
+  "dataset_id": "gtex-histology-source-idc-v26-2026-12-26",
+  "snapshot_date": "2026-12-26",
   "title": "GTEx histology and linked preanalytic source metadata",
   "collection_context": {
     "tissue_samples": 26468,
@@ -26,7 +26,7 @@
     {
       "name": "GTEx Portal",
       "record_url": "https://gtexportal.org/home/histologyPage",
-      "release": "histology API v2 snapshot 2026-11-11; linked molecular annotations use GTEx Analysis V8",
+      "release": "histology API v2 snapshot 2026-12-26; linked molecular annotations use GTEx Analysis V8",
       "role": "publisher metadata for histology images, pathology review, donors, specimens, and molecular aliquots",
       "access": "open metadata; the API does not serve image bytes",
       "counts": {
@@ -43,7 +43,7 @@
     {
       "name": "Imaging Data Commons",
       "record_url": "https://portal.imaging.datacommons.cancer.gov/collections/gtex/",
-      "release": "IDC v25, idc-index-data 25.0.5; GTEx series first introduced in IDC v19",
+      "release": "IDC v26, idc-index-data 26.0.0; GTEx series first introduced in IDC v19",
       "role": "IDC-harmonized DICOM studies, series, and instances derived from original GTEx Aperio SVS files",
       "access": "public AWS and GCS objects without cloud credentials",
       "counts": {
@@ -62,7 +62,7 @@
     {
       "name": "AnVIL Data Explorer",
       "record_url": "https://explore.anvilproject.org/datasets/e5aee011-bdb3-4caa-954c-a46678656270",
-      "release": "catalog anvil15, source snapshot ANVIL_GTEx_public_data_20260821_ANV6_202608211401",
+      "release": "catalog anvil16, source snapshot ANVIL_GTEx_public_data_20260821_ANV6_202608211401",
       "role": "inventory and stable DRS identifiers for original Aperio SVS histology files",
       "access": "inventory is public; Terra workspace object transfer is requester pays and requires a billing project; the SVS corpus is about 8 TB",
       "counts": {
@@ -115,7 +115,7 @@
       "name": "anvil_svs",
       "endpoint": "https://service.explore.anvilproject.org/index/files",
       "expected_records": 25708,
-      "canonical_sha256": "1fdc01e9564ea5e9a408dc97757c21e78f9b8b1f85d84e2e706f4a7367de6150"
+      "canonical_sha256": "881b729b259f9a512f8b4fe4a1cbd9774d7fad8b6dcf2cb89e53b10aba4b51fb"
     },
     {
       "name": "idc_series",

@@ -112,11 +112,35 @@ components:
     receipt: { path: ".copier/projects/personal-finance-app.yml" }
     adoption: { state: "managed", batch: null }
 
+  - id: "component:personal-finance-app/finance-imports"
+    project: "project:personal-finance-app"
+    paths: [ "packages/finance-imports" ]
+    toolchains: [ "typescript" ]
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-imports" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
+
   - id: "component:personal-finance-app/finance-inflation-indices"
     project: "project:personal-finance-app"
     paths: [ "packages/finance-inflation-indices" ]
     toolchains: [ "typescript" ]
     profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-inflation-indices" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:personal-finance-app/finance-money"
+    project: "project:personal-finance-app"
+    paths: [ "packages/finance-money" ]
+    toolchains: [ "typescript" ]
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-money" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:personal-finance-app/finance-portfolio"
+    project: "project:personal-finance-app"
+    paths: [ "packages/finance-portfolio" ]
+    toolchains: [ "typescript" ]
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-portfolio" }
     receipt: { path: ".copier/projects/personal-finance-app.yml" }
     adoption: { state: "managed", batch: null }
 
@@ -170,7 +194,7 @@ components:
 
   - id: "component:personal-finance-app/web"
     project: "project:personal-finance-app"
-    paths: [ "ui/app/_projects/personal-finance-app", "ui/app/assettracker" ]
+    paths: [ "ui/personal-finance-app" ]
     toolchains: [ "typescript" ]
     profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "web" }
     receipt: { path: ".copier/projects/personal-finance-app.yml" }
@@ -554,6 +578,14 @@ components:
     receipt: null
     adoption: { state: "planned", batch: "01-platform" }
 
+  - id: "component:personal-engineering-platform/ui"
+    project: "project:personal-engineering-platform"
+    paths: [ "packages/ui" ]
+    toolchains: [ "typescript" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "01-platform" }
+
   - id: "component:personal-engineering-platform/cpp-workspace"
     project: "project:personal-engineering-platform"
     paths: [ "cpp/.clang-format", "cpp/.clang-tidy", "cpp/.editorconfig", "cpp/README.md", "cpp/mise.toml" ]
@@ -686,10 +718,10 @@ components:
     receipt: null
     adoption: { state: "planned", batch: "02-project-code" }
 
-  - id: "component:pathologize/gpu-benchmark-image"
+  - id: "component:pathologize/data-product-contracts"
     project: "project:pathologize"
-    paths: [ "homelab/images/pathologize-gpu-benchmark" ]
-    toolchains: [ "shell" ]
+    paths: [ "packages/pathologize-data-products" ]
+    toolchains: [ "python" ]
     profile: null
     receipt: null
     adoption: { state: "planned", batch: "02-project-code" }
@@ -1035,8 +1067,8 @@ components:
 
   - id: "component:homelab/operations"
     project: "project:homelab"
-    paths: [ "homelab/.fluxschema.yml", "homelab/.gitignore", "homelab/README.md", "homelab/docs", "homelab/mise.toml", "homelab/scripts", "homelab/tests", "homelab/tsconfig.json" ]
-    toolchains: [ "content", "shell", "typescript" ]
+    paths: [ "homelab/.fluxschema.yml", "homelab/.gitignore", "homelab/README.md", "homelab/docs", "homelab/finance-signoff", "homelab/mise.toml", "homelab/scripts", "homelab/tests", "homelab/tsconfig.json" ]
+    toolchains: [ "content", "nix", "shell", "typescript" ]
     profile: null
     receipt: null
     adoption: { state: "planned", batch: "05-homelab" }

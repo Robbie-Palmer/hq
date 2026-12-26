@@ -14,7 +14,7 @@ stages:
       nfiles: 2
     - path: manifest.json
       hash: md5
-      md5: fce2b991620a01ad964a518e8f919136
+      md5: cc3536999ae46588569f03235b75891a
       size: 9525
     - path: pyproject.toml
       hash: md5
@@ -22,8 +22,8 @@ stages:
       size: 1125
     - path: src/gtex_histology_source_data
       hash: md5
-      md5: e16c144b3f3e11d655548f1da5739259.dir
-      size: 39818
+      md5: 96f23e000ba0312b07487bb1200c7e5f.dir
+      size: 40544
       nfiles: 5
     - path: uv.lock
       hash: md5
@@ -32,7 +32,7 @@ stages:
     outs:
     - path: data/raw
       hash: md5
-      md5: 1842ca78d47845d7b33ffe2b759e0f49.dir
+      md5: fe332e2793b0ba6629c198cf1d1b4e25.dir
       size: 133493997
       nfiles: 12
   index_native:
@@ -45,12 +45,12 @@ stages:
       nfiles: 2
     - path: data/raw
       hash: md5
-      md5: 1842ca78d47845d7b33ffe2b759e0f49.dir
+      md5: fe332e2793b0ba6629c198cf1d1b4e25.dir
       size: 133493997
       nfiles: 12
     - path: manifest.json
       hash: md5
-      md5: fce2b991620a01ad964a518e8f919136
+      md5: cc3536999ae46588569f03235b75891a
       size: 9525
     - path: pyproject.toml
       hash: md5
@@ -58,8 +58,8 @@ stages:
       size: 1125
     - path: src/gtex_histology_source_data
       hash: md5
-      md5: e16c144b3f3e11d655548f1da5739259.dir
-      size: 39818
+      md5: 96f23e000ba0312b07487bb1200c7e5f.dir
+      size: 40544
       nfiles: 5
     - path: uv.lock
       hash: md5
@@ -68,7 +68,7 @@ stages:
     outs:
     - path: outputs/anvil-svs.jsonl
       hash: md5
-      md5: ce3915e9dd153162eb64ebb173b274d1
+      md5: 6f495591d37d386caec73d765cd7398f
       size: 23375495
     - path: outputs/gtex-histology-images.jsonl
       hash: md5
@@ -92,5 +92,5 @@ stages:
       size: 1495
     - path: outputs/source-metrics.json
       hash: md5
-      md5: dbaed9a5c4757d61a519ab96d82b858d
+      md5: 82bb809dfb281d777a26c54280546bc1
       size: 2279

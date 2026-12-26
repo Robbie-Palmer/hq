@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import urllib.request
 from collections.abc import Callable, Iterable
@@ -22,6 +23,7 @@ from gtex_histology_source_data.models import (
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 USER_AGENT = "gtex-histology-source-data/0.1 (+metadata-only)"
 PAGE_SIZE = 10_000
+MINIMUM_IDC_MAJOR_VERSION = 26
 ACQUISITION_FILENAME = "acquisition.json"
 SNAPSHOT_FILENAMES = {
     "gtex_histology_api": "gtex-histology-api.jsonl",
@@ -76,6 +78,19 @@ def _request_json(url: str, payload: dict[str, object] | None = None) -> dict[st
     if not isinstance(result, dict):
         raise SourceDataError(f"publisher returned a non-object response: {url}")
     return result
+
+
+def _validate_idc_versions(idc_version: object, index_version: object) -> None:
+    api_match = re.fullmatch(r"v(\d+)", str(idc_version))
+    index_match = re.fullmatch(r"(\d+)\.\d+\.\d+", str(index_version))
+    if api_match is None or index_match is None:
+        raise SourceDataError("IDC version response has an unexpected format")
+    api_major = int(api_match.group(1))
+    index_major = int(index_match.group(1))
+    if api_major != index_major:
+        raise SourceDataError("IDC API and index major versions differ")
+    if api_major < MINIMUM_IDC_MAJOR_VERSION:
+        raise SourceDataError(f"IDC version predates pinned v{MINIMUM_IDC_MAJOR_VERSION} metadata")
 
 
 def _digest(path: Path, algorithm: str = "sha256") -> str:
@@ -414,10 +429,9 @@ def verify_live_identities(root: Path = PROJECT_DIR) -> dict[str, object]:
         "zenodo_concept_doi": zenodo["conceptdoi"],
         "brd_legacy": brd,
     }
+    _validate_idc_versions(result["idc_version"], result["idc_index_data_version"])
     expected = {
         "gtex_histology_records": 25713,
-        "idc_version": "v25",
-        "idc_index_data_version": "25.0.5",
         "idc_series": 25503,
         "idc_instances": 128708,
         "anvil_svs_files": 25708,

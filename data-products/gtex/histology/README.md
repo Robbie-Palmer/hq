@@ -4,8 +4,8 @@ This DVC project indexes GTEx histology and linked public preanalytic metadata
 without committing slide bytes. It keeps four publisher namespaces separate:
 
 - The GTEx Portal histology API has 25,713 metadata rows.
-- AnVIL Data Explorer catalog `anvil15` has 25,708 original Aperio SVS files.
-- Imaging Data Commons v25 has 25,503 DICOM slide series from 971 subjects,
+- AnVIL Data Explorer catalog `anvil16` has 25,708 original Aperio SVS files.
+- Imaging Data Commons v26 has 25,503 DICOM slide series from 971 subjects,
   with 128,708 DICOM instances and a reported size of 8.555 TB.
 - GTEx Analysis V8 has 22,951 public molecular sample-attribute rows and 980
   public subject rows.

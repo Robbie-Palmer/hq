@@ -6,7 +6,10 @@
 }:
 
 {
-  imports = [ ./hardware-configuration.nix ];
+  imports = [
+    ./dvd-import
+    ./hardware-configuration.nix
+  ];
 
   networking.hostName = "asus-desktop";
 

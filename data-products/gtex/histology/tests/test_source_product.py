@@ -35,6 +35,7 @@ from gtex_histology_source_data.source import (
     _idc_series,
     _require_https,
     _validate_existing,
+    _validate_idc_versions,
     _verify_download,
     _write_snapshot,
     load_manifest,
@@ -556,7 +557,7 @@ def test_live_identity_check_reads_counts_without_downloading_images(  # noqa: C
         if "histology/image" in url:
             return {"paging_info": {"totalNumberOfItems": 25713}}
         if url.endswith("/version"):
-            return {"idc_version": "v25", "idc_index_data_version": "25.0.5"}
+            return {"idc_version": "v26", "idc_index_data_version": "26.0.0"}
         if url.endswith("/collections/gtex"):
             return {"series": 25503, "instances": 128708}
         if parsed.hostname == "service.explore.anvilproject.org":
@@ -591,10 +592,28 @@ def test_live_identity_check_reads_counts_without_downloading_images(  # noqa: C
     result = verify_live_identities(PROJECT_DIR)
 
     assert result["idc_series"] == 25503
+    assert result["idc_version"] == "v26"
     assert result["brd_legacy"] == {
         "final_url": "https://brd.cancer.gov/",
         "status": 200,
     }
+
+
+@pytest.mark.parametrize(
+    ("idc_version", "index_version", "message"),
+    [
+        ("26", "26.0.0", "unexpected format"),
+        ("v26", "25.0.5", "major versions differ"),
+        ("v25", "25.0.5", "predates pinned v26"),
+    ],
+)
+def test_live_identity_check_rejects_invalid_idc_version_relationships(
+    idc_version: str,
+    index_version: str,
+    message: str,
+) -> None:
+    with pytest.raises(SourceDataError, match=message):
+        _validate_idc_versions(idc_version, index_version)
 
 
 def test_redirect_handler_rejects_non_https_destination() -> None:
