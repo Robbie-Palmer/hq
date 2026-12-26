@@ -194,6 +194,22 @@ function trial(input: ScenarioInput, t: ScenarioTracker, s: HouseholdScenario) {
   return { ...projection, base: plan };
 }
 
+export function projectRentAlternative(
+  input: ScenarioInput,
+  tracker: ScenarioTracker,
+  scenario: HouseholdScenario,
+  moveId: string,
+) {
+  return trial(input, tracker, {
+    ...scenario,
+    events: scenario.events?.map((event) =>
+      event.id === moveId && event.kind === "move"
+        ? { ...event, replacementPrice: 0 }
+        : event,
+    ),
+  });
+}
+
 export function planningStart(start: string) {
   const today = todayIsoDate();
   return today > start ? today : start;

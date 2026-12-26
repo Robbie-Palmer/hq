@@ -269,6 +269,31 @@ function moveHome(
   });
 }
 
+function applyMove(
+  plan: HouseholdPlan,
+  scenario: HouseholdScenario,
+  event: Move,
+  linkedMortgages: readonly string[],
+  dates: string[],
+  rentThrough: string,
+) {
+  if (scenario.scopeMemberId)
+    throw new Error("Move home from the household view, not a member view.");
+  moveHome(plan, event, linkedMortgages);
+  if (!event.replacementPrice && event.monthlyRent)
+    addCashFlows(
+      plan.flows,
+      {
+        ...event,
+        kind: "cost",
+        label: `${event.label} rent`,
+        amount: event.monthlyRent,
+        through: rentThrough,
+      },
+      dates,
+    );
+}
+
 // All monetary changes are expressed in today's money. A work event replaces
 // only that person's role. A break pauses it through the last month selected.
 export function applyTimeline(
@@ -297,13 +322,19 @@ export function applyTimeline(
   });
   // Apply receipts before costs on the same statement, regardless of event order.
   const incoming: PlanFlow[] = [];
-  for (const e of events) {
+  for (const [index, e] of events.entries()) {
     if (e.kind === "move") {
-      if (s.scopeMemberId)
-        throw new Error(
-          "Move home from the household view, not a member view.",
-        );
-      moveHome(plan, e, moveMortgages[e.propertyId] ?? []);
+      const nextMove = events
+        .slice(index + 1)
+        .find((candidate) => candidate.kind === "move");
+      applyMove(
+        plan,
+        s,
+        e,
+        moveMortgages[e.propertyId] ?? [],
+        dates,
+        nextMove ? monthAt(nextMove.date, -1) : s.endDate,
+      );
     }
     if (e.kind !== "cost" && e.kind !== "receipt") continue;
     addCashFlows(e.kind === "receipt" ? incoming : plan.flows, e, dates);

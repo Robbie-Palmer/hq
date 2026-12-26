@@ -344,6 +344,11 @@ function MoveMoneyFields({
         onChange={(replacementPrice) => update({ ...e, replacementPrice })}
       />
       <Amount
+        label="Monthly rent after move"
+        value={e.monthlyRent ?? 0}
+        onChange={(monthlyRent) => update({ ...e, monthlyRent })}
+      />
+      <Amount
         label="Moving and legal fees"
         value={e.fees}
         onChange={(fees) => update({ ...e, fees })}
@@ -355,8 +360,8 @@ function MoveMoneyFields({
       />
       <p className="col-span-full text-xs text-muted-foreground">
         {e.retain
-          ? "Set the letting start and rent in Recorded properties. The old mortgage continues. Enter the cash price of the new home and purchase taxes, or leave the price at zero and add rent as an expense."
-          : "The selected cash account receives surplus sale proceeds or covers a shortfall first. Leave the replacement price at zero when renting after the move."}
+          ? "Set the letting start and rent in Recorded properties. The old mortgage continues. Enter the cash price of the new home and purchase taxes, or leave the price at zero to use the monthly rent."
+          : "The selected cash account receives surplus sale proceeds or covers a shortfall first. Enter both a replacement price and monthly rent to compare buying with renting. Leave the replacement price at zero when the saved timeline rents after the move."}
       </p>
     </>
   );

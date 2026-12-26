@@ -372,6 +372,13 @@
       "when": 1797974501081,
       "tag": "0052_add_retirement_draft_property_currency_and_access_override",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798311792997,
+      "tag": "0053_add_household_scenario_monthly_rent",
+      "breakpoints": true
     }
   ]
 }

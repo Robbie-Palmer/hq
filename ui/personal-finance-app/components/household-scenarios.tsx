@@ -8,6 +8,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { HouseholdAllocation } from "./household-allocation";
+import { HousingAlternatives } from "./housing-alternatives";
 import { MonthlyOptimiser } from "./monthly-optimiser";
 import { RecordedProperties } from "./recorded-properties";
 import { RentalPlanner } from "./rental-planner";
@@ -366,6 +367,50 @@ function useTimelineComparison(
   );
 }
 
+function PropertyChoices({
+  input,
+  tracker,
+  editor,
+  comparison,
+}: Readonly<{
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+  editor: ReturnType<typeof useTimelineDraft>;
+  comparison: Comparison;
+}>) {
+  const { draft, set } = editor;
+  return (
+    <>
+      <RecordedProperties
+        accounts={tracker.accountDetails}
+        baseCurrency={tracker.baseCurrency}
+        people={tracker.household.members}
+        start={input.facts.startDate}
+        changes={draft.propertyChanges}
+        rows={comparison.result?.rows}
+        edit={(propertyChanges) => set({ ...draft, propertyChanges })}
+      />
+      {draft.currency === "GBP" && (
+        <RentalPlanner
+          scenario={draft}
+          plan={comparison.result?.plan}
+          months={comparison.result?.rows.flatMap((row) => row.rental ?? [])}
+          start={input.facts.startDate}
+          people={tracker.household.members}
+          pay={tracker.employmentPayReferences}
+          change={(rental) => set({ ...draft, rental })}
+        />
+      )}
+      <HousingAlternatives
+        input={input}
+        tracker={tracker}
+        scenario={draft}
+        buy={comparison.result}
+      />
+    </>
+  );
+}
+
 function Editor({
   input,
   tracker,
@@ -398,26 +443,12 @@ function Editor({
         start={input.facts.startDate}
         change={(events) => setDraft({ ...draft, events })}
       />
-      <RecordedProperties
-        accounts={tracker.accountDetails}
-        baseCurrency={tracker.baseCurrency}
-        people={tracker.household.members}
-        start={input.facts.startDate}
-        changes={draft.propertyChanges}
-        rows={comparison.result?.rows}
-        edit={(propertyChanges) => setDraft({ ...draft, propertyChanges })}
+      <PropertyChoices
+        input={input}
+        tracker={tracker}
+        editor={editor}
+        comparison={comparison}
       />
-      {draft.currency === "GBP" && (
-        <RentalPlanner
-          scenario={draft}
-          plan={comparison.result?.plan}
-          months={comparison.result?.rows.flatMap((row) => row.rental ?? [])}
-          start={input.facts.startDate}
-          people={tracker.household.members}
-          pay={tracker.employmentPayReferences}
-          change={(rental) => setDraft({ ...draft, rental })}
-        />
-      )}
       <SavingSchedule
         input={input}
         tracker={tracker}

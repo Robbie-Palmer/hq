@@ -134,7 +134,8 @@ const timelineEvent = z.discriminatedUnion("kind", [
   z.object({
     ...dated, kind: z.literal("move"), propertyId: reference, cashId: reference,
     mortgageId: reference.optional(), retain: z.boolean().optional(), salePrice: monthlyAmount,
-    replacementPrice: monthlyAmount, fees: monthlyAmount, tax: monthlyAmount,
+    replacementPrice: monthlyAmount, monthlyRent: monthlyAmount.optional(),
+    fees: monthlyAmount, tax: monthlyAmount,
   }),
 ]);
 export type TimelineEvent = z.infer<typeof timelineEvent>;
