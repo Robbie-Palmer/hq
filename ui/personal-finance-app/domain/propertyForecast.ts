@@ -163,7 +163,7 @@ export function propertyTaxes(
   for (const { rental } of periods) {
     if (!rental || rental.year !== year) continue;
     for (const owner of rental.ownerTaxes) {
-      if (members && !members.includes(owner.memberId)) continue;
+      if (members?.includes(owner.memberId) === false) continue;
       const amounts = owners.get(owner.memberId) ?? {
         rent: 0,
         profit: 0,

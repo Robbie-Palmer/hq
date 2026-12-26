@@ -172,7 +172,9 @@ function PropertyTaxResult({
 
 export function PropertyTax(props: PropertyTaxProps) {
   const [selected, setSelected] = useState("");
-  const years = [...new Set(props.periods.map((period) => period.year))].sort();
+  const years = [...new Set(props.periods.map((period) => period.year))].sort(
+    (left, right) => left.localeCompare(right),
+  );
   const current = ukTaxYearForDate(todayIsoDate());
   const year = years.includes(selected)
     ? selected

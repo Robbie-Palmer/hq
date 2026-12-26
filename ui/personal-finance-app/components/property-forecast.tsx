@@ -177,9 +177,9 @@ function PropertyForecastView({
           {result?.periods?.length ? (
             children(result.periods)
           ) : (
-            <p role="status" className="text-sm text-muted-foreground">
+            <output className="block text-sm text-muted-foreground">
               {result?.error ?? "No letting or sale in this forecast."}
-            </p>
+            </output>
           )}
         </div>
       ) : (
