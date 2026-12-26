@@ -37,11 +37,10 @@ export function projectHousingCosts(
   );
   const refinancing = outcome.kind === "equity-release";
   const staying = outcome.kind === "stay";
-  let mortgageDebt = staying
-    ? currentMortgage
-    : refinancing
-      ? currentMortgage + outcome.equityReleaseAdvance
-      : 0;
+  let mortgageDebt = 0;
+  if (staying) mortgageDebt = currentMortgage;
+  else if (refinancing)
+    mortgageDebt = currentMortgage + outcome.equityReleaseAdvance;
   let netWorth = outcome.totalNetWorth;
   let cumulativeInterest = 0;
   const annualRunningCosts =

@@ -142,14 +142,13 @@ function MoneyInput({
         }
         onChange={(event) => {
           const { valueAsNumber } = event.currentTarget;
-          onChange(
-            field,
-            Number.isFinite(valueAsNumber)
-              ? percent
-                ? Math.min(100, Math.max(0, valueAsNumber)) / 100
-                : Math.max(0, valueAsNumber)
-              : null,
-          );
+          let nextValue: number | null = null;
+          if (Number.isFinite(valueAsNumber)) {
+            nextValue = percent
+              ? Math.min(100, Math.max(0, valueAsNumber)) / 100
+              : Math.max(0, valueAsNumber);
+          }
+          onChange(field, nextValue);
         }}
       />
     </label>
