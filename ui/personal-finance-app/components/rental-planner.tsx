@@ -390,8 +390,10 @@ export function RentalPlanner(
       </section>
     );
   function edit(patch: Partial<RentalProperty>) {
+    const current = scenario.rental;
+    if (!current) return;
     change({
-      ...rental,
+      ...current,
       ...patch,
       ...(patch.loan === 0 ? { resetDate: undefined } : {}),
     });
