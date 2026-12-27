@@ -43,9 +43,10 @@ secrets:
       checkpoint: rotate-r2-work-graph-analytics
       token_name: hq-work-graph-analytics-raw
       bucket: work-graph-private-analytics
+      jurisdiction: default
       permission_group:
-        id: b4992e1108244f5d8bfbd5744320c2e1
-        name: Workers R2 Storage Read
+        id: 6a018a9f2fc74eb6b293b0c548f38b39
+        name: Workers R2 Storage Bucket Item Read
       expires_on: 2027-03-27T00:00:00Z
   - id: work-graph-analytics-model-r2-credentials
     name: CLOUDFLARE_R2_MODEL_CREDENTIALS
@@ -65,7 +66,8 @@ secrets:
       checkpoint: rotate-r2-work-graph-analytics
       token_name: hq-work-graph-analytics-model
       bucket: work-graph-private-analytics-models
+      jurisdiction: default
       permission_group:
-        id: bf7481a1826f439697cb59a20b22293e
-        name: Workers R2 Storage Write
+        id: 2efd5506f9c8494dacb1fa10a3e7d5b6
+        name: Workers R2 Storage Bucket Item Write
       expires_on: 2027-03-27T00:00:00Z

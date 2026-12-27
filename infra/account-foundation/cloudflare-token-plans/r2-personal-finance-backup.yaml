@@ -43,7 +43,8 @@ secrets:
       checkpoint: rotate-r2-personal-finance-backup
       token_name: hq-personal-finance-database-backup
       bucket: personal-finance-backups
+      jurisdiction: default
       permission_group:
-        id: bf7481a1826f439697cb59a20b22293e
-        name: Workers R2 Storage Write
+        id: 2efd5506f9c8494dacb1fa10a3e7d5b6
+        name: Workers R2 Storage Bucket Item Write
       expires_on: 2027-03-27T00:00:00Z

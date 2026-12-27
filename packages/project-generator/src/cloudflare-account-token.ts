@@ -59,6 +59,7 @@ type CloudflareR2BucketCreation = BootstrapSecret["creation"] & {
   readonly extension: "cloudflare-r2-bucket-credentials";
   readonly token_name: string;
   readonly bucket: string;
+  readonly jurisdiction: "default" | "eu" | "us" | "fedramp" | "fedramp-high";
   readonly permission_group: { readonly id: string; readonly name: string };
   readonly expires_on?: string;
 };
@@ -224,6 +225,7 @@ function assertR2ParentPolicy(input: {
 function assertR2BucketPolicy(input: {
   accountId: string;
   bucket: string;
+  jurisdiction: string;
   permissionId: string;
   policies: readonly z.infer<typeof tokenPolicySchema>[];
 }): void {
@@ -237,17 +239,13 @@ function assertR2BucketPolicy(input: {
   ) {
     throw new Error("Cloudflare R2 bucket token must grant only its declared permission");
   }
-  const accountResource = `com.cloudflare.api.account.${input.accountId}`;
-  const nested = Object.entries(policy.resources);
-  const expectedBucketResource = `com.cloudflare.edge.r2.bucket.${input.bucket}`;
+  const resources = Object.entries(policy.resources);
+  const expectedBucketResource =
+    `com.cloudflare.edge.r2.bucket.${input.accountId}_${input.jurisdiction}_${input.bucket}`;
   if (
-    nested.length !== 1 ||
-    nested[0]?.[0] !== accountResource ||
-    typeof nested[0]?.[1] !== "object" ||
-    nested[0][1] === null ||
-    Array.isArray(nested[0][1]) ||
-    Object.keys(nested[0][1]).length !== 1 ||
-    (nested[0][1] as Record<string, unknown>)[expectedBucketResource] !== "*"
+    resources.length !== 1 ||
+    resources[0]?.[0] !== expectedBucketResource ||
+    resources[0]?.[1] !== "*"
   ) {
     throw new Error("Cloudflare R2 bucket token must be scoped to its declared bucket");
   }
@@ -331,13 +329,22 @@ export async function conformCloudflareAccountTokenAuthority(input: {
 
   const requested = input.plan.secrets.flatMap((secret) => {
     if (isCloudflareTokenCreation(secret.creation)) {
-      return secret.creation.permission_groups;
+      return secret.creation.permission_groups.map((permissionGroup) => ({
+        ...permissionGroup,
+        scope: "com.cloudflare.api.account",
+      }));
     }
     if (isCloudflareR2ParentCreation(secret.creation)) {
-      return [secret.creation.permission_group];
+      return [{
+        ...secret.creation.permission_group,
+        scope: "com.cloudflare.api.account",
+      }];
     }
     if (isCloudflareR2BucketCreation(secret.creation)) {
-      return [secret.creation.permission_group];
+      return [{
+        ...secret.creation.permission_group,
+        scope: "com.cloudflare.edge.r2.bucket",
+      }];
     }
     return [];
   });
@@ -346,10 +353,10 @@ export async function conformCloudflareAccountTokenAuthority(input: {
     if (
       actual?.name !== expected.name ||
       actual?.is_selectable !== true ||
-      !actual.scopes?.includes("com.cloudflare.api.account")
+      !actual.scopes?.includes(expected.scope)
     ) {
       throw new Error(
-        `Cloudflare permission group '${expected.id}' is unavailable, renamed, unselectable, or not account-scoped`,
+        `Cloudflare permission group '${expected.id}' is unavailable, renamed, unselectable, or missing scope '${expected.scope}'`,
       );
     }
   }
@@ -518,7 +525,8 @@ export const createCloudflareR2BucketCredentials: SecretSourceExtension = async 
     input.environment,
     identity.account_id_env,
   );
-  const accountResource = `com.cloudflare.api.account.${accountId}`;
+  const bucketResource =
+    `com.cloudflare.edge.r2.bucket.${accountId}_${creation.jurisdiction}_${creation.bucket}`;
   const response = await cloudflareRequest(
     input.fetch,
     `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens`,
@@ -530,11 +538,7 @@ export const createCloudflareR2BucketCredentials: SecretSourceExtension = async 
         policies: [{
           effect: "allow",
           permission_groups: [{ id: creation.permission_group.id }],
-          resources: {
-            [accountResource]: {
-              [`com.cloudflare.edge.r2.bucket.${creation.bucket}`]: "*",
-            },
-          },
+          resources: { [bucketResource]: "*" },
         }],
         ...(creation.expires_on ? { expires_on: creation.expires_on } : {}),
       }),
@@ -571,6 +575,7 @@ export const createCloudflareR2BucketCredentials: SecretSourceExtension = async 
   assertR2BucketPolicy({
     accountId,
     bucket: creation.bucket,
+    jurisdiction: creation.jurisdiction,
     permissionId: creation.permission_group.id,
     policies: details.result.policies,
   });
