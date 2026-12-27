@@ -559,10 +559,10 @@ export const createCloudflareR2ParentCredentials: SecretSourceExtension = async 
       permissionId: creation.permission_group.id,
       policies: details.result.policies,
     });
-  } catch (failure) {
+  } catch (error_) {
     await cleanupValidationFailure({
       accountId,
-      failure,
+      failure: error_,
       fetch: input.fetch,
       label: "Cloudflare R2 parent token",
       provisionerToken,
