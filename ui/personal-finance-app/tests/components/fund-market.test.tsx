@@ -1,8 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { DemoSession } from "../../components/demo-session";
+import {
+  DemoSession,
+  FundSession,
+  useDemoSession,
+} from "../../components/demo-session";
 import { UnitValuation } from "../../components/fund-market";
 import { PortfolioExposure } from "../../components/portfolio-exposure";
+import { PortfolioExposureChart } from "../../components/portfolio-exposure-chart";
 import { defaultFund } from "../../domain/fundCatalogue";
 
 const market = {
@@ -21,6 +26,84 @@ const market = {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+function FundSessionMode() {
+  const demo = useDemoSession();
+  return demo === undefined ? (
+    <p>Checking</p>
+  ) : demo === null ? (
+    <p>Private</p>
+  ) : (
+    <p>Demo</p>
+  );
+}
+
+it.each([
+  [null, "Demo"],
+  [{ session: { id: "session" }, user: { id: "user" } }, "Private"],
+] as const)(
+  "selects the fund data mode from the session probe",
+  async (session, mode) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(session)),
+    );
+    render(
+      <FundSession>
+        <FundSessionMode />
+      </FundSession>,
+    );
+    expect(screen.getByText("Checking")).toBeInTheDocument();
+    expect(await screen.findByText(mode)).toBeInTheDocument();
+  },
+);
+
+it("uses private mode when the session probe fails", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 503 })),
+  );
+  render(
+    <FundSession>
+      <FundSessionMode />
+    </FundSession>,
+  );
+  expect(await screen.findByText("Private")).toBeInTheDocument();
+});
+
+function exposureResult(count: number) {
+  return {
+    total: count,
+    unknown: 0,
+    unknownFrom: undefined,
+    groups: Array.from({ length: count }, (_, index) => ({
+      name: `Holding ${index + 1}`,
+      amount: 1,
+      from: new Map([["Account", 1]]),
+    })),
+  };
+}
+
+it("keeps an active breakdown search available when results shrink", () => {
+  const props = {
+    currency: "GBP" as const,
+    dimension: "holding" as const,
+  };
+  const { rerender } = render(
+    <PortfolioExposureChart {...props} result={exposureResult(13)} />,
+  );
+  fireEvent.change(screen.getByLabelText("Search breakdown"), {
+    target: { value: "missing" },
+  });
+  expect(screen.getByText("No matching results.")).toBeInTheDocument();
+
+  rerender(<PortfolioExposureChart {...props} result={exposureResult(12)} />);
+  const search = screen.getByLabelText("Search breakdown");
+  expect(search).toHaveValue("missing");
+  fireEvent.change(search, { target: { value: "" } });
+  expect(screen.queryByLabelText("Search breakdown")).toBeNull();
+  expect(screen.getByText("Holding 1")).toBeInTheDocument();
+});
 
 it("explores fund holdings and valuations without requesting private data in the demo", async () => {
   const fetch = vi.fn();
@@ -159,6 +242,43 @@ it("requests only the share class when expanding an identified investment and sh
   fireEvent.click(screen.getByRole("button", { name: "Sector" }));
   expect(screen.getByText("Technology")).toBeInTheDocument();
   expect(screen.getByText(/40.0% classified/)).toBeInTheDocument();
+});
+
+it("keeps provider exposure unknown when the saved holdings check fails", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("fund-catalogue"))
+        return Response.json({ revision: 0, entries: [], allocations: [] });
+      if (url.endsWith("personal-disclosure"))
+        return new Response(null, { status: 503 });
+      return Response.json(market);
+    }),
+  );
+  render(
+    <PortfolioExposure
+      currency="GBP"
+      data={{
+        date: "2026-08-01",
+        missing: [],
+        sources: [
+          {
+            id: "private",
+            name: "My fund",
+            assetType: "stocks",
+            instrument: true,
+            symbol: market.isin,
+            amount: 500,
+          },
+        ],
+      }}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Holdings" }));
+  await screen.findByText("Could not check your saved holdings.");
+  expect(screen.queryByText("Example")).toBeNull();
+  expect(screen.getByText(/0.0% classified/)).toBeInTheDocument();
 });
 
 it("prefers saved weights even after a provider refresh and can revert to the feed", async () => {

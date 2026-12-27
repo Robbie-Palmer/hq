@@ -18,7 +18,7 @@ export function useFundMarket(
   const demo = useDemoSession();
   const [data, setData] = useState<FundMarket | null>();
   useEffect(() => {
-    if (!enabled || demo) return;
+    if (!enabled || demo !== null) return;
     const request = new AbortController();
     async function load() {
       try {
@@ -38,7 +38,8 @@ export function useFundMarket(
     return () => request.abort();
   }, [enabled, isin, demo]);
   if (demo) return null;
-  if (!enabled || (data && data.isin !== isin)) return undefined;
+  if (demo === undefined || !enabled || (data && data.isin !== isin))
+    return undefined;
   return data;
 }
 

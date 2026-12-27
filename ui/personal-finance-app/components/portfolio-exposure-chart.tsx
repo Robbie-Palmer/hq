@@ -110,7 +110,7 @@ function ExposureSearch({
   value: string;
   change: (value: string) => void;
 }) {
-  if (count <= 12) return null;
+  if (count <= 12 && !value) return null;
   return (
     <Input
       type="search"

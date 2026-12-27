@@ -4,7 +4,13 @@ import type {
   PersonalCatalogue,
   PersonalDisclosure,
 } from "personal-finance-contracts/fund-market";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 // Fund tools have their own private endpoints outside the household API.
 type DemoFunds = {
@@ -12,11 +18,13 @@ type DemoFunds = {
   setCatalogue: (value: PersonalCatalogue) => void;
   disclosures: Map<string, PersonalDisclosure | null>;
 };
-const DemoContext = createContext<DemoFunds | null>(null);
+// null uses private endpoints; undefined waits for the session probe.
+const DemoContext = createContext<DemoFunds | null | undefined>(null);
 export function useDemoSession() {
   return useContext(DemoContext);
 }
-export function DemoSession({ children }: { children: ReactNode }) {
+
+function useDemoFunds(): DemoFunds {
   const [catalogue, setCatalogue] = useState<PersonalCatalogue>({
     revision: 0,
     entries: [],
@@ -25,9 +33,40 @@ export function DemoSession({ children }: { children: ReactNode }) {
   const [disclosures] = useState(
     () => new Map<string, PersonalDisclosure | null>(),
   );
-  return (
-    <DemoContext.Provider value={{ catalogue, setCatalogue, disclosures }}>
-      {children}
-    </DemoContext.Provider>
-  );
+  return { catalogue, setCatalogue, disclosures };
+}
+
+export function DemoSession({ children }: { children: ReactNode }) {
+  const funds = useDemoFunds();
+  return <DemoContext.Provider value={funds}>{children}</DemoContext.Provider>;
+}
+
+async function detectFundMode(signal: AbortSignal) {
+  const response = await fetch("/api/finance/auth/get-session", {
+    credentials: "same-origin",
+    signal,
+  });
+  if (!response.ok) throw new Error("Session probe failed");
+  const session: unknown = await response.json();
+  return session === null ? ("demo" as const) : ("private" as const);
+}
+
+export function FundSession({ children }: { children: ReactNode }) {
+  const funds = useDemoFunds();
+  const [mode, setMode] = useState<"checking" | "demo" | "private">("checking");
+  useEffect(() => {
+    const request = new AbortController();
+    void detectFundMode(request.signal)
+      .then((next) => {
+        if (!request.signal.aborted) setMode(next);
+      })
+      .catch(() => {
+        // A failed probe must not redirect a signed-in save into memory.
+        if (!request.signal.aborted) setMode("private");
+      });
+    return () => request.abort();
+  }, []);
+  const value =
+    mode === "checking" ? undefined : mode === "demo" ? funds : null;
+  return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }

@@ -23,7 +23,7 @@ export function useCatalogue() {
   const [busy, setBusy] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
-    if (demo) return;
+    if (demo !== null) return;
     const controller = new AbortController();
     if (attempt > 0) setMessage("Loading catalogue…");
     async function load() {

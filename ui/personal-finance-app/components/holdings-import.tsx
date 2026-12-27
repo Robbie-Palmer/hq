@@ -34,7 +34,8 @@ function disclosureRevision(
 }
 
 function useDisclosure({ fund, saved, onSave }: ImportProps) {
-  const disclosures = useDemoSession()?.disclosures;
+  const demo = useDemoSession();
+  const disclosures = demo?.disclosures;
   const url = `/api/finance/v1/funds/${fund.isin}/personal-disclosure`;
   const [preview, setPreview] = useState<Preview>();
   const [message, setMessage] = useState("");
@@ -64,13 +65,14 @@ function useDisclosure({ fund, saved, onSave }: ImportProps) {
           setMessage("Could not check your saved holdings.");
       }
     }
+    if (demo === undefined) return () => request.abort();
     if (disclosures) onSave(fund.isin, disclosures.get(fund.isin) ?? null);
     else void load();
     return () => {
       request.abort();
       reader.current?.terminate();
     };
-  }, [onSave, attempt, fund.isin, url, disclosures]);
+  }, [onSave, attempt, fund.isin, url, demo, disclosures]);
 
   function read(file: File) {
     setPreview(undefined);

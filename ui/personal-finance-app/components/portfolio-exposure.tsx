@@ -3,6 +3,7 @@
 import { Button } from "@hq/ui/button";
 import { Input } from "@hq/ui/input";
 import {
+  type FundMarket,
   globalAllCap,
   type PersonalDisclosure,
 } from "personal-finance-contracts/fund-market";
@@ -265,6 +266,16 @@ type FundBreakdownProps = {
   householdId: string;
 };
 
+function fundWeights(
+  isin: string,
+  saved: PersonalDisclosure | null | undefined,
+  market: FundMarket | null | undefined,
+) {
+  if (saved === undefined) return [];
+  if (saved) return disclosureWeights(saved);
+  return isin === globalAllCap.isin ? (market?.weights ?? []) : [];
+}
+
 function useFundBreakdownModel({
   data,
   scope,
@@ -305,11 +316,7 @@ function useFundBreakdownModel({
       sets.set(isin, {
         ids: new Set(fractions.keys()),
         fractions,
-        weights: saved
-          ? disclosureWeights(saved)
-          : isin === globalAllCap.isin
-            ? (market?.weights ?? [])
-            : [],
+        weights: fundWeights(isin, saved, market),
       });
     }
     return sets;
