@@ -929,6 +929,23 @@ describe("getDiversification", () => {
       missing: ["Home"],
     });
   });
+
+  it("retains cash currency when holdings value a cash account", () => {
+    const data = mixedCurrencyData();
+    const account = data.accounts.find(({ id }) => id === "broker-usd");
+    if (account == null) throw new Error("Expected brokerage fixture");
+    account.assetType = "cash";
+
+    const source = getDiversification(buildRepository(data))?.sources.find(
+      ({ id }) => id === "instrument-fund-usd",
+    );
+
+    expect(source).toMatchObject({
+      assetType: "cash",
+      cashCurrency: "USD",
+      amount: 800,
+    });
+  });
 });
 
 describe("getNetWorthTimeSeries", () => {

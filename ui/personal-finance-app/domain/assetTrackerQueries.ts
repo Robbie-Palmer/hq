@@ -546,6 +546,7 @@ function exposureSources(
           accountKey: `account-${account.id}`,
           assetType,
           amount: value,
+          cashCurrency: assetType === "cash" ? account.currency : undefined,
           instrument: true,
           symbol: instrument?.symbol,
         },
