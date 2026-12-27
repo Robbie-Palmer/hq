@@ -1,0 +1,93 @@
+---
+title: "ADR 033: Use RomM as a read-only tailnet game catalog"
+date: "2026-12-20"
+status: "Proposed"
+tech_stack: ["RomM", "MariaDB"]
+implements_product_decisions:
+  - "homelab:012-play-owned-games-from-the-sofa"
+---
+
+## Context
+
+[ADR 032](/projects/homelab/adrs/032-controller-first-vector-gaming)
+provides the launch path and keeps a playable ROM set on Vector. Steam's
+shortcut library is deliberately launch-oriented: it is not a good interface
+for checking regions, formats, artwork, duplicate dumps, platform coverage,
+or metadata from a phone.
+
+The catalog must not become another writer to the live ROM tree. Shortcut
+generation and emulator saves already depend on stable paths, and the original
+10 TB archive remains attached to the Mac mini rather than Vector. A catalog
+failure must not stop local gaming.
+
+## Decision
+
+Run RomM and MariaDB in Vector's independent K3s plane. Mount
+`/home/gaming/ROMs` read-only into RomM and give application metadata,
+artwork, configuration, database, and cache state a separate local persistent
+volume and project quota. RomM may scan and enrich the playable set, but it may
+not rename, delete, download into, or launch from the original ROM tree.
+
+Publish the web application only through Tailscale Serve. Keep RomM's own user
+authentication enabled as a second boundary. Store generated database and
+application secrets in the independent `gaming/prd` secret scope and copy only
+the named RomM values into the `gaming` namespace. Do not reuse the broader
+Vector host or agent-runtime secret configurations.
+
+Declare the actual Vector-local capacity of the ROM claim. Do not describe the
+Mac mini's 10 TB disk as a Vector local volume or make ordinary browsing depend
+on a network mount. Importing from the archive remains an explicit, verified
+copy into Vector's playable set.
+
+<Mermaid
+  chart={`flowchart LR
+Phone["Approved tailnet device"] --> Tailnet["Tailscale Serve"]
+Tailnet --> RomM["RomM web catalog"]
+RomM --> DB[("MariaDB and metadata")]
+RomM --> Assets[("Artwork and cache")]
+ROMs[("Vector playable ROMs")] -->|"read-only"| RomM
+Steam["Steam shortcut library"] -->|"launches independently"| ROMs
+Archive[("Mac mini 10 TB archive")] -.->|"explicit verified import"| ROMs
+
+classDef access fill:#2563eb,color:#fff,stroke:#1d4ed8
+classDef service fill:#0f766e,color:#fff,stroke:#115e59
+classDef data fill:#4338ca,color:#fff,stroke:#3730a3
+class Phone,Tailnet access
+class RomM,Steam service
+class DB,Assets,ROMs,Archive data
+`}
+/>
+
+## Alternatives
+
+### Give RomM write access to the ROM tree
+
+This would allow browser-driven downloads and organization. It would also let
+an application bug or compromised account rename or remove files used by
+Steam shortcuts and emulator saves. Keep ingestion as a separate operator
+workflow until a reversible staging and promotion design exists.
+
+### Mount the Mac mini archive over the network
+
+This provides the largest catalog immediately. It couples browsing and scans
+to the Mac and disk being awake, exposes unrelated media storage to another
+service, and does not improve Vector's offline playable set.
+
+### Use Steam metadata alone
+
+This keeps the system smaller and remains the launch experience. It cannot
+represent unimported dumps, inspect platform coverage, or provide a convenient
+private browser from another device.
+
+## Consequences
+
+The owner gains a private visual inventory without adding a second launch
+shell or granting a web application authority over original dumps. RomM can be
+stopped, rebuilt, or removed without affecting Steam or emulator saves.
+
+The proposal adds a database, metadata storage, image updates, another login,
+and a secret-bearing Kubernetes namespace to a laptop that sleeps. The catalog
+is unavailable while Vector is off, which is acceptable because the local
+console is unavailable then as well. Acceptance must verify read-only ROM
+mounts, tailnet-only reachability, secret isolation, backup scope, and recovery
+from an empty metadata volume.

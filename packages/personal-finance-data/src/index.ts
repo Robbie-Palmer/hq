@@ -1,2 +1,12 @@
 export * from "./connection";
+export * from "./finance-repository";
+export * from "./hmrc-repository";
+export * from "./household-projection-repository";
+export * from "./household-restore-repository";
+export * from "./planning-repository";
+export * from "./salary-repository";
 export * from "./schema";
+export {savePosition} from "./position-repository";
+export { loadFundMarket } from "./fund-market-repository";
+export { readPersonalDisclosure, replacePersonalDisclosure } from "./personal-disclosure";
+export * from "./personal-catalogue";

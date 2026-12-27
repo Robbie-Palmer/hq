@@ -1,8 +1,8 @@
+import { cn } from "@hq/ui/styles";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { posthogApplication } from "@/content/posthog";
 import { TechIcon } from "@/lib/api/tech-icons";
-import { cn } from "@/lib/generic/styles";
 import styles from "./posthog.module.css";
 
 export function AgentPlatformSection() {

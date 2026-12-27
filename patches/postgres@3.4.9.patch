@@ -1,0 +1,11 @@
+diff --git a/cf/polyfills.js b/cf/polyfills.js
+--- a/cf/polyfills.js
++++ b/cf/polyfills.js
+@@ -201,6 +201,6 @@
+       while (({ done, value } = await tcp.reader.read(), !done))
+         tcp.emit('data', Buffer.from(value))
+     } catch (err) {
+-      error(err)
++      if (tcp.readyState !== "closed") error(err)
+     }
+   }

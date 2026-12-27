@@ -26,6 +26,25 @@ if [[ -z "${pod}" ]]; then
   exit 1
 fi
 
+controller_token_present=$(
+  kubectl --context "${context}" --namespace t3-code exec "${pod}" \
+    --container t3-code -- sh -eu -c '
+      if [ -n "${VULNERABILITY_CONTROLLER_GH_TOKEN:-}" ]; then
+        printf present
+      else
+        printf absent
+      fi
+    '
+)
+if [[ ${controller_token_present} == present ]]; then
+  kubectl --context "${context}" --namespace t3-code exec --stdin "${pod}" \
+    --container t3-code -- sh -eu -c '
+      export GH_TOKEN="${VULNERABILITY_CONTROLLER_GH_TOKEN}"
+      export VECTOR_VULNERABILITY_CONTROLLER_MAIN_REVISION=main
+      exec bash -s
+    ' <"${script_dir}/check-vector-vulnerability-controller-token.sh"
+fi
+
 kubectl --context "${context}" --namespace t3-code exec "${pod}" \
   --container t3-code -- sh -eu -c '
     test -n "${GH_TOKEN:-}"
@@ -103,4 +122,9 @@ kubectl --context "${context}" --namespace t3-code exec "${pod}" \
     trap - EXIT
   '
 
-echo "Vector T3 GitHub Deployments, Work Graph, and development-only Doppler access are healthy"
+echo "Vector T3 GitHub, Work Graph, and development-only Doppler access are healthy"
+if [[ ${controller_token_present} == present ]]; then
+  echo "Vector's severe-vulnerability controller GitHub credential is read-only"
+else
+  echo "Vector's severe-vulnerability controller GitHub credential is not installed"
+fi

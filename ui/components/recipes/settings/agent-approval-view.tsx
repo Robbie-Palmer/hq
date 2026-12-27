@@ -1,6 +1,12 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { isAbortError } from "browser-base/errors";
+import {
+  readBrowserStorage,
+  removeBrowserStorage,
+  writeBrowserStorageJson,
+} from "browser-base/storage";
 import { Bot, Check, LoaderCircle, Lock, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,7 +15,6 @@ import {
   type Provider,
   ProviderIcon,
 } from "@/components/recipes/auth-providers";
-import { Button } from "@/components/ui/button";
 import {
   type AgentDetail,
   type AgentHost,
@@ -19,11 +24,6 @@ import {
   getAgentHost,
 } from "@/lib/api/agents";
 import { authClient } from "@/lib/auth-client";
-import {
-  readBrowserStorage,
-  removeBrowserStorage,
-  writeBrowserStorageJson,
-} from "@/lib/browser/storage";
 
 type ApprovalIntent = {
   agentId: string;

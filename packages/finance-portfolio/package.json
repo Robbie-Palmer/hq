@@ -1,0 +1,33 @@
+{
+  "name": "finance-portfolio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./history": "./src/history.ts",
+    "./ledger": "./src/ledger.ts",
+    "./returns": "./src/returns.ts",
+    "./mortgage": "./src/mortgage.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "date-fns": "^4.1.0",
+    "finance-money": "workspace:*",
+    "finance-tax-rules": "workspace:*",
+    "zod": "^4.2.1"
+  },
+  "devDependencies": {
+    "@stryker-mutator/api": "^10.1.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "dinero.js": "2.0.2",
+    "fast-check": "^4.10.2",
+    "@vitest/coverage-v8": "^5.0.0",
+    "typescript": "^6.0.0",
+    "vitest": "^5.0.0"
+  }
+}

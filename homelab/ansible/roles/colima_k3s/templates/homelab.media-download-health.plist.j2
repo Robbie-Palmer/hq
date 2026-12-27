@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{{ media_download_health_launchd_label }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ colima_k3s_uv_binary.stdout }}</string>
+        <string>run</string>
+        <string>--script</string>
+        <string>{{ media_download_health_script_path }}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>{{ media_download_health_interval_seconds }}</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>{{ ansible_facts.env.HOME }}</string>
+        <key>MEDIA_KUBE_CONTEXT</key>
+        <string>{{ colima_k3s_context }}</string>
+        <key>MEDIA_KUBECTL_PATH</key>
+        <string>{{ colima_k3s_kubectl_binary.stdout }}</string>
+        <key>DOWNLOAD_HEALTH_STATE_PATH</key>
+        <string>{{ media_download_health_state_path }}</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>{{ media_download_health_log_path }}</string>
+    <key>StandardErrorPath</key>
+    <string>{{ media_download_health_log_path }}</string>
+</dict>
+</plist>

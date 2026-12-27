@@ -29,6 +29,7 @@ set_if_unset() {
 # the same way.
 set_if_unset AWS_ACCESS_KEY_ID "${R2_ACCESS_KEY_ID:-}"
 set_if_unset AWS_SECRET_ACCESS_KEY "${R2_SECRET_ACCESS_KEY:-}"
+set_if_unset AWS_SESSION_TOKEN "${R2_SESSION_TOKEN:-}"
 
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]] || [[ -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
   echo "Missing R2 credentials. Set R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the Doppler config '${config}' (or export the AWS_* equivalents)." >&2

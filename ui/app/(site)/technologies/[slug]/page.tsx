@@ -1,3 +1,6 @@
+import { Button } from "@hq/ui/button";
+import { Card } from "@hq/ui/card";
+import { Separator } from "@hq/ui/separator";
 import {
   BarChart3,
   Briefcase,
@@ -28,9 +31,6 @@ import { MermaidDemo } from "@/components/technology/mermaid-demo";
 import { RevealJsDemoContent } from "@/components/technology/revealjs-demo-content";
 import { ShikiDemo } from "@/components/technology/shiki-demo";
 import { TechPagination } from "@/components/technology/tech-pagination";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { getTechIconUrl } from "@/lib/api/tech-icons";
 import { siteConfig } from "@/lib/config/site-config";
 import { loadDomainRepository } from "@/lib/domain";
