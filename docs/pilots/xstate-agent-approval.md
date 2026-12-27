@@ -1,6 +1,11 @@
-# ADR 048 AgentApprovalView pilot
+# XState AgentApprovalView pilot
 
 Date: 2026-11-07
+
+This report records evidence for
+[proposed ADR 048](/projects/personal-engineering-platform/adrs/048-xstate-for-complex-client-workflows).
+ADR 048 owns the proposed architecture decision. This file contains the first
+pilot's measurements and findings.
 
 ## Scope and boundary
 
@@ -18,26 +23,39 @@ request actors because those values render the approval request and determine
 whether approval is allowed.
 
 The implementation uses open-source XState runtime, inspection, React, and
-`xstate/graph` APIs. It has no Stately Studio dependency.
+`xstate/graph` APIs. It has no Stately Studio dependency. One runtime machine
+preserves the complete event graph. Its source is split by responsibility into
+the public contract, named XState implementations, statechart structure, trace
+support, and a small public entry point. The statechart names the request,
+workflow, and reauthentication regions instead of embedding them in one root
+object.
 
 ## Measurements
 
 | Measure | Before | After |
 | --- | ---: | ---: |
-| Production physical lines | 592 | 1,169 |
+| Production physical lines | 592 | 1,228 |
 | `AgentApprovalView` physical lines | 592 | 425 |
-| Framework-neutral machine lines | 0 | 574 |
-| Browser actor adapter lines | 0 | 170 |
+| Framework-neutral machine module lines | 0 | 631 |
+| Largest machine module lines | 0 | 225 |
+| Browser actor adapter lines | 0 | 172 |
 | Direct machine and graph test lines | 0 | 704 |
 | Component behavior tests | 16 | 16, unchanged |
 | React `useState` calls in the view | 10 | 0 |
 | React effect hooks in the view | 3 | 1 |
 | React effect lines | 56 | 9 |
 
-The production implementation grew by 577 physical lines. Most of that cost is
+The production implementation grew by 636 physical lines. Most of that cost is
 the typed transition table, named guards and actions, actor contracts, and the
 browser adapter. The component dropped 167 lines and no longer needs its
 hotspot exception.
+
+The 631 machine lines are split across a 73-line contract, 225-line setup,
+116-line root statechart, 27-line request region, 93-line workflow region,
+49-line reauthentication state, 35-line trace helper, and 13-line public entry
+point. This adds 57 lines compared with the original single-file pilot,
+but the root definition no longer contains the parallel request region,
+workflow region, and nested reauthentication states inline.
 
 The retained React effect only sends `SESSION_CHANGED`. XState now owns the
 initial page read, request loading and cancellation, automatic OAuth resume,
@@ -45,16 +63,16 @@ and every decision or recovery effect.
 
 ## Test and graph results
 
-The focused uninstrumented run completed 25 tests in 1.60 seconds. That run
+The focused uninstrumented run completed 25 tests in 2.11 seconds. That run
 contains the 16 preserved component tests and nine new machine tests. Scoped
-coverage completed in 3.40 seconds of Vitest time and reported:
+coverage completed in 2.11 seconds of Vitest time and reported:
 
 | Coverage | Result |
 | --- | ---: |
-| Statements | 88.70% |
+| Statements | 88.94% |
 | Branches | 81.57% |
 | Functions | 88.09% |
-| Lines | 91.52% |
+| Lines | 91.71% |
 
 The production build and static UI checks passed. A repository-wide test run
 with four workers passed 2,596 of 2,597 tests; the remaining unrelated wedding
@@ -94,7 +112,8 @@ The tests also make three existing behaviors explicit:
 
 The machine makes interruption and cancellation rules easier to test without
 React, and the graph check found a real missing guard. The cost is substantial:
-577 more production lines and a larger API vocabulary for one view. The second
-ADR 048 pilot should compare whether an import drawer finds a similar defect
-and whether its effect reduction justifies the same amount of structure. This
-pilot alone is not enough to accept ADR 048.
+636 more production lines and a larger API vocabulary for one view. Splitting
+the authoring concerns makes the statechart easier to scan, but does not remove
+that cost. The second pilot should compare whether an import drawer finds a
+similar defect and whether its effect reduction justifies the same amount of
+structure. This pilot alone is not enough to accept ADR 048.
