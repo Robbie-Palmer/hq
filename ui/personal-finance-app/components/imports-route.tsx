@@ -1,6 +1,7 @@
 "use client";
 
 import { AccountHistoryImportDrawer } from "./account-history-import-drawer";
+import { BrokerImport } from "./broker-import";
 import { DataControls } from "./data-controls";
 import { HmrcStaticImportDrawer } from "./hmrc-static-import-drawer";
 import { IncomeHistoryImportDrawer } from "./income-history-import-drawer";
@@ -26,6 +27,7 @@ export function ImportsRoute() {
         <HmrcStaticImportDrawer />
       </div>
       <VanguardStatement />
+      <BrokerImport />
       <SalaryHistoryManager />
       <SalaryCalculationHistory />
       <DataControls mode="data" />

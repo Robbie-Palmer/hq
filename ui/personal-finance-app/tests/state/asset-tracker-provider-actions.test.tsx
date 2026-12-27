@@ -88,6 +88,11 @@ const commandMappings = [
     "household timelines updated",
   ],
   ["saveSavingScenario", "saveSavingScenario", "saving scenarios updated"],
+  [
+    "saveFundScenarios",
+    "saveFundScenarios",
+    "taxable fund comparisons updated",
+  ],
   ["saveRetirementDraft", "saveRetirementDraft", "retirement plan saved"],
   ["savePosition", "savePosition", "loan or equity updated"],
   ["createAccount", "createAccount", "account created"],

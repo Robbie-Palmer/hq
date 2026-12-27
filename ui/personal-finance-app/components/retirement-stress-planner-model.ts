@@ -2,6 +2,8 @@
 
 import { addYears, format, parseISO } from "date-fns";
 import { sumAmounts } from "finance-money";
+import type { PlanAccount } from "finance-portfolio";
+import type { FundScenario } from "personal-finance-contracts/planner-drafts";
 import {
   type Dispatch,
   type SetStateAction,
@@ -21,7 +23,9 @@ import {
   type RetirementProjectionFacts,
   type RetirementProjectionRangeComparison,
 } from "@/personal-finance-app/domain";
+import { firstWithdrawalDate } from "../domain/account";
 import { type Currency, DEFAULT_BASE_CURRENCY } from "../domain/currency";
+import { fundTaxProfiles } from "../domain/equityFunds";
 import {
   defaultWithdrawalOrder,
   housingReleaseDestination,
@@ -103,6 +107,8 @@ export type RetirementPlannerAccount = Pick<
   estimatedAccess?: ReturnType<typeof ukPensionAccess>;
   estimatedOnlyPension?: boolean;
   inferredPension?: boolean;
+  ownerId?: PlanAccount["ownerId"];
+  fundTax?: PlanAccount["fundTax"];
 };
 
 export function retirementAccounts(
@@ -112,6 +118,7 @@ export function retirementAccounts(
     household: Household;
     recurringFlows?: readonly RecurringFlow[];
     householdAccounts: readonly { id: string; ownership: Ownership }[];
+    fundScenarios?: readonly FundScenario[];
   },
   date: string,
 ): RetirementPlannerAccount[] {
@@ -128,7 +135,7 @@ export function retirementAccounts(
   const owners = new Map(
     tracker.householdAccounts?.map((a) => [a.id, a.ownership]),
   );
-  return (tracker.accountDetails ?? [])
+  const accounts: RetirementPlannerAccount[] = (tracker.accountDetails ?? [])
     .filter((a) => a.isOpen && a.currency === tracker.baseCurrency)
     .map((account) => {
       const inferredPension =
@@ -148,6 +155,31 @@ export function retirementAccounts(
             : undefined,
       };
     });
+  const eligible = accounts.flatMap((account) => {
+    const owner = owners.get(account.id);
+    const policy = plannerAccessPolicy(account, {
+      pensionAccessOverride: "",
+      taxableWithdrawalTaxRate: 0,
+      pensionWithdrawalTaxRate: 0,
+    });
+    return account.assetType === "stocks" &&
+      account.taxWrapper === "taxable" &&
+      account.currency === "GBP" &&
+      policy?.canFundOrdinarySpending === true &&
+      firstWithdrawalDate(policy, date) <= date &&
+      owner?.kind === "personal"
+      ? [{ id: account.id, memberId: owner.memberId }]
+      : [];
+  });
+  const profiles = fundTaxProfiles(tracker.fundScenarios ?? [], eligible);
+  return accounts.map((account) => {
+    const linked = profiles.get(account.id);
+    return {
+      ...account,
+      ownerId: linked?.memberId,
+      fundTax: linked?.profile,
+    };
+  });
 }
 
 const AssumptionSetSchema: z.ZodType<RetirementAssumptionSet> = z.object({
@@ -501,6 +533,8 @@ export function buildRetirementProjectionFacts(
       expectedAnnualReturn: account.expectedAnnualReturn,
       expectedReturnChanges: account.expectedReturnChanges,
       balance: account.latestBalance ?? 0,
+      ownerId: account.ownerId,
+      fundTax: account.fundTax,
     }),
   );
   const withdrawalOrder = defaultWithdrawalOrder(accounts);

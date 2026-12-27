@@ -7,6 +7,7 @@ import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { MonthlySaving } from "./monthly-saving";
 import { SavingOptions } from "./saving-options";
+import { TaxableFunds } from "./taxable-funds";
 import { selection, type TradeoffProps } from "./tradeoff-fields";
 
 export type SavingProps = Readonly<{
@@ -51,7 +52,7 @@ export function SavingPanel({
     person,
     open,
   );
-  useSavingLink(setOpen);
+  useSavingLink(open, setOpen);
   return (
     <details
       id="monthly-saving"
@@ -91,22 +92,40 @@ export function SavingPanel({
               </summary>
               <SavingOptions pay={pay} plan={plan} />
             </details>
+            <details id="taxable-funds" className="space-y-3">
+              <summary className="cursor-pointer font-medium">
+                Compare a taxable fund with ISA withdrawals
+              </summary>
+              <TaxableFunds pay={pay} plan={plan} />
+            </details>
           </div>
         ))}
     </details>
   );
 }
 
-function useSavingLink(setOpen: (value: boolean) => void) {
+function useSavingLink(open: boolean, setOpen: (value: boolean) => void) {
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
   useEffect(() => {
     function follow() {
-      if (location.hash === "#monthly-saving") {
-        setOpen(true);
-        document.getElementById("monthly-saving")?.scrollIntoView?.();
-      }
+      if (!["#monthly-saving", "#taxable-funds"].includes(location.hash))
+        return;
+      setPendingLink(location.hash);
+      setOpen(true);
     }
     follow();
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, [setOpen]);
+  useEffect(() => {
+    if (!open || pendingLink == null) return;
+    const section = document.getElementById(pendingLink.slice(1));
+    if (
+      pendingLink === "#taxable-funds" &&
+      section instanceof HTMLDetailsElement
+    )
+      section.open = true;
+    section?.scrollIntoView?.();
+    setPendingLink(null);
+  }, [open, pendingLink]);
 }

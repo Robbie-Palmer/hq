@@ -480,6 +480,54 @@ describe("compareRetirementProjectionRanges", () => {
     );
   });
 
+  it("uses reduced earnings for linked-fund tax after the work change", () => {
+    const input = facts();
+    input.plannedRetirementDate = "2028-01-01";
+    input.annualSpending = 0;
+    input.delayedIncomeAnnual = 0;
+    input.accounts.push(
+      account({
+        id: "fund",
+        name: "Taxable fund",
+        balance: 100_000,
+        ownerId: "member",
+        taxWrapper: "taxable",
+        fundTax: {
+          jurisdiction: "england-and-northern-ireland",
+          taxYear: "2026-27",
+          rules: "reviewed",
+          incomePence: 6_000_000,
+          retirementIncomePence: 0,
+          pooledCostPence: 8_000_000,
+          incomeYield: 0.05,
+          interestPence: 0,
+          otherGainsPence: 0,
+          otherDividendsPence: 0,
+        },
+      }),
+    );
+    input.withdrawalOrder.unshift("fund");
+
+    const result = compareRetirementProjectionRanges({
+      facts: input,
+      assumptionSets: [{ ...assumptions[1], annualReturn: 0 }],
+      pathOptions: { lowerIncomeRate: 0.5 },
+    });
+    const taxes = new Map(
+      result.pathComparisons.map(({ path, outcomes }) => [
+        path.id,
+        outcomes[0]?.cumulativeTax ?? 0,
+      ]),
+    );
+
+    expect(taxes.get("reduced-work")).toBeLessThan(
+      taxes.get("stay-in-work") ?? 0,
+    );
+    expect(taxes.get("reduced-work")).toBeGreaterThan(
+      taxes.get("stop-work") ?? 0,
+    );
+  });
+
   it("keeps home value, liabilities, restricted pension, and unfunded spending separate", () => {
     const input = facts();
     input.accounts.push(

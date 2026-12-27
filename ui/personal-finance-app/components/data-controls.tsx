@@ -60,6 +60,7 @@ function useDataControlActions() {
     setBaseCurrency,
     downloadBackup,
     exportCsv,
+    fundScenarios,
     previewBackup,
     restoreBackup,
     clearData,
@@ -73,6 +74,7 @@ function useDataControlActions() {
       setBaseCurrency,
       downloadBackup,
       exportCsv,
+      fundScenarios,
       previewBackup,
       restoreBackup,
       clearData,
@@ -85,6 +87,7 @@ function useDataControlActions() {
       setBaseCurrency,
       downloadBackup,
       exportCsv,
+      fundScenarios,
       previewBackup,
       restoreBackup,
       clearData,
@@ -204,6 +207,7 @@ function useDataControlActions() {
     baseCurrency,
     downloadBackup: handleDownload,
     exportCsv,
+    requiresCurrentBackupReader: !!fundScenarios?.length,
     fileInputRef,
     error,
     notice,
@@ -232,6 +236,8 @@ function RestoreCompatibility({
     features.push("household relationships");
   if (data.householdScenarios?.length) features.push("household timelines");
   if (data.savingScenarios?.length) features.push("saving scenarios");
+  if (data.fundScenarios?.length)
+    features.push("taxable fund comparisons and broker history");
   if (data.retirementDraft) features.push("a household retirement plan");
   if (features.length === 0) return null;
   return (
@@ -432,6 +438,26 @@ function PortableDataActions({
   );
 }
 
+function BackupNotice({
+  requiresCurrentReader,
+}: Readonly<{ requiresCurrentReader: boolean }>) {
+  return (
+    <div className="space-y-1 text-sm text-muted-foreground">
+      <p>
+        Clearing browser data can remove the working copy. Keep a downloaded
+        backup somewhere appropriate.
+      </p>
+      {requiresCurrentReader && (
+        <p>
+          Backups with taxable fund comparisons or broker history require this
+          version of Asset Tracker or newer. Keep an earlier backup if you may
+          roll back the app.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function DestructiveDataActions({
   hasLocalChanges,
   confirming,
@@ -479,6 +505,7 @@ export function DataControls({
     baseCurrency,
     downloadBackup,
     exportCsv,
+    requiresCurrentBackupReader,
     fileInputRef,
     error,
     notice,
@@ -532,10 +559,7 @@ export function DataControls({
         </div>
       </div>
       {showData && (
-        <p className="text-sm text-muted-foreground">
-          Clearing browser data can remove the working copy. Keep a downloaded
-          backup somewhere appropriate.
-        </p>
+        <BackupNotice requiresCurrentReader={requiresCurrentBackupReader} />
       )}
       {restorePreview && (
         <RestorePreview

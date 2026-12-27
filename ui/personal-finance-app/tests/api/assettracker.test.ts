@@ -493,6 +493,76 @@ describe("createLocalAssetTrackerApi", () => {
     expect(removed.savingScenarios).toEqual([other]);
   });
 
+  it("stores member-scoped taxable fund comparisons without replacing another member", async () => {
+    mockLocks();
+    const api = createApi();
+    const loaded = (await api.load()).data;
+    const fund = {
+      id: "fund",
+      memberId: "alex",
+      name: "Taxable fund",
+      date: "2026-12-27",
+      jurisdiction: "england-and-northern-ireland" as const,
+      fund: "uk-accumulation" as const,
+      rules: "reviewed" as const,
+      amount: 10_000,
+      pooledCost: 8_000,
+      isa: 0,
+      pay: 60_000,
+      totalReturn: 0.05,
+      incomeYield: 0.02,
+      dividends: 0,
+      interest: 0,
+      gains: 0,
+      workingYears: 10,
+      retirementYears: 30,
+      retirementIncome: 0,
+      draw: 0,
+      firstRoom: 0,
+      laterRoom: 0,
+      exemptOnly: true,
+    };
+    const first = await api.saveFundScenarios({
+      localDatasetId: loaded.localDatasetId,
+      memberId: "alex",
+      previous: [],
+      scenarios: [fund],
+    });
+    const other = { ...fund, id: "other", memberId: "sam" };
+    await api.saveFundScenarios({
+      localDatasetId: first.localDatasetId,
+      memberId: "sam",
+      previous: [],
+      scenarios: [other],
+    });
+    const updated = { ...fund, amount: 12_000 };
+    const saved = await api.saveFundScenarios({
+      localDatasetId: first.localDatasetId,
+      memberId: "alex",
+      previous: [fund],
+      scenarios: [updated],
+    });
+    expect(saved.fundScenarios).toEqual([other, updated]);
+    expect(window.localStorage.getItem("assettracker:data:v14")).toBeTruthy();
+    await expect(
+      api.saveFundScenarios({
+        localDatasetId: first.localDatasetId,
+        memberId: "alex",
+        previous: [fund],
+        scenarios: [],
+      }),
+    ).rejects.toThrow(/changed/);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(16);
+    const restored = await api.restoreBackup(backup);
+    expect(restored.fundScenarios).toEqual([other, updated]);
+    const scoped = await api.setActiveHouseholdScope({
+      kind: "member",
+      memberId: "alex",
+    });
+    expect(scopeAssetTrackerData(scoped).fundScenarios).toEqual([updated]);
+  });
+
   it("preserves legacy forecast titles on load and backup restore", async () => {
     mockLocks();
     const data = getDemoAssetTrackerData();
@@ -618,7 +688,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v14", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v15", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -628,7 +698,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v14")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v15")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);
