@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
-import json
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+
+from data_artifacts.acquisition import AcquisitionError, HttpsMetadataClient
+from data_artifacts.files import read_json, sha256_file, write_json, write_jsonl
 
 from cptac_lscc_source.models import NativeRecord, PdcVersion, SnapshotFile, SnapshotManifest
 
@@ -27,36 +25,16 @@ ALLOWED_HOSTS = {
     "pdc.cancer.gov",
     "api.gdc.cancer.gov",
 }
-
-
-class AcquisitionError(RuntimeError):
-    pass
-
-
-def _request(url: str, *, payload: dict[str, Any] | None = None) -> bytes:
-    parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
-        raise AcquisitionError(f"metadata URL is not allowlisted: {url}")
-    body = json.dumps(payload).encode() if payload is not None else None
-    request = Request(  # noqa: S310 - exact HTTPS hosts are allowlisted above.
-        url,
-        data=body,
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "User-Agent": "cptac-lscc-source-data/0.1 (+metadata-only)",
-        },
-        method="POST" if body is not None else "GET",
-    )
-    with urlopen(request, timeout=120) as response:  # noqa: S310
-        return response.read()
+CLIENT = HttpsMetadataClient(
+    allowed_hosts=frozenset(ALLOWED_HOSTS),
+    user_agent="cptac-lscc-source-data/0.1 (+metadata-only)",
+)
 
 
 def _json_request(url: str, *, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    value = json.loads(_request(url, payload=payload))
-    if not isinstance(value, dict):
-        raise AcquisitionError(f"metadata endpoint did not return an object: {url}")
-    return cast(dict[str, Any], value)
+    if payload is None:
+        return CLIENT.get_json_object(url)
+    return CLIENT.post_json_object(url, payload)
 
 
 def _graphql(query: str) -> dict[str, Any]:
@@ -69,19 +47,6 @@ def _graphql(query: str) -> dict[str, Any]:
     return cast(dict[str, Any], data)
 
 
-def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def _write_jsonl(path: Path, values: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "".join(json.dumps(value, sort_keys=True) + "\n" for value in values),
-        encoding="utf-8",
-    )
-
-
 def _native(repository: str, native_id: str, value: dict[str, Any]) -> dict[str, Any]:
     return NativeRecord.model_validate(
         {"repository": repository, "native_id": native_id, "native": value}
@@ -91,7 +56,8 @@ def _native(repository: str, native_id: str, value: dict[str, Any]) -> dict[str,
 def _tcia_snapshots() -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     collection = _json_request(TCIA_COLLECTION_URL)
     pathology_download = _json_request(TCIA_PATHOLOGY_DOWNLOAD_URL)
-    rows = list(csv.DictReader(io.StringIO(_request(TCIA_METADATA_URL).decode("utf-8-sig"))))
+    csv_payload = CLIENT.get_bytes(TCIA_METADATA_URL).decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(csv_payload)))
     slides = [row for row in rows if row.get("Tumor") == "LSCC"]
     if collection.get("collection_short_title") != "CPTAC-LSCC":
         raise AcquisitionError("TCIA collection identity changed")
@@ -153,12 +119,14 @@ def _pdc_snapshots(
     list[dict[str, Any]],
     list[dict[str, Any]],
     list[dict[str, Any]],
+    dict[str, int],
 ]:
     versions, study_uuid_by_pdc_id = _pdc_catalog(study_ids)
     studies: list[dict[str, Any]] = []
     biospecimens: list[dict[str, Any]] = []
     clinical: list[dict[str, Any]] = []
     files: list[dict[str, Any]] = []
+    missing_clinical_case_ids: dict[str, int] = {}
     for pdc_study_id in study_ids:
         study_data = _graphql(
             '{ study(pdc_study_id: "'
@@ -204,6 +172,11 @@ def _pdc_snapshots(
             raise AcquisitionError(f"PDC clinical query failed for {pdc_study_id}")
         for item in clinical_data:
             value = cast(dict[str, Any], item)
+            if value.get("case_id") in (None, ""):
+                missing_clinical_case_ids[pdc_study_id] = (
+                    missing_clinical_case_ids.get(pdc_study_id, 0) + 1
+                )
+                continue
             value["pdc_study_id"] = pdc_study_id
             value["study_id"] = study_uuid_by_pdc_id[pdc_study_id]
             native_id = f"{pdc_study_id}:{value['case_id']}"
@@ -234,6 +207,7 @@ def _pdc_snapshots(
         sorted(biospecimens, key=lambda item: item["native_id"]),
         sorted(clinical, key=lambda item: item["native_id"]),
         sorted(files, key=lambda item: item["native_id"]),
+        dict(sorted(missing_clinical_case_ids.items())),
     )
 
 
@@ -311,20 +285,35 @@ def _gdc_snapshots(
     )
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def _snapshot_file(path: Path, root: Path, records: int) -> SnapshotFile:
-    return SnapshotFile(path=str(path.relative_to(root)), sha256=_sha256(path), records=records)
+    return SnapshotFile(path=str(path.relative_to(root)), sha256=sha256_file(path), records=records)
 
 
 def refresh_snapshots(root: Path = PROJECT_DIR) -> SnapshotManifest:
-    contract = json.loads((root / "contracts/sources.json").read_text(encoding="utf-8"))
+    contract = cast(dict[str, Any], read_json(root / "contracts/sources.json"))
     study_ids = cast(list[str], contract["pdc_study_ids"])
     snapshots = root / "snapshots"
     collection, pathology_download, tcia_slides = _tcia_snapshots()
-    pdc_versions, pdc_studies, pdc_biospecimens, pdc_clinical, pdc_files = _pdc_snapshots(study_ids)
+    (
+        pdc_versions,
+        pdc_studies,
+        pdc_biospecimens,
+        pdc_clinical,
+        pdc_files,
+        missing_clinical_case_ids,
+    ) = _pdc_snapshots(study_ids)
+    expected_excluded = cast(dict[str, int], contract["pdc_expected_excluded_clinical_rows"])
+    expected_clinical_records = int(contract["pdc_expected_clinical_record_count"])
+    if len(pdc_clinical) != expected_clinical_records:
+        raise AcquisitionError(
+            "PDC clinical record count drifted: "
+            f"expected {expected_clinical_records}, received {len(pdc_clinical)}"
+        )
+    if missing_clinical_case_ids != expected_excluded:
+        raise AcquisitionError(
+            "PDC identity-less clinical rows drifted: "
+            f"expected {expected_excluded}, received {missing_clinical_case_ids}"
+        )
     case_ids = sorted({str(item["native"]["Case_ID"]) for item in tcia_slides})
     gdc_status, gdc_cases, gdc_files = _gdc_snapshots(case_ids)
 
@@ -337,7 +326,7 @@ def refresh_snapshots(root: Path = PROJECT_DIR) -> SnapshotManifest:
         ("gdc-status.json", gdc_status),
     ):
         path = snapshots / name
-        _write_json(path, value)
+        write_json(path, value)
         written.append((path, 1))
     for name, values in (
         ("tcia-slides.jsonl", tcia_slides),
@@ -349,22 +338,23 @@ def refresh_snapshots(root: Path = PROJECT_DIR) -> SnapshotManifest:
         ("gdc-files.jsonl", gdc_files),
     ):
         path = snapshots / name
-        _write_jsonl(path, values)
+        write_jsonl(path, values)
         written.append((path, len(values)))
 
     gdc_version = gdc_status.get("data_release_version", {})
     manifest = SnapshotManifest(
         schema_version="1.0.0",
         product_id=str(contract["product_id"]),
-        retrieved_at=datetime.now(UTC).replace(microsecond=0).isoformat(),
+        retrieved_at=str(contract["snapshot_retrieved_at"]),
         tcia_collection_version=str(collection["version_number"]),
         tcia_collection_modified_gmt=str(collection["modified_gmt"]),
         pdc_versions=pdc_versions,
         gdc_data_release=str(gdc_status["data_release"]),
         gdc_data_release_version=f"{gdc_version['major']}.{gdc_version['minor']}",
+        excluded_pdc_clinical_rows=missing_clinical_case_ids,
         files=[_snapshot_file(path, root, records) for path, records in written],
     )
-    _write_json(snapshots / "snapshot-manifest.json", manifest.model_dump(mode="json"))
+    write_json(snapshots / "snapshot-manifest.json", manifest)
     return manifest
 
 
@@ -372,7 +362,7 @@ def verify_live_releases(root: Path = PROJECT_DIR) -> dict[str, str]:
     manifest = SnapshotManifest.model_validate_json(
         (root / "snapshots/snapshot-manifest.json").read_text(encoding="utf-8")
     )
-    contract = json.loads((root / "contracts/sources.json").read_text(encoding="utf-8"))
+    contract = cast(dict[str, Any], read_json(root / "contracts/sources.json"))
     collection = _json_request(TCIA_COLLECTION_URL)
     pdc_versions, _ = _pdc_catalog(cast(list[str], contract["pdc_study_ids"]))
     gdc_status = _json_request(f"{GDC_API_URL}/status")

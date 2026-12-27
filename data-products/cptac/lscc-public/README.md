@@ -20,11 +20,18 @@ submitter-ID match. Missing links remain missing.
 - GDC `CPTAC-3` records from Data Release 46.0, with each file's `open` or
   `controlled` access value retained.
 
-The checked-in snapshots contain metadata only. They do not contain slide,
+The source snapshots contain metadata only. Large repository-native JSONL files
+are DVC-tracked rather than Git blobs. They do not contain slide,
 mass-spectrometry, genomic, clinical-document, or controlled-access payloads.
 The artifact index records repository locators and published MD5 checksums.
 TCIA does not expose per-slide checksums in its PathDB metadata export, so those
 checksum fields remain absent with an explicit reason.
+
+PDC currently returns 522 clinical rows without a case identity: 377 for
+`PDC000233` and 145 for `PDC000237`. They are retained as explicit exclusion
+counts in the snapshot manifest and product metrics, but are not published as
+clinical records. The 230 case-identified rows remain available for exact
+participant linkage.
 
 The artifact index records `H&E` from the PDC publisher's CPTAC pan-cancer
 imaging statement and includes that evidence URL on each slide reference. TCIA's
@@ -41,8 +48,10 @@ mise //data-products/cptac/lscc-public:verify:live
 ```
 
 `refresh` is an explicit source-maintenance operation. It reads public metadata
-from TCIA, PDC, and GDC and rewrites the pinned snapshots. Review release IDs,
-rights, record-count changes, and snapshot diffs before committing a refresh.
+from TCIA, PDC, and GDC and rewrites the pinned snapshots. After review, update
+the six JSONL DVC pointers with `dvc add`; Git retains only their content hashes.
+Review release IDs, rights, exclusion counts, record-count changes, and DVC
+hashes before committing a refresh.
 
 ## Primary sources
 

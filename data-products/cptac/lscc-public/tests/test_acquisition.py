@@ -1,48 +1,10 @@
 import json
 from pathlib import Path
-from urllib.request import Request
 
 import pytest
 
 from cptac_lscc_source import acquisition
 from cptac_lscc_source.models import PdcVersion
-
-
-class _Response:
-    def __init__(self, value: bytes) -> None:
-        self.value = value
-
-    def __enter__(self) -> "_Response":
-        return self
-
-    def __exit__(self, *_args: object) -> None:
-        return None
-
-    def read(self) -> bytes:
-        return self.value
-
-
-def test_request_and_json_helpers_validate_official_responses(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    requests: list[Request] = []
-
-    def fake_urlopen(request: Request, *, timeout: int) -> _Response:
-        requests.append(request)
-        assert timeout == 120
-        return _Response(b'{"data": {"release": 46}}')
-
-    monkeypatch.setattr(acquisition, "urlopen", fake_urlopen)
-
-    assert acquisition._json_request(
-        acquisition.GDC_API_URL, payload={"query": "status"}
-    ) == {"data": {"release": 46}}
-    assert requests[0].method == "POST"
-    assert requests[0].data == b'{"query": "status"}'
-
-    monkeypatch.setattr(acquisition, "_request", lambda *_args, **_kwargs: b"[]")
-    with pytest.raises(acquisition.AcquisitionError, match="did not return an object"):
-        acquisition._json_request(acquisition.GDC_API_URL)
 
 
 def test_graphql_requires_error_free_data(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -89,7 +51,13 @@ def test_tcia_snapshots_filter_and_normalize_metadata(
 
     monkeypatch.setattr(acquisition, "_json_request", fake_json_request)
     monkeypatch.setattr(acquisition.csv, "DictReader", lambda _value: rows)
-    monkeypatch.setattr(acquisition, "_request", lambda _url: b"csv")
+
+    class Client:
+        @staticmethod
+        def get_bytes(_url: str) -> bytes:
+            return b"csv"
+
+    monkeypatch.setattr(acquisition, "CLIENT", Client())
 
     collection, download, slides = acquisition._tcia_snapshots()
 
@@ -131,13 +99,14 @@ def test_pdc_catalog_and_snapshots_normalize_repository_records(
 
     def fake_graphql(query: str) -> dict[str, object]:
         if "biospecimenPerStudy" in query:
+            return {"biospecimenPerStudy": [{"aliquot_id": "aliquot-1", "case_id": "case-1"}]}
+        if "clinicalPerStudy" in query:
             return {
-                "biospecimenPerStudy": [
-                    {"aliquot_id": "aliquot-1", "case_id": "case-1"}
+                "clinicalPerStudy": [
+                    {"case_id": "case-1"},
+                    {"case_id": None, "case_submitter_id": None},
                 ]
             }
-        if "clinicalPerStudy" in query:
-            return {"clinicalPerStudy": [{"case_id": "case-1"}]}
         if "filesPerStudy" in query:
             return {"filesPerStudy": [{"file_id": "file-1"}]}
         return {
@@ -164,6 +133,7 @@ def test_pdc_catalog_and_snapshots_normalize_repository_records(
     assert result[2][0]["native"]["study_id"] == "study-uuid"
     assert result[3][0]["native_id"] == "PDC1:case-1"
     assert result[4][0]["native_id"] == "file-1"
+    assert result[5] == {"PDC1": 1}
 
 
 def test_gdc_pagination_and_snapshot_normalization(
@@ -210,7 +180,15 @@ def test_refresh_snapshots_writes_manifest_and_checksums(
 ) -> None:
     (tmp_path / "contracts").mkdir()
     (tmp_path / "contracts/sources.json").write_text(
-        json.dumps({"product_id": "cptac-test", "pdc_study_ids": ["PDC1"]}),
+        json.dumps(
+            {
+                "product_id": "cptac-test",
+                "pdc_study_ids": ["PDC1"],
+                "pdc_expected_clinical_record_count": 1,
+                "pdc_expected_excluded_clinical_rows": {"PDC1": 2},
+                "snapshot_retrieved_at": "2026-01-01T00:00:00+00:00",
+            }
+        ),
         encoding="utf-8",
     )
     (tmp_path / "snapshots").mkdir()
@@ -238,7 +216,14 @@ def test_refresh_snapshots_writes_manifest_and_checksums(
     monkeypatch.setattr(
         acquisition,
         "_pdc_snapshots",
-        lambda _study_ids: ([version], [native], [native], [native], [native]),
+        lambda _study_ids: (
+            [version],
+            [native],
+            [native],
+            [native],
+            [native],
+            {"PDC1": 2},
+        ),
     )
     monkeypatch.setattr(
         acquisition,
@@ -257,7 +242,21 @@ def test_refresh_snapshots_writes_manifest_and_checksums(
 
     assert manifest.product_id == "cptac-test"
     assert manifest.gdc_data_release_version == "46.0"
+    assert manifest.excluded_pdc_clinical_rows == {"PDC1": 2}
     assert len(manifest.files) == 9
     assert all(len(item.sha256) == 64 for item in manifest.files)
     stored = json.loads((tmp_path / "snapshots/snapshot-manifest.json").read_text())
     assert stored["tcia_collection_version"] == "15"
+
+    contract_path = tmp_path / "contracts/sources.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    contract["pdc_expected_clinical_record_count"] = 2
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    with pytest.raises(acquisition.AcquisitionError, match="clinical record count drifted"):
+        acquisition.refresh_snapshots(tmp_path)
+
+    contract["pdc_expected_clinical_record_count"] = 1
+    contract["pdc_expected_excluded_clinical_rows"] = {"PDC1": 3}
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    with pytest.raises(acquisition.AcquisitionError, match="identity-less clinical rows drifted"):
+        acquisition.refresh_snapshots(tmp_path)

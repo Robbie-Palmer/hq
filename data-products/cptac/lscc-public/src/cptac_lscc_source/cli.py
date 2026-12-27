@@ -16,7 +16,7 @@ from cptac_lscc_source.product import PROJECT_DIR, ProductError, publish_product
 
 class Application:
     def __init__(self, root: str | None = None) -> None:
-        self.root = Path(root).resolve() if root is not None else PROJECT_DIR
+        self.root = Path(str(root)).resolve() if root is not None else PROJECT_DIR
 
     def refresh(self) -> None:
         manifest = refresh_snapshots(self.root)

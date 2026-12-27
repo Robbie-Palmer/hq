@@ -40,9 +40,12 @@ class ArtifactPolicy(StrictModel):
 class SourceContract(StrictModel):
     schema_version: Literal["1.0.0"]
     product_id: str = Field(min_length=1)
+    snapshot_retrieved_at: str = Field(min_length=1)
     cohort: CohortContract
     repositories: list[RepositoryContract] = Field(min_length=3, max_length=3)
     pdc_study_ids: list[str] = Field(min_length=1)
+    pdc_expected_clinical_record_count: int = Field(ge=1)
+    pdc_expected_excluded_clinical_rows: dict[str, int]
     artifact_policy: ArtifactPolicy
 
     @model_validator(mode="after")
@@ -77,6 +80,7 @@ class SnapshotManifest(StrictModel):
     pdc_versions: list[PdcVersion]
     gdc_data_release: str
     gdc_data_release_version: str
+    excluded_pdc_clinical_rows: dict[str, int]
     files: list[SnapshotFile] = Field(min_length=1)
 
 

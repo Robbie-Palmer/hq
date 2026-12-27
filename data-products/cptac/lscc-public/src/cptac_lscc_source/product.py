@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, cast
+
+from data_artifacts.files import read_json, read_jsonl, sha256_file, write_json, write_jsonl
 
 from cptac_lscc_source.models import (
     ArtifactReference,
@@ -23,32 +23,8 @@ class ProductError(RuntimeError):
     pass
 
 
-def _read_object(path: Path) -> dict[str, Any]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ProductError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], payload)
-
-
 def _read_native(path: Path) -> list[NativeRecord]:
-    return [
-        NativeRecord.model_validate_json(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line
-    ]
-
-
-def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def _write_jsonl(path: Path, values: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "".join(json.dumps(value, sort_keys=True) + "\n" for value in values),
-        encoding="utf-8",
-    )
+    return [NativeRecord.model_validate(value) for value in read_jsonl(path)]
 
 
 def _verify_snapshots(root: Path, manifest: SnapshotManifest) -> None:
@@ -70,7 +46,7 @@ def _verify_snapshots(root: Path, manifest: SnapshotManifest) -> None:
         path = root / item.path
         if not path.is_file():
             raise ProductError(f"missing snapshot file: {item.path}")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != item.sha256:
+        if sha256_file(path) != item.sha256:
             raise ProductError(f"snapshot checksum differs: {item.path}")
         records = len(path.read_text(encoding="utf-8").splitlines())
         if path.suffix == ".json":
@@ -280,10 +256,8 @@ def _build_participants(
 
 
 def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
-    contract = SourceContract.model_validate(_read_object(root / "contracts/sources.json"))
-    manifest = SnapshotManifest.model_validate(
-        _read_object(root / "snapshots/snapshot-manifest.json")
-    )
+    contract = SourceContract.model_validate(read_json(root / "contracts/sources.json"))
+    manifest = SnapshotManifest.model_validate(read_json(root / "snapshots/snapshot-manifest.json"))
     if manifest.product_id != contract.product_id:
         raise ProductError("snapshot and source contract product identifiers differ")
     _verify_snapshots(root, manifest)
@@ -315,11 +289,11 @@ def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
         raise ProductError("published cohort no longer matches the pinned TCIA release")
 
     output_root = root / "outputs"
-    _write_jsonl(
+    write_jsonl(
         output_root / "native-index.jsonl",
         [item.model_dump(mode="json") for item in participants],
     )
-    _write_jsonl(
+    write_jsonl(
         output_root / "artifact-index.jsonl",
         [
             item.model_dump(mode="json")
@@ -330,7 +304,7 @@ def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
         name: sum(getattr(item.missingness, name) for item in participants)
         for name in ParticipantMissingness.model_fields
     }
-    _write_json(
+    write_json(
         output_root / "missingness.json",
         {
             "schema_version": "1.0.0",
@@ -340,7 +314,7 @@ def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
             "missing_participant_counts": missing_counts,
         },
     )
-    _write_json(
+    write_json(
         output_root / "lineage.json",
         {
             "schema_version": "1.0.0",
@@ -368,6 +342,7 @@ def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
         "pdc_study_count": len(studies),
         "pdc_biospecimen_count": len(pdc_biospecimens),
         "pdc_clinical_record_count": len(pdc_clinical),
+        "excluded_pdc_clinical_rows": manifest.excluded_pdc_clinical_rows,
         "pdc_artifact_count": len(pdc_files),
         "gdc_case_count": len(gdc_cases),
         "gdc_file_count": len(gdc_files),
@@ -375,5 +350,5 @@ def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
         "gdc_files_by_experimental_strategy": dict(sorted(strategies.items())),
         "missing_participant_counts": missing_counts,
     }
-    _write_json(output_root / "metrics.json", metrics)
+    write_json(output_root / "metrics.json", metrics)
     return metrics

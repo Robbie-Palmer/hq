@@ -9,45 +9,45 @@ stages:
       size: 5
     - path: contracts
       hash: md5
-      md5: bf2c149987711c44b757294b286010b6.dir
-      size: 1933
+      md5: 5e9ee0e324065ed58432ca79f9ceaafe.dir
+      size: 2125
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 7bfa39b3300539623baae8161f34950f
-      size: 1177
+      md5: 52683a4adbd74ff407866007bc3a82ea
+      size: 1276
     - path: snapshots
       hash: md5
-      md5: 6fb484331b3f8c390fde21a8a6aab55f.dir
-      size: 26806618
-      nfiles: 10
+      md5: e9985495819ee85693ce17904775a1ce.dir
+      size: 26460849
+      nfiles: 17
     - path: src/cptac_lscc_source
       hash: md5
-      md5: ed54fb62a47a4db25da69e6f8c59baca.dir
-      size: 39195
+      md5: 5e445c7b0bed4c9997b95c05f24378e4.dir
+      size: 38541
       nfiles: 5
     - path: uv.lock
       hash: md5
-      md5: a0a073aa0d2a31f7dc4b2aeb7bd51862
-      size: 34618
+      md5: 1343dbcddb146d2bc18227578dd0df9d
+      size: 38993
     outs:
     - path: outputs/artifact-index.jsonl
       hash: md5
-      md5: 7dff632182fab2c0ccc010f134f5c8ed
-      size: 8057757
+      md5: 8e1f3864744903069910f631e825cde3
+      size: 7641483
     - path: outputs/lineage.json
       hash: md5
       md5: ba32eb9b5e7ccc1863fa94afa4a021ac
       size: 1737
     - path: outputs/metrics.json
       hash: md5
-      md5: 483b8933f1d370daed8899a036bb09dd
-      size: 665
+      md5: 6faeb6994a191d6bf15a06857059ffad
+      size: 747
     - path: outputs/missingness.json
       hash: md5
       md5: bb57e273e5c2f4ac2a1e9552b91b6a7d
       size: 327
     - path: outputs/native-index.jsonl
       hash: md5
-      md5: c72a2ffbee1326aa2f8272a0a1cbbee6
-      size: 705909
+      md5: 84f3c1008925f2c6b09ae12893fc2d69
+      size: 681674

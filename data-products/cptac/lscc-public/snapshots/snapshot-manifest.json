@@ -1,4 +1,8 @@
 {
+  "excluded_pdc_clinical_rows": {
+    "PDC000233": 377,
+    "PDC000237": 145
+  },
   "files": [
     {
       "path": "snapshots/tcia-collection.json",
@@ -27,8 +31,8 @@
     },
     {
       "path": "snapshots/pdc-clinical.jsonl",
-      "records": 752,
-      "sha256": "e10011045381da6d202f016e8a541dc345528d74bb560e32ee60366c44308db5"
+      "records": 230,
+      "sha256": "d28fd6f1598903b8b02d43da3ac5d5b74b2c7bc70a7bdbd280c825f1b1584ef1"
     },
     {
       "path": "snapshots/pdc-files.jsonl",

@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0.0",
   "product_id": "cptac-lscc-public-v1",
+  "snapshot_retrieved_at": "2026-11-11T08:36:11+00:00",
   "cohort": {
     "publisher": "Clinical Proteomic Tumor Analysis Consortium",
     "collection_id": "CPTAC-LSCC",
@@ -42,6 +43,11 @@
     "PDC000234",
     "PDC000237"
   ],
+  "pdc_expected_clinical_record_count": 230,
+  "pdc_expected_excluded_clinical_rows": {
+    "PDC000233": 377,
+    "PDC000237": 145
+  },
   "artifact_policy": {
     "mode": "metadata_only",
     "commit_artifact_bytes": false,
