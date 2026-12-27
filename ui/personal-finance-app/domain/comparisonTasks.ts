@@ -1,3 +1,4 @@
+import { fundingOptions } from "finance-portfolio";
 import type { RiskMix } from "personal-finance-contracts/planner-drafts";
 import { allocationStudy } from "./allocationStudy";
 import { checkpoint, type Progress } from "./comparisonProgress";
@@ -50,6 +51,7 @@ type Requests = {
   sensitivities: Parameters<typeof sensitivities>[0];
   funds: FundTrial;
   estates: Parameters<typeof retirementEstates>[0];
+  fundingOptions: Parameters<typeof fundingOptions>[0];
 };
 type Results = {
   joint: Awaited<ReturnType<typeof jointStudy>>;
@@ -73,6 +75,7 @@ type Results = {
   sensitivities: Awaited<ReturnType<typeof sensitivities>>;
   funds: ReturnType<typeof compareFunds>;
   estates: ReturnType<typeof retirementEstates>;
+  fundingOptions: ReturnType<typeof fundingOptions>;
 };
 export type Comparison = keyof Requests;
 export type Input<K extends Comparison = Comparison> = Requests[K];
@@ -192,6 +195,8 @@ function executeSavingStudy(
   signal: AbortSignal,
   progress: Progress,
 ) {
+  if (key === "fundingOptions" && "today" in input)
+    return fundingOptions(input as Requests["fundingOptions"]);
   if (key === "funds" && "pooledCost" in input) return compareFunds(input);
   if (key === "month" && "study" in input && "stress" in input)
     return checkRetirementMonth(input, signal, progress);
