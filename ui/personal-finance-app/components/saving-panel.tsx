@@ -105,22 +105,27 @@ export function SavingPanel({
 }
 
 function useSavingLink(open: boolean, setOpen: (value: boolean) => void) {
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
   useEffect(() => {
     function follow() {
-      if (location.hash === "#monthly-saving") {
-        setOpen(true);
-        document.getElementById("monthly-saving")?.scrollIntoView?.();
-      }
-      if (location.hash === "#taxable-funds") {
-        setOpen(true);
-        if (!open) return;
-        const section = document.getElementById("taxable-funds");
-        if (section instanceof HTMLDetailsElement) section.open = true;
-        section?.scrollIntoView?.();
-      }
+      if (!["#monthly-saving", "#taxable-funds"].includes(location.hash))
+        return;
+      setPendingLink(location.hash);
+      setOpen(true);
     }
     follow();
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
-  }, [open, setOpen]);
+  }, [setOpen]);
+  useEffect(() => {
+    if (!open || pendingLink == null) return;
+    const section = document.getElementById(pendingLink.slice(1));
+    if (
+      pendingLink === "#taxable-funds" &&
+      section instanceof HTMLDetailsElement
+    )
+      section.open = true;
+    section?.scrollIntoView?.();
+    setPendingLink(null);
+  }, [open, pendingLink]);
 }

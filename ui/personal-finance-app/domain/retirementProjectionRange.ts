@@ -350,6 +350,7 @@ export function retirementProjectionPaths(
 function scenarioAccounts(
   facts: RetirementProjectionFacts,
   assumption: RetirementAssumptionSet,
+  path: RetirementProjectionPath,
 ): RetirementCapitalAccount[] {
   const steadyReturn = assumption.annualReturn - assumption.annualFeeRate;
   // Returns are credited at month end. A one-year shock includes month 12.
@@ -363,6 +364,19 @@ function scenarioAccounts(
     }
     return {
       ...account,
+      fundTax:
+        account.fundTax && path.id === "reduced-work"
+          ? {
+              ...account.fundTax,
+              retirementIncomePence: Math.round(
+                account.fundTax.incomePence *
+                  (facts.annualNetEmploymentIncome > 0
+                    ? path.annualNetEmploymentIncome /
+                      facts.annualNetEmploymentIncome
+                    : 0),
+              ),
+            }
+          : account.fundTax,
       expectedAnnualReturn:
         steadyReturn + (shockMonths ? assumption.earlyReturnShock : 0),
       expectedReturnChanges: shockMonths
@@ -540,7 +554,7 @@ function fundTaxEmployment(
   );
   if (!owners.size) return {};
   const retirementDate =
-    path.id === "stop-work" && path.retirementDate
+    path.id !== "stay-in-work" && path.retirementDate
       ? path.retirementDate
       : isoDate(addMonths(parseISO(endDate), 1));
   return {
@@ -584,7 +598,7 @@ function buildScenario(input: {
         (1 + input.assumption.annualSpendingChange) -
       1,
     openingSnapshot: input.facts.openingSnapshot,
-    accounts: scenarioAccounts(input.facts, input.assumption),
+    accounts: scenarioAccounts(input.facts, input.assumption, input.path),
     withdrawalOrder: input.facts.withdrawalOrder,
     incomeStreams: streams,
     contributions: retirementContributions(input),

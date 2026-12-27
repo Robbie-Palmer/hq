@@ -437,6 +437,14 @@ it("opens and reveals the taxable-fund planning link", async () => {
       "Compare a taxable fund with ISA withdrawals",
     );
     expect(section.closest("details")).toHaveAttribute("open");
+    fireEvent.click(
+      screen.getByText("Compare monthly savings and one-off deposits"),
+    );
+    expect(
+      screen
+        .getByText("Compare monthly savings and one-off deposits")
+        .closest("details"),
+    ).not.toHaveAttribute("open");
   } finally {
     history.replaceState(null, "", previous);
   }
