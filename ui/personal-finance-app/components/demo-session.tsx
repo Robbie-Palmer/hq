@@ -42,13 +42,11 @@ export function DemoSession({ children }: { children: ReactNode }) {
 }
 
 async function detectFundMode(signal: AbortSignal) {
+  if (process.env.NEXT_PUBLIC_FINANCE_STANDALONE === "true") return "demo";
   const response = await fetch("/api/finance/auth/get-session", {
     credentials: "same-origin",
     signal,
   });
-  // The standalone export has no API routes; every other failed probe stays
-  // private-safe so an authenticated save cannot be redirected into memory.
-  if (response.status === 404) return "demo" as const;
   if (!response.ok) throw new Error("Session probe failed");
   const session: unknown = await response.json();
   return session === null ? ("demo" as const) : ("private" as const);

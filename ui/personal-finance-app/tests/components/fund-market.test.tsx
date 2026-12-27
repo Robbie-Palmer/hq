@@ -25,7 +25,10 @@ const market = {
   ],
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 function FundSessionMode() {
   const demo = useDemoSession();
@@ -71,7 +74,7 @@ it("uses private mode when the session probe fails", async () => {
   expect(await screen.findByText("Private")).toBeInTheDocument();
 });
 
-it("uses demo mode when the standalone export has no session route", async () => {
+it("keeps an authenticated deployment private when its session route returns 404", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(null, { status: 404 })),
@@ -81,7 +84,20 @@ it("uses demo mode when the standalone export has no session route", async () =>
       <FundSessionMode />
     </FundSession>,
   );
+  expect(await screen.findByText("Private")).toBeInTheDocument();
+});
+
+it("uses demo mode in the standalone export without probing a session", async () => {
+  vi.stubEnv("NEXT_PUBLIC_FINANCE_STANDALONE", "true");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <FundSession>
+      <FundSessionMode />
+    </FundSession>,
+  );
   expect(await screen.findByText("Demo")).toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 function exposureResult(count: number) {
