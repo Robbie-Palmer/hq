@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { projectHousehold } from "finance-portfolio";
 import type {
   HouseholdScenario,
@@ -13,7 +13,7 @@ import { plan } from "../fixtures/retirementRisk";
 afterEach(() => vi.unstubAllGlobals());
 
 it("replays suggested income on dated statements and opens protection", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
   vi.stubGlobal("Worker", undefined);
   onTestFinished(() => {
@@ -80,12 +80,31 @@ it("replays suggested income on dated statements and opens protection", async ()
       protection={{ open: openProtection }}
     />,
   );
-  const button = await screen.findByText("Try in draft");
+  await vi.waitFor(() =>
+    expect(screen.getByText("Try in draft")).toBeVisible(),
+  );
+  expect(
+    screen.getByText(/first affected statement has a shortfall/),
+  ).toBeVisible();
   expect(screen.getByText("£100/mo")).toBeVisible();
   expect(screen.getByText("£50/mo")).toBeVisible();
+  vi.setSystemTime(new Date("2026-12-17T23:59:59.500Z"));
+  await act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  expect(screen.queryByText("Try in draft")).toBeNull();
+  await vi.waitFor(() =>
+    expect(screen.getByText("Try in draft")).toBeVisible(),
+  );
+  vi.setSystemTime(new Date("2026-12-19T12:00:00Z"));
+  await act(() => document.dispatchEvent(new Event("visibilitychange")));
+  expect(screen.queryByText("Try in draft")).toBeNull();
+  await vi.waitFor(() =>
+    expect(screen.getByText("Try in draft")).toBeVisible(),
+  );
+  const visibleAgain = screen.getByText("Try in draft");
   fireEvent.click(screen.getByRole("button", { name: "Compare protection" }));
   expect(openProtection).toHaveBeenCalledOnce();
-  fireEvent.click(button);
+  fireEvent.click(visibleAgain);
   const event = addReceipt.mock.calls[0]?.[0];
   if (!event) throw new Error("Missing receipt");
   expect(event).toMatchObject({
@@ -107,5 +126,7 @@ it("replays suggested income on dated statements and opens protection", async ()
     />,
   );
   expect(screen.queryByText("Try in draft")).toBeNull();
-  expect(await screen.findByText(/Spending stays covered/)).toBeVisible();
+  await vi.waitFor(() =>
+    expect(screen.getByText(/Spending stays covered/)).toBeVisible(),
+  );
 });

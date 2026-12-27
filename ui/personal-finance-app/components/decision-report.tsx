@@ -3,7 +3,7 @@
 import { Button } from "@hq/ui/button";
 import type { HouseholdPlan } from "finance-portfolio";
 import type { TimelineEvent } from "personal-finance-contracts/planner-drafts";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Currency } from "../domain";
 import type { Output } from "../domain/comparisonTasks";
 import { formatCurrency, todayIsoDate } from "../lib";
@@ -23,10 +23,11 @@ type Props = Readonly<{
 }>;
 
 function choicesHeading(problem: NonNullable<Report["problem"]>) {
-  if (problem.beforeStop) return "The first gap comes before retirement";
+  if (problem.beforeStop)
+    return "An affected statement comes before retirement";
   if (problem.bridgeEnd && problem.date < problem.bridgeEnd)
-    return "The first gap comes before pension access";
-  return "Retirement spending outlasts available assets";
+    return "An affected statement comes before pension access";
+  return "The plan has an unfunded statement";
 }
 
 type FundingProps = Props & Readonly<{ result: Report }>;
@@ -59,8 +60,8 @@ function Shortfall({ result, currency }: FundingProps) {
     <>
       <h4 className="text-base font-semibold">{choicesHeading(problem)}</h4>
       <p className="text-sm">
-        The first shortfall is <strong>{money(problem.amount)}</strong> in{" "}
-        {monthLabel(problem.date)}.{" "}
+        The first affected statement has a shortfall of{" "}
+        <strong>{money(problem.amount)}</strong> in {monthLabel(problem.date)}.{" "}
         {problem.locked > 0 && (
           <>{money(problem.locked)} is still locked in pensions. </>
         )}
@@ -181,8 +182,44 @@ function FundingChoices(props: FundingProps) {
   );
 }
 
+function useCurrentDate() {
+  const [today, setToday] = useState(todayIsoDate);
+  useEffect(() => {
+    const refresh = () => setToday(todayIsoDate());
+    let timer = 0;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      const now = new Date();
+      const midnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      );
+      timer = window.setTimeout(
+        () => {
+          refresh();
+          schedule();
+        },
+        midnight.getTime() - now.getTime() + 100,
+      );
+    };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      refresh();
+      schedule();
+    };
+    schedule();
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, []);
+  return today;
+}
+
 export function DecisionReport(props: Props) {
-  const today = todayIsoDate();
+  const today = useCurrentDate();
   const input = useMemo(
     () => ({ plan: props.plan, today }),
     [props.plan, today],
