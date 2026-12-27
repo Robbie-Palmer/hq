@@ -71,6 +71,19 @@ it("uses private mode when the session probe fails", async () => {
   expect(await screen.findByText("Private")).toBeInTheDocument();
 });
 
+it("uses demo mode when the standalone export has no session route", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 404 })),
+  );
+  render(
+    <FundSession>
+      <FundSessionMode />
+    </FundSession>,
+  );
+  expect(await screen.findByText("Demo")).toBeInTheDocument();
+});
+
 function exposureResult(count: number) {
   return {
     total: count,
