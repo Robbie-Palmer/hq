@@ -14,22 +14,21 @@ stages:
       nfiles: 2
     - path: pyproject.toml
       hash: md5
-      md5: d384742f82662b89efc7b515b560a9aa
-      size: 1077
-    - path: records
+      md5: d7bed814753a53c24943ba1b2bcd74fd
+      size: 1196
+    - path: records/native-corpus.json
       hash: md5
-      md5: 798a500cdf35b6d98254c9a582f83452.dir
+      md5: 5370b976bda7cfe4128fad7e6d2dfe14
       size: 316690
-      nfiles: 1
     - path: src/bcss_source_data
       hash: md5
-      md5: 3321dd2d9be808906429a0cf898fcf8a.dir
-      size: 21794
+      md5: 8671a79c686df1b0c04afdce613266b0.dir
+      size: 19928
       nfiles: 5
     - path: uv.lock
       hash: md5
-      md5: 4602ec52cfec954262d349e860d1adb1
-      size: 34612
+      md5: 32a79ac39f61a749309a4ed1b9d49e12
+      size: 38987
     outs:
     - path: outputs/native-corpus.json
       hash: md5

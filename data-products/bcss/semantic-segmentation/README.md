@@ -28,13 +28,16 @@ an empty `publisher_roles` list instead of a reconstructed split.
 
 The publisher declares the dataset CC0 1.0 and the retrieval code MIT. The
 referenced TCGA slides remain subject to the NCI Genomic Data Commons analysis
-policy, including its prohibition on reidentification. Git tracks identifiers,
-rights evidence, metadata, and checksums only. It does not track images, masks,
-annotations, access tokens, or signed download URLs.
+policy, including its prohibition on reidentification. Git tracks contracts,
+documentation, and the DVC pointer for the 151-record native corpus. R2 stores
+the checksum-addressed corpus and generated metadata outputs; neither Git nor
+R2 stores images, masks, annotations, access tokens, or signed download URLs.
 
-Normal reproduction is metadata-only:
+Restore the pinned corpus in a fresh checkout, then reproduce the metadata-only
+product:
 
 ```bash
+mise //data-products/bcss/semantic-segmentation:pull
 mise //data-products/bcss/semantic-segmentation:repro
 mise //data-products/bcss/semantic-segmentation:check
 ```

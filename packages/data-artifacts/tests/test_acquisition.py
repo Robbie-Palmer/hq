@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import io
 from collections.abc import Callable
+from pathlib import Path
 from urllib.request import Request
 
 import pytest
@@ -10,6 +13,7 @@ from data_artifacts.acquisition import (
     AcquisitionError,
     HttpsMetadataClient,
     html_directory_basenames,
+    install_https_artifact,
     list_anonymous_ftp_files,
     normalize_line_endings,
 )
@@ -106,6 +110,67 @@ def test_https_metadata_client_requires_json_objects(monkeypatch: pytest.MonkeyP
 
     with pytest.raises(AcquisitionError, match="did not return an object"):
         client.get_json_object("https://metadata.example/record")
+
+
+def test_https_artifact_install_is_bounded_atomic_and_reusable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = b"verified artifact"
+
+    monkeypatch.setattr(
+        acquisition,
+        "_open_without_redirects",
+        lambda _request, _timeout: io.BytesIO(payload),
+    )
+    destination = tmp_path / "artifact.bin"
+    legacy_partial = tmp_path / ".artifact.bin.part"
+    legacy_partial.write_bytes(b"another download")
+
+    installed = install_https_artifact(
+        _client(),
+        "https://metadata.example/artifact.bin",
+        destination,
+        expected_bytes=len(payload),
+        expected_md5=hashlib.md5(payload, usedforsecurity=False).hexdigest(),
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+
+    assert installed is True
+    assert destination.read_bytes() == payload
+    assert legacy_partial.read_bytes() == b"another download"
+    assert (
+        install_https_artifact(
+            _client(),
+            "https://metadata.example/artifact.bin",
+            destination,
+            expected_bytes=len(payload),
+            expected_sha256=hashlib.sha256(payload).hexdigest(),
+        )
+        is False
+    )
+
+
+def test_https_artifact_install_removes_only_its_failed_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        acquisition,
+        "_open_without_redirects",
+        lambda _request, _timeout: io.BytesIO(b"too many bytes"),
+    )
+    destination = tmp_path / "artifact.bin"
+
+    with pytest.raises(AcquisitionError, match="exceeds pinned byte count"):
+        install_https_artifact(
+            _client(),
+            "https://metadata.example/artifact.bin",
+            destination,
+            expected_bytes=3,
+            expected_sha256="0" * 64,
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".artifact.bin.*.part")) == []
 
 
 def test_anonymous_ftp_listing_is_sorted_and_retains_locators(

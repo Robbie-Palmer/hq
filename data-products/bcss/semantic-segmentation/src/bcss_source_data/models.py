@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import math
+from pathlib import PurePath, PureWindowsPath
 from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class StrictModel(BaseModel):
@@ -184,6 +185,17 @@ class MaskArtifact(StrictModel):
     bytes: int = Field(gt=0)
     digests: Digest
     media_type: Literal["image/png"]
+
+    @field_validator("name")
+    @classmethod
+    def require_basename(cls, value: str) -> str:
+        if (
+            value in {".", ".."}
+            or PurePath(value).name != value
+            or PureWindowsPath(value).name != value
+        ):
+            raise ValueError("mask artifact name must be a single basename")
+        return value
 
 
 class AnnotationArtifact(StrictModel):

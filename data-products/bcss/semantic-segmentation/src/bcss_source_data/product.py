@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import json
 from collections import Counter
 from pathlib import Path
-from typing import Any, cast
+
+from data_artifacts.files import read_json, write_json
 
 from bcss_source_data.models import NativeCorpus, Ontology, SourceContract
 
@@ -36,18 +36,6 @@ NATIVE_LABELS = [
 
 class ProductError(RuntimeError):
     pass
-
-
-def _read_object(path: Path) -> dict[str, Any]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ProductError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], payload)
-
-
-def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def _validate_ontology(ontology: Ontology) -> None:
@@ -114,9 +102,9 @@ def _validate_corpus(contract: SourceContract, corpus: NativeCorpus) -> dict[str
 
 
 def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
-    contract_payload = _read_object(root / "contracts/source.json")
-    ontology_payload = _read_object(root / "contracts/ontology.json")
-    corpus_payload = _read_object(root / "records/native-corpus.json")
+    contract_payload = read_json(root / "contracts/source.json")
+    ontology_payload = read_json(root / "contracts/ontology.json")
+    corpus_payload = read_json(root / "records/native-corpus.json")
     contract = SourceContract.model_validate(contract_payload)
     ontology = Ontology.model_validate(ontology_payload)
     corpus = NativeCorpus.model_validate(corpus_payload)
@@ -124,7 +112,7 @@ def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
         raise ProductError("ontology and source contract identities differ")
     _validate_ontology(ontology)
     metrics = _validate_corpus(contract, corpus)
-    _write_json(root / "outputs/native-corpus.json", corpus_payload)
-    _write_json(root / "outputs/native-ontology.json", ontology_payload)
-    _write_json(root / "outputs/source-metrics.json", metrics)
+    write_json(root / "outputs/native-corpus.json", corpus_payload)
+    write_json(root / "outputs/native-ontology.json", ontology_payload)
+    write_json(root / "outputs/source-metrics.json", metrics)
     return metrics

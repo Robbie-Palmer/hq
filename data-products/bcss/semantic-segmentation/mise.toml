@@ -57,6 +57,16 @@ run = "uv run --locked bcss-source-data acquire-annotations"
 description = "Reproduce the metadata-only BCSS source product through DVC"
 run = "bash ../../../ml-pipelines/scripts/dvc.sh repro"
 
+[tasks.pull]
+description = "Restore the pinned BCSS corpus and outputs from R2"
+env = { DOPPLER_PROJECT = "personal-site", DOPPLER_ML_PIPELINES_CONFIG = "dev_ml_pipelines" }
+run = "bash ../../../ml-pipelines/scripts/doppler-pipeline-env.sh bash ../../../ml-pipelines/scripts/dvc.sh pull"
+
+[tasks.push]
+description = "Publish the pinned BCSS corpus and outputs to R2"
+env = { DOPPLER_PROJECT = "personal-site", DOPPLER_ML_PIPELINES_CONFIG = "dev_ml_pipelines" }
+run = "bash ../../../ml-pipelines/scripts/doppler-pipeline-env.sh bash ../../../ml-pipelines/scripts/dvc.sh push"
+
 [tasks.check]
 description = "Run deterministic BCSS source-data checks"
 depends = ["lint", "typecheck", "test:coverage"]

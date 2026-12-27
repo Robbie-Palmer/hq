@@ -5,7 +5,7 @@ stages:
       - .python-version
       - contracts
       - pyproject.toml
-      - records
+      - records/native-corpus.json
       - src/bcss_source_data
       - uv.lock
     outs:
