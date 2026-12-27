@@ -92,10 +92,14 @@ const sourceSchema = z.union([
       checkpoint: slugSchema.optional(),
       token_name: z.string().min(1).max(120),
       bucket: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
+      jurisdiction: z.enum(["default", "eu", "us", "fedramp", "fedramp-high"]),
       permission_group: z
         .object({
           id: z.string().regex(/^[0-9a-f]{32}$/),
-          name: z.enum(["Workers R2 Storage Read", "Workers R2 Storage Write"]),
+          name: z.enum([
+            "Workers R2 Storage Bucket Item Read",
+            "Workers R2 Storage Bucket Item Write",
+          ]),
         })
         .strict(),
       expires_on: z.iso.datetime().optional(),

@@ -15,6 +15,7 @@ import {
 const BOOTSTRAP_PERMISSION_ID = "b".repeat(32);
 const DOWNSTREAM_PERMISSION_ID = "d".repeat(32);
 const R2_PERMISSION_ID = "e".repeat(32);
+const R2_BUCKET_PERMISSION_ID = "f".repeat(32);
 
 function plan() {
   return secretBootstrapPlanSchema.parse({
@@ -143,9 +144,10 @@ function r2BucketPlan() {
         extension: "cloudflare-r2-bucket-credentials",
         token_name: "sample-r2-bucket",
         bucket: "sample-bucket",
+        jurisdiction: "default",
         permission_group: {
-          id: R2_PERMISSION_ID,
-          name: "Workers R2 Storage Write",
+          id: R2_BUCKET_PERMISSION_ID,
+          name: "Workers R2 Storage Bucket Item Write",
         },
       },
     }],
@@ -188,6 +190,12 @@ function conformantFetch(createdValue = "generated-secret") {
           name: "Workers R2 Storage Write",
           is_selectable: true,
           scopes: ["com.cloudflare.api.account"],
+        },
+        {
+          id: R2_BUCKET_PERMISSION_ID,
+          name: "Workers R2 Storage Bucket Item Write",
+          is_selectable: true,
+          scopes: ["com.cloudflare.edge.r2.bucket"],
         },
       ]);
     }
@@ -360,11 +368,9 @@ describe("Cloudflare account-token provisioner", () => {
       if (url.pathname.endsWith("/tokens/created-token-id")) {
         return jsonResponse({ policies: [{
           effect: "allow",
-          permission_groups: [{ id: R2_PERMISSION_ID }],
+          permission_groups: [{ id: R2_BUCKET_PERMISSION_ID }],
           resources: {
-            "com.cloudflare.api.account.account-123": {
-              "com.cloudflare.edge.r2.bucket.sample-bucket": "*",
-            },
+            "com.cloudflare.edge.r2.bucket.account-123_default_sample-bucket": "*",
           },
         }] });
       }
@@ -391,11 +397,9 @@ describe("Cloudflare account-token provisioner", () => {
       name: "sample-r2-bucket",
       policies: [{
         effect: "allow",
-        permission_groups: [{ id: R2_PERMISSION_ID }],
+        permission_groups: [{ id: R2_BUCKET_PERMISSION_ID }],
         resources: {
-          "com.cloudflare.api.account.account-123": {
-            "com.cloudflare.edge.r2.bucket.sample-bucket": "*",
-          },
+          "com.cloudflare.edge.r2.bucket.account-123_default_sample-bucket": "*",
         },
       }],
     });
