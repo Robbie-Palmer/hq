@@ -20,8 +20,9 @@ async function readFolder(dir: Folder, isin: string, previous: string) {
   }
   if (files.reduce((n, f) => n + f.size, 0) > 20_000_000)
     throw new Error("Limit this folder to 20 MB of statements.");
+  files.sort((a, b) => a.name.localeCompare(b.name));
   const signature = JSON.stringify(
-    files.map((f) => JSON.stringify([f.name, f.size, f.lastModified])).sort(),
+    files.map((f) => JSON.stringify([f.name, f.size, f.lastModified])),
   );
   if (signature === previous) return;
   let rows: BrokerEntry[] = [];

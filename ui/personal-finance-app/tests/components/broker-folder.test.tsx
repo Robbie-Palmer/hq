@@ -34,10 +34,15 @@ afterEach(() => {
 });
 
 it("stages supported files from an explicitly selected folder and stops scanning", async () => {
-  const file = new File(["rows"], "history.csv", {
+  const laterFile = new File(["later"], "history-b.csv", {
     lastModified: 1,
     type: "text/csv",
   });
+  const earlierFile = new File(["earlier"], "history-a.csv", {
+    lastModified: 2,
+    type: "text/csv",
+  });
+  const earlierEntry = { ...entry, ref: "trade-0" };
   const folder = {
     name: "Broker exports",
     async *values() {
@@ -46,19 +51,27 @@ it("stages supported files from an explicitly selected folder and stops scanning
       yield { kind: "file", name: "~$open.xlsx" };
       yield {
         kind: "file",
-        name: file.name,
-        getFile: async () => file,
+        name: laterFile.name,
+        getFile: async () => laterFile,
+      };
+      yield {
+        kind: "file",
+        name: earlierFile.name,
+        getFile: async () => earlierFile,
       };
     },
   };
   picker(vi.fn().mockResolvedValue(folder));
-  brokerFile.mockResolvedValue([entry]);
+  brokerFile
+    .mockResolvedValueOnce([earlierEntry])
+    .mockResolvedValueOnce([entry]);
   const stage = vi.fn();
   render(<BrokerFolder isin="GB00BD3RZ582" stage={stage} />);
   fireEvent.click(await screen.findByText("Watch a broker folder"));
-  await screen.findByText(/1 files checked/);
-  expect(brokerFile).toHaveBeenCalledWith(file, "GB00BD3RZ582");
-  expect(stage).toHaveBeenCalledWith([entry]);
+  await screen.findByText(/2 files checked/);
+  expect(brokerFile).toHaveBeenNthCalledWith(1, earlierFile, "GB00BD3RZ582");
+  expect(brokerFile).toHaveBeenNthCalledWith(2, laterFile, "GB00BD3RZ582");
+  expect(stage).toHaveBeenCalledWith([earlierEntry, entry]);
   fireEvent.click(screen.getByText("Stop checking folder"));
   expect(screen.getByText(/Select a dedicated folder/)).toBeInTheDocument();
 });
