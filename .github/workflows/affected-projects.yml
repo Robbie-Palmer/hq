@@ -1,0 +1,42 @@
+name: Affected projects
+
+on:
+  workflow_call:
+    outputs:
+      site:
+        value: ${{ jobs.plan.outputs.site }}
+      finance:
+        value: ${{ jobs.plan.outputs.finance }}
+      tasks:
+        value: ${{ jobs.plan.outputs.tasks }}
+      shards:
+        value: ${{ jobs.plan.outputs.shards }}
+      cpp:
+        value: ${{ jobs.plan.outputs.cpp }}
+      homelab:
+        value: ${{ jobs.plan.outputs.homelab }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.plan.outputs.site }}
+      finance: ${{ steps.plan.outputs.finance }}
+      tasks: ${{ steps.plan.outputs.tasks }}
+      shards: ${{ steps.plan.outputs.shards }}
+      cpp: ${{ steps.plan.outputs.cpp }}
+      homelab: ${{ steps.plan.outputs.homelab }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: mise run //:sonar:reports -- plan

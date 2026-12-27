@@ -3,8 +3,8 @@ import { z } from "zod";
 export const isoDateSchema = z.iso.date();
 export const taxYearSchema = z.string().regex(/^\d{4}-\d{2}$/);
 export const datasetVersionSchema = z.string().regex(/^\d{4}\.\d{2}\.\d+$/);
-export const moneyPenceSchema = z.number().int().nonnegative();
-export const rateBasisPointsSchema = z.number().int().min(0).max(10_000);
+export const moneyPenceSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).meta({ format: "int64" });
+export const rateBasisPointsSchema = z.number().int().min(0).max(10_000).meta({ format: "int32" });
 
 export const jurisdictionSchema = z.enum([
   "england-and-northern-ireland",

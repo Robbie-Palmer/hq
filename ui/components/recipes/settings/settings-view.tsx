@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { cn } from "@hq/ui/styles";
 import {
   Bot,
   Home,
@@ -12,9 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
-import { cn } from "@/lib/generic/styles";
 import { AccountPanel } from "./account-panel";
 import { AgentsPanel } from "./agents-panel";
 import { DietPanel } from "./diet-panel";

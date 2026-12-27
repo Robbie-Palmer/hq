@@ -1,16 +1,12 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@hq/ui/popover";
 import { cva } from "class-variance-authority";
 import { ChevronDown, Code2, Lightbulb } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CommandPaletteTrigger } from "@/components/command-palette-shell";
-import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { useNavbarActions } from "@/contexts/navbar-actions-context";
 import { useNavbarVisibility } from "@/hooks/use-navbar-visibility";
 import { siteConfig } from "@/lib/config/site-config";

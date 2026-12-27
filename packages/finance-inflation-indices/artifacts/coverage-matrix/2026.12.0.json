@@ -1,0 +1,71 @@
+{
+  "datasetVersion": "2026.12.0",
+  "releasedAt": "2026-12-05",
+  "supersedes": "2026.10.0",
+  "corrections": [],
+  "dataLicence": {
+    "name": "Open Government Licence v3.0",
+    "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "copyright": "Crown copyright",
+    "attribution": "Contains public sector information from the Office for National Statistics licensed under the Open Government Licence v3.0."
+  },
+  "currency": "GBP",
+  "indices": [
+    {
+      "index": "CPI",
+      "role": "alternative",
+      "available": true,
+      "datasetId": "MM23",
+      "seriesId": "D7BT",
+      "frequency": "monthly",
+      "baseDefinition": "2015=100",
+      "geography": "United Kingdom",
+      "requiredFrom": "1988-01",
+      "coverageThrough": "2026-10",
+      "releaseVersion": "2026-11-18",
+      "releaseVersionId": "2026-11-18:fe1d758dfed5",
+      "apiStatus": "not-configured",
+      "fallback": "ONS time-series CSV"
+    },
+    {
+      "index": "CPIH",
+      "role": "primary",
+      "available": true,
+      "datasetId": "MM23",
+      "seriesId": "L522",
+      "frequency": "monthly",
+      "baseDefinition": "2015=100",
+      "geography": "United Kingdom",
+      "requiredFrom": "1988-01",
+      "coverageThrough": "2026-10",
+      "releaseVersion": "2026-11-18",
+      "releaseVersionId": "2026-11-18:9d251036cc9f",
+      "apiStatus": "retired",
+      "fallback": "ONS time-series CSV"
+    },
+    {
+      "index": "RPI",
+      "role": "legacy",
+      "available": true,
+      "datasetId": "MM23",
+      "seriesId": "CHAW",
+      "frequency": "monthly",
+      "baseDefinition": "January 1987=100",
+      "geography": "United Kingdom",
+      "requiredFrom": "1987-01",
+      "coverageThrough": "2026-10",
+      "releaseVersion": "2026-11-18",
+      "releaseVersionId": "2026-11-18:4df04c33271b",
+      "apiStatus": "not-configured",
+      "fallback": "ONS time-series CSV"
+    }
+  ],
+  "adjustment": {
+    "method": "reference-index-level / source-index-level",
+    "monthlyDates": "calendar-month observation",
+    "annualDates": "calendar-year observation",
+    "missingPeriods": "unavailable",
+    "futurePeriods": "unavailable",
+    "indexSubstitution": "never"
+  }
+}

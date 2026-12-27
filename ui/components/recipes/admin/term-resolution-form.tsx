@@ -1,6 +1,6 @@
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
 import { LoaderCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { TermReviewQueueItem } from "@/lib/api/term-resolution";
 import { type ResolutionDraft, rankedCandidates } from "./term-review-types";
 

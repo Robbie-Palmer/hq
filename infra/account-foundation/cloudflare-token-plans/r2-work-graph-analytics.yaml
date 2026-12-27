@@ -1,0 +1,73 @@
+schema_version: 1
+project_id: r2-work-graph-analytics
+
+provider_origins:
+  doppler: https://api.doppler.com
+  github: https://api.github.com
+  cloudflare: https://api.cloudflare.com
+
+identities:
+  doppler:
+    token_env: DOPPLER_BOOTSTRAP_TOKEN
+    project: cloudflare-token-bootstrap
+    configs: [ops_provisioner]
+  github:
+    token_env: GH_BOOTSTRAP_TOKEN
+    repository: Robbie-Palmer/hq
+    environments: [production-work-graph-analytics]
+  cloudflare_token_provisioner:
+    token_env: CLOUDFLARE_TOKEN_PROVISIONER_TOKEN
+    account_id_env: CLOUDFLARE_ACCOUNT_ID
+
+checkpoints:
+  - id: rotate-r2-work-graph-analytics
+    provider: cloudflare
+    instructions: Keep both old keys until one model publication passes with the replacements.
+
+secrets:
+  - id: work-graph-analytics-raw-r2-credentials
+    name: CLOUDFLARE_R2_RAW_CREDENTIALS
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: ops_provisioner
+      name: CLOUDFLARE_R2_RAW_CREDENTIALS
+    consumers:
+      - kind: github-environment
+        environment: production-work-graph-analytics
+        name: CLOUDFLARE_R2_RAW_CREDENTIALS
+    rotation_owner: work-graph-analytics
+    creation:
+      mode: extension
+      extension: cloudflare-r2-bucket-credentials
+      checkpoint: rotate-r2-work-graph-analytics
+      token_name: hq-work-graph-analytics-raw
+      bucket: work-graph-private-analytics
+      jurisdiction: default
+      permission_group:
+        id: 6a018a9f2fc74eb6b293b0c548f38b39
+        name: Workers R2 Storage Bucket Item Read
+      expires_on: 2027-03-27T00:00:00Z
+  - id: work-graph-analytics-model-r2-credentials
+    name: CLOUDFLARE_R2_MODEL_CREDENTIALS
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: ops_provisioner
+      name: CLOUDFLARE_R2_MODEL_CREDENTIALS
+    consumers:
+      - kind: github-environment
+        environment: production-work-graph-analytics
+        name: CLOUDFLARE_R2_MODEL_CREDENTIALS
+    rotation_owner: work-graph-analytics
+    creation:
+      mode: extension
+      extension: cloudflare-r2-bucket-credentials
+      checkpoint: rotate-r2-work-graph-analytics
+      token_name: hq-work-graph-analytics-model
+      bucket: work-graph-private-analytics-models
+      jurisdiction: default
+      permission_group:
+        id: 2efd5506f9c8494dacb1fa10a3e7d5b6
+        name: Workers R2 Storage Bucket Item Write
+      expires_on: 2027-03-27T00:00:00Z

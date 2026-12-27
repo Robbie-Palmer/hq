@@ -2,7 +2,7 @@
 title: "Agent Coordinator"
 description: "A coordination layer that puts available agent capacity to work across automatable software-development tasks and carries them to verified outcomes"
 date: "2026-09-04"
-updated: "2026-11-01"
+updated: "2026-12-20"
 status: "in_progress"
 initiatives:
   - "semi-autonomous-software-development"
@@ -125,6 +125,42 @@ execution begins with a webhook.
 defines the T3 Code boundary. [ADR
 002](/projects/agent-coordinator/adrs/002-event-driven-incident-ledger) defines
 the event-driven Work Graph boundary.
+
+## Proposed Vector controller boundary
+
+The first reconciliation-controller prototype runs beside T3 Code on Vector.
+It currently mounts the shared T3 data volume, sets `T3CODE_HOME` to the T3
+home within that volume, and issues its own token. This makes the prototype
+part of the provider-authentication boundary.
+
+[ADR 003](/projects/agent-coordinator/adrs/003-scoped-t3-controller-access)
+proposes the narrower target below. A dedicated issuer sidecar would hold the
+T3 home, rotate a time-bounded token into a memory-backed file, and let the
+controller authenticate to the local T3 API without receiving the T3 home or
+provider sessions. The diagram describes that proposed boundary rather than
+the current deployment.
+
+<Mermaid
+  chart={`flowchart LR
+T3Home[("T3 home and provider auth")] --> Issuer["Token issuer sidecar"]
+Issuer -->|"atomic rotation"| Token[("Memory-backed token file")]
+Token --> Controller["Vulnerability controller"]
+Controller --> T3API["Local T3 API"]
+T3API --> Workers["Managed worker threads"]
+GitHub["GitHub alert and delivery state"] --> Controller
+Controller --> Ledger["Work Graph incident ledger"]
+
+classDef secret fill:#4338ca,color:#fff,stroke:#3730a3
+classDef boundary fill:#2563eb,color:#fff,stroke:#1d4ed8
+classDef service fill:#0f766e,color:#fff,stroke:#115e59
+classDef external fill:#475569,color:#fff,stroke:#334155
+class T3Home,Token secret
+class Issuer,T3API boundary
+class Controller,Workers service
+class GitHub,Ledger external
+`}
+  className="w-full justify-start overflow-x-auto [&>svg]:min-w-[38rem]"
+/>
 
 # Authority model
 

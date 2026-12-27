@@ -1,0 +1,22 @@
+[tasks.install]
+description = "Install @hq/ui dependencies"
+run = "pnpm install --frozen-lockfile --filter @hq/ui..."
+
+[tasks.typecheck]
+description = "Typecheck the shared UI package"
+depends = ["install"]
+run = "pnpm typecheck"
+
+[tasks.test]
+description = "Test the shared UI package"
+depends = ["install"]
+run = "pnpm test"
+
+[tasks."test:coverage"]
+description = "Test the shared UI package with coverage"
+depends = ["install"]
+run = "pnpm test:coverage"
+
+[tasks.check]
+description = "Check the shared UI package"
+depends = ["typecheck", "test"]

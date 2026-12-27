@@ -1,3 +1,6 @@
+import { personalAllowance } from "./personalAllowance";
+import { applyBasisPoints as roundTax, minorUnits } from "finance-money";
+import { distributePayPence } from "./payrollPeriods";
 import {
   calculateIncomeTax,
   type Country,
@@ -255,25 +258,6 @@ type IncomeTaxRule = (typeof ruleDataset.incomeTax)[number];
 type NationalInsuranceRule = (typeof ruleDataset.nationalInsurance)[number];
 type PensionRule = (typeof ruleDataset.pensions)[number];
 
-const roundTax = (amountPence: number, basisPoints: number) =>
-  Math.round((amountPence * basisPoints) / 10_000);
-
-function personalAllowance(
-  adjustedNetIncomePence: number,
-  rule: IncomeTaxRule,
-): number {
-  const excess = Math.max(
-    0,
-    adjustedNetIncomePence -
-      rule.personalAllowanceTaper.adjustedNetIncomeStartsAtPence,
-  );
-  const reduction =
-    Math.ceil(
-      excess / rule.personalAllowanceTaper.perExcessIncomePence,
-    ) * rule.personalAllowanceTaper.allowanceReductionPence;
-  return Math.max(0, rule.standardPersonalAllowancePence - reduction);
-}
-
 function taxAcrossBands(
   taxablePence: number,
   rule: IncomeTaxRule,
@@ -317,7 +301,7 @@ function savingToolTax(
     taxableAnnualIncome: incomePence / 100,
     personalAllowance: allowancePence / 100,
   });
-  return Math.round(result.total * 100);
+  return minorUnits(result.total);
 }
 
 function incomeTaxFor(
@@ -377,15 +361,6 @@ function employeeNationalInsurance(
       roundTax(above, rule.rates.aboveUpperBasisPoints)
     );
   }, 0);
-}
-
-function distributedPeriods(total: number, periods: number): number[] {
-  const base = Math.floor(total / periods);
-  const remainder = total - base * periods;
-  return Array.from(
-    { length: periods },
-    (_, index) => base + (index < remainder ? 1 : 0),
-  );
 }
 
 function furtherPensionTaxRelief(
@@ -559,7 +534,7 @@ export function calculateHistoricalSalary(
   );
   const nationalInsurancePeriods = request.nationalInsurancePeriods ?? {
     payPeriod: "monthly" as const,
-    postSacrificeEarningsPence: distributedPeriods(grossCashPayPence, 12),
+    postSacrificeEarningsPence: distributePayPence(grossCashPayPence, 12),
   };
   const nationalInsuranceEarningsPence =
     nationalInsurancePeriods.postSacrificeEarningsPence.reduce(

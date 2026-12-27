@@ -1,10 +1,10 @@
 "use client";
 
+import { Skeleton } from "@hq/ui/skeleton";
 import { Suspense, useCallback, useMemo, useState } from "react";
 import { AddRecipeButton } from "@/components/recipes/add-recipe-button";
 import { RecipeCollection } from "@/components/recipes/recipe-collection";
 import { CardGridSkeleton } from "@/components/ui/card-grid-skeleton";
-import { Skeleton } from "@/components/ui/skeleton";
 import { authClient } from "@/lib/auth-client";
 import type { RecipeCatalogStats } from "@/lib/domain/recipe/recipeViews";
 

@@ -1,3 +1,5 @@
+import { Badge } from "@hq/ui/badge";
+import { Separator } from "@hq/ui/separator";
 import { Tag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,8 +15,6 @@ import { ShareButtons } from "@/components/blog/share-buttons";
 import { IdeaBadges } from "@/components/ideas/idea-badges";
 import { Markdown } from "@/components/markdown";
 import { Mermaid } from "@/components/mermaid";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { getAllPostSlugs, getPostBySlug } from "@/lib/api/blog";
 import { getIdeasForBlog } from "@/lib/api/ideas";
 import { siteConfig } from "@/lib/config/site-config";

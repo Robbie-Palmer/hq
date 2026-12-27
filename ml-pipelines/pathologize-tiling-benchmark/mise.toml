@@ -1,4 +1,5 @@
 [tools]
+"aqua:koalaman/shellcheck" = "0.11.0"
 python = "3.12"
 
 [env]
@@ -19,7 +20,7 @@ run = "uv run --locked ruff format src tests"
 
 [tasks.lint]
 description = "Lint the tiling perturbation experiment"
-depends = ["sync"]
+depends = ["sync", "gpu-image-lint"]
 run = "uv run --locked ruff format --check src tests && uv run --locked ruff check src tests"
 
 [tasks.typecheck]
@@ -83,3 +84,26 @@ run = "uv sync --locked --extra cuda --extra model"
 description = "Run the CUDA model-loader benchmark against the public DICOM fixture"
 depends = ["model-loader:sync", "//ml-pipelines/pathologize-data-registry:acquire"]
 run = "bash scripts/run-model-loader-benchmark.sh"
+
+[tasks.gpu-image-lint]
+description = "Lint the Pathologize GPU benchmark image scripts"
+run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh"
+
+[tasks.gpu-image-build]
+description = "Build the pinned Pathologize GPU model-loader benchmark image"
+depends = ["//ml-pipelines/pathologize-data-registry:acquire"]
+run = "bash scripts/build-gpu-image.sh"
+
+[tasks.gpu-image-check]
+description = "Check the Pathologize GPU benchmark image without requiring a GPU"
+depends = ["gpu-image-build", "gpu-image-lint"]
+run = "bash scripts/check-gpu-image.sh"
+
+[tasks.gpu-image-build-check]
+description = "Build and CPU-check the Pathologize GPU benchmark image"
+depends = ["gpu-image-check"]
+
+[tasks.gpu-image-push]
+description = "Push the checked Pathologize GPU benchmark image to GHCR"
+depends = ["gpu-image-check"]
+run = "docker push ghcr.io/robbie-palmer/pathologize-gpu-benchmark:0.2.0"

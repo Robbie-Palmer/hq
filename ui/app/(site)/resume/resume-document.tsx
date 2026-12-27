@@ -1,9 +1,9 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { ArrowLeft, ExternalLink, Printer } from "lucide-react";
 import Link from "next/link";
 import { siGithub } from "simple-icons";
-import { Button } from "@/components/ui/button";
 import type { Experience } from "@/lib/api/experience";
 import { formatExperienceDateRange } from "@/lib/api/experience";
 import styles from "./resume.module.css";

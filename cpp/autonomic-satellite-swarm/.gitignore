@@ -2,6 +2,7 @@
 /build/
 /build-*/
 /out/
+/result
 /.cache/
 /.idea/
 /.vscode/

@@ -49,7 +49,13 @@ resource "cloudflare_workers_script" "worker" {
 
   lifecycle {
     prevent_destroy = true
-    ignore_changes  = [content]
+    # Terraform claims the service and infrastructure bindings. Wrangler owns
+    # the application bundle plus its runtime variables and secrets.
+    ignore_changes = [
+      content,
+      plain_text_binding,
+      secret_text_binding,
+    ]
   }
 }
 
