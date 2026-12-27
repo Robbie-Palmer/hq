@@ -176,6 +176,19 @@ docker run --rm \
     test ! -L /data/home/.grok/bin/grok
     test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
     test "$(readlink /data/home/.grok/bin/grok)" = "grok-$EXPECTED_GROK_VERSION"
+    rm /data/home/.grok/bin/grok
+    printf "%s\n" "stale launcher" > /data/home/.grok/bin/grok
+    node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test ! -e /data/home/.grok/bin/grok
+    test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
+    rm /data/home/.grok/bin/grok
+    mkdir /data/home/.grok/bin/grok
+    printf "%s\n" "keep" > /data/home/.grok/bin/grok/marker
+    node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test -f /data/home/.grok/bin/grok/marker
+    rm /data/home/.grok/bin/grok/marker
+    rmdir /data/home/.grok/bin/grok
+    test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
     test ! -e /data/home/.codex-personal/.sqlite-maintenance.lock
     : > /data/home/.codex/.sqlite-maintenance.lock
     ln -s \
