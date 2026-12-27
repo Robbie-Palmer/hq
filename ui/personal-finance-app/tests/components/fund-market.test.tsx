@@ -5,6 +5,7 @@ import {
   FundSession,
   useDemoSession,
 } from "../../components/demo-session";
+import { FundHistory } from "../../components/fund-history";
 import { UnitValuation } from "../../components/fund-market";
 import { PortfolioExposure } from "../../components/portfolio-exposure";
 import { PortfolioExposureChart } from "../../components/portfolio-exposure-chart";
@@ -500,6 +501,18 @@ it("finds a private fund, previews without assets, then saves only its share and
   fireEvent.click(screen.getByRole("button", { name: /Workplace choice/ }));
   await screen.findByText("Example constituent");
   expect(screen.getByText(/Fund preview/)).toBeVisible();
+  expect(screen.getByLabelText("SIPP fund fee (%/yr)")).toHaveValue(0.19);
+  fireEvent.click(screen.getByText("Compare a partial transfer to a SIPP"));
+  for (const [label, value] of [
+    ["Partial transfer (£)", "10000"],
+    ["Workplace total fee (%/yr)", "0.19"],
+    ["Years after transfer", "1"],
+    ["Workplace growth before fees (%/yr)", "4"],
+    ["SIPP growth before fees (%/yr)", "6"],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect(screen.getByText(/SIPP £199.62 ahead/)).toBeVisible();
+  expect(screen.getByText("4.00% annual growth before fees")).toBeVisible();
   fireEvent.click(screen.getByText(/Allocate Workplace choice/));
   fireEvent.change(screen.getByLabelText("Share of Work (%)"), {
     target: { value: "60" },
@@ -526,4 +539,76 @@ it("finds a private fund, previews without assets, then saves only its share and
   expect(fetcher.mock.calls.some(([url]) => url.endsWith(entry.isin))).toBe(
     false,
   );
+});
+
+it("keeps a private SIPP separate from an aggregate pension and stops estimates after a transfer", async () => {
+  const householdId = "11111111-1111-4111-8111-111111111111";
+  const account = {
+    id: "pot",
+    name: "Pension",
+    provider: "Multiple providers",
+    currency: "GBP" as const,
+    assetType: "stocks" as const,
+    expectedAnnualReturn: 0.05,
+    isOpen: true,
+    latestBalance: 1000,
+    latestSnapshotDate: "2026-10-01",
+    cagr: null,
+    createdAt: "2026-10-01",
+    snapshots: [{ date: "2026-10-01", balance: 1000 }],
+    capitalFlows: [],
+    netContributed: null,
+    gainLoss: null,
+  };
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("fund-catalogue"))
+        return Response.json({
+          revision: 1,
+          entries: [defaultFund],
+          allocations: [],
+          positions: [
+            {
+              householdId,
+              sourceId: "account-pot",
+              isin: market.isin,
+              date: "2026-10-01",
+              units: 5,
+              cashMinor: 12,
+              closingMinor: 5137,
+            },
+          ],
+        });
+      return Response.json({ ...market, isin: url.split("/").at(-1) });
+    }),
+  );
+  const { rerender } = render(
+    <FundHistory householdId={householdId} accounts={[account]} />,
+  );
+  expect(
+    await screen.findByText(/VUAG/, { selector: "p" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "My valuations" }));
+  expect(await screen.findByText("£57.62")).toBeInTheDocument();
+  expect(screen.getByText("£1,000.00")).toBeInTheDocument();
+  expect(screen.getByText(/Only the Vanguard SIPP/)).toBeInTheDocument();
+  rerender(
+    <FundHistory
+      householdId={householdId}
+      accounts={[
+        { ...account, capitalFlows: [{ date: "2026-10-02", amount: 100 }] },
+      ]}
+    />,
+  );
+  expect(screen.queryByText("£57.62")).toBeNull();
+  expect(screen.getByText(/A later cash movement/)).toBeInTheDocument();
 });

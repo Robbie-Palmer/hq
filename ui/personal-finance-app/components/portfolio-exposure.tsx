@@ -24,6 +24,7 @@ import { CataloguePicker, fundSelect, useCatalogue } from "./fund-catalogue";
 import { FundHoldingsSummary, useFundMarket } from "./fund-market";
 import { HoldingsImport } from "./holdings-import";
 import { PortfolioExposureChart } from "./portfolio-exposure-chart";
+import { TransferComparison } from "./transfer-comparison";
 
 type Data = NonNullable<ReturnType<typeof getDiversification>>;
 type Catalogue = ReturnType<typeof useCatalogue>;
@@ -467,6 +468,7 @@ function FundDisclosureTools({
           just the selected share class. Unreported weights remain unknown.
         </p>
       )}
+      <TransferComparison fund={selected} />
     </div>
   );
 }

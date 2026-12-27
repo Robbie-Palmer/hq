@@ -28,6 +28,7 @@ type SeriesChartProps = Readonly<{
     opacity?: number;
   }>;
   label: string;
+  fitValues?: boolean;
   stacked?: boolean;
   tooltipHeading?(value: number): string;
   selected?: number;
@@ -48,6 +49,7 @@ export function PlanningSeriesChart({
   timeLabel,
   formatValue,
   formatTooltipValue,
+  fitValues = false,
   stacked = false,
   tooltipHeading = timeLabel,
 }: SeriesChartProps) {
@@ -76,7 +78,7 @@ export function PlanningSeriesChart({
           <YAxis
             width={66}
             tickFormatter={formatValue}
-            domain={[includeZero, "auto"]}
+            domain={fitValues ? ["auto", "auto"] : [includeZero, "auto"]}
           />
           <ChartTooltip
             content={

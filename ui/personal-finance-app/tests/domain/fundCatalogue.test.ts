@@ -7,6 +7,7 @@ import {
   fundLinks,
   importCatalogue,
 } from "../../domain/fundCatalogue";
+import { partialTransfer } from "../../domain/pensionTransfer";
 import {
   disclosureWeights,
   holdingsHeader,
@@ -109,3 +110,90 @@ it("keeps the newest costs and matches the ETF share class, not the similarly na
     ),
   ).toThrow("row 2");
 });
+
+it.each([
+  [0, 0, 0, 0, 0, 0],
+  [0, 0, 50, 2, -250, null],
+  [0, 0, 50, -2, 150, 0],
+  [1, 0, 100, 0, 0, 12],
+  [1, 0.5, 0, 0, 50, 0],
+] as const)(
+  "compares workplace %s%% with SIPP %s%%, costs £%s and a %s%% move",
+  (currentFee, destinationFee, charges, missedMove, difference, catchUp) => {
+    expect(
+      partialTransfer({
+        amount: 10000,
+        currentFee,
+        destinationFee,
+        charges,
+        missedMove,
+        workplaceGrowth: 0,
+        sippGrowth: 0,
+        years: 1,
+      }),
+    ).toMatchObject({ difference, catchUp });
+  },
+);
+
+const transfer = {
+  amount: 10000,
+  currentFee: 0,
+  destinationFee: 0,
+  charges: 0,
+  missedMove: 0,
+  workplaceGrowth: 5,
+  sippGrowth: 6,
+  years: 2,
+};
+
+it.each([
+  [6, 11236, 211],
+  [5, 11025, 0],
+  [-5, 9025, -2000],
+] as const)(
+  "compounds SIPP growth of %s%% independently of workplace growth",
+  (sippGrowth, transferred, difference) => {
+    expect(partialTransfer({ ...transfer, sippGrowth })).toMatchObject({
+      kept: 11025,
+      transferred,
+      difference,
+      equalGrowthDifference: 0,
+      requiredSippGrowth: 5,
+    });
+  },
+);
+
+it("includes the missed market move, one-off costs and both annual fees in the growth hurdle", () => {
+  // Staying retains £10,100 × 1.05 × 0.99. Moving leaves £9,900 before growth and a 2% fee.
+  const input = {
+    ...transfer,
+    years: 1,
+    missedMove: 1,
+    charges: 100,
+    currentFee: 1,
+    destinationFee: 2,
+  };
+  const result = partialTransfer(input);
+  expect(result).toMatchObject({
+    kept: 10498.95,
+    transferred: 10284.12,
+    initialGap: -200,
+    catchUp: null,
+  });
+  expect(result?.requiredSippGrowth).toBeCloseTo(
+    (10498.95 / 9702 - 1) * 100,
+    8,
+  );
+  if (!result) throw new Error("Expected a valid transfer");
+  expect(
+    partialTransfer({ ...input, sippGrowth: result.requiredSippGrowth }),
+  ).toMatchObject({ difference: 0 });
+  expect(partialTransfer({ ...input, sippGrowth: 10 })?.catchUp).toBe(7);
+});
+
+it.each(["workplaceGrowth", "sippGrowth"])(
+  "rejects an impossible %s",
+  (key) => {
+    expect(partialTransfer({ ...transfer, [key]: -100 })).toBeNull();
+  },
+);
