@@ -41,5 +41,9 @@ it("compares inheritance outcomes and supports an exempt beneficiary", async () 
   await waitFor(() =>
     expect(screen.queryByText(/Estate in scope/)).not.toBeInTheDocument(),
   );
-  expect(screen.getByText(/Unused pension pots are included/)).toBeVisible();
+  expect(
+    screen.getByText("Unused pension pots").closest("p"),
+  ).toHaveTextContent(
+    "Unused pension pots included under the 6 April 2027 change.",
+  );
 });
