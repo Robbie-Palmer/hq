@@ -2,6 +2,7 @@ import type { RiskMix } from "personal-finance-contracts/planner-drafts";
 import { allocationStudy } from "./allocationStudy";
 import { checkpoint, type Progress } from "./comparisonProgress";
 import { compareFunds, type FundTrial } from "./equityFunds";
+import { retirementEstates } from "./estate";
 import {
   checkRetirementMonth,
   compareTiming,
@@ -48,6 +49,7 @@ type Requests = {
   quotes: Parameters<typeof compareQuotes>[0];
   sensitivities: Parameters<typeof sensitivities>[0];
   funds: FundTrial;
+  estates: Parameters<typeof retirementEstates>[0];
 };
 type Results = {
   joint: Awaited<ReturnType<typeof jointStudy>>;
@@ -70,6 +72,7 @@ type Results = {
   quotes: Awaited<ReturnType<typeof compareQuotes>>;
   sensitivities: Awaited<ReturnType<typeof sensitivities>>;
   funds: ReturnType<typeof compareFunds>;
+  estates: ReturnType<typeof retirementEstates>;
 };
 export type Comparison = keyof Requests;
 export type Input<K extends Comparison = Comparison> = Requests[K];
@@ -156,6 +159,7 @@ function executeScenarioStudy(
   signal: AbortSignal,
   progress: Progress,
 ) {
+  if (key === "estates" && "facts" in input) return retirementEstates(input);
   if (key === "allocations" && "source" in input)
     return allocationStudy(input, signal, progress);
   if (
