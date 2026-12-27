@@ -67,6 +67,8 @@ RUN groupadd --gid 2000 t3code \
       apt-get install --yes --no-install-recommends \
     && npm ci --ignore-scripts --omit=dev --prefix /usr/local/lib/t3-code \
     && npm ci --ignore-scripts --omit=dev --prefix /usr/local/lib/agent-auth-mcp \
+    && /usr/local/lib/t3-code/node_modules/.bin/codex debug models --bundled \
+      > /usr/local/lib/t3-code/codex-bundled-models.json \
     && t3_version="$(node -p \
       "require('/usr/local/lib/t3-code/package.json').dependencies.t3")" \
     && T3CODE_HOME=/tmp/t3-home \

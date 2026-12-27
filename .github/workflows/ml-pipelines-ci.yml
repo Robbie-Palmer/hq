@@ -4,11 +4,22 @@ on:
   pull_request:
     paths:
       - "ml-pipelines/**"
+      - "data-products/airaqc/**"
+      - "data-products/grandqc/**"
+      - "data-products/nucls/**"
+      - "data-products/bcss/**"
+      - "data-products/pannuke/**"
+      - "data-products/panda/**"
+      - "data-products/pathologize/nucleus-analysis/**"
+      - "data-products/pathologize/slide-quality/**"
       - "packages/recipe-parsing/**"
       - "packages/recipe-domain/**"
       - "packages/ai-review-domain/**"
       - "packages/data-artifacts/**"
       - "packages/ml-evaluation/**"
+      - "packages/pathologize-tiler/**"
+      - "packages/pathologize-data-products/**"
+      - "packages/ultralytics-extensions/**"
       - "patches/@cooklang__cooklang@*.patch"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -41,6 +52,62 @@ jobs:
 
       - name: Check shared ML evaluation package
         run: mise run //packages/ml-evaluation:check
+
+  pathologize-tiler-package-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Check Pathologize tiler package
+        run: mise run //packages/pathologize-tiler:check
+
+  pathologize-data-products-package-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Check Pathologize data-product contracts
+        run: mise run //packages/pathologize-data-products:check
+
+  ultralytics-extensions-package-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Check Ultralytics extensions package
+        run: mise run //packages/ultralytics-extensions:check
+
+  nucls-data-products-check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project:
+          - bcss/semantic-segmentation
+          - nucls/corrected-single-rater
+          - pannuke/published-folds
+          - panda/challenge-2020
+          - pathologize/nucleus-analysis
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Check ${{ matrix.project }} data product
+        run: mise run //data-products/${{ matrix.project }}:check
 
   ai-review-evaluation-check:
     runs-on: ubuntu-latest
@@ -133,6 +200,8 @@ jobs:
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
       GH_TOKEN: ${{ github.token }}
     strategy:
       matrix:
@@ -153,11 +222,13 @@ jobs:
 
       - name: Validate DVC remote
         if: matrix.pipeline != 'writing-editor-evaluation'
-        run: mise run //ml-pipelines:dvc -- pull
+        run: ../scripts/managed-r2-command.sh mise run //ml-pipelines:dvc -- pull
 
       - name: Pull writing review evidence
         if: matrix.pipeline == 'writing-editor-evaluation'
-        run: mise run //ml-pipelines/writing-editor-evaluation:review-evidence:pull
+        run: >-
+          ../scripts/managed-r2-command.sh
+          mise run //ml-pipelines/writing-editor-evaluation:review-evidence:pull
 
       - name: Get pnpm store directory
         if: matrix.pipeline == 'recipe-parsing'
@@ -197,58 +268,19 @@ jobs:
 
       - name: Reproduce recipe dataset pipeline
         if: matrix.pipeline == 'recipe-dataset'
-        run: mise run //ml-pipelines/recipe-dataset:repro
+        run: >-
+          ../scripts/managed-r2-command.sh
+          mise run //ml-pipelines/recipe-dataset:repro
 
       - name: Reproduce writing review scorecard
         if: matrix.pipeline == 'writing-editor-evaluation'
-        run: mise run //ml-pipelines/writing-editor-evaluation:evaluate:reviews
+        run: >-
+          ../scripts/managed-r2-command.sh
+          mise run //ml-pipelines/writing-editor-evaluation:evaluate:reviews
 
       - name: Comment metrics on PR
-        run: |
-          # Fetch main to ensure we have a reference for diff
-          git fetch origin main:refs/remotes/origin/main || echo "Failed to fetch origin/main"
-          
-          echo "Debug: Running dvc metrics diff..."
-          DIFF=$(mise run //ml-pipelines:dvc -- metrics diff --md origin/main || echo "DVC diff failed")
-          echo "Debug: DIFF Content:"
-          echo "$DIFF"
-          
-          DATA_ROWS=$(echo "$DIFF" | grep -c '^|' || true)
-          echo "Debug: Data rows count: $DATA_ROWS"
-          
-          if [ "$DATA_ROWS" -gt 2 ]; then
-             BODY="## ${{ matrix.pipeline }} metrics diff"$'\n\n'"$DIFF"
-          else
-             echo "Debug: Running dvc metrics show..."
-             # Note: --all is not valid for 'show', removing it.
-             SHOW=$(mise run //ml-pipelines:dvc -- metrics show --md || echo "DVC show failed")
-             echo "Debug: SHOW Content:"
-             echo "$SHOW"
-             BODY="## ${{ matrix.pipeline }} metrics"$'\n\n'"$SHOW"
-          fi
-          
-          MARKER="<!-- dvc-metrics:${{ matrix.pipeline }} -->"
-          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          UPDATED_AT=$(date -u '+%Y-%m-%d %H:%M UTC')
-          BODY="$MARKER"$'\n'"$BODY"$'\n\n'\
-          "_Updated by [ML Pipelines CI run ${GITHUB_RUN_NUMBER}]($RUN_URL) at $UPDATED_AT._"
-
-          # Update only this pipeline's comment so matrix jobs cannot overwrite
-          # one another.
-          BODY_FILE=$(mktemp)
-          echo "$BODY" > "$BODY_FILE"
-
-          COMMENT_ID=$(gh api \
-            "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.pull_request.number }}/comments" \
-            --paginate \
-            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" \
-            | tail -n 1)
-          if [ -n "$COMMENT_ID" ]; then
-            gh api --method PATCH \
-              "repos/${GITHUB_REPOSITORY}/issues/comments/$COMMENT_ID" \
-              -F "body=@$BODY_FILE" > /dev/null
-          else
-            gh pr comment "${{ github.event.pull_request.number }}" --body-file "$BODY_FILE"
-          fi
-
-          rm -f "$BODY_FILE"
+        run: >-
+          ../scripts/managed-r2-command.sh
+          ../scripts/comment-dvc-metrics.sh
+          ${{ matrix.pipeline }}
+          ${{ github.event.pull_request.number }}

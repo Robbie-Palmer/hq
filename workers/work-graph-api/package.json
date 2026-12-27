@@ -16,9 +16,11 @@
     "lint:api": "pnpm openapi:check && spectral lint openapi.json --ruleset .spectral.yaml --fail-severity error"
   },
   "dependencies": {
-    "@hono/zod-openapi": "1.6.3",
+    "@cedar-policy/cedar-wasm": "4.14.0",
+    "@hono/zod-openapi": "1.6.4",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "hono": "^4.7.11",
+    "cedar-authorization": "workspace:*",
+    "hono": "^4.13.26",
     "ts-base": "workspace:*",
     "work-graph-db": "workspace:*",
     "work-graph-domain": "workspace:*",
@@ -26,7 +28,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.0.0",
-    "@stoplight/spectral-cli": "6.17.0",
+    "@stoplight/spectral-cli": "6.17.1",
     "@stoplight/spectral-owasp-ruleset": "2.0.1",
     "@types/node": "^24",
     "@vitest/coverage-v8": "^5.0.0",

@@ -67,6 +67,12 @@ export const workflowRegion = {
       },
     },
     loadingProviders: {
+      on: {
+        CANCEL_REAUTHENTICATION: {
+          target: "review",
+          actions: "cancelReauthentication",
+        },
+      },
       invoke: {
         id: "loadProviders",
         src: "loadProviders",

@@ -1,6 +1,6 @@
 [tools]
 arduino-cli = "1.5.1"
-"npm:@types/node" = "26.6.4"
+"npm:@types/node" = "26.6.11"
 "npm:typescript" = "5.9.3"
 
 [tasks.configure]
@@ -23,7 +23,7 @@ run = "bash scripts/check-development-environment.sh"
 
 [tasks.clean]
 description = "Remove generated host build directories"
-run = "cmake -E rm -rf build/dev build/sanitizers build/coverage build/browser coverage"
+run = "cmake -E rm -rf build/dev build/sanitizers build/safe-buffers build/coverage build/browser build/codechecker build/codechecker-toolchain build/codechecker-compile-commands.json build/codechecker.sarif coverage"
 
 [tasks.build]
 description = "Build the portable library, tests, and simulation"
@@ -81,7 +81,7 @@ run = '''
 browser_fixture_check_file=$(mktemp)
 trap 'cmake -E rm -f "$browser_fixture_check_file"' EXIT
 ./build/dev/autonomic-satellite-swarm-simulation --json > "$browser_fixture_check_file"
-diff -u ../../ui/public/simulations/autonomic-satellite-swarm/demonstration.v7.json \
+diff -u ../../ui/public/simulations/autonomic-satellite-swarm/demonstration.v8.json \
   "$browser_fixture_check_file"
 '''
 
@@ -95,9 +95,9 @@ if ! command -v xz >/dev/null 2>&1; then
   export PATH="$PWD/scripts/tool-shims:$PATH"
 fi
 if [ ! -x "$emsdk_root/upstream/emscripten/emcmake" ]; then
-  mise exec python@3.14.7 -- "$emsdk_root/emsdk" install 6.0.9
+  mise exec python@3.14.8 -- "$emsdk_root/emsdk" install 6.0.9
 fi
-mise exec python@3.14.7 -- "$emsdk_root/emsdk" activate 6.0.9
+mise exec python@3.14.8 -- "$emsdk_root/emsdk" activate 6.0.9
 '''
 
 [tasks."browser:configure"]
@@ -150,6 +150,57 @@ run = "node browser/tests/browser_parity.mjs"
 description = "Run clang-tidy with warnings promoted to errors"
 depends = ["configure"]
 run = "bash scripts/run-clang-tidy.sh"
+
+[tasks."analyze:safe-buffers"]
+description = "Audit maintained host targets with Clang unsafe-buffer diagnostics"
+tools = { "conda:clangxx" = "23.1.4" }
+run = "bash scripts/run-safe-buffer-audit.sh"
+
+[tasks."analyze:ctu"]
+description = "Run the report-only CodeChecker cross-translation-unit trial"
+depends = ["configure"]
+tools = { "conda:clang-tools" = "23.1.4", "conda:clangxx" = "23.1.4" }
+run = "bash scripts/run-codechecker-ctu.sh"
+
+[tasks."codeql:build"]
+description = "Build native targets and both firmware targets in parallel for CodeQL tracing"
+run = "bash scripts/run-codeql-build.sh"
+
+[tasks."codeql:build:host"]
+description = "Build only native targets for CodeQL tracing"
+run = "CODEQL_CPP_FIRMWARE_TARGETS=none bash scripts/run-codeql-build.sh"
+
+[tasks."codeql:build:uno"]
+description = "Build native and Uno firmware targets for CodeQL tracing"
+run = "CODEQL_CPP_FIRMWARE_TARGETS=uno bash scripts/run-codeql-build.sh"
+
+[tasks."codeql:build:esp32"]
+description = "Build native and ESP32 firmware targets for CodeQL tracing"
+run = "CODEQL_CPP_FIRMWARE_TARGETS=esp32 bash scripts/run-codeql-build.sh"
+
+[tasks.nix-flake-check]
+description = "Build the locked Nix package and flake contract checks"
+run = "bash scripts/nix-command.sh flake check --no-update-lock-file"
+
+[tasks.nix-flake-show]
+description = "Show the locked Nix flake outputs without building them"
+run = "bash scripts/nix-command.sh flake show"
+
+[tasks.nix-build]
+description = "Build the locked C++ package through Nix"
+run = "bash scripts/nix-command.sh build --no-update-lock-file"
+
+[tasks.nix-format]
+description = "Format the project Nix declarations"
+run = "bash scripts/nix-command.sh develop --command nixfmt flake.nix"
+
+[tasks.nix-update-nixpkgs]
+description = "Update the project-owned nixpkgs lock"
+run = "bash scripts/nix-command.sh flake update nixpkgs"
+
+[tasks.nix-develop]
+description = "Enter the locked C++ development shell"
+run = "bash scripts/nix-command.sh develop"
 
 [tasks.sanitize]
 description = "Run tests with AddressSanitizer and UndefinedBehaviorSanitizer"
@@ -208,6 +259,8 @@ depends = [
   "doctor",
   "test",
   "lint",
+  "analyze:safe-buffers",
+  "analyze:ctu",
   "sanitize",
   "coverage",
   "firmware:uno",

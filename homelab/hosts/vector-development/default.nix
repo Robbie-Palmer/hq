@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  stablePkgs,
   ...
 }:
 
@@ -9,24 +10,51 @@ let
   dataMount = "/srv/vector-development";
   operatorDataPath = "${dataMount}/t3-code";
   cacheDataPath = "${dataMount}/t3-code-cache";
+  atticDataPath = "${dataMount}/attic";
+  rommDataPath = "${dataMount}/romm";
+  atticEnvironmentFile = "/etc/secrets/atticd.env";
+  atticTailnetHost = "vector-development.tailaa0e46.ts.net";
+  atticTailnetPort = 8443;
   operatorProjectId = "3000";
   cacheProjectId = "3001";
+  atticProjectId = "3002";
+  rommProjectId = "3003";
   operatorBlockHardLimit = "500G";
   operatorBlockHardLimitKiB = "524288000";
   operatorInodeHardLimit = "8000000";
   cacheBlockHardLimit = "250G";
   cacheBlockHardLimitKiB = "262144000";
   cacheInodeHardLimit = "5000000";
-  projectQuotaLayoutVersion = "1";
+  atticBlockHardLimit = "100G";
+  atticBlockHardLimitKiB = "104857600";
+  atticInodeHardLimit = "4000000";
+  rommBlockHardLimit = "20G";
+  rommBlockHardLimitKiB = "20971520";
+  rommInodeHardLimit = "1000000";
+  projectQuotaLayoutVersion = "2";
+  atticProjectQuotaLayoutVersion = "1";
+  rommProjectQuotaLayoutVersion = "1";
   operatorKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM10tppAS+3nlXzecNqk+YUuzwN2KtT5//gwoUqhDt36 robbiepalmer@live.co.uk"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAwRKUaFCrEcxEHKGRK2w9WcOhZ7+mHyXdIn+zKLFOyt vector-update-controller@raspberrypi"
   ];
-  initrdUnlockKeys = map (key: ''restrict,command="/bin/vector-remote-unlock" ${key}'') operatorKeys;
+  powerControllerKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInJUnyoIv+ERl1/xpFb0qZC7E09qr8otnowZ+hvw1Cy vector-power-controller@raspberrypi";
+  initrdUnlockKeys = map (key: ''restrict,command="/bin/vector-remote-unlock" ${key}'') (
+    operatorKeys ++ [ powerControllerKey ]
+  );
   initrdHostKey = "/etc/secrets/initrd/vector-development_ssh_host_ed25519_key";
   remoteUnlockScript = pkgs.writeShellScript "vector-remote-unlock" (
     builtins.readFile ./scripts/vector-remote-unlock.bash
   );
+  vectorPowerControl = pkgs.writeShellApplication {
+    name = "vector-power-control";
+    runtimeInputs = with pkgs; [
+      coreutils
+      systemd
+    ];
+    text = builtins.readFile ./scripts/vector-power-control.bash;
+  };
   t3CodeDesktop = pkgs.callPackage ../../packages/t3-code-desktop.nix { };
   msiEc = config.boot.kernelPackages.callPackage ../../packages/msi-ec.nix { };
   nvidiaContainerTools = lib.getOutput "tools" config.hardware.nvidia-container-toolkit.package;
@@ -69,6 +97,40 @@ let
     ];
     text = builtins.readFile ./scripts/apply-project-quotas.bash;
   };
+  atticDataLayoutScript = pkgs.writeShellApplication {
+    name = "vector-development-attic-data-layout";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/create-attic-data-layout.bash;
+  };
+  atticProjectQuotaScript = pkgs.writeShellApplication {
+    name = "vector-development-attic-project-quota";
+    runtimeInputs = with pkgs; [
+      coreutils
+      e2fsprogs
+      findutils
+      gawk
+      quota
+      util-linux
+    ];
+    text = builtins.readFile ./scripts/apply-attic-project-quota.bash;
+  };
+  rommDataLayoutScript = pkgs.writeShellApplication {
+    name = "vector-development-romm-data-layout";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/create-romm-data-layout.bash;
+  };
+  rommProjectQuotaScript = pkgs.writeShellApplication {
+    name = "vector-development-romm-project-quota";
+    runtimeInputs = with pkgs; [
+      coreutils
+      e2fsprogs
+      findutils
+      gawk
+      quota
+      util-linux
+    ];
+    text = builtins.readFile ./scripts/apply-romm-project-quota.bash;
+  };
   tailscaleServeScript = pkgs.writeShellApplication {
     name = "vector-development-tailscale-serve";
     runtimeInputs = with pkgs; [
@@ -106,10 +168,30 @@ let
     ];
     text = builtins.readFile ./scripts/thermal-monitor.bash;
   };
+  gpuJobLauncher = pkgs.writeShellApplication {
+    name = "vector-gpu-benchmark";
+    runtimeInputs = with pkgs; [
+      jq
+      kubectl
+    ];
+    text = builtins.readFile ../../scripts/vector-gpu-benchmark.sh;
+  };
+  gpuHealthCollector = pkgs.writeShellApplication {
+    name = "vector-development-gpu-health";
+    runtimeInputs = with pkgs; [
+      curl
+      gawk
+      gnugrep
+      jq
+      k3s
+    ];
+    text = builtins.readFile ./scripts/collect-gpu-health.bash;
+  };
 in
 {
   imports = [
     ./disk-config.nix
+    ./gaming.nix
     ./hardware-configuration.nix
   ];
 
@@ -122,6 +204,7 @@ in
       authorizedKeys = operatorKeys;
       extraGroups = [
         "docker"
+        "gamemode"
         "networkmanager"
         "video"
         "wheel"
@@ -146,7 +229,16 @@ in
       };
     };
     requiredMounts = [ "/" ];
-    secretBootstrapPaths = [ initrdHostKey ];
+    binaryCaches = [
+      {
+        url = "https://${atticTailnetHost}:${toString atticTailnetPort}/homelab";
+        publicKey = "homelab:3R+xNnNwYwQydO6lruvsqTcbF59LBu1pJAmiXZKuSBs=";
+      }
+    ];
+    secretBootstrapPaths = [
+      initrdHostKey
+      atticEnvironmentFile
+    ];
   };
 
   networking = {
@@ -167,13 +259,38 @@ in
           down-on-poweroff = 0;
         };
         "802-3-ethernet"."wake-on-lan" = 64;
-        ipv4.method = "auto";
-        ipv6.method = "auto";
+        ipv4 = {
+          method = "auto";
+          route-metric = 100;
+        };
+        ipv6 = {
+          method = "auto";
+          route-metric = 100;
+        };
       };
     };
     interfaces.enp58s0.wakeOnLan = {
       enable = true;
       policy = [ "magic" ];
+    };
+  };
+
+  systemd.services.vector-development-wired-profile = {
+    description = "Activate the declarative Vector wired network profile";
+    wantedBy = [ "network-online.target" ];
+    before = [ "network-online.target" ];
+    after = [
+      "NetworkManager.service"
+      "NetworkManager-ensure-profiles.service"
+    ];
+    requires = [
+      "NetworkManager.service"
+      "NetworkManager-ensure-profiles.service"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "-${pkgs.networkmanager}/bin/nmcli connection up vector-development-wired";
+      RemainAfterExit = true;
     };
   };
 
@@ -242,10 +359,45 @@ in
       nvidiaSettings = true;
       nvidiaPersistenced = false;
     };
-    nvidia-container-toolkit.enable = true;
+    nvidia-container-toolkit = {
+      enable = true;
+      device-name-strategy = "uuid";
+    };
   };
 
   services = {
+    atticd = {
+      enable = true;
+      package = stablePkgs.attic-server;
+      environmentFile = atticEnvironmentFile;
+      settings = {
+        listen = "127.0.0.1:8080";
+        allowed-hosts = [
+          "127.0.0.1:8080"
+          "${atticTailnetHost}:${toString atticTailnetPort}"
+        ];
+        api-endpoint = "https://${atticTailnetHost}:${toString atticTailnetPort}/";
+        database.url = "sqlite://${atticDataPath}/server.db?mode=rwc";
+        storage = {
+          type = "local";
+          path = "${atticDataPath}/storage";
+        };
+        chunking = {
+          nar-size-threshold = 64 * 1024;
+          min-size = 16 * 1024;
+          avg-size = 64 * 1024;
+          max-size = 256 * 1024;
+        };
+        compression = {
+          type = "zstd";
+          level = 8;
+        };
+        garbage-collection = {
+          interval = "12 hours";
+          default-retention-period = "3 months";
+        };
+      };
+    };
     displayManager.gdm = {
       enable = true;
       autoSuspend = false;
@@ -289,6 +441,19 @@ in
           "allow dashboard from" = "localhost";
         };
         cloud.enabled = "no";
+        statsd = {
+          "enabled" = "yes";
+          "bind to" = "udp:127.0.0.1:8125";
+          "create private charts for metrics matching" = "!vector_development.* *";
+        };
+        plugins = {
+          "go.d" = "yes";
+          "proc" = "yes";
+        };
+      };
+      configDir = {
+        "health.d/vector-development-gpu.conf" = ./netdata/health.d/vector-development-gpu.conf;
+        "statsd.d/vector-development.conf" = ./netdata/statsd.d/vector-development.conf;
       };
     };
     logind.settings.Login = {
@@ -324,7 +489,15 @@ in
   };
 
   users = {
+    groups.atticd.gid = 2001;
     groups.t3code.gid = 2000;
+    users.atticd = {
+      isSystemUser = true;
+      uid = 2001;
+      group = "atticd";
+      home = atticDataPath;
+      createHome = false;
+    };
     users.t3code = {
       isSystemUser = true;
       uid = 2000;
@@ -332,6 +505,9 @@ in
       home = "${operatorDataPath}/home";
       createHome = false;
     };
+    users.root.openssh.authorizedKeys.keys = [
+      ''restrict,command="${vectorPowerControl}/bin/vector-power-control" ${powerControllerKey}''
+    ];
   };
 
   virtualisation.docker = {
@@ -353,20 +529,26 @@ in
       projects.text = ''
         ${operatorProjectId}:${operatorDataPath}
         ${cacheProjectId}:${cacheDataPath}
+        ${atticProjectId}:${atticDataPath}
+        ${rommProjectId}:${rommDataPath}
       '';
       projid.text = ''
         t3-code-operator:${operatorProjectId}
         t3-code-cache:${cacheProjectId}
+        attic-cache:${atticProjectId}
+        romm-state:${rommProjectId}
       '';
     };
     systemPackages = with pkgs; [
       brave
+      stablePkgs.attic-client
       curl
       e2fsprogs
       ethtool
       fanCurveScript
       git
       gh
+      gpuJobLauncher
       htop
       jq
       k3s
@@ -391,6 +573,8 @@ in
     enable = true;
     binfmt = true;
   };
+
+  programs.nix-ld.enable = true;
 
   programs.dconf.profiles.user.databases = [
     {
@@ -475,11 +659,105 @@ in
     };
   };
 
+  systemd.services.vector-development-attic-data-layout = {
+    description = "Create Vector Attic data directories";
+    after = [ "vector-development-data-layout.service" ];
+    requires = [ "vector-development-data-layout.service" ];
+    serviceConfig = {
+      ExecStart = "${atticDataLayoutScript}/bin/vector-development-attic-data-layout";
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    environment.VECTOR_ATTIC_DATA_PATH = atticDataPath;
+  };
+
+  systemd.services.vector-development-romm-data-layout = {
+    description = "Create Vector RomM data directories";
+    after = [ "vector-development-data-layout.service" ];
+    requires = [ "vector-development-data-layout.service" ];
+    before = [ "k3s.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      ExecStart = "${rommDataLayoutScript}/bin/vector-development-romm-data-layout";
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    environment.VECTOR_ROMM_DATA_PATH = rommDataPath;
+  };
+
+  systemd.services.vector-development-romm-project-quota = {
+    description = "Apply the Vector RomM project quota";
+    after = [
+      "vector-development-project-quotas.service"
+      "vector-development-romm-data-layout.service"
+    ];
+    requires = [
+      "vector-development-project-quotas.service"
+      "vector-development-romm-data-layout.service"
+    ];
+    before = [ "k3s.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      ExecStart = "${rommProjectQuotaScript}/bin/vector-development-romm-project-quota";
+      Type = "oneshot";
+      RemainAfterExit = true;
+      StateDirectory = "vector-development";
+      StateDirectoryMode = "0700";
+    };
+    environment = {
+      VECTOR_ROMM_PROJECT_QUOTA_LAYOUT_VERSION = rommProjectQuotaLayoutVersion;
+      VECTOR_ROMM_DATA_PATH = rommDataPath;
+      VECTOR_ROMM_PROJECT_ID = rommProjectId;
+      VECTOR_ROMM_BLOCK_HARD_LIMIT = rommBlockHardLimit;
+      VECTOR_ROMM_BLOCK_HARD_LIMIT_KIB = rommBlockHardLimitKiB;
+      VECTOR_ROMM_INODE_HARD_LIMIT = rommInodeHardLimit;
+    };
+  };
+
+  systemd.services.vector-development-attic-project-quota = {
+    description = "Apply the Vector Attic project quota";
+    after = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-project-quotas.service"
+    ];
+    requires = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-project-quotas.service"
+    ];
+    serviceConfig = {
+      ExecStart = "${atticProjectQuotaScript}/bin/vector-development-attic-project-quota";
+      Type = "oneshot";
+      RemainAfterExit = true;
+      StateDirectory = "vector-development";
+      StateDirectoryMode = "0700";
+    };
+    environment = {
+      VECTOR_ATTIC_PROJECT_QUOTA_LAYOUT_VERSION = atticProjectQuotaLayoutVersion;
+      VECTOR_ATTIC_DATA_PATH = atticDataPath;
+      VECTOR_ATTIC_PROJECT_ID = atticProjectId;
+      VECTOR_ATTIC_BLOCK_HARD_LIMIT = atticBlockHardLimit;
+      VECTOR_ATTIC_BLOCK_HARD_LIMIT_KIB = atticBlockHardLimitKiB;
+      VECTOR_ATTIC_INODE_HARD_LIMIT = atticInodeHardLimit;
+    };
+  };
+
+  systemd.services.atticd = {
+    after = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-attic-project-quota.service"
+    ];
+    requires = [
+      "vector-development-attic-data-layout.service"
+      "vector-development-attic-project-quota.service"
+    ];
+    serviceConfig.ReadWritePaths = [ atticDataPath ];
+  };
+
   systemd.services.vector-development-power-profile = {
     description = "Select the power-saver profile";
     after = [ "power-profiles-daemon.service" ];
     requires = [ "power-profiles-daemon.service" ];
-    wantedBy = [ "multi-user.target" ];
+    wantedBy = [ "graphical.target" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -590,6 +868,47 @@ in
       PrivateTmp = true;
       ProtectHome = true;
       ProtectSystem = "strict";
+    };
+  };
+
+  systemd.services.vector-development-gpu-health = {
+    description = "Publish Vector GPU health signals to Netdata";
+    after = [
+      "k3s.service"
+      "netdata.service"
+      "vector-development-dcgm-proxy.service"
+    ];
+    wants = [
+      "netdata.service"
+      "vector-development-dcgm-proxy.service"
+    ];
+    serviceConfig = {
+      CapabilityBoundingSet = "";
+      ExecStart = "${gpuHealthCollector}/bin/vector-development-gpu-health";
+      NoNewPrivileges = true;
+      PrivateDevices = true;
+      PrivateTmp = true;
+      ProtectControlGroups = true;
+      ProtectHome = true;
+      ProtectKernelModules = true;
+      ProtectKernelTunables = true;
+      ProtectSystem = "strict";
+      RestrictAddressFamilies = [
+        "AF_INET"
+        "AF_INET6"
+        "AF_UNIX"
+      ];
+      Type = "oneshot";
+    };
+  };
+
+  systemd.timers.vector-development-gpu-health = {
+    description = "Refresh Vector GPU health signals";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "30s";
+      OnUnitInactiveSec = "15s";
+      Unit = "vector-development-gpu-health.service";
     };
   };
 

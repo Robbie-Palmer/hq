@@ -67,10 +67,13 @@ type ActorFunctions = {
     action: ApprovalAction;
     intent: ApprovalIntent;
   }) => Promise<void>;
-  loadProviders: (input: {
-    action: ApprovalAction;
-    userId: string;
-  }) => Promise<ApprovalProvider[]>;
+  loadProviders: (
+    input: {
+      action: ApprovalAction;
+      userId: string;
+    },
+    signal: AbortSignal,
+  ) => Promise<ApprovalProvider[]>;
   startOAuth: (input: {
     intent: ApprovalIntent;
     pending: PendingReauthentication;
@@ -104,7 +107,9 @@ function createTestMachine(overrides: Partial<ActorFunctions> = {}) {
         actors.loadHost(input, signal),
       ),
       decideApproval: fromPromise(({ input }) => actors.decideApproval(input)),
-      loadProviders: fromPromise(({ input }) => actors.loadProviders(input)),
+      loadProviders: fromPromise(({ input, signal }) =>
+        actors.loadProviders(input, signal),
+      ),
       startOAuth: fromPromise(({ input }) => actors.startOAuth(input)),
     },
   });
@@ -322,6 +327,84 @@ describe("agentApprovalMachine", () => {
     expect(hostSignal?.aborted, trace.format()).toBe(true);
   });
 
+  it("keeps an account change received while the agent is loading", async () => {
+    let resolveAgent: ((value: AgentDetail) => void) | undefined;
+    const decideApproval = vi.fn<ActorFunctions["decideApproval"]>();
+    const resumedPage: ApprovalPageState = {
+      error: null,
+      intent,
+      reauthentication: {
+        ...intent,
+        action: "approve",
+        createdAt: 1,
+        provider: "github",
+        userId: session.userId,
+      },
+      resume: true,
+    };
+    const { actorRef, trace } = startMachine(
+      createTestMachine({
+        readPageState: async () => resumedPage,
+        loadAgent: () =>
+          new Promise((resolve) => {
+            resolveAgent = resolve;
+          }),
+        decideApproval,
+      }),
+    );
+    await waitForSnapshot(actorRef, trace, () => Boolean(resolveAgent));
+
+    const changedSession = {
+      email: "other@example.test",
+      userId: "user-2",
+    };
+    actorRef.send({
+      type: "SESSION_CHANGED",
+      session: changedSession,
+      pending: false,
+    });
+    resolveAgent?.(agent);
+
+    await waitForSnapshot(actorRef, trace, (snapshot) =>
+      snapshot.matches({
+        active: { workflow: { reauthenticating: "ready" } },
+      }),
+    );
+    expect(actorRef.getSnapshot().context.session).toEqual(changedSession);
+    expect(actorRef.getSnapshot().context.error).toBe(
+      "Use the same account that started this approval request.",
+    );
+    expect(decideApproval).not.toHaveBeenCalled();
+  });
+
+  it("cancels provider loading and stops its actor", async () => {
+    let providerSignal: AbortSignal | undefined;
+    const machine = createTestMachine({
+      decideApproval: async () => {
+        throw new ReauthenticationRequiredError();
+      },
+      loadProviders: (_input, signal) => {
+        providerSignal = signal;
+        return new Promise(() => undefined);
+      },
+    });
+    const { actorRef, trace } = startMachine(machine);
+    await waitForSnapshot(actorRef, trace, (snapshot) =>
+      snapshot.matches({ active: { workflow: "review" } }),
+    );
+    actorRef.send({ type: "APPROVE" });
+    await waitForSnapshot(actorRef, trace, () => Boolean(providerSignal));
+
+    actorRef.send({ type: "CANCEL_REAUTHENTICATION" });
+
+    expect(
+      actorRef.getSnapshot().matches({ active: { workflow: "review" } }),
+      trace.format(),
+    ).toBe(true);
+    expect(actorRef.getSnapshot().context.action).toBeNull();
+    expect(providerSignal?.aborted, trace.format()).toBe(true);
+  });
+
   it("cannot turn a forbidden event into an impossible result", async () => {
     const machine = createTestMachine({
       readPageState: async () => ({ ...pageState, intent: null }),
@@ -375,7 +458,7 @@ describe("agentApprovalMachine graph", () => {
     expect([...reachedStateIds].sort()).toEqual(
       expect.arrayContaining(expectedStableStates),
     );
-    expect(shortestPaths).toHaveLength(227);
+    expect(shortestPaths).toHaveLength(230);
   });
 
   it("keeps declared and traversed transitions within bounded paths", () => {
@@ -408,9 +491,9 @@ describe("agentApprovalMachine graph", () => {
       simplePaths: simplePaths.length,
       traversedTransitions,
     }).toEqual({
-      declaredTransitions: 27,
-      simplePaths: 494,
-      traversedTransitions: 1_594,
+      declaredTransitions: 29,
+      simplePaths: 898,
+      traversedTransitions: 1_615,
     });
   });
 });

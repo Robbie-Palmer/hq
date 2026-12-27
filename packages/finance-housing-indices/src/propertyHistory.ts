@@ -26,19 +26,19 @@ export type PropertyValuationKind = z.infer<
 
 export const RecordedPropertyValuationSchema = z
   .object({
-    id: z.string().min(1),
-    date: z.iso.date(),
-    value: z.number().positive(),
+    id: z.string().min(1).max(4000),
+    date: z.iso.date().max(10),
+    value: z.number().refine((value) => value > 0).meta({ exclusiveMinimum: 0 }),
     currency: HousingCurrencySchema,
     kind: PropertyValuationKindSchema,
     source: HousingValueSourceSchema,
     dataStatus: z.enum(["final", "provisional", "revised"]),
-    revisionNote: z.string().min(1).optional(),
+    revisionNote: z.string().min(1).max(4000).optional(),
     uncertainty: HousingValueUncertaintySchema,
-    explanation: z.string().min(1),
+    explanation: z.string().min(1).max(4000),
     freshness: z.object({
-      assessedAt: z.iso.date(),
-      staleAfterDays: z.number().int().nonnegative(),
+      assessedAt: z.iso.date().max(10),
+      staleAfterDays: z.number().int().min(0).max(2_147_483_647).meta({ format: "int32" }),
     }),
   })
   .superRefine((valuation, context) => {
@@ -74,7 +74,7 @@ export type RecordedPropertyValuation = z.infer<
 
 export const HousePriceIndexSeriesCandidateSchema = z
   .object({
-    geographyCode: z.string().min(1),
+    geographyCode: z.string().min(1).max(4000),
     propertyType: HousePropertyTypeSchema,
     geographyMatch: z.enum(["exact", "broader", "national"]),
     propertyTypeMatch: z.enum(["exact", "all"]),
@@ -93,10 +93,10 @@ export type HousePriceIndexSeriesCandidate = z.infer<
 >;
 
 export const PropertyValueConfidencePolicySchema = z.object({
-  assessedAt: z.iso.date(),
-  staleAfterDays: z.number().int().nonnegative(),
+  assessedAt: z.iso.date().max(10),
+  staleAfterDays: z.number().int().min(0).max(2_147_483_647).meta({ format: "int32" }),
   rangePercent: HousingValueRangePercentSchema,
-  rangeRule: z.string().min(1),
+  rangeRule: z.string().min(1).max(4000),
 });
 export type PropertyValueConfidencePolicy = z.infer<
   typeof PropertyValueConfidencePolicySchema
@@ -104,12 +104,12 @@ export type PropertyValueConfidencePolicy = z.infer<
 
 export const PropertyValueHistoryInputSchema = z
   .object({
-    recordedValuations: z.array(RecordedPropertyValuationSchema).min(1),
-    anchorValuationId: z.string().min(1),
-    targetDates: z.array(z.iso.date()).min(1),
+    recordedValuations: z.array(RecordedPropertyValuationSchema).min(1).max(4000),
+    anchorValuationId: z.string().min(1).max(4000),
+    targetDates: z.array(z.iso.date().max(10)).min(1).max(4000),
     seriesHierarchy: z
       .array(HousePriceIndexSeriesCandidateSchema)
-      .min(1),
+      .min(1).max(100),
     confidencePolicy: PropertyValueConfidencePolicySchema,
   })
   .superRefine((input, context) => {

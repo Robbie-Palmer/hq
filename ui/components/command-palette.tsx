@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import {
@@ -27,7 +28,6 @@ import type {
 import { useIsMac } from "@/hooks/use-is-mac";
 import { TechIcon } from "@/lib/api/tech-icons";
 import { siteConfig } from "@/lib/config/site-config";
-import { cn } from "@/lib/generic/styles";
 
 interface NavigationItem {
   label: string;

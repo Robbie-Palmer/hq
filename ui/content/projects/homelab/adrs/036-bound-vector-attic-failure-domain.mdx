@@ -1,0 +1,79 @@
+---
+title: "ADR 036: Bound Vector Attic's storage and failure domain"
+date: "2026-12-20"
+status: "Accepted"
+supersedes: "homelab:030-disposable-attic-shared-nix-cache"
+implements_product_decisions:
+  - "homelab:005-run-persistent-agent-work-from-personal-devices"
+---
+
+## Context
+
+[ADR 030](/projects/homelab/adrs/030-disposable-attic-shared-nix-cache)
+adopted Attic as an optional, disposable cache on Vector with a 200 GiB
+project quota. Vector's other project quotas total 750 GiB on a 953.9 GiB
+drive. Allocating another 200 GiB leaves almost no capacity for the local Nix
+store, filesystem overhead, or other host data even while every project stays
+within its own limit.
+
+The first implementation also put Attic directory and quota provisioning in
+the storage units required by K3s, and published Attic before restoring the
+existing development routes after a Tailscale Serve reset. Those dependencies
+let an optional cache failure interrupt workloads that do not use it. A
+three-second Nix connection timeout still permits the default five download
+attempts, so the unavailable-cache delay is substantially longer than the
+decision intended.
+
+## Decision
+
+Keep Attic as Vector's tailnet-only, disposable shared Nix cache, but cap its
+project at 100 GiB. The declared project quotas then total 850 GiB and leave
+about 100 GiB unallocated for the local Nix store, filesystem overhead, and
+other host data.
+
+Give Attic separate data-layout and quota units that are required only by
+Attic. K3s continues to depend on the core workspace storage units. Restore
+Vector's established Tailscale Serve routes before adding the Attic listener,
+so a persistent cache-publication failure does not remove the development
+routes. Verify both the loopback service and the advertised tailnet URL during
+host health checks.
+
+Configure Nix clients for one connection attempt with a three-second timeout
+and local-build fallback. Rotate Vector's cache-scoped writer token whenever
+the initializer runs instead of treating publicly readable cache metadata as
+proof that a stored writer credential remains usable.
+
+## Alternatives
+
+### Keep the 200 GiB quota
+
+This maximizes cache retention but makes the sum of project limits nearly the
+entire disk. Attic is rebuildable and optional, so preserving host headroom is
+more valuable than retaining another 100 GiB of cached output.
+
+### Keep one shared storage prerequisite
+
+A single layout and quota unit is shorter. It also makes K3s availability
+depend on provisioning a cache that K3s does not need. Separate Attic units
+keep the optional service outside the core workload's boot boundary.
+
+### Move Attic to an always-on host
+
+This would remove Vector's sleep schedule from cache reads. No always-on host
+currently has an appropriate storage allocation, and local-build fallback
+already makes cache availability optional. Reconsider placement after the
+measurement gate in
+[ADR 031](/projects/homelab/adrs/031-demand-driven-nix-cache-distribution).
+
+## Consequences
+
+Attic cannot consume the host's last approximately 100 GiB through its chunk
+store, and its provisioning or Serve route can fail without blocking K3s or
+preventing restoration of the existing development listeners. A sleeping
+Vector adds at most one three-second connection attempt before a local build.
+
+The smaller cache may evict useful outputs sooner and increase rebuilds. One
+attempt also gives transient cache faults no retry before fallback. The health
+check now requires the invoking operator client to reach Vector's tailnet
+listener, while identity-specific access from each additional Nix client
+remains a separate commissioning check.

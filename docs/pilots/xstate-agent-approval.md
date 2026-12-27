@@ -34,26 +34,26 @@ object.
 
 | Measure | Before | After |
 | --- | ---: | ---: |
-| Production physical lines | 592 | 1,228 |
+| Production physical lines | 592 | 1,237 |
 | `AgentApprovalView` physical lines | 592 | 425 |
-| Framework-neutral machine module lines | 0 | 631 |
+| Framework-neutral machine module lines | 0 | 640 |
 | Largest machine module lines | 0 | 225 |
 | Browser actor adapter lines | 0 | 172 |
-| Direct machine and graph test lines | 0 | 704 |
+| Direct machine and graph test lines | 0 | 787 |
 | Component behavior tests | 16 | 16, unchanged |
 | React `useState` calls in the view | 10 | 0 |
 | React effect hooks in the view | 3 | 1 |
 | React effect lines | 56 | 9 |
 
-The production implementation grew by 636 physical lines. Most of that cost is
+The production implementation grew by 645 physical lines. Most of that cost is
 the typed transition table, named guards and actions, actor contracts, and the
 browser adapter. The component dropped 167 lines and no longer needs its
 hotspot exception.
 
-The 631 machine lines are split across a 73-line contract, 225-line setup,
-116-line root statechart, 27-line request region, 93-line workflow region,
+The 640 machine lines are split across a 73-line contract, 225-line setup,
+119-line root statechart, 27-line request region, 99-line workflow region,
 49-line reauthentication state, 35-line trace helper, and 13-line public entry
-point. This adds 57 lines compared with the original single-file pilot,
+point. This adds 66 lines compared with the original single-file pilot,
 but the root definition no longer contains the parallel request region,
 workflow region, and nested reauthentication states inline.
 
@@ -63,9 +63,9 @@ and every decision or recovery effect.
 
 ## Test and graph results
 
-The focused uninstrumented run completed 25 tests in 2.11 seconds. That run
-contains the 16 preserved component tests and nine new machine tests. Scoped
-coverage completed in 2.11 seconds of Vitest time and reported:
+The focused uninstrumented run completed 27 tests in 2.92 seconds. That run
+contains the 16 preserved component tests and 11 new machine tests. Scoped
+coverage completed in 2.23 seconds of Vitest time and reported:
 
 | Coverage | Result |
 | --- | ---: |
@@ -82,8 +82,8 @@ under instrumentation, so the coverage figures above use the affected view,
 machine, and browser adapter with both the component and machine tests.
 
 The graph checks assert that 16 stable state nodes are reachable and that the
-declared graph has 27 transitions. Fifteen bounded scenarios generate 227
-shortest paths, 494 simple paths, and 1,594 traversed transition instances.
+declared graph has 29 transitions. Fifteen bounded scenarios generate 230
+shortest paths, 898 simple paths, and 1,615 traversed transition instances.
 Each scenario stops after 250 adjacency iterations. Transient routing nodes
 settle in the same macrostep, so the stable state count excludes the three
 explicit routing nodes.
@@ -108,11 +108,16 @@ The tests also make three existing behaviors explicit:
 - selecting an unlinked OAuth provider is ignored; and
 - leaving request or host loading aborts the invoked actor.
 
+The PR review loop found two more interruption cases. The machine now retains a
+signed-in account change received while the agent request is loading, so OAuth
+resumption can reject the changed identity. Canceling while sign-in methods are
+loading now returns to review and aborts the provider actor.
+
 ## Pilot assessment
 
 The machine makes interruption and cancellation rules easier to test without
 React, and the graph check found a real missing guard. The cost is substantial:
-636 more production lines and a larger API vocabulary for one view. Splitting
+645 more production lines and a larger API vocabulary for one view. Splitting
 the authoring concerns makes the statechart easier to scan, but does not remove
 that cost. The second pilot should compare whether an import drawer finds a
 similar defect and whether its effect reduction justifies the same amount of

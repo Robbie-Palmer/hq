@@ -12,6 +12,11 @@ description = "Test Personal Finance API"
 depends = ["install"]
 run = "pnpm test"
 
+[tasks."test:integration"]
+description = "Test auth and fund data in workerd against disposable PostgreSQL"
+depends = ["install"]
+run = "bash scripts/test-integration.sh"
+
 [tasks."test:coverage"]
 description = "Test Personal Finance API with coverage"
 depends = ["install"]

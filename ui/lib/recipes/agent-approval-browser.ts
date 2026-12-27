@@ -1,3 +1,8 @@
+import {
+  readBrowserStorage,
+  removeBrowserStorage,
+  writeBrowserStorageJson,
+} from "browser-base/storage";
 import { fromPromise } from "xstate";
 import {
   decideAgentApproval,
@@ -6,11 +11,6 @@ import {
   getAgentHost,
 } from "@/lib/api/agents";
 import { authClient } from "@/lib/auth-client";
-import {
-  readBrowserStorage,
-  removeBrowserStorage,
-  writeBrowserStorageJson,
-} from "@/lib/browser/storage";
 import {
   type ApprovalPageState,
   type ApprovalProvider,

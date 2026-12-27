@@ -40,6 +40,9 @@ on:
         default: ""
         type: string
     secrets:
+      CLOUDFLARE_R2_CREDENTIALS:
+        description: Optional managed R2 credential bundle for backup operations
+        required: false
       DOPPLER_TOKEN:
         description: Config-scoped token for secret_config_ref
         required: true
@@ -86,6 +89,7 @@ jobs:
       - name: Run generated operation
         env:
           ACTION: ${{ inputs.action }}
+          CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           EXPECTED_PLAN_SHA256: ${{ inputs.expected_plan_sha256 }}
           OPERATIONS_GITHUB_ENVIRONMENT: ${{ inputs.github_environment }}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useMachine } from "@xstate/react";
 import { Bot, Check, LoaderCircle, Lock, X } from "lucide-react";
 import Link from "next/link";
@@ -10,7 +11,6 @@ import {
   type Provider,
   ProviderIcon,
 } from "@/components/recipes/auth-providers";
-import { Button } from "@/components/ui/button";
 import type { AgentDetail } from "@/lib/api/agents";
 import { authClient } from "@/lib/auth-client";
 import { browserAgentApprovalMachine } from "@/lib/recipes/agent-approval-browser";

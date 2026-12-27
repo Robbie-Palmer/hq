@@ -946,6 +946,14 @@ a state machine, a cyclic state graph, or another processing model entirely.`,
     type: "library",
   },
   {
+    name: "Transformers",
+    added: "2026-11-07",
+    description:
+      "Hugging Face library for pretrained model loading, processing, training, and inference",
+    website: "https://huggingface.co/docs/transformers/",
+    type: "library",
+  },
+  {
     name: "Jenkins",
     added: "2026-01-04",
     description:
@@ -1072,6 +1080,36 @@ a state machine, a cyclic state graph, or another processing model entirely.`,
     type: "library",
   },
   {
+    name: "fastai",
+    added: "2026-11-07",
+    description:
+      "High-level PyTorch library for transfer learning and model training",
+    website: "https://docs.fast.ai/",
+    type: "library",
+  },
+  {
+    name: "timm",
+    added: "2026-11-07",
+    description: "PyTorch image models and pretrained weight catalog",
+    website: "https://huggingface.co/docs/timm/",
+    type: "library",
+  },
+  {
+    name: "torchmil",
+    added: "2026-11-07",
+    description: "PyTorch library for deep multiple instance learning",
+    website: "https://torchmil.readthedocs.io/",
+    type: "library",
+  },
+  {
+    name: "Ultralytics",
+    added: "2026-11-07",
+    description:
+      "Computer vision training library for detection, segmentation, classification, and pose models",
+    website: "https://docs.ultralytics.com/",
+    type: "library",
+  },
+  {
     name: "RabbitMQ",
     added: "2026-01-04",
     description: "A broker for asynchronous messaging and task distribution",
@@ -1150,6 +1188,29 @@ a state machine, a cyclic state graph, or another processing model entirely.`,
     added: "2026-01-04",
     description: "An SDK for reading pathology image formats",
     website: "https://github.com/openslide/openslide-python",
+    type: "library",
+  },
+  {
+    name: "cuCIM",
+    added: "2026-11-07",
+    description:
+      "GPU-accelerated readers and image operations for large biomedical images",
+    website: "https://github.com/rapidsai/cucim",
+    type: "library",
+  },
+  {
+    name: "nvImageCodec",
+    added: "2026-11-07",
+    description: "NVIDIA codec framework for CPU and GPU image decoding",
+    website: "https://docs.nvidia.com/cuda/nvimagecodec/",
+    type: "library",
+  },
+  {
+    name: "wsidicom",
+    added: "2026-11-07",
+    description:
+      "Python library for reading and writing DICOM whole-slide images",
+    website: "https://github.com/imi-bigpicture/wsidicom",
     type: "library",
   },
   {
@@ -1584,6 +1645,59 @@ Timers can also have names. For example, \`~pasta{10%minutes}\` creates a ten-mi
     type: "platform",
   },
   {
+    name: "Attic",
+    added: "2026-12-13",
+    description:
+      "Self-hosted Nix binary cache with authenticated uploads, managed signing, deduplicated storage, and garbage collection",
+    website: "https://docs.attic.rs",
+    type: "tool",
+  },
+  {
+    name: "Steam",
+    added: "2026-12-20",
+    description:
+      "PC game platform and controller-first library used as the Vector couch-gaming shell",
+    website: "https://store.steampowered.com",
+    type: "platform",
+  },
+  {
+    name: "RetroArch",
+    added: "2026-12-20",
+    description:
+      "Cross-platform frontend and libretro runtime for console emulation",
+    website: "https://www.retroarch.com",
+    type: "tool",
+  },
+  {
+    name: "Dolphin Emulator",
+    added: "2026-12-20",
+    description: "GameCube and Wii emulator with controller and save support",
+    website: "https://dolphin-emu.org",
+    type: "tool",
+  },
+  {
+    name: "RPCS3",
+    added: "2026-12-20",
+    description: "Open-source PlayStation 3 emulator and debugger",
+    website: "https://rpcs3.net",
+    type: "tool",
+  },
+  {
+    name: "RomM",
+    added: "2026-12-20",
+    description:
+      "Self-hosted game-library catalog with platform metadata, artwork, and private browser access",
+    website: "https://romm.app",
+    type: "tool",
+  },
+  {
+    name: "MariaDB",
+    added: "2026-12-20",
+    description: "Open-source relational database compatible with MySQL",
+    website: "https://mariadb.org",
+    type: "database",
+  },
+  {
     name: "msi-ec",
     added: "2026-11-02",
     description:
@@ -1674,6 +1788,29 @@ Timers can also have names. For example, \`~pasta{10%minutes}\` creates a ten-mi
     type: "tool",
   },
   {
+    name: "FlareSolverr",
+    added: "2026-12-19",
+    description: "Headless-browser compatibility proxy for challenged indexers",
+    website: "https://github.com/FlareSolverr/FlareSolverr",
+    type: "tool",
+  },
+  {
+    name: "Bindery",
+    added: "2026-12-20",
+    description:
+      "Self-hosted ebook and audiobook manager for acquiring and organizing a personal library",
+    website: "https://github.com/vavallee/bindery",
+    type: "tool",
+  },
+  {
+    name: "ShelfBridge",
+    added: "2026-12-20",
+    description:
+      "Torznab bridge that presents ebook search sources to indexer and library managers",
+    website: "https://github.com/selmant/shelfbridge",
+    type: "tool",
+  },
+  {
     name: "qBittorrent",
     added: "2026-08-23",
     description: "Open source BitTorrent client with a scriptable WebUI API",
@@ -1735,5 +1872,13 @@ Timers can also have names. For example, \`~pasta{10%minutes}\` creates a ten-mi
       "Open source API for current and historical reference exchange rates from official sources",
     website: "https://frankfurter.dev",
     type: "platform",
+  },
+  {
+    name: "Cedar",
+    added: "2026-11-07",
+    description:
+      "Policy language and evaluation engine for application authorization",
+    website: "https://www.cedarpolicy.com/",
+    type: "library",
   },
 ];

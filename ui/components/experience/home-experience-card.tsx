@@ -1,6 +1,6 @@
+import { Card } from "@hq/ui/card";
 import Image from "next/image";
 import Link from "next/link";
-import { Card } from "@/components/ui/card";
 import type { Experience } from "@/lib/api/experience";
 import {
   formatExperienceDateRange,

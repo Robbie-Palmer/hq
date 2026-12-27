@@ -94,11 +94,14 @@ export const agentApprovalMachine = agentApprovalSetup.createMachine({
     missingIntent: {},
     loadingAgent: {
       on: {
-        SESSION_CHANGED: {
-          guard: "sessionEventIsSignedOut",
-          target: "signedOut",
-          actions: "storeSession",
-        },
+        SESSION_CHANGED: [
+          {
+            guard: "sessionEventIsSignedOut",
+            target: "signedOut",
+            actions: "storeSession",
+          },
+          { actions: "storeSession" },
+        ],
       },
       invoke: {
         id: "loadAgent",

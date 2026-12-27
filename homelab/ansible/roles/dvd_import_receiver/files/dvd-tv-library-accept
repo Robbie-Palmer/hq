@@ -1,0 +1,195 @@
+#!/bin/bash
+
+set -euo pipefail
+
+media_root="${DVD_IMPORT_MEDIA_ROOT:-/Volumes/Expansion/Media}"
+incoming_root="$media_root/.dvd-import-incoming"
+tv_root="$media_root/TV"
+receiver_lock="$media_root/.dvd-import-receiver.lock"
+
+if [[ $# -ne 6 ]]; then
+  echo "Usage: dvd-tv-library-accept status|publish TOKEN ENCODED_SERIES SEASON ENCODED_STEM SHA256" >&2
+  exit 64
+fi
+
+action="$1"
+token="$2"
+encoded_series="$3"
+season_number="$4"
+encoded_stem="$5"
+claimed_hash="$(printf '%s' "$6" | /usr/bin/tr 'A-F' 'a-f')"
+
+decode_name() {
+  local encoded_name="${1//-/+}"
+  encoded_name="${encoded_name//_/\/}"
+
+  case $((${#encoded_name} % 4)) in
+    2) encoded_name="${encoded_name}==" ;;
+    3) encoded_name="${encoded_name}=" ;;
+    0) ;;
+    *) return 1 ;;
+  esac
+
+  printf '%s' "$encoded_name" | /usr/bin/base64 -D
+}
+
+series_name="$(decode_name "$encoded_series")" || {
+  echo "Invalid encoded series name." >&2
+  exit 64
+}
+output_stem="$(decode_name "$encoded_stem")" || {
+  echo "Invalid encoded episode name." >&2
+  exit 64
+}
+
+if [[ ! "$season_number" =~ ^[0-9]{2}$ || "$season_number" == "00" ]]; then
+  echo "Invalid season number." >&2
+  exit 64
+fi
+
+if [[ ! "$claimed_hash" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "Invalid claimed SHA-256 hash." >&2
+  exit 64
+fi
+
+if [[ -z "$series_name" || "$series_name" == "." || "$series_name" == ".." || \
+  "$series_name" == *'/'* || "$series_name" == *[[:cntrl:]]* || \
+  -z "$output_stem" || "$output_stem" == "." || "$output_stem" == ".." || \
+  "$output_stem" == *'/'* || "$output_stem" == *[[:cntrl:]]* ]]; then
+  echo "Invalid TV import name." >&2
+  exit 64
+fi
+
+expected_token="$(printf '%s' "$series_name|$season_number|$output_stem" | /usr/bin/shasum -a 256 | /usr/bin/cut -c1-16)"
+if [[ "$token" != "$expected_token" ]]; then
+  echo "TV episode token does not match its destination." >&2
+  exit 64
+fi
+
+incoming_dir="$incoming_root/tv-$token"
+destination_dir="$tv_root/$series_name/Season $season_number"
+media_name="$output_stem.mkv"
+checksum_name="$output_stem.mkv.sha256"
+incoming_file="$incoming_dir/$media_name"
+incoming_checksum="$incoming_dir/$checksum_name"
+destination_file="$destination_dir/$media_name"
+destination_checksum="$destination_dir/$checksum_name"
+
+file_hash_matches_claim() {
+  local media_file="$1"
+  local actual_hash
+
+  [[ -f "$media_file" ]] || return 1
+  actual_hash="$(/usr/bin/shasum -a 256 "$media_file" | /usr/bin/awk '{ print $1 }')"
+  [[ "$actual_hash" == "$claimed_hash" ]]
+}
+
+pair_is_valid() {
+  local media_file="$1"
+  local checksum_file="$2"
+  local expected_hash
+
+  [[ -f "$media_file" && -f "$checksum_file" ]] || return 1
+  expected_hash="$(/usr/bin/awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
+  [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
+  [[ "$expected_hash" == "$claimed_hash" ]] || return 1
+  file_hash_matches_claim "$media_file"
+}
+
+incoming_pair_is_valid() {
+  local -a entries=()
+  local entry
+
+  [[ -d "$incoming_dir" && ! -L "$incoming_dir" ]] || return 1
+  while IFS= read -r -d '' entry; do
+    entries+=("$entry")
+  done < <(find "$incoming_dir" -mindepth 1 -maxdepth 1 -print0)
+  [[ ${#entries[@]} -eq 2 ]] || return 1
+  [[ ! -L "$incoming_file" && ! -L "$incoming_checksum" ]] || return 1
+  pair_is_valid "$incoming_file" "$incoming_checksum"
+}
+
+acquire_receiver_lock() {
+  if ! mkdir "$receiver_lock" 2>/dev/null; then
+    echo "Another DVD receiver operation is in progress." >&2
+    exit 75
+  fi
+  trap 'rmdir "$receiver_lock" 2>/dev/null || true' EXIT HUP INT TERM
+}
+
+mkdir -p "$incoming_root" "$tv_root"
+
+case "$action" in
+  status)
+    if pair_is_valid "$destination_file" "$destination_checksum"; then
+      echo "published"
+    elif [[ -e "$destination_file" || -e "$destination_checksum" ]]; then
+      if [[ ! -e "$destination_file" ]] || file_hash_matches_claim "$destination_file"; then
+        echo "incoming"
+      else
+        echo "Jellyfin has a conflicting copy of $media_name." >&2
+        exit 3
+      fi
+    elif [[ -e "$incoming_dir" ]]; then
+      echo "incoming"
+    else
+      echo "ready"
+    fi
+    ;;
+  publish)
+    acquire_receiver_lock
+    if pair_is_valid "$destination_file" "$destination_checksum"; then
+      echo "published"
+      exit 0
+    fi
+
+    if ! incoming_pair_is_valid; then
+      echo "Checksum verification failed for $incoming_file." >&2
+      exit 5
+    fi
+
+    if [[ -e "$destination_file" ]] && ! file_hash_matches_claim "$destination_file"; then
+      echo "Refusing to overwrite the conflicting episode $destination_file." >&2
+      exit 3
+    fi
+
+    mkdir -p "$destination_dir"
+    linked_media=false
+    linked_checksum=false
+    if [[ ! -e "$destination_file" ]]; then
+      if ! ln "$incoming_file" "$destination_file"; then
+        echo "Refusing to overwrite an episode created concurrently." >&2
+        exit 3
+      fi
+      linked_media=true
+    fi
+    if [[ ! -e "$destination_checksum" ]]; then
+      if ! ln "$incoming_checksum" "$destination_checksum"; then
+        if [[ "$linked_media" == true && "$destination_file" -ef "$incoming_file" ]]; then
+          rm -f -- "$destination_file"
+        fi
+        echo "Refusing to overwrite a checksum created concurrently." >&2
+        exit 3
+      fi
+      linked_checksum=true
+    fi
+    if ! pair_is_valid "$destination_file" "$destination_checksum"; then
+      if [[ "$linked_media" == true && "$destination_file" -ef "$incoming_file" ]]; then
+        rm -f -- "$destination_file"
+      fi
+      if [[ "$linked_checksum" == true && "$destination_checksum" -ef "$incoming_checksum" ]]; then
+        rm -f -- "$destination_checksum"
+      fi
+      echo "The episode destination changed while it was being published." >&2
+      exit 3
+    fi
+    rm -f -- "$incoming_file" "$incoming_checksum"
+    rmdir "$incoming_dir"
+    echo "$media_name: OK"
+    echo "published"
+    ;;
+  *)
+    echo "Action must be status or publish." >&2
+    exit 64
+    ;;
+esac
