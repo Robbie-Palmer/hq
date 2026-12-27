@@ -42,16 +42,26 @@ record.
 ## Commands
 
 ```bash
+mise //data-products/cptac/lscc-public:pull
 mise //data-products/cptac/lscc-public:check
 mise //data-products/cptac/lscc-public:repro
 mise //data-products/cptac/lscc-public:verify:live
 ```
+
+`pull` restores the six pinned JSONL snapshots and the derived outputs from the
+product's `s3://dvc/cptac-lscc-public` prefix in the shared private R2 bucket.
+Local access uses the established `personal-site/dev_ml_pipelines` Doppler
+configuration; CI maps its read-only R2 credentials onto the same DVC remote.
+This is the deterministic restore path for an empty checkout and does not
+requery live repositories.
 
 `refresh` is an explicit source-maintenance operation. It reads public metadata
 from TCIA, PDC, and GDC and rewrites the pinned snapshots. After review, update
 the six JSONL DVC pointers with `dvc add`; Git retains only their content hashes.
 Review release IDs, rights, exclusion counts, record-count changes, and DVC
 hashes before committing a refresh.
+Run `mise //data-products/cptac/lscc-public:push` after that review so every new
+DVC object is available before merging the pointer update.
 
 ## Primary sources
 

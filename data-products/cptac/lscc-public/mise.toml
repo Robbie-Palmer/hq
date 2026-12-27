@@ -57,6 +57,16 @@ run = "uv run --locked cptac-lscc-source publish"
 description = "Reproduce the CPTAC-LSCC source product through DVC"
 run = "bash ../../../ml-pipelines/scripts/dvc.sh repro"
 
+[tasks.pull]
+description = "Restore pinned CPTAC-LSCC snapshots and outputs from R2"
+env = { DOPPLER_PROJECT = "personal-site", DOPPLER_ML_PIPELINES_CONFIG = "dev_ml_pipelines" }
+run = "bash ../../../ml-pipelines/scripts/doppler-pipeline-env.sh bash ../../../ml-pipelines/scripts/dvc.sh pull"
+
+[tasks.push]
+description = "Publish pinned CPTAC-LSCC snapshots and outputs to R2"
+env = { DOPPLER_PROJECT = "personal-site", DOPPLER_ML_PIPELINES_CONFIG = "dev_ml_pipelines" }
+run = "bash ../../../ml-pipelines/scripts/doppler-pipeline-env.sh bash ../../../ml-pipelines/scripts/dvc.sh push"
+
 [tasks.check]
 description = "Run deterministic metadata-only CPTAC-LSCC checks"
 depends = ["lint", "typecheck", "test:coverage"]

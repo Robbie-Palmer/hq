@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "product_id": "cptac-lscc-public-v1",
-  "snapshot_retrieved_at": "2026-11-11T08:36:11+00:00",
+  "gdc_data_release_version": "46.0",
   "cohort": {
     "publisher": "Clinical Proteomic Tumor Analysis Consortium",
     "collection_id": "CPTAC-LSCC",

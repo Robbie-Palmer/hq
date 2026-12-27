@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -97,7 +98,10 @@ def test_pdc_catalog_and_snapshots_normalize_repository_records(
     ]
     assert study_uuids == {"PDC1": "study-uuid"}
 
+    queries: list[str] = []
+
     def fake_graphql(query: str) -> dict[str, object]:
+        queries.append(query)
         if "biospecimenPerStudy" in query:
             return {"biospecimenPerStudy": [{"aliquot_id": "aliquot-1", "case_id": "case-1"}]}
         if "clinicalPerStudy" in query:
@@ -108,10 +112,19 @@ def test_pdc_catalog_and_snapshots_normalize_repository_records(
                 ]
             }
         if "filesPerStudy" in query:
-            return {"filesPerStudy": [{"file_id": "file-1"}]}
+            return {
+                "filesPerStudy": [
+                    {
+                        "file_id": "file-1",
+                        "pdc_study_id": "PDC1",
+                        "study_id": "study-uuid",
+                    }
+                ]
+            }
         return {
             "study": [
                 {
+                    "pdc_study_id": "PDC1",
                     "study_id": "study-uuid",
                     "filesCount": [{"files_count": 1}],
                 }
@@ -134,6 +147,8 @@ def test_pdc_catalog_and_snapshots_normalize_repository_records(
     assert result[3][0]["native_id"] == "PDC1:case-1"
     assert result[4][0]["native_id"] == "file-1"
     assert result[5] == {"PDC1": 1}
+    assert all('study_id: "study-uuid"' in query for query in queries)
+    assert not any("pdc_study_id:" in query for query in queries)
 
 
 def test_gdc_pagination_and_snapshot_normalization(
@@ -186,7 +201,7 @@ def test_refresh_snapshots_writes_manifest_and_checksums(
                 "pdc_study_ids": ["PDC1"],
                 "pdc_expected_clinical_record_count": 1,
                 "pdc_expected_excluded_clinical_rows": {"PDC1": 2},
-                "snapshot_retrieved_at": "2026-01-01T00:00:00+00:00",
+                "gdc_data_release_version": "46.0",
             }
         ),
         encoding="utf-8",
@@ -242,6 +257,7 @@ def test_refresh_snapshots_writes_manifest_and_checksums(
 
     assert manifest.product_id == "cptac-test"
     assert manifest.gdc_data_release_version == "46.0"
+    datetime.fromisoformat(manifest.retrieved_at)
     assert manifest.excluded_pdc_clinical_rows == {"PDC1": 2}
     assert len(manifest.files) == 9
     assert all(len(item.sha256) == 64 for item in manifest.files)
@@ -260,3 +276,75 @@ def test_refresh_snapshots_writes_manifest_and_checksums(
     contract_path.write_text(json.dumps(contract), encoding="utf-8")
     with pytest.raises(acquisition.AcquisitionError, match="identity-less clinical rows drifted"):
         acquisition.refresh_snapshots(tmp_path)
+
+    contract["pdc_expected_excluded_clinical_rows"] = {"PDC1": 2}
+    contract["gdc_data_release_version"] = "47.0"
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    with pytest.raises(acquisition.AcquisitionError, match="GDC release drifted"):
+        acquisition.refresh_snapshots(tmp_path)
+
+
+def test_refresh_preserves_snapshots_when_a_record_set_is_empty(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "contracts").mkdir()
+    (tmp_path / "contracts/sources.json").write_text(
+        json.dumps(
+            {
+                "gdc_data_release_version": "46.0",
+                "pdc_expected_clinical_record_count": 1,
+                "pdc_expected_excluded_clinical_rows": {},
+                "pdc_study_ids": ["PDC1"],
+                "product_id": "cptac-test",
+            }
+        ),
+        encoding="utf-8",
+    )
+    snapshots = tmp_path / "snapshots"
+    snapshots.mkdir()
+    marker = snapshots / "existing.jsonl"
+    marker.write_text('{"pinned":true}\n', encoding="utf-8")
+    native = {"repository": "PDC", "native_id": "record-1", "native": {"id": "1"}}
+    slide = {
+        "repository": "TCIA",
+        "native_id": "slide-1",
+        "native": {"Case_ID": "C3N-00001"},
+    }
+    version = PdcVersion(
+        pdc_study_id="PDC1",
+        study_id="study-uuid",
+        study_version="2",
+        is_latest_version="yes",
+    )
+    monkeypatch.setattr(
+        acquisition,
+        "_tcia_snapshots",
+        lambda: (
+            {"version_number": "15", "modified_gmt": "2026-01-01"},
+            {"download_type": "Pathology Images"},
+            [slide],
+        ),
+    )
+    monkeypatch.setattr(
+        acquisition,
+        "_pdc_snapshots",
+        lambda _study_ids: ([version], [native], [native], [native], [native], {}),
+    )
+    monkeypatch.setattr(
+        acquisition,
+        "_gdc_snapshots",
+        lambda _case_ids: (
+            {
+                "data_release": "Data Release 46.0",
+                "data_release_version": {"major": 46, "minor": 0},
+            },
+            [],
+            [native],
+        ),
+    )
+
+    with pytest.raises(acquisition.AcquisitionError, match="GDC cases"):
+        acquisition.refresh_snapshots(tmp_path)
+
+    assert marker.read_text(encoding="utf-8") == '{"pinned":true}\n'

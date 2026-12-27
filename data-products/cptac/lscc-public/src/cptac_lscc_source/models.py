@@ -40,7 +40,7 @@ class ArtifactPolicy(StrictModel):
 class SourceContract(StrictModel):
     schema_version: Literal["1.0.0"]
     product_id: str = Field(min_length=1)
-    snapshot_retrieved_at: str = Field(min_length=1)
+    gdc_data_release_version: str = Field(pattern=r"^\d+\.\d+$")
     cohort: CohortContract
     repositories: list[RepositoryContract] = Field(min_length=3, max_length=3)
     pdc_study_ids: list[str] = Field(min_length=1)

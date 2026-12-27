@@ -260,6 +260,8 @@ def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:
     manifest = SnapshotManifest.model_validate(read_json(root / "snapshots/snapshot-manifest.json"))
     if manifest.product_id != contract.product_id:
         raise ProductError("snapshot and source contract product identifiers differ")
+    if manifest.gdc_data_release_version != contract.gdc_data_release_version:
+        raise ProductError("snapshot GDC release differs from the source contract")
     _verify_snapshots(root, manifest)
 
     slides = _read_native(root / "snapshots/tcia-slides.jsonl")

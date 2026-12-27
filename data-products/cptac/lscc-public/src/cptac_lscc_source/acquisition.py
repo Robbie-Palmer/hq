@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import csv
 import io
+import shutil
+import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -111,6 +114,37 @@ def _pdc_catalog(study_ids: list[str]) -> tuple[list[PdcVersion], dict[str, str]
     return versions, study_uuid_by_pdc_id
 
 
+def _validated_pdc_study(value: object, *, pdc_study_id: str, study_id: str) -> dict[str, Any]:
+    if not isinstance(value, list) or len(value) != 1:
+        raise AcquisitionError(f"PDC study query did not return one record for {pdc_study_id}")
+    study = cast(dict[str, Any], value[0])
+    if study.get("study_id") != study_id or study.get("pdc_study_id") != pdc_study_id:
+        raise AcquisitionError(f"PDC study identity changed for {pdc_study_id}")
+    return study
+
+
+def _validated_pdc_files(
+    value: object,
+    *,
+    pdc_study_id: str,
+    study_id: str,
+    expected_files: int,
+) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        raise AcquisitionError(f"PDC file query failed for {pdc_study_id}")
+    files = cast(list[dict[str, Any]], value)
+    if any(
+        item.get("study_id") != study_id or item.get("pdc_study_id") != pdc_study_id
+        for item in files
+    ):
+        raise AcquisitionError(f"PDC file identity changed for {pdc_study_id}")
+    if len(files) != expected_files:
+        raise AcquisitionError(
+            f"PDC file query returned {len(files)} of {expected_files} files for {pdc_study_id}"
+        )
+    return files
+
+
 def _pdc_snapshots(
     study_ids: list[str],
 ) -> tuple[
@@ -128,22 +162,24 @@ def _pdc_snapshots(
     files: list[dict[str, Any]] = []
     missing_clinical_case_ids: dict[str, int] = {}
     for pdc_study_id in study_ids:
-        study_data = _graphql(
-            '{ study(pdc_study_id: "'
-            + pdc_study_id
-            + '", acceptDUA: true) { study_id pdc_study_id study_submitter_id study_name '
-            "study_description program_name project_name disease_type primary_site "
-            "analytical_fraction experiment_type cases_count aliquots_count "
-            "filesCount { data_category file_type files_count } } }"
-        ).get("study")
-        if not isinstance(study_data, list) or len(study_data) != 1:
-            raise AcquisitionError(f"PDC study query did not return one record for {pdc_study_id}")
-        study = cast(dict[str, Any], study_data[0])
+        study_id = study_uuid_by_pdc_id[pdc_study_id]
+        study = _validated_pdc_study(
+            _graphql(
+                '{ study(study_id: "'
+                + study_id
+                + '", acceptDUA: true) { study_id pdc_study_id study_submitter_id study_name '
+                "study_description program_name project_name disease_type primary_site "
+                "analytical_fraction experiment_type cases_count aliquots_count "
+                "filesCount { data_category file_type files_count } } }"
+            ).get("study"),
+            pdc_study_id=pdc_study_id,
+            study_id=study_id,
+        )
         studies.append(_native("PDC", str(study["study_id"]), study))
 
         biospecimen_data = _graphql(
-            '{ biospecimenPerStudy(pdc_study_id: "'
-            + pdc_study_id
+            '{ biospecimenPerStudy(study_id: "'
+            + study_id
             + '", acceptDUA: true) { aliquot_id aliquot_submitter_id sample_id '
             "sample_submitter_id case_id case_submitter_id aliquot_status case_status "
             "sample_status project_name sample_type disease_type primary_site pool taxon "
@@ -155,13 +191,13 @@ def _pdc_snapshots(
         for item in biospecimen_data:
             value = cast(dict[str, Any], item)
             value["pdc_study_id"] = pdc_study_id
-            value["study_id"] = study_uuid_by_pdc_id[pdc_study_id]
+            value["study_id"] = study_id
             native_id = f"{pdc_study_id}:{value['aliquot_id']}"
             biospecimens.append(_native("PDC", native_id, value))
 
         clinical_data = _graphql(
-            '{ clinicalPerStudy(pdc_study_id: "'
-            + pdc_study_id
+            '{ clinicalPerStudy(study_id: "'
+            + study_id
             + '", acceptDUA: true) { case_id case_submitter_id status disease_type '
             "primary_site consent_type ethnicity gender race cause_of_death days_to_birth "
             "days_to_death year_of_birth year_of_death age_at_index morphology "
@@ -178,29 +214,24 @@ def _pdc_snapshots(
                 )
                 continue
             value["pdc_study_id"] = pdc_study_id
-            value["study_id"] = study_uuid_by_pdc_id[pdc_study_id]
+            value["study_id"] = study_id
             native_id = f"{pdc_study_id}:{value['case_id']}"
             clinical.append(_native("PDC", native_id, value))
 
-        file_data = _graphql(
-            '{ filesPerStudy(study_id: "'
-            + study_uuid_by_pdc_id[pdc_study_id]
-            + '", offset: 0, limit: 10000) { study_id pdc_study_id study_submitter_id '
-            "study_name file_id file_name file_submitter_id file_type md5sum file_location "
-            "file_size data_category file_format } }"
-        ).get("filesPerStudy")
-        if not isinstance(file_data, list):
-            raise AcquisitionError(f"PDC file query failed for {pdc_study_id}")
         expected_files = sum(int(item["files_count"]) for item in study.get("filesCount", []))
-        if len(file_data) != expected_files:
-            raise AcquisitionError(
-                f"PDC file query returned {len(file_data)} of {expected_files} files "
-                f"for {pdc_study_id}"
-            )
-        files.extend(
-            _native("PDC", str(cast(dict[str, Any], item)["file_id"]), cast(dict[str, Any], item))
-            for item in file_data
+        file_data = _validated_pdc_files(
+            _graphql(
+                '{ filesPerStudy(study_id: "'
+                + study_id
+                + '", offset: 0, limit: 10000) { study_id pdc_study_id study_submitter_id '
+                "study_name file_id file_name file_submitter_id file_type md5sum file_location "
+                "file_size data_category file_format } }"
+            ).get("filesPerStudy"),
+            pdc_study_id=pdc_study_id,
+            study_id=study_id,
+            expected_files=expected_files,
         )
+        files.extend(_native("PDC", str(item["file_id"]), item) for item in file_data)
     return (
         versions,
         sorted(studies, key=lambda item: item["native_id"]),
@@ -289,6 +320,19 @@ def _snapshot_file(path: Path, root: Path, records: int) -> SnapshotFile:
     return SnapshotFile(path=str(path.relative_to(root)), sha256=sha256_file(path), records=records)
 
 
+def _replace_snapshot_directory(current: Path, staged: Path) -> None:
+    backup = current.with_name(f".{current.name}.backup")
+    if backup.exists():
+        raise AcquisitionError(f"stale snapshot backup exists: {backup}")
+    current.replace(backup)
+    try:
+        staged.replace(current)
+    except Exception:
+        backup.replace(current)
+        raise
+    shutil.rmtree(backup)
+
+
 def refresh_snapshots(root: Path = PROJECT_DIR) -> SnapshotManifest:
     contract = cast(dict[str, Any], read_json(root / "contracts/sources.json"))
     study_ids = cast(list[str], contract["pdc_study_ids"])
@@ -316,45 +360,72 @@ def refresh_snapshots(root: Path = PROJECT_DIR) -> SnapshotManifest:
         )
     case_ids = sorted({str(item["native"]["Case_ID"]) for item in tcia_slides})
     gdc_status, gdc_cases, gdc_files = _gdc_snapshots(case_ids)
-
-    written: list[tuple[Path, int]] = []
-    for name, value in (
-        (
-            "tcia-collection.json",
-            {"collection": collection, "pathology_download": pathology_download},
-        ),
-        ("gdc-status.json", gdc_status),
-    ):
-        path = snapshots / name
-        write_json(path, value)
-        written.append((path, 1))
-    for name, values in (
-        ("tcia-slides.jsonl", tcia_slides),
-        ("pdc-studies.jsonl", pdc_studies),
-        ("pdc-biospecimens.jsonl", pdc_biospecimens),
-        ("pdc-clinical.jsonl", pdc_clinical),
-        ("pdc-files.jsonl", pdc_files),
-        ("gdc-cases.jsonl", gdc_cases),
-        ("gdc-files.jsonl", gdc_files),
-    ):
-        path = snapshots / name
-        write_jsonl(path, values)
-        written.append((path, len(values)))
-
+    record_sets = {
+        "TCIA slides": tcia_slides,
+        "PDC studies": pdc_studies,
+        "PDC biospecimens": pdc_biospecimens,
+        "PDC clinical records": pdc_clinical,
+        "PDC files": pdc_files,
+        "GDC cases": gdc_cases,
+        "GDC files": gdc_files,
+    }
+    empty_sets = [name for name, values in record_sets.items() if not values]
+    if empty_sets:
+        raise AcquisitionError("refresh returned empty record sets: " + ", ".join(empty_sets))
     gdc_version = gdc_status.get("data_release_version", {})
-    manifest = SnapshotManifest(
-        schema_version="1.0.0",
-        product_id=str(contract["product_id"]),
-        retrieved_at=str(contract["snapshot_retrieved_at"]),
-        tcia_collection_version=str(collection["version_number"]),
-        tcia_collection_modified_gmt=str(collection["modified_gmt"]),
-        pdc_versions=pdc_versions,
-        gdc_data_release=str(gdc_status["data_release"]),
-        gdc_data_release_version=f"{gdc_version['major']}.{gdc_version['minor']}",
-        excluded_pdc_clinical_rows=missing_clinical_case_ids,
-        files=[_snapshot_file(path, root, records) for path, records in written],
-    )
-    write_json(snapshots / "snapshot-manifest.json", manifest)
+    actual_gdc_version = f"{gdc_version['major']}.{gdc_version['minor']}"
+    expected_gdc_version = str(contract["gdc_data_release_version"])
+    if actual_gdc_version != expected_gdc_version:
+        raise AcquisitionError(
+            f"GDC release drifted: expected {expected_gdc_version}, received {actual_gdc_version}"
+        )
+
+    with tempfile.TemporaryDirectory(prefix=".cptac-refresh-", dir=root) as temp_dir:
+        staged_root = Path(temp_dir)
+        staged_snapshots = staged_root / "snapshots"
+        shutil.copytree(snapshots, staged_snapshots)
+        written: list[tuple[Path, int]] = []
+        for name, value in (
+            (
+                "tcia-collection.json",
+                {"collection": collection, "pathology_download": pathology_download},
+            ),
+            ("gdc-status.json", gdc_status),
+        ):
+            path = staged_snapshots / name
+            write_json(path, value)
+            written.append((path, 1))
+        for name, values in (
+            ("tcia-slides.jsonl", tcia_slides),
+            ("pdc-studies.jsonl", pdc_studies),
+            ("pdc-biospecimens.jsonl", pdc_biospecimens),
+            ("pdc-clinical.jsonl", pdc_clinical),
+            ("pdc-files.jsonl", pdc_files),
+            ("gdc-cases.jsonl", gdc_cases),
+            ("gdc-files.jsonl", gdc_files),
+        ):
+            path = staged_snapshots / name
+            write_jsonl(path, values)
+            written.append((path, len(values)))
+
+        manifest = SnapshotManifest(
+            schema_version="1.0.0",
+            product_id=str(contract["product_id"]),
+            retrieved_at=datetime.now(UTC).isoformat(),
+            tcia_collection_version=str(collection["version_number"]),
+            tcia_collection_modified_gmt=str(collection["modified_gmt"]),
+            pdc_versions=pdc_versions,
+            gdc_data_release=str(gdc_status["data_release"]),
+            gdc_data_release_version=actual_gdc_version,
+            excluded_pdc_clinical_rows=missing_clinical_case_ids,
+            files=[_snapshot_file(path, staged_root, records) for path, records in written],
+        )
+        write_json(staged_snapshots / "snapshot-manifest.json", manifest)
+        for item in manifest.files:
+            staged_path = staged_root / item.path
+            if not staged_path.is_file() or sha256_file(staged_path) != item.sha256:
+                raise AcquisitionError(f"staged snapshot failed validation: {item.path}")
+        _replace_snapshot_directory(snapshots, staged_snapshots)
     return manifest
 
 

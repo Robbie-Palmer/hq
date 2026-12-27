@@ -292,6 +292,18 @@ def test_publish_rejects_changed_snapshot(tmp_path: Path, published_root: Path) 
         publish_product(tmp_path)
 
 
+def test_publish_rejects_gdc_release_mismatch(tmp_path: Path, published_root: Path) -> None:
+    contracts = tmp_path / "contracts"
+    contracts.mkdir()
+    contract = json.loads((PROJECT_DIR / "contracts/sources.json").read_text(encoding="utf-8"))
+    contract["gdc_data_release_version"] = "47.0"
+    write_json(contracts / "sources.json", contract)
+    (tmp_path / "snapshots").symlink_to(published_root / "snapshots", target_is_directory=True)
+
+    with pytest.raises(ProductError, match="GDC release differs"):
+        publish_product(tmp_path)
+
+
 def test_contract_forbids_artifact_bytes() -> None:
     payload = json.loads((PROJECT_DIR / "contracts/sources.json").read_text(encoding="utf-8"))
     payload["artifact_policy"]["commit_artifact_bytes"] = True
