@@ -26,6 +26,8 @@ Current products:
   provider-specific masks, rights, checksums, and gated access contract.
 - `airaqc/tcga-public-pilot`: source-native AIRAQc annotations and referenced
   TCGA slides for the fixed 24-slide pilot.
+- `colorectal/multistain-epithelium`: source-native colorectal TMA core images,
+  epithelium masks, H&E, IHC markers, and ISH probes and controls.
 - `camelyon/roi`: source-native CAMELYON16 slides and compatible annotated
   CAMELYON17 slides, XML lesion ROIs, rights, checksums, and challenge roles.
 - `gdc/tcga-image-genomics`: source-native GDC metadata linking TCGA diagnostic

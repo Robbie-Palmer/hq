@@ -15,6 +15,7 @@ from data_artifacts.files import (
     sha256_file,
     sha256_tree,
     source_fingerprint,
+    write_bytes,
     write_json,
     write_jsonl,
 )
@@ -44,6 +45,14 @@ def test_json_lines_report_written_bytes(tmp_path: Path) -> None:
     size = write_jsonl(path, [{"id": 1}, {"id": 2}])
     assert size == path.stat().st_size
     assert read_jsonl(path) == [{"id": 1}, {"id": 2}]
+
+
+def test_artifact_writes_replace_existing_files_without_partial_outputs(tmp_path: Path) -> None:
+    path = tmp_path / "nested/artifact.bin"
+    write_bytes(path, b"first")
+    write_bytes(path, b"second")
+    assert path.read_bytes() == b"second"
+    assert not list(path.parent.glob(f".{path.name}.*.tmp"))
 
 
 def test_yaml_reader_accepts_yaml_comments(tmp_path: Path) -> None:
