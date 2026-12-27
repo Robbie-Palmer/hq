@@ -31,6 +31,8 @@ export function saveFundScenarios(
   if (
     data.localDatasetId !== edit.localDatasetId ||
     data.settings.baseCurrency !== "GBP" ||
+    !members.has(edit.memberId) ||
+    (scope.kind === "member" && scope.memberId !== edit.memberId) ||
     JSON.stringify(current) !== JSON.stringify(previous) ||
     previous.some((scenario) => scenario.memberId !== edit.memberId) ||
     scenarios.some(

@@ -23,6 +23,7 @@ import {
   type RetirementProjectionFacts,
   type RetirementProjectionRangeComparison,
 } from "@/personal-finance-app/domain";
+import { firstWithdrawalDate } from "../domain/account";
 import { type Currency, DEFAULT_BASE_CURRENCY } from "../domain/currency";
 import { fundTaxProfiles } from "../domain/equityFunds";
 import {
@@ -156,9 +157,16 @@ export function retirementAccounts(
     });
   const eligible = accounts.flatMap((account) => {
     const owner = owners.get(account.id);
+    const policy = plannerAccessPolicy(account, {
+      pensionAccessOverride: "",
+      taxableWithdrawalTaxRate: 0,
+      pensionWithdrawalTaxRate: 0,
+    });
     return account.assetType === "stocks" &&
       account.taxWrapper === "taxable" &&
       account.currency === "GBP" &&
+      policy?.canFundOrdinarySpending === true &&
+      firstWithdrawalDate(policy, date) <= date &&
       owner?.kind === "personal"
       ? [{ id: account.id, memberId: owner.memberId }]
       : [];

@@ -52,6 +52,35 @@ const initial = {
     people: [{ memberId: "p1", allowances: { isaContributionsPence: 20000 } }],
   },
 };
+function linkedFund(): FundScenario {
+  return {
+    id: "linked",
+    memberId: "p1",
+    accountId: "fund",
+    name: "Global fund",
+    date: "2026-12-05",
+    isin: "GB00BD3RZ582",
+    jurisdiction: "england-and-northern-ireland",
+    fund: "uk-accumulation",
+    rules: "reviewed",
+    amount: 6_000,
+    pooledCost: 5_000,
+    isa: 0,
+    pay: 60_000,
+    totalReturn: 0.05,
+    incomeYield: 0.02,
+    dividends: 0,
+    interest: 0,
+    gains: 0,
+    workingYears: 1,
+    retirementYears: 1,
+    retirementIncome: 0,
+    draw: 0,
+    firstRoom: 0,
+    laterRoom: 0,
+    exemptOnly: true,
+  };
+}
 let changes: Record<string, unknown>;
 const change = (label: RegExp, value: string | number) =>
   fireEvent.change(screen.getByLabelText(label), {
@@ -123,33 +152,7 @@ it("compares taxable-fund withdrawal and Bed and ISA paths", async () => {
 });
 
 it("updates shared linked-fund assumptions and confirms deletion", async () => {
-  const linked: FundScenario = {
-    id: "linked",
-    memberId: "p1",
-    accountId: "fund",
-    name: "Global fund",
-    date: "2026-12-05",
-    isin: "GB00BD3RZ582",
-    jurisdiction: "england-and-northern-ireland",
-    fund: "uk-accumulation",
-    rules: "reviewed",
-    amount: 6_000,
-    pooledCost: 5_000,
-    isa: 0,
-    pay: 60_000,
-    totalReturn: 0.05,
-    incomeYield: 0.02,
-    dividends: 0,
-    interest: 0,
-    gains: 0,
-    workingYears: 1,
-    retirementYears: 1,
-    retirementIncome: 0,
-    draw: 0,
-    firstRoom: 0,
-    laterRoom: 0,
-    exemptOnly: true,
-  };
+  const linked = linkedFund();
   const other = {
     ...linked,
     id: "other",
@@ -188,8 +191,45 @@ it("updates shared linked-fund assumptions and confirms deletion", async () => {
   expect(saveFunds).toHaveBeenLastCalledWith({
     localDatasetId: "local",
     memberId: "p1",
-    previous: [linked, other],
-    scenarios: [other],
+    previous: [
+      expect.objectContaining({
+        id: "other",
+        pay: 70_000,
+        rules: "start-year",
+      }),
+      expect.objectContaining({
+        id: "linked",
+        pay: 70_000,
+        rules: "start-year",
+      }),
+    ],
+    scenarios: [
+      expect.objectContaining({
+        id: "other",
+        pay: 70_000,
+        rules: "start-year",
+      }),
+    ],
+  });
+});
+
+it("keeps the editable fund baseline when provider state changes", async () => {
+  const linked = linkedFund();
+  changes = { fundScenarios: [linked] };
+  const view = open();
+  fireEvent.click(
+    await screen.findByText("Compare a taxable fund with ISA withdrawals"),
+  );
+  change(/Saved comparison/, "linked");
+  changes = { fundScenarios: [{ ...linked, amount: 12_000 }] };
+  view.rerender(<SavingPanel input={savingsForecast()} />);
+  click("Save comparison");
+  await screen.findByText("Comparison saved.");
+  expect(saveFunds).toHaveBeenLastCalledWith({
+    localDatasetId: "local",
+    memberId: "p1",
+    previous: [linked],
+    scenarios: [linked],
   });
 });
 afterEach(() => {
@@ -383,6 +423,20 @@ it("opens the planning link, overrides a match and does not recast a shared loan
     await screen.findByText("No matching account");
     expect(screen.getByText(/£1,250 added/)).toBeInTheDocument();
     expect(screen.queryByText("Mortgage · Loan")).toBeNull();
+  } finally {
+    history.replaceState(null, "", previous);
+  }
+});
+
+it("opens and reveals the taxable-fund planning link", async () => {
+  const previous = location.href;
+  try {
+    history.replaceState(null, "", "#taxable-funds");
+    render(<SavingPanel input={savingsForecast()} />);
+    const section = await screen.findByText(
+      "Compare a taxable fund with ISA withdrawals",
+    );
+    expect(section.closest("details")).toHaveAttribute("open");
   } finally {
     history.replaceState(null, "", previous);
   }

@@ -74,3 +74,31 @@ it("rejects comparisons belonging to another member", () => {
     }),
   ).toThrow(/changed/);
 });
+
+it("rejects deleting the final comparison after the member scope changes", () => {
+  const data = getDemoAssetTrackerData();
+  const [member, another] = data.household.members;
+  if (!member || !another) throw new Error("Demo household needs two members");
+  const fund = scenario(member.id);
+  const saved = saveFundScenarios(data, {
+    localDatasetId: data.localDatasetId,
+    memberId: member.id,
+    previous: [],
+    scenarios: [fund],
+  });
+  const switched = {
+    ...saved,
+    household: {
+      ...saved.household,
+      activeScope: { kind: "member" as const, memberId: another.id },
+    },
+  };
+  expect(() =>
+    saveFundScenarios(switched, {
+      localDatasetId: switched.localDatasetId,
+      memberId: member.id,
+      previous: [fund],
+      scenarios: [],
+    }),
+  ).toThrow(/changed/);
+});

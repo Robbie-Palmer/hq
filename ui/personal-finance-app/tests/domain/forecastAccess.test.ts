@@ -215,6 +215,43 @@ it("groups linked funds by owner and follows each forecast's work boundary", () 
   });
 });
 
+it("does not attach fund tax profiles to inaccessible accounts", () => {
+  const accounts = inputs(
+    [
+      investment("illiquid", {
+        taxWrapper: "taxable",
+        liquidity: "illiquid",
+      }),
+      investment("future", {
+        taxWrapper: "taxable",
+        accessPolicy: {
+          accessibleFromDate: "2027-01-01",
+          canFundOrdinarySpending: true,
+          accessDelayMonths: 0,
+          withdrawalFeeRate: 0,
+        },
+      }),
+      investment("available", { taxWrapper: "taxable" }),
+    ],
+    [],
+    [
+      linkedFund("illiquid-fund", "illiquid", "GB00BD3RZ582"),
+      linkedFund("future-fund", "future", "GB00B3X7QG63"),
+      linkedFund("available-fund", "available", "GB00B4X9L533"),
+    ],
+  );
+  expect(accounts).toMatchObject([
+    { id: "illiquid", fundTax: undefined },
+    { id: "future", fundTax: undefined },
+    { id: "available", fundTax: { incomePence: 5_000_000 } },
+  ]);
+  const result = calculateRetirementStressComparison({
+    draft: { ...draft, annualSpending: 0, delayedIncomeAnnual: 0 },
+    accounts,
+  });
+  expect(result.error).toBeNull();
+});
+
 it("keeps illiquid investments in net worth without spending them or blocking the rest of the plan", () => {
   const active = investment("available", {
     assetType: "cash",

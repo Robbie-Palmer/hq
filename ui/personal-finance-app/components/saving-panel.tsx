@@ -52,7 +52,7 @@ export function SavingPanel({
     person,
     open,
   );
-  useSavingLink(setOpen);
+  useSavingLink(open, setOpen);
   return (
     <details
       id="monthly-saving"
@@ -104,25 +104,23 @@ export function SavingPanel({
   );
 }
 
-function useSavingLink(setOpen: (value: boolean) => void) {
+function useSavingLink(open: boolean, setOpen: (value: boolean) => void) {
   useEffect(() => {
     function follow() {
-      if (
-        location.hash === "#monthly-saving" ||
-        location.hash === "#taxable-funds"
-      ) {
+      if (location.hash === "#monthly-saving") {
         setOpen(true);
-        document
-          .getElementById(
-            location.hash === "#taxable-funds"
-              ? "taxable-funds"
-              : "monthly-saving",
-          )
-          ?.scrollIntoView?.();
+        document.getElementById("monthly-saving")?.scrollIntoView?.();
+      }
+      if (location.hash === "#taxable-funds") {
+        setOpen(true);
+        if (!open) return;
+        const section = document.getElementById("taxable-funds");
+        if (section instanceof HTMLDetailsElement) section.open = true;
+        section?.scrollIntoView?.();
       }
     }
     follow();
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
-  }, [setOpen]);
+  }, [open, setOpen]);
 }

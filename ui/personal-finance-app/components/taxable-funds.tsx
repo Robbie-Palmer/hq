@@ -257,19 +257,33 @@ const selectFunds = selectAssetTrackerFields(
 );
 const globalAllCap = fund.isin;
 
+function memberFunds(scenarios: readonly FundScenario[], memberId: string) {
+  return scenarios.filter((scenario) => scenario.memberId === memberId);
+}
+
+function editableFundRows(
+  all: readonly FundScenario[],
+  mine: readonly FundScenario[],
+  memberId: string,
+  savedId: string | undefined,
+) {
+  return [
+    ...all.filter((scenario) => scenario.memberId !== memberId),
+    ...mine.filter((scenario) => scenario.id !== savedId),
+  ];
+}
+
 export function TaxableFunds(props: SavingProps) {
   const tracker = useAssetTracker(selectFunds);
   const all = tracker.fundScenarios ?? [];
-  const mine = all.filter((s) => s.memberId === props.pay?.id);
+  const [mine, setMine] = useState(memberFunds(all, props.pay.id));
   const [id, setId] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const saved = mine.find((s) => s.id === id);
-  const accounts = props.pay
-    ? eligibleFunds(tracker, props.plan, props.pay.id)
-    : [];
+  const accounts = eligibleFunds(tracker, props.plan, props.pay.id);
   async function persist(next?: FundScenario, applyToAll = false) {
-    const rows = all.filter((s) => s.id !== saved?.id);
+    const rows = editableFundRows(all, mine, props.pay.id, saved?.id);
     const updated =
       next?.accountId && applyToAll
         ? rows.map((row) =>
@@ -291,14 +305,14 @@ export function TaxableFunds(props: SavingProps) {
     setBusy(true);
     setMessage("Saving…");
     try {
+      const memberScenarios = memberFunds(desired, props.pay.id);
       await tracker.saveFundScenarios({
         localDatasetId: tracker.localDatasetId,
         memberId: props.pay.id,
         previous: mine,
-        scenarios: desired.filter(
-          (scenario) => scenario.memberId === props.pay.id,
-        ),
+        scenarios: memberScenarios,
       });
+      setMine(memberScenarios);
       setId(next?.id ?? "");
       setMessage(next ? "Comparison saved." : "Comparison deleted.");
     } catch (error) {

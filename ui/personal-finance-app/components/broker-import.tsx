@@ -23,6 +23,28 @@ const fields = selectAssetTrackerFields(
 );
 type Tracker = ReturnType<typeof fields>;
 const header = "Date,Type,Reference,ISIN,Units,Amount,Fees";
+
+function retainRowsStagedDuringSave(
+  current: Record<string, BrokerEntry[]>,
+  submitted: Record<string, BrokerEntry[]>,
+) {
+  return Object.fromEntries(
+    Object.entries(current).flatMap(([id, entries]) => {
+      const remaining = entries.slice(submitted[id]?.length ?? 0);
+      return remaining.length ? [[id, remaining]] : [];
+    }),
+  );
+}
+
+function latestStatement(
+  data: ReturnType<typeof reviewImport> | undefined,
+  id: string,
+) {
+  return data?.next
+    .find((scenario) => scenario.id === id)
+    ?.entries?.findLast((entry) => entry.kind === "statement");
+}
+
 export function BrokerImport() {
   const tracker = useAssetTracker(fields);
   const scope = tracker.household?.activeScope;
@@ -142,10 +164,7 @@ function History({
   const data = review.data;
   const [approved, approve] = useState<typeof data>();
   const checked = !!data && approved === data;
-  const latest = (f: FundScenario) =>
-    data?.next
-      .find((a) => a.id === f.id)
-      ?.entries?.findLast((e) => e.kind === "statement");
+  const latest = (fund: FundScenario) => latestStatement(data, fund.id);
   async function queue(f: FundScenario, load: () => Promise<BrokerEntry[]>) {
     setBusy(true);
     notify("");
@@ -167,6 +186,7 @@ function History({
   }
   async function save() {
     if (!checked || !data?.added) return;
+    const submitted = batch;
     setBusy(true);
     try {
       await tracker.saveFundScenarios({
@@ -179,7 +199,7 @@ function History({
           (scenario) => scenario.memberId === target.memberId,
         ),
       });
-      stage({});
+      stage((current) => retainRowsStagedDuringSave(current, submitted));
       notify("History and pooled costs saved.");
     } catch {
       notify(
