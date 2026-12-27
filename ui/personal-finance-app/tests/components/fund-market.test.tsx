@@ -612,3 +612,92 @@ it("keeps a private SIPP separate from an aggregate pension and stops estimates 
   expect(screen.queryByText("£57.62")).toBeNull();
   expect(screen.getByText(/A later cash movement/)).toBeInTheDocument();
 });
+
+it("reviews and replaces a manually entered ISA position", async () => {
+  const householdId = "11111111-1111-4111-8111-111111111111";
+  const account = {
+    id: "isa",
+    name: "Investments",
+    provider: "Vanguard",
+    currency: "GBP" as const,
+    assetType: "stocks" as const,
+    taxWrapper: "isa" as const,
+    expectedAnnualReturn: 0.05,
+    isOpen: true,
+    latestBalance: 1000,
+    latestSnapshotDate: "2026-10-01",
+    cagr: null,
+    createdAt: "2026-10-01",
+    snapshots: [{ date: "2026-10-01", balance: 1000 }],
+    capitalFlows: [],
+    netContributed: null,
+    gainLoss: null,
+  };
+  const position = {
+    householdId,
+    sourceId: "account-isa",
+    isin: market.isin,
+    date: "2026-10-01",
+    units: 5,
+    cashMinor: 12,
+    closingMinor: 5137,
+  };
+  let saved: Record<string, unknown> | undefined;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("fund-catalogue")) {
+        if (init?.method === "PUT") {
+          saved = JSON.parse(String(init.body));
+          return Response.json({ revision: 2 });
+        }
+        return Response.json({
+          revision: 1,
+          entries: [defaultFund],
+          allocations: [],
+          positions: [position],
+        });
+      }
+      return Response.json({ ...market, isin: url.split("/").at(-1) });
+    }),
+  );
+  render(<FundHistory householdId={householdId} accounts={[account]} />);
+  fireEvent.click(screen.getByRole("button", { name: "My valuations" }));
+  await screen.findByText("Vanguard ISA · units and cash");
+  fireEvent.click(screen.getByText("Enter units and cash manually"));
+  for (const [label, value] of [
+    ["Date", "2026-10-01"],
+    ["Units", "6"],
+    ["Cash (£)", "1.23"],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Review position" }));
+  expect(screen.getByText(/This replaces 5 units/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByText(/This replaces 5 units/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Review position" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Confirm and replace position" }),
+  );
+  expect(
+    await screen.findByText("Saved to your private catalogue."),
+  ).toBeInTheDocument();
+  expect(saved).toMatchObject({
+    positions: [
+      {
+        ...position,
+        units: 6,
+        cashMinor: 123,
+        closingMinor: null,
+      },
+    ],
+  });
+});
