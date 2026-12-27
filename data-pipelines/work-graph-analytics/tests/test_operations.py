@@ -96,6 +96,31 @@ class FakeS3:
             raise self.put_error
 
 
+def test_r2_clients_forward_session_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    import work_graph_analytics.operations as operations
+
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        operations.boto3,
+        "client",
+        lambda _service, **options: calls.append(options) or FakeS3(),
+    )
+    for name, value in {
+        "CLOUDFLARE_ACCOUNT_ID": "account",
+        "R2_REGION": "auto",
+        "RAW_R2_ACCESS_KEY_ID": "raw-access",
+        "RAW_R2_SECRET_ACCESS_KEY": "raw-secret",
+        "RAW_R2_SESSION_TOKEN": "raw-session",
+        "MODEL_R2_ACCESS_KEY_ID": "model-access",
+        "MODEL_R2_SECRET_ACCESS_KEY": "model-secret",
+        "MODEL_R2_SESSION_TOKEN": "model-session",
+    }.items():
+        monkeypatch.setenv(name, value)
+
+    operations._clients()
+
+    assert [call["aws_session_token"] for call in calls] == ["raw-session", "model-session"]
+
 def fixture_root() -> Path:
     return Path(__file__).resolve().parents[1] / "fixtures/raw"
 

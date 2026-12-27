@@ -34,6 +34,25 @@ require_values() {
   done
 }
 
+load_managed_r2_credentials() {
+  [[ -n "${CLOUDFLARE_R2_CREDENTIALS:-}" ]] || return 0
+  require_command jq
+  local managed_account_id managed_credentials
+  managed_credentials="$CLOUDFLARE_R2_CREDENTIALS"
+  unset CLOUDFLARE_R2_CREDENTIALS
+  managed_account_id="$(jq -er 'select(.schemaVersion == 1) | .accountId | strings | select(length > 0)' <<<"$managed_credentials")" \
+    || fail "managed R2 account ID is invalid"
+  R2_ACCESS_KEY_ID="$(jq -er 'select(.schemaVersion == 1) | .accessKeyId | strings | select(length > 0)' <<<"$managed_credentials")" \
+    || fail "managed R2 access key is invalid"
+  R2_SECRET_ACCESS_KEY="$(jq -er 'select(.schemaVersion == 1) | .secretAccessKey | strings | select(length > 0)' <<<"$managed_credentials")" \
+    || fail "managed R2 secret key is invalid"
+  if [[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" && "$CLOUDFLARE_ACCOUNT_ID" != "$managed_account_id" ]]; then
+    fail "managed R2 account ID does not match CLOUDFLARE_ACCOUNT_ID"
+  fi
+  CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-$managed_account_id}"
+  export CLOUDFLARE_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
+}
+
 finish_check() {
   if [[ "$check_only" == "1" ]]; then
     echo "Provider operation '$1' has all required names. Values were not printed."
@@ -547,6 +566,7 @@ production_rollback() {
 }
 
 backup_create() {
+  load_managed_r2_credentials
   require_values AGE_RECIPIENT CLOUDFLARE_ACCOUNT_ID NEON_DATABASE_URL_UNPOOLED \
     R2_ACCESS_KEY_ID R2_DATABASE_BACKUPS_BUCKET_NAME R2_SECRET_ACCESS_KEY
   finish_check backup-create && return
@@ -554,6 +574,7 @@ backup_create() {
 }
 
 restore_drill() {
+  load_managed_r2_credentials
   require_values AGE_IDENTITY_FILE CLOUDFLARE_ACCOUNT_ID R2_ACCESS_KEY_ID \
     R2_DATABASE_BACKUPS_BUCKET_NAME R2_SECRET_ACCESS_KEY RESTORE_DATABASE_URL \
     RESTORE_DRILL_ID RESTORE_OBJECT_KEY RESTORE_TARGET_CLASS
@@ -567,6 +588,9 @@ restore_drill() {
   make_work_dir
   export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
   export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+  if [[ -n "${R2_SESSION_TOKEN:-}" ]]; then
+    export AWS_SESSION_TOKEN="$R2_SESSION_TOKEN"
+  fi
   export AWS_DEFAULT_REGION="auto"
   export AWS_EC2_METADATA_DISABLED="true"
   endpoint="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"

@@ -14,6 +14,10 @@ depends = ["install", "//packages/object-storage:install"]
 description = "Run the prepared live-R2 canary through temporary credentials and prove teardown"
 run = "bash scripts/run-brokered-live.sh"
 
+[tasks."existing-bucket:check"]
+description = "Verify read-only temporary credentials against an existing R2 bucket"
+run = "bash scripts/check-existing-bucket.sh"
+
 [tasks.teardown]
 description = "Recover and remove broker-owned buckets after an interrupted canary"
 run = "bash scripts/teardown.sh"

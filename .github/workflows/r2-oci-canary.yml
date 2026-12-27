@@ -67,6 +67,16 @@ jobs:
           CLOUDFLARE_R2_PARENT_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_PARENT_CREDENTIALS }}
         run: mise //infra/oci-r2-artifact-spike:live
 
+      - name: Verify an existing bucket through a read-only credential session
+        if: inputs.recovery_run_id == ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_R2_PARENT_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_PARENT_CREDENTIALS }}
+        run: >-
+          mise //packages/object-storage:r2:session --
+          --scope AWS,dvc,object-read-only --
+          mise //infra/oci-r2-artifact-spike:existing-bucket:check
+
       - name: Recover buckets from an earlier failed run
         if: inputs.recovery_run_id != ''
         env:

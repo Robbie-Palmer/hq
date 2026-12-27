@@ -124,6 +124,17 @@ export {
   type BrokerProcessRunner,
   type R2CredentialBrokerDependencies,
   type R2CredentialBrokerInput,
+  type R2CredentialPermission,
+  type R2CredentialScope,
+  type R2CredentialSessionInput,
   type R2ParentCredentials,
+  type R2BucketCredentials,
   type R2TemporaryCredentials,
 } from "./r2-temporary-credential";
+
+export { runR2CredentialSession } from "./r2-credential-session";
+export {
+  parseR2BucketCredentials,
+  runManagedR2CredentialProcess,
+  type ManagedR2CredentialScope,
+} from "./r2-managed-credential";
