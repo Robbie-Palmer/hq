@@ -50,9 +50,10 @@ case "$mode" in
       exit 1
     fi
     jq --exit-status '
-      .storage.storageDriver |
-      .name == "s3" and .region == "auto" and .forcepathstyle == true and
-      .secure == true and .v4auth == true
+      .storage.rootDirectory == "/tmp/zot" and
+      (.storage.storageDriver |
+        .name == "s3" and .region == "auto" and .forcepathstyle == true and
+        .secure == true and .v4auth == true)
     ' config/zot.json >/dev/null
     process_group_line="$(rg -n 'stop-consumer-process-group' scripts/stop-consumer-resources.sh | cut -d: -f1)"
     container_line="$(rg -n 'stop-consumer-containers' scripts/stop-consumer-resources.sh | cut -d: -f1)"

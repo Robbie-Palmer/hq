@@ -109,7 +109,7 @@ start_zot() {
   local image="$1"
   local config="$2"
   docker rm --force "$container_name" >/dev/null 2>&1 || true
-  docker run --detach --rm \
+  docker run --detach \
     --name "$container_name" \
     --user 65532:65532 \
     --publish "127.0.0.1:$ZOT_PORT:5000" \
@@ -121,6 +121,11 @@ start_zot() {
     "$image" serve /etc/zot/config.json >/dev/null
   local status=000
   for _ in $(seq 1 60); do
+    if [[ "$(docker inspect --format '{{.State.Running}}' "$container_name" 2>/dev/null || true)" != true ]]; then
+      docker logs "$container_name" >&2 || true
+      echo "zot exited before becoming ready" >&2
+      return 1
+    fi
     status="$(curl --silent --output /dev/null --write-out "$curl_http_code_format" \
       --user "$registry_username:$registry_password" "$registry_url/v2/" || true)"
     [[ "$status" == 200 ]] && return 0
