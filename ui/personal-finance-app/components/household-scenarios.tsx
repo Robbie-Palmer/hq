@@ -6,8 +6,10 @@ import {
   RiskMixSchema,
 } from "personal-finance-contracts/planner-drafts";
 import { useId, useMemo, useState } from "react";
+import { statementPayroll } from "../domain/scenarioComparison";
 import { planningMembers } from "../domain/statePension";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { DecisionReport } from "./decision-report";
 import { HouseholdAllocation } from "./household-allocation";
 import { HousingAlternatives } from "./housing-alternatives";
 import { MonthlyOptimiser } from "./monthly-optimiser";
@@ -344,9 +346,39 @@ function ForecastReport({
   );
 }
 
-function Results({ comparison, editor, input, tracker }: ResultsProps) {
-  const { result, tax } = comparison;
-  const correctionPlan = useMemo(() => {
+function ScenarioDecisionReport({
+  editor,
+  plan,
+  openProtection,
+}: Readonly<{
+  editor: ResultsProps["editor"];
+  plan: NonNullable<Comparison["result"]>["plan"];
+  openProtection: () => void;
+}>) {
+  const events = editor.draft.events ?? [];
+  return (
+    <DecisionReport
+      plan={plan}
+      currency={editor.draft.currency}
+      protection={{ open: openProtection }}
+      addReceipt={
+        events.length >= 200
+          ? undefined
+          : (event) =>
+              editor.set({ ...editor.draft, events: [...events, event] })
+      }
+    />
+  );
+}
+
+function useCorrectionPlan(
+  comparison: Comparison,
+  editor: ResultsProps["editor"],
+  input: ScenarioInput,
+  tracker: ScenarioTracker,
+) {
+  const { result } = comparison;
+  return useMemo(() => {
     if (result || !editor.draft.protection || editor.draft.currency !== "GBP")
       return;
     return compareHousehold(
@@ -356,9 +388,26 @@ function Results({ comparison, editor, input, tracker }: ResultsProps) {
       editor.source,
     ).result?.plan;
   }, [editor.draft, editor.source, input, result, tracker]);
+}
+
+function Results({ comparison, editor, input, tracker }: ResultsProps) {
+  const { result, tax } = comparison;
+  const [protectionOpen, setProtectionOpen] = useState(!result);
+  const reportPlan = useMemo(
+    () => (result ? statementPayroll(result.plan) : undefined),
+    [result],
+  );
+  const correctionPlan = useCorrectionPlan(comparison, editor, input, tracker);
   const protectionPlan = result?.plan ?? correctionPlan;
   return (
     <div className="space-y-3" aria-live="polite">
+      {result && reportPlan && (
+        <ScenarioDecisionReport
+          editor={editor}
+          plan={reportPlan}
+          openProtection={() => setProtectionOpen(true)}
+        />
+      )}
       {result && tax ? (
         <ForecastReport
           comparison={comparison}
@@ -376,7 +425,8 @@ function Results({ comparison, editor, input, tracker }: ResultsProps) {
           input={input}
           tracker={tracker}
           plan={protectionPlan}
-          initialOpen={!result}
+          open={protectionOpen}
+          onOpenChange={setProtectionOpen}
         />
       )}
       {result && (
@@ -399,21 +449,22 @@ function ProtectionSection({
   input,
   tracker,
   plan,
-  initialOpen = false,
+  open,
+  onOpenChange,
 }: Readonly<{
   editor: ReturnType<typeof useTimelineDraft>;
   input: ScenarioInput;
   tracker: ScenarioTracker;
   plan: NonNullable<Comparison["result"]>["plan"];
-  initialOpen?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }>) {
-  const [open, setOpen] = useState(initialOpen);
   const { draft, set } = editor;
   return (
     <details
       className="space-y-3 border-t pt-3"
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => onOpenChange(event.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">
         Compare insurance and protection

@@ -219,6 +219,38 @@ describe("decisions at the planned retirement date", () => {
     });
   });
 
+  it("places dated income on statement days without repairing earlier bills", () => {
+    const periods = forecastMonths(plan).map((date) => ({
+      date: `${date.slice(0, 7)}-20`,
+      flows: [],
+      spending: 100,
+    }));
+    const dated = { ...plan, periods };
+    expect(fundingOptions({ plan: dated, today })).toMatchObject({
+      problem: { date: "2026-07-20", amount: 100 },
+      extra: 40,
+      reduction: 29,
+      start: "2026-02-20",
+      lastPay: "2026-06-20",
+    });
+    const earlyBill = {
+      ...dated,
+      periods: dated.periods.map((period, index) =>
+        index === 0
+          ? {
+              ...period,
+              flows: [
+                { date: "2026-02-10", amount: -500, label: "Repairs" },
+              ],
+            }
+          : period,
+      ),
+    };
+    expect(fundingOptions({ plan: earlyBill, today })).toMatchObject({
+      extra: null,
+    });
+  });
+
   it("leaves commitments intact and refuses to repair an earlier gap retrospectively", () => {
     const bills = {
       ...plan,
