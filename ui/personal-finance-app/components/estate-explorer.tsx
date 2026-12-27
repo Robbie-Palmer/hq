@@ -92,8 +92,7 @@ function EstateChart({ input }: Props) {
   const { point, data, range, dates, index, setDate, setWindow, scenario } =
     view;
   const [start, end] = range;
-  if (!point)
-    return <p role="status">{view.status || "Projecting estates…"}</p>;
+  if (!point) return <output>{view.status || "Projecting estates…"}</output>;
   const label = (position: number) => monthLabel(dates[position] ?? null);
   return (
     <div className="mt-3 space-y-3">
@@ -192,7 +191,7 @@ function EstateRules({
 }: Readonly<{
   scenario: InheritanceScenario;
   deathDate: string;
-  estimate?: Point["estimate"];
+  estimate?: NonNullable<Point["estimate"]>;
 }>) {
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
