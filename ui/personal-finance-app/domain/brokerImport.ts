@@ -41,10 +41,8 @@ function dateOf(v: unknown) {
     );
 }
 function decimal(v: unknown, money = false) {
-  const s =
-    String(v ?? "")
-      .trim()
-      .replace(money ? /^£\s*/ : /^$/, "") || "0";
+  const value = String(v ?? "").trim();
+  const s = (money ? value.replace(/^£\s*/, "") : value) || "0";
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s))
     throw new Error("Use positive numbers in GBP and units.");
   const n = new Decimal(s.replaceAll(",", ""));
