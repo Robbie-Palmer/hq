@@ -1,4 +1,4 @@
-import { safeSessionEnvironment } from "./r2-broker-process.js";
+import { safeCredentialEnvironment } from "./r2-broker-process.js";
 import type {
   BrokerProcessRunner,
   R2CredentialSessionInput,
@@ -97,7 +97,7 @@ export async function runR2CredentialSession(
   const consumer = await dependencies.runProcess({
     command: input.command,
     arguments: input.commandArguments,
-    environment: safeSessionEnvironment(
+    environment: safeCredentialEnvironment(
       sourceEnvironment,
       input.passEnvironment,
       endpoint,

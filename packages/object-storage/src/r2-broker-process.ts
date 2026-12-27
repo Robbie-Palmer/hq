@@ -91,8 +91,6 @@ export function safeCredentialEnvironment(
   return environment;
 }
 
-export const safeSessionEnvironment = safeCredentialEnvironment;
-
 function s3Environment(
   source: Readonly<Record<string, string | undefined>>,
   endpoint: string,

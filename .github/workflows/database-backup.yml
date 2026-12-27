@@ -33,7 +33,7 @@ jobs:
         timeout-minutes: 30
         run: >-
           mise //packages/object-storage:r2:managed --
-          --scope R2,CLOUDFLARE_R2_CREDENTIALS,${{ vars.R2_DATABASE_BACKUPS_BUCKET_NAME }}
+          --scope "R2,CLOUDFLARE_R2_CREDENTIALS,$R2_DATABASE_BACKUPS_BUCKET_NAME"
           --pass-env AGE_RECIPIENT
           --pass-env CLOUDFLARE_ACCOUNT_ID
           --pass-env DATABASE_BACKUP_LABEL
