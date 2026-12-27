@@ -37,11 +37,19 @@ require_values() {
 load_managed_r2_credentials() {
   [[ -n "${CLOUDFLARE_R2_CREDENTIALS:-}" ]] || return 0
   require_command jq
+  local managed_account_id
+  managed_account_id="$(jq -er 'select(.schemaVersion == 1) | .accountId | strings | select(length > 0)' <<<"$CLOUDFLARE_R2_CREDENTIALS")" \
+    || fail "managed R2 account ID is invalid"
   R2_ACCESS_KEY_ID="$(jq -er 'select(.schemaVersion == 1) | .accessKeyId | strings | select(length > 0)' <<<"$CLOUDFLARE_R2_CREDENTIALS")" \
     || fail "managed R2 access key is invalid"
   R2_SECRET_ACCESS_KEY="$(jq -er 'select(.schemaVersion == 1) | .secretAccessKey | strings | select(length > 0)' <<<"$CLOUDFLARE_R2_CREDENTIALS")" \
     || fail "managed R2 secret key is invalid"
-  export R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
+  if [[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" && "$CLOUDFLARE_ACCOUNT_ID" != "$managed_account_id" ]]; then
+    fail "managed R2 account ID does not match CLOUDFLARE_ACCOUNT_ID"
+  fi
+  CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-$managed_account_id}"
+  unset CLOUDFLARE_R2_CREDENTIALS
+  export CLOUDFLARE_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
 }
 
 finish_check() {

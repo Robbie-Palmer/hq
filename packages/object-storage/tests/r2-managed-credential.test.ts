@@ -26,6 +26,7 @@ describe("managed R2 credentials", () => {
     await runManagedR2CredentialProcess({
       command: "consumer",
       commandArguments: ["backup"],
+      currentDirectory: "/workspace/consumer",
       environment: {
         PATH: "/tools",
         AGE_RECIPIENT: "recipient",
@@ -54,6 +55,7 @@ describe("managed R2 credentials", () => {
       R2_BUCKET: "database-backups",
     });
     expect(request?.environment).not.toHaveProperty("CLOUDFLARE_R2_CREDENTIALS");
+    expect(request?.currentDirectory).toBe("/workspace/consumer");
   });
 
   it("rejects passing the serialized bundle to the consumer", async () => {

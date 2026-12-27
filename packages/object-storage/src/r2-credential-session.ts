@@ -97,6 +97,7 @@ export async function runR2CredentialSession(
   const consumer = await dependencies.runProcess({
     command: input.command,
     arguments: input.commandArguments,
+    currentDirectory: input.currentDirectory,
     environment: safeCredentialEnvironment(
       sourceEnvironment,
       input.passEnvironment,

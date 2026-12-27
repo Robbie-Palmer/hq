@@ -37,6 +37,7 @@ describe("R2 credential session", () => {
       accountId: "0123456789abcdef0123456789abcdef",
       command: "consumer",
       commandArguments: ["publish"],
+      currentDirectory: "/workspace/consumer",
       parentCredentials,
       passEnvironment: ["PUBLIC_INPUT"],
       scopes: [
@@ -74,6 +75,7 @@ describe("R2 credential session", () => {
     });
     expect(consumer?.environment).not.toHaveProperty("PRIVATE_INPUT");
     expect(consumer?.environment).not.toHaveProperty("CLOUDFLARE_R2_PARENT_CREDENTIALS");
+    expect(consumer?.currentDirectory).toBe("/workspace/consumer");
   });
 
   it("maps a single AWS scope to standard R2 process variables", async () => {

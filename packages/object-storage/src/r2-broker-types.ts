@@ -31,6 +31,7 @@ export type R2CredentialScope = {
 export type BrokerProcessRequest = {
   command: string;
   arguments: readonly string[];
+  currentDirectory?: string;
   environment: Readonly<Record<string, string>>;
   inheritOutput: boolean;
 };
@@ -77,6 +78,7 @@ export type R2CredentialSessionInput = {
   accountId: string;
   command: string;
   commandArguments: readonly string[];
+  currentDirectory?: string;
   parentCredentials: R2ParentCredentials;
   passEnvironment: readonly string[];
   scopes: readonly R2CredentialScope[];

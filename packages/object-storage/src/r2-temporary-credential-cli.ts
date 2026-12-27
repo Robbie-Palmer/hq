@@ -68,6 +68,7 @@ export async function runBrokerProcess(
 ): Promise<BrokerProcessResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(request.command, [...request.arguments], {
+      cwd: request.currentDirectory,
       env: { ...request.environment },
       stdio: request.inheritOutput ? "inherit" : ["ignore", "pipe", "pipe"],
     });

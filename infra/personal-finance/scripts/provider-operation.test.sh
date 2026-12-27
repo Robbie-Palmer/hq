@@ -493,7 +493,22 @@ assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \
 
 assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \
   AGE_RECIPIENT=age1example CLOUDFLARE_ACCOUNT_ID=sentinel-id \
-  CLOUDFLARE_R2_CREDENTIALS='{"schemaVersion":1,"accessKeyId":"managed-access","secretAccessKey":"managed-secret"}' \
+  CLOUDFLARE_R2_CREDENTIALS='{"schemaVersion":1,"accountId":"sentinel-id","accessKeyId":"managed-access","secretAccessKey":"managed-secret"}' \
+  NEON_DATABASE_URL_UNPOOLED=postgresql://production.invalid/database \
+  R2_DATABASE_BACKUPS_BUCKET_NAME=example-backups bash "$provider" backup-create
+
+cat >"$fake_api_bin/mise" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ -z "${CLOUDFLARE_R2_CREDENTIALS:-}" ]]
+[[ "$CLOUDFLARE_ACCOUNT_ID" == sentinel-id ]]
+[[ "$R2_ACCESS_KEY_ID" == managed-access ]]
+[[ "$R2_SECRET_ACCESS_KEY" == managed-secret ]]
+EOF
+chmod 700 "$fake_api_bin/mise"
+assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 PATH="$fake_api_bin:$PATH" \
+  AGE_RECIPIENT=age1example CLOUDFLARE_ACCOUNT_ID=sentinel-id \
+  CLOUDFLARE_R2_CREDENTIALS='{"schemaVersion":1,"accountId":"sentinel-id","accessKeyId":"managed-access","secretAccessKey":"managed-secret"}' \
   NEON_DATABASE_URL_UNPOOLED=postgresql://production.invalid/database \
   R2_DATABASE_BACKUPS_BUCKET_NAME=example-backups bash "$provider" backup-create
 

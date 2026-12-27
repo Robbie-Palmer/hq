@@ -82,6 +82,7 @@ async function main(): Promise<void> {
   await runManagedR2CredentialProcess({
     command: parsed.command,
     commandArguments: parsed.commandArguments,
+    currentDirectory: process.env.MISE_ORIGINAL_CWD ?? process.cwd(),
     environment: process.env,
     passEnvironment: parsed.passEnvironment,
     scopes,

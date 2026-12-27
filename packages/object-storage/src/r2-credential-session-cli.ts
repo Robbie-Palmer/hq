@@ -76,6 +76,7 @@ async function main(): Promise<void> {
     {
       ...input,
       accountId,
+      currentDirectory: process.env.MISE_ORIGINAL_CWD ?? process.cwd(),
       parentCredentials: parseR2ParentCredentials(parent),
       environment: process.env,
     },

@@ -23,10 +23,12 @@ run = "pnpm exec tsx src/r2-temporary-credential-cli.ts"
 
 [tasks."r2:session"]
 description = "Run a command with temporary credentials for existing R2 buckets"
+depends = ["install"]
 run = "pnpm exec tsx src/r2-credential-session-cli.ts"
 
 [tasks."r2:managed"]
 description = "Run a command with managed bucket-scoped R2 credentials"
+depends = ["install"]
 run = "pnpm exec tsx src/r2-managed-credential-cli.ts"
 
 [tasks.check]

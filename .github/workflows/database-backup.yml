@@ -38,7 +38,6 @@ jobs:
           --pass-env CLOUDFLARE_ACCOUNT_ID
           --pass-env DATABASE_BACKUP_LABEL
           --pass-env NEON_DATABASE_URL_UNPOOLED
-          --pass-env R2_DATABASE_BACKUPS_BUCKET_NAME
           -- mise //backups:backup
         env:
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}

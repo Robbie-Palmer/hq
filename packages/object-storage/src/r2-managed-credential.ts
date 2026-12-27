@@ -100,6 +100,7 @@ function validatePassedEnvironment(
 export async function runManagedR2CredentialProcess(input: {
   command: string;
   commandArguments: readonly string[];
+  currentDirectory?: string;
   environment?: Readonly<Record<string, string | undefined>>;
   passEnvironment: readonly string[];
   scopes: readonly ManagedR2CredentialScope[];
@@ -120,6 +121,7 @@ export async function runManagedR2CredentialProcess(input: {
   const consumer = await runProcess({
     command: input.command,
     arguments: input.commandArguments,
+    currentDirectory: input.currentDirectory,
     environment: safeCredentialEnvironment(
       sourceEnvironment,
       input.passEnvironment,
