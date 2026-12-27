@@ -86,7 +86,7 @@ function ExtraIncome({
   lastPay: string;
   extra: number;
   money: (value: number) => string;
-  addReceipt?: Props["addReceipt"];
+  addReceipt?: NonNullable<Props["addReceipt"]>;
 }>) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
