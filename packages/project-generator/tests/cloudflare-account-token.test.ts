@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   conformCloudflareAccountTokenAuthority,
   createCloudflareAccountToken,
+  createCloudflareR2BucketCredentials,
   createCloudflareR2ParentCredentials,
   handoffCloudflareAccountTokenAuthority,
 } from "../src/cloudflare-account-token.js";
@@ -115,6 +116,39 @@ function r2Plan(expiresOn?: string) {
         },
       },
     ],
+  });
+}
+
+function r2BucketPlan() {
+  const base = plan();
+  return secretBootstrapPlanSchema.parse({
+    ...base,
+    project_id: "r2-bucket",
+    secrets: [{
+      ...base.secrets[0],
+      id: "r2-bucket-credentials",
+      name: "CLOUDFLARE_R2_CREDENTIALS",
+      system_of_record: {
+        kind: "doppler",
+        config: "prd",
+        name: "CLOUDFLARE_R2_CREDENTIALS",
+      },
+      consumers: [{
+        kind: "github-environment",
+        environment: "production-sample-service",
+        name: "CLOUDFLARE_R2_CREDENTIALS",
+      }],
+      creation: {
+        mode: "extension",
+        extension: "cloudflare-r2-bucket-credentials",
+        token_name: "sample-r2-bucket",
+        bucket: "sample-bucket",
+        permission_group: {
+          id: R2_PERMISSION_ID,
+          name: "Workers R2 Storage Write",
+        },
+      },
+    }],
   });
 }
 
@@ -308,6 +342,63 @@ describe("Cloudflare account-token provisioner", () => {
         fetch: vi.fn(),
       }),
     ).rejects.toThrow(/incompatible secret/);
+  });
+
+  it("creates and verifies a bucket-scoped R2 credential bundle", async () => {
+    const currentPlan = r2BucketPlan();
+    const secret = currentPlan.secrets[0];
+    if (!secret) throw new Error("missing R2 bucket test secret");
+    const base = conformantFetch("generated-bucket-secret");
+    const fetchCredential: CredentialFetch = async (url, init) => {
+      const authorization = (init.headers as Record<string, string>).Authorization;
+      if (
+        url.pathname.endsWith("/tokens/verify") &&
+        authorization === "Bearer generated-bucket-secret"
+      ) {
+        return jsonResponse({ id: "created-token-id", status: "active" });
+      }
+      if (url.pathname.endsWith("/tokens/created-token-id")) {
+        return jsonResponse({ policies: [{
+          effect: "allow",
+          permission_groups: [{ id: R2_PERMISSION_ID }],
+          resources: {
+            "com.cloudflare.api.account.account-123": {
+              "com.cloudflare.edge.r2.bucket.sample-bucket": "*",
+            },
+          },
+        }] });
+      }
+      return base.fetchCredential(url, init);
+    };
+
+    const serialized = await createCloudflareR2BucketCredentials({
+      plan: currentPlan,
+      secret,
+      environment,
+      fetch: fetchCredential,
+    });
+
+    expect(JSON.parse(serialized)).toEqual({
+      schemaVersion: 1,
+      accountId: "account-123",
+      accessKeyId: "created-token-id",
+      secretAccessKey: createHash("sha256")
+        .update("generated-bucket-secret")
+        .digest("hex"),
+    });
+    const creation = base.requests.find(({ init }) => init.method === "POST");
+    expect(JSON.parse(String(creation?.init.body))).toEqual({
+      name: "sample-r2-bucket",
+      policies: [{
+        effect: "allow",
+        permission_groups: [{ id: R2_PERMISSION_ID }],
+        resources: {
+          "com.cloudflare.api.account.account-123": {
+            "com.cloudflare.edge.r2.bucket.sample-bucket": "*",
+          },
+        },
+      }],
+    });
   });
 
   it("rejects a created R2 parent token with the wrong identity or policy", async () => {

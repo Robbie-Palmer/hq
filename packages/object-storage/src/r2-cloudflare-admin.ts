@@ -1,4 +1,7 @@
-import type { R2TemporaryCredentials } from "./r2-broker-types.js";
+import type {
+  R2CredentialPermission,
+  R2TemporaryCredentials,
+} from "./r2-broker-types.js";
 
 const cloudflareApiOrigin = "https://api.cloudflare.com";
 
@@ -100,6 +103,7 @@ export class CloudflareR2AdminClient {
     bucket: string,
     parentAccessKeyId: string,
     ttlSeconds: number,
+    permission: R2CredentialPermission = "object-read-write",
   ): Promise<R2TemporaryCredentials> {
     const result = await this.#request<Record<string, unknown>>(
       "POST",
@@ -107,7 +111,7 @@ export class CloudflareR2AdminClient {
       {
         bucket,
         parentAccessKeyId,
-        permission: "object-read-write",
+        permission,
         ttlSeconds,
       },
     );

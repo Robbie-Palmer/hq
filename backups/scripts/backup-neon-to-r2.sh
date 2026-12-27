@@ -67,6 +67,9 @@ fi
 
 export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
 export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+if [[ -n "${R2_SESSION_TOKEN:-}" ]]; then
+  export AWS_SESSION_TOKEN="$R2_SESSION_TOKEN"
+fi
 export AWS_DEFAULT_REGION="auto"
 export AWS_EC2_METADATA_DISABLED="true"
 export PGAPPNAME="github-actions-${DATABASE_BACKUP_LABEL}-database-backup"

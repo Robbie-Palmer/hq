@@ -491,6 +491,12 @@ assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \
   R2_ACCESS_KEY_ID=sentinel-secret R2_DATABASE_BACKUPS_BUCKET_NAME=example-backups \
   R2_SECRET_ACCESS_KEY=sentinel-secret bash "$provider" backup-create
 
+assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \
+  AGE_RECIPIENT=age1example CLOUDFLARE_ACCOUNT_ID=sentinel-id \
+  CLOUDFLARE_R2_CREDENTIALS='{"schemaVersion":1,"accessKeyId":"managed-access","secretAccessKey":"managed-secret"}' \
+  NEON_DATABASE_URL_UNPOOLED=postgresql://production.invalid/database \
+  R2_DATABASE_BACKUPS_BUCKET_NAME=example-backups bash "$provider" backup-create
+
 printf '%s\n' 'AGE-SECRET-KEY-TEST' >"$temp_dir/identity.txt"
 chmod 600 "$temp_dir/identity.txt"
 assert_succeeds env PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1 \

@@ -5,10 +5,27 @@ export type R2ParentCredentials = {
   secretAccessKey: string;
 };
 
+export type R2BucketCredentials = {
+  schemaVersion: 1;
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+};
+
 export type R2TemporaryCredentials = {
   accessKeyId: string;
   secretAccessKey: string;
   sessionToken: string;
+};
+
+export type R2CredentialPermission =
+  | "object-read-only"
+  | "object-read-write";
+
+export type R2CredentialScope = {
+  bucket: string;
+  environmentPrefix: string;
+  permission: R2CredentialPermission;
 };
 
 export type BrokerProcessRequest = {
@@ -53,5 +70,16 @@ export type R2CredentialRecoveryInput = Pick<
 > & {
   guardCommand?: string;
   guardArguments?: readonly string[];
+  environment?: Readonly<Record<string, string | undefined>>;
+};
+
+export type R2CredentialSessionInput = {
+  accountId: string;
+  command: string;
+  commandArguments: readonly string[];
+  parentCredentials: R2ParentCredentials;
+  passEnvironment: readonly string[];
+  scopes: readonly R2CredentialScope[];
+  ttlSeconds: number;
   environment?: Readonly<Record<string, string | undefined>>;
 };

@@ -136,14 +136,18 @@ def _configure_r2(connection: duckdb.DuckDBPyConnection) -> None:
     account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
     access_key = os.environ.get("R2_ACCESS_KEY_ID")
     secret_key = os.environ.get("R2_SECRET_ACCESS_KEY")
+    session_token = os.environ.get("R2_SESSION_TOKEN")
     if not account_id or not access_key or not secret_key:
         raise DatasetError(
             "R2 reports require CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY"
         )
     previous_access_key = os.environ.get("AWS_ACCESS_KEY_ID")
     previous_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
+    previous_session_token = os.environ.get("AWS_SESSION_TOKEN")
     os.environ["AWS_ACCESS_KEY_ID"] = access_key
     os.environ["AWS_SECRET_ACCESS_KEY"] = secret_key
+    if session_token is not None:
+        os.environ["AWS_SESSION_TOKEN"] = session_token
     try:
         connection.execute("INSTALL httpfs")
         connection.execute("LOAD httpfs")
@@ -168,6 +172,10 @@ def _configure_r2(connection: duckdb.DuckDBPyConnection) -> None:
             os.environ.pop("AWS_SECRET_ACCESS_KEY", None)
         else:
             os.environ["AWS_SECRET_ACCESS_KEY"] = previous_secret_key
+        if previous_session_token is None:
+            os.environ.pop("AWS_SESSION_TOKEN", None)
+        else:
+            os.environ["AWS_SESSION_TOKEN"] = previous_session_token
 
 
 def _read_manifest(

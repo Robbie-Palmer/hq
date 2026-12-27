@@ -32,8 +32,12 @@ export type {
   BrokerProcessResult,
   BrokerProcessRunner,
   R2CredentialBrokerDependencies,
+  R2BucketCredentials,
   R2CredentialBrokerInput,
+  R2CredentialPermission,
   R2CredentialRecoveryInput,
+  R2CredentialScope,
+  R2CredentialSessionInput,
   R2ParentCredentials,
   R2TemporaryCredentials,
 } from "./r2-broker-types.js";

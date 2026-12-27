@@ -2,6 +2,7 @@ import type {
   BrokerProcessRequest,
   BrokerProcessResult,
   BrokerProcessRunner,
+  R2BucketCredentials,
   R2ParentCredentials,
   R2TemporaryCredentials,
 } from "./r2-broker-types.js";
@@ -24,7 +25,7 @@ const inheritedEnvironmentNames = [
   "XDG_RUNTIME_DIR",
 ] as const;
 
-function inheritedEnvironment(
+export function inheritedEnvironment(
   source: Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
   const environment: Record<string, string> = {};
@@ -34,6 +35,63 @@ function inheritedEnvironment(
   }
   return environment;
 }
+
+function credentialEnvironment(
+  prefix: string,
+  endpoint: string,
+  bucket: string,
+  credentials: R2BucketCredentials | R2ParentCredentials | R2TemporaryCredentials,
+): Record<string, string> {
+  return {
+    [`${prefix}_ACCESS_KEY_ID`]: credentials.accessKeyId,
+    [`${prefix}_SECRET_ACCESS_KEY`]: credentials.secretAccessKey,
+    ...("sessionToken" in credentials
+      ? { [`${prefix}_SESSION_TOKEN`]: credentials.sessionToken }
+      : {}),
+    [`${prefix}_BUCKET`]: bucket,
+    [`${prefix}_ENDPOINT`]: endpoint,
+  };
+}
+
+export function safeCredentialEnvironment(
+  source: Readonly<Record<string, string | undefined>>,
+  passEnvironment: readonly string[],
+  endpoint: string,
+  credentials: readonly {
+    bucket: string;
+    environmentPrefix: string;
+    value: R2BucketCredentials | R2ParentCredentials | R2TemporaryCredentials;
+  }[],
+): Record<string, string> {
+  const environment = inheritedEnvironment(source);
+  for (const name of passEnvironment) {
+    const value = source[name];
+    if (value === undefined || value === "") {
+      throw new Error(`Passed environment variable ${name} is missing`);
+    }
+    environment[name] = value;
+  }
+  for (const credential of credentials) {
+    Object.assign(
+      environment,
+      credentialEnvironment(
+        credential.environmentPrefix,
+        endpoint,
+        credential.bucket,
+        credential.value,
+      ),
+    );
+  }
+  if (credentials.length === 1 && credentials[0]?.environmentPrefix === "AWS") {
+    environment.AWS_DEFAULT_REGION = "auto";
+    environment.AWS_EC2_METADATA_DISABLED = "true";
+    environment.R2_BUCKET = credentials[0].bucket;
+    environment.R2_ENDPOINT = endpoint;
+  }
+  return environment;
+}
+
+export const safeSessionEnvironment = safeCredentialEnvironment;
 
 function s3Environment(
   source: Readonly<Record<string, string | undefined>>,

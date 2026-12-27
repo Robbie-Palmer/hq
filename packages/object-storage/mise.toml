@@ -21,6 +21,14 @@ run = "pnpm test:coverage"
 description = "Run or recover a protected Cloudflare R2 temporary-credential session"
 run = "pnpm exec tsx src/r2-temporary-credential-cli.ts"
 
+[tasks."r2:session"]
+description = "Run a command with temporary credentials for existing R2 buckets"
+run = "pnpm exec tsx src/r2-credential-session-cli.ts"
+
+[tasks."r2:managed"]
+description = "Run a command with managed bucket-scoped R2 credentials"
+run = "pnpm exec tsx src/r2-managed-credential-cli.ts"
+
 [tasks.check]
 description = "Check shared object storage contracts"
 depends = ["typecheck", "test"]

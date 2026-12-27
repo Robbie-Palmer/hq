@@ -88,6 +88,22 @@ const sourceSchema = z.union([
   z
     .object({
       mode: z.literal("extension"),
+      extension: z.literal("cloudflare-r2-bucket-credentials"),
+      checkpoint: slugSchema.optional(),
+      token_name: z.string().min(1).max(120),
+      bucket: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
+      permission_group: z
+        .object({
+          id: z.string().regex(/^[0-9a-f]{32}$/),
+          name: z.enum(["Workers R2 Storage Read", "Workers R2 Storage Write"]),
+        })
+        .strict(),
+      expires_on: z.iso.datetime().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      mode: z.literal("extension"),
       extension: z.literal("cloudflare-account-token-authority"),
       checkpoint: slugSchema,
       value_env: environmentNameSchema,
@@ -100,6 +116,7 @@ const sourceSchema = z.union([
         (value) =>
           value !== "cloudflare-account-token" &&
           value !== "cloudflare-account-token-authority" &&
+          value !== "cloudflare-r2-bucket-credentials" &&
           value !== "cloudflare-r2-parent-credentials",
         "built-in Cloudflare extensions require their credential fields",
       ),
@@ -312,6 +329,7 @@ function validateCloudflareTokenSource(
   if (
     secret.creation.mode !== "extension" ||
     (secret.creation.extension !== "cloudflare-account-token" &&
+      secret.creation.extension !== "cloudflare-r2-bucket-credentials" &&
       secret.creation.extension !== "cloudflare-r2-parent-credentials")
   ) {
     return;
@@ -449,8 +467,8 @@ export interface SafeBootstrapPlan {
         readonly name: string;
       }[];
       readonly expiresOn?: string;
-      readonly credentialKind?: "r2-parent";
-      readonly resourceScope?: "all-r2-buckets";
+      readonly credentialKind?: "r2-bucket" | "r2-parent";
+      readonly resourceScope?: string;
     };
     readonly status: "complete" | "ready" | "waiting";
   }[];
@@ -595,6 +613,22 @@ function cloudflareSourceDetails(
       tokenName: creation.token_name,
       accountIdEnvironment,
       permissionGroups: creation.permission_groups,
+      ...(creation.expires_on ? { expiresOn: creation.expires_on } : {}),
+    };
+  }
+  if (
+    creation.extension === "cloudflare-r2-bucket-credentials" &&
+    "permission_group" in creation &&
+    "bucket" in creation
+  ) {
+    return {
+      provider: "cloudflare",
+      ownership: "account",
+      tokenName: creation.token_name,
+      accountIdEnvironment,
+      permissionGroups: [creation.permission_group],
+      credentialKind: "r2-bucket",
+      resourceScope: `r2-bucket:${creation.bucket}`,
       ...(creation.expires_on ? { expiresOn: creation.expires_on } : {}),
     };
   }
