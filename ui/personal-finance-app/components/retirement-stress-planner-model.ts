@@ -106,6 +106,7 @@ export type RetirementPlannerAccount = Pick<
   estimatedAccess?: ReturnType<typeof ukPensionAccess>;
   estimatedOnlyPension?: boolean;
   inferredPension?: boolean;
+  ownerId?: PlanAccount["ownerId"];
   fundTax?: PlanAccount["fundTax"];
 };
 
@@ -163,10 +164,14 @@ export function retirementAccounts(
       : [];
   });
   const profiles = fundTaxProfiles(tracker.fundScenarios ?? [], eligible);
-  return accounts.map((account) => ({
-    ...account,
-    fundTax: profiles.get(account.id)?.profile,
-  }));
+  return accounts.map((account) => {
+    const linked = profiles.get(account.id);
+    return {
+      ...account,
+      ownerId: linked?.memberId,
+      fundTax: linked?.profile,
+    };
+  });
 }
 
 const AssumptionSetSchema: z.ZodType<RetirementAssumptionSet> = z.object({
@@ -520,6 +525,7 @@ export function buildRetirementProjectionFacts(
       expectedAnnualReturn: account.expectedAnnualReturn,
       expectedReturnChanges: account.expectedReturnChanges,
       balance: account.latestBalance ?? 0,
+      ownerId: account.ownerId,
       fundTax: account.fundTax,
     }),
   );

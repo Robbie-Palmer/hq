@@ -528,6 +528,33 @@ function delayedIncomeStream(input: {
   };
 }
 
+function fundTaxEmployment(
+  facts: RetirementProjectionFacts,
+  path: RetirementProjectionPath,
+  endDate: string,
+): Pick<RetirementCapitalScenario, "retirementDate" | "work"> {
+  const owners = new Set(
+    facts.accounts.flatMap((account) =>
+      account.fundTax ? [account.ownerId ?? account.id] : [],
+    ),
+  );
+  if (!owners.size) return {};
+  const retirementDate =
+    path.id === "stop-work" && path.retirementDate
+      ? path.retirementDate
+      : isoDate(addMonths(parseISO(endDate), 1));
+  return {
+    retirementDate,
+    work: [...owners].map((memberId) => ({
+      memberId,
+      startDate: facts.startDate,
+      endDate: retirementDate,
+      annualNetPay: 0,
+      annualPension: 0,
+    })),
+  };
+}
+
 function buildScenario(input: {
   facts: RetirementProjectionFacts;
   assumption: RetirementAssumptionSet;
@@ -564,6 +591,7 @@ function buildScenario(input: {
     housingReleases: input.facts.housingReleases,
     mortgagePayments: input.facts.mortgagePayments,
     plannedFlows: input.facts.plannedFlows,
+    ...fundTaxEmployment(input.facts, input.path, input.endDate),
   };
 }
 

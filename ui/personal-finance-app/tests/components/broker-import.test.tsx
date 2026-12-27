@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { FundScenario } from "personal-finance-contracts/planner-drafts";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { BrokerImport } from "../../components/broker-import";
 
 const save = vi.hoisted(() => vi.fn());
+const state = vi.hoisted(() => ({ dataset: "local" }));
 const fund: FundScenario = {
   id: "fund",
   memberId: "primary",
@@ -35,7 +36,7 @@ const fund: FundScenario = {
 vi.mock("../../components/asset-tracker-provider", () => ({
   useAssetTracker: (select: (value: unknown) => unknown) =>
     select({
-      localDatasetId: "local",
+      localDatasetId: state.dataset,
       fundScenarios: [fund],
       saveFundScenarios: save,
       household: {
@@ -45,6 +46,11 @@ vi.mock("../../components/asset-tracker-provider", () => ({
       accountDetails: [{ id: "account", name: "Broker GIA" }],
     }),
 }));
+
+afterEach(() => {
+  save.mockReset();
+  state.dataset = "local";
+});
 
 it("reviews pasted broker rows before saving pooled acquisition cost", async () => {
   render(<BrokerImport />);
@@ -79,4 +85,25 @@ it("reviews pasted broker rows before saving pooled acquisition cost", async () 
       }),
     ],
   });
+});
+
+it("discards staged imports when a restore changes the dataset", async () => {
+  const view = render(<BrokerImport />);
+  fireEvent.change(screen.getByLabelText("Paste broker records"), {
+    target: {
+      value: [
+        "Date,Type,Reference,ISIN,Units,Amount,Fees",
+        "2026-01-01,buy,trade-1,GB00BD3RZ582,10,100,1",
+        "2026-02-01,statement,close-1,GB00BD3RZ582,10,120,0",
+      ].join("\n"),
+    },
+  });
+  fireEvent.click(screen.getByText("Preview pasted rows"));
+  expect(await screen.findByText("Save 2 new entries")).toBeInTheDocument();
+  state.dataset = "restored";
+  view.rerender(<BrokerImport />);
+  expect(screen.queryByText("Save 2 new entries")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Paste broker records")).toHaveValue(
+    "Date,Type,Reference,ISIN,Units,Amount,Fees\n",
+  );
 });

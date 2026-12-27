@@ -95,10 +95,19 @@ export function BrokerImport() {
                 ))}
             </select>
           </label>
-          <History key={target.id} tracker={tracker} target={target} />
+          <DatasetHistory tracker={tracker} target={target} />
         </>
       )}
     </details>
+  );
+}
+
+function DatasetHistory(props: { tracker: Tracker; target: FundScenario }) {
+  return (
+    <History
+      key={`${props.tracker.localDatasetId}:${props.target.id}`}
+      {...props}
+    />
   );
 }
 

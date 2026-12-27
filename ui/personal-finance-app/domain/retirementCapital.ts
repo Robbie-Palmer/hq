@@ -50,6 +50,7 @@ export type RetirementCapitalAccount = Pick<
   | "expectedReturnChanges"
 > & {
   balance: number;
+  ownerId?: PlanAccount["ownerId"];
   fundTax?: PlanAccount["fundTax"];
 };
 
@@ -93,6 +94,10 @@ export type RetirementCapitalScenario = {
   contributions?: RetirementCapitalContribution[];
   incomeStreams?: RetirementIncomeStream[];
   incomeOverrides?: RetirementIncomeOverride[];
+  /** Fund-tax employment boundary for the selected work path. */
+  retirementDate?: string;
+  /** Zero-pay owner windows let linked funds select working tax assumptions. */
+  work?: HouseholdPlan["work"];
 };
 
 export type RetirementWithdrawal = {
@@ -528,7 +533,8 @@ export function retirementPlanAccount(
     accessibleFrom: access.accessible ? first : null,
     allowPropertyWithdrawals:
       account.assetType === "property" && access.accessible,
-    taxRate: access.taxRate,
+    taxRate: account.fundTax ? 0 : access.taxRate,
+    ownerId: account.ownerId,
     fundTax: account.fundTax,
     feeRate: access.feeRate,
     isMortgage: account.assetType === "mortgage",
@@ -857,10 +863,10 @@ function householdPlan(
   return {
     startDate: scenario.startDate,
     endDate: scenario.endDate,
-    retirementDate: scenario.startDate,
+    retirementDate: scenario.retirementDate ?? scenario.startDate,
     accounts,
     withdrawalOrder: scenario.withdrawalOrder,
-    work: [],
+    work: scenario.work ?? [],
     flows: [],
     periods,
     annualSpending: scenario.annualSpending,

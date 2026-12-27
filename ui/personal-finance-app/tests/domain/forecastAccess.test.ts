@@ -1,3 +1,4 @@
+import type { FundScenario } from "personal-finance-contracts/planner-drafts";
 import { expect, it } from "vitest";
 import {
   buildRetirementProjectionFacts,
@@ -10,8 +11,12 @@ import {
 } from "../../components/retirement-stress-planner-model";
 import { personalOwnership } from "../../domain/household";
 import type { RecurringFlow } from "../../domain/recurringFlow";
-import { projectRetirementCapital } from "../../domain/retirementCapital";
+import {
+  projectRetirementCapital,
+  retirementStatementPlan,
+} from "../../domain/retirementCapital";
 import { retirementDefaults } from "../../domain/retirementDefaults";
+import { retirementStopScenarios } from "../../domain/retirementProjectionRange";
 
 const draft = initialDraft(retirementDefaults("2026-01-01", 12000, []));
 function investment(
@@ -46,7 +51,11 @@ function payment(
     ...changes,
   };
 }
-function inputs(accounts: RetirementPlannerAccount[], flows: RecurringFlow[]) {
+function inputs(
+  accounts: RetirementPlannerAccount[],
+  flows: RecurringFlow[],
+  fundScenarios: readonly FundScenario[] = [],
+) {
   return retirementAccounts(
     {
       accountDetails: accounts,
@@ -61,9 +70,40 @@ function inputs(accounts: RetirementPlannerAccount[], flows: RecurringFlow[]) {
         ownership: personalOwnership("sam"),
       })),
       recurringFlows: flows,
+      fundScenarios,
     },
     draft.startDate,
   );
+}
+
+function linkedFund(id: string, accountId: string, isin: string): FundScenario {
+  return {
+    id,
+    accountId,
+    name: id,
+    memberId: "sam",
+    date: "2026-01-01",
+    isin,
+    jurisdiction: "england-and-northern-ireland",
+    fund: "uk-accumulation",
+    rules: "reviewed",
+    amount: 5_000,
+    pooledCost: 4_000,
+    isa: 0,
+    pay: 50_000,
+    totalReturn: 0.05,
+    incomeYield: 0.02,
+    dividends: 0,
+    interest: 0,
+    gains: 0,
+    workingYears: 10,
+    retirementYears: 30,
+    retirementIncome: 0,
+    draw: 0,
+    firstRoom: 0,
+    laterRoom: 0,
+    exemptOnly: true,
+  };
 }
 
 it("recognises active and former pension destinations without changing the recorded accounts", () => {
@@ -120,6 +160,59 @@ it("leaves explicit wrappers, homes and liabilities alone even if a flow calls t
   const facts = buildRetirementProjectionFacts(draft, accounts, flows);
   expect(facts.withdrawalOrder).toEqual(["taxable", "isa"]);
   expect(facts.accounts[2]?.accessPolicy?.canFundOrdinarySpending).toBe(false);
+});
+
+it("groups linked funds by owner and follows each forecast's work boundary", () => {
+  const accounts = inputs(
+    [
+      investment("broker-a", { taxWrapper: "taxable" }),
+      investment("broker-b", { taxWrapper: "taxable" }),
+    ],
+    [],
+    [
+      linkedFund("fund-a", "broker-a", "GB00BD3RZ582"),
+      linkedFund("fund-b", "broker-b", "GB00B3X7QG63"),
+    ],
+  );
+  expect(accounts).toMatchObject([
+    { id: "broker-a", ownerId: "sam", fundTax: { incomePence: 5_000_000 } },
+    { id: "broker-b", ownerId: "sam", fundTax: { incomePence: 5_000_000 } },
+  ]);
+  const comparison = calculateRetirementStressComparison({
+    draft: {
+      ...draft,
+      plannedRetirementDate: "2027-01-01",
+      annualSpending: 0,
+      delayedIncomeAnnual: 0,
+    },
+    accounts,
+  });
+  expect(comparison.error).toBeNull();
+  if (!comparison.comparison) throw new Error("Missing retirement comparison");
+  const planned = comparison.comparison.centralForecast.scenario;
+  expect(planned).toMatchObject({
+    retirementDate: "2027-01-01",
+    work: [
+      {
+        memberId: "sam",
+        startDate: "2026-01-01",
+        endDate: "2027-01-01",
+      },
+    ],
+  });
+  expect(retirementStatementPlan(planned).accounts).toMatchObject([
+    { id: "broker-a", ownerId: "sam", taxRate: 0 },
+    { id: "broker-b", ownerId: "sam", taxRate: 0 },
+  ]);
+  const stop = retirementStopScenarios(comparison.comparison.stopSearch);
+  expect(stop.retired).toMatchObject({
+    retirementDate: "2026-01-01",
+    work: [{ memberId: "sam", endDate: "2026-01-01" }],
+  });
+  expect(stop.working).toMatchObject({
+    retirementDate: "2061-02-01",
+    work: [{ memberId: "sam", endDate: "2061-02-01" }],
+  });
 });
 
 it("keeps illiquid investments in net worth without spending them or blocking the rest of the plan", () => {
