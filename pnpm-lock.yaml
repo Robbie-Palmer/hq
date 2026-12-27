@@ -199,8 +199,8 @@ catalogs:
       version: 4.3.3
 
 overrides:
-  '@electric-sql/pglite': ^0.5.0
   '@cloudflare/workers-types': 5.20261002.1
+  '@electric-sql/pglite': ^0.5.0
   '@esbuild-kit/core-utils>esbuild': ^0.28.0
   '@vitest/mocker@>=2.1.0-beta.7 <4.1.12': 4.1.12
   compression@<1.8.2: 1.8.2
@@ -1986,8 +1986,8 @@ importers:
         specifier: 4.14.0
         version: 4.14.0(patch_hash=f20c88d7ece5bd397f288d69699ff08f98cd8ce3f8bc469ed1aa9524a25df69d)
       '@hono/zod-openapi':
-        specifier: 1.6.3
-        version: 1.6.3(hono@4.13.28)(zod@4.6.7)
+        specifier: 1.6.4
+        version: 1.6.4(hono@4.13.28)(zod@4.6.7)
       better-auth:
         specifier: ^1.6.19
         version: 1.7.29(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261002.1)(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.9.1)(kysely@0.29.5)(postgres@3.4.9(patch_hash=6a163a62b60b09aeb925cf92d8a9f13923c1a4b3670c2b837b0f0e6866dabbe1)))(next@15.5.29(patch_hash=f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11)(@babel/core@8.0.9)(@opentelemetry/api@1.9.1)(@playwright/test@1.63.0)(@types/node@24.19.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(solid-js@1.9.17)(vitest@5.0.3)
@@ -2050,8 +2050,8 @@ importers:
         specifier: 4.14.0
         version: 4.14.0(patch_hash=f20c88d7ece5bd397f288d69699ff08f98cd8ce3f8bc469ed1aa9524a25df69d)
       '@hono/zod-openapi':
-        specifier: 1.6.3
-        version: 1.6.3(hono@4.13.28)(zod@4.6.7)
+        specifier: 1.6.4
+        version: 1.6.4(hono@4.13.28)(zod@4.6.7)
       agent-auth:
         specifier: workspace:*
         version: link:../../packages/agent-auth
@@ -2218,8 +2218,8 @@ importers:
         specifier: 4.14.0
         version: 4.14.0(patch_hash=f20c88d7ece5bd397f288d69699ff08f98cd8ce3f8bc469ed1aa9524a25df69d)
       '@hono/zod-openapi':
-        specifier: 1.6.3
-        version: 1.6.3(hono@4.13.28)(zod@4.6.7)
+        specifier: 1.6.4
+        version: 1.6.4(hono@4.13.28)(zod@4.6.7)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@10.2.2)(zod@4.6.7)
@@ -3645,8 +3645,8 @@ packages:
     peerDependencies:
       hono: 4.13.26
 
-  '@hono/zod-openapi@1.6.3':
-    resolution: {integrity: sha512-VYR82Y60plu8g3pN60OUXMVKpmxh3R04Qs++3DY9vtwZ9/sA/BRY0PcRIR+Z37/3itWtM7pYwT9bKiH9JhqV6Q==}
+  '@hono/zod-openapi@1.6.4':
+    resolution: {integrity: sha512-lovYu5WjAAKLZA+wuTfEqQUpdLJK5TSlBQoQmNscoUd+Z0W1jf9cBBtS839oA/KXhLrUKQ/DN+70U5t20slzmw==}
     engines: {node: '>=16.0.0'}
     peerDependencies:
       hono: 4.13.26
@@ -13270,7 +13270,7 @@ snapshots:
     dependencies:
       hono: 4.13.26
 
-  '@hono/zod-openapi@1.6.3(hono@4.13.28)(zod@4.6.7)':
+  '@hono/zod-openapi@1.6.4(hono@4.13.28)(zod@4.6.7)':
     dependencies:
       '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.6.7)
       '@hono/zod-validator': 0.9.1(hono@4.13.28)(zod@4.6.7)
