@@ -10,7 +10,7 @@ symetry = "symetry" # SymetryML, streaming ML product
 vertica = "vertica" # Vertica analytics database
 sie = "sie" # split from the SIEM(s) acronym
 ome = "ome" # Open Microscopy Environment
-rin = "rin" # RNA integrity number used by GTEx molecular metadata
+rin = "rin" # RNA integrity number used by GTEx and NCI BPV metadata
 nd = "nd" # NoDerivatives token in the CC BY-NC-ND SPDX identifier
 sav = "sav" # common emulator save-file extension
 
@@ -31,6 +31,9 @@ extend-exclude = [
     "data-products/airaqc/tcga-public-pilot/contracts/assets.json",
     "data-products/airaqc/tcga-public-pilot/contracts/source-index.json",
     "data-products/airaqc/tcga-public-pilot/records/native-corpus.json",
+    # Public dbGaP XML remains byte-identical to its pinned source, including
+    # publisher misspellings and pathology abbreviations.
+    "data-products/nci/bpv-v1/fixtures/public-metadata/",
     # Publisher organ-role evidence retains TCGA patient and tissue-source IDs.
     "data-products/monusac/challenge-2020/contracts/organ-roles.json",
     # Publisher-authored CryoNuSeg review notes retain their original spelling.
