@@ -1,0 +1,5 @@
+outs:
+- md5: 5370b976bda7cfe4128fad7e6d2dfe14
+  size: 316690
+  hash: md5
+  path: native-corpus.json

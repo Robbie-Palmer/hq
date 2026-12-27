@@ -4,7 +4,12 @@ set -euo pipefail
 project="${DOPPLER_PROJECT:-personal-site}"
 config="${DOPPLER_ML_PIPELINES_CONFIG:-dev_ml_pipelines}"
 
-if [[ "${DOPPLER_PIPELINE_ENV_WRAPPED:-}" != "1" ]]; then
+credentials_available() {
+  [[ -n "${AWS_ACCESS_KEY_ID:-}" && -n "${AWS_SECRET_ACCESS_KEY:-}" ]] ||
+    [[ -n "${R2_ACCESS_KEY_ID:-}" && -n "${R2_SECRET_ACCESS_KEY:-}" ]]
+}
+
+if [[ "${DOPPLER_PIPELINE_ENV_WRAPPED:-}" != "1" ]] && ! credentials_available; then
   if command -v doppler >/dev/null 2>&1; then
     export DOPPLER_PIPELINE_ENV_WRAPPED=1
     exec doppler run --project "$project" --config "$config" -- bash "$0" "$@"
@@ -29,6 +34,7 @@ set_if_unset() {
 # the same way.
 set_if_unset AWS_ACCESS_KEY_ID "${R2_ACCESS_KEY_ID:-}"
 set_if_unset AWS_SECRET_ACCESS_KEY "${R2_SECRET_ACCESS_KEY:-}"
+set_if_unset AWS_SESSION_TOKEN "${R2_SESSION_TOKEN:-}"
 
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]] || [[ -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
   echo "Missing R2 credentials. Set R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the Doppler config '${config}' (or export the AWS_* equivalents)." >&2

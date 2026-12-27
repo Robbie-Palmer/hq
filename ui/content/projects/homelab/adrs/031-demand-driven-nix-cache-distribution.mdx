@@ -1,0 +1,124 @@
+---
+title: "ADR 031: Keep Nix cache distribution demand-driven"
+date: "2026-12-13"
+status: "Proposed"
+implements_product_decisions:
+  - "homelab:005-run-persistent-agent-work-from-personal-devices"
+---
+
+## Context
+
+[ADR 030](/projects/homelab/adrs/030-disposable-attic-shared-nix-cache)
+puts the shared Nix cache on Vector and makes every client fall back to a normal
+build when that laptop sleeps. Vector is also the primary development machine,
+so most expensive outputs already exist in its local Nix store before another
+machine could request them.
+
+The remote development host has been off for months. The Raspberry Pi and Mac
+mini are the only always-on machines, and neither has spare storage for a useful
+replica of Vector's 200 GiB cache. Copying every closure to them would consume
+disk and network bandwidth whether or not either machine uses the result. Each
+consumer already keeps downloaded paths in its own Nix store, which gives the
+fleet demand-driven copies without another replication service.
+
+Peer-to-peer container caches solve a narrower problem. For example,
+[Spegel](https://spegel.dev/docs/) lets nodes in one Kubernetes cluster fetch
+OCI image content from another node's containerd store before trying the
+upstream registry. The current home, Vector, and remote K3s planes are separate
+single-node clusters. Spegel would have no peer in any of them, and it does not
+distribute Nix store paths.
+
+An object-store cache would remain available while Vector sleeps. Native Nix
+can read and write an
+[S3-compatible binary cache](https://releases.nixos.org/nix/nix-2.35.1/manual/store/types/s3-binary-cache-store.html),
+but that adds cloud credentials, signing, retention policy, and another bill.
+The project has not yet measured how often an unavailable Vector causes a
+costly rebuild.
+
+## Decision
+
+Keep Nix cache distribution demand-driven. Do not proactively mirror whole Nix
+stores or the complete Attic cache between home-lab machines.
+
+Publish selected, expensive first-party build results to Vector's Attic cache
+after successful builds when Vector is available. Do not watch and upload every
+new local store path. Let each consuming machine retain the paths it actually
+uses in its own Nix store, and keep `cache.nixos.org` as the source for public
+dependencies.
+
+Before adding cloud storage, observe one representative month of development
+and record:
+
+* cache hits, misses, bytes served, and failed or timed-out cache requests;
+* builds repeated on another machine because Vector was asleep;
+* the wall time of those repeated builds; and
+* the average stored cache size and estimated monthly download volume.
+
+Add an always-available cache only if Vector-unavailable misses cause at least
+two repeated builds longer than five minutes during the observation month. If
+that gate passes, trial a separate S3-compatible cache containing selected
+first-party outputs. Keep it optional and retain local-build fallback. Do not
+turn the Pi or Mac mini into a replica unless one gains a dedicated storage
+quota large enough to hold the selected cache without displacing its existing
+workloads.
+
+Choose the object store using prices and measured transfer volume at the time
+of the trial. As of this decision,
+[Backblaze B2](https://www.backblaze.com/cloud-storage/pricing) charges less
+for stored bytes and includes monthly egress equal to three times average
+storage. [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/) charges
+more for storage and operations but does not charge for egress. At a 200 GB
+average cache size, including each provider's 10 GB free storage allowance and
+ignoring R2 operation charges, R2 becomes cheaper at roughly 753 GB of monthly
+downloads under its current storage price and roughly 819 GB after its 2027
+price increase. Recalculate rather than treating those figures as permanent.
+
+## Alternatives
+
+### Replicate the cache to every machine
+
+This keeps more outputs available when Vector sleeps. It also spends scarce
+storage on foreign-platform and unused paths, multiplies garbage-collection
+policy, and transfers closures before there is evidence another machine needs
+them. Reconsider it only if several machines become regular builders and gain
+dedicated cache storage.
+
+### Run Attic on an always-on home machine
+
+This removes Vector's sleep schedule from cache reads. The Pi and Mac mini do
+not currently have the storage headroom for the cache, and attaching cloud
+storage would still leave the Attic API, database, signing key, and garbage
+collector on a small shared host. A direct cloud cache is simpler if the
+availability gate passes.
+
+### Use Spegel or the K3s embedded registry
+
+This is useful for repeated OCI image pulls among nodes in one K3s cluster. It
+reuses containerd's existing content and falls back to the upstream registry.
+It cannot substitute Nix paths, and the current clusters have one node each.
+Adopt it only if a K3s plane gains several nodes and image distribution becomes
+a measured startup problem.
+
+### Publish every build result to cloud storage
+
+This maximizes later cache hits but pays to upload and retain outputs that may
+never be requested. Limit an initial cloud trial to named first-party outputs.
+Expand it only when request data shows that dependencies or additional outputs
+are repeatedly rebuilt.
+
+## Consequences
+
+The common path stays simple. Vector builds locally, other machines reuse its
+selected results when it is awake, and every machine remains able to build
+without it. The Pi and Mac mini keep their limited storage for current
+workloads.
+
+Some duplicate builds will continue when Vector sleeps. That is acceptable
+until measurements cross the proposed time gate. The fleet also needs enough
+logging to distinguish an ordinary cache miss from an unavailable server and
+to total bytes served over the observation month.
+
+If the gate passes, the next decision can choose B2 or R2 from current prices
+and the measured ratio of downloads to stored bytes. It does not need to
+introduce peer replication. The cloud cache would be another optional
+substituter, not a durable artifact repository or a build dependency.

@@ -1,8 +1,8 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import { useId, useState } from "react";
 import { Mermaid } from "@/components/mermaid";
-import { cn } from "@/lib/generic/styles";
 import styles from "./posthog.module.css";
 
 interface Diagram {

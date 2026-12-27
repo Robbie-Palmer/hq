@@ -1,5 +1,6 @@
 "use client";
 
+import { Card, CardContent, CardHeader, CardTitle } from "@hq/ui/card";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import {
@@ -12,7 +13,6 @@ import type {
   TablePlan,
   WeddingPlanDraft,
 } from "@/app/_projects/wedding-planner/application/types";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   RoomTableSelector,
   SelectedTableGuests,

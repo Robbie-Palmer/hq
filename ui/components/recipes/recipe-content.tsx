@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@hq/ui/popover";
 import {
   AlertTriangle,
   CalendarPlus,
@@ -30,12 +32,6 @@ import { EquipmentWarning } from "@/components/recipes/equipment-readiness-notic
 import { useEquipmentReadiness } from "@/components/recipes/equipment-readiness-provider";
 import { InlineTimer } from "@/components/recipes/inline-timer";
 import { RecipeShoppingListButton } from "@/components/recipes/recipe-shopping-list-button";
-import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { useScaledRecipe } from "@/hooks/use-scaled-recipe";
 import { useUnitPreference } from "@/hooks/use-unit-preference";
 import {

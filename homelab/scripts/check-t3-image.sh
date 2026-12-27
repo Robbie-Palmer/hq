@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-21
+image=ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-2
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mise_version="$(<"${script_dir}/../../.github/actions/setup-mise/mise-version.txt")"
 package_json="${script_dir}/../images/t3-code/package.json"
@@ -22,6 +22,17 @@ package_version() {
   ' "$package_json" "$1"
 }
 
+package_lock_version() {
+  local package_name="$1"
+
+  node -e '
+    const lockfile = require(process.argv[1]);
+    const version = lockfile.packages?.[`node_modules/${process.argv[2]}`]?.version;
+    if (typeof version !== "string") process.exit(1);
+    process.stdout.write(version);
+  ' "${image_directory}/package-lock.json" "$package_name"
+}
+
 override_version() {
   node -e '
     const manifest = require(process.argv[1]);
@@ -34,6 +45,7 @@ override_version() {
 claude_version="$(package_version @anthropic-ai/claude-code)"
 agent_auth_version="$(package_version @auth/agent-cli)"
 codex_version="$(package_version @openai/codex)"
+cross_spawn_version="$(package_lock_version cross-spawn)"
 doppler_version="$(mise_tool_version doppler)"
 grok_version="$(package_version @xai-official/grok)"
 image_mise_version="$(sed -n \
@@ -80,6 +92,7 @@ docker run --rm \
   --env "EXPECTED_CLAUDE_VERSION=${claude_version}" \
   --env "EXPECTED_AGENT_AUTH_VERSION=${agent_auth_version}" \
   --env "EXPECTED_CODEX_VERSION=${codex_version}" \
+  --env "EXPECTED_CROSS_SPAWN_VERSION=${cross_spawn_version}" \
   --env "EXPECTED_DOPPLER_VERSION=${doppler_version}" \
   --env "EXPECTED_GROK_VERSION=${grok_version}" \
   --env "EXPECTED_MISE_VERSION=${mise_version}" \
@@ -106,6 +119,12 @@ docker run --rm \
     test -r /usr/local/lib/agent-auth-mcp/src/storage.mjs
     test "$(node -p "require(\"/usr/local/lib/t3-code/node_modules/@auth/agent-cli/package.json\").version")" = "$EXPECTED_AGENT_AUTH_VERSION"
     test "$(codex --version)" = "codex-cli $EXPECTED_CODEX_VERSION"
+    test "$(node -p "require(\"/usr/local/lib/t3-code/node_modules/cross-spawn/package.json\").version")" = "$EXPECTED_CROSS_SPAWN_VERSION"
+    codex debug models --bundled > /tmp/codex-models.json
+    node -e '\''
+        const catalog = require("/tmp/codex-models.json");
+        if (!catalog.models.some(({ slug }) => slug === "gpt-6.3-astra")) process.exit(1);
+    '\''
     test "$(claude --version)" = "$EXPECTED_CLAUDE_VERSION (Claude Code)"
     test "$(opencode --version)" = "$EXPECTED_OPENCODE_VERSION"
     test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
@@ -140,20 +159,43 @@ docker run --rm \
       > /data/home/.t3/userdata/settings.json
     mkdir -p /data/home/.codex
     mkdir -p /data/home/.codex-personal
+    mkdir -p /data/home/.grok/bin
+    rm /data/home/.grok/bin/grok
+    ln -s grok-stale /data/home/.grok/bin/grok
     printf "%s\n" "stale shadow lock" \
       > /data/home/.codex-personal/.sqlite-maintenance.lock
     printf "%s\n" \
-      "{\"models\":[{\"slug\":\"gpt-6-astra\",\"default_reasoning_level\":\"medium\",\"priority\":0},{\"slug\":\"gpt-5.6-sol\",\"default_reasoning_level\":\"low\",\"priority\":4}]}" \
+      "{\"models\":[{\"slug\":\"gpt-6-astra\",\"default_reasoning_level\":\"medium\",\"priority\":0}]}" \
       > /data/home/.codex/models_cache.json
+    printf "%s\n" \
+      "{\"models\":[{\"slug\":\"persisted-only-model\",\"default_reasoning_level\":\"medium\",\"priority\":2},{\"slug\":\"gpt-5.6-sol\",\"default_reasoning_level\":\"low\",\"priority\":4}]}" \
+      > /data/home/.codex/model-catalog.json
     printf "%s\n" "personality = \"pragmatic\"" \
       > /data/home/.codex/config.toml
     node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test ! -L /data/home/.grok/bin/grok
+    test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
+    test "$(readlink /data/home/.grok/bin/grok)" = "grok-$EXPECTED_GROK_VERSION"
+    rm /data/home/.grok/bin/grok
+    printf "%s\n" "stale launcher" > /data/home/.grok/bin/grok
+    node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test ! -e /data/home/.grok/bin/grok
+    test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
+    rm /data/home/.grok/bin/grok
+    mkdir /data/home/.grok/bin/grok
+    printf "%s\n" "keep" > /data/home/.grok/bin/grok/marker
+    node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test -f /data/home/.grok/bin/grok/marker
+    rm /data/home/.grok/bin/grok/marker
+    rmdir /data/home/.grok/bin/grok
+    test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
     test ! -e /data/home/.codex-personal/.sqlite-maintenance.lock
     : > /data/home/.codex/.sqlite-maintenance.lock
     ln -s \
       /data/home/.codex/.sqlite-maintenance.lock \
       /data/home/.codex-personal/.sqlite-maintenance.lock
     node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test "$(readlink /data/home/.grok/bin/grok)" = "grok-$EXPECTED_GROK_VERSION"
     test -L /data/home/.codex-personal/.sqlite-maintenance.lock
     node -e '\''
       const fs = require("node:fs");
@@ -185,9 +227,13 @@ docker run --rm \
       if (fs.statSync("/data/home/.codex/agent-auth/recipes").mode & 0o077) process.exit(1);
       const catalog = require("/data/home/.codex/model-catalog.json");
       const sol = catalog.models.find(({ slug }) => slug === "gpt-5.6-sol");
-      const astra = catalog.models.find(({ slug }) => slug === "gpt-6-astra");
+      const legacyAstra = catalog.models.find(({ slug }) => slug === "gpt-6-astra");
+      const astra = catalog.models.find(({ slug }) => slug === "gpt-6.3-astra");
+      const persisted = catalog.models.find(({ slug }) => slug === "persisted-only-model");
       if (sol.default_reasoning_level !== "high" || sol.priority !== 0) process.exit(1);
+      if (legacyAstra.priority !== 1) process.exit(1);
       if (astra.priority !== 1) process.exit(1);
+      if (persisted.priority !== 2) process.exit(1);
     '\''
     timeout 30 chromium \
       --headless \

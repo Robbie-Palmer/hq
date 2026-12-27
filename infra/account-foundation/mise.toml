@@ -140,3 +140,9 @@ run = "bash scripts/doppler-terraform-env.sh apply terraform apply -input=false 
 [tasks.check]
 description = "Check and plan account-foundation infrastructure"
 depends = ["format:check", "lint", "test", "plan"]
+
+[tasks."cloudflare-token-bootstrap:public-zones"]
+description = "Plan missing public-platform zone permissions, or add them with --apply"
+depends = ["//:install"]
+dir = "{{config_root}}/../.."
+run = "pnpm exec tsx scripts/bootstrap-public-zones.ts"

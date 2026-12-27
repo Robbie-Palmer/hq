@@ -1,3 +1,4 @@
+import { applyBasisPoints as roundRate } from "finance-money";
 import {
   calculateHouseholdTaxPosition,
   type HouseholdTaxContribution,
@@ -39,9 +40,6 @@ type IncomeTaxPosition = {
   sourceRecords: Array<{ id: string; title: string; url: string }>;
   ruleDatasetVersion: string;
 };
-
-const roundRate = (amountPence: number, rateBasisPoints: number) =>
-  Math.round((amountPence * rateBasisPoints) / 10_000);
 
 const taxEvidence = (fact: FinancialFact) => ({
   kind: fact.status === "actual" ? ("observed" as const) : ("assumption" as const),

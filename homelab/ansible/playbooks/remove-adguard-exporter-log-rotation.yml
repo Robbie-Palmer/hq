@@ -1,0 +1,38 @@
+---
+- name: Remove AdGuard exporter log rotation from the Mac host
+  hosts: macos_hosts
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Inspect the AdGuard exporter log rotation job
+      ansible.builtin.command:
+        argv:
+          - launchctl
+          - print
+          - "gui/{{ ansible_facts.user_uid }}/{{ launchd_log_rotation_launchd_label }}"
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      register: launchd_log_rotation_removal_status
+
+    - name: Unload the AdGuard exporter log rotation job
+      ansible.builtin.command:
+        argv:
+          - launchctl
+          - bootout
+          - "gui/{{ ansible_facts.user_uid }}/{{ launchd_log_rotation_launchd_label }}"
+      changed_when: true
+      when: launchd_log_rotation_removal_status.rc == 0
+
+    - name: Remove the AdGuard exporter log rotation artifacts
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - >-
+          {{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ launchd_log_rotation_launchd_label }}.plist
+        - "{{ launchd_log_rotation_script_path }}"
+        - "{{ launchd_log_rotation_state_dir }}"
+      loop_control:
+        label: "{{ item }}"

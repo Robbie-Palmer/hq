@@ -1,7 +1,7 @@
 "use client";
 
+import { Card } from "@hq/ui/card";
 import { useEffect, useRef, useState } from "react";
-import { Card } from "@/components/ui/card";
 import type { GraphData } from "@/lib/api/graph-data";
 import { LazyKnowledgeGraph } from "./technology/lazy-knowledge-graph";
 

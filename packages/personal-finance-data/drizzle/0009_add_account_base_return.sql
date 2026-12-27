@@ -1,0 +1,2 @@
+ALTER TABLE "account_plan" ADD COLUMN "expected_annual_return" numeric(20, 12) DEFAULT '0' NOT NULL;--> statement-breakpoint
+ALTER TABLE "account_plan" ADD CONSTRAINT "account_plan_expected_return_check" CHECK ("account_plan"."expected_annual_return" > -1);

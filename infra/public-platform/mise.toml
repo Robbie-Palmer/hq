@@ -62,3 +62,7 @@ run = "bash scripts/doppler-terraform-env.sh terraform apply -auto-approve .plan
 [tasks.check]
 description = "Run all checks (format, lint, plan)"
 depends = ["//infra/public-platform:format:check", "//infra/public-platform:lint", "//infra/public-platform:lint:tflint", "//infra/public-platform:plan"]
+
+[tasks."test:finance-proxy"]
+description = "Verify Pages Finance proxy credentials using mocked providers"
+run = "terraform test -filter=tests/finance_proxy.tftest.hcl"

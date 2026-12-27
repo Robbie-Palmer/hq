@@ -1,0 +1,35 @@
+name: Verify finance sign-off
+
+on:
+  workflow_call:
+    outputs:
+      verified:
+        value: ${{ jobs.verify.outputs.verified }}
+
+permissions:
+  checks: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  verify:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      vars.HQ_SIGNOFF_APP_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      verified: ${{ steps.verify.outputs.verified }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: homelab/finance-signoff
+      - id: verify
+        env:
+          HQ_SIGNOFF_APP_ID: ${{ vars.HQ_SIGNOFF_APP_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node homelab/finance-signoff/gate.mjs
