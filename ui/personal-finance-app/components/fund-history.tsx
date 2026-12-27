@@ -81,12 +81,11 @@ function valuations(
   positions: PersonalPosition[],
   account: AccountDetailView,
 ) {
-  return positionHistory(
-    prices,
-    positions,
-    account.snapshots,
-    account.capitalFlows,
-  );
+  const movements = [
+    ...account.capitalFlows,
+    ...(account.transferDates ?? []).map((date) => ({ date, amount: 1 })),
+  ];
+  return positionHistory(prices, positions, account.snapshots, movements);
 }
 type HistoryChartProps = Readonly<{
   mode: Mode;
@@ -561,7 +560,7 @@ function linkedAccounts(
               l.householdId === householdId &&
               l.sourceId === `account-${a.id}` &&
               l.isin === globalAllCap.isin &&
-              l.basisPoints === 10000,
+              l.basisPoints > 0,
           ))),
   );
 }

@@ -9,6 +9,7 @@ import { FundHistory } from "../../components/fund-history";
 import { UnitValuation } from "../../components/fund-market";
 import { PortfolioExposure } from "../../components/portfolio-exposure";
 import { PortfolioExposureChart } from "../../components/portfolio-exposure-chart";
+import { buildAccountReadModel } from "../../domain/assetTrackerViews";
 import { defaultFund } from "../../domain/fundCatalogue";
 
 const market = {
@@ -30,6 +31,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+
+function stubResizeObserver() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
 
 function FundSessionMode() {
   const demo = useDemoSession();
@@ -560,14 +572,7 @@ it("keeps a private SIPP separate from an aggregate pension and stops estimates 
     netContributed: null,
     gainLoss: null,
   };
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
+  stubResizeObserver();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -588,7 +593,11 @@ it("keeps a private SIPP separate from an aggregate pension and stops estimates 
             },
           ],
         });
-      return Response.json({ ...market, isin: url.split("/").at(-1) });
+      return Response.json({
+        ...market,
+        isin: url.split("/").at(-1),
+        prices: [...market.prices, { date: "2026-10-03", price: 12 }],
+      });
     }),
   );
   const { rerender } = render(
@@ -598,19 +607,91 @@ it("keeps a private SIPP separate from an aggregate pension and stops estimates 
     await screen.findByText(/VUAG/, { selector: "p" }),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "My valuations" }));
-  expect(await screen.findByText("£57.62")).toBeInTheDocument();
+  expect(await screen.findByText("£60.12")).toBeInTheDocument();
   expect(screen.getByText("£1,000.00")).toBeInTheDocument();
   expect(screen.getByText(/Only the Vanguard SIPP/)).toBeInTheDocument();
-  rerender(
+  const transferred = buildAccountReadModel(
+    {
+      id: "pot",
+      name: "Pension",
+      provider: "Multiple providers",
+      currency: "GBP",
+      assetType: "stocks",
+      taxWrapper: "pension",
+      expectedAnnualReturn: 0.05,
+      createdAt: "2026-10-01",
+    },
+    [
+      { accountId: "pot", date: "2026-10-01", balance: 1000 },
+      { accountId: "pot", date: "2026-10-02", balance: 1100 },
+    ],
+    [
+      {
+        id: "deposit",
+        date: "2026-10-02",
+        toAccountId: "pot",
+        amount: 100,
+      },
+    ],
+  ).detail;
+  rerender(<FundHistory householdId={householdId} accounts={[transferred]} />);
+  expect(screen.queryByText("£60.12")).toBeNull();
+  expect(screen.getByText(/A later cash movement/)).toBeInTheDocument();
+});
+
+it("allows a first SIPP position for a partially allocated pension", async () => {
+  const householdId = "11111111-1111-4111-8111-111111111111";
+  stubResizeObserver();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("fund-catalogue"))
+        return Response.json({
+          revision: 1,
+          entries: [defaultFund],
+          allocations: [
+            {
+              householdId,
+              sourceId: "account-pot",
+              isin: market.isin,
+              basisPoints: 6000,
+            },
+          ],
+          positions: [],
+        });
+      return Response.json({ ...market, isin: url.split("/").at(-1) });
+    }),
+  );
+  render(
     <FundHistory
       householdId={householdId}
       accounts={[
-        { ...account, capitalFlows: [{ date: "2026-10-02", amount: 100 }] },
+        {
+          id: "pot",
+          name: "Aggregate pension",
+          provider: "Multiple providers",
+          currency: "GBP",
+          assetType: "stocks",
+          taxWrapper: "pension",
+          expectedAnnualReturn: 0.05,
+          isOpen: true,
+          latestBalance: 1000,
+          latestSnapshotDate: "2026-10-01",
+          cagr: null,
+          createdAt: "2026-10-01",
+          snapshots: [{ date: "2026-10-01", balance: 1000 }],
+          capitalFlows: [],
+          netContributed: null,
+          gainLoss: null,
+        },
       ]}
     />,
   );
-  expect(screen.queryByText("£57.62")).toBeNull();
-  expect(screen.getByText(/A later cash movement/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "My valuations" }));
+  expect(
+    await screen.findByText("Vanguard SIPP · units and cash"),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Enter units and cash manually")).toBeInTheDocument();
 });
 
 it("reviews and replaces a manually entered ISA position", async () => {
@@ -643,14 +724,7 @@ it("reviews and replaces a manually entered ISA position", async () => {
     closingMinor: 5137,
   };
   let saved: Record<string, unknown> | undefined;
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
+  stubResizeObserver();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
