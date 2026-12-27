@@ -187,6 +187,44 @@ describe("DataControls", () => {
     expect(downloadBackup).toHaveBeenCalledOnce();
   });
 
+  it("explains the reader required by fund and broker backups", () => {
+    mockUseAssetTracker.mockReturnValue({
+      ...mockUseAssetTracker(),
+      fundScenarios: [
+        {
+          id: "fund",
+          memberId: "primary",
+          name: "Taxable fund",
+          date: "2026-12-27",
+          jurisdiction: "england-and-northern-ireland",
+          fund: "uk-accumulation",
+          rules: "reviewed",
+          amount: 1_000,
+          pooledCost: 800,
+          isa: 0,
+          pay: 50_000,
+          totalReturn: 0.05,
+          incomeYield: 0.02,
+          dividends: 0,
+          interest: 0,
+          gains: 0,
+          workingYears: 10,
+          retirementYears: 30,
+          retirementIncome: 0,
+          draw: 0,
+          firstRoom: 0,
+          laterRoom: 0,
+          exemptOnly: true,
+        },
+      ],
+    });
+    render(<DataControls mode="data" />);
+    expect(
+      screen.getByText(/require this version of Asset Tracker or newer/),
+    ).toBeVisible();
+    expect(screen.getByText(/Keep an earlier backup/)).toBeVisible();
+  });
+
   it("reports a failed backup read and clears the warning after a retry", async () => {
     downloadBackup.mockRejectedValueOnce(new Error("Storage unavailable"));
     const user = userEvent.setup();
@@ -260,6 +298,7 @@ describe("DataControls", () => {
           retirementDraft: { currency: "GBP" },
           householdScenarios: [{ id: "part-time" }],
           savingScenarios: [{ id: "monthly" }],
+          fundScenarios: [{ id: "fund" }],
         },
       },
     });
@@ -275,6 +314,9 @@ describe("DataControls", () => {
     expect(screen.getByText(/and household relationships/)).toBeVisible();
     expect(screen.getByText(/and household timelines/)).toBeVisible();
     expect(screen.getByText(/and saving scenarios/)).toBeVisible();
+    expect(
+      screen.getByText(/and taxable fund comparisons and broker history/),
+    ).toBeVisible();
     expect(screen.getByText(/and a household retirement plan/)).toBeVisible();
     expect(restoreBackup).not.toHaveBeenCalled();
   });
