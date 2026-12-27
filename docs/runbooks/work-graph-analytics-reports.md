@@ -109,10 +109,10 @@ GraphQL figures are operational measurements and cannot reconcile an invoice.
 Provision `work-graph-private-analytics-models` through the Work Graph
 Terraform root. Create three bucket-scoped credentials:
 
-- `RAW_R2_ACCESS_KEY_ID` and `RAW_R2_SECRET_ACCESS_KEY` have Object Read on
+- `CLOUDFLARE_R2_RAW_CREDENTIALS` has Object Read on
   `work-graph-private-analytics` only.
-- `MODEL_R2_ACCESS_KEY_ID` and `MODEL_R2_SECRET_ACCESS_KEY` have Object Read and
-  Write on `work-graph-private-analytics-models` only.
+- `CLOUDFLARE_R2_MODEL_CREDENTIALS` has Object Read and Write on
+  `work-graph-private-analytics-models` only.
 - The report credential uses `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` with
   Object Read on `work-graph-private-analytics-models` only.
 
@@ -120,15 +120,14 @@ The `r2-work-graph-analytics` bootstrap plan creates
 `CLOUDFLARE_R2_AUDIT_API_TOKEN` with account-level R2 configuration read
 permission. It has no object or configuration write permission.
 
-Store the pipeline values with `CLOUDFLARE_ACCOUNT_ID` and unmasked `R2_REGION`
-set to `auto` in Doppler config `work-graph/analytics`, then sync
-only that config to GitHub
-environment `production-work-graph-analytics`. Do not add these keys to the API
-runtime config. Check anonymous denial without printing an account ID or object
-body:
+Store `CLOUDFLARE_ACCOUNT_ID`, `R2_REGION=auto`, and
+`WORK_GRAPH_ANALYTICS_SCHEDULE_ENABLED` as unmasked values in Doppler config
+`work-graph/analytics`, then sync that configuration to GitHub environment
+`production-work-graph-analytics`. The bootstrap plan delivers the credentials
+directly. Check anonymous denial without printing an account ID or object body:
 
 ```bash
-doppler run --project work-graph --config analytics -- \
+doppler run --project cloudflare-token-bootstrap --config ops_provisioner -- \
   mise //data-pipelines/work-graph-analytics:access:check
 ```
 
