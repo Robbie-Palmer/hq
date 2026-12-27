@@ -101,6 +101,30 @@ vi.mock("@/personal-finance-app/components/flow-sankey-chart", () => ({
   FlowSankeyChart: () => <p>Flow map</p>,
 }));
 
+vi.mock("@/personal-finance-app/components/property-forecast", () => ({
+  PropertyForecast: ({
+    regular,
+    children,
+  }: {
+    regular?: ReactNode;
+    children: (periods: []) => ReactNode;
+  }) => (
+    <section>
+      <p>Property forecast</p>
+      {regular}
+      {children([])}
+    </section>
+  ),
+}));
+
+vi.mock("@/personal-finance-app/components/property-flows", () => ({
+  PropertyFlows: () => <p>Property cash-flow forecast</p>,
+}));
+
+vi.mock("@/personal-finance-app/components/property-tax", () => ({
+  PropertyTax: () => <p>Property tax forecast</p>,
+}));
+
 vi.mock("@/personal-finance-app/components/income-expenditure-chart", () => ({
   IncomeExpenditureChart: () => <p>Income and spending</p>,
 }));
@@ -235,6 +259,7 @@ describe("Asset Tracker project routes", () => {
     });
     render(<TaxPositionRoute />);
     expect(screen.getByText(/supplies estimated payroll/)).toBeVisible();
+    expect(screen.getByText("Property tax forecast")).toBeVisible();
   });
 
   it("keeps contracting out of the default Income history view", async () => {
@@ -350,6 +375,7 @@ describe("Asset Tracker project routes", () => {
   it("composes the cash-flow route", () => {
     render(<CashFlowRoute />);
     expect(screen.getByText("Flow map", { selector: "p" })).toBeVisible();
+    expect(screen.getByText("Property cash-flow forecast")).toBeVisible();
     expect(screen.queryByText("Upcoming flows")).toBeNull();
     fireEvent.keyDown(
       screen.getByRole("tab", { name: "Income and spending" }),

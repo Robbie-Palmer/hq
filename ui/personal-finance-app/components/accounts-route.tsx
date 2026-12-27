@@ -13,10 +13,12 @@ import { AddAccountDrawer } from "./add-account-drawer";
 import { AssetAllocationHistoryChart } from "./asset-allocation-history-chart";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { FundHistory } from "./fund-history";
 import { HouseholdPositions } from "./household-positions";
 import { InvestmentPerformance } from "./investment-performance";
 import { LogBalanceDrawer } from "./log-balance-drawer";
 import { PortfolioContributionChart } from "./portfolio-contribution-chart";
+import { PortfolioExposure } from "./portfolio-exposure";
 import { RecordTransferDrawer } from "./record-transfer-drawer";
 
 const ACCOUNTS_PATH = "/assettracker/accounts";
@@ -33,6 +35,8 @@ const selectAnalysis = selectAssetTrackerFields(
   "contributionData",
   "investmentPerformance",
   "assetAllocationHistory",
+  "diversification",
+  "household",
 );
 
 function InvestmentReturns() {
@@ -54,8 +58,13 @@ function InvestmentReturns() {
 function AccountAnalysis({
   accounts,
 }: Readonly<{ accounts: AccountsView["accountDetails"] }>) {
-  const { baseCurrency, contributionData, assetAllocationHistory } =
-    useAssetTracker(selectAnalysis);
+  const {
+    baseCurrency,
+    contributionData,
+    assetAllocationHistory,
+    diversification,
+    household,
+  } = useAssetTracker(selectAnalysis);
   return (
     <section
       aria-labelledby="account-analysis-heading"
@@ -69,6 +78,8 @@ function AccountAnalysis({
           <TabsTrigger value="contributions">Contributions</TabsTrigger>
           <TabsTrigger value="balances">Balances and allocation</TabsTrigger>
           <TabsTrigger value="returns">Investment returns</TabsTrigger>
+          <TabsTrigger value="fund-history">Fund history</TabsTrigger>
+          <TabsTrigger value="exposure">Diversification</TabsTrigger>
         </TabsList>
         <TabsContent value="contributions">
           <PortfolioContributionChart
@@ -82,6 +93,20 @@ function AccountAnalysis({
         </TabsContent>
         <TabsContent value="returns">
           <InvestmentReturns />
+        </TabsContent>
+        <TabsContent value="fund-history">
+          <FundHistory
+            key={household.id}
+            accounts={accounts}
+            householdId={household.id}
+          />
+        </TabsContent>
+        <TabsContent value="exposure">
+          <PortfolioExposure
+            householdId={household.id}
+            data={diversification}
+            currency={baseCurrency}
+          />
         </TabsContent>
       </Tabs>
     </section>

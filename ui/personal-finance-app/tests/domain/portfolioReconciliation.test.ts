@@ -610,6 +610,18 @@ describe("reconcilePortfolio", () => {
     expect(housingPosition?.annualMortgageExpenditureRemoved).toBeCloseTo(
       removedMortgageCost,
     );
+    expect(housingPosition?.annualMortgageCashRequired).toBeCloseTo(
+      result.mortgageCashFlow?.annualRequiredCashFlow ?? 0,
+    );
+    expect(housingPosition?.mortgagePayments?.length).toBeGreaterThan(0);
+    expect(housingPosition?.mortgagePayments?.[0]).toMatchObject({
+      accountId: "mortgage",
+      openingBalance: expect.any(Number),
+      principal: expect.any(Number),
+      interest: expect.any(Number),
+      fees: expect.any(Number),
+    });
+    expect(housingPosition?.liquidCapital).toBe(result.runway.liquid.balance);
     expect(housingPosition?.annualInvestableIncome).toBeCloseTo(
       (result.annualExpenditureAfterMortgage ?? 0) +
         (result.representativeAnnualSavings ?? 0) +
@@ -857,6 +869,7 @@ it("uses the latest mortgage payoff date even when the shorter loan comes last",
 
 it("keeps only upcoming plan-currency instalments with their own balances and charges", () => {
   const data = portfolioData();
+  data.settings.valuationMaxAgeDays = 365;
   const loan = {
     id: "loan",
     name: "Home loan",
@@ -879,6 +892,15 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
     { ...loan, id: "usd", currency: "USD" },
     { ...loan, id: "repaid" },
     { ...loan, id: "old", closedAt: "2024-02-01" },
+    {
+      id: "home",
+      name: "Home",
+      provider: "Land Registry",
+      assetType: "property",
+      currency: "GBP",
+      createdAt: "2024-01-01",
+      expectedAnnualReturn: 0,
+    },
   );
   for (const accountId of ["loan", "usd", "repaid", "old"]) {
     data.snapshots.push({
@@ -887,6 +909,11 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
       balance: accountId === "repaid" ? 0 : -300,
     });
   }
+  data.snapshots.push({
+    accountId: "home",
+    date: "2024-03-01",
+    balance: 300_000,
+  });
   const result = getPortfolioFinancialIndependence(
     buildRepository(data),
     "2024-03-01",
@@ -912,6 +939,17 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
     2,
   );
   expect(converted.mortgages).toEqual(result.mortgages);
+  expect(
+    getHousingPlanningPosition(
+      buildRepository(data),
+      converted,
+      "2024-03-01",
+    )?.mortgagePayments?.find(({ accountId }) => accountId === "usd"),
+  ).toMatchObject({
+    openingBalance: 160.86,
+    principal: 120.645,
+    fees: 7.2387,
+  });
   const afterPayoff = getPortfolioFinancialIndependence(
     buildRepository(data),
     "2024-05-01",

@@ -6,10 +6,16 @@ import {
   RiskMixSchema,
 } from "personal-finance-contracts/planner-drafts";
 import { useId, useMemo, useState } from "react";
+import { statementPayroll } from "../domain/scenarioComparison";
+import { planningMembers } from "../domain/statePension";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { DecisionReport } from "./decision-report";
 import { HouseholdAllocation } from "./household-allocation";
+import { HousingAlternatives } from "./housing-alternatives";
 import { MonthlyOptimiser } from "./monthly-optimiser";
+import { ProtectionComparison } from "./protection-comparison";
 import { RecordedProperties } from "./recorded-properties";
+import { RentalPlanner } from "./rental-planner";
 import { SavingSchedule, SavingSummary } from "./saving-schedule";
 import { ScenarioEvents } from "./scenario-events";
 import {
@@ -271,30 +277,18 @@ function SavingSearch({
   );
 }
 
-function Results({
-  comparison,
-  editor,
-}: Readonly<{
+type ResultsProps = Readonly<{
   comparison: Comparison;
   editor: ReturnType<typeof useTimelineDraft>;
-}>) {
-  const { baseline, result, tax } = comparison;
-  if (!result) return <p role="alert">{comparison.error}</p>;
-  const summary = result.summary;
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+}>;
+
+function ForecastNotes({
+  tax,
+}: Readonly<{ tax: NonNullable<Comparison["tax"]> }>) {
   return (
-    <div className="space-y-3" aria-live="polite">
-      {baseline ? (
-        <ComparisonTable comparison={comparison} />
-      ) : (
-        <p role="alert">{comparison.referenceError}</p>
-      )}
-      <SavingSummary plan={result.plan} rows={result.rows} />
-      {baseline && (
-        <p>
-          Change in final net worth{" "}
-          <strong>{gbp(summary.netWorth - baseline.summary.netWorth)}</strong>
-        </p>
-      )}
+    <>
       <p className="text-xs text-muted-foreground">
         Cash can run out before other accessible accounts. Unfunded spending
         adds to borrowing at 7% a year with no repayments.
@@ -304,6 +298,39 @@ function Results({
         Payroll estimates are already reflected in take-home pay. Partial totals
         include only months with a known breakdown.
       </p>
+    </>
+  );
+}
+
+function ForecastReport({
+  comparison,
+  editor,
+  result,
+  tax,
+}: Readonly<{
+  comparison: Comparison;
+  editor: ResultsProps["editor"];
+  result: NonNullable<Comparison["result"]>;
+  tax: NonNullable<Comparison["tax"]>;
+}>) {
+  const { baseline } = comparison;
+  return (
+    <div className="space-y-3">
+      {baseline ? (
+        <ComparisonTable comparison={comparison} />
+      ) : (
+        <p role="alert">{comparison.referenceError}</p>
+      )}
+      <SavingSummary plan={result.plan} rows={result.rows} />
+      {baseline && (
+        <p>
+          Change in final net worth{" "}
+          <strong>
+            {gbp(result.summary.netWorth - baseline.summary.netWorth)}
+          </strong>
+        </p>
+      )}
+      <ForecastNotes tax={tax} />
       {baseline && (
         <TimelineComparison
           baseline={baseline}
@@ -315,14 +342,147 @@ function Results({
         />
       )}
       <ScenarioStatement projection={result} />
-      <SavingSearch result={result} editor={editor} />
-      <HouseholdAllocation
-        plan={result.plan}
-        allocation={editor.draft.allocation}
-        change={(allocation) => editor.set({ ...editor.draft, allocation })}
-      />
-      <Balances result={result} />
     </div>
+  );
+}
+
+function ScenarioDecisionReport({
+  editor,
+  plan,
+  openProtection,
+}: Readonly<{
+  editor: ResultsProps["editor"];
+  plan: NonNullable<Comparison["result"]>["plan"];
+  openProtection: () => void;
+}>) {
+  const events = editor.draft.events ?? [];
+  return (
+    <DecisionReport
+      plan={plan}
+      currency={editor.draft.currency}
+      protection={{ open: openProtection }}
+      addReceipt={
+        events.length >= 200
+          ? undefined
+          : (event) =>
+              editor.set({ ...editor.draft, events: [...events, event] })
+      }
+    />
+  );
+}
+
+function useCorrectionPlan(
+  comparison: Comparison,
+  editor: ResultsProps["editor"],
+  input: ScenarioInput,
+  tracker: ScenarioTracker,
+) {
+  const { result } = comparison;
+  return useMemo(() => {
+    if (result || !editor.draft.protection || editor.draft.currency !== "GBP")
+      return;
+    return compareHousehold(
+      input,
+      tracker,
+      { ...editor.draft, protection: undefined, riskMix: undefined },
+      editor.source,
+    ).result?.plan;
+  }, [editor.draft, editor.source, input, result, tracker]);
+}
+
+function Results({ comparison, editor, input, tracker }: ResultsProps) {
+  const { result, tax } = comparison;
+  const [protectionOpen, setProtectionOpen] = useState(!result);
+  const reportPlan = useMemo(
+    () => (result ? statementPayroll(result.plan) : undefined),
+    [result],
+  );
+  const correctionPlan = useCorrectionPlan(comparison, editor, input, tracker);
+  const protectionPlan = result?.plan ?? correctionPlan;
+  return (
+    <div className="space-y-3" aria-live="polite">
+      {result && reportPlan && (
+        <ScenarioDecisionReport
+          editor={editor}
+          plan={reportPlan}
+          openProtection={() => setProtectionOpen(true)}
+        />
+      )}
+      {result && tax ? (
+        <ForecastReport
+          comparison={comparison}
+          editor={editor}
+          result={result}
+          tax={tax}
+        />
+      ) : (
+        <p role="alert">{comparison.error}</p>
+      )}
+      {protectionPlan && (
+        <ProtectionSection
+          key="protection-results"
+          editor={editor}
+          input={input}
+          tracker={tracker}
+          plan={protectionPlan}
+          open={protectionOpen}
+          onOpenChange={setProtectionOpen}
+        />
+      )}
+      {result && (
+        <div className="space-y-3">
+          <SavingSearch result={result} editor={editor} />
+          <HouseholdAllocation
+            plan={result.plan}
+            allocation={editor.draft.allocation}
+            change={(allocation) => editor.set({ ...editor.draft, allocation })}
+          />
+          <Balances result={result} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProtectionSection({
+  editor,
+  input,
+  tracker,
+  plan,
+  open,
+  onOpenChange,
+}: Readonly<{
+  editor: ReturnType<typeof useTimelineDraft>;
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+  plan: NonNullable<Comparison["result"]>["plan"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}>) {
+  const { draft, set } = editor;
+  return (
+    <details
+      className="space-y-3 border-t pt-3"
+      open={open}
+      onToggle={(event) => onOpenChange(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-medium">
+        Compare insurance and protection
+      </summary>
+      {open && (
+        <ProtectionComparison
+          key={draft.id}
+          s={draft}
+          change={(protection) => set({ ...draft, protection })}
+          start={input.facts.startDate}
+          people={planningMembers(tracker.household)}
+          pay={tracker.employmentPayReferences}
+          evidence={tracker.pensionEvidence()}
+          plan={plan}
+          apply={editor.copyFrom}
+        />
+      )}
+    </details>
   );
 }
 function Introduction({ start }: Readonly<{ start: string }>) {
@@ -365,6 +525,50 @@ function useTimelineComparison(
   );
 }
 
+function PropertyChoices({
+  input,
+  tracker,
+  editor,
+  comparison,
+}: Readonly<{
+  input: ScenarioInput;
+  tracker: ScenarioTracker;
+  editor: ReturnType<typeof useTimelineDraft>;
+  comparison: Comparison;
+}>) {
+  const { draft, set } = editor;
+  return (
+    <>
+      <RecordedProperties
+        accounts={tracker.accountDetails}
+        baseCurrency={tracker.baseCurrency}
+        people={tracker.household.members}
+        start={input.facts.startDate}
+        changes={draft.propertyChanges}
+        rows={comparison.result?.rows}
+        edit={(propertyChanges) => set({ ...draft, propertyChanges })}
+      />
+      {draft.currency === "GBP" && (
+        <RentalPlanner
+          scenario={draft}
+          plan={comparison.result?.plan}
+          months={comparison.result?.rows.flatMap((row) => row.rental ?? [])}
+          start={input.facts.startDate}
+          people={tracker.household.members}
+          pay={tracker.employmentPayReferences}
+          change={(rental) => set({ ...draft, rental })}
+        />
+      )}
+      <HousingAlternatives
+        input={input}
+        tracker={tracker}
+        scenario={draft}
+        buy={comparison.result}
+      />
+    </>
+  );
+}
+
 function Editor({
   input,
   tracker,
@@ -397,14 +601,11 @@ function Editor({
         start={input.facts.startDate}
         change={(events) => setDraft({ ...draft, events })}
       />
-      <RecordedProperties
-        accounts={tracker.accountDetails}
-        baseCurrency={tracker.baseCurrency}
-        people={tracker.household.members}
-        start={input.facts.startDate}
-        changes={draft.propertyChanges}
-        rows={comparison.result?.rows}
-        edit={(propertyChanges) => setDraft({ ...draft, propertyChanges })}
+      <PropertyChoices
+        input={input}
+        tracker={tracker}
+        editor={editor}
+        comparison={comparison}
       />
       <SavingSchedule
         input={input}
@@ -415,7 +616,12 @@ function Editor({
       <Button variant="outline" onClick={() => editor.open()}>
         Reset household timeline
       </Button>
-      <Results comparison={comparison} editor={editor} />
+      <Results
+        comparison={comparison}
+        editor={editor}
+        input={input}
+        tracker={tracker}
+      />
     </fieldset>
   );
 }

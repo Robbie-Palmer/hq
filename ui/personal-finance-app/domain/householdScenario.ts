@@ -1,4 +1,8 @@
-import { forecastMonths, type HouseholdPlan } from "finance-portfolio";
+import {
+  forecastMonths,
+  type HouseholdPlan,
+  withRental,
+} from "finance-portfolio";
 import type { HouseholdScenario } from "personal-finance-contracts/planner-drafts";
 import type { JobMoveScenario } from "./jobMoveScenario";
 import { applyPropertyChanges } from "./propertyScenario";
@@ -28,7 +32,7 @@ export function householdWorkPlan(
       : [],
   );
 
-  return applyTimeline(
+  const plan = applyTimeline(
     {
       ...base,
       retirementDate: members.reduce(
@@ -53,4 +57,5 @@ export function householdWorkPlan(
     linkedJobs(scenario, jobs),
     moveMortgages,
   );
+  return scenario.rental ? withRental(plan, scenario.rental) : plan;
 }

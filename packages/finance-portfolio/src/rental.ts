@@ -130,6 +130,24 @@ function loanMonth(
   };
 }
 
+function scheduleDates(
+  plan: HouseholdPlan,
+  first: number,
+  last: number,
+) {
+  if (!plan.periods)
+    return Array.from({ length: last - first + 1 }, (_, index) => ({
+      date: shift(plan.startDate, first + index),
+      index: first + index,
+    }));
+  return plan.periods.flatMap((period) => {
+    const index = distance(period.date, plan.startDate);
+    return index >= first && index <= last
+      ? [{ date: period.date, index }]
+      : [];
+  });
+}
+
 function schedule(plan: HouseholdPlan, r: Let, strategy: Strategy) {
   const start = r.existing ? plan.startDate : r.start;
   const offset = distance(start, plan.startDate);
@@ -151,31 +169,35 @@ function schedule(plan: HouseholdPlan, r: Let, strategy: Strategy) {
   const duty = invest ? 0 : entry.duty;
   const sell = invest ? r.existing : !!r.saleDate;
   const saleIndex = sell ? end : -1;
-  return Array.from({ length: end - Math.max(1, offset) + 1 }, (_, j) => {
-    const i = Math.max(1, offset) + j;
-    const age = invest ? 0 : i - offset;
-    const date = shift(plan.startDate, i);
-    const sale = i === saleIndex;
-    const inflation = (1 + plan.annualInflation) ** (i / 12);
-    const value = settle(r.value * (1 + r.growth / 100) ** (age / 12));
-    const purchase = !r.existing && age === 0;
-    const saleFees = sale ? r.saleFees : 0;
-    return {
-      date,
-      inflation,
-      ...letting(r, age, stress),
-      value,
-      ...loanMonth(payments[age - 1], inflation, age === 0 ? r.loan * factor : 0),
-      purchase,
-      duty: purchase ? duty / inflation : 0,
-      sale,
-      saleFees,
-      gain: sale ? (value - saleFees) * inflation - entry.basis : 0,
-      openingCost: purchase ? entry.cash / inflation : 0,
-      invest,
-      year: ukTaxYearForDate(month(date) + "-15"),
-    };
-  });
+  return scheduleDates(plan, Math.max(1, offset), end).map(
+    ({ date, index: i }) => {
+      const age = invest ? 0 : i - offset;
+      const sale = i === saleIndex;
+      const inflation = (1 + plan.annualInflation) ** (i / 12);
+      const value = settle(r.value * (1 + r.growth / 100) ** (age / 12));
+      const purchase = !r.existing && age === 0;
+      const saleFees = sale ? r.saleFees : 0;
+      return {
+        date,
+        inflation,
+        ...letting(r, age, stress),
+        value,
+        ...loanMonth(
+          payments[age - 1],
+          inflation,
+          age === 0 ? r.loan * factor : 0,
+        ),
+        purchase,
+        duty: purchase ? duty / inflation : 0,
+        sale,
+        saleFees,
+        gain: sale ? (value - saleFees) * inflation - entry.basis : 0,
+        openingCost: purchase ? entry.cash / inflation : 0,
+        invest,
+        year: ukTaxYearForDate(month(date) + "-15"),
+      };
+    },
+  );
 }
 
 export type UsePeriod = Pick<Let, "rent" | "management" | "vacancy" | "insurance" | "repairs"> & {

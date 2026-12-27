@@ -1,13 +1,19 @@
+import { fundingOptions } from "finance-portfolio";
 import type { RiskMix } from "personal-finance-contracts/planner-drafts";
 import { allocationStudy } from "./allocationStudy";
 import { checkpoint, type Progress } from "./comparisonProgress";
+import { compareFunds, type FundTrial } from "./equityFunds";
+import { retirementEstates } from "./estate";
 import {
   checkRetirementMonth,
   compareTiming,
   optimiseScenario,
 } from "./householdOptimiser";
+import { insuranceRetirement } from "./insuranceRetirement";
+import { insuranceRisk } from "./insuranceRisk";
 import { jointStudy } from "./jointStudy";
 import { pairedRisk } from "./pairedRisk";
+import { compareQuotes, sensitivities } from "./protectionStudy";
 import { type Grid, type GridRequest, retirementGrid } from "./retirementGrid";
 import { type StopRequest, stopDates } from "./retirementMilestones";
 import {
@@ -18,6 +24,7 @@ import {
 } from "./retirementRisk";
 import { type Allocation, compareAllocations } from "./savingAllocation";
 import { compareSavingPaths, type PathInput } from "./savingPaths";
+import { rankTimelines } from "./scenarioComparison";
 import { compareTimelines } from "./timelineMilestones";
 import { compareWithdrawals, type DrawRequest } from "./withdrawalComparison";
 import { type WorkRequest, workSpendingAnalysis } from "./workSpending";
@@ -37,6 +44,14 @@ type Requests = {
   risk: { plan: RiskPlan; mix: RiskMix; experiment: Experiment };
   stop: StopRequest;
   work: WorkRequest;
+  rank: Parameters<typeof rankTimelines>[0];
+  insuranceRetirement: Parameters<typeof insuranceRetirement>[0];
+  insuranceRisk: Parameters<typeof insuranceRisk>[0];
+  quotes: Parameters<typeof compareQuotes>[0];
+  sensitivities: Parameters<typeof sensitivities>[0];
+  funds: FundTrial;
+  estates: Parameters<typeof retirementEstates>[0];
+  fundingOptions: Parameters<typeof fundingOptions>[0];
 };
 type Results = {
   joint: Awaited<ReturnType<typeof jointStudy>>;
@@ -53,6 +68,14 @@ type Results = {
   risk: RiskStudy;
   stop: Awaited<ReturnType<typeof stopDates>>;
   work: Awaited<ReturnType<typeof workSpendingAnalysis>>;
+  rank: Awaited<ReturnType<typeof rankTimelines>>;
+  insuranceRetirement: Awaited<ReturnType<typeof insuranceRetirement>>;
+  insuranceRisk: Awaited<ReturnType<typeof insuranceRisk>>;
+  quotes: Awaited<ReturnType<typeof compareQuotes>>;
+  sensitivities: Awaited<ReturnType<typeof sensitivities>>;
+  funds: ReturnType<typeof compareFunds>;
+  estates: ReturnType<typeof retirementEstates>;
+  fundingOptions: ReturnType<typeof fundingOptions>;
 };
 export type Comparison = keyof Requests;
 export type Input<K extends Comparison = Comparison> = Requests[K];
@@ -62,6 +85,20 @@ export type Reply<K extends Comparison = Comparison> =
   | { kind: "progress"; done: number; total: number }
   | { kind: "result"; value: Output<K> }
   | { kind: "error"; message: string };
+
+type ProtectionStudy =
+  | "insuranceRetirement"
+  | "insuranceRisk"
+  | "quotes"
+  | "sensitivities";
+const protectionStudies = new Set<unknown>([
+  "insuranceRetirement",
+  "insuranceRisk",
+  "quotes",
+  "sensitivities",
+]);
+const isProtectionStudy = (key: unknown): key is ProtectionStudy =>
+  protectionStudies.has(key);
 
 export function execute<K extends Comparison>(
   key: K,
@@ -91,9 +128,32 @@ export async function execute(
     return retirementGrid(input, signal, progress);
   if (key === "work" && "role" in input)
     return workSpendingAnalysis(input, signal, progress);
+  if (key === "rank" && "candidates" in input)
+    return rankTimelines(input, signal, progress);
   if (key === "stop" && "facts" in input)
     return stopDates(input, signal, progress);
+  if (isProtectionStudy(key))
+    return executeProtectionStudy(key, input, signal, progress);
   return executeScenarioStudy(key, input, signal, progress);
+}
+
+function executeProtectionStudy(
+  key: ProtectionStudy,
+  input: Input,
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  if (key === "insuranceRetirement")
+    return insuranceRetirement(
+      input as Requests["insuranceRetirement"],
+      signal,
+      progress,
+    );
+  if (key === "insuranceRisk")
+    return insuranceRisk(input as Requests["insuranceRisk"], signal, progress);
+  if (key === "quotes")
+    return compareQuotes(input as Requests["quotes"], signal, progress);
+  return sensitivities(input as Requests["sensitivities"], signal, progress);
 }
 
 function executeScenarioStudy(
@@ -102,6 +162,7 @@ function executeScenarioStudy(
   signal: AbortSignal,
   progress: Progress,
 ) {
+  if (key === "estates" && "facts" in input) return retirementEstates(input);
   if (key === "allocations" && "source" in input)
     return allocationStudy(input, signal, progress);
   if (
@@ -134,6 +195,9 @@ function executeSavingStudy(
   signal: AbortSignal,
   progress: Progress,
 ) {
+  if (key === "fundingOptions" && "today" in input)
+    return fundingOptions(input as Requests["fundingOptions"]);
+  if (key === "funds" && "pooledCost" in input) return compareFunds(input);
   if (key === "month" && "study" in input && "stress" in input)
     return checkRetirementMonth(input, signal, progress);
   if (key === "joint" && "people" in input && "objective" in input)

@@ -19,7 +19,7 @@
     "better-auth": "^1.6.19",
     "cedar-authorization": "workspace:*",
     "drizzle-orm": "^0.45.0",
-    "hono": "^4.7.11",
+    "hono": "^4.13.26",
     "personal-finance-contracts": "workspace:*",
     "personal-finance-data": "workspace:*",
     "zod": "^4.2.1"

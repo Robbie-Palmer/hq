@@ -204,10 +204,12 @@ type SankeyTooltipItem = Partial<FlowSankeyLink & FlowSankeyNode> & {
 
 function SankeyTooltip({
   active,
+  oneOff,
   currency,
   payload,
 }: Readonly<{
   active?: boolean;
+  oneOff?: boolean;
   currency: Currency;
   payload?: ReadonlyArray<Readonly<{ payload?: SankeyTooltipItem }>>;
 }>) {
@@ -226,7 +228,10 @@ function SankeyTooltip({
           {targetName}
         </p>
       )}
-      <p className="font-mono">{formatCurrency(item.value, currency)}/mo</p>
+      <p className="font-mono">
+        {formatCurrency(item.value, currency)}
+        {!oneOff && "/mo"}
+      </p>
     </div>
   );
 }
@@ -239,60 +244,91 @@ function flowMapDescription(data: FlowSankeyData): string {
     : `${base}, and the ${data.taxYear.replace("-", "/")} UK tax estimate.`;
 }
 
+function MortgageBreakdown({
+  rows,
+  currency,
+}: Readonly<{
+  rows: NonNullable<FlowSankeyData["breakdown"]>;
+  currency: Currency;
+}>) {
+  if (!rows.length) return null;
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {rows.length > 1 && (
+        <strong>
+          Mortgage payment{" "}
+          {formatAccountCurrency(
+            rows.reduce((sum, row) => sum + row.value, 0),
+            currency,
+          )}
+          /mo
+        </strong>
+      )}
+      {rows.map((row) => (
+        <span key={row.id}>
+          {row.label}{" "}
+          <strong>{formatAccountCurrency(row.value, currency)}</strong>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function PayrollBreakdown({
+  rows,
+  currency,
+}: Readonly<{
+  rows: NonNullable<FlowSankeyData["breakdown"]>;
+  currency: Currency;
+}>) {
+  if (!rows.length) return null;
+  return (
+    <>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {rows.map((row) => (
+          <span key={row.id}>
+            {row.label}{" "}
+            <strong>{formatAccountCurrency(row.value, currency)}</strong>
+          </span>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Estimated payroll uses the latest salary. Where terms are unknown,
+        pension rates apply to full pay before income tax. Choose the account
+        for pay and bills in Settings.
+      </p>
+    </>
+  );
+}
+
 function FlowHeader({
   data,
   currency,
-}: Readonly<{ data: FlowSankeyData; currency: Currency }>) {
+  title,
+  description,
+}: Readonly<{
+  data: FlowSankeyData;
+  currency: Currency;
+  title: string;
+  description?: string;
+}>) {
   const shares =
     data.breakdown?.filter((row) => row.kind === "mortgage-share") ?? [];
   const payroll = data.breakdown?.filter((row) => row.kind === "payroll") ?? [];
   return (
     <CardHeader>
-      <CardTitle>Regular Flow Map</CardTitle>
-      <CardDescription>{flowMapDescription(data)}</CardDescription>
+      <CardTitle>{title}</CardTitle>
+      <CardDescription>
+        {description ?? flowMapDescription(data)}
+      </CardDescription>
       {data.omittedConversions?.length ? (
         <output className="block text-sm text-muted-foreground">
           Missing exchange rates. Excluded from this map:{" "}
           {data.omittedConversions.join(", ")}
         </output>
       ) : null}
-      {shares.length > 0 && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {shares.length > 1 && (
-            <strong>
-              Mortgage payment{" "}
-              {formatAccountCurrency(
-                shares.reduce((sum, l) => sum + l.value, 0),
-                currency,
-              )}
-              /mo
-            </strong>
-          )}
-          {shares.map((l) => (
-            <span key={l.id}>
-              {l.label}{" "}
-              <strong>{formatAccountCurrency(l.value, currency)}</strong>
-            </span>
-          ))}
-        </div>
-      )}
-      {payroll.length > 0 && (
-        <>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {payroll.map((row) => (
-              <span key={row.id}>
-                {row.label}{" "}
-                <strong>{formatAccountCurrency(row.value, currency)}</strong>
-              </span>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Estimated payroll uses the latest salary. Where terms are unknown,
-            pension rates apply to full pay before income tax. Choose the
-            account for pay and bills in Settings.
-          </p>
-        </>
-      )}
+      <MortgageBreakdown rows={shares} currency={currency} />
+      <PayrollBreakdown rows={payroll} currency={currency} />
     </CardHeader>
   );
 }
@@ -300,7 +336,16 @@ function FlowHeader({
 export function FlowSankeyChart({
   data: flowData,
   currency,
-}: Readonly<{ data: FlowSankeyData; currency: Currency }>) {
+  title = "Regular Flow Map",
+  description,
+  oneOff,
+}: Readonly<{
+  data: FlowSankeyData;
+  currency: Currency;
+  title?: string;
+  description?: string;
+  oneOff?: boolean;
+}>) {
   const [mounted, setMounted] = useState(false);
   const [containerWidth, setContainerWidth] = useState(0);
   const [activeFlowKeys, setActiveFlowKeys] = useState<ReadonlySet<string>>(
@@ -374,7 +419,12 @@ export function FlowSankeyChart({
 
   return (
     <Card className="min-w-0">
-      <FlowHeader data={flowData} currency={currency} />
+      <FlowHeader
+        data={flowData}
+        currency={currency}
+        title={title}
+        description={description}
+      />
       <CardContent className="px-2 sm:px-6">
         {!hasFlows ? (
           <p className="px-2 text-sm text-muted-foreground">
@@ -417,7 +467,11 @@ export function FlowSankeyChart({
                       setActiveNodeIds(new Set());
                     }}
                   >
-                    <Tooltip content={<SankeyTooltip currency={currency} />} />
+                    <Tooltip
+                      content={
+                        <SankeyTooltip oneOff={oneOff} currency={currency} />
+                      }
+                    />
                   </Sankey>
                 </ResponsiveContainer>
               </div>

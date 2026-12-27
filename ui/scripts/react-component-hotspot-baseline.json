@@ -304,14 +304,6 @@
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
   },
   {
-    "component": "HousingAssumptionControls",
-    "maximums": {
-      "lines": 88
-    },
-    "path": "personal-finance-app/components/housing-strategy-assumptions.tsx",
-    "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
-  },
-  {
     "component": "HousingStrategyPlanner",
     "maximums": {
       "lines": 85
@@ -496,6 +488,56 @@
     },
     "path": "personal-finance-app/components/spreadsheet-import-drawer.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
+  },
+  {
+    "component": "Landlords",
+    "maximums": {
+      "lines": 108
+    },
+    "path": "personal-finance-app/components/rental-planner.tsx",
+    "reason": "The ownership editor keeps owner selection, shares, and tax-band income inputs in one field group; the exact ceiling prevents further growth."
+  },
+  {
+    "component": "RentalFields",
+    "maximums": {
+      "lines": 141,
+      "renderComplexity": 10
+    },
+    "path": "personal-finance-app/components/rental-planner.tsx",
+    "reason": "The rental assumption editor conditionally presents purchase, letting, sale, and refinancing fields from one property value; the exact ceilings prevent further growth."
+  },
+  {
+    "component": "RentalPlanner",
+    "maximums": {
+      "lines": 118
+    },
+    "path": "personal-finance-app/components/rental-planner.tsx",
+    "reason": "The rental planner owns the empty and configured states plus the model assumptions disclosure; the exact ceiling prevents further growth."
+  },
+  {
+    "component": "Paths",
+    "maximums": {
+      "lines": 75
+    },
+    "path": "personal-finance-app/components/rental-results.tsx",
+    "reason": "The path comparison keeps its chart controls, date range, and per-path summaries together; the exact ceiling prevents further growth."
+  },
+  {
+    "component": "Compare",
+    "maximums": {
+      "lines": 77,
+      "renderComplexity": 10
+    },
+    "path": "personal-finance-app/components/rental-results.tsx",
+    "reason": "The alternative comparison owns its asynchronous retirement ranking and matching explanatory state; the exact ceilings prevent further growth."
+  },
+  {
+    "component": "RentalResults",
+    "maximums": {
+      "lines": 72
+    },
+    "path": "personal-finance-app/components/rental-results.tsx",
+    "reason": "The rental results summary derives the opening, first-year, sale, monthly, and alternative views from one projection; the exact ceiling prevents further growth."
   },
   {
     "component": "SpreadsheetReview",
@@ -1570,5 +1612,72 @@
     },
     "path": "app/_projects/wedding-planner/components/table-room-map.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
+  },
+  {
+    "component": "BrokerFolder",
+    "maximums": {
+      "lines": 75
+    },
+    "path": "personal-finance-app/components/broker-folder.tsx",
+    "reason": "The folder picker owns one bounded scan lifecycle, stages direct-child statement files, and never persists a directory handle; this exact ceiling prevents growth."
+  },
+  {
+    "component": "BrokerImport",
+    "maximums": {
+      "lines": 78
+    },
+    "path": "personal-finance-app/components/broker-import.tsx",
+    "reason": "The import shell keeps the fund selector beside its document guidance and delegates transaction review to a separate component; this exact ceiling prevents growth."
+  },
+  {
+    "component": "History",
+    "maximums": {
+      "lines": 240,
+      "renderComplexity": 16
+    },
+    "path": "personal-finance-app/components/broker-import.tsx",
+    "reason": "One review boundary stages files, previews pooled-cost reconstruction, requires approval, and commits the complete member-scoped batch; the exact ceilings prevent growth."
+  },
+  {
+    "component": "SavingPanel",
+    "maximums": {
+      "lines": 61
+    },
+    "path": "personal-finance-app/components/saving-panel.tsx",
+    "reason": "The saving panel gained one nested taxable-fund comparison alongside its existing monthly and one-off comparisons; this exact ceiling prevents growth."
+  },
+  {
+    "component": "AccountLink",
+    "maximums": {
+      "lines": 65
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The account-link control keeps eligibility, shared assumptions and allocation disclosure together at the save boundary; this exact ceiling prevents growth."
+  },
+  {
+    "component": "FundEditor",
+    "maximums": {
+      "lines": 357,
+      "renderComplexity": 12,
+      "responsibility": 43
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The editor is one validated tax-trial form whose fields jointly define a saved fund scenario; calculation, charts, persistence and account allocation remain delegated, and these exact ceilings prevent growth."
+  },
+  {
+    "component": "Results",
+    "maximums": {
+      "lines": 79
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The result view keeps strategy selection, its shared chart and the selected year's figures in one synchronized presentation; this exact ceiling prevents growth."
+  },
+  {
+    "component": "TaxableFunds",
+    "maximums": {
+      "lines": 89
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The member-scoped wrapper owns optimistic conflict checks and passes a single saved comparison into the delegated editor; this exact ceiling prevents growth."
   }
 ]

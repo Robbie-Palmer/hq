@@ -1,10 +1,14 @@
 import { sumAmounts } from "finance-money";
 import {
   canDraw,
+  earliestRetirement,
+  extendFinalRoles,
   type HouseholdPlan,
   pensionBridge,
   projectHousehold,
+  retirementStressTests,
 } from "finance-portfolio";
+import { checkpoint, type Progress } from "./comparisonProgress";
 
 export function scenarioProjection(plan: HouseholdPlan) {
   const rows = projectHousehold(statementPayroll(plan));
@@ -45,11 +49,51 @@ export function scenarioProjection(plan: HouseholdPlan) {
   };
 }
 
+type Candidate = {
+  key: string;
+  label: string;
+  plan?: HouseholdPlan;
+  error?: string;
+};
+
+export async function rankTimelines(
+  { candidates, today }: Readonly<{ candidates: Candidate[]; today: string }>,
+  signal: AbortSignal,
+  progress: Progress,
+) {
+  const basis = candidates[0]?.plan;
+  if (!basis) throw new Error("Check the draft before comparing plans.");
+  const next = checkpoint(signal, progress);
+  const rows = [];
+  const excluded: string[] = [];
+  for (const [index, candidate] of candidates.entries()) {
+    const { key, label, plan, error } = candidate;
+    if (plan?.startDate !== basis.startDate || plan.endDate !== basis.endDate) {
+      excluded.push(`${label} · ${error ?? "Check the forecast dates."}`);
+      continue;
+    }
+    const prepared = statementPayroll(plan, true);
+    const tests = retirementStressTests(prepared, today);
+    const run = async (trial: HouseholdPlan, offset: number) => {
+      await next(index * 3 + offset, 3 * candidates.length);
+      return earliestRetirement(extendFinalRoles(trial), today);
+    };
+    rows.push({
+      key,
+      label,
+      now: await run(prepared, 0),
+      higherSpending: await run(tests.higherSpending, 1),
+      shock: await run(tests.shock, 2),
+    });
+  }
+  return { rows, excluded };
+}
+
 // Keep the salary and pension on the statement date. Crediting the entire
 // month's earnings at the opening would fund bills that fall before payday.
 export function statementPayroll(
   plan: HouseholdPlan,
-  keepJobs = !!plan.savingPolicy || !!plan.properties?.length,
+  keepJobs = !!plan.savingPolicy || !!plan.properties?.length || !!plan.rental,
 ): HouseholdPlan {
   if (!plan.periods) return plan;
   // Savings and property tax need the original employment windows. Credit

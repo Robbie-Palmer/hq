@@ -1,0 +1,1 @@
+ALTER TABLE "household_scenario_event" ADD COLUMN "monthly_rent" numeric;

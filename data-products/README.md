@@ -12,6 +12,8 @@ retains source lineage.
 
 Current products:
 
+- `gtex/histology`: source-native GTEx histology, preanalytic metadata, original
+  AnVIL SVS inventory, and IDC-harmonized DICOM inventory.
 - `grandqc/mpp20`: source-native GrandQC MPP20 patch pairs and masks.
 - `nucls/corrected-single-rater`: source-native NuCLS fields of view,
   annotations, ontology, and official fold roles.
@@ -26,6 +28,8 @@ Current products:
   TCGA slides for the fixed 24-slide pilot.
 - `camelyon/roi`: source-native CAMELYON16 slides and compatible annotated
   CAMELYON17 slides, XML lesion ROIs, rights, checksums, and challenge roles.
+- `gdc/tcga-image-genomics`: source-native GDC metadata linking TCGA diagnostic
+  slides, cases, biospecimens, annotations, and open molecular evidence.
 - `sicapv2/mendeley-v2`: source-native SICAPv2 patients, slides, patches,
   Gleason-pattern masks, global scores, and publisher partitions.
 - `cryonuseg/frozen-he`: source-native CryoNuSeg frozen-section H&E patches,

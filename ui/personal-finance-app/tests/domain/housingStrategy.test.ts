@@ -4,6 +4,7 @@ import {
   type HousingPlanningPosition,
   type HousingStrategyAssumptions,
 } from "@/personal-finance-app/domain";
+import { projectHousingCosts } from "@/personal-finance-app/domain/housingCostProjection";
 
 const position: HousingPlanningPosition = {
   asOfDate: "2026-01-01",
@@ -38,6 +39,177 @@ function assumptions(
     ...overrides,
   };
 }
+
+describe("projectHousingCosts", () => {
+  it("reduces net worth by interest and fees while principal reduces mortgage debt", () => {
+    const currentPosition = {
+      ...position,
+      mortgagePayments: [
+        {
+          accountId: "mortgage",
+          date: "2026-02-01",
+          openingBalance: 200_000,
+          principal: 500,
+          interest: 750,
+          fees: 20,
+        },
+      ],
+    };
+    const outcome = compareHousingStrategy(
+      currentPosition,
+      assumptions({ annualOwnershipCost: 0 }),
+    );
+
+    expect(
+      projectHousingCosts(currentPosition, outcome, position.asOfDate, 1).at(
+        -1,
+      ),
+    ).toEqual({
+      date: "2026-02-01",
+      netWorth: 499_230,
+      mortgageDebt: 199_500,
+      cumulativeInterest: 750,
+    });
+  });
+
+  it("uses the scheduled balance and clears stale debt after the final payment", () => {
+    const currentPosition = {
+      ...position,
+      mortgageBalance: 300,
+      mortgagePayments: [
+        {
+          accountId: "mortgage",
+          date: "2026-01-01",
+          openingBalance: 200,
+          principal: 150,
+          interest: 0,
+          fees: 0,
+        },
+        {
+          accountId: "mortgage",
+          date: "2026-02-01",
+          openingBalance: 50,
+          principal: 50,
+          interest: 0,
+          fees: 0,
+        },
+      ],
+    };
+    const outcome = compareHousingStrategy(
+      currentPosition,
+      assumptions({ annualOwnershipCost: 0 }),
+    );
+
+    expect(
+      projectHousingCosts(currentPosition, outcome, "2026-03-01", 0)[0],
+    ).toMatchObject({ mortgageDebt: 0 });
+  });
+
+  it("includes interest and fees due on the projection start date", () => {
+    const currentPosition = {
+      ...position,
+      mortgageBalance: 200,
+      mortgagePayments: [
+        {
+          accountId: "mortgage",
+          date: position.asOfDate,
+          openingBalance: 200,
+          principal: 150,
+          interest: 10,
+          fees: 9,
+        },
+      ],
+    };
+    const outcome = compareHousingStrategy(
+      currentPosition,
+      assumptions({ annualOwnershipCost: 0 }),
+    );
+
+    expect(
+      projectHousingCosts(currentPosition, outcome, position.asOfDate, 0)[0],
+    ).toEqual({
+      date: position.asOfDate,
+      netWorth: 499_981,
+      mortgageDebt: 50,
+      cumulativeInterest: 10,
+    });
+  });
+
+  it("deducts mortgage charges incurred before a future projection starts", () => {
+    const currentPosition = {
+      ...position,
+      mortgageBalance: 200,
+      mortgagePayments: [
+        {
+          accountId: "mortgage",
+          date: "2026-01-15",
+          openingBalance: 200,
+          principal: 50,
+          interest: 10,
+          fees: 2,
+        },
+        {
+          accountId: "mortgage",
+          date: "2026-02-01",
+          openingBalance: 150,
+          principal: 50,
+          interest: 20,
+          fees: 3,
+        },
+      ],
+    };
+    const outcome = compareHousingStrategy(
+      currentPosition,
+      assumptions({ annualOwnershipCost: 0 }),
+    );
+
+    expect(
+      projectHousingCosts(currentPosition, outcome, "2026-02-01", 0)[0],
+    ).toEqual({
+      date: "2026-02-01",
+      netWorth: 499_965,
+      mortgageDebt: 100,
+      cumulativeInterest: 20,
+    });
+  });
+
+  it("counts interest once whether paid or rolled into the refinanced mortgage", () => {
+    const refinancing = assumptions({
+      kind: "equity-release",
+      equityReleaseAdvance: 40_000,
+      equityReleaseAnnualRate: 0.06,
+      annualOwnershipCost: 0,
+    });
+    const rolled = compareHousingStrategy(position, refinancing);
+    const paid = compareHousingStrategy(position, {
+      ...refinancing,
+      annualBorrowingCost: 14_400,
+    });
+    const rolledPath = projectHousingCosts(
+      position,
+      rolled,
+      position.asOfDate,
+      2,
+    );
+    const paidPath = projectHousingCosts(position, paid, position.asOfDate, 2);
+
+    expect(rolledPath[0]).toMatchObject({
+      netWorth: 500_000,
+      mortgageDebt: 240_000,
+    });
+    expect(rolledPath[1]?.netWorth).toBe(paidPath[1]?.netWorth);
+    expect(rolledPath[2]).toMatchObject({
+      netWorth: 497_594,
+      mortgageDebt: 242_406,
+      cumulativeInterest: 2406,
+    });
+    expect(paidPath[2]).toMatchObject({
+      netWorth: 497_600,
+      mortgageDebt: 240_000,
+      cumulativeInterest: 2400,
+    });
+  });
+});
 
 describe("compareHousingStrategy", () => {
   it("keeps all home equity in net worth but none in withdrawal capital when staying", () => {
@@ -123,6 +295,54 @@ describe("compareHousingStrategy", () => {
     ]);
   });
 
+  it("deducts negative equity and fees from the portfolio and checks liquidity separately", () => {
+    const sale = assumptions({
+      kind: "sell-and-rent",
+      salePrice: 175_000,
+      mortgageSettlement: 200_000,
+      transactionCosts: 2_500,
+    });
+    const result = compareHousingStrategy(
+      { ...position, liquidCapital: 30_000 },
+      sale,
+    );
+
+    expect(result).toMatchObject({
+      negativeEquity: 25_000,
+      cashRequired: 27_500,
+      releasedCapital: 0,
+      fundingShortfall: false,
+      totalNetWorth: 272_500,
+      withdrawalCapital: 272_500,
+    });
+    expect(
+      compareHousingStrategy({ ...position, liquidCapital: 10_000 }, sale),
+    ).toMatchObject({
+      fundingShortfall: true,
+      projectedFiDate: null,
+    });
+  });
+
+  it("reports equity-release costs above the advance as completion cash", () => {
+    const result = compareHousingStrategy(
+      { ...position, liquidCapital: 10_000 },
+      assumptions({
+        kind: "equity-release",
+        equityReleaseAdvance: 1_000,
+        transactionCosts: 3_000,
+        taxesAndFees: 2_000,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      releasedCapital: 0,
+      cashRequired: 4_000,
+      withdrawalCapital: 296_000,
+      totalNetWorth: 495_000,
+      fundingShortfall: false,
+    });
+  });
+
   it("reports a funding shortfall before clamping unavailable equity", () => {
     const downsize = compareHousingStrategy(
       position,
@@ -183,7 +403,39 @@ describe("compareHousingStrategy", () => {
     expect(result.retainedEquity).toBe(120_000);
     expect(result.totalNetWorth).toBe(495_000);
     expect(result.withdrawalCapital).toBe(375_000);
-    expect(result.annualExpenditure).toBe(35_000);
+    expect(result.annualSpendingAtStart).toBe(35_000);
+    expect(result.annualExpenditure).toBe(30_000);
+  });
+
+  it("treats an equity-release mortgage payment as finite spending", () => {
+    const result = compareHousingStrategy(
+      { ...position, expectedRealReturn: 0 },
+      assumptions({
+        kind: "equity-release",
+        equityReleaseAdvance: 40_000,
+        equityReleaseAnnualRate: 0,
+        annualOwnershipCost: 0,
+        annualBorrowingCost: 24_000,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      annualSpendingAtStart: 48_000,
+      annualExpenditure: 24_000,
+      fiTarget: 600_000,
+      projectedFiDate: "2046-11-01",
+      yearsToFi: 250 / 12,
+    });
+  });
+
+  it("withholds current Stay spending when mortgage cash is unknown", () => {
+    const result = compareHousingStrategy(
+      { ...position, annualMortgageCashRequired: undefined },
+      assumptions({}),
+    );
+
+    expect(result.annualSpendingAtStart).toBeNull();
+    expect(result.annualExpenditure).toBe(30_000);
   });
 
   it("shows how valuation uncertainty changes equity without changing future sale assumptions", () => {

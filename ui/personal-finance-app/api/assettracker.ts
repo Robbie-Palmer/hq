@@ -92,8 +92,10 @@ import {
   type DeleteSnapshotInput,
   getEmptyData,
   type HouseholdScope,
+  hasHousingRentAssumptions,
   hasPayrollSettings,
   hasPropertyProfiles,
+  hasSameMonthRoleBreaks,
   hasSavedFiProjection,
   type ImportAccountHistoryInput,
   type ImportIncomeHistoryInput,
@@ -139,6 +141,10 @@ import {
   type ReviewedBalances,
 } from "../domain/balanceImport";
 import {
+  type FundScenarioEdit,
+  saveFundScenarios,
+} from "../domain/fundScenario";
+import {
   applyCashAccount,
   type CashAccountEdit,
 } from "../domain/householdCash";
@@ -172,6 +178,7 @@ import { type SavingEdit, saveSavingScenario } from "../domain/savingScenario";
 export interface AssetTrackerApi {
   saveHouseholdScenario(edit: HouseholdScenarioEdit): Promise<AssetTrackerData>;
   saveSavingScenario(edit: SavingEdit): Promise<AssetTrackerData>;
+  saveFundScenarios(edit: FundScenarioEdit): Promise<AssetTrackerData>;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<AssetTrackerData>;
   load(): Promise<AssetTrackerLoadResult>;
   createAccount(input: CreateAccountInput): Promise<AssetTrackerData>;
@@ -331,7 +338,11 @@ const relationshipStorageVersion = 7;
 const payrollStorageVersion = 8;
 const scenarioStorageVersion = 9;
 const fiStorageVersion = 10;
-const latestStorageVersion = 11;
+const propertyStorageVersion = 11;
+const housingStrategyStorageVersion = 12;
+const protectionStorageVersion = 13;
+const fundStorageVersion = 14;
+const latestStorageVersion = fundStorageVersion;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -353,7 +364,10 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
-  if (hasPropertyProfiles(data)) return latestStorageVersion;
+  if (data.fundScenarios?.length) return fundStorageVersion;
+  if (hasSameMonthRoleBreaks(data)) return protectionStorageVersion;
+  if (hasHousingRentAssumptions(data)) return housingStrategyStorageVersion;
+  if (hasPropertyProfiles(data)) return propertyStorageVersion;
   if (hasSavedFiProjection(data)) return fiStorageVersion;
   if (data.householdScenarios?.length) return scenarioStorageVersion;
   if (hasPayrollSettings(data)) return payrollStorageVersion;
@@ -599,6 +613,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     },
     saveSavingScenario(edit) {
       return commit(() => write(saveSavingScenario(current(), edit)), true);
+    },
+    saveFundScenarios(edit) {
+      return commit(() => write(saveFundScenarios(current(), edit)), true);
     },
     saveRetirementDraft(edit) {
       return commit(() => write(saveRetirementPlan(current(), edit)), true);

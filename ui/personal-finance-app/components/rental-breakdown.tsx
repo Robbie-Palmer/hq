@@ -1,31 +1,24 @@
 "use client";
 import type { RentalMonth } from "finance-portfolio";
 import { useState } from "react";
-import { gbp, monthLabel } from "./tradeoff-fields";
+import { gbp, monthLabel, SummaryFigures } from "./tradeoff-fields";
 
-const small = "text-xs text-muted-foreground";
 const panel = "rounded-lg border p-3 space-y-3";
-function Figures({ items }: Readonly<{ items: [string, string][] }>) {
-  return (
-    <dl className="grid grid-cols-2 gap-3 tabular-nums md:grid-cols-4">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt className={small}>{label}</dt>
-          <dd className="font-semibold">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+
+function initialMonth(months: RentalMonth[]): number {
+  if (months[0]?.property)
+    return Math.max(
+      0,
+      months.findIndex((month) => month.use === "rental" || month.sale),
+    );
+  if (months[0]?.purchase) return 1;
+  return 0;
 }
+
 export function RentalBreakdown({
   months,
 }: Readonly<{ months: RentalMonth[] }>) {
-  const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      months.findIndex((m) => m.use === "rental" || m.sale),
-    ),
-  );
+  const [index, setIndex] = useState(() => initialMonth(months));
   const position = Math.min(index, months.length - 1);
   const m = months[position];
   if (!m) return null;
@@ -47,7 +40,7 @@ export function RentalBreakdown({
         value={position}
         onChange={(e) => setIndex(Number(e.target.value))}
       />
-      <Figures
+      <SummaryFigures
         items={[
           ["Rent collected", gbp(m.rent)],
           ["Management", gbp(-m.management)],
@@ -63,6 +56,12 @@ export function RentalBreakdown({
           ["Refinance fee", gbp(-m.resetFee)],
         ]}
       />
+      {m.purchase && (
+        <p>
+          Upfront cash {gbp(m.openingCost)} including {gbp(m.duty)} purchase
+          tax. Letting begins next month.
+        </p>
+      )}
       {m.sale && (
         <p>
           {m.proceeds < 0 ? "Sale needs" : "Sale releases"}{" "}

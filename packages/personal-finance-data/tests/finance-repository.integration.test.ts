@@ -351,7 +351,7 @@ function backupRestoreCommand(): RestoreHouseholdCommand {
             incident:"2030-01-01",memberId:"other",absent:12,wait:1,limit:6,monthly:1000,premium:13.45,lump:200},
           id:"early",name:"Retire separately",currency:"GBP",endDate:"2075-01-01",annualSpending:32000,
           events:[
-            {id:"relocate",kind:"move",propertyId:"flat",cashId:"savings",retain:true,date:"2030-01-01",salePrice:0,replacementPrice:0,tax:0,fees:500,label:"Move"},
+            {id:"relocate",kind:"move",propertyId:"flat",cashId:"savings",retain:true,date:"2030-01-01",salePrice:0,replacementPrice:0,monthlyRent:1250,tax:0,fees:500,label:"Move"},
             {id:"gap",kind:"break",memberId:"primary",date:"2027-04-01",through:"2027-09-01",niCredits:{from:"2027-05-01",through:"2027-09-01"},label:"Leave"},
             {id:"contract",kind:"consultancy",memberId:"primary",date:"2027-10-01",label:"Contract",dayRate:500,annualCosts:1200,directorSalary:12570,monthlyPension:0,daysPerWeek:5,weeksOff:6,jurisdiction:"england-and-northern-ireland"},
             {id:"child",kind:"cost",date:"2029-04-01",through:"2034-03-01",amount:845.51,label:"Childcare"},

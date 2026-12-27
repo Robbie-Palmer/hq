@@ -68,6 +68,29 @@ it("reconciles purchase, rent, refinancing and sale against investing the deposi
   expect(stress[4]?.rental?.interest).toBe(400);
 });
 
+it("posts a rental purchase and sale on dated statement boundaries", () => {
+  const statements = {
+    ...plan,
+    endDate: date(5),
+    periods: [1, 2, 3, 4, 5].map((index) => ({
+      date: date(index).replace("-01", index === 2 ? "-28" : "-27"),
+      flows: [],
+    })),
+  };
+
+  const rows = projectHousehold(withRental(statements, rental));
+
+  expect(rows.find((row) => row.rental?.purchase)?.rental).toMatchObject({
+    purchase: true,
+    date: "2027-02-27",
+  });
+  expect(rows.at(-1)?.rental).toMatchObject({
+    sale: true,
+    date: "2027-06-27",
+    proceeds: 39_200,
+  });
+});
+
 it("sells an underwater rental using savings and records any remaining gap", () => {
   const r = { ...rental, existing: true, loan: 160000, saleDate: date(1), rent: 0, rate: 0 };
   const sale = projectHousehold(withRental(plan, r, "invest"))[1]!;
@@ -316,4 +339,31 @@ it("uses the statement containing the mortgage and keeps salary unavailable unti
     date: "2027-02-15", principal: 300, interest: 100, netRent: -400,
   });
   expect(rows[2]?.propertyMonths?.[0]?.netRent).toBe(0);
+});
+
+it("keeps salary unavailable before payday without property features", () => {
+  const rows = projectHousehold({
+    ...plan,
+    startDate: "2027-01-15",
+    endDate: "2027-03-15",
+    retirementDate: "2027-03-15",
+    accounts: [account("bank", "cash", 0)],
+    work: [
+      {
+        memberId: "a",
+        startDate,
+        annualNetPay: 12000,
+        annualPension: 0,
+      },
+    ],
+    periods: [
+      {
+        date: "2027-02-15",
+        flows: [{ date: "2027-01-30", label: "Bill", amount: -400 }],
+      },
+      { date: "2027-03-15", flows: [] },
+    ],
+  });
+  expect(rows[1]?.ledger.earlyShortfall).toBe(400);
+  expect(rows[1]?.earnings).toBe(1000);
 });

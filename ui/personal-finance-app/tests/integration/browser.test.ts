@@ -133,8 +133,13 @@ describe.concurrent("The Long Sum browser rendering", () => {
         node.scrollIntoView({ block: "center" });
         if (node instanceof SVGElement) node.focus();
       });
-      const panel = `${chart} [aria-label="Account balances on 2025-01-01"]`;
-      await page.waitForSelector(panel, { visible: true });
+      const tooltip = `${chart} [aria-label^="Account balances on "]`;
+      await page.waitForSelector(tooltip, { visible: true });
+      const selectedLabel = await page.$eval(tooltip, (node) =>
+        node.getAttribute("aria-label"),
+      );
+      expect(selectedLabel).not.toBeNull();
+      const panel = `${chart} [aria-label="${selectedLabel}"]`;
       await page.hover(panel);
       await page.mouse.wheel({ deltaY: 800 });
       await page.waitForFunction(
@@ -152,6 +157,9 @@ describe.concurrent("The Long Sum browser rendering", () => {
       expect(
         await page.$eval(panel, (node) => node.lastElementChild?.textContent),
       ).toContain("£123.00");
+      expect(
+        await page.$eval(panel, (node) => node.getAttribute("aria-label")),
+      ).toBe(selectedLabel);
     } finally {
       await context.close();
     }

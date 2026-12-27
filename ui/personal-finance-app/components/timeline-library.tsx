@@ -97,6 +97,7 @@ export function useTimelineDraft(
     open,
     persist,
     saved,
+    copyFrom: (value: HouseholdScenario) => load(undefined, value),
     copy: () =>
       load(undefined, {
         ...draft,

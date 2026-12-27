@@ -23,6 +23,7 @@ import {
   latestValuedBalances,
 } from "./portfolioValuation";
 import {
+  type ConvertedMortgageSchedule,
   portfolioMortgagePlan,
   type TrackedMortgage,
 } from "./projectionMortgage";
@@ -91,6 +92,8 @@ export type PortfolioFinancialIndependence = {
   mortgageCashFlow: MortgageCashFlowSummary | null;
   /** Dated payments for open mortgages in the plan currency. */
   mortgages: TrackedMortgage[];
+  /** Converted schedules for every mortgage with usable terms. */
+  mortgageSchedules?: ConvertedMortgageSchedule[];
   mortgagePaymentsInTodaysMoney?: MortgagePayment[];
   /** Signed, unsettled one-offs in the same base currency as the projection. */
   scheduledCashFlows?: readonly { date: string; amount: number }[];
@@ -1494,6 +1497,7 @@ export function getPortfolioFinancialIndependence(
     spendingBasis: selectedSpending.basis,
     mortgageCashFlow,
     mortgages: mortgagePlan.mortgages,
+    mortgageSchedules: mortgagePlan.mortgageSchedules,
     mortgagePaymentsInTodaysMoney: mortgagePlan.payments,
     annualCashFlowWhileMortgage,
     annualExpenditureAfterMortgage,

@@ -81,7 +81,8 @@ is the resumable checkpoint in the plan. Store the value as the masked
 `cloudflare-token-bootstrap/ops_provisioner`. Store
 `CLOUDFLARE_ACCOUNT_ID` unmasked in the same config. The
 `production-cloudflare-token-bootstrap` GitHub environment requires review,
-blocks administrator bypass, and accepts only `main`.
+blocks administrator bypass, and accepts `main` and reviewed pull-request merge
+refs.
 Routine deployment, Terraform, drift, and application environments do not
 receive either value.
 

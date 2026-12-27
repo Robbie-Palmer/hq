@@ -58,3 +58,16 @@ export function useComparison<K extends Comparison>(
     pending: active?.pending ?? false,
   };
 }
+
+// Automatic comparisons use a memoized input. A new projection cancels the
+// old worker and hides its results before the next paint.
+export function useProjection<K extends "estates">(
+  key: K,
+  input: Input<K> | undefined,
+) {
+  const { run, result, status } = useComparison(input, key);
+  useEffect(() => {
+    if (input) void run(input);
+  }, [input, run]);
+  return { result, status };
+}

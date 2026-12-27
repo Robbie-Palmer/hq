@@ -6709,6 +6709,11 @@
                         "minimum": 0,
                         "maximum": 1000000000
                       },
+                      "monthlyRent": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000000000
+                      },
                       "fees": {
                         "type": "number",
                         "minimum": 0,

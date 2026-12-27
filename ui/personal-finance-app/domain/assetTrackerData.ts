@@ -1,4 +1,6 @@
 import {
+  FundScenarioSchema,
+  fundLinkIssue,
   HouseholdScenarioSchema,
   SavingScenarioSchema,
 } from "personal-finance-contracts/planner-drafts";
@@ -124,6 +126,7 @@ const WorkspaceSchema = z
     jobMoveScenarios: z.array(JobMoveScenarioSchema).optional(),
     householdScenarios: z.array(HouseholdScenarioSchema).max(100).optional(),
     savingScenarios: z.array(SavingScenarioSchema).max(100).optional(),
+    fundScenarios: z.array(FundScenarioSchema).max(100).optional(),
     retirementDraft: RetirementPlanSchema.optional(),
     transfers: z.array(TransferSchema).default([]),
     recurringFlows: z.array(StoredRecurringFlowSchema).default([]),
@@ -216,6 +219,39 @@ export function hasPropertyProfiles(data: AssetTrackerData) {
   return data.accounts.some((a) => a.propertyProfile != null);
 }
 
+export function hasHousingRentAssumptions(data: AssetTrackerData) {
+  return (
+    data.householdScenarios?.some((scenario) =>
+      scenario.events?.some(
+        (event) => event.kind === "move" && event.monthlyRent != null,
+      ),
+    ) ?? false
+  );
+}
+
+export function hasSameMonthRoleBreaks(data: AssetTrackerData) {
+  return (
+    data.householdScenarios?.some((scenario) => {
+      const events = [...(scenario.events ?? [])].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      );
+      return events.some(
+        (event, index) =>
+          event.kind === "break" &&
+          events
+            .slice(0, index)
+            .some(
+              (previous) =>
+                "memberId" in previous &&
+                previous.memberId === event.memberId &&
+                previous.kind !== "break" &&
+                previous.date.slice(0, 7) === event.date.slice(0, 7),
+            ),
+      );
+    }) ?? false
+  );
+}
+
 export function hasSavedFiProjection(data: AssetTrackerData) {
   return data.decisionRecords?.some(
     (record) =>
@@ -285,6 +321,29 @@ export const AssetTrackerDataSchema = WorkspaceSchema.superRefine(
         });
       ids.add(scenario.id);
     }
+    const fundIds = new Set<string>();
+    for (const scenario of data.fundScenarios ?? []) {
+      if (
+        fundIds.has(scenario.id) ||
+        !data.household.members.some(
+          (member) => member.id === scenario.memberId,
+        )
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["fundScenarios"],
+          message:
+            "Taxable fund comparisons need unique IDs and a household member.",
+        });
+      fundIds.add(scenario.id);
+    }
+    const fundIssue = fundLinkIssue(data.fundScenarios ?? []);
+    if (fundIssue)
+      ctx.addIssue({
+        code: "custom",
+        path: ["fundScenarios"],
+        message: fundIssue,
+      });
     if (!validRetirementProperty(data))
       ctx.addIssue({
         code: "custom",

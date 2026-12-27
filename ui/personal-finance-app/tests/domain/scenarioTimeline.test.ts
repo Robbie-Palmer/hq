@@ -280,7 +280,7 @@ it("keeps credits with their claimant and avoids duplicating a replacement pensi
   });
   expect(override.statePensions?.map((p) => p.memberId)).toEqual(["b"]);
 });
-it("rejects a job after retirement, a change during the transition and a missing contribution destination", () => {
+it("rejects a job after retirement, a role change during the transition and a missing contribution destination", () => {
   const job = JobMoveScenarioSchema.parse({
     id: "later",
     name: "Later",
@@ -310,7 +310,11 @@ it("rejects a job after retirement, a change during the transition and a missing
     label: job.name,
   };
   expect(() =>
-    householdWorkPlan(plan, { ...s, events: [event, leave] }, [job]),
+    householdWorkPlan(
+      plan,
+      { ...s, events: [event, { ...reduced, date: "2027-03-01" }] },
+      [job],
+    ),
   ).toThrow(/overlaps/);
   expect(() =>
     householdWorkPlan(plan, { ...s, events: [event] }, [
@@ -582,6 +586,76 @@ describe("home moves", () => {
     });
     expect(result.rows[3]?.instalments).toBeUndefined();
     expect(result.plan.periods?.[3]?.flows).toEqual([]);
+  });
+
+  it("pays rent on actual statements when the move does not buy a replacement", () => {
+    const event = move.events?.[0];
+    if (event?.kind !== "move") throw new Error("Missing move event");
+    const result = scenarioProjection(
+      householdWorkPlan(base, {
+        ...move,
+        events: [{ ...event, monthlyRent: 1000 }],
+      }),
+    );
+
+    expect(
+      result.plan.flows
+        .filter((flow) => flow.label === "Move home rent")
+        .map((flow) => [flow.date, flow.amount]),
+    ).toEqual([
+      ["2027-03-31", -1000],
+      ["2027-04-30", -1000],
+      ["2027-05-31", -1000],
+    ]);
+    expect(
+      result.rows
+        .slice(2)
+        .map(
+          (row) =>
+            row.ledger.movements.find(
+              (movement) => movement.label === "Move home rent",
+            )?.amount,
+        ),
+    ).toEqual([-1000, -1000, -1000]);
+  });
+
+  it("stops rent when the household moves again", () => {
+    const event = move.events?.[0];
+    if (event?.kind !== "move") throw new Error("Missing move event");
+    const secondHome = {
+      ...home,
+      id: "second-home",
+      name: "Second home",
+      balance: 100000,
+    };
+    const result = householdWorkPlan(
+      { ...base, accounts: [...base.accounts, secondHome] },
+      {
+        ...move,
+        events: [
+          { ...event, monthlyRent: 1000 },
+          {
+            ...event,
+            id: "second-move",
+            label: "Move again",
+            date: "2027-05-15",
+            propertyId: secondHome.id,
+            salePrice: 100000,
+            monthlyRent: 750,
+          },
+        ],
+      },
+    );
+
+    expect(
+      result.flows
+        .filter((flow) => flow.label.endsWith(" rent"))
+        .map((flow) => [flow.date, flow.label, flow.amount]),
+    ).toEqual([
+      ["2027-03-31", "Move home rent", -1000],
+      ["2027-04-30", "Move home rent", -1000],
+      ["2027-05-31", "Move again rent", -750],
+    ]);
   });
 
   it("keeps a let home and its mortgage until its recorded sale", () => {
