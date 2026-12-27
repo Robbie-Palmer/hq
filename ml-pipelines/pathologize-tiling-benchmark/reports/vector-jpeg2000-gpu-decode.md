@@ -72,6 +72,42 @@ Eight sampled tiles agreed with OpenJPEG to a maximum absolute channel error of 
 error of 0.000167. Across runs, the retained CPU viewer path decoded one tile in a median 0.80 ms and
 encoded PNG in 2.00 ms. These viewer numbers are not a concurrency or HTTP-serving benchmark.
 
+## Admitted K3s confirmation
+
+Three follow-up Jobs ran through the `gpu-benchmarks` admission policy on 2026-12-27. The image was
+built from commit `634c2162fd448e502784081a2b8e2d132137acfd`, streamed over the tailnet into
+Vector's K3s containerd, and addressed by local manifest digest
+`sha256:168a59ac5ba366b5ffa931bc79c866f4709f70be584095fbf98a3b63955be4e9`. Nothing was pushed to
+GHCR. The Jobs used the NVIDIA runtime on the RTX 4080 Laptop GPU with driver 595.112.07.
+
+The table reports the median of the three run medians. Ranges contain the minimum and maximum run
+median. The admission-controlled rerun confirmed the batched result, with wider host-side variance
+than the earlier diagnostic runs.
+
+| Access | Batch | CPU decode + pinned H2D | nvImageCodec device decode | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Contiguous | 1 | 2.84 ms (2.19–2.95) | 3.72 ms (3.70–4.89) | 0.76× |
+| Contiguous | 8 | 16.17 ms (14.47–22.93) | 12.09 ms (10.68–12.18) | 1.34× |
+| Contiguous | 32 | 57.60 ms (55.96–86.60) | 34.15 ms (33.53–35.82) | 1.69× |
+| Contiguous | 128 | 210.30 ms (195.43–243.38) | 127.25 ms (102.34–137.18) | 1.65× |
+| Random | 1 | 9.83 ms (3.50–10.05) | 5.07 ms (3.85–5.11) | 1.94× |
+| Random | 8 | 11.96 ms (11.53–16.03) | 7.94 ms (4.85–8.20) | 1.51× |
+| Random | 32 | 54.67 ms (47.16–61.00) | 29.24 ms (28.21–29.67) | 1.87× |
+| Random | 128 | 184.76 ms (174.59–252.29) | 96.85 ms (91.01–102.18) | 1.91× |
+
+Random batch one had enough CPU variance that its apparent device speedup should not set routing
+policy. All three runs passed the eight-tile pixel check with maximum absolute error 1 and mean
+absolute error 0.000167. Their raw JSON SHA-256 values were
+`5cecee33b08d94398b9cbabe76fc9bbfe0eac8bf2b38368488ee2868c04ac061`,
+`1585f49cbe6d00e55b0cb3ad925f0311d1b0a04e776347495039e8a2f7731c6b`, and
+`f60ea12c9ca3aefe2a845a82fad26e293ca0812c880b01b8af616e52e63af9b6`.
+
+The first Job exposed a local-import fault. Containerd stored the tagged image but not the exact
+digest-qualified name used by the Job. Kubelet then tried an anonymous GHCR pull, which failed with
+HTTP 403. The loader now creates and verifies the digest-qualified containerd alias before it
+prints the reference. The launcher also has a fixed `decode` mode because the shared image now
+defaults to the model-loader entrypoint.
+
 ## Limits and follow-up
 
 - The fixture covers one DICOM JPEG 2000 WSI and one isotropic pyramid level. It says nothing about
@@ -95,7 +131,7 @@ The registry-free Vector task should be used for the admitted rerun:
 ```bash
 mise run //ml-pipelines/pathologize-tiling-benchmark:gpu-image-build-check
 mise run //homelab:pathologize-gpu-image-load-vector
-mise run //homelab:vector-gpu-benchmark -- create pathologize-decode-001 \
+mise run //homelab:vector-gpu-benchmark -- decode pathologize-decode-001 \
   ghcr.io/robbie-palmer/pathologize-gpu-benchmark@sha256:<printed-local-digest>
 ```
 

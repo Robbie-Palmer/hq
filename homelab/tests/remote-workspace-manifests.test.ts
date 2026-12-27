@@ -2684,6 +2684,7 @@ test("Vector T3 sessions can launch only bounded GPU benchmark Jobs", () => {
     "!has(variable.valueFrom)",
     "'nvidia.com/gpu'",
     "gpu-benchmark.homelab.dev/mode",
+    "pathologize-gpu-decode-benchmark",
     "--sample=none",
     "quantity('16Gi')",
     "quantity('8Gi')",
@@ -2849,6 +2850,29 @@ cat
       ["python", "train.py"],
     );
 
+    const decoded = run(
+      "bash",
+      [launcher, "decode", "decode-001", image],
+      undefined,
+      {
+        ...process.env,
+        PATH: `${temporaryDirectory}:${process.env.PATH ?? ""}`,
+      },
+    ).stdout;
+    const decodeJob = JSON.parse(decoded) as KubernetesResource;
+    assert.equal(
+      valueAt(decodeJob, ["metadata", "labels", "gpu-benchmark.homelab.dev/mode"]),
+      "decode",
+    );
+    assert.deepEqual(
+      valueAt(decodeJob, ["spec", "template", "spec", "containers", 0, "command"]),
+      ["pathologize-gpu-decode-benchmark"],
+    );
+    assert.deepEqual(
+      valueAt(decodeJob, ["spec", "template", "spec", "containers", 0, "args"]),
+      ["run", "--fixture-root=/opt/pathologize/fixtures/cptac-coad-dicom"],
+    );
+
     const smokeManifest = join(temporaryDirectory, "smoke.json");
     writeFileSync(
       kubectl,
@@ -2967,6 +2991,9 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   );
   assert.match(loadScript, /gzip --decompress --stdout \| k3s ctr images import -/);
   assert.match(loadScript, /k3s ctr images list "name==\$\{image\}"/);
+  assert.match(loadScript, /k3s ctr images tag --force "\$\{image\}" "\$\{reference\}"/);
+  assert.match(loadScript, /k3s ctr images list "name==\$\{reference\}"/);
+  assert.match(loadScript, /test "\$\{resolved_digest\}" = "\$\{digest\}"/);
   assert.doesNotMatch(loadScript, /k3s ctr images info/);
   assert.match(loadScript, /k3s crictl inspecti/);
   assert.match(loadScript, /\.metadata\.labels\.homelab\\\.dev\/location/);
