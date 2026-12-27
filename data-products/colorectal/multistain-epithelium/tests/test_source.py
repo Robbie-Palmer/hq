@@ -23,6 +23,7 @@ from colorectal_multistain_source.models import (
 from colorectal_multistain_source.source import (
     SourceDataError,
     _artifact_records,
+    _member_names_sha256,
     _remote_zip_names,
     _verify_dataverse,
     _verify_zenodo,
@@ -92,6 +93,17 @@ def _zenodo_payload(manifest: SourceManifest) -> dict[str, object]:
 
 def _artifact(manifest: SourceManifest, artifact_id: str) -> SourceArtifact:
     return next(artifact for artifact in manifest.artifacts if artifact.artifact_id == artifact_id)
+
+
+def _artifact_for_names(
+    artifact: SourceArtifact, names: list[str], expected_pair_count: int
+) -> SourceArtifact:
+    return artifact.model_copy(
+        update={
+            "expected_pair_count": expected_pair_count,
+            "member_names_sha256": _member_names_sha256(names),
+        }
+    )
 
 
 def test_manifest_preserves_every_native_assay_marker_and_control() -> None:
@@ -208,6 +220,14 @@ def test_verify_metadata_writes_stable_payload_without_archive_downloads(
     monkeypatch.setattr(
         "colorectal_multistain_source.source._METADATA_CLIENT", FakeMetadataClient()
     )
+    monkeypatch.setattr(
+        "colorectal_multistain_source.source.RemoteZip",
+        lambda *_args, **_kwargs: pytest.fail("metadata verification opened an archive"),
+    )
+    monkeypatch.setattr(
+        "colorectal_multistain_source.source.requests.get",
+        lambda *_args, **_kwargs: pytest.fail("metadata verification downloaded an artifact"),
+    )
 
     report = verify_metadata(tmp_path)
 
@@ -220,7 +240,6 @@ def test_verify_metadata_writes_stable_payload_without_archive_downloads(
 
 def test_artifact_records_preserve_pair_and_specimen_group() -> None:
     manifest = _manifest()
-    artifact = _artifact(manifest, "he").model_copy(update={"expected_pair_count": 2})
     names = [
         "HE/",
         "HE/Cancer/",
@@ -230,6 +249,7 @@ def test_artifact_records_preserve_pair_and_specimen_group() -> None:
         "HE/Normal mucosa/HE__A001-1.jpg",
         "HE/Normal mucosa/HE__A001-1.png",
     ]
+    artifact = _artifact_for_names(_artifact(manifest, "he"), names, 2)
 
     records = _artifact_records(manifest, artifact, names)
 
@@ -250,9 +270,11 @@ def test_artifact_records_preserve_pair_and_specimen_group() -> None:
 
 def test_artifact_records_preserve_member_case_and_reject_duplicates() -> None:
     manifest = _manifest()
-    artifact = _artifact(manifest, "he").model_copy(update={"expected_pair_count": 1})
     image_member = "HE/Cancer/HE__A001-4.JPG"
     mask_member = "HE/Cancer/HE__A001-4.PNG"
+    artifact = _artifact_for_names(
+        _artifact(manifest, "he"), [image_member, mask_member], 1
+    )
 
     records = _artifact_records(manifest, artifact, [image_member, mask_member])
 
@@ -264,19 +286,31 @@ def test_artifact_records_preserve_member_case_and_reject_duplicates() -> None:
 
 def test_artifact_records_reject_orphan_masks_and_wrong_core_groups() -> None:
     manifest = _manifest()
-    artifact = _artifact(manifest, "cd44").model_copy(update={"expected_pair_count": 1})
+    source_artifact = _artifact(manifest, "cd44")
+    orphan_names = ["CD44/Cancer/CD44_A001-4.jpg"]
+    artifact = _artifact_for_names(source_artifact, orphan_names, 1)
 
     with pytest.raises(SourceDataError, match="images without masks"):
-        _artifact_records(manifest, artifact, ["CD44/Cancer/CD44_A001-4.jpg"])
+        _artifact_records(manifest, artifact, orphan_names)
+    wrong_core_names = [
+        "CD44/Normal mucosa/CD44_A001-4.jpg",
+        "CD44/Normal mucosa/CD44_A001-4.png",
+    ]
+    artifact = _artifact_for_names(source_artifact, wrong_core_names, 1)
     with pytest.raises(SourceDataError, match="conflicts with source tissue"):
-        _artifact_records(
-            manifest,
-            artifact,
-            [
-                "CD44/Normal mucosa/CD44_A001-4.jpg",
-                "CD44/Normal mucosa/CD44_A001-4.png",
-            ],
-        )
+        _artifact_records(manifest, artifact, wrong_core_names)
+
+
+def test_artifact_records_reject_directory_drift() -> None:
+    manifest = _manifest()
+    artifact = _artifact(manifest, "he")
+    changed_names = [
+        "HE/Cancer/HE__A999-4.jpg",
+        "HE/Cancer/HE__A999-4.png",
+    ]
+
+    with pytest.raises(SourceDataError, match="pinned archive directory"):
+        _artifact_records(manifest, artifact, changed_names)
 
 
 def _fake_archive_names(artifact: SourceArtifact) -> list[str]:
@@ -301,11 +335,10 @@ def _fake_archive_names(artifact: SourceArtifact) -> list[str]:
     return names
 
 
-def test_index_writes_all_stable_native_references_from_zip_metadata(tmp_path: Path) -> None:
+def test_index_writes_all_stable_native_references_from_zip_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     manifest = _manifest()
-    (tmp_path / "manifest.json").write_text(
-        (PROJECT_DIR / "manifest.json").read_text(encoding="utf-8"), encoding="utf-8"
-    )
     image_artifacts = [
         artifact
         for artifact in manifest.artifacts
@@ -314,12 +347,31 @@ def test_index_writes_all_stable_native_references_from_zip_metadata(tmp_path: P
     names_by_artifact = {
         artifact.artifact_id: _fake_archive_names(artifact) for artifact in image_artifacts
     }
+    patched_artifacts = [
+        artifact.model_copy(
+            update={
+                "member_names_sha256": _member_names_sha256(
+                    names_by_artifact[artifact.artifact_id]
+                )
+            }
+        )
+        if artifact.source_role is SourceArtifactRole.IMAGE_MASK_PAIRS
+        else artifact
+        for artifact in manifest.artifacts
+    ]
+    patched_manifest = manifest.model_copy(update={"artifacts": patched_artifacts})
+    monkeypatch.setattr(
+        "colorectal_multistain_source.source.load_manifest", lambda _root: patched_manifest
+    )
 
     metrics = index_native_references(tmp_path, names_by_artifact)
 
     assert metrics["record_count"] == 13179
     assert metrics["patient_group_count"] == 100
     assert metrics["paired_image_count"] == metrics["paired_mask_count"] == 13179
+    assert metrics["native_index_sha256"] == hashlib.sha256(
+        (tmp_path / "outputs/native-index.jsonl").read_bytes()
+    ).hexdigest()
     assert metrics["records_by_native_assay"] == {
         "H&E": 552,
         "ISH": 5495,
@@ -367,6 +419,7 @@ def test_remote_zip_uses_bounded_ranges_and_rejects_full_responses(
         archive.writestr("HE/Cancer/HE__A001-4.jpg", b"j" * (8 * 1024 * 1024))
         archive.writestr("HE/Cancer/HE__A001-4.png", b"mask")
     payload = archive_buffer.getvalue()
+    range_response_finished = threading.Event()
     ignored_headers_sent = threading.Event()
     allow_ignored_body = threading.Event()
     ignored_response_finished = threading.Event()
@@ -419,6 +472,7 @@ def test_remote_zip_uses_bounded_ranges_and_rejects_full_responses(
             self.end_headers()
             self.wfile.write(body)
             transferred_bytes.append(len(body))
+            range_response_finished.set()
 
         def log_message(self, format: str, *_args: object) -> None:  # noqa: A002
             del format
@@ -437,6 +491,7 @@ def test_remote_zip_uses_bounded_ranges_and_rejects_full_responses(
             "HE/Cancer/HE__A001-4.jpg",
             "HE/Cancer/HE__A001-4.png",
         ]
+        assert range_response_finished.wait(timeout=2)
         requested_ranges = cast(list[str | None], state["requested_ranges"])
         transferred_bytes = cast(list[int], state["transferred_bytes"])
         assert requested_ranges == ["bytes=-65536"]
@@ -581,4 +636,14 @@ def test_local_verification_rejects_changed_artifact(tmp_path: Path) -> None:
     path.write_bytes(b"changed")
 
     with pytest.raises(SourceDataError, match="byte count differs"):
+        verify_local_artifact(path, artifact)
+
+
+def test_local_verification_rejects_same_size_wrong_content(tmp_path: Path) -> None:
+    manifest = _manifest()
+    artifact = _artifact(manifest, "readme")
+    path = tmp_path / artifact.label
+    path.write_bytes(b"x" * artifact.bytes)
+
+    with pytest.raises(SourceDataError, match="MD5 differs"):
         verify_local_artifact(path, artifact)

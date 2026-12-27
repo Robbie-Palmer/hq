@@ -11,7 +11,14 @@ from typing import Any
 
 import requests
 from data_artifacts.acquisition import HttpsMetadataClient
-from data_artifacts.files import load_model, md5_file, write_json, write_jsonl
+from data_artifacts.files import (
+    canonical_bytes,
+    load_model,
+    md5_file,
+    sha256_bytes,
+    write_bytes,
+    write_json,
+)
 from remotezip import RemoteZip
 
 from colorectal_multistain_source.models import (
@@ -213,6 +220,11 @@ def _record_id(dataset_id: str, artifact: SourceArtifact, pair_stem: str) -> str
     return f"colorectal-multistain:v1:{hashlib.sha256(identity.encode()).hexdigest()}"
 
 
+def _member_names_sha256(names: list[str]) -> str:
+    file_names = sorted(name for name in names if not name.endswith("/"))
+    return sha256_bytes(canonical_bytes(file_names))
+
+
 def _native_record(
     manifest: SourceManifest,
     artifact: SourceArtifact,
@@ -285,6 +297,11 @@ def _artifact_records(
     duplicates = [name for name, count in Counter(file_names).items() if count > 1]
     if duplicates:
         raise SourceDataError(f"{artifact.label}: duplicate archive members {duplicates[:3]}")
+    member_names_sha256 = _member_names_sha256(file_names)
+    if member_names_sha256 != artifact.member_names_sha256:
+        raise SourceDataError(
+            f"{artifact.label}: remote member names differ from the pinned archive directory"
+        )
     images = {name[:-4]: name for name in file_names if name.lower().endswith(".jpg")}
     masks = {name[:-4]: name for name in file_names if name.lower().endswith(".png")}
     if len(images) + len(masks) != len(file_names):
@@ -341,7 +358,7 @@ def index_native_references(
             "remote archive directories differ from the 567 represented specimen groups"
         )
     output_root = root / "outputs"
-    write_jsonl(output_root / "native-index.jsonl", records)
+    native_index = b"".join(canonical_bytes(record) for record in records)
     assay_counts = Counter(record.native_assay for record in records)
     tissue_counts = Counter(record.native_tissue for record in records)
     metrics: dict[str, object] = {
@@ -353,11 +370,15 @@ def index_native_references(
         "specimen_group_count": len(specimen_groups),
         "paired_image_count": len(records),
         "paired_mask_count": len(records),
+        "native_index_sha256": sha256_bytes(native_index),
         "records_by_artifact": counts_by_artifact,
         "records_by_native_assay": dict(sorted(assay_counts.items())),
         "records_by_native_tissue": dict(sorted(tissue_counts.items())),
     }
+    # Metrics carry the expected index digest and publish first. The index replaces its
+    # stable path only after both payloads have been fully serialized and fsynced.
     write_json(output_root / "source-metrics.json", metrics)
+    write_bytes(output_root / "native-index.jsonl", native_index)
     return metrics
 
 

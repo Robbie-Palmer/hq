@@ -86,7 +86,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "CD44",
       "marker_role": "protein",
-      "expected_pair_count": 526
+      "expected_pair_count": 526,
+      "member_names_sha256": "781b1d532b88049320986a102c1326804e4d7cafa5cda4bc175483af7c223398"
     },
     {
       "artifact_id": "ctnnd1",
@@ -100,7 +101,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "CTNND1",
       "marker_role": "protein",
-      "expected_pair_count": 556
+      "expected_pair_count": 556,
+      "member_names_sha256": "b727f0da63e8db47fa03eb0b8bb6d0585e09155a1262e4bc05ddcbe4dbd788bd"
     },
     {
       "artifact_id": "ecad",
@@ -114,7 +116,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "E-Cadherin",
       "marker_role": "protein",
-      "expected_pair_count": 558
+      "expected_pair_count": 558,
+      "member_names_sha256": "0e2646a5c24698093e389b20d6b1a9d9274ea9c89ab8a2251ba97b91ee65b4fc"
     },
     {
       "artifact_id": "fscn1",
@@ -128,7 +131,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "FSCN1",
       "marker_role": "protein",
-      "expected_pair_count": 553
+      "expected_pair_count": 553,
+      "member_names_sha256": "c15b2dc8920bb4a4c9687dd0ba3047275bff28e445c4d001da12c8e19ed42c71"
     },
     {
       "artifact_id": "he",
@@ -142,7 +146,8 @@
       "native_assay": "H&E",
       "native_marker": "Hematoxylin and eosin",
       "marker_role": "histologic_stain",
-      "expected_pair_count": 552
+      "expected_pair_count": 552,
+      "member_names_sha256": "758256385ddd8a2a642d13a6df4759aaf76c193083930aa91cef7fb58145eb83"
     },
     {
       "artifact_id": "macc1",
@@ -156,7 +161,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "MACC1",
       "marker_role": "protein",
-      "expected_pair_count": 531
+      "expected_pair_count": 531,
+      "member_names_sha256": "ca77257498e65a4a60c29d549ccef70713295d3e9a3680893bf6b6115a51c985"
     },
     {
       "artifact_id": "klf5",
@@ -170,7 +176,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "KLF5",
       "marker_role": "protein",
-      "expected_pair_count": 553
+      "expected_pair_count": 553,
+      "member_names_sha256": "f353c1a3394f70011ff1ad1e1b076e53f2d95df4b429840d85304f5e087f6e41"
     },
     {
       "artifact_id": "ki67",
@@ -184,7 +191,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "Ki-67",
       "marker_role": "protein",
-      "expected_pair_count": 557
+      "expected_pair_count": 557,
+      "member_names_sha256": "a98acb19e3b9283f8abd8915f348a2be24ea262456c37f0df55f61509e53a039"
     },
     {
       "artifact_id": "lasp1",
@@ -198,7 +206,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "LASP1",
       "marker_role": "protein",
-      "expected_pair_count": 535
+      "expected_pair_count": 535,
+      "member_names_sha256": "8a738b7d9e799e08b2b3fadeca068a27f633db584e3653724c6c558ffb824d97"
     },
     {
       "artifact_id": "kras",
@@ -212,7 +221,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "KRAS",
       "marker_role": "protein",
-      "expected_pair_count": 547
+      "expected_pair_count": 547,
+      "member_names_sha256": "279d332388e57ef22afbe69b9734092ac8f053ae94d80775f0789a8c8c49ad8e"
     },
     {
       "artifact_id": "mir-145",
@@ -226,7 +236,8 @@
       "native_assay": "ISH",
       "native_marker": "miR-145",
       "marker_role": "miRNA_probe",
-      "expected_pair_count": 2189
+      "expected_pair_count": 2189,
+      "member_names_sha256": "b4c7b7bf85570a27fe43f7211b30a30cebece7e5a585d65655e7c0ba66feea46"
     },
     {
       "artifact_id": "naip",
@@ -240,7 +251,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "NAIP",
       "marker_role": "protein",
-      "expected_pair_count": 553
+      "expected_pair_count": 553,
+      "member_names_sha256": "f28442e5f7d82c2bc4250651ce5fb0f6171c704b2dbbf0a2ea95bf4162b29960"
     },
     {
       "artifact_id": "sma",
@@ -254,7 +266,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "Smooth Muscle Actin (SMA)",
       "marker_role": "protein",
-      "expected_pair_count": 558
+      "expected_pair_count": 558,
+      "member_names_sha256": "b1ee128d79c6342063b90dc3420cd0acf5ba928f974fd4cc13954ed5320a2af2"
     },
     {
       "artifact_id": "scr",
@@ -268,7 +281,8 @@
       "native_assay": "ISH",
       "native_marker": "Scrambled probe",
       "marker_role": "negative_control",
-      "expected_pair_count": 556
+      "expected_pair_count": 556,
+      "member_names_sha256": "304fcc1a764deca07bcb0b9e67a4f22e19bc7370fc171e208e822863ffde7d71"
     },
     {
       "artifact_id": "u6",
@@ -282,7 +296,8 @@
       "native_assay": "ISH",
       "native_marker": "U6 snRNA",
       "marker_role": "positive_control",
-      "expected_pair_count": 555
+      "expected_pair_count": 555,
+      "member_names_sha256": "e23747458c69ca664a91c6eb0f65625e84989a842889c41d1af0bfbf1b9ac3bb"
     },
     {
       "artifact_id": "vimentin",
@@ -296,7 +311,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "Vimentin",
       "marker_role": "protein",
-      "expected_pair_count": 559
+      "expected_pair_count": 559,
+      "member_names_sha256": "ddd9fccc5cf3d714f8c18462d297296ab83f4d1eeefe559e43f7d641d0964be6"
     },
     {
       "artifact_id": "smad3",
@@ -310,7 +326,8 @@
       "native_assay": "Immunohistochemistry",
       "native_marker": "SMAD3",
       "marker_role": "protein",
-      "expected_pair_count": 546
+      "expected_pair_count": 546,
+      "member_names_sha256": "f13e594db38f21a088128b950ae3401cd88320350586370535def39fd964da83"
     },
     {
       "artifact_id": "readme",
@@ -352,7 +369,8 @@
       "native_assay": "ISH",
       "native_marker": "miR-143",
       "marker_role": "miRNA_probe",
-      "expected_pair_count": 2195
+      "expected_pair_count": 2195,
+      "member_names_sha256": "abc5bd0e4109ec0156c72ab2134e067d30651efc0a48d2e0e83cc091a9724366"
     }
   ]
 }

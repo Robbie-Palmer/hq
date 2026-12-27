@@ -123,6 +123,7 @@ class SourceArtifact(StrictModel):
     native_marker: str | None
     marker_role: MarkerRole | None
     expected_pair_count: int | None = Field(default=None, gt=0)
+    member_names_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
     @model_validator(mode="after")
     def require_pair_metadata_together(self) -> Self:
@@ -131,11 +132,14 @@ class SourceArtifact(StrictModel):
             self.native_marker,
             self.marker_role,
             self.expected_pair_count,
+            self.member_names_sha256,
         )
         if self.source_role is SourceArtifactRole.IMAGE_MASK_PAIRS and any(
             value is None for value in pair_values
         ):
-            raise ValueError("image-mask archives require assay, marker, role, and pair count")
+            raise ValueError(
+                "image-mask archives require assay, marker, role, pair count, and member digest"
+            )
         if self.source_role is not SourceArtifactRole.IMAGE_MASK_PAIRS and any(
             value is not None for value in pair_values
         ):

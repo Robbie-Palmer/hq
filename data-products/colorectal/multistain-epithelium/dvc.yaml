@@ -18,6 +18,7 @@ stages:
       - ../../../packages/data-artifacts/pyproject.toml
       - ../../../packages/data-artifacts/src/data_artifacts
       - manifest.json
+      - outputs/metadata-verification.json
       - pyproject.toml
       - src/colorectal_multistain_source
       - uv.lock

@@ -33,6 +33,10 @@ references with:
 - source tissue, core number, acquisition label, assay, and marker;
 - the publisher's semantic-segmentation role and null partition.
 
+Each image-mask artifact also pins a SHA-256 digest over its sorted member
+names. The remote ZIP directory must match that artifact-specific digest before
+the index can associate member paths with the artifact's file DOI and checksum.
+
 The title uses `CISH`; the publisher's README and description call these
 archives `ISH`. The contract retains `ISH` as the native assay value instead of
 silently normalizing the term.
@@ -66,10 +70,15 @@ mise //data-products/colorectal/multistain-epithelium:check
 ```
 
 The first stage checks Dataverse and Zenodo metadata against the committed
-version, rights, file IDs, sizes, and checksums. The second uses HTTP byte-range
-requests to read ZIP directories and verify pair and specimen-group semantics.
-DVC records the generated `outputs/native-index.jsonl`, metadata verification,
-and source metrics without putting those generated files in Git.
+version, rights, file IDs, sizes, and checksums. The second depends on that
+report, while the standalone mise index task depends directly on the same live
+verification task. It then uses HTTP byte-range requests to read ZIP directories
+and verifies their pinned member digests, pairs, and specimen-group semantics.
+DVC records the generated
+`outputs/native-index.jsonl`, metadata verification, and source metrics without
+putting those generated files in Git. Both generated index files replace their
+stable paths atomically; source metrics publish first and carry the expected
+SHA-256 of the index, so consumers can reject an incomplete refresh.
 
 ## Original artifact retrieval
 

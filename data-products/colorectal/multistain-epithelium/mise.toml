@@ -45,7 +45,7 @@ run = "uv run --locked colorectal-multistain-source verify-metadata"
 
 [tasks.index]
 description = "Index publisher ZIP directories without downloading image or mask payloads"
-depends = ["sync"]
+depends = ["verify:metadata"]
 run = "uv run --locked colorectal-multistain-source index"
 
 [tasks.acquire]
