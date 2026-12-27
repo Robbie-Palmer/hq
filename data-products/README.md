@@ -26,6 +26,8 @@ Current products:
   provider-specific masks, rights, checksums, and gated access contract.
 - `airaqc/tcga-public-pilot`: source-native AIRAQc annotations and referenced
   TCGA slides for the fixed 24-slide pilot.
+- `cptac/lscc-public`: source-native CPTAC-LSCC participant, specimen, TCIA
+  slide, PDC proteomic-study, and GDC genomic-file linkage metadata.
 - `nci/bpv-v1`: source-native NCI BPV public metadata, native preparation
   variables, aggregate missingness, and authorized-record identity contracts.
 - `colorectal/multistain-epithelium`: source-native colorectal TMA core images,

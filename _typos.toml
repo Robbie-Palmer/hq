@@ -31,6 +31,9 @@ extend-exclude = [
     "data-products/airaqc/tcga-public-pilot/contracts/assets.json",
     "data-products/airaqc/tcga-public-pilot/contracts/source-index.json",
     "data-products/airaqc/tcga-public-pilot/records/native-corpus.json",
+    # Publisher-native metadata retains biomedical names, workflow identifiers,
+    # file names, and opaque UUIDs from TCIA, PDC, and GDC.
+    "data-products/cptac/lscc-public/snapshots/",
     # Public dbGaP XML remains byte-identical to its pinned source, including
     # publisher misspellings and pathology abbreviations.
     "data-products/nci/bpv-v1/fixtures/public-metadata/",

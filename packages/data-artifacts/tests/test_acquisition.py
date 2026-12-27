@@ -46,6 +46,34 @@ def test_https_metadata_client_reads_allowlisted_objects(
     assert _client().get_json_object("https://metadata.example/record") == {"accession": "example"}
 
 
+def test_https_metadata_client_posts_json_without_following_redirects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Response:
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b'{"data":{"release":46}}'
+
+    def fake_open(request: Request, timeout: float) -> Response:
+        assert request.full_url == "https://metadata.example/query"
+        assert request.method == "POST"
+        assert request.data == b'{"query":"status"}'
+        assert request.get_header("Content-type") == "application/json"
+        assert timeout == 120
+        return Response()
+
+    monkeypatch.setattr(acquisition, "_open_without_redirects", fake_open)
+
+    assert _client().post_json_object("https://metadata.example/query", {"query": "status"}) == {
+        "data": {"release": 46}
+    }
+
+
 @pytest.mark.parametrize(
     "url",
     ["http://metadata.example/record", "https://untrusted.example/record"],

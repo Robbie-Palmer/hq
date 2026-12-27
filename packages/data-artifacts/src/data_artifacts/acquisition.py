@@ -41,19 +41,39 @@ class HttpsMetadataClient:
     timeout_seconds: float = 120
     accept: str = "application/json, application/xml, text/plain, text/html"
 
-    def get_bytes(self, url: str) -> bytes:
+    def _request_bytes(self, url: str, *, payload: dict[str, Any] | None = None) -> bytes:
         parsed = urlsplit(url)
         if parsed.scheme != "https" or parsed.hostname not in self.allowed_hosts:
             raise AcquisitionError(f"metadata URL is not allowlisted: {url}")
+        body = (
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+            if payload is not None
+            else None
+        )
+        headers = {"Accept": self.accept, "User-Agent": self.user_agent}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         request = Request(  # noqa: S310 - exact HTTPS hosts are allowlisted above.
             url,
-            headers={"Accept": self.accept, "User-Agent": self.user_agent},
+            data=body,
+            headers=headers,
+            method="POST" if body is not None else "GET",
         )
         with _open_without_redirects(request, self.timeout_seconds) as response:
             return cast(bytes, response.read())
 
+    def get_bytes(self, url: str) -> bytes:
+        return self._request_bytes(url)
+
     def get_json_object(self, url: str) -> dict[str, Any]:
-        value = json.loads(self.get_bytes(url))
+        return self._json_object(url, self.get_bytes(url))
+
+    def post_json_object(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._json_object(url, self._request_bytes(url, payload=payload))
+
+    @staticmethod
+    def _json_object(url: str, content: bytes) -> dict[str, Any]:
+        value = json.loads(content)
         if not isinstance(value, dict):
             raise AcquisitionError(f"metadata endpoint did not return an object: {url}")
         return cast(dict[str, Any], value)
