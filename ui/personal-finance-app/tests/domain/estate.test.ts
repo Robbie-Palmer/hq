@@ -89,6 +89,68 @@ describe("retirement date and inheritance", () => {
     expect(first?.estate).toBeUndefined();
   });
 
+  it("reports closing balances in opening-date pounds", () => {
+    const input = estateInput();
+    input.assumption.annualInflation = 0.1;
+    input.facts.annualSpending = 0;
+    input.facts.annualNetEmploymentIncome = 0;
+    input.endDate = "2027-04-06";
+    const cash = input.facts.accounts[0];
+    if (!cash) throw new Error("Missing cash account");
+    input.facts.accounts = [{ ...cash, balance: 1_000_000 }];
+    input.facts.withdrawalOrder = ["cash"];
+    const first = retirementEstates(input)[0];
+    expect(first?.estate?.netWealth).toBeCloseTo(1_000_000 / 1.1, 6);
+  });
+
+  it("moves taxable-fund employment income with each retirement date", () => {
+    const input = estateInput();
+    input.facts.annualSpending = 0;
+    input.facts.annualNetEmploymentIncome = 0;
+    const cash = input.facts.accounts[0];
+    if (!cash) throw new Error("Missing cash account");
+    input.facts.accounts = [
+      { ...cash, balance: 100_000 },
+      {
+        id: "fund",
+        name: "Taxable fund",
+        provider: "Broker",
+        assetType: "stocks",
+        taxWrapper: "taxable",
+        liquidity: "liquid",
+        expectedAnnualReturn: 0,
+        balance: 100_000,
+        ownerId: "member",
+        accessPolicy: {
+          accessDelayMonths: 0,
+          withdrawalFeeRate: 0,
+          taxTreatment: { kind: "tax-free" },
+          canFundOrdinarySpending: true,
+        },
+        fundTax: {
+          jurisdiction: "england-and-northern-ireland",
+          taxYear: "2026-27",
+          rules: "reviewed",
+          incomePence: 6_000_000,
+          retirementIncomePence: 0,
+          pooledCostPence: 10_000_000,
+          incomeYield: 0.05,
+          interestPence: 0,
+          otherGainsPence: 0,
+          otherDividendsPence: 0,
+        },
+      },
+    ];
+    input.facts.withdrawalOrder = ["cash", "fund"];
+    const results = retirementEstates(input);
+    const first = results[0]?.estate?.netWealth ?? 0;
+    const planned = results.find(
+      ({ retirementDate }) =>
+        retirementDate === input.facts.plannedRetirementDate,
+    )?.estate?.netWealth;
+    expect(planned).toBeLessThan(first);
+  });
+
   it("does not mutate the retirement input", () => {
     const input = estateInput();
     const before = structuredClone(input);

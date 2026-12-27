@@ -49,11 +49,15 @@ export function retirementEstates(input: RetirementStopSearchInput) {
       annualInflation: input.assumption.annualInflation,
       retirementDate,
       periods,
+      work: retired.work.map((job) => ({ ...job, endDate: retirementDate })),
     };
     const rows = projectHousehold(plan);
     const last = rows.at(-1);
     const gap = rows.find((row) => row.shortfall >= 0.005);
     if (!last || gap) return { retirementDate, gap: gap?.date };
+    const priceLevel =
+      (1 + input.assumption.annualInflation) ** ((rows.length - 1) / 12);
+    const openingPounds = (amount: number) => amount / priceLevel;
     let homeEquity = 0;
     let pensionPots = 0;
     for (const account of plan.accounts) {
@@ -68,9 +72,9 @@ export function retirementEstates(input: RetirementStopSearchInput) {
         openingDate: input.facts.startDate,
         deathDate: input.endDate,
         annualInflation: input.assumption.annualInflation,
-        netWealth: last.netWorth,
-        homeEquity,
-        pensionPots,
+        netWealth: openingPounds(last.netWorth),
+        homeEquity: openingPounds(homeEquity),
+        pensionPots: openingPounds(pensionPots),
       },
     };
   });
