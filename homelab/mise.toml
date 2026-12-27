@@ -432,6 +432,7 @@ for script in \
   scripts/vector-gpu-benchmark.sh \
   scripts/load-vector-pathologize-gpu-image.sh \
   scripts/vector-gpu-diagnostic.sh \
+  tests/pathologize-gpu-image-loader-fixture.sh \
   scripts/vector-development-agent-auth-health.sh \
   scripts/check-vector-vulnerability-controller-token.sh \
   scripts/install-vector-development-agent-credentials.sh \
@@ -452,6 +453,7 @@ for script in \
 do
   bash -n "${script}"
 done
+shellcheck tests/pathologize-gpu-image-loader-fixture.sh
 node --check \
   k3s/overlays/vector-development/workspaces/operator/agent-coordinator/mint-controller-token.mjs
 uv run --with fire==0.7.1 --with pydantic==2.13.5 \
