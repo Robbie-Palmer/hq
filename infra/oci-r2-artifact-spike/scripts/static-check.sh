@@ -79,7 +79,7 @@ case "$mode" in
         "teardown", "upgrade"
       ] | sort)
     ' evidence/scorecard.json >/dev/null
-    if rg -n '([A-Z0-9]{20,}|r2\.cloudflarestorage\.com)' evidence; then
+    if grep -ERn '([A-Z0-9]{20,}|r2\.cloudflarestorage\.com)' evidence; then
       echo "Evidence contains an account endpoint or credential-shaped value" >&2
       exit 1
     fi
