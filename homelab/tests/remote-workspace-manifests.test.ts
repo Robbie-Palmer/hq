@@ -2684,6 +2684,7 @@ test("Vector T3 sessions can launch only bounded GPU benchmark Jobs", () => {
     "!has(variable.valueFrom)",
     "'nvidia.com/gpu'",
     "gpu-benchmark.homelab.dev/mode",
+    "pathologize-gpu-decode-benchmark",
     "--sample=none",
     "quantity('16Gi')",
     "quantity('8Gi')",
@@ -2849,6 +2850,29 @@ cat
       ["python", "train.py"],
     );
 
+    const decoded = run(
+      "bash",
+      [launcher, "decode", "decode-001", image],
+      undefined,
+      {
+        ...process.env,
+        PATH: `${temporaryDirectory}:${process.env.PATH ?? ""}`,
+      },
+    ).stdout;
+    const decodeJob = JSON.parse(decoded) as KubernetesResource;
+    assert.equal(
+      valueAt(decodeJob, ["metadata", "labels", "gpu-benchmark.homelab.dev/mode"]),
+      "decode",
+    );
+    assert.deepEqual(
+      valueAt(decodeJob, ["spec", "template", "spec", "containers", 0, "command"]),
+      ["pathologize-gpu-decode-benchmark"],
+    );
+    assert.deepEqual(
+      valueAt(decodeJob, ["spec", "template", "spec", "containers", 0, "args"]),
+      ["run", "--fixture-root=/opt/pathologize/fixtures/cptac-coad-dicom"],
+    );
+
     const smokeManifest = join(temporaryDirectory, "smoke.json");
     writeFileSync(
       kubectl,
@@ -2967,6 +2991,9 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   );
   assert.match(loadScript, /gzip --decompress --stdout \| k3s ctr images import -/);
   assert.match(loadScript, /k3s ctr images list "name==\$\{image\}"/);
+  assert.match(loadScript, /k3s ctr images tag --force "\$\{image\}" "\$\{reference\}"/);
+  assert.match(loadScript, /k3s ctr images list "name==\$\{reference\}"/);
+  assert.match(loadScript, /test "\$\{resolved_digest\}" = "\$\{digest\}"/);
   assert.doesNotMatch(loadScript, /k3s ctr images info/);
   assert.match(loadScript, /k3s crictl inspecti/);
   assert.match(loadScript, /\.metadata\.labels\.homelab\\\.dev\/location/);
@@ -2978,6 +3005,59 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
     homelabMise,
     /\[tasks\.pathologize-gpu-image-load-vector\][\s\S]*?depends = \["\/\/ml-pipelines\/pathologize-tiling-benchmark:gpu-image-check"\]/,
   );
+});
+
+test("the Vector Pathologize image loader verifies its digest-qualified alias", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "pathologize-image-loader-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const aliasMarker = join(temporaryDirectory, "digest-alias-created");
+  const knownHosts = join(temporaryDirectory, "known-hosts");
+  const loader = fileURLToPath(
+    new URL("../scripts/load-vector-pathologize-gpu-image.sh", import.meta.url),
+  );
+  const fakeCommand = fileURLToPath(
+    new URL("pathologize-gpu-image-loader-fixture.sh", import.meta.url),
+  );
+  const digest = `sha256:${"a".repeat(64)}`;
+  const reference = `ghcr.io/robbie-palmer/pathologize-gpu-benchmark@${digest}`;
+
+  mkdirSync(binDirectory);
+  for (const command of ["docker", "gzip", "hostname", "k3s", "ssh", "ssh-keygen"]) {
+    symlinkSync(fakeCommand, join(binDirectory, command));
+  }
+
+  const environment = {
+    ...process.env,
+    PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+    HOME: temporaryDirectory,
+    FAKE_K3S_ALIAS_MARKER: aliasMarker,
+    VECTOR_DEVELOPMENT_KNOWN_HOSTS_FILE: knownHosts,
+  };
+  const execute = (overrides: NodeJS.ProcessEnv = {}) => {
+    rmSync(aliasMarker, { force: true });
+    return spawnSync("bash", [loader], {
+      encoding: "utf8",
+      env: { ...environment, ...overrides },
+      timeout: 30_000,
+    });
+  };
+
+  try {
+    const success = execute();
+    assert.equal(success.status, 0, success.stderr);
+    assert.equal(success.stdout, `${reference}\n`);
+    assert.equal(existsSync(aliasMarker), true);
+
+    const mismatch = execute({ FAKE_RESOLVED_DIGEST: `sha256:${"b".repeat(64)}` });
+    assert.notEqual(mismatch.status, 0);
+    assert.equal(mismatch.stdout, "");
+
+    const missingFromCri = execute({ FAKE_CRI_INSPECT_FAILURE: "true" });
+    assert.notEqual(missingFromCri.status, 0);
+    assert.equal(missingFromCri.stdout, "");
+  } finally {
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  }
 });
 
 test("the Vector workspace image provides the required glibc version", () => {
