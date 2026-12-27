@@ -708,6 +708,76 @@ describe("resumable secret bootstrap execution", () => {
     ).rejects.toThrow("provider failed");
     expect(persisted.at(-1)?.completed_secrets).toEqual([]);
   });
+
+  it("rolls back an extension source after distribution fails", async () => {
+    const base = plan();
+    const sourcePlan = plan({
+      checkpoints: [],
+      secrets: [{
+        ...base.secrets[0],
+        creation: {
+          mode: "extension",
+          extension: "managed-source",
+        },
+      }],
+    });
+    const rollback = vi.fn(async () => undefined);
+    const persisted: SecretBootstrapState[] = [];
+
+    await expect(executeSecretBootstrap({
+      plan: sourcePlan,
+      environment: environment(),
+      persist: async (state) => {
+        persisted.push(state);
+      },
+      runCommand: async () => {
+        throw new Error("provider failed");
+      },
+      extensions: {
+        "managed-source": async () => ({
+          value: "sensitive-source-value",
+          rollback,
+        }),
+      },
+    })).rejects.toThrow("provider failed");
+
+    expect(rollback).toHaveBeenCalledOnce();
+    expect(persisted.at(-1)?.completed_secrets).toEqual([]);
+  });
+
+  it("reports a safe source identifier when distribution rollback fails", async () => {
+    const base = plan();
+    const sourcePlan = plan({
+      checkpoints: [],
+      secrets: [{
+        ...base.secrets[0],
+        creation: {
+          mode: "extension",
+          extension: "managed-source",
+        },
+      }],
+    });
+    const error = await executeSecretBootstrap({
+      plan: sourcePlan,
+      environment: environment(),
+      persist: vi.fn(),
+      runCommand: async () => {
+        throw new Error("provider failed");
+      },
+      extensions: {
+        "managed-source": async () => ({
+          value: "sensitive-source-value",
+          rollback: async () => {
+            throw new Error("Cloudflare token 'created-token-id' cleanup failed");
+          },
+        }),
+      },
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("created-token-id");
+    expect((error as Error).message).not.toContain("sensitive-source-value");
+  });
 });
 
 describe("provider command boundary", () => {
