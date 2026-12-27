@@ -17,8 +17,9 @@ from urllib.parse import urlsplit
 import fire
 from data_artifacts.acquisition import (
     AcquisitionError,
-    download_verified_https_file,
+    HttpsMetadataClient,
     extract_zip_archive,
+    install_https_artifact,
     verify_file_integrity,
 )
 from data_artifacts.files import sha256_file
@@ -30,6 +31,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 MATRIX_PATH = Path("fixtures/wsi-decoder-matrix.json")
 REPORT_PATH = Path("reports/wsi-decoder-fixture-probes.json")
 SHA256_PATTERN = r"^[a-f0-9]{64}$"
+FIXTURE_DOWNLOAD_TIMEOUT_SECONDS = 120
+FIXTURE_USER_AGENT = "pathologize-tiling-benchmark/0.1"
+FIXTURE_REDIRECT_HOST_SUFFIXES = (".amazonaws.com",)
 
 
 class StrictModel(BaseModel):
@@ -242,11 +246,23 @@ def _verify_source(path: Path, source: SourceObject) -> None:
 
 
 def _download(source: SourceObject, destination: Path) -> None:
-    download_verified_https_file(
+    host = urlsplit(source.url).hostname
+    if host is None:
+        raise ValueError(f"fixture source URL has no host: {source.url}")
+    client = HttpsMetadataClient(
+        allowed_hosts=frozenset({host}),
+        user_agent=FIXTURE_USER_AGENT,
+        timeout_seconds=FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
+    )
+    install_https_artifact(
+        client,
         source.url,
         destination,
         expected_bytes=source.bytes,
         expected_sha256=source.sha256,
+        artifact_kind="WSI fixture source",
+        allowed_redirect_hosts=client.allowed_hosts,
+        allowed_redirect_host_suffixes=FIXTURE_REDIRECT_HOST_SUFFIXES,
     )
 
 

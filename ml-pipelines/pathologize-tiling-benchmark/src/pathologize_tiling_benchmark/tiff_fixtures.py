@@ -6,14 +6,17 @@ from urllib.parse import urlsplit
 
 from data_artifacts.acquisition import (
     AcquisitionError,
-    download_verified_https_file,
+    HttpsMetadataClient,
     extract_tar_members,
+    install_https_artifact,
     verify_file_integrity,
 )
 
 from .tiff_gpu_contracts import TiffFixtureManifest, TiffFixtureSource
 
 TIFF_FIXTURE_DOWNLOAD_TIMEOUT_SECONDS = 600
+TIFF_FIXTURE_USER_AGENT = "pathologize-tiling-benchmark/0.1"
+TIFF_FIXTURE_REDIRECT_SUFFIXES = (".githubusercontent.com",)
 
 
 def load_fixture_manifest(path: Path) -> TiffFixtureManifest:
@@ -36,6 +39,31 @@ def _members_are_valid(root: Path, source: TiffFixtureSource) -> bool:
     return True
 
 
+def _artifact_client(url: str) -> HttpsMetadataClient:
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname is None:
+        raise AcquisitionError(f"fixture URL must use HTTPS and include a host: {url}")
+    return HttpsMetadataClient(
+        allowed_hosts=frozenset({parsed.hostname}),
+        user_agent=TIFF_FIXTURE_USER_AGENT,
+        timeout_seconds=TIFF_FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
+    )
+
+
+def _install_source(source: TiffFixtureSource, destination: Path) -> None:
+    client = _artifact_client(source.url)
+    install_https_artifact(
+        client,
+        source.url,
+        destination,
+        expected_bytes=source.bytes,
+        expected_sha256=source.sha256,
+        artifact_kind="TIFF fixture source",
+        allowed_redirect_hosts=client.allowed_hosts,
+        allowed_redirect_host_suffixes=TIFF_FIXTURE_REDIRECT_SUFFIXES,
+    )
+
+
 def _acquire_source(root: Path, source: TiffFixtureSource) -> None:
     if source.packaging == "file":
         if len(source.members) != 1:
@@ -43,13 +71,7 @@ def _acquire_source(root: Path, source: TiffFixtureSource) -> None:
         member = source.members[0]
         if source.bytes != member.bytes or source.sha256 != member.sha256:
             raise ValueError(f"file source {source.id} integrity must match its member")
-        download_verified_https_file(
-            source.url,
-            root / member.path,
-            expected_bytes=source.bytes,
-            expected_sha256=source.sha256,
-            timeout_seconds=TIFF_FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
-        )
+        _install_source(source, root / member.path)
         return
 
     archive_name = Path(urlsplit(source.url).path).name
@@ -57,13 +79,7 @@ def _acquire_source(root: Path, source: TiffFixtureSource) -> None:
         raise ValueError(f"tar source {source.id} URL must end in a filename")
     with TemporaryDirectory(prefix="pathologize-tiff-fixtures-") as temporary_directory:
         archive = Path(temporary_directory) / archive_name
-        download_verified_https_file(
-            source.url,
-            archive,
-            expected_bytes=source.bytes,
-            expected_sha256=source.sha256,
-            timeout_seconds=TIFF_FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
-        )
+        _install_source(source, archive)
         extract_tar_members(archive, root, tuple(member.path for member in source.members))
 
 

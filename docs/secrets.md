@@ -428,18 +428,14 @@ the private identity still stays outside Doppler and GitHub.
 `work-graph/analytics` should own:
 
 - `CLOUDFLARE_ACCOUNT_ID` (unmasked)
-- `CLOUDFLARE_R2_AUDIT_API_TOKEN`
-- `MODEL_R2_ACCESS_KEY_ID`
-- `MODEL_R2_SECRET_ACCESS_KEY`
 - `R2_REGION` (unmasked; `auto` for Cloudflare R2)
-- `RAW_R2_ACCESS_KEY_ID`
-- `RAW_R2_SECRET_ACCESS_KEY`
 - `WORK_GRAPH_ANALYTICS_SCHEDULE_ENABLED` (unmasked)
 
-The audit token has account R2 configuration read permission only. The raw key
-pair has Object Read on the raw analytics bucket, while the model key pair has
-Object Read and Write on the model bucket. Keep report-reader credentials in a
-separate execution boundary.
+The Cloudflare token bootstrap owns `CLOUDFLARE_R2_AUDIT_API_TOKEN`,
+`CLOUDFLARE_R2_RAW_CREDENTIALS`, and `CLOUDFLARE_R2_MODEL_CREDENTIALS`. The
+analytics environment consumes them with account R2 configuration read, raw
+Object Read, and model Object Read and Write respectively. Keep report-reader
+credentials in a separate execution boundary.
 
 `prd_ci_repo` should own:
 

@@ -76,36 +76,44 @@ def test_tiff_fixture_acquisition_reuses_verified_members(
         encoding="utf-8",
     )
 
-    download_options: list[dict[str, object]] = []
+    install_options: list[dict[str, object]] = []
 
-    def fake_download(url: str, destination: Path, **kwargs: object) -> None:
-        download_options.append(kwargs)
+    def fake_install(client: object, url: str, destination: Path, **kwargs: object) -> bool:
+        install_options.append({"client": client, **kwargs})
         destination.parent.mkdir(parents=True, exist_ok=True)
         if url.endswith("direct.tiff"):
             destination.write_bytes(direct_content)
-            return
+            return True
         with tarfile.open(destination, "w") as archive:
             member = tarfile.TarInfo("nested/archive.tiff")
             member.size = len(archived_content)
             archive.addfile(member, io.BytesIO(archived_content))
+        return True
 
-    monkeypatch.setattr(tiff_fixtures, "download_verified_https_file", fake_download)
+    monkeypatch.setattr(tiff_fixtures, "install_https_artifact", fake_install)
     fixture_root = tmp_path / "fixtures"
 
     assert acquire_tiff_gpu_fixtures(manifest_path, fixture_root) == {
         "acquired": 2,
         "reused": 0,
     }
-    assert download_options == [
+    expected_common = {
+        "artifact_kind": "TIFF fixture source",
+        "allowed_redirect_hosts": frozenset({"fixtures.example"}),
+        "allowed_redirect_host_suffixes": tiff_fixtures.TIFF_FIXTURE_REDIRECT_SUFFIXES,
+    }
+    assert install_options == [
         {
+            "client": tiff_fixtures._artifact_client("https://fixtures.example/direct.tiff"),
             "expected_bytes": len(direct_content),
             "expected_sha256": _digest(direct_content),
-            "timeout_seconds": tiff_fixtures.TIFF_FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
+            **expected_common,
         },
         {
+            "client": tiff_fixtures._artifact_client("https://fixtures.example/fixtures.tar"),
             "expected_bytes": 1,
             "expected_sha256": "0" * 64,
-            "timeout_seconds": tiff_fixtures.TIFF_FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
+            **expected_common,
         },
     ]
     assert acquire_tiff_gpu_fixtures(manifest_path, fixture_root) == {

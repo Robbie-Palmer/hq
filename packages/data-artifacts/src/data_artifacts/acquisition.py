@@ -2,24 +2,30 @@ from __future__ import annotations
 
 import ftplib
 import json
-import shutil
+import os
 import tarfile
-import urllib.request
+import tempfile
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from http.client import HTTPMessage
 from pathlib import Path
-from typing import Any, cast, override
+from typing import IO, Any, BinaryIO, Protocol, cast, override
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .files import resolve_under, sha256_file, write_bytes
+from data_artifacts.files import md5_file, resolve_under, sha256_file, write_bytes
 
 
 class AcquisitionError(RuntimeError):
     pass
+
+
+class ReadableStream(Protocol):
+    def read(self, size: int = -1) -> bytes: ...
 
 
 class RemoteFile(BaseModel):
@@ -40,38 +46,6 @@ def verify_file_integrity(
         raise AcquisitionError(f"file size differs for {path}")
     if sha256_file(path) != expected_sha256:
         raise AcquisitionError(f"file SHA-256 differs for {path}")
-
-
-def download_verified_https_file(
-    url: str,
-    destination: Path,
-    *,
-    expected_bytes: int,
-    expected_sha256: str,
-    timeout_seconds: float = 120,
-) -> None:
-    if urlsplit(url).scheme != "https":
-        raise AcquisitionError(f"download URL must use HTTPS: {url}")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_suffix(destination.suffix + ".partial")
-    temporary.unlink(missing_ok=True)
-    try:
-        with (
-            urllib.request.urlopen(  # noqa: S310 - HTTPS is required and content is verified.
-                url, timeout=timeout_seconds
-            ) as response,
-            temporary.open("wb") as output,
-        ):
-            shutil.copyfileobj(response, output, length=1024 * 1024)
-        verify_file_integrity(
-            temporary,
-            expected_bytes=expected_bytes,
-            expected_sha256=expected_sha256,
-        )
-        temporary.replace(destination)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def extract_tar_members(archive: Path, destination: Path, members: tuple[str, ...]) -> None:
@@ -125,6 +99,64 @@ def _open_without_redirects(request: Request, timeout: float) -> Any:
     return opener.open(request, timeout=timeout)
 
 
+class _BoundedHttpsRedirects(HTTPRedirectHandler):
+    max_redirections = 3
+
+    def __init__(
+        self,
+        allowed_hosts: frozenset[str],
+        allowed_host_suffixes: tuple[str, ...],
+    ) -> None:
+        super().__init__()
+        self.allowed_hosts = allowed_hosts
+        self.allowed_host_suffixes = allowed_host_suffixes
+
+    @override
+    def redirect_request(
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> Request | None:
+        parsed = urlsplit(newurl)
+        host = parsed.hostname
+        host_allowed = host in self.allowed_hosts or (
+            host is not None and any(host.endswith(suffix) for suffix in self.allowed_host_suffixes)
+        )
+        if (
+            parsed.scheme != "https"
+            or parsed.port not in {None, 443}
+            or parsed.username is not None
+            or parsed.password is not None
+            or not host_allowed
+        ):
+            raise AcquisitionError(f"artifact redirect is not allowlisted: {newurl}")
+        return super().redirect_request(
+            req,
+            fp,
+            code,
+            msg,
+            headers,
+            newurl,
+        )
+
+
+def _open_with_bounded_https_redirects(
+    request: Request,
+    timeout: float,
+    *,
+    allowed_redirect_hosts: frozenset[str],
+    allowed_redirect_host_suffixes: tuple[str, ...],
+) -> Any:
+    opener = build_opener(
+        _BoundedHttpsRedirects(allowed_redirect_hosts, allowed_redirect_host_suffixes)
+    )
+    return opener.open(request, timeout=timeout)
+
+
 @dataclass(frozen=True, slots=True)
 class HttpsMetadataClient:
     allowed_hosts: frozenset[str]
@@ -133,6 +165,11 @@ class HttpsMetadataClient:
     accept: str = "application/json, application/xml, text/plain, text/html"
 
     def _request_bytes(self, url: str, *, payload: dict[str, Any] | None = None) -> bytes:
+        request = self._request(url, payload=payload)
+        with _open_without_redirects(request, self.timeout_seconds) as response:
+            return cast(bytes, response.read())
+
+    def _request(self, url: str, *, payload: dict[str, Any] | None = None) -> Request:
         parsed = urlsplit(url)
         if parsed.scheme != "https" or parsed.hostname not in self.allowed_hosts:
             raise AcquisitionError(f"metadata URL is not allowlisted: {url}")
@@ -144,14 +181,12 @@ class HttpsMetadataClient:
         headers = {"Accept": self.accept, "User-Agent": self.user_agent}
         if body is not None:
             headers["Content-Type"] = "application/json"
-        request = Request(  # noqa: S310 - exact HTTPS hosts are allowlisted above.
+        return Request(  # noqa: S310 - exact HTTPS hosts are allowlisted above.
             url,
             data=body,
             headers=headers,
             method="POST" if body is not None else "GET",
         )
-        with _open_without_redirects(request, self.timeout_seconds) as response:
-            return cast(bytes, response.read())
 
     def get_bytes(self, url: str) -> bytes:
         return self._request_bytes(url)
@@ -168,6 +203,101 @@ class HttpsMetadataClient:
         if not isinstance(value, dict):
             raise AcquisitionError(f"metadata endpoint did not return an object: {url}")
         return cast(dict[str, Any], value)
+
+
+def install_https_artifact(
+    client: HttpsMetadataClient,
+    url: str,
+    destination: Path,
+    *,
+    expected_bytes: int,
+    expected_md5: str | None = None,
+    expected_sha256: str | None = None,
+    artifact_kind: str = "artifact",
+    allowed_redirect_hosts: frozenset[str] = frozenset(),
+    allowed_redirect_host_suffixes: tuple[str, ...] = (),
+) -> bool:
+    if expected_bytes < 1:
+        raise AcquisitionError("artifact byte count must be positive")
+    if expected_md5 is None and expected_sha256 is None:
+        raise AcquisitionError("artifact installation requires at least one digest")
+
+    def matches(path: Path) -> bool:
+        return (
+            path.stat().st_size == expected_bytes
+            and (expected_md5 is None or md5_file(path) == expected_md5)
+            and (expected_sha256 is None or sha256_file(path) == expected_sha256)
+        )
+
+    if destination.is_file() and not destination.is_symlink() and matches(destination):
+        return False
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".part", dir=destination.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with (
+            _open_with_bounded_https_redirects(
+                client._request(url),
+                client.timeout_seconds,
+                allowed_redirect_hosts=allowed_redirect_hosts,
+                allowed_redirect_host_suffixes=allowed_redirect_host_suffixes,
+            ) as response,
+            os.fdopen(descriptor, "wb") as target,
+        ):
+            descriptor = -1
+            _copy_bounded_artifact(
+                response,
+                target,
+                expected_bytes=expected_bytes,
+                artifact_kind=artifact_kind,
+                destination_name=destination.name,
+            )
+            target.flush()
+            os.fsync(target.fileno())
+        _require_matching_artifact(
+            temporary,
+            matches=matches,
+            artifact_kind=artifact_kind,
+            destination_name=destination.name,
+        )
+        temporary.replace(destination)
+    except BaseException:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+        raise
+    return True
+
+
+def _copy_bounded_artifact(
+    response: ReadableStream,
+    target: BinaryIO,
+    *,
+    expected_bytes: int,
+    artifact_kind: str,
+    destination_name: str,
+) -> None:
+    downloaded = 0
+    while chunk := response.read(1024 * 1024):
+        downloaded += len(chunk)
+        if downloaded > expected_bytes:
+            raise AcquisitionError(
+                f"downloaded {artifact_kind} exceeds pinned byte count: {destination_name}"
+            )
+        target.write(chunk)
+
+
+def _require_matching_artifact(
+    path: Path,
+    *,
+    matches: Callable[[Path], bool],
+    artifact_kind: str,
+    destination_name: str,
+) -> None:
+    if not matches(path):
+        raise AcquisitionError(f"downloaded {artifact_kind} differs: {destination_name}")
 
 
 def list_anonymous_ftp_files(

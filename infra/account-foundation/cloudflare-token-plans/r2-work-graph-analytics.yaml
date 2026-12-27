@@ -25,6 +25,26 @@ checkpoints:
     instructions: Keep both old keys until one model publication passes with the replacements.
 
 secrets:
+  - id: work-graph-analytics-r2-audit-token
+    name: CLOUDFLARE_R2_AUDIT_API_TOKEN
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: ops_provisioner
+      name: CLOUDFLARE_R2_AUDIT_API_TOKEN
+    consumers:
+      - kind: github-environment
+        environment: production-work-graph-analytics
+        name: CLOUDFLARE_R2_AUDIT_API_TOKEN
+    rotation_owner: work-graph-analytics
+    creation:
+      mode: extension
+      extension: cloudflare-account-token
+      token_name: hq-work-graph-analytics-r2-audit
+      permission_groups:
+        - id: b4992e1108244f5d8bfbd5744320c2e1
+          name: Workers R2 Storage Read
+      expires_on: 2027-03-27T00:00:00Z
   - id: work-graph-analytics-raw-r2-credentials
     name: CLOUDFLARE_R2_RAW_CREDENTIALS
     sensitive: true

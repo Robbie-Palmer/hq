@@ -5,7 +5,9 @@ import io
 import tarfile
 import zipfile
 from collections.abc import Callable
+from http.client import HTTPMessage
 from pathlib import Path
+from typing import IO, cast
 from urllib.request import Request
 
 import pytest
@@ -14,10 +16,10 @@ from data_artifacts import acquisition
 from data_artifacts.acquisition import (
     AcquisitionError,
     HttpsMetadataClient,
-    download_verified_https_file,
     extract_tar_members,
     extract_zip_archive,
     html_directory_basenames,
+    install_https_artifact,
     list_anonymous_ftp_files,
     normalize_line_endings,
     verify_file_integrity,
@@ -29,20 +31,6 @@ def _client() -> HttpsMetadataClient:
         allowed_hosts=frozenset({"metadata.example"}),
         user_agent="data-artifacts-test/1.0",
     )
-
-
-class _DownloadResponse:
-    def __init__(self, content: bytes) -> None:
-        self.buffer = io.BytesIO(content)
-
-    def __enter__(self) -> _DownloadResponse:
-        return self
-
-    def __exit__(self, *_args: object) -> None:
-        self.buffer.close()
-
-    def read(self, size: int = -1) -> bytes:
-        return self.buffer.read(size)
 
 
 def test_https_metadata_client_reads_allowlisted_objects(
@@ -123,12 +111,116 @@ def test_https_metadata_client_rejects_redirects() -> None:
         )
 
 
+def test_artifact_redirects_are_bounded_and_allowlisted() -> None:
+    handler = acquisition._BoundedHttpsRedirects(
+        frozenset({"objects.example"}), (".storage.example",)
+    )
+    request = Request("https://metadata.example/artifact")
+
+    redirected = handler.redirect_request(
+        request,
+        cast(IO[bytes], io.BytesIO()),
+        302,
+        "Found",
+        HTTPMessage(),
+        "https://bucket.storage.example/object?signature=example",
+    )
+
+    assert redirected is not None
+    assert redirected.full_url == "https://bucket.storage.example/object?signature=example"
+    assert handler.max_redirections == 3
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://objects.example/object",
+        "https://untrusted.example/object",
+        "https://user@objects.example/object",
+        "https://objects.example:8443/object",
+    ],
+)
+def test_artifact_redirects_reject_unsafe_destinations(url: str) -> None:
+    handler = acquisition._BoundedHttpsRedirects(frozenset({"objects.example"}), ())
+
+    with pytest.raises(AcquisitionError, match="redirect is not allowlisted"):
+        handler.redirect_request(
+            Request("https://metadata.example/artifact"),
+            cast(IO[bytes], io.BytesIO()),
+            302,
+            "Found",
+            HTTPMessage(),
+            url,
+        )
+
+
 def test_https_metadata_client_requires_json_objects(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(HttpsMetadataClient, "get_bytes", lambda _self, _url: b"[]")
     client = _client()
 
     with pytest.raises(AcquisitionError, match="did not return an object"):
         client.get_json_object("https://metadata.example/record")
+
+
+def test_https_artifact_install_is_bounded_atomic_and_reusable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = b"verified artifact"
+
+    monkeypatch.setattr(
+        acquisition,
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: io.BytesIO(payload),
+    )
+    destination = tmp_path / "artifact.bin"
+    legacy_partial = tmp_path / ".artifact.bin.part"
+    legacy_partial.write_bytes(b"another download")
+
+    installed = install_https_artifact(
+        _client(),
+        "https://metadata.example/artifact.bin",
+        destination,
+        expected_bytes=len(payload),
+        expected_md5=hashlib.md5(payload, usedforsecurity=False).hexdigest(),
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+
+    assert installed is True
+    assert destination.read_bytes() == payload
+    assert legacy_partial.read_bytes() == b"another download"
+    assert (
+        install_https_artifact(
+            _client(),
+            "https://metadata.example/artifact.bin",
+            destination,
+            expected_bytes=len(payload),
+            expected_sha256=hashlib.sha256(payload).hexdigest(),
+        )
+        is False
+    )
+
+
+def test_https_artifact_install_removes_only_its_failed_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        acquisition,
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: io.BytesIO(b"too many bytes"),
+    )
+    destination = tmp_path / "artifact.bin"
+
+    with pytest.raises(AcquisitionError, match="exceeds pinned byte count"):
+        install_https_artifact(
+            _client(),
+            "https://metadata.example/artifact.bin",
+            destination,
+            expected_bytes=3,
+            expected_sha256="0" * 64,
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".artifact.bin.*.part")) == []
 
 
 def test_anonymous_ftp_listing_is_sorted_and_retains_locators(
@@ -219,54 +311,23 @@ def test_directory_links_and_line_endings_are_normalized() -> None:
     assert normalize_line_endings(b"first\r\nsecond\r\n\r\n") == b"first\nsecond\n"
 
 
-def test_verified_download_is_atomic_and_checks_integrity(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_file_integrity_checks_bytes_and_sha256(tmp_path: Path) -> None:
     content = b"public fixture"
-
-    monkeypatch.setattr(
-        acquisition.urllib.request,
-        "urlopen",
-        lambda *_args, **_kwargs: _DownloadResponse(content),
-    )
     destination = tmp_path / "fixture.bin"
-
-    download_verified_https_file(
-        "https://fixtures.example/fixture.bin",
-        destination,
-        expected_bytes=len(content),
-        expected_sha256=hashlib.sha256(content).hexdigest(),
-    )
+    destination.write_bytes(content)
 
     verify_file_integrity(
         destination,
         expected_bytes=len(content),
         expected_sha256=hashlib.sha256(content).hexdigest(),
     )
-    assert destination.read_bytes() == content
-    assert not destination.with_suffix(".bin.partial").exists()
-
-
-def test_verified_download_removes_invalid_partial_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(
-        acquisition.urllib.request,
-        "urlopen",
-        lambda *_args, **_kwargs: _DownloadResponse(b"wrong"),
-    )
-    destination = tmp_path / "fixture.bin"
 
     with pytest.raises(AcquisitionError, match="SHA-256 differs"):
-        download_verified_https_file(
-            "https://fixtures.example/fixture.bin",
+        verify_file_integrity(
             destination,
-            expected_bytes=5,
+            expected_bytes=len(content),
             expected_sha256="0" * 64,
         )
-
-    assert not destination.exists()
-    assert not destination.with_suffix(".bin.partial").exists()
 
 
 def test_archive_extractors_reject_escaping_paths(tmp_path: Path) -> None:
