@@ -33,6 +33,7 @@ export * from "./emergencyFund";
 export * from "./exchangeRateDecimal";
 export * from "./exchangeRateImport";
 export * from "./exchangeRateIngestion";
+export * from "./exposure";
 export * from "./forecastAssumption";
 export * from "./futureCashFlow";
 export * from "./grossSalaryTrajectory";

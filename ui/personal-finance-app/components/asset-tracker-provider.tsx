@@ -69,6 +69,7 @@ import {
   type ForecastAssumptionSet,
   type FutureCashFlow,
   getAssetAllocationTimeSeries,
+  getDiversification,
   getHouseholdTaxOverview,
   getHousingPlanningPosition,
   getInvestmentPerformance,
@@ -199,6 +200,7 @@ export interface AssetTrackerContextValue {
   contributionData: PortfolioContributionDataPoint[];
   assetAllocation: { assetType: AssetType; total: number }[];
   assetAllocationHistory: AssetAllocationDataPoint[];
+  diversification: ReturnType<typeof getDiversification>;
   transfers: Transfer[];
   forecastFlows: RecurringFlow[];
   estimatedPayIds: string[];
@@ -714,6 +716,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     contributionData: getPortfolioContributionTimeSeries(repository),
     assetAllocation: getTotalByAssetType(netWorthRepository),
     assetAllocationHistory: getAssetAllocationTimeSeries(netWorthRepository),
+    diversification: getDiversification(netWorthRepository, latestValuation),
     transfers: repository.transfers,
     forecastFlows: forecast.recurringFlows,
     estimatedPayIds: [
