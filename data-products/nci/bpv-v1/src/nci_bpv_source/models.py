@@ -147,13 +147,15 @@ class AuthorizedArtifact(StrictModel):
     bytes: int | None = Field(default=None, gt=0)
     checksum_algorithm: Literal["md5", "sha256"] | None = None
     checksum: str | None = None
-    missing_reason: str | None = None
+    missing_reason: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def checksum_or_missing_reason(self) -> Self:
-        complete = self.checksum_algorithm is not None and self.checksum is not None
-        if complete == (self.missing_reason is not None):
-            raise ValueError("artifact needs either a complete checksum or a missing reason")
+        algorithm_present = self.checksum_algorithm is not None
+        checksum_present = self.checksum is not None
+        if algorithm_present != checksum_present:
+            raise ValueError("artifact checksum algorithm and value must be present together")
+        checksum_complete = algorithm_present and checksum_present
         if self.checksum_algorithm == "md5" and len(self.checksum or "") != 32:
             raise ValueError("MD5 checksum must have 32 hexadecimal characters")
         if self.checksum_algorithm == "sha256" and len(self.checksum or "") != 64:
@@ -162,6 +164,11 @@ class AuthorizedArtifact(StrictModel):
             char not in "0123456789abcdef" for char in self.checksum
         ):
             raise ValueError("checksum must use lowercase hexadecimal characters")
+        has_missing_value = not checksum_complete or self.bytes is None
+        if has_missing_value and self.missing_reason is None:
+            raise ValueError("artifact missing metadata needs a reason")
+        if not has_missing_value and self.missing_reason is not None:
+            raise ValueError("artifact missing reason requires unavailable metadata")
         return self
 
 
@@ -231,6 +238,20 @@ class AuthorizedRecord(StrictModel):
             for field, value in assay.quality_fields.items()
             if value is None and field not in missing_by_field
         )
+        missing_without_reason.update(
+            field
+            for field, value in self.pathology_review.items()
+            if value is None and field not in missing_by_field
+        )
+        missing_without_reason.update(
+            field
+            for assay in self.assays
+            for field, value in assay.outcomes.items()
+            if value is None and field not in missing_by_field
+        )
+        missing_platform = any(assay.platform is None for assay in self.assays)
+        if missing_platform and "platform" not in missing_by_field:
+            missing_without_reason.add("platform")
         if missing_without_reason:
             fields = ", ".join(sorted(missing_without_reason))
             raise ValueError(f"null source values need missingness reasons: {fields}")

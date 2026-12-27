@@ -36,17 +36,17 @@ identity contract under `outputs/`. The fixture checksums and sizes must match
 ## Safe public metadata checks
 
 The live check sends unauthenticated GET requests only to exact allowlisted
-NCBI HTTPS paths. It verifies the pinned XML sizes and SHA-256 checksums, then
-checks that the dbGaP study and BioProject pages still expose the pinned
-identifiers.
+NCBI HTTPS paths and rejects redirects before following them. It verifies the
+pinned XML sizes and SHA-256 checksums, then checks that the dbGaP study and
+BioProject pages still expose the pinned identifiers.
 
 ```bash
 mise //data-products/nci/bpv-v1:live:check
 ```
 
-`acquire` uses the same allowlist and checksum checks before replacing the
-public fixture. It does not read environment credentials or call an authorized
-dbGaP endpoint.
+`acquire` uses the same allowlist and checksum checks before atomically
+replacing each public fixture file. It does not read environment credentials
+or call an authorized dbGaP endpoint.
 
 ```bash
 mise //data-products/nci/bpv-v1:acquire

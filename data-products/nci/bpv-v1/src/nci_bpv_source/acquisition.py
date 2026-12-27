@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import hashlib
-from contextlib import closing
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import Request, urlopen
+
+from data_artifacts.acquisition import AcquisitionError, HttpsMetadataClient
+from data_artifacts.files import write_bytes
 
 from nci_bpv_source.models import PublicMetadataFile
 from nci_bpv_source.product import PROJECT_DIR, ProductError, load_contracts
@@ -22,6 +23,11 @@ LIVE_PAGES = {
         "Biospecimen Pre-analytical Variables",
     ),
 }
+METADATA_CLIENT = HttpsMetadataClient(
+    allowed_hosts=frozenset({"ftp.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov"}),
+    user_agent="nci-bpv-source/0.1 (+metadata-only-data-product)",
+    timeout_seconds=60,
+)
 
 
 def _allowed_url(url: str) -> bool:
@@ -40,15 +46,10 @@ def _allowed_url(url: str) -> bool:
 def _get_bytes(url: str) -> bytes:
     if not _allowed_url(url):
         raise ProductError(f"NCI BPV metadata URL is not allowlisted: {url}")
-    request = Request(  # noqa: S310 - the exact HTTPS hosts and paths are checked above.
-        url,
-        headers={"User-Agent": "nci-bpv-source/0.1 (+metadata-only-data-product)"},
-    )
-    with closing(urlopen(request, timeout=60)) as response:  # noqa: S310
-        final_url = response.geturl()
-        if not _allowed_url(final_url):
-            raise ProductError(f"NCI BPV metadata redirect is not allowlisted: {final_url}")
-        return response.read()
+    try:
+        return METADATA_CLIENT.get_bytes(url)
+    except AcquisitionError as error:
+        raise ProductError(f"NCI BPV metadata request failed: {error}") from error
 
 
 def _validate_download(artifact: PublicMetadataFile, content: bytes) -> None:
@@ -69,7 +70,7 @@ def acquire_public_metadata(root: Path = PROJECT_DIR) -> dict[str, int]:
     destination = root / "fixtures/public-metadata"
     destination.mkdir(parents=True, exist_ok=True)
     for name, content in downloads.items():
-        (destination / name).write_bytes(content)
+        write_bytes(destination / name, content)
     return {
         "bytes": sum(len(content) for content in downloads.values()),
         "files": len(downloads),

@@ -19,17 +19,17 @@ stages:
       nfiles: 15
     - path: pyproject.toml
       hash: md5
-      md5: 6e449676154e7c54a1ede0c307650885
-      size: 1087
+      md5: ec20d8d6b27375be86b1fcc01d575329
+      size: 1206
     - path: src/nci_bpv_source
       hash: md5
-      md5: b648f194e65b2d243fbca32804b50b96.dir
-      size: 27005
+      md5: 69860ba9c144b2ed888977b08ab09228.dir
+      size: 28101
       nfiles: 5
     - path: uv.lock
       hash: md5
-      md5: c86dbf5ffac39e45bcc41f2243548548
-      size: 35396
+      md5: f95d344471a92578522ad52dc26754e8
+      size: 39771
     outs:
     - path: outputs/access-and-rights.json
       hash: md5

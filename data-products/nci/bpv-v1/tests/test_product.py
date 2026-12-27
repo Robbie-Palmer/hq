@@ -1,10 +1,11 @@
-import io
 import json
 import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
+from data_artifacts.acquisition import AcquisitionError, HttpsMetadataClient
+from data_artifacts.files import write_bytes as atomic_write_bytes
 from pydantic import ValidationError
 
 from nci_bpv_source import acquisition
@@ -15,7 +16,7 @@ from nci_bpv_source.acquisition import (
     acquire_public_metadata,
     check_live_metadata,
 )
-from nci_bpv_source.cli import main
+from nci_bpv_source.cli import Application, main
 from nci_bpv_source.models import AuthorizedArtifact, AuthorizedRecord
 from nci_bpv_source.product import (
     PROJECT_DIR,
@@ -286,6 +287,31 @@ def test_null_source_values_require_explicit_missingness_reasons() -> None:
         AuthorizedRecord.model_validate(record)
 
 
+@pytest.mark.parametrize(
+    ("container", "field"),
+    [
+        ("pathology_review", "native_result"),
+        ("outcomes", "native_outcome"),
+        ("assay", "platform"),
+    ],
+)
+def test_nested_null_source_values_require_reasons(container: str, field: str) -> None:
+    record = _authorized_record("record-1", "specimen-1", "aliquot-1")
+    assay = record["assays"][0]
+    if container == "pathology_review":
+        record["pathology_review"][field] = None
+    elif container == "outcomes":
+        assay["outcomes"][field] = None
+    else:
+        assay[field] = None
+
+    with pytest.raises(ValidationError, match=field):
+        AuthorizedRecord.model_validate(record)
+
+    record["missing_fields"].append({"field": field, "reason": "publisher source is null"})
+    AuthorizedRecord.model_validate(record)
+
+
 def test_authorized_validation_error_does_not_print_controlled_identity(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -301,8 +327,21 @@ def test_authorized_validation_error_does_not_print_controlled_identity(
     assert "CONTROLLED-SECRET-ID" not in output
 
 
+def test_cli_preserves_numeric_path_arguments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    record = _authorized_record("record-1", "specimen-1", "aliquot-1")
+    path = tmp_path / "123"
+    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["validate-authorized", "--records=123"]) == 0
+    assert json.loads(capsys.readouterr().out)["record_count"] == 1
+    assert Application(root=123).root == path.resolve()
+
+
 def test_artifact_checksum_contract_is_fail_closed() -> None:
-    with pytest.raises(ValidationError, match="either a complete checksum"):
+    with pytest.raises(ValidationError, match="missing metadata needs a reason"):
         AuthorizedArtifact.model_validate(
             {
                 "artifact_id": "file-1",
@@ -314,6 +353,44 @@ def test_artifact_checksum_contract_is_fail_closed() -> None:
                 "missing_reason": None,
             }
         )
+    with pytest.raises(ValidationError, match="at least 1 character"):
+        AuthorizedArtifact.model_validate(
+            {
+                "artifact_id": "file-1",
+                "native_file_name": "file.dat",
+                "repository_url": "https://example.test/file.dat",
+                "access_tier": "dbGaP authorized",
+                "checksum_algorithm": None,
+                "checksum": None,
+                "missing_reason": "",
+            }
+        )
+    with pytest.raises(ValidationError, match="missing metadata needs a reason"):
+        AuthorizedArtifact.model_validate(
+            {
+                "artifact_id": "file-1",
+                "native_file_name": "file.dat",
+                "repository_url": "https://example.test/file.dat",
+                "access_tier": "dbGaP authorized",
+                "bytes": None,
+                "checksum_algorithm": "md5",
+                "checksum": "a" * 32,
+                "missing_reason": None,
+            }
+        )
+    artifact = AuthorizedArtifact.model_validate(
+        {
+            "artifact_id": "file-1",
+            "native_file_name": "file.dat",
+            "repository_url": "https://example.test/file.dat",
+            "access_tier": "dbGaP authorized",
+            "bytes": None,
+            "checksum_algorithm": "md5",
+            "checksum": "a" * 32,
+            "missing_reason": "repository omits byte count",
+        }
+    )
+    assert artifact.bytes is None
     with pytest.raises(ValidationError, match="32 hexadecimal"):
         AuthorizedArtifact.model_validate(
             {
@@ -345,28 +422,21 @@ def test_live_url_allowlist_is_exact() -> None:
     )
 
 
-class _Response(io.BytesIO):
-    def __init__(self, content: bytes, url: str) -> None:
-        super().__init__(content)
-        self._url = url
-
-    def geturl(self) -> str:
-        return self._url
-
-
 def test_get_bytes_checks_url_and_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
     allowed = "https://www.ncbi.nlm.nih.gov/bioproject/932917"
-    monkeypatch.setattr(acquisition, "urlopen", lambda *_args, **_kwargs: _Response(b"ok", allowed))
+    monkeypatch.setattr(HttpsMetadataClient, "get_bytes", lambda _self, _url: b"ok")
     assert _get_bytes(allowed) == b"ok"
     with pytest.raises(ProductError, match="not allowlisted"):
         _get_bytes("https://example.test/file")
 
     monkeypatch.setattr(
-        acquisition,
-        "urlopen",
-        lambda *_args, **_kwargs: _Response(b"bad", "https://example.test/redirect"),
+        HttpsMetadataClient,
+        "get_bytes",
+        lambda _self, _url: (_ for _ in ()).throw(
+            AcquisitionError("metadata URL redirects are not allowed")
+        ),
     )
-    with pytest.raises(ProductError, match="redirect is not allowlisted"):
+    with pytest.raises(ProductError, match="redirects are not allowed"):
         _get_bytes(allowed)
 
 
@@ -395,9 +465,17 @@ def test_acquire_validates_before_writing(tmp_path: Path, monkeypatch: pytest.Mo
         for item in inventory.public_metadata_files
     }
     monkeypatch.setattr(acquisition, "_get_bytes", lambda url: by_url[url])
+    written: list[Path] = []
+
+    def record_atomic_write(path: Path, content: bytes) -> None:
+        written.append(path)
+        atomic_write_bytes(path, content)
+
+    monkeypatch.setattr(acquisition, "write_bytes", record_atomic_write)
 
     assert acquire_public_metadata(tmp_path) == {"bytes": 586171, "files": 15}
     assert len(list((tmp_path / "fixtures/public-metadata").iterdir())) == 15
+    assert len(written) == 15
 
     first = inventory.public_metadata_files[0]
     with pytest.raises(ProductError, match="live byte count"):

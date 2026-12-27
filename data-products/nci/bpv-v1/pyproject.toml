@@ -5,10 +5,14 @@ description = "Source-native NCI BPV public metadata product"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "data-artifacts",
   "defusedxml>=0.7,<0.8",
   "fire>=0.7,<0.8",
   "pydantic>=2.12,<3",
 ]
+
+[tool.uv.sources]
+data-artifacts = { path = "../../../packages/data-artifacts", editable = true }
 
 [project.scripts]
 nci-bpv-source = "nci_bpv_source.cli:main"

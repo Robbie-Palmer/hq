@@ -17,8 +17,8 @@ from nci_bpv_source.product import (
 
 
 class Application:
-    def __init__(self, root: str | None = None) -> None:
-        self.root = Path(root).resolve() if root else PROJECT_DIR
+    def __init__(self, root: str | int | None = None) -> None:
+        self.root = Path(str(root)).resolve() if root is not None else PROJECT_DIR
 
     def build(self) -> None:
         print(json.dumps(publish_product(root=self.root), sort_keys=True))
@@ -29,8 +29,8 @@ class Application:
     def live_check(self) -> None:
         print(json.dumps(check_live_metadata(self.root), sort_keys=True))
 
-    def validate_authorized(self, records: str) -> None:
-        metrics = validate_authorized_records(Path(records).resolve())
+    def validate_authorized(self, records: str | int) -> None:
+        metrics = validate_authorized_records(Path(str(records)).resolve())
         print(json.dumps(metrics, sort_keys=True))
 
 
