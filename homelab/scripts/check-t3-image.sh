@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=ghcr.io/robbie-palmer/t3-code:0.1.5-agent-tools-23
+image=ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-1
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mise_version="$(<"${script_dir}/../../.github/actions/setup-mise/mise-version.txt")"
 package_json="${script_dir}/../images/t3-code/package.json"
@@ -120,6 +120,11 @@ docker run --rm \
     test "$(node -p "require(\"/usr/local/lib/t3-code/node_modules/@auth/agent-cli/package.json\").version")" = "$EXPECTED_AGENT_AUTH_VERSION"
     test "$(codex --version)" = "codex-cli $EXPECTED_CODEX_VERSION"
     test "$(node -p "require(\"/usr/local/lib/t3-code/node_modules/cross-spawn/package.json\").version")" = "$EXPECTED_CROSS_SPAWN_VERSION"
+    codex debug models --bundled > /tmp/codex-models.json
+    node -e '\''
+        const catalog = require("/tmp/codex-models.json");
+        if (!catalog.models.some(({ slug }) => slug === "gpt-6.3-astra")) process.exit(1);
+    '\''
     test "$(claude --version)" = "$EXPECTED_CLAUDE_VERSION (Claude Code)"
     test "$(opencode --version)" = "$EXPECTED_OPENCODE_VERSION"
     test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
@@ -157,8 +162,11 @@ docker run --rm \
     printf "%s\n" "stale shadow lock" \
       > /data/home/.codex-personal/.sqlite-maintenance.lock
     printf "%s\n" \
-      "{\"models\":[{\"slug\":\"gpt-6-astra\",\"default_reasoning_level\":\"medium\",\"priority\":0},{\"slug\":\"gpt-5.6-sol\",\"default_reasoning_level\":\"low\",\"priority\":4}]}" \
+      "{\"models\":[{\"slug\":\"gpt-6-astra\",\"default_reasoning_level\":\"medium\",\"priority\":0}]}" \
       > /data/home/.codex/models_cache.json
+    printf "%s\n" \
+      "{\"models\":[{\"slug\":\"persisted-only-model\",\"default_reasoning_level\":\"medium\",\"priority\":2},{\"slug\":\"gpt-5.6-sol\",\"default_reasoning_level\":\"low\",\"priority\":4}]}" \
+      > /data/home/.codex/model-catalog.json
     printf "%s\n" "personality = \"pragmatic\"" \
       > /data/home/.codex/config.toml
     node /usr/local/lib/t3-code/bootstrap-settings.mjs
@@ -199,9 +207,13 @@ docker run --rm \
       if (fs.statSync("/data/home/.codex/agent-auth/recipes").mode & 0o077) process.exit(1);
       const catalog = require("/data/home/.codex/model-catalog.json");
       const sol = catalog.models.find(({ slug }) => slug === "gpt-5.6-sol");
-      const astra = catalog.models.find(({ slug }) => slug === "gpt-6-astra");
+      const legacyAstra = catalog.models.find(({ slug }) => slug === "gpt-6-astra");
+      const astra = catalog.models.find(({ slug }) => slug === "gpt-6.3-astra");
+      const persisted = catalog.models.find(({ slug }) => slug === "persisted-only-model");
       if (sol.default_reasoning_level !== "high" || sol.priority !== 0) process.exit(1);
+      if (legacyAstra.priority !== 1) process.exit(1);
       if (astra.priority !== 1) process.exit(1);
+      if (persisted.priority !== 2) process.exit(1);
     '\''
     timeout 30 chromium \
       --headless \

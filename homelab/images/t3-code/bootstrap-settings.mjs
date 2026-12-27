@@ -20,6 +20,9 @@ const settingsPath = join(
 const codexConfigPath = join(codexHomePath, "config.toml");
 const codexModelsCachePath = join(codexHomePath, "models_cache.json");
 const codexModelCatalogPath = join(codexHomePath, "model-catalog.json");
+const codexBundledModelCatalogPath =
+  process.env.CODEX_BUNDLED_MODEL_CATALOG_PATH ??
+  "/usr/local/lib/t3-code/codex-bundled-models.json";
 const recipeAgentStoragePath = join(codexHomePath, "agent-auth/recipes");
 const preferredModel = "gpt-5.6-sol";
 const preferredReasoningEffort = "high";
@@ -167,26 +170,55 @@ function configureCodexDefaults(includeModelCatalog) {
   atomicWrite(codexConfigPath, `${newLines.join("\n")}\n`);
 }
 
-function refreshModelCatalog() {
-  if (!existsSync(codexModelsCachePath)) {
-    return existsSync(codexModelCatalogPath);
+function readModelCatalog(path) {
+  if (!existsSync(path)) {
+    return undefined;
   }
-
-  let catalog;
   try {
-    catalog = JSON.parse(readFileSync(codexModelsCachePath, "utf8"));
+    const catalog = JSON.parse(readFileSync(path, "utf8"));
+    if (!isRecord(catalog) || !Array.isArray(catalog.models)) {
+      console.warn(`${path} does not contain a models array`);
+      return undefined;
+    }
+    return catalog;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.warn(`Could not read ${codexModelsCachePath}: ${message}`);
-    return existsSync(codexModelCatalogPath);
+    console.warn(`Could not read ${path}: ${message}`);
+    return undefined;
   }
-  if (!isRecord(catalog) || !Array.isArray(catalog.models)) {
-    console.warn(`${codexModelsCachePath} does not contain a models array`);
-    return existsSync(codexModelCatalogPath);
+}
+
+function refreshModelCatalog() {
+  const cachedCatalog = readModelCatalog(codexModelsCachePath);
+  const existingCatalog = readModelCatalog(codexModelCatalogPath);
+  const bundledCatalog = readModelCatalog(codexBundledModelCatalogPath);
+  const catalog = cachedCatalog ?? existingCatalog ?? bundledCatalog;
+  if (!catalog) {
+    return false;
+  }
+
+  const mergedModels = [...catalog.models];
+  const knownSlugs = new Set(
+    mergedModels
+      .filter(isRecord)
+      .map((value) => value.slug)
+      .filter((slug) => typeof slug === "string"),
+  );
+  for (const sourceCatalog of [existingCatalog, bundledCatalog]) {
+    for (const value of sourceCatalog?.models ?? []) {
+      if (
+        isRecord(value) &&
+        typeof value.slug === "string" &&
+        !knownSlugs.has(value.slug)
+      ) {
+        mergedModels.push(value);
+        knownSlugs.add(value.slug);
+      }
+    }
   }
 
   let foundPreferredModel = false;
-  const models = catalog.models.map((value) => {
+  const models = mergedModels.map((value) => {
     if (!isRecord(value)) {
       return value;
     }
@@ -202,7 +234,9 @@ function refreshModelCatalog() {
   });
 
   if (!foundPreferredModel) {
-    console.warn(`${codexModelsCachePath} does not contain ${preferredModel}`);
+    console.warn(
+      `Neither the cached nor bundled Codex catalog contains ${preferredModel}`,
+    );
     return existsSync(codexModelCatalogPath);
   }
 
