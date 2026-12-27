@@ -160,6 +160,7 @@ docker run --rm \
     mkdir -p /data/home/.codex
     mkdir -p /data/home/.codex-personal
     mkdir -p /data/home/.grok/bin
+    rm /data/home/.grok/bin/grok
     ln -s grok-stale /data/home/.grok/bin/grok
     printf "%s\n" "stale shadow lock" \
       > /data/home/.codex-personal/.sqlite-maintenance.lock
