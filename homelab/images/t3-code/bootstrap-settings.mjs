@@ -190,9 +190,7 @@ function readModelCatalog(path) {
 
 function refreshModelCatalog() {
   const cachedCatalog = readModelCatalog(codexModelsCachePath);
-  const existingCatalog = cachedCatalog
-    ? undefined
-    : readModelCatalog(codexModelCatalogPath);
+  const existingCatalog = readModelCatalog(codexModelCatalogPath);
   const bundledCatalog = readModelCatalog(codexBundledModelCatalogPath);
   const catalog = cachedCatalog ?? existingCatalog ?? bundledCatalog;
   if (!catalog) {
@@ -206,14 +204,16 @@ function refreshModelCatalog() {
       .map((value) => value.slug)
       .filter((slug) => typeof slug === "string"),
   );
-  for (const value of bundledCatalog?.models ?? []) {
-    if (
-      isRecord(value) &&
-      typeof value.slug === "string" &&
-      !knownSlugs.has(value.slug)
-    ) {
-      mergedModels.push(value);
-      knownSlugs.add(value.slug);
+  for (const sourceCatalog of [existingCatalog, bundledCatalog]) {
+    for (const value of sourceCatalog?.models ?? []) {
+      if (
+        isRecord(value) &&
+        typeof value.slug === "string" &&
+        !knownSlugs.has(value.slug)
+      ) {
+        mergedModels.push(value);
+        knownSlugs.add(value.slug);
+      }
     }
   }
 
