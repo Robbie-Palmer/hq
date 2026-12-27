@@ -116,9 +116,9 @@ Terraform root. Create three bucket-scoped credentials:
 - The report credential uses `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` with
   Object Read on `work-graph-private-analytics-models` only.
 
-Create `CLOUDFLARE_R2_AUDIT_API_TOKEN` with account-level R2 configuration read
-permission. It verifies that both the managed `r2.dev` URL and every custom
-domain are disabled; it has no object or configuration write permission.
+The `r2-work-graph-analytics` bootstrap plan creates
+`CLOUDFLARE_R2_AUDIT_API_TOKEN` with account-level R2 configuration read
+permission. It has no object or configuration write permission.
 
 Store the pipeline values with `CLOUDFLARE_ACCOUNT_ID` and unmasked `R2_REGION`
 set to `auto` in Doppler config `work-graph/analytics`, then sync
