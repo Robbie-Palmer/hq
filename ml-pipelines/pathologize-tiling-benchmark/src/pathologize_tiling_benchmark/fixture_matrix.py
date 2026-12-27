@@ -254,16 +254,19 @@ def _download(source: SourceObject, destination: Path) -> None:
         user_agent=FIXTURE_USER_AGENT,
         timeout_seconds=FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
     )
-    install_https_artifact(
-        client,
-        source.url,
-        destination,
-        expected_bytes=source.bytes,
-        expected_sha256=source.sha256,
-        artifact_kind="WSI fixture source",
-        allowed_redirect_hosts=client.allowed_hosts,
-        allowed_redirect_host_suffixes=FIXTURE_REDIRECT_HOST_SUFFIXES,
-    )
+    try:
+        install_https_artifact(
+            client,
+            source.url,
+            destination,
+            expected_bytes=source.bytes,
+            expected_sha256=source.sha256,
+            artifact_kind="WSI fixture source",
+            allowed_redirect_hosts=client.allowed_hosts,
+            allowed_redirect_host_suffixes=FIXTURE_REDIRECT_HOST_SUFFIXES,
+        )
+    except AcquisitionError as error:
+        raise ValueError(str(error)) from error
 
 
 def _safe_extract(archive: Path, destination: Path) -> None:

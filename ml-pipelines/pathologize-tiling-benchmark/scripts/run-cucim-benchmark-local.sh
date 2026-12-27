@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# The helper is linted separately and resolved from this file.
+# shellcheck disable=SC1091
+source "${script_directory}/resolve-repository-output.sh"
+
 image=ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0
 repository_root=$(git rev-parse --show-toplevel)
 driver_version=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head --lines=1)
@@ -61,13 +66,10 @@ run=(docker run --rm
 
 result_path=${PATHOLOGIZE_CUCIM_RESULT:-}
 if [[ -n ${result_path} ]]; then
-  case ${result_path} in
-    "${repository_root}"/*) ;;
-    *)
-      echo "PATHOLOGIZE_CUCIM_RESULT must be inside ${repository_root}" >&2
-      exit 1
-      ;;
-  esac
+  if ! result_path=$(resolve_repository_output_path "${repository_root}" "${result_path}"); then
+    echo "PATHOLOGIZE_CUCIM_RESULT must be inside ${repository_root}" >&2
+    exit 1
+  fi
   mkdir --parents "$(dirname -- "${result_path}")"
   "${run[@]}" >"${result_path}"
 else

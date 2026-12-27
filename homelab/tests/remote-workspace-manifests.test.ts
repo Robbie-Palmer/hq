@@ -2981,7 +2981,10 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   assert.match(installer, /--extra cuda/);
   assert.match(installer, /--extra model/);
   assert.match(installer, /--no-editable/);
-  assert.match(installer, /import nvidia\.nvimgcodec/);
+  assert.match(
+    installer,
+    /pathologize-benchmark-image-check dependencies --profile "\$\{profile\}"/,
+  );
   assert.doesNotMatch(installer, /pip install/);
   assert.match(buildScript, /--platform linux\/amd64/);
   assert.match(buildScript, /--pull=false/);

@@ -79,7 +79,7 @@ run = "uv run --locked pathologize-fixture-matrix probe"
 
 [tasks.check]
 description = "Check the tiling benchmark"
-depends = ["lint", "typecheck", "test:coverage", "verify", "fixtures:validate"]
+depends = ["lint", "typecheck", "test:coverage", "verify", "fixtures:validate", "gpu-image-scripts:test"]
 
 [tasks."model-loader:sync"]
 description = "Install the locked CUDA model-loader benchmark environment"
@@ -92,7 +92,11 @@ run = "bash scripts/run-model-loader-benchmark.sh"
 
 [tasks.gpu-image-lint]
 description = "Lint the Pathologize GPU benchmark image scripts"
-run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh scripts/build-cucim-gpu-image.sh scripts/check-cucim-gpu-image.sh scripts/run-cucim-benchmark-local.sh"
+run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh scripts/build-cucim-gpu-image.sh scripts/check-cucim-gpu-image.sh scripts/run-cucim-benchmark-local.sh scripts/resolve-repository-output.sh scripts/resolve-repository-output.test.sh"
+
+[tasks."gpu-image-scripts:test"]
+description = "Test the Pathologize GPU benchmark image scripts without a GPU"
+run = "bash scripts/resolve-repository-output.test.sh"
 
 [tasks.gpu-image-build]
 description = "Build the pinned Pathologize GPU model-loader benchmark image"
