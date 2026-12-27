@@ -35,6 +35,10 @@ it("compares inheritance outcomes and supports an exempt beneficiary", async () 
   );
   expect(await screen.findByText("Left to beneficiaries")).toBeVisible();
   expect(screen.getByText("Inheritance Tax")).toBeVisible();
+  expect(screen.getByLabelText("Inspect retirement")).toHaveAttribute(
+    "aria-valuetext",
+    "31 Jan 2028",
+  );
   fireEvent.change(screen.getByLabelText("Estate beneficiary"), {
     target: { value: "exempt" },
   });

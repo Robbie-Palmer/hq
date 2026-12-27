@@ -1,5 +1,6 @@
 "use client";
 
+import { format, parseISO } from "date-fns";
 import {
   type InheritanceScenario,
   inheritanceSources,
@@ -93,7 +94,10 @@ function EstateChart({ input }: Props) {
     view;
   const [start, end] = range;
   if (!point) return <output>{view.status || "Projecting estates…"}</output>;
-  const label = (position: number) => monthLabel(dates[position] ?? null);
+  const label = (position: number) => {
+    const date = dates[position];
+    return date ? format(parseISO(date), "d MMM yyyy") : "";
+  };
   return (
     <div className="mt-3 space-y-3">
       <EstateHeading input={input} view={view} />
@@ -120,6 +124,7 @@ function EstateChart({ input }: Props) {
         name="Estate comparison"
         dates={dates}
         range={range}
+        precision="day"
         onChange={setWindow}
       />
       <EstateRules
