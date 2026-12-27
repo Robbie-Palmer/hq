@@ -13,7 +13,12 @@
     "./marriage-allowance-fixtures": "./src/marriageAllowanceFixtures.ts",
     "./coverage": "./src/coverage.ts",
     "./historical-salary": "./src/historicalSalaryApi.ts",
+    "./inheritance-tax": "./src/inheritanceTax.ts",
     "./workplace-pension": "./src/workplacePension.ts",
+    "./taxable-fund": "./src/taxableFund.ts",
+    "./rental": "./src/rental.ts",
+    "./sickness": "./src/sickness.ts",
+    "./share-ledger": "./src/shareLedger.ts",
     "./household-tax": "./src/householdTax.ts",
     "./termination-payment": "./src/terminationPayment.ts",
     "./gov-uk-monitor": "./src/govUkMonitor.ts",
@@ -28,6 +33,7 @@
   },
   "dependencies": {
     "@saving-tool/hmrc-income-tax": "3.0.1",
+    "finance-money": "workspace:*",
     "html-to-text": "^10.0.1",
     "microdiff": "^1.6.0",
     "ts-base": "workspace:*",
@@ -37,6 +43,7 @@
     "@types/html-to-text": "^9.0.4",
     "@types/node": "^24",
     "@vitest/coverage-v8": "^5.0.0",
+    "fast-check": "^4.10.2",
     "tsx": "^4.23.12",
     "typescript": "^6.0.0",
     "vitest": "^5.0.0"

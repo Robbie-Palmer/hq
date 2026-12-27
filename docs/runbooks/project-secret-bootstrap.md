@@ -81,7 +81,8 @@ is the resumable checkpoint in the plan. Store the value as the masked
 `cloudflare-token-bootstrap/ops_provisioner`. Store
 `CLOUDFLARE_ACCOUNT_ID` unmasked in the same config. The
 `production-cloudflare-token-bootstrap` GitHub environment requires review,
-blocks administrator bypass, and accepts only `main`.
+blocks administrator bypass, and accepts `main` and reviewed pull-request merge
+refs.
 Routine deployment, Terraform, drift, and application environments do not
 receive either value.
 
@@ -147,6 +148,18 @@ Doppler value, sync the protected environment, run conformance, and resume the
 unchanged plan. If token creation succeeded but distribution failed, revoke the
 orphan by its reviewed token name before retrying. The resume file deliberately
 stores no token ID or value.
+
+### R2 parent credentials
+
+Use
+`infra/account-foundation/cloudflare-token-plans/r2-parent-credentials.yaml`
+with the `Cloudflare Token Bootstrap` workflow.
+
+Initial bootstrap may proceed. Rotation must wait for
+`pep-r2-temporary-credential-broker`, which will provide the temporary-
+credential proof required before revoking the previous parent. Policy
+conformance alone is not that proof. If distribution fails, revoke the orphan
+before retrying the unchanged plan.
 
 ### Provisioner rotation and parking
 

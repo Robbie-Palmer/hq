@@ -4,13 +4,16 @@
   "ignoreBinaries": ["mise", "typecheck", "wrangler", "duckdb", "flux-schema", "codex"],
   "workspaces": {
     ".": {
-      "ignoreBinaries": ["jq"],
+      "ignoreBinaries": ["jq", "kubectl"],
       "entry": [
         "functions/**/*.ts",
         "api-governance/spectral-functions/*.js",
         "cpp/autonomic-satellite-swarm/browser/tests/browser_parity.mjs",
         "cpp/autonomic-satellite-swarm/scripts/*.ts",
+        "homelab/services/virgin-tv-remote/app.js",
+        "homelab/services/virgin-tv-remote/tests/test_app_js.mjs",
         "homelab/scripts/codex-add-provider.mjs",
+        "homelab/finance-signoff/{gate,key,pi,register,vector,*.test}.mjs",
         "homelab/tests/**/*.test.ts",
         "infra/project-modules/examples/minimal-bootstrap/scripts/*.ts",
         "scripts/launch-work-graph-agent.ts",
@@ -54,6 +57,9 @@
       "entry": ["src/cli.ts"],
       "ignoreBinaries": ["copier"]
     },
+    "packages/personal-finance-data": {
+      "entry": ["vitest.integration.config.ts"]
+    },
     "packages/planning-case-domain": {},
     "packages/platform-contracts": {
       "entry": ["fixtures/cloudflare-worker.ts"]
@@ -71,6 +77,7 @@
     "packages/writing-editor-domain": {},
     "packages/wedding-planner-domain": {},
     "ui": {
+      "entry": ["personal-finance-app/app/**/*.tsx", "personal-finance-app/postcss.config.mjs"],
       "ignore": [
         "content/**",
         "app/_projects/wedding-planner/application/browser-node-module.ts",
@@ -78,6 +85,10 @@
         "public/simulations/autonomic-satellite-swarm/**/*.mjs"
       ],
       "ignoreDependencies": ["serve"]
+    },
+    "workers/personal-finance-api": {
+      "entry": ["vitest.integration.config.ts", "tests/integration/**/*.test.ts"],
+      "ignoreDependencies": ["@stoplight/spectral-owasp-ruleset", "cloudflare"]
     },
     "workers/recipe-api": {
       "entry": [

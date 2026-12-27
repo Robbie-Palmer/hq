@@ -15,6 +15,7 @@ catalog:
         - "packages/project-economics-domain"
         - "packages/project-generator"
         - "packages/ts-base"
+        - "packages/ui"
         - "infra/project-modules"
         - "ui/content/projects/personal-engineering-platform"
       relations:
@@ -62,12 +63,15 @@ catalog:
       source_paths:
         - infra/personal-finance
         - packages/finance-housing-indices
+        - packages/finance-imports
         - packages/finance-inflation-indices
+        - packages/finance-money
+        - packages/finance-portfolio
         - packages/finance-tax-rules
         - packages/personal-finance-contracts
         - packages/personal-finance-data
         - packages/planning-case-domain
-        - ui/app/_projects/personal-finance-app
+        - ui/personal-finance-app
         - workers/personal-finance-api
     - id: "component:personal-finance-app/finance-housing-indices"
       kind: "component"
@@ -77,11 +81,35 @@ catalog:
       relations:
         - type: "part_of"
           target: "system:personal-finance-app/application"
+    - id: "component:personal-finance-app/finance-imports"
+      kind: "component"
+      name: "Finance imports"
+      project: "project:personal-finance-app"
+      source_paths: [ "packages/finance-imports" ]
+      relations:
+        - type: "part_of"
+          target: "system:personal-finance-app/application"
     - id: "component:personal-finance-app/finance-inflation-indices"
       kind: "component"
       name: "Finance inflation indices"
       project: "project:personal-finance-app"
       source_paths: [ "packages/finance-inflation-indices" ]
+      relations:
+        - type: "part_of"
+          target: "system:personal-finance-app/application"
+    - id: "component:personal-finance-app/finance-money"
+      kind: "component"
+      name: "Monetary arithmetic"
+      project: "project:personal-finance-app"
+      source_paths: [ "packages/finance-money" ]
+      relations:
+        - type: "part_of"
+          target: "system:personal-finance-app/application"
+    - id: "component:personal-finance-app/finance-portfolio"
+      kind: "component"
+      name: "Portfolio modelling"
+      project: "project:personal-finance-app"
+      source_paths: [ "packages/finance-portfolio" ]
       relations:
         - type: "part_of"
           target: "system:personal-finance-app/application"
@@ -113,8 +141,7 @@ catalog:
       kind: "component"
       name: "Asset Tracker"
       project: "project:personal-finance-app"
-      source_paths: [ "ui/app/_projects/personal-finance-app" ]
-      mount_path: "/assettracker"
+      source_paths: [ "ui/personal-finance-app" ]
       relations:
         - type: "part_of"
           target: "system:personal-finance-app/application"

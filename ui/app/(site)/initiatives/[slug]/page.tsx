@@ -1,3 +1,6 @@
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle } from "@hq/ui/card";
 import { Rss } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,14 +9,6 @@ import { InitiativeStatusBadge } from "@/components/initiatives/initiative-statu
 import { Markdown } from "@/components/markdown";
 import { Mermaid } from "@/components/mermaid";
 import { ProjectStatusBadge } from "@/components/projects/project-status-badge";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   getAllInitiativeSlugs,
   getInitiative,

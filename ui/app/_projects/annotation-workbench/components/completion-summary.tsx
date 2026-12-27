@@ -1,11 +1,11 @@
+import { Button } from "@hq/ui/button";
+import { Card, CardContent, CardHeader } from "@hq/ui/card";
 import {
   CheckCircle2,
   ChevronRight,
   ListRestart,
   PencilLine,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { ReviewSummary } from "../domain/review-summary";
 
 type CompletionSummaryProps = Readonly<{

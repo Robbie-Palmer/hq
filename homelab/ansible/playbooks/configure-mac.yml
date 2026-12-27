@@ -5,8 +5,17 @@
   serial: 1
   any_errors_fatal: true
   roles:
+    - role: dvd_import_receiver
+      tags:
+        - dvd_import_receiver
+    - role: mac_netdata
+      tags:
+        - mac_netdata
     - ente_export
     - colima_k3s
     - role: t3_worktree_cleanup
       tags:
         - t3_worktree_cleanup
+    - role: launchd_log_rotation
+      tags:
+        - launchd_log_rotation

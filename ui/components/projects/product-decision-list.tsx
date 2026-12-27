@@ -1,11 +1,6 @@
+import { Badge } from "@hq/ui/badge";
+import { Card, CardDescription, CardHeader, CardTitle } from "@hq/ui/card";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   type ProductDecision,
   productDecisionPath,

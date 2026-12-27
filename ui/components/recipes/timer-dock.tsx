@@ -1,6 +1,11 @@
 "use client";
 
 import {
+  readBrowserStorageJson,
+  removeBrowserStorage,
+  writeBrowserStorageJson,
+} from "browser-base/storage";
+import {
   BellRing,
   ChevronDown,
   ChevronUp,
@@ -24,11 +29,6 @@ import {
   useCookMode,
 } from "@/contexts/cook-mode-context";
 import { useCookingTimers } from "@/hooks/use-cooking-timers";
-import {
-  readBrowserStorageJson,
-  removeBrowserStorage,
-  writeBrowserStorageJson,
-} from "@/lib/browser/storage";
 import {
   type CookingTimer,
   dismissTimer,

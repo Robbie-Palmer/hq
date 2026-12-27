@@ -78,6 +78,16 @@ component_kinds:
     task_ownership: delegated
     delegated_task_project: "//typescript/apps/site-ui"
     migration_delegated_task_project: "//ui"
+  - id: "standalone-ui"
+    description: "An independently deployed browser application in the shared UI workspace."
+    technology: "typescript"
+    directory: "typescript/apps/site-ui/sites/{project}"
+    migration_directories: [ "ui/{project}" ]
+    mise_config_root: false
+    pnpm_workspace_package: false
+    task_ownership: delegated
+    delegated_task_project: "//typescript/apps/site-ui"
+    migration_delegated_task_project: "//ui"
   - id: "project-content"
     description: "Project knowledge-graph content rendered by the shared frontend."
     technology: "content"

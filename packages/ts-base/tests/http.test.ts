@@ -46,6 +46,25 @@ describe("fetchWithRetry", () => {
 });
 
 describe("JsonClient", () => {
+  it("returns response headers when requested", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json(
+        { ok: true },
+        { headers: { Link: '<https://example.com/resource?after=next>; rel="next"' } },
+      ),
+    );
+    const client = new JsonClient("https://example.com", {}, { fetch });
+
+    const response = await client.requestWithResponse<{ ok: boolean }>(
+      "GET",
+      "/resource",
+    );
+
+    expect(response.data).toEqual({ ok: true });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("link")).toContain("after=next");
+  });
+
   it("calls an injected fetch without rebinding its receiver", async () => {
     let receiver: unknown = null;
     const fetch = vi.fn(function (this: unknown) {

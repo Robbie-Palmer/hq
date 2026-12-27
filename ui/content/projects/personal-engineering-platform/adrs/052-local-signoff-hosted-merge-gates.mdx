@@ -1,0 +1,122 @@
+---
+title: "ADR 052: Verified local sign-off for Personal Finance"
+date: "2026-12-23"
+status: "Accepted"
+---
+
+## Context
+
+[ADR 006](/projects/personal-engineering-platform/adrs/006-repository-delivery-baseline) makes
+GitHub Actions the repository's CI system and requires workflows to call mise tasks rather than
+reimplement checks. Hosted runners provide an independent merge signal, but their availability and
+fixed resource profiles can make feedback slower than running the same work on Vector. Agentic
+development makes that delay more visible because an agent needs to execute and repair checks
+repeatedly before a change is ready for review.
+
+Vector has more CPU, memory, and GPU capacity than the default hosted runner, but it is also a
+personal development machine that sleeps. Registering it as a persistent self-hosted GitHub Actions
+runner would mix repository job execution with an interactive workstation and make merge progress
+depend on the machine's power, network, runner service, and maintenance state.
+
+CodeQL does not require GitHub Actions to perform analysis. Its CLI can create databases and run
+query suites locally, then emit SARIF. GitHub code scanning still owns repository-side alert
+display, baseline comparison, and the merge policy applied to uploaded results. Local analysis and
+the hosted merge gate therefore provide related but different evidence.
+
+## Decision
+
+Accept a verified full run on Vector as the merge evidence for Personal Finance application
+changes. The GitHub App publishes `local-signoff/personal-finance` on the exact commit. A passing
+check from that App replaces the hosted finance unit, type, market and model checks.
+Select affected projects in parallel with verification. The shared site build and the finance
+browser tests can start as soon as project selection finishes. GitHub keeps the UI conventions
+and Chromium checks because the offline runner does not exercise them. Run the full hosted
+checks when Vector sleeps, GitHub cannot verify the evidence or the change spans projects.
+
+Limit this to same-repository PRs against main that contain only supported finance source and
+test files. Require an up-to-date branch. Changes to dependencies, build scripts, workflows,
+shared code or the policy itself take the hosted route. Check both sides of renames. A developer's
+working directory and the quick test task can help diagnose failures, but neither can issue a check.
+
+Build the tools with the homelab Nix lock and seed a disposable container image from trusted
+workspace manifests and the frozen pnpm lock. Pin the final image digest on both machines.
+Vector checks the fetched refs against the submitted head and base. It runs the full mise task
+in a fresh container with a read-only root, bounded temporary storage and its own
+PostgreSQL instance, no external network, no credentials and no host socket. The host signs the
+result, repository, PR number, head and base commits, policy version, image digest, log digest and
+completion time. Only the Raspberry Pi holds the GitHub App key. It verifies the signature, scope,
+freshness and current GitHub revisions before publishing. GitHub checks are attached to commits,
+so consumers must also match the App ID, PR number, policy and base revision.
+
+Enable the shortcut only after the App can publish and both consumers can verify a trial result.
+The review workflow accepts that result without waiting for unrelated hosted jobs. Continue
+review, preview QA and investigation of actual findings. Keep SonarQube and security analysis
+running independently. Report outstanding analysis as pending at handoff. The App only attests
+to the finance tasks. Preserve the hosted release, deployment and code scanning policies.
+
+Keep local CodeQL available through mise with a checksum-pinned CLI bundle and bundled query
+packs. Retain SARIF in the ignored build tree. Run native C++, Uno and ESP32 lanes separately
+when appropriate and compile both firmware targets concurrently for full sign-off. A successful
+analysis can still produce alerts. GitHub evaluates new alerts against the repository baseline.
+
+## Alternatives
+
+### Replace hosted CI with local human or agent sign-off
+
+This gives the shortest feedback loop and avoids waiting for GitHub before declaring a local change
+ready. It provides no independent merge evidence, can be skipped accidentally, and ties confidence
+to the state and identity of the workstation. Local sign-off should move failures earlier, not
+remove the repository gate.
+
+### Register Vector as a persistent self-hosted GitHub Actions runner
+
+This would expose its cores, memory, and GPU directly to workflow jobs. It also makes a personal
+workstation execute code selected by repository events, preserves state between jobs, and needs to
+remain awake and maintained. Fork approval settings narrow one entry path but do not make every
+branch, dependency update, or agent-authored change trustworthy. GitHub recommends ephemeral
+runners for autoscaling rather than persistent runners that may receive later jobs after a
+compromise.
+
+### Operate ephemeral runners on K3s
+
+Actions Runner Controller can create isolated Kubernetes runner scale sets and handles spiky
+demand better than a persistent machine. It is appropriate when a queue of owned-hardware jobs
+justifies a control plane. For one sleeping development machine, runner images, registration,
+autoscaling, log retention, secrets, and cleanup would add more operational work than the current
+checks save.
+
+### Move pipeline execution to Dagger
+
+Dagger could give local and hosted execution one typed, cached graph. The repository already gets
+provider-neutral entry points by keeping logic in mise tasks and project-native tools. Adding an
+engine and pipeline SDK would not remove GitHub's merge dependency or the need to pin CodeQL. It
+should be reconsidered if measured pipeline duplication or cross-provider migration becomes a
+larger cost than maintaining the additional layer.
+
+### Use Flox or a Nix development shell alone
+
+Both can align interactive tools across machines. A shell still sees the developer's checkout,
+services and writable caches. A Nix derivation gives us a pinned tool image. A fresh container
+supplies the mutable database and build tree the finance tests need. Neither tool can tell GitHub
+which commit passed without a trusted publisher.
+
+## Consequences
+
+The Pi stores a key and a small policy, with no shared build cache or public webhook. Operators
+must refresh the dependency image when its inputs change, protect both hosts and rotate their
+keys. Container isolation assumes the host kernel and administrators are trusted. An operator with
+administrative access to either host remains inside that trust boundary.
+
+The App result covers the finance surface only. Unrelated site regressions may surface later in
+hosted coverage. A missing result falls back to hosted checks. A verified failure needs
+investigation. A new commit or base invalidates earlier approval. A repository-wide required App
+check would also apply to unrelated PRs, so avoid enabling one until all PRs have a defined path
+through that check.
+
+## References
+
+* [GitHub Checks API](https://docs.github.com/en/rest/checks/runs)
+* [GitHub App manifests](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
+* [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+* [GitHub CodeQL CLI](https://docs.github.com/en/code-security/concepts/code-scanning/codeql-cli)
+* [GitHub self-hosted runners reference](https://docs.github.com/en/actions/reference/runners/self-hosted-runners)

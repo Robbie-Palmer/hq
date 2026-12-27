@@ -1,0 +1,13 @@
+# Bound by the home overlay to a retained hostPath volume on the storage node.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bindery-config
+  namespace: media
+spec:
+  volumeName: media-bindery-config
+  storageClassName: ""
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi

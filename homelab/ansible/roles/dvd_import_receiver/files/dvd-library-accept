@@ -1,0 +1,173 @@
+#!/bin/bash
+
+set -euo pipefail
+
+media_root="${DVD_IMPORT_MEDIA_ROOT:-/Volumes/Expansion/Media}"
+incoming_root="$media_root/.dvd-import-incoming"
+movies_root="$media_root/Movies"
+receiver_lock="$media_root/.dvd-import-receiver.lock"
+
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "Usage: dvd-library-accept check|status|publish TOKEN ENCODED_NAME [SHA256]" >&2
+  exit 64
+fi
+
+action="$1"
+token="$2"
+encoded_name="${3//-/+}"
+claimed_hash="${4:-}"
+encoded_name="${encoded_name//_/\/}"
+
+case $((${#encoded_name} % 4)) in
+  2) encoded_name="${encoded_name}==" ;;
+  3) encoded_name="${encoded_name}=" ;;
+  0) ;;
+  *) echo "Invalid encoded movie name." >&2; exit 64 ;;
+esac
+
+media_name="$(printf '%s' "$encoded_name" | /usr/bin/base64 -D)"
+expected_token="$(printf '%s' "$media_name" | /usr/bin/shasum -a 256 | /usr/bin/cut -c1-16)"
+
+if [[ "$token" != "$expected_token" ]]; then
+  echo "Movie token does not match its name." >&2
+  exit 64
+fi
+
+if [[ -z "$media_name" || "$media_name" == "." || "$media_name" == ".." || \
+  "$media_name" == *'/'* || "$media_name" == *[[:cntrl:]]* ]]; then
+  echo "Invalid movie name." >&2
+  exit 64
+fi
+
+incoming_dir="$incoming_root/$token"
+destination_dir="$movies_root/$media_name"
+expected_file="$incoming_dir/$media_name.mkv"
+checksum_name="$media_name.mkv.sha256"
+
+if [[ -n "$claimed_hash" && ! "$claimed_hash" =~ ^[0-9a-fA-F]{64}$ ]]; then
+  echo "Invalid claimed SHA-256 hash." >&2
+  exit 64
+fi
+claimed_hash="$(printf '%s' "$claimed_hash" | /usr/bin/tr 'A-F' 'a-f')"
+
+validate_directory() {
+  local directory="$1"
+  local media_file="$directory/$media_name.mkv"
+  local checksum_file="$directory/$checksum_name"
+  local expected_hash actual_hash
+
+  [[ -d "$directory" && ! -L "$directory" ]] || return 1
+  [[ -f "$media_file" && ! -L "$media_file" ]] || return 1
+  [[ -f "$checksum_file" && ! -L "$checksum_file" ]] || return 1
+
+  expected_hash="$(/usr/bin/awk 'NR == 1 { print tolower($1) }' "$checksum_file")"
+  [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || return 1
+
+  actual_hash="$(/usr/bin/shasum -a 256 "$media_file" | /usr/bin/awk '{ print $1 }')"
+  [[ "$actual_hash" == "$expected_hash" ]] || return 1
+
+  if [[ -n "$claimed_hash" && "$actual_hash" != "$claimed_hash" ]]; then
+    return 1
+  fi
+}
+
+validate_incoming_directory() {
+  local -a entries=()
+  local entry
+
+  while IFS= read -r -d '' entry; do
+    entries+=("$entry")
+  done < <(find "$incoming_dir" -mindepth 1 -maxdepth 1 -print0)
+  [[ ${#entries[@]} -eq 2 ]] || return 1
+  validate_directory "$incoming_dir"
+}
+
+acquire_receiver_lock() {
+  if ! mkdir "$receiver_lock" 2>/dev/null; then
+    echo "Another DVD receiver operation is in progress." >&2
+    exit 75
+  fi
+  trap 'rmdir "$receiver_lock" 2>/dev/null || true' EXIT HUP INT TERM
+}
+
+mkdir -p "$incoming_root" "$movies_root"
+
+case "$action" in
+  check)
+    acquire_receiver_lock
+    if [[ -e "$destination_dir" ]]; then
+      echo "Jellyfin already has $media_name." >&2
+      exit 3
+    fi
+    if [[ -e "$incoming_dir" ]]; then
+      /bin/rm -rf -- "$incoming_dir"
+      echo "Removed the incomplete incoming transfer for $media_name."
+    fi
+    ;;
+  status)
+    if [[ -e "$destination_dir" ]]; then
+      if validate_directory "$destination_dir"; then
+        echo "published"
+        exit 0
+      fi
+      echo "Jellyfin has a conflicting or invalid copy of $media_name." >&2
+      exit 3
+    fi
+    if [[ -e "$incoming_dir" ]]; then
+      echo "incoming"
+    else
+      echo "ready"
+    fi
+    ;;
+  publish)
+    acquire_receiver_lock
+    if [[ -e "$destination_dir" ]]; then
+      if validate_directory "$destination_dir"; then
+        echo "published"
+        exit 0
+      fi
+      echo "Refusing to overwrite the conflicting destination $destination_dir." >&2
+      exit 3
+    fi
+    if ! validate_incoming_directory; then
+      echo "Checksum verification failed for $expected_file." >&2
+      exit 5
+    fi
+    echo "$media_name.mkv: OK"
+    if ! mkdir "$destination_dir" 2>/dev/null; then
+      echo "Refusing to publish because $destination_dir was created concurrently." >&2
+      exit 3
+    fi
+    destination_file="$destination_dir/$media_name.mkv"
+    destination_checksum="$destination_dir/$checksum_name"
+    linked_media=false
+    linked_checksum=false
+    if ln "$expected_file" "$destination_file"; then
+      linked_media=true
+    fi
+    if [[ "$linked_media" == true ]] && \
+      ln "$incoming_dir/$checksum_name" "$destination_checksum"; then
+      linked_checksum=true
+    fi
+    if [[ "$linked_media" != true || "$linked_checksum" != true ]] || \
+      ! validate_directory "$destination_dir"; then
+      if [[ "$linked_media" == true && "$destination_file" -ef "$expected_file" ]]; then
+        rm -f -- "$destination_file"
+      fi
+      if [[ "$linked_checksum" == true && \
+        "$destination_checksum" -ef "$incoming_dir/$checksum_name" ]]; then
+        rm -f -- "$destination_checksum"
+      fi
+      rmdir "$destination_dir" 2>/dev/null || true
+      echo "The movie destination changed while it was being published." >&2
+      exit 3
+    fi
+    rm -f -- "$expected_file" "$incoming_dir/$checksum_name"
+    rmdir "$incoming_dir"
+    echo "published"
+    ;;
+  *)
+    echo "Action must be check, status, or publish." >&2
+    exit 64
+    ;;
+esac

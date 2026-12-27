@@ -1,0 +1,39 @@
+diff --git a/internal/torznab/bindery_test.go b/internal/torznab/bindery_test.go
+index 3bc596f..32f9f77 100644
+--- a/internal/torznab/bindery_test.go
++++ b/internal/torznab/bindery_test.go
+@@ -44,6 +44,9 @@ func TestBinderyStyleBookSearch(t *testing.T) {
+ 	if !strings.Contains(body, "Frank Herbert") {
+ 		t.Fatalf("missing author in feed: %s", body)
+ 	}
++	if strings.Contains(body, "<title>Frank Herbert -") {
++		t.Fatalf("author must stay in the structured attribute, not the release title: %s", body)
++	}
+ 	if !strings.Contains(body, `<response offset="0" total="`) {
+ 		t.Fatalf("missing newznab response element: %s", body)
+ 	}
+diff --git a/internal/torznab/feed.go b/internal/torznab/feed.go
+index 634a29f..d45cdba 100644
+--- a/internal/torznab/feed.go
++++ b/internal/torznab/feed.go
+@@ -86,6 +86,11 @@ func FeedXML(baseURL, apiKey, indexerName string, items []search.IndexedRelease)
+ 
+ func buildItem(baseURL, apiKey string, item search.IndexedRelease) Item {
+ 	rel := item.Release
++	// Keep the human-readable RSS title free of author names. Bindery reads the
++	// structured author attribute below; repeating a surname such as Deutsch in
++	// the title can otherwise be mistaken for a foreign-language marker.
++	feedRel := rel
++	feedRel.Author = ""
+ 	if rel.Category == 0 {
+ 		rel.Category = model.CategoryEBook
+ 	}
+@@ -114,7 +119,7 @@ func buildItem(baseURL, apiKey string, item search.IndexedRelease) Item {
+ 	}
+ 
+ 	return Item{
+-		Title:       rel.DisplayName(),
++		Title:       feedRel.DisplayName(),
+ 		GUID:        GUID{Value: item.DownloadID, IsPermaLink: "false"},
+ 		Link:        infoURL,
+ 		PubDate:     time.Now().UTC().Format(time.RFC1123Z),

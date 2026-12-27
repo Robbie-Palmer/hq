@@ -1,5 +1,5 @@
+import { Badge } from "@hq/ui/badge";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import { hasTechIcon, TechIcon } from "@/lib/api/tech-icons";
 import type { ProjectWithADRsView } from "@/lib/domain/project/projectViews";
 

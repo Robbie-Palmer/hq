@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: virgin-tv-remote
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: virgin-tv-remote
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: virgin-tv-remote
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: virgin-tv-remote
+      securityContext:
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: remote
+          image: localhost/virgin-tv-remote:local
+          imagePullPolicy: Never
+          env:
+            - name: VIRGIN_TV_REFRESH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: virgin-tv-remote-runtime
+                  key: VIRGIN_TV_REFRESH_TOKEN
+            - name: VIRGIN_TV_TOKEN_FILE
+              value: /data/refresh-token
+            - name: VIRGIN_TV_SCHEDULE_FILE
+              value: /config/schedule.json
+            - name: VIRGIN_TV_SCHEDULE_STATE_FILE
+              value: /data/schedule-state.json
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 3
+            periodSeconds: 30
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: schedule
+              mountPath: /config
+              readOnly: true
+            - name: state
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - name: schedule
+          configMap:
+            name: virgin-tv-remote-schedule
+        - name: state
+          persistentVolumeClaim:
+            claimName: virgin-tv-remote-state
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
