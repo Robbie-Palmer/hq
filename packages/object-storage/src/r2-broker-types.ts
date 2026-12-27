@@ -5,9 +5,17 @@ export type R2ParentCredentials = {
   secretAccessKey: string;
 };
 
+export type R2Jurisdiction =
+  | "default"
+  | "eu"
+  | "us"
+  | "fedramp"
+  | "fedramp-high";
+
 export type R2BucketCredentials = {
   schemaVersion: 1;
   accountId: string;
+  jurisdiction: R2Jurisdiction;
   accessKeyId: string;
   secretAccessKey: string;
 };

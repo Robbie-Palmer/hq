@@ -15,14 +15,35 @@ describe("managed R2 credentials", () => {
     expect(parseR2BucketCredentials(JSON.stringify({
       schemaVersion: 1,
       accountId: "0123456789abcdef0123456789abcdef",
+      jurisdiction: "eu",
       accessKeyId: "access",
       secretAccessKey: "secret",
     }))).toEqual({
       schemaVersion: 1,
       accountId: "0123456789abcdef0123456789abcdef",
+      jurisdiction: "eu",
       accessKeyId: "access",
       secretAccessKey: "secret",
     });
+  });
+
+  it("defaults legacy managed bundles to the default jurisdiction", () => {
+    expect(parseR2BucketCredentials(JSON.stringify({
+      schemaVersion: 1,
+      accountId: "0123456789abcdef0123456789abcdef",
+      accessKeyId: "access",
+      secretAccessKey: "secret",
+    })).jurisdiction).toBe("default");
+  });
+
+  it("rejects unknown jurisdictions", () => {
+    expect(() => parseR2BucketCredentials(JSON.stringify({
+      schemaVersion: 1,
+      accountId: "0123456789abcdef0123456789abcdef",
+      jurisdiction: "moon",
+      accessKeyId: "access",
+      secretAccessKey: "secret",
+    }))).toThrow("jurisdiction must be");
   });
 
   it("runs a process without exposing the serialized bundle", async () => {
@@ -44,6 +65,7 @@ describe("managed R2 credentials", () => {
         credentials: {
           schemaVersion: 1,
           accountId: "0123456789abcdef0123456789abcdef",
+          jurisdiction: "eu",
           accessKeyId: "access",
           secretAccessKey: "secret",
         },
@@ -55,8 +77,10 @@ describe("managed R2 credentials", () => {
     expect(request?.environment).toMatchObject({
       AWS_ACCESS_KEY_ID: "access",
       AWS_SECRET_ACCESS_KEY: "secret",
+      AWS_ENDPOINT: "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com",
       AGE_RECIPIENT: "recipient",
       R2_BUCKET: "database-backups",
+      R2_ENDPOINT: "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com",
     });
     expect(request?.environment).not.toHaveProperty("CLOUDFLARE_R2_CREDENTIALS");
     expect(request?.currentDirectory).toBe("/workspace/consumer");
@@ -143,6 +167,12 @@ describe("managed R2 credentials", () => {
       environmentPrefix: "OTHER",
       credentials: { ...credentials, accountId: "fedcba9876543210fedcba9876543210" },
     }] })).rejects.toThrow("same Cloudflare account");
+    await expect(run({ scopes: [scope, {
+      ...scope,
+      bucket: "other",
+      environmentPrefix: "OTHER",
+      credentials: { ...credentials, jurisdiction: "eu" },
+    }] })).rejects.toThrow("same R2 jurisdiction");
     await expect(run({ passEnvironment: ["AWS_REGION"] }))
       .rejects.toThrow("conflicts with a credential scope");
     await expect(run({ passEnvironment: ["lowercase"] }))
