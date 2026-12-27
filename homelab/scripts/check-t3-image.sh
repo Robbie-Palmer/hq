@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-1
+image=ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-2
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mise_version="$(<"${script_dir}/../../.github/actions/setup-mise/mise-version.txt")"
 package_json="${script_dir}/../images/t3-code/package.json"
@@ -159,6 +159,8 @@ docker run --rm \
       > /data/home/.t3/userdata/settings.json
     mkdir -p /data/home/.codex
     mkdir -p /data/home/.codex-personal
+    mkdir -p /data/home/.grok/bin
+    ln -s grok-stale /data/home/.grok/bin/grok
     printf "%s\n" "stale shadow lock" \
       > /data/home/.codex-personal/.sqlite-maintenance.lock
     printf "%s\n" \
@@ -170,12 +172,16 @@ docker run --rm \
     printf "%s\n" "personality = \"pragmatic\"" \
       > /data/home/.codex/config.toml
     node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test ! -L /data/home/.grok/bin/grok
+    test "$(grok --version | cut -d" " -f1-2)" = "grok $EXPECTED_GROK_VERSION"
+    test "$(readlink /data/home/.grok/bin/grok)" = "grok-$EXPECTED_GROK_VERSION"
     test ! -e /data/home/.codex-personal/.sqlite-maintenance.lock
     : > /data/home/.codex/.sqlite-maintenance.lock
     ln -s \
       /data/home/.codex/.sqlite-maintenance.lock \
       /data/home/.codex-personal/.sqlite-maintenance.lock
     node /usr/local/lib/t3-code/bootstrap-settings.mjs
+    test "$(readlink /data/home/.grok/bin/grok)" = "grok-$EXPECTED_GROK_VERSION"
     test -L /data/home/.codex-personal/.sqlite-maintenance.lock
     node -e '\''
       const fs = require("node:fs");

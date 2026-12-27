@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -24,6 +25,11 @@ const codexBundledModelCatalogPath =
   process.env.CODEX_BUNDLED_MODEL_CATALOG_PATH ??
   "/usr/local/lib/t3-code/codex-bundled-models.json";
 const recipeAgentStoragePath = join(codexHomePath, "agent-auth/recipes");
+const grokHomePath = process.env.GROK_HOME ?? join(homePath, ".grok");
+const grokCanonicalBinaryPath = join(grokHomePath, "bin/grok");
+const grokPackagePath =
+  process.env.GROK_PACKAGE_JSON_PATH ??
+  "/usr/local/lib/t3-code/node_modules/@xai-official/grok/package.json";
 const preferredModel = "gpt-5.6-sol";
 const preferredReasoningEffort = "high";
 const privateCodexShadowEntries = new Set([
@@ -79,6 +85,44 @@ function reconcileCodexShadowHome(shadowHomePath) {
       removeConflictingShadowEntry(shadowHomePath, entryName);
     }
   }
+}
+
+function reconcileGrokCanonicalBinary() {
+  let expectedTarget;
+  try {
+    const manifest = JSON.parse(readFileSync(grokPackagePath, "utf8"));
+    if (!isRecord(manifest) || typeof manifest.version !== "string") {
+      console.warn(`${grokPackagePath} does not contain a version`);
+      return;
+    }
+    expectedTarget = `grok-${manifest.version}`;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`Could not read ${grokPackagePath}: ${message}`);
+    return;
+  }
+
+  let entry;
+  try {
+    entry = lstatSync(grokCanonicalBinaryPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+  if (
+    entry.isSymbolicLink() &&
+    readlinkSync(grokCanonicalBinaryPath) === expectedTarget
+  ) {
+    return;
+  }
+  if (!entry.isSymbolicLink() && !entry.isFile()) {
+    console.warn(`Refusing to replace non-file Grok launcher ${grokCanonicalBinaryPath}`);
+    return;
+  }
+  rmSync(grokCanonicalBinaryPath, { force: true });
+  console.warn(`Removed stale Grok launcher ${grokCanonicalBinaryPath}`);
 }
 
 function atomicWrite(path, contents) {
@@ -248,6 +292,7 @@ function refreshModelCatalog() {
 }
 
 mkdirSync(dirname(settingsPath), { recursive: true });
+reconcileGrokCanonicalBinary();
 if (configureRecipeAgentMcp) {
   mkdirSync(recipeAgentStoragePath, { recursive: true, mode: 0o700 });
   chmodSync(recipeAgentStoragePath, 0o700);
