@@ -15,6 +15,7 @@ import {
 } from "./valuation";
 
 export type AccountValuation = {
+  instrumentValues?: { instrumentId: string; value: number | null }[];
   accountId: string;
   date: string;
   baseCurrency: Currency;
@@ -271,20 +272,19 @@ function valueHoldings(
   const instrumentIds = new Set(
     known.map((observation) => observation.instrumentId),
   );
-  const parts = [...instrumentIds]
-    .sort((a, b) => a.localeCompare(b))
-    .map((instrumentId) =>
-      valueInstrumentHolding({
-        repository,
-        account,
-        holdings: known,
-        instrumentId,
-        date,
-        baseCurrency,
-        maxAgeDays,
-        asKnownAt,
-      }),
-    );
+  const orderedIds = [...instrumentIds].sort((a, b) => a.localeCompare(b));
+  const parts = orderedIds.map((instrumentId) =>
+    valueInstrumentHolding({
+      repository,
+      account,
+      holdings: known,
+      instrumentId,
+      date,
+      baseCurrency,
+      maxAgeDays,
+      asKnownAt,
+    }),
+  );
   const issues = parts.flatMap((part) => part.issues);
   const inputObservationIds = parts.flatMap((part) => part.inputObservationIds);
   const value = parts.reduce((sum, part) => sum + (part.value ?? 0), 0);
@@ -300,6 +300,10 @@ function valueHoldings(
     baseCurrency,
     valuedFromHoldings: true,
     value: issues.length === 0 ? value : null,
+    instrumentValues: orderedIds.map((instrumentId, index) => ({
+      instrumentId,
+      value: parts[index]?.value ?? null,
+    })),
     nativeValue: nativeValueAvailable ? nativeValue : null,
     nativeCurrency: nativeValueAvailable ? account.currency : null,
     issues,
