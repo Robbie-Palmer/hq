@@ -90,6 +90,8 @@ export type AccountDetailView = AccountSummaryView & {
   mortgageTerms?: NonNullable<Account["mortgageTerms"]>;
   snapshots: BalanceSnapshotView[];
   capitalFlows: { date: string; amount: number; kind?: CapitalFlowKind }[];
+  /** Dates when money moved into or out of this account through a transfer. */
+  transferDates?: string[];
   /** Deposits minus withdrawals recorded across the account history */
   netContributed: number | null;
   /** Current market value minus net contributed capital */
@@ -362,6 +364,17 @@ export function buildAccountReadModel(
       amount,
       kind,
     })),
+    transferDates: Array.from(
+      new Set(
+        transfers
+          .filter(
+            (transfer) =>
+              transfer.fromAccountId === account.id ||
+              transfer.toAccountId === account.id,
+          )
+          .map((transfer) => transfer.date),
+      ),
+    ).sort((a, b) => a.localeCompare(b)),
     netContributed,
     gainLoss:
       latest == null || netContributed == null

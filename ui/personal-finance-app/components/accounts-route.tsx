@@ -13,6 +13,7 @@ import { AddAccountDrawer } from "./add-account-drawer";
 import { AssetAllocationHistoryChart } from "./asset-allocation-history-chart";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { FundHistory } from "./fund-history";
 import { HouseholdPositions } from "./household-positions";
 import { InvestmentPerformance } from "./investment-performance";
 import { LogBalanceDrawer } from "./log-balance-drawer";
@@ -77,6 +78,7 @@ function AccountAnalysis({
           <TabsTrigger value="contributions">Contributions</TabsTrigger>
           <TabsTrigger value="balances">Balances and allocation</TabsTrigger>
           <TabsTrigger value="returns">Investment returns</TabsTrigger>
+          <TabsTrigger value="fund-history">Fund history</TabsTrigger>
           <TabsTrigger value="exposure">Diversification</TabsTrigger>
         </TabsList>
         <TabsContent value="contributions">
@@ -91,6 +93,13 @@ function AccountAnalysis({
         </TabsContent>
         <TabsContent value="returns">
           <InvestmentReturns />
+        </TabsContent>
+        <TabsContent value="fund-history">
+          <FundHistory
+            key={household.id}
+            accounts={accounts}
+            householdId={household.id}
+          />
         </TabsContent>
         <TabsContent value="exposure">
           <PortfolioExposure
