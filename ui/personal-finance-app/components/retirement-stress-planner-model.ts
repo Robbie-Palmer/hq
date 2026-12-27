@@ -2,6 +2,8 @@
 
 import { addYears, format, parseISO } from "date-fns";
 import { sumAmounts } from "finance-money";
+import type { PlanAccount } from "finance-portfolio";
+import type { FundScenario } from "personal-finance-contracts/planner-drafts";
 import {
   type Dispatch,
   type SetStateAction,
@@ -22,6 +24,7 @@ import {
   type RetirementProjectionRangeComparison,
 } from "@/personal-finance-app/domain";
 import { type Currency, DEFAULT_BASE_CURRENCY } from "../domain/currency";
+import { fundTaxProfiles } from "../domain/equityFunds";
 import {
   defaultWithdrawalOrder,
   housingReleaseDestination,
@@ -103,6 +106,7 @@ export type RetirementPlannerAccount = Pick<
   estimatedAccess?: ReturnType<typeof ukPensionAccess>;
   estimatedOnlyPension?: boolean;
   inferredPension?: boolean;
+  fundTax?: PlanAccount["fundTax"];
 };
 
 export function retirementAccounts(
@@ -112,6 +116,7 @@ export function retirementAccounts(
     household: Household;
     recurringFlows?: readonly RecurringFlow[];
     householdAccounts: readonly { id: string; ownership: Ownership }[];
+    fundScenarios?: readonly FundScenario[];
   },
   date: string,
 ): RetirementPlannerAccount[] {
@@ -128,7 +133,7 @@ export function retirementAccounts(
   const owners = new Map(
     tracker.householdAccounts?.map((a) => [a.id, a.ownership]),
   );
-  return (tracker.accountDetails ?? [])
+  const accounts: RetirementPlannerAccount[] = (tracker.accountDetails ?? [])
     .filter((a) => a.isOpen && a.currency === tracker.baseCurrency)
     .map((account) => {
       const inferredPension =
@@ -148,6 +153,20 @@ export function retirementAccounts(
             : undefined,
       };
     });
+  const eligible = accounts.flatMap((account) => {
+    const owner = owners.get(account.id);
+    return account.assetType === "stocks" &&
+      account.taxWrapper === "taxable" &&
+      account.currency === "GBP" &&
+      owner?.kind === "personal"
+      ? [{ id: account.id, memberId: owner.memberId }]
+      : [];
+  });
+  const profiles = fundTaxProfiles(tracker.fundScenarios ?? [], eligible);
+  return accounts.map((account) => ({
+    ...account,
+    fundTax: profiles.get(account.id)?.profile,
+  }));
 }
 
 const AssumptionSetSchema: z.ZodType<RetirementAssumptionSet> = z.object({
@@ -501,6 +520,7 @@ export function buildRetirementProjectionFacts(
       expectedAnnualReturn: account.expectedAnnualReturn,
       expectedReturnChanges: account.expectedReturnChanges,
       balance: account.latestBalance ?? 0,
+      fundTax: account.fundTax,
     }),
   );
   const withdrawalOrder = defaultWithdrawalOrder(accounts);

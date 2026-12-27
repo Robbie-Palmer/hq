@@ -3,6 +3,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import type { HouseholdTaxEstimate } from "finance-tax-rules/household-tax";
 import type {
+  FundScenario,
   HouseholdScenario,
   SavingScenario,
 } from "personal-finance-contracts/planner-drafts";
@@ -166,6 +167,7 @@ import { buildCashSchedule } from "../domain/cashCalendar";
 import { type ForecastReview, forecastReview } from "../domain/dataQuality";
 import { forecastPayroll, withForecastPayroll } from "../domain/datedPayroll";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
+import type { FundScenarioEdit } from "../domain/fundScenario";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
 import type { CashAccountEdit } from "../domain/householdCash";
 import {
@@ -249,6 +251,8 @@ export interface AssetTrackerContextValue {
   saveHouseholdScenario(edit: HouseholdScenarioEdit): Promise<void>;
   savingScenarios: SavingScenario[];
   saveSavingScenario(edit: SavingEdit): Promise<void>;
+  fundScenarios: FundScenario[];
+  saveFundScenarios(edit: FundScenarioEdit): Promise<void>;
   retirementDraft?: RetirementPlan;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<void>;
   compareJobMoveScenario(
@@ -814,6 +818,11 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
         data.household.activeScope.kind === "household" ||
         data.household.activeScope.memberId === s.memberId,
     ),
+    fundScenarios: (data.fundScenarios ?? []).filter(
+      (scenario) =>
+        data.household.activeScope.kind === "household" ||
+        data.household.activeScope.memberId === scenario.memberId,
+    ),
     retirementDraft:
       data.household.activeScope.kind === "household"
         ? data.retirementDraft
@@ -902,7 +911,10 @@ function planActions(
   mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
 ): Pick<
   AssetTrackerActions,
-  "saveHouseholdScenario" | "saveSavingScenario" | "saveRetirementDraft"
+  | "saveHouseholdScenario"
+  | "saveSavingScenario"
+  | "saveFundScenarios"
+  | "saveRetirementDraft"
 > {
   return {
     saveHouseholdScenario: (edit) =>
@@ -911,6 +923,10 @@ function planActions(
       ),
     saveSavingScenario: (edit) =>
       mutate("saving scenarios updated", (api) => api.saveSavingScenario(edit)),
+    saveFundScenarios: (edit) =>
+      mutate("taxable fund comparisons updated", (api) =>
+        api.saveFundScenarios(edit),
+      ),
     saveRetirementDraft: (edit) =>
       mutate("retirement plan saved", (api) => api.saveRetirementDraft(edit)),
   };

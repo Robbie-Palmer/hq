@@ -141,6 +141,10 @@ import {
   type ReviewedBalances,
 } from "../domain/balanceImport";
 import {
+  type FundScenarioEdit,
+  saveFundScenarios,
+} from "../domain/fundScenario";
+import {
   applyCashAccount,
   type CashAccountEdit,
 } from "../domain/householdCash";
@@ -174,6 +178,7 @@ import { type SavingEdit, saveSavingScenario } from "../domain/savingScenario";
 export interface AssetTrackerApi {
   saveHouseholdScenario(edit: HouseholdScenarioEdit): Promise<AssetTrackerData>;
   saveSavingScenario(edit: SavingEdit): Promise<AssetTrackerData>;
+  saveFundScenarios(edit: FundScenarioEdit): Promise<AssetTrackerData>;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<AssetTrackerData>;
   load(): Promise<AssetTrackerLoadResult>;
   createAccount(input: CreateAccountInput): Promise<AssetTrackerData>;
@@ -336,7 +341,8 @@ const fiStorageVersion = 10;
 const propertyStorageVersion = 11;
 const housingStrategyStorageVersion = 12;
 const protectionStorageVersion = 13;
-const latestStorageVersion = protectionStorageVersion;
+const fundStorageVersion = 14;
+const latestStorageVersion = fundStorageVersion;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -358,6 +364,7 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
+  if (data.fundScenarios?.length) return fundStorageVersion;
   if (hasSameMonthRoleBreaks(data)) return protectionStorageVersion;
   if (hasHousingRentAssumptions(data)) return housingStrategyStorageVersion;
   if (hasPropertyProfiles(data)) return propertyStorageVersion;
@@ -606,6 +613,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     },
     saveSavingScenario(edit) {
       return commit(() => write(saveSavingScenario(current(), edit)), true);
+    },
+    saveFundScenarios(edit) {
+      return commit(() => write(saveFundScenarios(current(), edit)), true);
     },
     saveRetirementDraft(edit) {
       return commit(() => write(saveRetirementPlan(current(), edit)), true);

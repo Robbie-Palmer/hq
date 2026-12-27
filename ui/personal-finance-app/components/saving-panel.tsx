@@ -7,6 +7,7 @@ import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
 import { MonthlySaving } from "./monthly-saving";
 import { SavingOptions } from "./saving-options";
+import { TaxableFunds } from "./taxable-funds";
 import { selection, type TradeoffProps } from "./tradeoff-fields";
 
 export type SavingProps = Readonly<{
@@ -91,6 +92,12 @@ export function SavingPanel({
               </summary>
               <SavingOptions pay={pay} plan={plan} />
             </details>
+            <details id="taxable-funds" className="space-y-3">
+              <summary className="cursor-pointer font-medium">
+                Compare a taxable fund with ISA withdrawals
+              </summary>
+              <TaxableFunds pay={pay} plan={plan} />
+            </details>
           </div>
         ))}
     </details>
@@ -100,9 +107,18 @@ export function SavingPanel({
 function useSavingLink(setOpen: (value: boolean) => void) {
   useEffect(() => {
     function follow() {
-      if (location.hash === "#monthly-saving") {
+      if (
+        location.hash === "#monthly-saving" ||
+        location.hash === "#taxable-funds"
+      ) {
         setOpen(true);
-        document.getElementById("monthly-saving")?.scrollIntoView?.();
+        document
+          .getElementById(
+            location.hash === "#taxable-funds"
+              ? "taxable-funds"
+              : "monthly-saving",
+          )
+          ?.scrollIntoView?.();
       }
     }
     follow();

@@ -66,6 +66,7 @@ const selectRetirementStressPlanner = selectAssetTrackerFields(
   "baselineCashFlows",
   "household",
   "householdAccounts",
+  "fundScenarios",
   "householdOpenPropertyCount",
   "localDatasetId",
   "retirementDraft",

@@ -50,6 +50,7 @@ export type RetirementCapitalAccount = Pick<
   | "expectedReturnChanges"
 > & {
   balance: number;
+  fundTax?: PlanAccount["fundTax"];
 };
 
 export type RetirementHousingRelease = HousingRelease;
@@ -528,6 +529,7 @@ export function retirementPlanAccount(
     allowPropertyWithdrawals:
       account.assetType === "property" && access.accessible,
     taxRate: access.taxRate,
+    fundTax: account.fundTax,
     feeRate: access.feeRate,
     isMortgage: account.assetType === "mortgage",
     accrueInterest: true,

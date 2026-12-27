@@ -1612,5 +1612,72 @@
     },
     "path": "app/_projects/wedding-planner/components/table-room-map.tsx",
     "reason": "Existing production hotspot when blocking enforcement was adopted on 2026-10-04; its metric ceilings may only decrease."
+  },
+  {
+    "component": "BrokerFolder",
+    "maximums": {
+      "lines": 75
+    },
+    "path": "personal-finance-app/components/broker-folder.tsx",
+    "reason": "The folder picker owns one bounded scan lifecycle, stages direct-child statement files, and never persists a directory handle; this exact ceiling prevents growth."
+  },
+  {
+    "component": "BrokerImport",
+    "maximums": {
+      "lines": 78
+    },
+    "path": "personal-finance-app/components/broker-import.tsx",
+    "reason": "The import shell keeps the fund selector beside its document guidance and delegates transaction review to a separate component; this exact ceiling prevents growth."
+  },
+  {
+    "component": "History",
+    "maximums": {
+      "lines": 240,
+      "renderComplexity": 16
+    },
+    "path": "personal-finance-app/components/broker-import.tsx",
+    "reason": "One review boundary stages files, previews pooled-cost reconstruction, requires approval, and commits the complete member-scoped batch; the exact ceilings prevent growth."
+  },
+  {
+    "component": "SavingPanel",
+    "maximums": {
+      "lines": 61
+    },
+    "path": "personal-finance-app/components/saving-panel.tsx",
+    "reason": "The saving panel gained one nested taxable-fund comparison alongside its existing monthly and one-off comparisons; this exact ceiling prevents growth."
+  },
+  {
+    "component": "AccountLink",
+    "maximums": {
+      "lines": 65
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The account-link control keeps eligibility, shared assumptions and allocation disclosure together at the save boundary; this exact ceiling prevents growth."
+  },
+  {
+    "component": "FundEditor",
+    "maximums": {
+      "lines": 357,
+      "renderComplexity": 12,
+      "responsibility": 43
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The editor is one validated tax-trial form whose fields jointly define a saved fund scenario; calculation, charts, persistence and account allocation remain delegated, and these exact ceilings prevent growth."
+  },
+  {
+    "component": "Results",
+    "maximums": {
+      "lines": 79
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The result view keeps strategy selection, its shared chart and the selected year's figures in one synchronized presentation; this exact ceiling prevents growth."
+  },
+  {
+    "component": "TaxableFunds",
+    "maximums": {
+      "lines": 89
+    },
+    "path": "personal-finance-app/components/taxable-funds.tsx",
+    "reason": "The member-scoped wrapper owns optimistic conflict checks and passes a single saved comparison into the delegated editor; this exact ceiling prevents growth."
   }
 ]
