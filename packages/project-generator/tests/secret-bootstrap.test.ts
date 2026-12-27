@@ -127,7 +127,7 @@ describe("secret bootstrap contract", () => {
     expect(JSON.stringify(result)).not.toContain("secret-value");
   });
 
-  it("redacts account-token and R2 parent source details", () => {
+  it("redacts account-token and R2 credential source details", () => {
     const base = plan();
     const currentPlan = plan({
       identities: {
@@ -179,6 +179,34 @@ describe("secret bootstrap contract", () => {
             },
           },
         },
+        {
+          ...base.secrets[0],
+          id: "r2-bucket-credentials",
+          name: "CLOUDFLARE_R2_CREDENTIALS",
+          system_of_record: {
+            kind: "doppler",
+            config: "prd",
+            name: "CLOUDFLARE_R2_CREDENTIALS",
+          },
+          consumers: [
+            {
+              kind: "github-environment",
+              environment: "production-sample-service",
+              name: "CLOUDFLARE_R2_CREDENTIALS",
+            },
+          ],
+          creation: {
+            mode: "extension",
+            extension: "cloudflare-r2-bucket-credentials",
+            token_name: "sample-r2-bucket",
+            bucket: "sample-bucket",
+            jurisdiction: "eu",
+            permission_group: {
+              id: "f".repeat(32),
+              name: "Workers R2 Storage Bucket Item Write",
+            },
+          },
+        },
       ],
     });
 
@@ -207,6 +235,20 @@ describe("secret bootstrap contract", () => {
         ],
         credentialKind: "r2-parent",
         resourceScope: "all-r2-buckets",
+      },
+      {
+        provider: "cloudflare",
+        ownership: "account",
+        tokenName: "sample-r2-bucket",
+        accountIdEnvironment: "CLOUDFLARE_ACCOUNT_ID",
+        permissionGroups: [
+          {
+            id: "f".repeat(32),
+            name: "Workers R2 Storage Bucket Item Write",
+          },
+        ],
+        credentialKind: "r2-bucket",
+        resourceScope: "r2-bucket:eu:sample-bucket",
       },
     ]);
   });

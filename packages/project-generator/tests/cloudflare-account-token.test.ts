@@ -387,6 +387,7 @@ describe("Cloudflare account-token provisioner", () => {
     expect(JSON.parse(serialized)).toEqual({
       schemaVersion: 1,
       accountId: "account-123",
+      jurisdiction: "default",
       accessKeyId: "created-token-id",
       secretAccessKey: createHash("sha256")
         .update("generated-bucket-secret")
@@ -449,6 +450,7 @@ describe("Cloudflare account-token provisioner", () => {
 
     for (const resource of wrongResources) {
       const base = conformantFetch("generated-bucket-secret");
+      let deleted = false;
       const fetchCredential: CredentialFetch = async (url, init) => {
         const authorization = (init.headers as Record<string, string>).Authorization;
         if (
@@ -456,6 +458,13 @@ describe("Cloudflare account-token provisioner", () => {
           authorization === "Bearer generated-bucket-secret"
         ) {
           return jsonResponse({ id: "created-token-id", status: "active" });
+        }
+        if (
+          url.pathname.endsWith("/tokens/created-token-id") &&
+          init.method === "DELETE"
+        ) {
+          deleted = true;
+          return jsonResponse({ id: "created-token-id" });
         }
         if (url.pathname.endsWith("/tokens/created-token-id")) {
           return jsonResponse({ policies: [{
@@ -475,7 +484,43 @@ describe("Cloudflare account-token provisioner", () => {
           fetch: fetchCredential,
         }),
       ).rejects.toThrow(/scoped to its declared bucket/);
+      expect(deleted).toBe(true);
     }
+  });
+
+  it("reports a created token ID when validation and cleanup both fail", async () => {
+    const currentPlan = r2BucketPlan();
+    const secret = currentPlan.secrets[0];
+    if (!secret) throw new Error("missing R2 bucket test secret");
+    const base = conformantFetch("generated-bucket-secret");
+    const fetchCredential: CredentialFetch = async (url, init) => {
+      const authorization = (init.headers as Record<string, string>).Authorization;
+      if (
+        url.pathname.endsWith("/tokens/verify") &&
+        authorization === "Bearer generated-bucket-secret"
+      ) {
+        return jsonResponse({ id: "wrong-token-id", status: "active" });
+      }
+      if (
+        url.pathname.endsWith("/tokens/created-token-id") &&
+        init.method === "DELETE"
+      ) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      return base.fetchCredential(url, init);
+    };
+
+    const error = await createCloudflareR2BucketCredentials({
+      plan: currentPlan,
+      secret,
+      environment,
+      fetch: fetchCredential,
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("created-token-id");
+    expect((error as Error).message).toContain("revoke it manually");
+    expect((error as Error).message).not.toContain("generated-bucket-secret");
   });
 
   it("rejects a created R2 parent token with the wrong identity or policy", async () => {

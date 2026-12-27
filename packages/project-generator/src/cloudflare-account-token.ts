@@ -549,39 +549,63 @@ export const createCloudflareR2BucketCredentials: SecretSourceExtension = async 
     await responseJson(response, "Cloudflare R2 bucket-token creation"),
     "Cloudflare R2 bucket-token creation",
   ).result;
-  const verifyResponse = await cloudflareRequest(
-    input.fetch,
-    `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/verify`,
-    created.value,
-  );
-  const verified = parseSafe(
-    verifyResponseSchema,
-    await responseJson(verifyResponse, "Cloudflare R2 bucket-token verification"),
-    "Cloudflare R2 bucket-token verification",
-  );
-  if (verified.result.id !== created.id) {
-    throw new Error("Cloudflare R2 bucket-token verification returned the wrong token");
+  try {
+    const verifyResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/verify`,
+      created.value,
+    );
+    const verified = parseSafe(
+      verifyResponseSchema,
+      await responseJson(verifyResponse, "Cloudflare R2 bucket-token verification"),
+      "Cloudflare R2 bucket-token verification",
+    );
+    if (verified.result.id !== created.id) {
+      throw new Error("Cloudflare R2 bucket-token verification returned the wrong token");
+    }
+    const detailsResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
+      provisionerToken,
+    );
+    const details = parseSafe(
+      tokenDetailsResponseSchema,
+      await responseJson(detailsResponse, "Cloudflare R2 bucket-token inspection"),
+      "Cloudflare R2 bucket-token inspection",
+    );
+    assertR2BucketPolicy({
+      accountId,
+      bucket: creation.bucket,
+      jurisdiction: creation.jurisdiction,
+      permissionId: creation.permission_group.id,
+      policies: details.result.policies,
+    });
+  } catch (validationError) {
+    try {
+      const cleanupResponse = await cloudflareRequest(
+        input.fetch,
+        `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
+        provisionerToken,
+        { method: "DELETE" },
+      );
+      await responseJson(cleanupResponse, "Cloudflare R2 bucket-token cleanup");
+    } catch (cleanupError) {
+      const validationMessage = validationError instanceof Error
+        ? validationError.message
+        : "unknown validation failure";
+      const cleanupMessage = cleanupError instanceof Error
+        ? cleanupError.message
+        : "unknown cleanup failure";
+      throw new Error(
+        `Cloudflare R2 bucket token '${created.id}' failed post-creation validation (${validationMessage}) and automatic cleanup (${cleanupMessage}); revoke it manually`,
+      );
+    }
+    throw validationError;
   }
-  const detailsResponse = await cloudflareRequest(
-    input.fetch,
-    `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
-    provisionerToken,
-  );
-  const details = parseSafe(
-    tokenDetailsResponseSchema,
-    await responseJson(detailsResponse, "Cloudflare R2 bucket-token inspection"),
-    "Cloudflare R2 bucket-token inspection",
-  );
-  assertR2BucketPolicy({
-    accountId,
-    bucket: creation.bucket,
-    jurisdiction: creation.jurisdiction,
-    permissionId: creation.permission_group.id,
-    policies: details.result.policies,
-  });
   return JSON.stringify({
     schemaVersion: 1,
     accountId,
+    jurisdiction: creation.jurisdiction,
     accessKeyId: created.id,
     secretAccessKey: createHash("sha256").update(created.value).digest("hex"),
   });
