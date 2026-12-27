@@ -38,6 +38,7 @@ export type {
   R2CredentialRecoveryInput,
   R2CredentialScope,
   R2CredentialSessionInput,
+  R2Jurisdiction,
   R2ParentCredentials,
   R2TemporaryCredentials,
 } from "./r2-broker-types.js";

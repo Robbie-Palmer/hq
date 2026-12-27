@@ -632,7 +632,7 @@ function cloudflareSourceDetails(
       accountIdEnvironment,
       permissionGroups: [creation.permission_group],
       credentialKind: "r2-bucket",
-      resourceScope: `r2-bucket:${creation.bucket}`,
+      resourceScope: `r2-bucket:${creation.jurisdiction}:${creation.bucket}`,
       ...(creation.expires_on ? { expiresOn: creation.expires_on } : {}),
     };
   }

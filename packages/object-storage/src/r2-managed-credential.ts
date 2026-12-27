@@ -2,6 +2,7 @@ import { safeCredentialEnvironment } from "./r2-broker-process.js";
 import type {
   BrokerProcessRunner,
   R2BucketCredentials,
+  R2Jurisdiction,
 } from "./r2-broker-types.js";
 
 export type ManagedR2CredentialScope = {
@@ -11,12 +12,23 @@ export type ManagedR2CredentialScope = {
   environmentPrefix: string;
 };
 
-export type ManagedR2Credentials = Omit<R2BucketCredentials, "accountId"> & {
+export type ManagedR2Credentials = Omit<
+  R2BucketCredentials,
+  "accountId" | "jurisdiction"
+> & {
   accountId?: string;
+  jurisdiction?: R2Jurisdiction;
 };
 
 const bucketPattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 const environmentNamePattern = /^[A-Z][A-Z0-9_]*$/;
+const r2Jurisdictions = new Set<R2Jurisdiction>([
+  "default",
+  "eu",
+  "us",
+  "fedramp",
+  "fedramp-high",
+]);
 const protectedEnvironmentNames = new Set([
   "CLOUDFLARE_R2_PARENT_CREDENTIALS",
   "AWS_ACCESS_KEY_ID",
@@ -29,6 +41,14 @@ function requiredString(value: unknown, label: string): string {
     throw new Error(`${label} must be a non-empty string`);
   }
   return value;
+}
+
+function jurisdiction(value: unknown): R2Jurisdiction {
+  if (value === undefined) return "default";
+  if (typeof value === "string" && r2Jurisdictions.has(value as R2Jurisdiction)) {
+    return value as R2Jurisdiction;
+  }
+  throw new Error("jurisdiction must be default, eu, us, fedramp, or fedramp-high");
 }
 
 export function parseR2BucketCredentials(source: string): R2BucketCredentials {
@@ -48,6 +68,7 @@ export function parseR2BucketCredentials(source: string): R2BucketCredentials {
   return {
     schemaVersion: 1,
     accountId: requiredString(candidate.accountId, "accountId"),
+    jurisdiction: jurisdiction(candidate.jurisdiction),
     accessKeyId: requiredString(candidate.accessKeyId, "accessKeyId"),
     secretAccessKey: requiredString(candidate.secretAccessKey, "secretAccessKey"),
   };
@@ -56,12 +77,16 @@ export function parseR2BucketCredentials(source: string): R2BucketCredentials {
 function validateManagedScopes(
   scopes: readonly ManagedR2CredentialScope[],
   accountId: string | undefined,
+  r2Jurisdiction: R2Jurisdiction,
 ): { credentialEnvironments: Set<string>; prefixes: Set<string> } {
   const prefixes = new Set<string>();
   const credentialEnvironments = new Set<string>();
   for (const scope of scopes) {
     if (scope.credentials.accountId !== accountId) {
       throw new Error("Managed R2 scopes must belong to the same Cloudflare account");
+    }
+    if ((scope.credentials.jurisdiction ?? "default") !== r2Jurisdiction) {
+      throw new Error("Managed R2 scopes must belong to the same R2 jurisdiction");
     }
     if (!bucketPattern.test(scope.bucket)) {
       throw new Error(`R2 bucket '${scope.bucket}' is invalid`);
@@ -111,6 +136,7 @@ export async function runManagedR2CredentialProcess(input: {
 }, runProcess: BrokerProcessRunner): Promise<void> {
   if (input.scopes.length === 0) throw new Error("At least one R2 scope is required");
   const accountId = input.scopes[0]?.credentials.accountId;
+  const r2Jurisdiction = input.scopes[0]?.credentials.jurisdiction ?? "default";
   if (accountId !== undefined && !/^[a-f0-9]{32}$/i.test(accountId)) {
     throw new Error("CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal ID");
   }
@@ -118,11 +144,12 @@ export async function runManagedR2CredentialProcess(input: {
   const { credentialEnvironments, prefixes } = validateManagedScopes(
     input.scopes,
     accountId,
+    r2Jurisdiction,
   );
   validatePassedEnvironment(input.passEnvironment, credentialEnvironments, prefixes);
   const sourceEnvironment = input.environment ?? process.env;
   const endpoint = accountId
-    ? `https://${accountId}.r2.cloudflarestorage.com`
+    ? `https://${accountId}${r2Jurisdiction === "default" ? "" : `.${r2Jurisdiction}`}.r2.cloudflarestorage.com`
     : undefined;
   const consumer = await runProcess({
     command: input.command,

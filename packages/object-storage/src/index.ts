@@ -127,6 +127,7 @@ export {
   type R2CredentialPermission,
   type R2CredentialScope,
   type R2CredentialSessionInput,
+  type R2Jurisdiction,
   type R2ParentCredentials,
   type R2BucketCredentials,
   type R2TemporaryCredentials,
