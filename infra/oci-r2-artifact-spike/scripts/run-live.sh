@@ -283,8 +283,8 @@ discover="$(oras discover "${oras_auth[@]}" --format json \
 record referrers-and-artifacts "ORAS release and model artifacts, Helm, and a native OCI 1.1 SBOM referrer round-tripped"
 
 objects="$(r2 s3api list-objects-v2 --bucket "$bucket" --output json)"
-[[ "$(jq '.KeyCount' <<<"$objects")" -gt 0 ]]
-[[ "$(jq '[.Contents[].Size] | add' <<<"$objects")" -gt 16777216 ]]
+[[ "$(jq '[.Contents[]?] | length' <<<"$objects")" -gt 0 ]]
+[[ "$(jq '[.Contents[]?.Size] | add // 0' <<<"$objects")" -gt 16777216 ]]
 record object-visibility "Registry objects were immediately visible through the R2 S3 API"
 
 oras cp --from-plain-http --from-registry-config "$state_root/oras/config.json" \
@@ -359,7 +359,7 @@ start_zot "$ZOT_IMAGE" "$state_root/config/zot.json"
 record garbage-collection "A dedicated aggressive-GC run removed an unreferenced R2 blob"
 
 final_objects="$(r2 s3api list-objects-v2 --bucket "$bucket" --output json)"
-object_count="$(jq '.KeyCount' <<<"$final_objects")"
+object_count="$(jq '[.Contents[]?] | length' <<<"$final_objects")"
 stored_bytes="$(jq '[.Contents[]?.Size] | add // 0' <<<"$final_objects")"
 storage_gb_month="$(jq -n --argjson bytes "$stored_bytes" '$bytes / 1000000000')"
 storage_monthly_cost="$(jq -n --argjson gb "$storage_gb_month" '$gb * 0.015')"
