@@ -231,6 +231,16 @@ def test_publish_rejects_duplicate_patient_identity(tmp_path: Path) -> None:
         publish_product(tmp_path)
 
 
+def test_publish_rejects_duplicate_mask_destination(tmp_path: Path) -> None:
+    _copy_contracts(tmp_path)
+    corpus = _write_records(tmp_path)
+    corpus["records"][1]["mask"]["name"] = corpus["records"][0]["mask"]["name"]
+    write_json(tmp_path / "records/native-corpus.json", corpus)
+
+    with pytest.raises(ProductError, match="mask filename identities must be unique"):
+        publish_product(tmp_path)
+
+
 def test_publish_rejects_untracked_gdc_gap(tmp_path: Path) -> None:
     _copy_contracts(tmp_path)
     corpus = _write_records(tmp_path)
@@ -247,6 +257,22 @@ def test_mask_artifact_name_must_be_a_basename() -> None:
 
     with pytest.raises(ValidationError, match="single basename"):
         NativeCorpus.model_validate(corpus)
+
+
+@pytest.mark.parametrize(
+    ("artifact_name", "digest_name"),
+    [("mask", "md5"), ("annotations", "sha256")],
+)
+def test_publish_requires_both_artifact_digests(
+    tmp_path: Path, artifact_name: str, digest_name: str
+) -> None:
+    _copy_contracts(tmp_path)
+    corpus = _synthetic_corpus()
+    corpus["records"][0][artifact_name]["digests"].pop(digest_name)
+    _write_records(tmp_path, corpus)
+
+    with pytest.raises(ValidationError, match=digest_name):
+        publish_product(tmp_path)
 
 
 def test_source_allowlist_requires_exact_publisher_https_path() -> None:
@@ -274,7 +300,9 @@ def test_acquisition_downloads_verifies_and_reuses_mask(
     payload = b"indexed PNG fixture"
     destination = _write_single_mask_corpus(tmp_path, payload)
     monkeypatch.setattr(
-        artifact_acquisition, "_open_without_redirects", lambda *_args: _response(payload)
+        artifact_acquisition,
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: _response(payload),
     )
 
     assert acquire_masks(tmp_path, max_bytes=len(payload)) == 1
@@ -282,8 +310,8 @@ def test_acquisition_downloads_verifies_and_reuses_mask(
 
     monkeypatch.setattr(
         artifact_acquisition,
-        "_open_without_redirects",
-        lambda *_args: pytest.fail("verified mask should be reused"),
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: pytest.fail("verified mask should be reused"),
     )
     assert acquire_masks(tmp_path, max_bytes=len(payload)) == 0
 
@@ -304,7 +332,9 @@ def test_acquisition_removes_only_its_corrupt_partial(
     legacy_partial.parent.mkdir(parents=True, exist_ok=True)
     legacy_partial.write_bytes(b"concurrent transfer")
     monkeypatch.setattr(
-        artifact_acquisition, "_open_without_redirects", lambda *_args: _response(downloaded)
+        artifact_acquisition,
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: _response(downloaded),
     )
 
     with pytest.raises(ProductError, match=message):
@@ -333,7 +363,9 @@ def test_acquisition_downloads_verifies_and_reuses_annotation(
     payload = b'[{"annotation":{"name":"native fixture"}}]'
     destination = _write_single_annotation_corpus(tmp_path, payload)
     monkeypatch.setattr(
-        artifact_acquisition, "_open_without_redirects", lambda *_args: _response(payload)
+        artifact_acquisition,
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: _response(payload),
     )
 
     assert acquire_annotations(tmp_path, max_bytes=len(payload)) == 1
@@ -341,8 +373,8 @@ def test_acquisition_downloads_verifies_and_reuses_annotation(
 
     monkeypatch.setattr(
         artifact_acquisition,
-        "_open_without_redirects",
-        lambda *_args: pytest.fail("verified annotation should be reused"),
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: pytest.fail("verified annotation should be reused"),
     )
     assert acquire_annotations(tmp_path, max_bytes=len(payload)) == 0
 

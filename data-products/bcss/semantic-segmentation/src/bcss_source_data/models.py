@@ -16,14 +16,8 @@ def _matches_published_float(value: float, expected: float) -> bool:
 
 
 class Digest(StrictModel):
-    md5: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
-    sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
-
-    @model_validator(mode="after")
-    def require_digest(self) -> Self:
-        if self.md5 is None and self.sha256 is None:
-            raise ValueError("at least one artifact digest is required")
-        return self
+    md5: str = Field(pattern=r"^[a-f0-9]{32}$")
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 class SourceFile(StrictModel):

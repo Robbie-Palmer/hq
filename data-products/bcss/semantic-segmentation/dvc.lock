@@ -3,6 +3,11 @@ stages:
   publish_native_contract:
     cmd: uv run --locked bcss-source-data publish
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts
+      hash: md5
+      md5: 20b2d6b2571d5579de7d8f0a67de5d2f.dir
+      size: 41416
+      nfiles: 8
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -22,8 +27,8 @@ stages:
       size: 316690
     - path: src/bcss_source_data
       hash: md5
-      md5: 8671a79c686df1b0c04afdce613266b0.dir
-      size: 19928
+      md5: 94d37418ec2df9c64afeee4e3b0c5706.dir
+      size: 19538
       nfiles: 5
     - path: uv.lock
       hash: md5

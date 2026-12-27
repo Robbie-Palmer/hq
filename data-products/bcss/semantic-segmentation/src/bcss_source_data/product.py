@@ -56,7 +56,8 @@ def _validate_corpus(contract: SourceContract, corpus: NativeCorpus) -> dict[str
         "ROI": [record.roi_id for record in records],
         "patient": [record.patient_id for record in records],
         "slide": [record.slide_barcode for record in records],
-        "mask": [record.mask.file_id for record in records],
+        "mask file ID": [record.mask.file_id for record in records],
+        "mask filename": [record.mask.name for record in records],
         "annotation": [record.annotations.name for record in records],
     }
     for name, values in unique_fields.items():

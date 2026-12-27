@@ -7,8 +7,9 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from http.client import HTTPMessage
 from pathlib import Path
-from typing import Any, BinaryIO, Protocol, cast, override
+from typing import IO, Any, BinaryIO, Protocol, cast, override
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -41,6 +42,64 @@ class _RejectRedirects(HTTPRedirectHandler):
 
 def _open_without_redirects(request: Request, timeout: float) -> Any:
     opener = build_opener(_RejectRedirects())
+    return opener.open(request, timeout=timeout)
+
+
+class _BoundedHttpsRedirects(HTTPRedirectHandler):
+    max_redirections = 3
+
+    def __init__(
+        self,
+        allowed_hosts: frozenset[str],
+        allowed_host_suffixes: tuple[str, ...],
+    ) -> None:
+        super().__init__()
+        self.allowed_hosts = allowed_hosts
+        self.allowed_host_suffixes = allowed_host_suffixes
+
+    @override
+    def redirect_request(
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> Request | None:
+        parsed = urlsplit(newurl)
+        host = parsed.hostname
+        host_allowed = host in self.allowed_hosts or (
+            host is not None and any(host.endswith(suffix) for suffix in self.allowed_host_suffixes)
+        )
+        if (
+            parsed.scheme != "https"
+            or parsed.port not in {None, 443}
+            or parsed.username is not None
+            or parsed.password is not None
+            or not host_allowed
+        ):
+            raise AcquisitionError(f"artifact redirect is not allowlisted: {newurl}")
+        return super().redirect_request(
+            req,
+            fp,
+            code,
+            msg,
+            headers,
+            newurl,
+        )
+
+
+def _open_with_bounded_https_redirects(
+    request: Request,
+    timeout: float,
+    *,
+    allowed_redirect_hosts: frozenset[str],
+    allowed_redirect_host_suffixes: tuple[str, ...],
+) -> Any:
+    opener = build_opener(
+        _BoundedHttpsRedirects(allowed_redirect_hosts, allowed_redirect_host_suffixes)
+    )
     return opener.open(request, timeout=timeout)
 
 
@@ -101,6 +160,8 @@ def install_https_artifact(
     expected_md5: str | None = None,
     expected_sha256: str | None = None,
     artifact_kind: str = "artifact",
+    allowed_redirect_hosts: frozenset[str] = frozenset(),
+    allowed_redirect_host_suffixes: tuple[str, ...] = (),
 ) -> bool:
     if expected_bytes < 1:
         raise AcquisitionError("artifact byte count must be positive")
@@ -123,7 +184,12 @@ def install_https_artifact(
     temporary = Path(temporary_name)
     try:
         with (
-            _open_without_redirects(client._request(url), client.timeout_seconds) as response,
+            _open_with_bounded_https_redirects(
+                client._request(url),
+                client.timeout_seconds,
+                allowed_redirect_hosts=allowed_redirect_hosts,
+                allowed_redirect_host_suffixes=allowed_redirect_host_suffixes,
+            ) as response,
             os.fdopen(descriptor, "wb") as target,
         ):
             descriptor = -1

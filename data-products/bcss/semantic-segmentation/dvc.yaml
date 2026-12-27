@@ -7,6 +7,7 @@ stages:
       - pyproject.toml
       - records/native-corpus.json
       - src/bcss_source_data
+      - ../../../packages/data-artifacts/src/data_artifacts
       - uv.lock
     outs:
       - outputs/native-corpus.json

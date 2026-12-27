@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import io
 from collections.abc import Callable
+from http.client import HTTPMessage
 from pathlib import Path
+from typing import IO, cast
 from urllib.request import Request
 
 import pytest
@@ -104,6 +106,49 @@ def test_https_metadata_client_rejects_redirects() -> None:
         )
 
 
+def test_artifact_redirects_are_bounded_and_allowlisted() -> None:
+    handler = acquisition._BoundedHttpsRedirects(
+        frozenset({"objects.example"}), (".storage.example",)
+    )
+    request = Request("https://metadata.example/artifact")
+
+    redirected = handler.redirect_request(
+        request,
+        cast(IO[bytes], io.BytesIO()),
+        302,
+        "Found",
+        HTTPMessage(),
+        "https://bucket.storage.example/object?signature=example",
+    )
+
+    assert redirected is not None
+    assert redirected.full_url == "https://bucket.storage.example/object?signature=example"
+    assert handler.max_redirections == 3
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://objects.example/object",
+        "https://untrusted.example/object",
+        "https://user@objects.example/object",
+        "https://objects.example:8443/object",
+    ],
+)
+def test_artifact_redirects_reject_unsafe_destinations(url: str) -> None:
+    handler = acquisition._BoundedHttpsRedirects(frozenset({"objects.example"}), ())
+
+    with pytest.raises(AcquisitionError, match="redirect is not allowlisted"):
+        handler.redirect_request(
+            Request("https://metadata.example/artifact"),
+            cast(IO[bytes], io.BytesIO()),
+            302,
+            "Found",
+            HTTPMessage(),
+            url,
+        )
+
+
 def test_https_metadata_client_requires_json_objects(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(HttpsMetadataClient, "get_bytes", lambda _self, _url: b"[]")
     client = _client()
@@ -119,8 +164,8 @@ def test_https_artifact_install_is_bounded_atomic_and_reusable(
 
     monkeypatch.setattr(
         acquisition,
-        "_open_without_redirects",
-        lambda _request, _timeout: io.BytesIO(payload),
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: io.BytesIO(payload),
     )
     destination = tmp_path / "artifact.bin"
     legacy_partial = tmp_path / ".artifact.bin.part"
@@ -155,8 +200,8 @@ def test_https_artifact_install_removes_only_its_failed_temporary_file(
 ) -> None:
     monkeypatch.setattr(
         acquisition,
-        "_open_without_redirects",
-        lambda _request, _timeout: io.BytesIO(b"too many bytes"),
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: io.BytesIO(b"too many bytes"),
     )
     destination = tmp_path / "artifact.bin"
 

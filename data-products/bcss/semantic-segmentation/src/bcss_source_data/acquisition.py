@@ -15,6 +15,7 @@ from bcss_source_data.product import PROJECT_DIR, ProductError
 
 FIGSHARE_MASK_PREFIX = "https://ndownloader.figshare.com/files/"
 HISTOMICSTK_ANNOTATION_PREFIX = "https://demo.kitware.com/histomicstk/api/v1/annotation/item/"
+FIGSHARE_REDIRECT_HOST_SUFFIXES = (".r2.cloudflarestorage.com",)
 
 
 CLIENT = HttpsMetadataClient(
@@ -59,6 +60,7 @@ def _install_artifact(
             expected_md5=md5,
             expected_sha256=sha256,
             artifact_kind=artifact_kind,
+            allowed_redirect_host_suffixes=FIGSHARE_REDIRECT_HOST_SUFFIXES,
         )
     except AcquisitionError as error:
         raise ProductError(str(error)) from error
@@ -77,10 +79,6 @@ def acquire_masks(root: Path = PROJECT_DIR, max_bytes: int = 40_000_000) -> int:
             destination = resolve_under(output, artifact.name)
         except ValueError as error:
             raise ProductError(str(error)) from error
-        md5 = artifact.digests.md5
-        sha256 = artifact.digests.sha256
-        if md5 is None or sha256 is None:
-            raise ProductError(f"mask lacks both required digests: {artifact.name}")
         source_url = str(artifact.url)
         if source_url != f"{FIGSHARE_MASK_PREFIX}{artifact.file_id}":
             raise ProductError(f"mask source does not match its Figshare identity: {artifact.name}")
@@ -88,8 +86,8 @@ def acquire_masks(root: Path = PROJECT_DIR, max_bytes: int = 40_000_000) -> int:
             source_url=source_url,
             destination=destination,
             size=artifact.bytes,
-            md5=md5,
-            sha256=sha256,
+            md5=artifact.digests.md5,
+            sha256=artifact.digests.sha256,
             allowed_prefix=FIGSHARE_MASK_PREFIX,
             artifact_kind="mask",
         ):
@@ -112,10 +110,6 @@ def acquire_annotations(root: Path = PROJECT_DIR, max_bytes: int = 4_000_000_000
     installed = 0
     for record in corpus.records:
         artifact = record.annotations
-        md5 = artifact.digests.md5
-        sha256 = artifact.digests.sha256
-        if md5 is None or sha256 is None:
-            raise ProductError(f"annotation lacks both required digests: {artifact.name}")
         source_url = str(artifact.url)
         if source_url != f"{HISTOMICSTK_ANNOTATION_PREFIX}{record.wsi.dsa_item_id}":
             raise ProductError(
@@ -129,8 +123,8 @@ def acquire_annotations(root: Path = PROJECT_DIR, max_bytes: int = 4_000_000_000
             source_url=source_url,
             destination=destination,
             size=artifact.bytes,
-            md5=md5,
-            sha256=sha256,
+            md5=artifact.digests.md5,
+            sha256=artifact.digests.sha256,
             allowed_prefix=HISTOMICSTK_ANNOTATION_PREFIX,
             artifact_kind="annotation",
         ):
