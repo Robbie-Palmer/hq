@@ -4,7 +4,10 @@ import {
   type BrokerProcessRequest,
   type R2ParentCredentials,
 } from "../src/index";
-import { parseR2CredentialSessionArguments } from "../src/r2-credential-session-cli";
+import {
+  parseR2CredentialSessionArguments,
+  runR2CredentialSessionCli,
+} from "../src/r2-credential-session-cli";
 
 const parentCredentials: R2ParentCredentials = {
   schemaVersion: 1,
@@ -126,6 +129,41 @@ describe("R2 credential session", () => {
       ],
     }, { fetch, runProcess: vi.fn() })).rejects.toThrow("duplicated");
   });
+
+  it("validates session inputs and consumer results", async () => {
+    const scope = {
+      bucket: "dvc",
+      environmentPrefix: "AWS",
+      permission: "object-read-only" as const,
+    };
+    const base = {
+      accountId: "0123456789abcdef0123456789abcdef",
+      command: "consumer",
+      commandArguments: [],
+      parentCredentials,
+      passEnvironment: [] as string[],
+      scopes: [scope],
+      ttlSeconds: 900,
+    };
+    const run = (overrides: Partial<typeof base>) => runR2CredentialSession(
+      { ...base, ...overrides },
+      { fetch: vi.fn(async () => responseFor("temporary")), runProcess: vi.fn() },
+    );
+    await expect(run({ accountId: "bad" })).rejects.toThrow("32-character");
+    await expect(run({ ttlSeconds: 0 })).rejects.toThrow("between 1 and 604800");
+    await expect(run({ command: " " })).rejects.toThrow("non-empty");
+    await expect(run({ scopes: [] })).rejects.toThrow("At least one");
+    await expect(run({ scopes: [{ ...scope, bucket: "bad_bucket" }] }))
+      .rejects.toThrow("bucket");
+    await expect(run({ scopes: [{ ...scope, environmentPrefix: "bad" }] }))
+      .rejects.toThrow("prefix");
+    await expect(run({ passEnvironment: ["lowercase"] })).rejects.toThrow("is invalid");
+    await expect(run({ passEnvironment: ["AWS_REGION"] })).rejects.toThrow("conflicts");
+    await expect(runR2CredentialSession(base, {
+      fetch: vi.fn(async () => responseFor("temporary")),
+      runProcess: vi.fn(async () => ({ exitCode: 7, stdout: "", stderr: "" })),
+    })).rejects.toThrow("exit code 7");
+  });
 });
 
 describe("R2 credential session CLI", () => {
@@ -146,5 +184,58 @@ describe("R2 credential session CLI", () => {
       ],
       ttlSeconds: 900,
     });
+  });
+
+  it("rejects malformed options and scopes", () => {
+    expect(() => parseR2CredentialSessionArguments([])).toThrow("consumer command");
+    expect(() => parseR2CredentialSessionArguments([
+      "--scope", "AWS,dvc,invalid",
+      "--", "consumer",
+    ])).toThrow("object-read-only");
+    expect(() => parseR2CredentialSessionArguments([
+      "--ttl-seconds", "900",
+      "--ttl-seconds", "1800",
+      "--", "consumer",
+    ])).toThrow("may be passed once");
+    expect(() => parseR2CredentialSessionArguments([
+      "--pass-env", "--",
+      "consumer",
+    ])).toThrow("requires a value");
+  });
+
+  it("runs the session CLI contract", async () => {
+    let request: BrokerProcessRequest | undefined;
+    await runR2CredentialSessionCli([
+      "--scope", "AWS,dvc,object-read-only",
+      "--ttl-seconds", "900",
+      "--", "consumer", "pull",
+    ], {
+      CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+      CLOUDFLARE_R2_PARENT_CREDENTIALS: JSON.stringify(parentCredentials),
+      MISE_ORIGINAL_CWD: "/workspace/pipeline",
+    }, {
+      fetch: vi.fn(async () => responseFor("temporary")),
+      runProcess: vi.fn(async (value) => {
+        request = value;
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }),
+    });
+    expect(request).toMatchObject({
+      command: "consumer",
+      arguments: ["pull"],
+      currentDirectory: "/workspace/pipeline",
+    });
+  });
+
+  it("requires session CLI credentials", async () => {
+    const arguments_ = ["--scope", "AWS,dvc,object-read-only", "--", "consumer"];
+    await expect(runR2CredentialSessionCli(arguments_, {}, {
+      runProcess: vi.fn(),
+    })).rejects.toThrow("CLOUDFLARE_ACCOUNT_ID is required");
+    await expect(runR2CredentialSessionCli(arguments_, {
+      CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+    }, {
+      runProcess: vi.fn(),
+    })).rejects.toThrow("CLOUDFLARE_R2_PARENT_CREDENTIALS is required");
   });
 });

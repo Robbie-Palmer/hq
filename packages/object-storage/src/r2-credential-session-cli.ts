@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { pathToFileURL } from "node:url";
+import { repeatedOption, splitConsumerArguments } from "./r2-cli-options.js";
 import { runBrokerProcess } from "./r2-temporary-credential-cli.js";
 import {
   parseR2ParentCredentials,
@@ -8,6 +9,7 @@ import {
   type R2CredentialScope,
 } from "./r2-temporary-credential.js";
 import { runR2CredentialSession } from "./r2-credential-session.js";
+import type { BrokerProcessRunner } from "./r2-broker-types.js";
 
 type ParsedSessionArguments = {
   command: string;
@@ -16,18 +18,6 @@ type ParsedSessionArguments = {
   scopes: readonly R2CredentialScope[];
   ttlSeconds: number;
 };
-
-function repeatedOption(arguments_: readonly string[], name: string): string[] {
-  const values: string[] = [];
-  for (let index = 0; index < arguments_.length; index += 1) {
-    if (arguments_[index] !== name) continue;
-    const value = arguments_[index + 1];
-    if (!value || value.startsWith("--")) throw new Error(`${name} requires a value`);
-    values.push(value);
-    index += 1;
-  }
-  return values;
-}
 
 function parseScope(source: string): R2CredentialScope {
   const [environmentPrefix, bucket, permission, ...extra] = source.split(",");
@@ -47,12 +37,10 @@ function parseScope(source: string): R2CredentialScope {
 export function parseR2CredentialSessionArguments(
   arguments_: readonly string[],
 ): ParsedSessionArguments {
-  const separator = arguments_.indexOf("--");
-  if (separator < 0 || !arguments_[separator + 1]) {
-    throw new Error("Credential session requires a consumer command after --");
-  }
-  const options = arguments_.slice(0, separator);
-  const command = arguments_.slice(separator + 1);
+  const { command, options } = splitConsumerArguments(
+    arguments_,
+    "Credential session requires a consumer command after --",
+  );
   const ttlValues = repeatedOption(options, "--ttl-seconds");
   if (ttlValues.length > 1) throw new Error("--ttl-seconds may be passed once");
   const ttlSeconds = Number(ttlValues[0] ?? "1800");
@@ -66,20 +54,32 @@ export function parseR2CredentialSessionArguments(
   };
 }
 
-async function main(): Promise<void> {
-  const input = parseR2CredentialSessionArguments(process.argv.slice(2));
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const parent = process.env.CLOUDFLARE_R2_PARENT_CREDENTIALS;
+export async function runR2CredentialSessionCli(
+  arguments_: readonly string[],
+  environment: Readonly<Record<string, string | undefined>>,
+  dependencies: { fetch?: typeof fetch; runProcess: BrokerProcessRunner },
+): Promise<void> {
+  const input = parseR2CredentialSessionArguments(arguments_);
+  const accountId = environment.CLOUDFLARE_ACCOUNT_ID;
+  const parent = environment.CLOUDFLARE_R2_PARENT_CREDENTIALS;
   if (!accountId) throw new Error("CLOUDFLARE_ACCOUNT_ID is required");
   if (!parent) throw new Error("CLOUDFLARE_R2_PARENT_CREDENTIALS is required");
   await runR2CredentialSession(
     {
       ...input,
       accountId,
-      currentDirectory: process.env.MISE_ORIGINAL_CWD ?? process.cwd(),
+      currentDirectory: environment.MISE_ORIGINAL_CWD ?? process.cwd(),
       parentCredentials: parseR2ParentCredentials(parent),
-      environment: process.env,
+      environment,
     },
+    dependencies,
+  );
+}
+
+async function main(): Promise<void> {
+  await runR2CredentialSessionCli(
+    process.argv.slice(2),
+    process.env,
     { runProcess: runBrokerProcess },
   );
   process.stdout.write("R2 credential session completed.\n");

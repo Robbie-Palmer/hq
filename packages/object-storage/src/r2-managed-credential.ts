@@ -7,8 +7,12 @@ import type {
 export type ManagedR2CredentialScope = {
   bucket: string;
   credentialEnvironment: string;
-  credentials: R2BucketCredentials;
+  credentials: ManagedR2Credentials;
   environmentPrefix: string;
+};
+
+export type ManagedR2Credentials = Omit<R2BucketCredentials, "accountId"> & {
+  accountId?: string;
 };
 
 const bucketPattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -51,7 +55,7 @@ export function parseR2BucketCredentials(source: string): R2BucketCredentials {
 
 function validateManagedScopes(
   scopes: readonly ManagedR2CredentialScope[],
-  accountId: string,
+  accountId: string | undefined,
 ): { credentialEnvironments: Set<string>; prefixes: Set<string> } {
   const prefixes = new Set<string>();
   const credentialEnvironments = new Set<string>();
@@ -106,8 +110,8 @@ export async function runManagedR2CredentialProcess(input: {
   scopes: readonly ManagedR2CredentialScope[];
 }, runProcess: BrokerProcessRunner): Promise<void> {
   if (input.scopes.length === 0) throw new Error("At least one R2 scope is required");
-  const accountId = input.scopes[0]?.credentials.accountId ?? "";
-  if (!/^[a-f0-9]{32}$/i.test(accountId)) {
+  const accountId = input.scopes[0]?.credentials.accountId;
+  if (accountId !== undefined && !/^[a-f0-9]{32}$/i.test(accountId)) {
     throw new Error("CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal ID");
   }
   if (!input.command.trim()) throw new Error("consumer command must be a non-empty string");
@@ -117,7 +121,9 @@ export async function runManagedR2CredentialProcess(input: {
   );
   validatePassedEnvironment(input.passEnvironment, credentialEnvironments, prefixes);
   const sourceEnvironment = input.environment ?? process.env;
-  const endpoint = `https://${accountId}.r2.cloudflarestorage.com`;
+  const endpoint = accountId
+    ? `https://${accountId}.r2.cloudflarestorage.com`
+    : undefined;
   const consumer = await runProcess({
     command: input.command,
     arguments: input.commandArguments,

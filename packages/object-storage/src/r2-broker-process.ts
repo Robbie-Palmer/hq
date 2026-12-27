@@ -2,12 +2,17 @@ import type {
   BrokerProcessRequest,
   BrokerProcessResult,
   BrokerProcessRunner,
-  R2BucketCredentials,
   R2ParentCredentials,
   R2TemporaryCredentials,
 } from "./r2-broker-types.js";
 import type { BrokerReceipt } from "./r2-broker-receipt.js";
 import type { CloudflareR2AdminClient } from "./r2-cloudflare-admin.js";
+
+type ProcessCredentials = {
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken?: string;
+};
 
 export const unsafeExternalCleanupExitCode = 75;
 
@@ -38,29 +43,29 @@ export function inheritedEnvironment(
 
 function credentialEnvironment(
   prefix: string,
-  endpoint: string,
+  endpoint: string | undefined,
   bucket: string,
-  credentials: R2BucketCredentials | R2ParentCredentials | R2TemporaryCredentials,
+  credentials: ProcessCredentials,
 ): Record<string, string> {
   return {
     [`${prefix}_ACCESS_KEY_ID`]: credentials.accessKeyId,
     [`${prefix}_SECRET_ACCESS_KEY`]: credentials.secretAccessKey,
-    ...("sessionToken" in credentials
+    ...(credentials.sessionToken
       ? { [`${prefix}_SESSION_TOKEN`]: credentials.sessionToken }
       : {}),
     [`${prefix}_BUCKET`]: bucket,
-    [`${prefix}_ENDPOINT`]: endpoint,
+    ...(endpoint ? { [`${prefix}_ENDPOINT`]: endpoint } : {}),
   };
 }
 
 export function safeCredentialEnvironment(
   source: Readonly<Record<string, string | undefined>>,
   passEnvironment: readonly string[],
-  endpoint: string,
+  endpoint: string | undefined,
   credentials: readonly {
     bucket: string;
     environmentPrefix: string;
-    value: R2BucketCredentials | R2ParentCredentials | R2TemporaryCredentials;
+    value: ProcessCredentials;
   }[],
 ): Record<string, string> {
   const environment = inheritedEnvironment(source);
@@ -86,7 +91,7 @@ export function safeCredentialEnvironment(
     environment.AWS_DEFAULT_REGION = "auto";
     environment.AWS_EC2_METADATA_DISABLED = "true";
     environment.R2_BUCKET = credentials[0].bucket;
-    environment.R2_ENDPOINT = endpoint;
+    if (endpoint) environment.R2_ENDPOINT = endpoint;
   }
   return environment;
 }
