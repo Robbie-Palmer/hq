@@ -15,7 +15,8 @@ from nci_bpv_source.acquisition import (
     acquire_public_metadata,
     check_live_metadata,
 )
-from nci_bpv_source.models import AuthorizedArtifact
+from nci_bpv_source.cli import main
+from nci_bpv_source.models import AuthorizedArtifact, AuthorizedRecord
 from nci_bpv_source.product import (
     PROJECT_DIR,
     ProductError,
@@ -78,6 +79,15 @@ def test_outputs_preserve_native_variables_summaries_and_access_limits(tmp_path:
     assert ("phs001637.v1.p1", "aliquot_id") in names
     assert ("phs001640.v1.p1", "Aliquot ID") in names
     assert ("phs001638.v1.p1", "Freezer") in names
+    tumor_status = next(
+        item
+        for item in variables
+        if item["substudy_accession"] == "phs001634.v1.p1" and item["name"] == "IS_TUMOR"
+    )
+    assert tumor_status["allowed_values"] == [
+        {"code": "No", "description": "It is not a tumor"},
+        {"code": "Yes", "description": "It is tumor"},
+    ]
 
     missingness = _json_lines(output / "missingness.jsonl")
     ngs_rin = next(
@@ -114,6 +124,8 @@ def test_outputs_preserve_native_variables_summaries_and_access_limits(tmp_path:
         "assay",
         "artifact",
     ]
+    assert "block_id" not in identity["required_identity_fields"]
+    assert identity["nullable_identity_fields"] == ["block_id"]
 
 
 def test_fixture_inventory_rejects_extra_and_changed_files(tmp_path: Path) -> None:
@@ -199,7 +211,12 @@ def _authorized_record(record_id: str, specimen: str, aliquot: str) -> dict[str,
                 ],
             }
         ],
-        "missing_fields": [{"field": "RIN", "reason": "publisher source is null"}],
+        "missing_fields": [
+            {"field": "RIN", "reason": "publisher source is null"},
+            {"field": "freezing_method", "reason": "publisher source is null"},
+            {"field": "storage_temperature", "reason": "publisher source is null"},
+            {"field": "storage_duration", "reason": "publisher source is null"},
+        ],
         "source_references": [{"title": "test-only fixture", "url": "https://example.test/source"}],
     }
 
@@ -245,6 +262,43 @@ def test_authorized_record_links_and_ids_must_be_valid(tmp_path: Path) -> None:
     path.write_text(json.dumps(record) + "\n", encoding="utf-8")
     with pytest.raises(ProductError, match="matched aliquot link"):
         validate_authorized_records(path)
+
+
+def test_plasma_record_allows_no_tissue_block_with_a_reason() -> None:
+    record = _authorized_record("record-1", "specimen-1", "aliquot-1")
+    record["substudy_accession"] = "phs001637.v1.p1"
+    record["material"] = "plasma"
+    record["block_id"] = None
+    record["missing_fields"].append({"field": "block_id", "reason": "plasma has no tissue block"})
+
+    validated = AuthorizedRecord.model_validate(record)
+
+    assert validated.block_id is None
+
+
+def test_null_source_values_require_explicit_missingness_reasons() -> None:
+    record = _authorized_record("record-1", "specimen-1", "aliquot-1")
+    record["missing_fields"] = [
+        item for item in record["missing_fields"] if item["field"] != "storage_duration"
+    ]
+
+    with pytest.raises(ValidationError, match="storage_duration"):
+        AuthorizedRecord.model_validate(record)
+
+
+def test_authorized_validation_error_does_not_print_controlled_identity(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    record = _authorized_record("CONTROLLED-SECRET-ID", "specimen-1", "aliquot-1")
+    record["participant_id"] = ""
+    path = tmp_path / "authorized.jsonl"
+    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+    assert main(["validate-authorized", "--records", str(path)]) == 1
+
+    output = capsys.readouterr().out
+    assert "authorized record line 1" in output
+    assert "CONTROLLED-SECRET-ID" not in output
 
 
 def test_artifact_checksum_contract_is_fail_closed() -> None:

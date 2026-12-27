@@ -54,11 +54,13 @@ mise //data-products/nci/bpv-v1:acquire
 
 ## Authorized records
 
-Participant, specimen, block, aliquot, assay, and molecular artifact records
+Participant, specimen, optional block, aliquot, assay, and molecular artifact records
 require dbGaP Authorized Access and an approved Data Use Certification. The
 identity contract retains those source IDs and their publisher links without
 renaming them. It also retains source missingness, access tiers, file sizes,
-and checksums when an authorized manifest exposes them.
+and checksums when an authorized manifest exposes them. Plasma records may
+have no tissue block; every absent source preparation or quality value must
+carry an explicit missingness reason.
 
 Validate an authorized JSONL export in place with:
 
@@ -66,9 +68,10 @@ Validate an authorized JSONL export in place with:
 mise //data-products/nci/bpv-v1:authorized:validate -- --records /secure/path/bpv.jsonl
 ```
 
-The command prints aggregate counts only. It does not copy the export into the
-repository. Keep authorized records, credentials, molecular files, and image
-bytes outside this checkout.
+The command prints aggregate counts only. Validation failures report a line
+number and error count without echoing the controlled record. It does not copy
+the export into the repository. Keep authorized records, credentials,
+molecular files, and image bytes outside this checkout.
 
 ## Product boundary
 

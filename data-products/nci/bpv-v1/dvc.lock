@@ -9,8 +9,8 @@ stages:
       size: 5
     - path: contracts
       hash: md5
-      md5: bf3e6b9e9ab9f6edbe8acde70b17db40.dir
-      size: 24197
+      md5: 6cf7085a0b2db5ff06010d408e5900ec.dir
+      size: 24244
       nfiles: 4
     - path: fixtures/public-metadata
       hash: md5
@@ -23,8 +23,8 @@ stages:
       size: 1087
     - path: src/nci_bpv_source
       hash: md5
-      md5: 6f6b491a4ec22f6c490facbeaf20c876.dir
-      size: 24796
+      md5: b648f194e65b2d243fbca32804b50b96.dir
+      size: 27005
       nfiles: 5
     - path: uv.lock
       hash: md5
@@ -37,8 +37,8 @@ stages:
       size: 2095
     - path: outputs/identity-contract.json
       hash: md5
-      md5: 9bb40fd274c5dd349e5ccc9a1607a117
-      size: 1427
+      md5: 1dbb89a400114a118c280033e0ef390f
+      size: 1482
     - path: outputs/metrics.json
       hash: md5
       md5: be61fa7d31d1debcd86b9b85de16f2c0
@@ -65,5 +65,5 @@ stages:
       size: 568228
     - path: outputs/variables.jsonl
       hash: md5
-      md5: 286deedd9177ee3be5901f839a3ceac3
-      size: 243303
+      md5: e3c2d7370f0be6c5dbc61a0ef1bb9e8a
+      size: 263002

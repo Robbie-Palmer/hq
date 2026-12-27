@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from defusedxml import ElementTree
+from pydantic import ValidationError
 
 from nci_bpv_source.models import (
     AccessAndRights,
@@ -89,6 +90,13 @@ def _parse_dictionary(path: Path, substudy_accession: str) -> list[dict[str, Any
             "description": _text(variable, "description"),
             "unit": _text(variable, "unit"),
             "comment": _text(variable, "comment"),
+            "allowed_values": [
+                {
+                    "code": value.attrib.get("code"),
+                    "description": value.text.strip() if value.text else None,
+                }
+                for value in variable.findall("value")
+            ],
         }
         for variable in root.findall("variable")
     ]
@@ -239,11 +247,17 @@ def publish_product(
 
 
 def validate_authorized_records(path: Path) -> dict[str, int]:
-    records = [
-        AuthorizedRecord.model_validate_json(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    records = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            records.append(AuthorizedRecord.model_validate_json(line))
+        except ValidationError as error:
+            raise ProductError(
+                f"authorized record line {line_number}: validation failed with "
+                f"{error.error_count()} error(s)"
+            ) from None
     if not records:
         raise ProductError("authorized record file is empty")
     record_ids = [record.record_id for record in records]

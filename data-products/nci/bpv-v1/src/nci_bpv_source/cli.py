@@ -37,7 +37,10 @@ class Application:
 def main(command: Sequence[str] | None = None) -> int:
     try:
         fire.Fire(Application, command=list(command) if command is not None else None)
-    except (OSError, ProductError, ValidationError, ValueError) as error:
+    except ValidationError as error:
+        print(f"validation failed with {error.error_count()} error(s)")
+        return 1
+    except (OSError, ProductError, ValueError) as error:
         print(error)
         return 1
     return 0

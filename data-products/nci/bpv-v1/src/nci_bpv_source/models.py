@@ -129,6 +129,7 @@ class IdentityContract(StrictModel):
     dataset_id: str = Field(min_length=1)
     native_granularities: list[str] = Field(min_length=6)
     required_identity_fields: list[str] = Field(min_length=5)
+    nullable_identity_fields: list[str] = Field(min_length=1)
     link_fields: list[str] = Field(min_length=3)
     native_preanalytic_fields: list[str] = Field(min_length=9)
     artifact_fields: list[str] = Field(min_length=8)
@@ -184,7 +185,7 @@ class AuthorizedRecord(StrictModel):
     substudy_accession: str = Field(pattern=r"^phs0016(?:34|35|36|37|38|39|40)\.v1\.p1$")
     participant_id: str = Field(min_length=1)
     specimen_id: str = Field(min_length=1)
-    block_id: str = Field(min_length=1)
+    block_id: str | None = Field(default=None, min_length=1)
     aliquot_id: str = Field(min_length=1)
     parent_specimen_id: str | None = None
     matched_specimen_id: str | None = None
@@ -202,3 +203,35 @@ class AuthorizedRecord(StrictModel):
     assays: list[AuthorizedAssay] = Field(min_length=1)
     missing_fields: list[MissingField]
     source_references: list[SourceReference] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def null_source_values_have_reasons(self) -> Self:
+        missing_by_field = {item.field: item.reason for item in self.missing_fields}
+        if len(missing_by_field) != len(self.missing_fields):
+            raise ValueError("missing field reasons must be unique")
+
+        source_values = {
+            "block_id": self.block_id,
+            "cold_ischemia_minutes": self.cold_ischemia_minutes,
+            "fixation_duration_minutes": self.fixation_duration_minutes,
+            "freezing_method": self.freezing_method,
+            "storage_temperature": self.storage_temperature,
+            "storage_duration": self.storage_duration,
+            "embedding": self.embedding,
+            "collection_site": self.collection_site,
+        }
+        missing_without_reason = {
+            field
+            for field, value in source_values.items()
+            if value is None and field not in missing_by_field
+        }
+        missing_without_reason.update(
+            field
+            for assay in self.assays
+            for field, value in assay.quality_fields.items()
+            if value is None and field not in missing_by_field
+        )
+        if missing_without_reason:
+            fields = ", ".join(sorted(missing_without_reason))
+            raise ValueError(f"null source values need missingness reasons: {fields}")
+        return self
