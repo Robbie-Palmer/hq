@@ -490,12 +490,16 @@ export type CredentialFetch = (
   url: URL,
   init: RequestInit,
 ) => Promise<Pick<Response, "ok" | "status"> & { json?: () => Promise<unknown> }>;
+export interface SecretSourceValue {
+  readonly value: string;
+  readonly rollback?: () => Promise<void>;
+}
 export type SecretSourceExtension = (input: {
   readonly plan: SecretBootstrapPlan;
   readonly secret: BootstrapSecret;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly fetch: CredentialFetch;
-}) => Promise<string>;
+}) => Promise<string | SecretSourceValue>;
 
 export interface ExecuteSecretBootstrapInput {
   readonly plan: SecretBootstrapPlan;
@@ -718,12 +722,14 @@ async function resolveSecretValue(
   plan: SecretBootstrapPlan,
   secret: BootstrapSecret,
   input: ExecuteSecretBootstrapInput,
-): Promise<string> {
+): Promise<SecretSourceValue> {
   if (secret.creation.mode === "manual") {
-    return requiredEnvironmentValue(input.environment, secret.creation.value_env);
+    return {
+      value: requiredEnvironmentValue(input.environment, secret.creation.value_env),
+    };
   }
   if (secret.creation.mode === "generated") {
-    return randomBytes(secret.creation.bytes).toString("base64url");
+    return { value: randomBytes(secret.creation.bytes).toString("base64url") };
   }
   const extension = input.extensions?.[secret.creation.extension];
   if (!extension) {
@@ -731,14 +737,19 @@ async function resolveSecretValue(
       `Secret '${secret.id}' requires unavailable source extension '${secret.creation.extension}'`,
     );
   }
-  const value = await extension({
+  const source = await extension({
     plan,
     secret,
     environment: input.environment,
     fetch: input.fetch ?? fetch,
   });
-  if (!value) throw new Error(`Source extension '${secret.creation.extension}' returned an empty value`);
-  return value;
+  const resolved = typeof source === "string" ? { value: source } : source;
+  if (!resolved.value) {
+    throw new Error(
+      `Source extension '${secret.creation.extension}' returned an empty value`,
+    );
+  }
+  return resolved;
 }
 
 function providerEnvironment(
@@ -875,6 +886,16 @@ async function writeCloudflareWorkerSecret(
   }
 }
 
+class PartialSecretDistributionError extends Error {
+  constructor(secretId: string, deliveredDestinations: number, cause: unknown) {
+    super(
+      `Secret '${secretId}' reached ${deliveredDestinations} destination(s) before a later delivery failed; the source remains active for recovery`,
+      { cause },
+    );
+    this.name = "PartialSecretDistributionError";
+  }
+}
+
 async function distributeSecret(
   plan: SecretBootstrapPlan,
   secret: BootstrapSecret,
@@ -884,24 +905,62 @@ async function distributeSecret(
   const runCommand = input.runCommand ?? runBootstrapCommand;
   const fetchCredential = input.fetch ?? fetch;
   await writeDopplerSecret(plan, secret, value, runCommand, input.environment);
+  let deliveredDestinations = 1;
   for (const consumer of secret.consumers) {
-    if (consumer.kind === "github-environment") {
-      await writeGithubSecret(
-        plan,
-        consumer,
-        value,
-        runCommand,
-        input.environment,
-      );
-    } else {
-      await writeCloudflareWorkerSecret(
-        plan,
-        consumer,
-        value,
-        fetchCredential,
-        input.environment,
+    try {
+      if (consumer.kind === "github-environment") {
+        await writeGithubSecret(
+          plan,
+          consumer,
+          value,
+          runCommand,
+          input.environment,
+        );
+      } else {
+        await writeCloudflareWorkerSecret(
+          plan,
+          consumer,
+          value,
+          fetchCredential,
+          input.environment,
+        );
+      }
+      deliveredDestinations += 1;
+    } catch (error_) {
+      throw new PartialSecretDistributionError(
+        secret.id,
+        deliveredDestinations,
+        error_,
       );
     }
+  }
+}
+
+async function distributeSecretWithRollback(
+  plan: SecretBootstrapPlan,
+  secret: BootstrapSecret,
+  source: SecretSourceValue,
+  input: ExecuteSecretBootstrapInput,
+): Promise<void> {
+  try {
+    await distributeSecret(plan, secret, source.value, input);
+  } catch (distributionError) {
+    if (distributionError instanceof PartialSecretDistributionError) {
+      throw distributionError;
+    }
+    if (!source.rollback) throw distributionError;
+    try {
+      await source.rollback();
+    } catch (rollbackError) {
+      const rollbackMessage = rollbackError instanceof Error
+        ? rollbackError.message
+        : "unknown rollback failure";
+      throw new Error(
+        `Secret '${secret.id}' distribution failed and source rollback also failed (${rollbackMessage})`,
+        { cause: distributionError },
+      );
+    }
+    throw distributionError;
   }
 }
 
@@ -930,8 +989,8 @@ export async function executeSecretBootstrap(
     if (completed.has(secret.id)) continue;
     const checkpoint = checkpointForSecret(secret);
     if (checkpoint && !acknowledged.has(checkpoint)) continue;
-    const value = await resolveSecretValue(input.plan, secret, input);
-    await distributeSecret(input.plan, secret, value, input);
+    const source = await resolveSecretValue(input.plan, secret, input);
+    await distributeSecretWithRollback(input.plan, secret, source, input);
     completed.add(secret.id);
     state = {
       ...state,

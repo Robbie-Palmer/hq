@@ -10,12 +10,17 @@ import {
 import {
   secretBootstrapPlanSchema,
   type CredentialFetch,
+  type SecretSourceValue,
 } from "../src/secret-bootstrap.js";
 
 const BOOTSTRAP_PERMISSION_ID = "b".repeat(32);
 const DOWNSTREAM_PERMISSION_ID = "d".repeat(32);
 const R2_PERMISSION_ID = "e".repeat(32);
 const R2_BUCKET_PERMISSION_ID = "f".repeat(32);
+
+function sourceValue(source: string | SecretSourceValue): string {
+  return typeof source === "string" ? source : source.value;
+}
 
 function plan() {
   return secretBootstrapPlanSchema.parse({
@@ -248,14 +253,14 @@ describe("Cloudflare account-token provisioner", () => {
     const secret = currentPlan.secrets[0];
     if (!secret) throw new Error("missing test secret");
     const { fetchCredential, requests } = conformantFetch();
-    const value = await createCloudflareAccountToken({
+    const source = await createCloudflareAccountToken({
       plan: currentPlan,
       secret,
       environment,
       fetch: fetchCredential,
     });
 
-    expect(value).toBe("generated-secret");
+    expect(sourceValue(source)).toBe("generated-secret");
     const creation = requests.find(({ init }) => init.method === "POST");
     expect(creation?.url.pathname).toBe(
       "/client/v4/accounts/account-123/tokens",
@@ -304,14 +309,14 @@ describe("Cloudflare account-token provisioner", () => {
       return base.fetchCredential(url, init);
     };
 
-    const serialized = await createCloudflareR2ParentCredentials({
+    const source = await createCloudflareR2ParentCredentials({
       plan: currentPlan,
       secret,
       environment,
       fetch: fetchCredential,
     });
 
-    expect(JSON.parse(serialized)).toEqual({
+    expect(JSON.parse(sourceValue(source))).toEqual({
       schemaVersion: 1,
       apiToken: "generated-secret",
       accessKeyId: "created-token-id",
@@ -357,6 +362,7 @@ describe("Cloudflare account-token provisioner", () => {
     const secret = currentPlan.secrets[0];
     if (!secret) throw new Error("missing R2 bucket test secret");
     const base = conformantFetch("generated-bucket-secret");
+    let deleted = false;
     const fetchCredential: CredentialFetch = async (url, init) => {
       const authorization = (init.headers as Record<string, string>).Authorization;
       if (
@@ -364,6 +370,13 @@ describe("Cloudflare account-token provisioner", () => {
         authorization === "Bearer generated-bucket-secret"
       ) {
         return jsonResponse({ id: "created-token-id", status: "active" });
+      }
+      if (
+        url.pathname.endsWith("/tokens/created-token-id") &&
+        init.method === "DELETE"
+      ) {
+        deleted = true;
+        return jsonResponse({ id: "created-token-id" });
       }
       if (url.pathname.endsWith("/tokens/created-token-id")) {
         return jsonResponse({ policies: [{
@@ -377,14 +390,14 @@ describe("Cloudflare account-token provisioner", () => {
       return base.fetchCredential(url, init);
     };
 
-    const serialized = await createCloudflareR2BucketCredentials({
+    const source = await createCloudflareR2BucketCredentials({
       plan: currentPlan,
       secret,
       environment,
       fetch: fetchCredential,
     });
 
-    expect(JSON.parse(serialized)).toEqual({
+    expect(JSON.parse(sourceValue(source))).toEqual({
       schemaVersion: 1,
       accountId: "account-123",
       jurisdiction: "default",
@@ -404,6 +417,11 @@ describe("Cloudflare account-token provisioner", () => {
         },
       }],
     });
+    if (typeof source === "string" || !source.rollback) {
+      throw new Error("bucket credential source did not provide rollback");
+    }
+    await source.rollback();
+    expect(deleted).toBe(true);
   });
 
   it("rejects an account-only permission scope for bucket credentials", async () => {
@@ -581,6 +599,7 @@ describe("Cloudflare account-token provisioner", () => {
     ];
     for (const testCase of cases) {
       const base = conformantFetch();
+      let deleted = false;
       const fetchCredential: CredentialFetch = async (url, init) => {
         if (
           url.pathname.endsWith("/tokens/verify") &&
@@ -588,6 +607,13 @@ describe("Cloudflare account-token provisioner", () => {
             "Bearer generated-secret"
         ) {
           return jsonResponse({ id: testCase.verifyId, status: "active" });
+        }
+        if (
+          url.pathname.endsWith("/tokens/created-token-id") &&
+          init.method === "DELETE"
+        ) {
+          deleted = true;
+          return jsonResponse({ id: "created-token-id" });
         }
         if (url.pathname.endsWith("/tokens/created-token-id")) {
           return jsonResponse({ policies: testCase.policies });
@@ -602,6 +628,7 @@ describe("Cloudflare account-token provisioner", () => {
           fetch: fetchCredential,
         }),
       ).rejects.toThrow(testCase.expected);
+      expect(deleted).toBe(true);
     }
   });
 

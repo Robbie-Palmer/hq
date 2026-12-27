@@ -6,6 +6,7 @@ import {
   type CredentialFetch,
   type SecretBootstrapPlan,
   type SecretSourceExtension,
+  type SecretSourceValue,
 } from "./secret-bootstrap.js";
 
 const CLOUDFLARE_ACCOUNT_TOKEN_WRITE = "Account API Tokens Write";
@@ -151,6 +152,62 @@ async function cloudflareRequest(
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
   });
+}
+
+async function revokeCreatedToken(input: {
+  accountId: string;
+  fetch: CredentialFetch;
+  provisionerToken: string;
+  tokenId: string;
+}): Promise<void> {
+  try {
+    const response = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(input.accountId)}/tokens/${encodeURIComponent(input.tokenId)}`,
+      input.provisionerToken,
+      { method: "DELETE" },
+    );
+    await responseJson(response, "Cloudflare token cleanup");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown cleanup failure";
+    throw new Error(
+      `Cloudflare token '${input.tokenId}' cleanup failed (${message}); revoke it manually`,
+    );
+  }
+}
+
+function tokenSource(
+  value: string,
+  cleanup: Parameters<typeof revokeCreatedToken>[0],
+): SecretSourceValue {
+  return {
+    value,
+    rollback: () => revokeCreatedToken(cleanup),
+  };
+}
+
+async function cleanupValidationFailure(input: {
+  accountId: string;
+  failure: unknown;
+  fetch: CredentialFetch;
+  label: string;
+  provisionerToken: string;
+  tokenId: string;
+}): Promise<never> {
+  try {
+    await revokeCreatedToken(input);
+  } catch (cleanupError) {
+    const validationMessage = input.failure instanceof Error
+      ? input.failure.message
+      : "unknown validation failure";
+    const cleanupMessage = cleanupError instanceof Error
+      ? cleanupError.message
+      : "unknown cleanup failure";
+    throw new Error(
+      `${input.label} '${input.tokenId}' failed post-creation validation (${validationMessage}) and automatic cleanup (${cleanupMessage})`,
+    );
+  }
+  throw input.failure;
 }
 
 function parseSafe<T>(schema: z.ZodType<T>, value: unknown, operation: string): T {
@@ -409,11 +466,17 @@ export const createCloudflareAccountToken: SecretSourceExtension = async (input)
       }),
     },
   );
-  return parseSafe(
+  const created = parseSafe(
     createTokenResponseSchema,
     await responseJson(response, "Cloudflare account-token creation"),
     "Cloudflare account-token creation",
-  ).result.value;
+  ).result;
+  return tokenSource(created.value, {
+    accountId,
+    fetch: input.fetch,
+    provisionerToken: token,
+    tokenId: created.id,
+  });
 };
 
 export const createCloudflareR2ParentCredentials: SecretSourceExtension = async (
@@ -466,41 +529,57 @@ export const createCloudflareR2ParentCredentials: SecretSourceExtension = async 
     "Cloudflare R2 parent-token creation",
   ).result;
 
-  const verifyResponse = await cloudflareRequest(
-    input.fetch,
-    `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/verify`,
-    created.value,
-  );
-  const verified = parseSafe(
-    verifyResponseSchema,
-    await responseJson(verifyResponse, "Cloudflare R2 parent-token verification"),
-    "Cloudflare R2 parent-token verification",
-  );
-  if (verified.result.id !== created.id) {
-    throw new Error("Cloudflare R2 parent-token verification returned the wrong token");
+  try {
+    const verifyResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/verify`,
+      created.value,
+    );
+    const verified = parseSafe(
+      verifyResponseSchema,
+      await responseJson(verifyResponse, "Cloudflare R2 parent-token verification"),
+      "Cloudflare R2 parent-token verification",
+    );
+    if (verified.result.id !== created.id) {
+      throw new Error("Cloudflare R2 parent-token verification returned the wrong token");
+    }
+
+    const detailsResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
+      provisionerToken,
+    );
+    const details = parseSafe(
+      tokenDetailsResponseSchema,
+      await responseJson(detailsResponse, "Cloudflare R2 parent-token inspection"),
+      "Cloudflare R2 parent-token inspection",
+    );
+    assertR2ParentPolicy({
+      accountId,
+      permissionId: creation.permission_group.id,
+      policies: details.result.policies,
+    });
+  } catch (error_) {
+    await cleanupValidationFailure({
+      accountId,
+      failure: error_,
+      fetch: input.fetch,
+      label: "Cloudflare R2 parent token",
+      provisionerToken,
+      tokenId: created.id,
+    });
   }
 
-  const detailsResponse = await cloudflareRequest(
-    input.fetch,
-    `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
-    provisionerToken,
-  );
-  const details = parseSafe(
-    tokenDetailsResponseSchema,
-    await responseJson(detailsResponse, "Cloudflare R2 parent-token inspection"),
-    "Cloudflare R2 parent-token inspection",
-  );
-  assertR2ParentPolicy({
-    accountId,
-    permissionId: creation.permission_group.id,
-    policies: details.result.policies,
-  });
-
-  return JSON.stringify({
+  return tokenSource(JSON.stringify({
     schemaVersion: 1,
     apiToken: created.value,
     accessKeyId: created.id,
     secretAccessKey: createHash("sha256").update(created.value).digest("hex"),
+  }), {
+    accountId,
+    fetch: input.fetch,
+    provisionerToken,
+    tokenId: created.id,
   });
 };
 
@@ -581,33 +660,26 @@ export const createCloudflareR2BucketCredentials: SecretSourceExtension = async 
       policies: details.result.policies,
     });
   } catch (validationError) {
-    try {
-      const cleanupResponse = await cloudflareRequest(
-        input.fetch,
-        `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
-        provisionerToken,
-        { method: "DELETE" },
-      );
-      await responseJson(cleanupResponse, "Cloudflare R2 bucket-token cleanup");
-    } catch (cleanupError) {
-      const validationMessage = validationError instanceof Error
-        ? validationError.message
-        : "unknown validation failure";
-      const cleanupMessage = cleanupError instanceof Error
-        ? cleanupError.message
-        : "unknown cleanup failure";
-      throw new Error(
-        `Cloudflare R2 bucket token '${created.id}' failed post-creation validation (${validationMessage}) and automatic cleanup (${cleanupMessage}); revoke it manually`,
-      );
-    }
-    throw validationError;
+    await cleanupValidationFailure({
+      accountId,
+      failure: validationError,
+      fetch: input.fetch,
+      label: "Cloudflare R2 bucket token",
+      provisionerToken,
+      tokenId: created.id,
+    });
   }
-  return JSON.stringify({
+  return tokenSource(JSON.stringify({
     schemaVersion: 1,
     accountId,
     jurisdiction: creation.jurisdiction,
     accessKeyId: created.id,
     secretAccessKey: createHash("sha256").update(created.value).digest("hex"),
+  }), {
+    accountId,
+    fetch: input.fetch,
+    provisionerToken,
+    tokenId: created.id,
   });
 };
 
