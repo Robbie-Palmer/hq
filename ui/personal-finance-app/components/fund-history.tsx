@@ -88,13 +88,13 @@ function valuations(
     account.capitalFlows,
   );
 }
-type HistoryChartProps = {
+type HistoryChartProps = Readonly<{
   mode: Mode;
   prices: Quote[];
   tracker: Quote[];
   account?: AccountDetailView;
   positions: PersonalPosition[];
-};
+}>;
 
 function useHistoryChart({
   mode,
@@ -103,7 +103,7 @@ function useHistoryChart({
   account,
   positions,
 }: HistoryChartProps) {
-  const [range, change] = useState<[number, number] | null>(null);
+  const [range, setRange] = useState<[number, number] | null>(null);
   const matched = matchedPrices(prices, tracker);
   const quotes = mode === "returns" && matched.length > 1 ? matched : prices;
   const accountHistory =
@@ -133,7 +133,7 @@ function useHistoryChart({
   const time = (t: number) => format(new Date(t * 86400000), "d MMM yy");
   return {
     accountHistory,
-    change,
+    change: setRange,
     data,
     dates,
     end,
@@ -150,7 +150,7 @@ function useHistoryChart({
 
 type HistoryModel = ReturnType<typeof useHistoryChart>;
 
-function HistoryIntro({ model }: { model: HistoryModel }) {
+function HistoryIntro({ model }: Readonly<{ model: HistoryModel }>) {
   if (model.mode === "returns")
     return (
       <p className="text-muted-foreground">
@@ -172,7 +172,7 @@ function HistoryIntro({ model }: { model: HistoryModel }) {
   );
 }
 
-function LatestHistoryValues({ model }: { model: HistoryModel }) {
+function LatestHistoryValues({ model }: Readonly<{ model: HistoryModel }>) {
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-2">
       {model.series.map((series) => {
@@ -198,7 +198,7 @@ function LatestHistoryValues({ model }: { model: HistoryModel }) {
   );
 }
 
-function HistoryPlot({ model }: { model: HistoryModel }) {
+function HistoryPlot({ model }: Readonly<{ model: HistoryModel }>) {
   if (model.series.length === 0) return <p>No observations available yet.</p>;
   return (
     <>
@@ -227,7 +227,7 @@ function HistoryPlot({ model }: { model: HistoryModel }) {
   );
 }
 
-function HistoryNotes({ model }: { model: HistoryModel }) {
+function HistoryNotes({ model }: Readonly<{ model: HistoryModel }>) {
   if (model.mode === "returns")
     return (
       <p className="text-xs text-muted-foreground">
@@ -267,12 +267,12 @@ function HistoryChart(props: HistoryChartProps) {
   );
 }
 type Review = ReturnType<typeof statementPosition>;
-type PositionEditorProps = {
+type PositionEditorProps = Readonly<{
   account: AccountDetailView;
   householdId: string;
   catalogue: CatalogueState;
   positions: PersonalPosition[];
-};
+}>;
 
 function usePositionEditor({
   account,
@@ -282,8 +282,8 @@ function usePositionEditor({
 }: PositionEditorProps) {
   const prefix = useId();
   const [review, setReview] = useState<Review>();
-  const [reading, busy] = useState(false);
-  const [error, warn] = useState("");
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState("");
   const ref = { householdId, sourceId: `account-${account.id}` };
   const wrapper = account.taxWrapper === "isa" ? "isa" : "pension";
   const product = wrapper === "isa" ? "Vanguard ISA" : "Vanguard SIPP";
@@ -305,31 +305,34 @@ function usePositionEditor({
   }
   async function read(file: File) {
     setReview(undefined);
-    warn("");
-    busy(true);
+    setError("");
+    setReading(true);
     try {
       const result = statementPosition(await vanguardPdf(file), ref, wrapper);
       if (result.position.date > today)
         throw new Error("Check the statement date.");
       setReview(result);
     } catch (e) {
-      warn(e instanceof Error ? e.message : "Could not read this statement.");
+      setError(
+        e instanceof Error ? e.message : "Could not read this statement.",
+      );
     } finally {
-      busy(false);
+      setReading(false);
     }
   }
   function reviewManual(form: FormData) {
-    warn("");
+    setError("");
+    const cash = form.get("cash");
     const parsed = PersonalPosition.safeParse({
       ...ref,
       isin: globalAllCap.isin,
       date: form.get("date"),
       units: Number(form.get("units")),
-      cashMinor: minorUnits(String(form.get("cash"))),
+      cashMinor: minorUnits(typeof cash === "string" ? cash : ""),
       closingMinor: null,
     });
     if (parsed.success) setReview({ position: parsed.data, difference: 0 });
-    else warn("Check the date, units and cash.");
+    else setError("Check the date, units and cash.");
   }
   return {
     error,
@@ -344,14 +347,15 @@ function usePositionEditor({
     save,
     setReview,
     today,
-    warn,
     wrapper,
   };
 }
 
 type PositionModel = ReturnType<typeof usePositionEditor>;
 
-function PositionHistory({ positions }: { positions: PersonalPosition[] }) {
+function PositionHistory({
+  positions,
+}: Readonly<{ positions: PersonalPosition[] }>) {
   return positions.map((position) => (
     <div
       key={position.date}
@@ -370,7 +374,7 @@ function PositionHistory({ positions }: { positions: PersonalPosition[] }) {
   ));
 }
 
-function StatementUpload({ model }: { model: PositionModel }) {
+function StatementUpload({ model }: Readonly<{ model: PositionModel }>) {
   return (
     <label htmlFor={model.prefix} className="grid max-w-sm gap-1">
       Read {model.product} from PDF
@@ -388,7 +392,7 @@ function StatementUpload({ model }: { model: PositionModel }) {
   );
 }
 
-function ManualPositionFields({ model }: { model: PositionModel }) {
+function ManualPositionFields({ model }: Readonly<{ model: PositionModel }>) {
   return (
     <>
       <label htmlFor={`${model.prefix}-date`}>
@@ -429,7 +433,7 @@ function ManualPositionFields({ model }: { model: PositionModel }) {
   );
 }
 
-function ManualPositionForm({ model }: { model: PositionModel }) {
+function ManualPositionForm({ model }: Readonly<{ model: PositionModel }>) {
   return (
     <details>
       <summary className="cursor-pointer">
@@ -455,10 +459,10 @@ function ManualPositionForm({ model }: { model: PositionModel }) {
 function PositionReview({
   account,
   model,
-}: {
+}: Readonly<{
   account: AccountDetailView;
   model: PositionModel;
-}) {
+}>) {
   const { pending, review } = model;
   if (!pending || !review) return null;
   return (
@@ -520,11 +524,11 @@ function PositionEditor(props: PositionEditorProps) {
         <ManualPositionForm model={model} />
         <PositionReview account={props.account} model={model} />
       </fieldset>
-      <p role="status">
+      <output>
         {model.reading
           ? "Reading statement…"
           : model.error || props.catalogue.message}
-      </p>
+      </output>
     </div>
   );
 }
@@ -561,36 +565,36 @@ function linkedAccounts(
           ))),
   );
 }
-type FundHistoryProps = {
+type FundHistoryProps = Readonly<{
   accounts: AccountDetailView[];
   householdId: string;
-};
+}>;
 
 function useFundHistory({ accounts, householdId }: FundHistoryProps) {
   const market = useFundMarket(true);
   const tracker = useFundMarket(true, sp500Tracker.isin);
   const catalogue = useCatalogue();
-  const [mode, selectMode] = useState<Mode>("returns");
-  const [id, chooseAccount] = useState("");
+  const [mode, setMode] = useState<Mode>("returns");
+  const [id, setId] = useState("");
   const eligible = linkedAccounts(accounts, catalogue, householdId);
   const account = eligible.find((item) => item.id === id) ?? eligible[0];
   const positions = matchingPositions(catalogue, householdId, account?.id);
   return {
     account,
     catalogue,
-    chooseAccount,
+    chooseAccount: setId,
     eligible,
     market,
     mode,
     positions,
-    selectMode,
+    selectMode: setMode,
     tracker,
   };
 }
 
 type FundHistoryModel = ReturnType<typeof useFundHistory>;
 
-function FundHistoryModes({ model }: { model: FundHistoryModel }) {
+function FundHistoryModes({ model }: Readonly<{ model: FundHistoryModel }>) {
   return (
     <div className="flex flex-wrap gap-2">
       {(Object.keys(modes) as Mode[]).map((mode) => (
@@ -608,7 +612,7 @@ function FundHistoryModes({ model }: { model: FundHistoryModel }) {
   );
 }
 
-function ValuationAccount({ model }: { model: FundHistoryModel }) {
+function ValuationAccount({ model }: Readonly<{ model: FundHistoryModel }>) {
   if (model.mode !== "value") return null;
   if (!model.account)
     return (
@@ -634,9 +638,9 @@ function ValuationAccount({ model }: { model: FundHistoryModel }) {
   );
 }
 
-function FundMarketHistory({ model }: { model: FundHistoryModel }) {
+function FundMarketHistory({ model }: Readonly<{ model: FundHistoryModel }>) {
   if ([model.market, model.tracker].includes(undefined))
-    return <p role="status">Loading prices…</p>;
+    return <output>Loading prices…</output>;
   return (
     <>
       {!model.market?.prices.length ? (

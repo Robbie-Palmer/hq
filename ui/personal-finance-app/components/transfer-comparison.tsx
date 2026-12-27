@@ -32,12 +32,12 @@ function TransferResults({
   years,
   compareGrowth,
   compareMove,
-}: {
+}: Readonly<{
   result: NonNullable<ReturnType<typeof partialTransfer>>;
   years: number;
   compareGrowth: boolean;
   compareMove: boolean;
-}) {
+}>) {
   const horizon = `${years} ${years === 1 ? "year" : "years"}`;
   return (
     <div
@@ -74,13 +74,16 @@ function TransferResults({
       {result.catchUp !== 0 && (
         <p>
           SIPP starts {money.format(Math.abs(result.initialGap))} behind ·{" "}
-          {result.catchUp === null
-            ? "No catch-up at these returns and fees"
-            : `Break-even after ${result.catchUp} ${result.catchUp === 1 ? "month" : "months"}`}
+          {catchUpText(result.catchUp)}
         </p>
       )}
     </div>
   );
+}
+
+function catchUpText(months: number | null) {
+  if (months === null) return "No catch-up at these returns and fees";
+  return `Break-even after ${months} ${months === 1 ? "month" : "months"}`;
 }
 
 function useTransferComparison(fund: CatalogueEntry) {
@@ -95,7 +98,7 @@ function useTransferComparison(fund: CatalogueEntry) {
       : initial);
   const number = (id: string) => {
     const text = value(id, fields.find(([name]) => name === id)?.[2] ?? "");
-    return text === "" ? NaN : Number(text);
+    return text === "" ? Number.NaN : Number(text);
   };
   const change = (id: string, next: string) => {
     setValues((current) => ({ ...current, [key(id)]: next }));
@@ -119,7 +122,7 @@ function useTransferComparison(fund: CatalogueEntry) {
 
 type TransferModel = ReturnType<typeof useTransferComparison>;
 
-function TransferFields({ model }: { model: TransferModel }) {
+function TransferFields({ model }: Readonly<{ model: TransferModel }>) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {fields.map(([id, label, initial, min, max]) => (
@@ -144,7 +147,9 @@ function TransferFields({ model }: { model: TransferModel }) {
   );
 }
 
-export function TransferComparison({ fund }: { fund: CatalogueEntry }) {
+export function TransferComparison({
+  fund,
+}: Readonly<{ fund: CatalogueEntry }>) {
   const model = useTransferComparison(fund);
   return (
     <details className="space-y-3 rounded-md border p-3 text-xs">

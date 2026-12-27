@@ -55,9 +55,9 @@ export function partialTransfer(input: {
     .minus(1)
     .times(100);
   const netRatio = sippAnnual.div(workplaceAnnual);
-  const catchUp = staying.lte(moving)
-    ? 0
-    : netRatio.lte(1)
+  let catchUp: number | null = 0;
+  if (staying.gt(moving))
+    catchUp = netRatio.lte(1)
       ? null
       : staying.div(moving).ln().div(netRatio.ln()).times(12).ceil().toNumber();
   return {
