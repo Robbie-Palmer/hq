@@ -886,6 +886,16 @@ async function writeCloudflareWorkerSecret(
   }
 }
 
+class PartialSecretDistributionError extends Error {
+  constructor(secretId: string, deliveredDestinations: number, cause: unknown) {
+    super(
+      `Secret '${secretId}' reached ${deliveredDestinations} destination(s) before a later delivery failed; the source remains active for recovery`,
+      { cause },
+    );
+    this.name = "PartialSecretDistributionError";
+  }
+}
+
 async function distributeSecret(
   plan: SecretBootstrapPlan,
   secret: BootstrapSecret,
@@ -895,22 +905,32 @@ async function distributeSecret(
   const runCommand = input.runCommand ?? runBootstrapCommand;
   const fetchCredential = input.fetch ?? fetch;
   await writeDopplerSecret(plan, secret, value, runCommand, input.environment);
+  let deliveredDestinations = 1;
   for (const consumer of secret.consumers) {
-    if (consumer.kind === "github-environment") {
-      await writeGithubSecret(
-        plan,
-        consumer,
-        value,
-        runCommand,
-        input.environment,
-      );
-    } else {
-      await writeCloudflareWorkerSecret(
-        plan,
-        consumer,
-        value,
-        fetchCredential,
-        input.environment,
+    try {
+      if (consumer.kind === "github-environment") {
+        await writeGithubSecret(
+          plan,
+          consumer,
+          value,
+          runCommand,
+          input.environment,
+        );
+      } else {
+        await writeCloudflareWorkerSecret(
+          plan,
+          consumer,
+          value,
+          fetchCredential,
+          input.environment,
+        );
+      }
+      deliveredDestinations += 1;
+    } catch (error_) {
+      throw new PartialSecretDistributionError(
+        secret.id,
+        deliveredDestinations,
+        error_,
       );
     }
   }
@@ -925,6 +945,9 @@ async function distributeSecretWithRollback(
   try {
     await distributeSecret(plan, secret, source.value, input);
   } catch (distributionError) {
+    if (distributionError instanceof PartialSecretDistributionError) {
+      throw distributionError;
+    }
     if (!source.rollback) throw distributionError;
     try {
       await source.rollback();
