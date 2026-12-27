@@ -471,7 +471,8 @@
     {
       "description": "Media stack images run unattended against real data - group and review bumps by hand instead of automerging",
       "matchManagers": [
-        "custom.regex"
+        "custom.regex",
+        "kubernetes"
       ],
       "matchDepNames": [
         "lscr.io/linuxserver/prowlarr",
@@ -479,7 +480,8 @@
         "lscr.io/linuxserver/radarr",
         "lscr.io/linuxserver/qbittorrent",
         "jellyfin/jellyfin",
-        "ghcr.io/recyclarr/recyclarr"
+        "ghcr.io/recyclarr/recyclarr",
+        "ghcr.io/vavallee/bindery"
       ],
       "groupName": "media stack images",
       "minimumReleaseAge": "7 days",

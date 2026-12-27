@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     coverage: {
       provider: "v8",
-      reporter: ["text", "lcovonly"],
+      reporter: ["text", ["lcovonly", { projectRoot: "../.." }]],
       reportsDirectory: "coverage",
     },
   },

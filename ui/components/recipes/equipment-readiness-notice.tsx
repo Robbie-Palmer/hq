@@ -1,8 +1,8 @@
+import { Button } from "@hq/ui/button";
+import { cn } from "@hq/ui/styles";
 import { Wrench } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import type { EquipmentMatch } from "@/lib/domain/equipment-readiness";
-import { cn } from "@/lib/generic/styles";
 
 export function EquipmentWarning({
   match,

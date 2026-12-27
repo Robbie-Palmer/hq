@@ -43,6 +43,10 @@ UIs use the same profile's `preview_links` list, whose `name` and `mount_path`
 fields control the rendered link. Adding or renaming a previewable GUI changes
 the PR section through its profile alone.
 
+The Long Sum uses a `standalone-ui` component. Finance-only changes skip
+the shared Pages preview and Recipe backend. UI CI runs the finance browser
+checks against the standalone export instead.
+
 ## Runtime safeguards
 
 - Preview Workers use direct pooled Neon URLs and never receive the production

@@ -119,3 +119,32 @@ preservation, voice preservation, useful-edit yield, and review time. It also
 keeps each failing case visible when aggregate rates look acceptable. A passage
 producer is eligible for the default loop only when every declared gate passes;
 `reject` and `gather-more-evidence` decisions keep it review-only.
+
+## Supervised Grammarly Docs handoff
+
+The command copies the source to the system clipboard and opens Grammarly Docs:
+
+```sh
+mise //packages/writing-editor-domain:grammarly-handoff -- \
+  --source ../../path/to/document.mdx \
+  --grammarly-url 'https://coda.grammarly.com/d/your-review-document' \
+  --manual-baseline-seconds 180 \
+  --receipt /tmp/grammarly-handoff-receipt.json
+```
+
+If `--grammarly-url` is omitted, the command opens `https://app.grammarly.com/`.
+Use the URL of a dedicated review document to open the known editor directly.
+Paste the clipboard into Grammarly, review every suggestion, then copy the full
+edited draft and press Enter in the terminal. The command shows a unified diff
+and discards the returned text. It never writes the source.
+
+The optional receipt contains hashes and timing, not draft text. The command
+does not inspect Grammarly's page, automate suggestions, or store browser
+credentials. The clipboard temporarily holds the source and edited draft. The
+command does not clear it, so replace sensitive clipboard contents after the
+run.
+
+Grammarly can flatten MDX structure. Use the repository's
+`$grammarly-mdx-roundtrip` skill to merge the edited prose into the current
+source while restoring frontmatter, links, code, and JSX. Review the resulting
+diff before committing it.

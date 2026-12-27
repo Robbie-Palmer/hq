@@ -1,7 +1,7 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@hq/ui/badge";
+import { cn } from "@hq/ui/styles";
 import type { ProjectStatus } from "@/lib/api/projects";
 import { PROJECT_STATUS_CONFIG } from "@/lib/domain/project/project";
-import { cn } from "@/lib/generic/styles";
 
 interface ProjectStatusBadgeProps {
   status: ProjectStatus;

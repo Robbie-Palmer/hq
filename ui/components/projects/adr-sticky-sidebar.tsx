@@ -1,8 +1,8 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import { useNavbarVisibility } from "@/hooks/use-navbar-visibility";
 import type { ProjectWithADRs } from "@/lib/api/projects";
-import { cn } from "@/lib/generic/styles";
 import { ADRNavContent } from "./adr-nav-content";
 
 interface ADRStickySidebarProps {
