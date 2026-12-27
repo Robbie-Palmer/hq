@@ -191,6 +191,17 @@ it("includes the missed market move, one-off costs and both annual fees in the g
   expect(partialTransfer({ ...input, sippGrowth: 10 })?.catchUp).toBe(7);
 });
 
+it("does not report catch-up for a sub-penny initial gap", () => {
+  expect(
+    partialTransfer({
+      ...transfer,
+      workplaceGrowth: 0,
+      sippGrowth: 1,
+      missedMove: 0.00001,
+    }),
+  ).toMatchObject({ initialGap: 0, catchUp: 0 });
+});
+
 it.each(["workplaceGrowth", "sippGrowth"])(
   "rejects an impossible %s",
   (key) => {

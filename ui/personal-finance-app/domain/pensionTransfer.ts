@@ -1,5 +1,22 @@
 import { Decimal, settle } from "finance-money";
 
+function catchUpMonths(
+  initialGap: number,
+  staying: Decimal,
+  moving: Decimal,
+  netRatio: Decimal,
+) {
+  if (initialGap >= 0) return 0;
+  if (netRatio.lte(1)) return null;
+  return staying
+    .div(moving)
+    .ln()
+    .div(netRatio.ln())
+    .times(12)
+    .ceil()
+    .toNumber();
+}
+
 // Compare only the transferred tranche. Payroll and the remaining pot are common to both paths.
 export function partialTransfer(input: {
   amount: number;
@@ -55,11 +72,8 @@ export function partialTransfer(input: {
     .minus(1)
     .times(100);
   const netRatio = sippAnnual.div(workplaceAnnual);
-  let catchUp: number | null = 0;
-  if (staying.gt(moving))
-    catchUp = netRatio.lte(1)
-      ? null
-      : staying.div(moving).ln().div(netRatio.ln()).times(12).ceil().toNumber();
+  const initialGap = settle(moving.minus(staying));
+  const catchUp = catchUpMonths(initialGap, staying, moving, netRatio);
   return {
     kept: settle(kept),
     transferred: settle(transferred),
@@ -71,7 +85,7 @@ export function partialTransfer(input: {
         .times(factor(workplaceGrowth).times(afterSippFees).pow(years))
         .minus(kept),
     ),
-    initialGap: settle(moving.minus(staying)),
+    initialGap,
     neutralDifference: settle(
       transferred.minus(new Decimal(amount).times(workplaceAnnual.pow(years))),
     ),

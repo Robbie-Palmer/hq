@@ -76,6 +76,10 @@ function chartRows(rows: Array<{ date: string; positionDate?: string }>) {
     time: Date.parse(date) / 86400000,
   }));
 }
+function chartDay(time: number) {
+  const date = new Date(time * 86400000).toISOString().slice(0, 10);
+  return format(parseISO(date), "d MMM yy");
+}
 function valuations(
   prices: Quote[],
   positions: PersonalPosition[],
@@ -129,7 +133,6 @@ function useHistoryChart({
     }))
     .filter((s) => data.some((row) => row[s.id] !== undefined));
   const print = mode === "returns" ? percent : money;
-  const time = (t: number) => format(new Date(t * 86400000), "d MMM yy");
   return {
     accountHistory,
     change: setRange,
@@ -143,7 +146,7 @@ function useHistoryChart({
     print,
     series,
     start,
-    time,
+    time: chartDay,
   };
 }
 
@@ -198,23 +201,28 @@ function LatestHistoryValues({ model }: Readonly<{ model: HistoryModel }>) {
 }
 
 function HistoryPlot({ model }: Readonly<{ model: HistoryModel }>) {
-  if (model.series.length === 0) return <p>No observations available yet.</p>;
   return (
     <>
-      <LatestHistoryValues model={model} />
-      <PlanningSeriesChart
-        label={modes[model.mode]}
-        series={model.series}
-        data={model.data}
-        timeLabel={model.time}
-        formatValue={
-          model.mode === "returns"
-            ? (value) => `${Number(value.toFixed(1))}%`
-            : (value) => formatCurrencyAxisTick(value, "GBP")
-        }
-        formatTooltipValue={model.print}
-        fitValues
-      />
+      {model.series.length === 0 ? (
+        <p>No observations available yet.</p>
+      ) : (
+        <>
+          <LatestHistoryValues model={model} />
+          <PlanningSeriesChart
+            label={modes[model.mode]}
+            series={model.series}
+            data={model.data}
+            timeLabel={model.time}
+            formatValue={
+              model.mode === "returns"
+                ? (value) => `${Number(value.toFixed(1))}%`
+                : (value) => formatCurrencyAxisTick(value, "GBP")
+            }
+            formatTooltipValue={model.print}
+            fitValues
+          />
+        </>
+      )}
       <PlanningDateRange
         name={modes[model.mode]}
         dates={model.dates}
@@ -638,7 +646,10 @@ function ValuationAccount({ model }: Readonly<{ model: FundHistoryModel }>) {
 }
 
 function FundMarketHistory({ model }: Readonly<{ model: FundHistoryModel }>) {
-  if ([model.market, model.tracker].includes(undefined))
+  if (
+    model.market === undefined ||
+    (model.mode === "returns" && model.tracker === undefined)
+  )
     return <output>Loading prices…</output>;
   return (
     <>

@@ -553,6 +553,23 @@ it("finds a private fund, previews without assets, then saves only its share and
   );
 });
 
+it("shows unit prices while the tracker loads and preserves calendar dates", async () => {
+  vi.stubEnv("TZ", "America/New_York");
+  stubResizeObserver();
+  const pending = new Promise<Response>(() => {});
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith(market.isin) ? Response.json(market) : pending,
+    ),
+  );
+  render(<FundHistory householdId="household" accounts={[]} />);
+  expect(screen.getByText("Loading prices…")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Unit price" }));
+  expect(await screen.findByText("2 Oct 26")).toBeInTheDocument();
+  expect(screen.queryByText("Loading prices…")).toBeNull();
+});
+
 it("keeps a private SIPP separate from an aggregate pension and stops estimates after a transfer", async () => {
   const householdId = "11111111-1111-4111-8111-111111111111";
   const account = {
@@ -621,10 +638,7 @@ it("keeps a private SIPP separate from an aggregate pension and stops estimates 
       expectedAnnualReturn: 0.05,
       createdAt: "2026-10-01",
     },
-    [
-      { accountId: "pot", date: "2026-10-01", balance: 1000 },
-      { accountId: "pot", date: "2026-10-02", balance: 1100 },
-    ],
+    [{ accountId: "pot", date: "2026-10-01", balance: 1000 }],
     [
       {
         id: "deposit",
@@ -637,6 +651,15 @@ it("keeps a private SIPP separate from an aggregate pension and stops estimates 
   rerender(<FundHistory householdId={householdId} accounts={[transferred]} />);
   expect(screen.queryByText("£60.12")).toBeNull();
   expect(screen.getByText(/A later cash movement/)).toBeInTheDocument();
+  fireEvent.keyDown(
+    screen.getByRole("slider", { name: "My valuations start" }),
+    { key: "ArrowRight" },
+  );
+  expect(
+    screen.getByText("No observations available yet."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Full range" }));
+  expect(screen.getByText("£1,000.00")).toBeInTheDocument();
 });
 
 it("allows a first SIPP position for a partially allocated pension", async () => {

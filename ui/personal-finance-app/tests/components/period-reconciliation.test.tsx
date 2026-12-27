@@ -29,6 +29,11 @@ type Tooltip = {
     formatHeading: (value: string | number) => string;
   }>;
 };
+type Reference = {
+  x?: number;
+  y?: number;
+  ifOverflow?: string;
+};
 vi.mock("recharts", () => {
   const group = ({ children }: { children: ReactNode }) => (
     <div>{children}</div>
@@ -53,8 +58,14 @@ vi.mock("recharts", () => {
     Tooltip: vi.fn(({ content }: Tooltip) => (
       <span data-testid="tooltip">{content.props.formatValue(120.5)}</span>
     )),
-    ReferenceLine: ({ x }: { x?: number }) =>
-      x == null ? null : <span data-testid="marker">{x}</span>,
+    ReferenceLine: ({ x, y, ifOverflow }: Reference) =>
+      x == null ? (
+        <span data-testid="zero-line" data-overflow={ifOverflow}>
+          {y}
+        </span>
+      ) : (
+        <span data-testid="marker">{x}</span>
+      ),
     Bar: () => <span>Retained bars</span>,
     Line: ({ dot }: { dot: boolean }) =>
       dot ? <span>Visible points</span> : null,
@@ -112,6 +123,26 @@ describe("spending review", () => {
       />,
     );
     expect(screen.getByText("Visible points")).toBeVisible();
+  });
+  it("does not extend a fitted value domain to zero", () => {
+    render(
+      <PlanningSeriesChart
+        label="Prices"
+        series={[{ id: "price", label: "Price", color: "var(--chart-1)" }]}
+        data={[
+          { time: 1, price: 100 },
+          { time: 2, price: 110 },
+        ]}
+        timeLabel={String}
+        formatValue={String}
+        formatTooltipValue={String}
+        fitValues
+      />,
+    );
+    expect(screen.getByTestId("zero-line")).toHaveAttribute(
+      "data-overflow",
+      "discard",
+    );
   });
   it("shows the latest period, with amounts down to the penny and a dated chart marker", () => {
     render(<SpendingReview currency="GBP" periods={periods} hasIncome />);

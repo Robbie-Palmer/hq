@@ -88,7 +88,7 @@ export function PlanningSeriesChart({
               />
             }
           />
-          {referenceLines(selected)}
+          {referenceLines(selected, fitValues)}
           {stacked ? plotBars(series) : plotLines(series, data)}
         </Chart>
       </ResponsiveContainer>
@@ -122,14 +122,14 @@ function plotLines(
   ));
 }
 
-function referenceLines(selected?: number) {
+function referenceLines(selected: number | undefined, fitValues: boolean) {
   return (
     <>
       <ReferenceLine
         y={0}
         stroke="var(--muted-foreground)"
         strokeDasharray="5 4"
-        ifOverflow="extendDomain"
+        ifOverflow={fitValues ? "discard" : "extendDomain"}
       />
       {selected != null && (
         <ReferenceLine
