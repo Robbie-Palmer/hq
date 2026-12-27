@@ -18,6 +18,7 @@ from typing import Any, Literal, cast
 import numpy as np
 from openslide import OpenSlide, OpenSlideError
 
+from .tiff_fixtures import load_fixture_manifest
 from .tiff_gpu_contracts import (
     AccessPattern,
     ReaderGeometry,
@@ -53,10 +54,6 @@ def parse_batch_sizes(value: int | str | tuple[int, ...]) -> tuple[int, ...]:
         return tuple(int(part.strip()) for part in value.split(",") if part.strip())
     except ValueError as error:
         raise ValueError("batch_sizes must be a comma-separated list of integers") from error
-
-
-def load_fixture_manifest(path: Path) -> TiffFixtureManifest:
-    return TiffFixtureManifest.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def fixture_members(manifest: TiffFixtureManifest) -> tuple[TiffFixtureMember, ...]:
@@ -320,6 +317,12 @@ def _decoder_evidence(member: TiffFixtureMember, device_output: bool) -> str:
     )
 
 
+def _require_cuda_array(value: Any, context: str) -> Any:
+    if not hasattr(value, "__cuda_array_interface__"):
+        raise ValueError(f"{context} did not return CUDA-resident pixels")
+    return value
+
+
 def _probe_fixture(
     cupy: Any,
     cucim: Any,
@@ -352,9 +355,10 @@ def _probe_fixture(
         size = min(region_size, width, height)
         location = (max(0, (width - size) // 2), max(0, (height - size) // 2))
         region = image.read_region(location=location, size=(size, size), level=0, device="cuda")
+        _require_cuda_array(region, "cuCIM read_region")
         array = cupy.asarray(region)
         cupy.cuda.get_current_stream().synchronize()
-        device_output = hasattr(array, "__cuda_array_interface__")
+        device_output = True
         output_shape = tuple(int(value) for value in array.shape)
     except (OSError, RuntimeError, ValueError) as error:
         cucim_error = str(error)
@@ -512,6 +516,7 @@ def _read_cucim_batch(
                 f"cuCIM returned {len(completed)} completed batches for one read request"
             )
         regions = completed[0]
+    _require_cuda_array(regions, "cuCIM batched read_region")
     batch = cupy.asarray(regions)
     if batch.ndim == 3:
         batch = batch[None, ...]

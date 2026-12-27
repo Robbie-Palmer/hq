@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_directory/dvd-dev-runtime" ]]; then
+  # shellcheck source=/dev/null
+  source "$script_directory/dvd-dev-runtime"
+fi
+unset script_directory
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: dvd-source-stage-tv-makemkv DEVICE OUTPUT_DIRECTORY" >&2
+  exit 64
+fi
+
+device="$1"
+output_directory="$2"
+minimum_length="${DVD_TV_MIN_LENGTH:-300}"
+
+if [[ ! -b "$device" ]]; then
+  echo "No optical drive found at $device." >&2
+  exit 3
+fi
+
+if [[ ! "$minimum_length" =~ ^[0-9]+$ ]]; then
+  echo "DVD_TV_MIN_LENGTH must be an integer of at least 60 seconds." >&2
+  exit 64
+fi
+minimum_length="$((10#$minimum_length))"
+if (( minimum_length < 60 )); then
+  echo "DVD_TV_MIN_LENGTH must be an integer of at least 60 seconds." >&2
+  exit 64
+fi
+
+if [[ -e "$output_directory" ]]; then
+  echo "TV source staging directory already exists: $output_directory" >&2
+  exit 1
+fi
+
+# The TV adapter keeps the protection policy at the physical-source boundary.
+dvd-protection-status "$device" >&2
+
+mkdir -p "$output_directory"
+log_file="$output_directory/makemkv.log"
+manifest_file="$output_directory/titles.tsv"
+
+echo "Staging episode-length DVD titles with MakeMKV..." >&2
+if ! makemkvcon --robot --minlength="$minimum_length" \
+  mkv "dev:$device" all "$output_directory" \
+  2>&1 | tee "$log_file" >&2; then
+  echo "MakeMKV failed. Its log remains at $log_file." >&2
+  exit 1
+fi
+
+title_number=0
+: >"$manifest_file.tmp"
+
+while IFS= read -r -d '' title_file; do
+  duration="$(ffprobe -v error -show_entries format=duration \
+    -of default=noprint_wrappers=1:nokey=1 "$title_file" || true)"
+  duration="${duration:-0}"
+
+  if ! awk -v seconds="$duration" -v minimum="$minimum_length" \
+    'BEGIN { exit !(seconds >= minimum) }'; then
+    continue
+  fi
+
+  ((title_number += 1))
+  printf '%s\t%s\t%s\n' \
+    "$title_number" "$duration" "$(basename -- "$title_file")" \
+    >>"$manifest_file.tmp"
+done < <(
+  find "$output_directory" -maxdepth 1 -type f -name '*.mkv' -print0 | sort -zV
+)
+
+if (( title_number == 0 )); then
+  rm -f -- "$manifest_file.tmp"
+  echo "MakeMKV did not produce any episode-length titles." >&2
+  exit 1
+fi
+
+mv "$manifest_file.tmp" "$manifest_file"
+printf '%s\n' "$manifest_file"

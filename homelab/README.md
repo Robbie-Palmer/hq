@@ -18,6 +18,60 @@ development plane. [ADR 025](/projects/homelab/adrs/025-graphical-nixos-developm
 records its architecture, and its installation and commissioning runbook is in
 [`docs/vector-development.md`](docs/vector-development.md).
 
+## DVD import worker
+
+The ASUS desktop imports authorised, unprotected DVD-Video discs. Its NixOS
+module keeps MakeMKV inside source adapters, selects the longest movie title or
+an operator-approved list of TV titles, and gives HandBrake a full-quality MKV
+source. Movie and episode jobs can resume after a failed stage. The Mac mini
+receiver verifies SHA-256 checksums before moving files into the Jellyfin
+library.
+
+The private transfer key must exist on the ASUS as
+`~/.ssh/id_ed25519_dvd_import` with mode `0600`. Restore the private key that
+matches `dvd_import_receiver_asus_public_key` in
+`ansible/roles/dvd_import_receiver/defaults/main.yml` over a secure channel.
+Keep the private key out of this repository.
+
+To rotate the key instead, generate it on the ASUS, replace the tracked public
+key with the contents of the new `.pub` file, and commit that change before
+configuring the receiver:
+
+```bash
+install -d -m 0700 ~/.ssh
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_dvd_import \
+  -C dvd-import@asus-desktop
+chmod 0600 ~/.ssh/id_ed25519_dvd_import
+```
+
+From the Mac mini, install the matching receiver key restriction, then deploy
+the ASUS NixOS module:
+
+```bash
+mise run //homelab:ansible-configure-dvd-import-receiver
+mise run //homelab:asus-deploy
+```
+
+On the ASUS, run a movie import with inferred disc metadata or explicit
+metadata:
+
+```bash
+dvd-import
+dvd-import "Movie title" 2024 h264
+```
+
+On the ASUS, TV imports need the original series year, season, first episode,
+and an ordered title selection. Omit the selection to review the staged title
+durations at an interactive terminal:
+
+```bash
+dvd-import-tv "Show name" 2020 1 1
+dvd-import-tv "Show name" 2020 1 1 h264 1,2,4
+```
+
+Both physical-disc adapters stop when the drive reports CSS, CPPM, or an
+unknown protection type. The importer does not include a protection bypass.
+
 [ADR 021](/projects/homelab/adrs/021-cloud-remote-development-plane) proposes
 an off-site t3-code environment for continuity during a home power or broadband
 outage. It is an independent, single-node K3s cluster on a NixOS VPS, not a
@@ -648,8 +702,8 @@ kubectl --context colima-homelab-k3s --namespace media rollout restart deploymen
   LoadBalancer service.
 - The Ansible role checks the Expansion volume UUID before it creates media
   paths or starts the K3s profile.
-- The VPN gate scales Jellyfin with the acquisition applications. This gives
-  the household one visible stack state during a VPN outage.
+- The VPN gate does not scale Jellyfin. LAN and tailnet playback stay
+  available during a host VPN outage while the acquisition applications stop.
 
 ## Media automation on the Mac mini
 
@@ -663,43 +717,154 @@ Jellyfin-friendly names.
 [Recyclarr](/projects/homelab/adrs/016-recyclarr-trash-guides) keeps both
 apps' quality profiles on the TRaSH Guides with a nightly sync.
 
-K3s owns the six deployments. Ansible owns the host boundary: the Colima
-profile, durable mounts, exact disk check, VPN gate, and nightly backup. It
-installs the two operational scripts under `~/.local/bin`, so deleting a
-repository checkout cannot stop either launchd job.
+K3s owns the media deployments. Ansible owns the host boundary: the Colima
+profile, durable mounts, exact disk check, deployment reconciler, and nightly
+backup. It installs the operational runtimes outside the checkout, so deleting
+a repository checkout cannot stop the launchd jobs. qBittorrent
+shares its pod network with Gluetun. Gluetun's firewall leaves it no fallback
+route when the Proton WireGuard tunnel is down. Prowlarr sends public requests
+through Gluetun's cluster-only HTTP proxy while bypassing local service calls.
+A network policy denies Prowlarr any direct public fallback route.
 
 Web UIs (LAN/tailnet only): Prowlarr **9696**, Sonarr **8989**, Radarr
-**7878**, qBittorrent **8080**. Login is `admin`; qBittorrent's password is
-stored in `~/.local/share/homelab/k3s/media/.env`.
+**7878**, qBittorrent **8080**, and Bindery **8787**. Login is `admin` for the
+Arr applications and qBittorrent; qBittorrent's password is stored in
+`~/.local/share/homelab/k3s/media/.env`. Bindery prompts for its administrator
+account on first use.
 
 ### Media automation one-time bootstrap
 
-Mount the Expansion disk and connect the host VPN first. Then run:
+Mount the Expansion disk. Before the first programmable VPN deployment, sign
+in at `account.protonvpn.com` and choose a paid Proton VPN plan. Proton Free
+does not include the P2P servers or port forwarding required by this setup.
+Proton describes paid plans as covered by a 30-day money-back guarantee rather
+than a free trial.
+
+In the Proton account, open **Downloads -> WireGuard configuration**. Create a
+GNU/Linux configuration, choose a server marked with the P2P double-arrow,
+enable NAT-PMP, and leave Moderate NAT disabled because Proton does not support
+it together with port forwarding. Download the generated `.conf` file and copy
+only the value after `PrivateKey =` into Doppler through the CLI's interactive
+value prompt:
 
 ```bash
-mise run //homelab:ansible-check-mac
-mise run //homelab:ansible-configure-mac
+doppler secrets set PROTON_VPN_WIREGUARD_PRIVATE_KEY \
+  --project homelab \
+  --config prd \
+  --visibility restricted
+```
+
+Do not commit the downloaded configuration or paste the key into chat. Delete
+the local `.conf` after Doppler stores the key.
+
+The qBittorrent trial pins Gluetun to the public endpoint, server key, and tunnel
+address from Proton's generated Netherlands NL-880 configuration. The nearby
+country makes exit-location checks and before/after benchmarks repeatable. The
+exact generated endpoint avoids Proton servers that advertised port forwarding
+but stalled during the live NAT-PMP test. Regenerate the configuration and
+change the public values in
+`k3s/overlays/home-media/programmable-vpn-settings.yaml` if Proton retires that
+server or another P2P location is a better fit. The Fire TV country remains an
+independent choice in the Proton Android TV app.
+
+Keep Hotspot Shield connected for the migration. Then run these commands in
+order:
+
+```bash
+mise run //homelab:media-vpn-doppler-install
 mise run //homelab:k3s-dry-run-home-media
 mise run //homelab:k3s-deploy-home-media
+mise run //homelab:ansible-check-mac
+mise run //homelab:ansible-configure-mac
 mise run //homelab:media-k3s-provision
 ```
 
 The Ansible apply creates every host directory required by the persistent
-volumes and installs the gate and backup jobs. The deploy task applies the
-overlay and immediately reconciles the gate. qBittorrent has zero replicas in
-the manifest, so an apply cannot start torrent traffic before that check.
+volumes and installs the reconciler and backup jobs. Apply the Gluetun workload
+before replacing the old host-VPN gate. This order prevents the old
+qBittorrent pod from starting on the residential route between the two
+changes. The Doppler operator copies only the WireGuard private key into the
+media namespace.
 
 The provisioner creates the credential file on a fresh host, waits for the
 applications, completes Jellyfin setup, and wires the download clients, root
 folders, indexers, recycle bins, quality profiles, and Trakt lists. Sonarr and
 Radarr still need one interactive Trakt OAuth grant each.
 
+The deploy task also builds
+[ShelfBridge](https://github.com/selmant/shelfbridge) from a pinned commit in
+the isolated Colima runtime. The local image rejects foreign and unknown
+languages, separates search and download timeouts, and retries a second LibGen
+mirror before failing a grab. ShelfBridge remains cluster-internal. Its public
+requests and Bindery's public requests use Gluetun's HTTP proxy, and a network
+policy denies either workload a direct public fallback route.
+
+The task creates independent ShelfBridge and Bindery API keys under
+`~/.local/share/homelab/k3s/media/`, stores them in owner-only files, and
+reconciles the matching Kubernetes Secrets. Bindery keeps its database under
+`~/.local/share/homelab/k3s/media/bindery`, reads completed files from
+`/downloads`, and imports into `/media/Books` or `/media/Audiobooks`. Run
+`mise run //homelab:ansible-configure-mac` before the first deployment so the
+host-backed directories exist.
+
+Provisioning registers ShelfBridge's English-only Torznab feed in Prowlarr and
+configures Prowlarr's FlareSolverr proxy. The `flaresolverr` tag is added to
+1337x and TorrentDownload without removing operator-managed tags;
+TorrentDownload remains disabled while its challenge response is invalid.
+qBittorrent may reach ShelfBridge over only the K3s pod and service networks,
+while Gluetun keeps public torrent and webseed traffic tunnel-only.
+
 ### Media automation day-to-day
 
 ```bash
 mise run //homelab:media-k3s-status
+mise run //homelab:media-pipeline-status
+mise run //homelab:media-download-health-dry-run
 mise run //homelab:media-k3s-provision
 mise run //homelab:media-k3s-backup
+```
+
+`media-pipeline-status` is read-only. It reads qBittorrent, Radarr, and Sonarr
+through loopback requests made inside their own pods, so it creates no local
+listeners and keeps each Arr API key inside its application pod. It summarizes
+active, queued, stalled, seeding, and attention-worthy downloads without
+changing the clients or their queues.
+
+The download-health launchd job checks the pipeline every 15 minutes. It pauses
+torrents when they reach either a 1.0 share ratio or seven seeding days, then
+deletes their download data only after neither Sonarr nor Radarr tracks the
+torrent. A download with less than 1 MiB of progress for 30 minutes is removed
+and blocklisted through its owning Arr application; an untracked stalled
+torrent is removed directly. Run `media-download-health-dry-run` to inspect the
+current decisions without changing preferences, queues, torrents, or progress
+state. Reinstall only this job with:
+
+```bash
+mise run //homelab:ansible-configure-media-download-health
+```
+
+The normal VPN verification is read-only:
+
+```bash
+mise run //homelab:media-vpn-verify
+```
+
+Run the tunnel-drop check during a maintenance window. It removes Gluetun's
+WireGuard interface, expects qBittorrent egress to fail, and waits up to 180
+seconds for automatic recovery:
+
+```bash
+mise run //homelab:media-vpn-verify -- --disruptive
+```
+
+The benchmark task writes a CSV of qBittorrent download speed, pod CPU and
+memory, Colima process use, and Hotspot Shield process use. Capture comparable
+30-minute samples under sustained qBittorrent load before and after the
+switch:
+
+```bash
+VPN_BENCHMARK_PROVIDER=hotspot mise run //homelab:media-vpn-benchmark
+VPN_BENCHMARK_PROVIDER=proton mise run //homelab:media-vpn-benchmark
 ```
 
 ### Media automation upgrading
@@ -739,10 +904,12 @@ mise run //homelab:media-k3s-backup
 - **Recyclarr sync runs nightly** (`@daily` in-container cron). Manual run:
   `kubectl --context colima-homelab-k3s --namespace media exec
   deployment/recyclarr -- recyclarr sync`.
-- **The stack waits for the VPN.** The launchd gate checks the host default
-  route every 10 seconds. It scales the five user-facing deployments to zero
-  when the route does not use a tunnel and to one when it does
-  ([ADR 017](/projects/homelab/adrs/017-vpn-gated-stack)).
+- **qBittorrent fails closed inside its pod.** Gluetun owns the pod's network
+  rules, encrypted DNS, Proton server selection, and dynamic forwarded port.
+  Prowlarr's public requests use Gluetun's internal HTTP proxy and fail closed
+  with the same tunnel. The host no longer needs an interactive VPN before K3s
+  can start. Jellyfin and the management UIs remain available on the LAN and
+  tailnet when the Proton tunnel is down.
 - **Backups fail closed.** The nightly job verifies the Expansion volume UUID,
   takes online SQLite copies, and sends the live config and staged databases
   to one encrypted restic snapshot. It keeps 7 daily, 4 weekly, and 6 monthly
@@ -750,6 +917,116 @@ mise run //homelab:media-k3s-backup
   `k3s/overlays/home-media/backup-media-config.sh`.
 - The Compose definitions and old `media-*` tasks remain only as the rollback
   path until the ADR 020 reboot and storage-recovery checks pass.
+
+### Programmable VPN rollback
+
+Do not remove Hotspot Shield during the Proton trial. To return to the
+host-wide tunnel, connect Hotspot Shield and verify that the Mac default route
+uses a `utun` interface. Check out the last deployed revision before the
+Gluetun change, then run `mise run //homelab:ansible-configure-mac` followed by
+`mise run //homelab:k3s-deploy-home-media`. The old manifest keeps
+qBittorrent at zero replicas until the restored host gate confirms the tunnel.
+
+## Virgin TV 360 automation
+
+The `virgin-tv-remote` workload runs in the home Colima K3s cluster and talks
+to Virgin Media's GB cloud API. It does not need to share a LAN with the TV.
+The official TV Go app remains the normal remote. This service provides a small
+HTTP API for automation, plus a diagnostic web remote. It reports the box
+state, current channel, programme, playback position, and the result of recent
+scheduled changes. The living-room camera is still the only proof of what the
+physical television is displaying.
+
+The service finds named programmes in Virgin's TV guide and changes channel at
+the guide's start time. It refreshes today and tomorrow every three hours, so a
+broadcaster can move a programme without requiring a configuration change. It
+only acts when the box already reports `ONLINE_RUNNING`; it never wakes the box
+or television. It sends one channel change per guide event and waits up to 20
+seconds for box telemetry to confirm the result. Virgin's command API only
+acknowledges receipt, so an `accepted_unconfirmed` result is not proof that the
+screen changed.
+
+Schedules live in
+`k3s/base/virgin-tv-remote/schedule.json`. Weekday filters use the configured
+`Europe/London` timezone, including daylight-saving changes. For example:
+
+```json
+{
+  "timezone": "Europe/London",
+  "guide_refresh_minutes": 180,
+  "grace_minutes": 10,
+  "entries": [
+    {
+      "id": "example-weekday-programme",
+      "programme": "Programme name",
+      "channel_number": "101",
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "enabled": true
+    }
+  ]
+}
+```
+
+`programme` must match the guide title, ignoring case and repeated whitespace.
+`channel_number` prevents a programme with the same name on another channel
+from matching. Omit `days` to accept every day. Each matching broadcast is an
+occurrence, including repeats. A guide refresh is accepted only after all four
+six-hour segments for both days succeed. If any segment fails, the controller
+keeps its last complete guide and retries after five minutes. A ten-minute
+grace period lets a recently restarted controller catch a change it would
+otherwise miss.
+
+The controller stores guide event IDs on its persistent volume before sending
+a command, giving scheduled changes at-most-once behavior across restarts. A
+crash after that checkpoint cannot safely distinguish an unsent command from
+one Virgin accepted, so the occurrence is not replayed blindly. On restart its
+status becomes `interrupted_unknown`; use the camera or official app to verify
+the television in that exceptional case.
+
+The web page is available only through the Mac mini's Tailscale Serve listener
+on HTTPS port 8445. A launchd agent maintains a `kubectl port-forward` bound to
+`127.0.0.1:30775`; the Kubernetes Service is not a NodePort and is not exposed
+to the LAN. The `X-Virgin-TV-Control` request header prevents ordinary
+cross-site form submissions, but it is not authentication. Tailscale ACLs are
+the authorization boundary.
+
+The initial `VIRGIN_TV_REFRESH_TOKEN` lives in a dedicated Kubernetes Secret,
+encrypted at rest by K3s. The client writes every rotated token to its private
+persistent volume before continuing, so pod restarts use the newest token
+rather than the initial Secret value. Never put either token in Git, shell
+arguments, logs, or chat.
+
+Build and commission it with:
+
+```bash
+mise //homelab:virgin-tv-image-build
+mise //homelab:virgin-tv-image-test
+mise //homelab:virgin-tv-lint
+mise //homelab:virgin-tv-image-load-home
+mise //homelab:virgin-tv-schedule-check
+mise //homelab:virgin-tv-secret-install
+mise //homelab:k3s-dry-run-home-virgin-tv
+mise //homelab:k3s-deploy-home-virgin-tv
+mise //homelab:virgin-tv-status
+```
+
+After editing the schedule, run `mise //homelab:k3s-deploy-home-virgin-tv`.
+Kustomize changes the generated ConfigMap name, which rolls the pod onto the
+new schedule. Controller images use a source-content tag rather than a mutable
+version tag, so rebuilding the image changes the Deployment revision and an
+older locally retained image remains addressable for rollback.
+
+Use `mise //homelab:virgin-tv-restart` to restart the controller and verify it
+reconnects with either valid credential source. During commissioning, follow it
+with `mise //homelab:virgin-tv-volume-credential-check` to prove the controller
+is specifically using the rotated token stored on its persistent volume.
+
+Open `https://robbies-mac-mini.<tailnet-name>.ts.net:8445/` from a device on
+the tailnet. No router port or Tailscale Funnel is used. If Virgin invalidates
+the session completely, run `mise //homelab:virgin-tv-secret-install` with a
+new refresh token, then run `mise //homelab:virgin-tv-restart`. Falling back to
+that replacement seed is valid recovery; the separate volume-credential check
+should fail until the client rotates and persists a new token.
 
 ## SilverBullet on the Mac mini
 

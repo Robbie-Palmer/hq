@@ -1,10 +1,10 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import { usePathname } from "next/navigation";
 import posthog from "posthog-js";
 import { siteConfig } from "@/lib/config/site-config";
 import { resolvePageSource } from "@/lib/content/page-source";
-import { cn } from "@/lib/generic/styles";
 
 interface PageSourceLinksProps {
   className?: string;

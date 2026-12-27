@@ -96,6 +96,35 @@ describe("household UK tax position", () => {
     expect(result.people[0]?.allowances.dividendAllowancePence).toBe(50_000);
   });
 
+  it("uses NI earnings independently of income tax pay for net-pay pensions", () => {
+    const base = request();
+    const salary = base.incomes[0];
+    if (!salary) throw Error("missing salary");
+    const gross = calculateHouseholdTaxPosition(base).people[0];
+    salary.nationalInsurancePayPence = salary.amountPence;
+    salary.amountPence -= 150_000;
+    const netPay = calculateHouseholdTaxPosition(base).people[0];
+    expect(netPay?.nationalInsurance.amountPence).toBe(
+      gross?.nationalInsurance.amountPence,
+    );
+    expect(netPay?.incomeTax.amountPence).toBe(310_000);
+  });
+
+  it("adds net-pay deductions back once for the tapered pension allowance", () => {
+    const result = calculateHouseholdTaxPosition(request({
+      incomes: [{
+        id: "pay", memberId: "alex", kind: "employment",
+        amountPence: 25_500_000, evidence: observed("pay"),
+      }],
+      contributions: [{
+        id: "net-pay", memberId: "alex", accountId: "pension", kind: "pension",
+        amountPence: 1_500_000, pensionMethod: "net-pay",
+        employerContribution: false, evidence: observed("pension"),
+      }],
+    }));
+    expect(result.people[0]?.allowances.pensionAllowancePence).toBe(5_500_000);
+  });
+
   it("switches dividend rates at the tax-year boundary", () => {
     const oldYear = calculateHouseholdTaxPosition(
       request({ taxYear: "2025-26" }),

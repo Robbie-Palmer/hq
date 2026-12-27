@@ -50,6 +50,8 @@ RADARR_PROFILE = "HD Bluray + WEB"
 SONARR_URL = "http://sonarr:8989"  # NOSONAR
 RADARR_URL = "http://radarr:7878"  # NOSONAR
 PROWLARR_URL = "http://prowlarr:9696"  # NOSONAR
+PROWLARR_PROXY_HOST = os.environ.get("PROWLARR_PROXY_HOST")
+PROWLARR_PROXY_PORT = int(os.environ.get("PROWLARR_PROXY_PORT", "8888"))
 
 RECYCLARR_CONFIG_DIR = os.path.join(
     os.environ.get("MEDIA_AUTOMATION_DIR", "."), "data", "recyclarr")
@@ -368,6 +370,29 @@ def definition_of(indexer):
     return None
 
 
+def ensure_prowlarr_proxy(prowlarr):
+    """Route public Prowlarr traffic through Gluetun's fail-closed proxy."""
+    if not PROWLARR_PROXY_HOST:
+        print("  Gluetun HTTP proxy skipped (Compose retains host VPN egress)")
+        return
+    config = prowlarr.get("/api/v1/config/host")
+    desired = {
+        "proxyEnabled": True,
+        "proxyType": "http",
+        "proxyHostname": PROWLARR_PROXY_HOST,
+        "proxyPort": PROWLARR_PROXY_PORT,
+        "proxyUsername": "",
+        "proxyPassword": "",
+        "proxyBypassFilter": "localhost,127.0.0.1,*.media.svc.cluster.local",
+        "proxyBypassLocalAddresses": True,
+    }
+    if all(config.get(key) == value for key, value in desired.items()):
+        print("  Gluetun HTTP proxy already configured")
+        return
+    prowlarr.put("/api/v1/config/host", {**config, **desired})
+    print("  configured fail-closed Gluetun HTTP proxy")
+
+
 def _indexer_schemas(prowlarr, wanted):
     schemas = {}
     # Right after startup the schema list can lag; retry until every wanted
@@ -559,6 +584,7 @@ def main():
     ensure_recycle_bin(radarr)
 
     print("Prowlarr:")
+    ensure_prowlarr_proxy(prowlarr)
     ensure_indexers(prowlarr)
 
     ensure_recyclarr_config()

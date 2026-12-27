@@ -4,6 +4,9 @@
     {
       "id": "wsilabs-svs-v8",
       "url": "https://github.com/WSILabs/wsi-fixtures/releases/download/v8/svs.tar",
+      "bytes": 65761792,
+      "sha256": "514a0e4c13174703cf03191685f6aa9f918ca92d0b9852503ba227ca05e38188",
+      "packaging": "tar",
       "revision": "v8",
       "source_commit": "3c52c9594a87d51a177836bbcce1350132392bbb",
       "license": "Per-file SPDX identifiers below",
@@ -61,6 +64,9 @@
     {
       "id": "openslide-leica-1",
       "url": "https://openslide.cs.cmu.edu/download/openslide-testdata/Leica/Leica-1.scn",
+      "bytes": 291812870,
+      "sha256": "63a3c00fef5215497a9725cf19092a93f7f5ff855ce8561af74b087631831a97",
+      "packaging": "file",
       "revision": "published-testdata",
       "license": "Free to use and distribute, with or without modification",
       "members": [

@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "fire>=0.7.1,<0.8",
     "numpy>=2.3.5,<3",
+    "openslide-python>=1.4.3",
     "pathologize-benchmark-contracts",
     "pathologize-tiler",
     "pydantic>=2.12.5,<3",
@@ -15,10 +16,28 @@ dependencies = [
 pathologize-tiling-experiment = "pathologize_tiling_benchmark.cli:main"
 pathologize-gpu-decode-benchmark = "pathologize_tiling_benchmark.gpu_cli:main"
 pathologize-tiff-gpu-decode-benchmark = "pathologize_tiling_benchmark.tiff_gpu_cli:main"
+pathologize-model-loader-benchmark = "pathologize_tiling_benchmark.model_loader_cli:main"
+pathologize-fixture-matrix = "pathologize_tiling_benchmark.fixture_matrix:main"
+pathologize-benchmark-image-check = "pathologize_tiling_benchmark.image_check:main"
 
 [project.optional-dependencies]
 cuda = [
-    "nvidia-nvimgcodec-cu12[nvjpeg,nvjpeg2k]>=0.10.0.9,<0.11; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvimgcodec-cu13[nvjpeg,nvjpeg2k]>=0.10.0.9,<0.11; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+cucim = [
+    "cucim-cu12==26.10.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "cupy-cuda12x==14.2.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-libnvcomp-cu12==5.3.0.16; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvimgcodec-cu12==0.9.0.20; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvjpeg-cu12==12.4.0.76; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvjpeg2k-cu12==0.12.0.58; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvtiff-cu12==0.9.0.86; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+model = [
+    "cupy-cuda13x>=14.2.0,<15; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-ml-py>=13.595.45,<14; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "torch>=2.13.0,<2.14; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "torchvision>=0.28.0,<0.29; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
 [dependency-groups]
@@ -39,15 +58,28 @@ ml-evaluation = { path = "../../packages/ml-evaluation", editable = true }
 pathologize-benchmark-contracts = { path = "../pathologize-benchmark-contracts", editable = true }
 pathologize-tiler = { path = "../../packages/pathologize-tiler", editable = true }
 
+[tool.uv]
+conflicts = [
+    [
+        { extra = "cuda" },
+        { extra = "cucim" },
+    ],
+    [
+        { extra = "cucim" },
+        { extra = "model" },
+    ],
+]
+
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers --cov=pathologize_tiling_benchmark --cov-report=term-missing --cov-fail-under=80"
 testpaths = ["tests"]
 
 [tool.coverage.run]
-# The legacy CUDA experiment remains covered by its digest-pinned Vector Job.
-# The TIFF trial uses CPU fakes in CI to cover its CUDA and reader boundaries.
+# The CUDA runtime path is exercised in the digest-pinned Vector Job. CPU CI
+# covers its validation, coordinate planning, summaries, and CLI boundary.
 omit = [
     "src/pathologize_tiling_benchmark/gpu_benchmark.py",
+    "src/pathologize_tiling_benchmark/model_loader_benchmark.py",
 ]
 
 [tool.ty.environment]
@@ -87,4 +119,8 @@ max-complexity = 12
 ]
 "src/pathologize_tiling_benchmark/tiff_gpu_benchmark.py" = [
     "ANN401", # cuCIM, CuPy, and tifffile expose dynamic runtime types.
+]
+"src/pathologize_tiling_benchmark/model_loader_benchmark.py" = [
+    "ANN401", # PyTorch, CuPy, nvImageCodec, and NVML are optional dynamic runtimes.
+    "PERF401", # The explicit experiment matrix keeps case construction readable.
 ]

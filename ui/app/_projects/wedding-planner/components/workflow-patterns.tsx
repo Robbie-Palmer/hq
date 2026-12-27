@@ -1,16 +1,16 @@
 "use client";
 
-import { AlertTriangle, Database, LoaderCircle, RotateCw } from "lucide-react";
-import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@hq/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { cn } from "@/lib/generic/styles";
+} from "@hq/ui/card";
+import { cn } from "@hq/ui/styles";
+import { AlertTriangle, Database, LoaderCircle, RotateCw } from "lucide-react";
+import type { ReactNode } from "react";
 
 export function WorkflowPage({
   title,

@@ -127,6 +127,132 @@ describe("secret bootstrap contract", () => {
     expect(JSON.stringify(result)).not.toContain("secret-value");
   });
 
+  it("redacts account-token and R2 credential source details", () => {
+    const base = plan();
+    const currentPlan = plan({
+      identities: {
+        ...base.identities,
+        cloudflare_token_provisioner: {
+          token_env: "CLOUDFLARE_TOKEN_PROVISIONER_TOKEN",
+          account_id_env: "CLOUDFLARE_ACCOUNT_ID",
+        },
+      },
+      checkpoints: [],
+      secrets: [
+        {
+          ...base.secrets[0],
+          id: "cloudflare-deploy-token",
+          consumers: [base.secrets[0]?.consumers[0]],
+          creation: {
+            mode: "extension",
+            extension: "cloudflare-account-token",
+            token_name: "sample-service-deploy",
+            permission_groups: [
+              { id: "d".repeat(32), name: "Workers Scripts Write" },
+            ],
+            expires_on: "2027-01-01T00:00:00Z",
+          },
+        },
+        {
+          ...base.secrets[0],
+          id: "r2-parent-credentials",
+          name: "CLOUDFLARE_R2_PARENT_CREDENTIALS",
+          system_of_record: {
+            kind: "doppler",
+            config: "prd",
+            name: "CLOUDFLARE_R2_PARENT_CREDENTIALS",
+          },
+          consumers: [
+            {
+              kind: "github-environment",
+              environment: "production-sample-service",
+              name: "CLOUDFLARE_R2_PARENT_CREDENTIALS",
+            },
+          ],
+          creation: {
+            mode: "extension",
+            extension: "cloudflare-r2-parent-credentials",
+            token_name: "sample-r2-parent",
+            permission_group: {
+              id: "e".repeat(32),
+              name: "Workers R2 Storage Write",
+            },
+          },
+        },
+        {
+          ...base.secrets[0],
+          id: "r2-bucket-credentials",
+          name: "CLOUDFLARE_R2_CREDENTIALS",
+          system_of_record: {
+            kind: "doppler",
+            config: "prd",
+            name: "CLOUDFLARE_R2_CREDENTIALS",
+          },
+          consumers: [
+            {
+              kind: "github-environment",
+              environment: "production-sample-service",
+              name: "CLOUDFLARE_R2_CREDENTIALS",
+            },
+          ],
+          creation: {
+            mode: "extension",
+            extension: "cloudflare-r2-bucket-credentials",
+            token_name: "sample-r2-bucket",
+            bucket: "sample-bucket",
+            jurisdiction: "eu",
+            permission_group: {
+              id: "f".repeat(32),
+              name: "Workers R2 Storage Bucket Item Write",
+            },
+          },
+        },
+      ],
+    });
+
+    expect(
+      planSecretBootstrap({ plan: currentPlan }).secrets.map(
+        ({ sourceDetails }) => sourceDetails,
+      ),
+    ).toEqual([
+      {
+        provider: "cloudflare",
+        ownership: "account",
+        tokenName: "sample-service-deploy",
+        accountIdEnvironment: "CLOUDFLARE_ACCOUNT_ID",
+        permissionGroups: [
+          { id: "d".repeat(32), name: "Workers Scripts Write" },
+        ],
+        expiresOn: "2027-01-01T00:00:00Z",
+      },
+      {
+        provider: "cloudflare",
+        ownership: "account",
+        tokenName: "sample-r2-parent",
+        accountIdEnvironment: "CLOUDFLARE_ACCOUNT_ID",
+        permissionGroups: [
+          { id: "e".repeat(32), name: "Workers R2 Storage Write" },
+        ],
+        credentialKind: "r2-parent",
+        resourceScope: "all-r2-buckets",
+      },
+      {
+        provider: "cloudflare",
+        ownership: "account",
+        tokenName: "sample-r2-bucket",
+        accountIdEnvironment: "CLOUDFLARE_ACCOUNT_ID",
+        permissionGroups: [
+          {
+            id: "f".repeat(32),
+            name: "Workers R2 Storage Bucket Item Write",
+          },
+        ],
+        credentialKind: "r2-bucket",
+        resourceScope: "r2-bucket:eu:sample-bucket",
+      },
+    ]);
+  });
+
   it("accepts Doppler config slugs with underscores", () => {
     const base = plan();
     const parsed = plan({
@@ -562,7 +688,7 @@ describe("resumable secret bootstrap execution", () => {
     ).rejects.toThrow(/unavailable source extension/);
   });
 
-  it("does not mark a secret complete after a partial provider failure", async () => {
+  it("reports partial delivery without marking the secret complete", async () => {
     const persisted: SecretBootstrapState[] = [];
     let call = 0;
     await expect(
@@ -579,8 +705,121 @@ describe("resumable secret bootstrap execution", () => {
         },
         fetch: vi.fn(),
       }),
-    ).rejects.toThrow("provider failed");
+    ).rejects.toThrow(
+      "reached 1 destination(s) before a later delivery failed; the source remains active for recovery",
+    );
     expect(persisted.at(-1)?.completed_secrets).toEqual([]);
+  });
+
+  it("rolls back an extension source after distribution fails", async () => {
+    const base = plan();
+    const sourcePlan = plan({
+      checkpoints: [],
+      secrets: [{
+        ...base.secrets[0],
+        creation: {
+          mode: "extension",
+          extension: "managed-source",
+        },
+      }],
+    });
+    const rollback = vi.fn(async () => undefined);
+    const persisted: SecretBootstrapState[] = [];
+
+    await expect(executeSecretBootstrap({
+      plan: sourcePlan,
+      environment: environment(),
+      persist: async (state) => {
+        persisted.push(state);
+      },
+      runCommand: async () => {
+        throw new Error("provider failed");
+      },
+      extensions: {
+        "managed-source": async () => ({
+          value: "sensitive-source-value",
+          rollback,
+        }),
+      },
+    })).rejects.toThrow("provider failed");
+
+    expect(rollback).toHaveBeenCalledOnce();
+    expect(persisted.at(-1)?.completed_secrets).toEqual([]);
+  });
+
+  it("keeps an extension source active after partial delivery", async () => {
+    const base = plan();
+    const sourcePlan = plan({
+      checkpoints: [],
+      secrets: [{
+        ...base.secrets[0],
+        creation: {
+          mode: "extension",
+          extension: "managed-source",
+        },
+      }],
+    });
+    const rollback = vi.fn(async () => undefined);
+    const persisted: SecretBootstrapState[] = [];
+    let commandCount = 0;
+
+    const error = await executeSecretBootstrap({
+      plan: sourcePlan,
+      environment: environment(),
+      persist: async (state) => {
+        persisted.push(state);
+      },
+      runCommand: async () => {
+        commandCount += 1;
+        if (commandCount === 2) throw new Error("provider failed");
+      },
+      extensions: {
+        "managed-source": async () => ({
+          value: "sensitive-source-value",
+          rollback,
+        }),
+      },
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("reached 1 destination(s)");
+    expect((error as Error).message).not.toContain("sensitive-source-value");
+    expect(rollback).not.toHaveBeenCalled();
+    expect(persisted.at(-1)?.completed_secrets).toEqual([]);
+  });
+
+  it("reports a safe source identifier when distribution rollback fails", async () => {
+    const base = plan();
+    const sourcePlan = plan({
+      checkpoints: [],
+      secrets: [{
+        ...base.secrets[0],
+        creation: {
+          mode: "extension",
+          extension: "managed-source",
+        },
+      }],
+    });
+    const error = await executeSecretBootstrap({
+      plan: sourcePlan,
+      environment: environment(),
+      persist: vi.fn(),
+      runCommand: async () => {
+        throw new Error("provider failed");
+      },
+      extensions: {
+        "managed-source": async () => ({
+          value: "sensitive-source-value",
+          rollback: async () => {
+            throw new Error("Cloudflare token 'created-token-id' cleanup failed");
+          },
+        }),
+      },
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("created-token-id");
+    expect((error as Error).message).not.toContain("sensitive-source-value");
   });
 });
 

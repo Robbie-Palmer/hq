@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, ClassVar
 
 import numpy as np
 import pytest
@@ -134,9 +135,16 @@ def test_tiff_stage_summary_preserves_cuda_and_copy_measurements() -> None:
 def test_cucim_batch_reader_preserves_the_decoder_batch_axis() -> None:
     decoded = np.zeros((2, 16, 16, 4), dtype=np.uint8)
 
+    class FakeCudaArray:
+        __cuda_array_interface__: ClassVar[dict[str, object]] = {"shape": decoded.shape}
+
+        def __array__(self, dtype: object = None, copy: object = None) -> np.ndarray[Any, Any]:
+            del dtype, copy
+            return decoded
+
     class FakeIterator:
         def __iter__(self) -> object:
-            return iter((decoded,))
+            return iter((FakeCudaArray(),))
 
     class FakeImage:
         def read_region(self, **_arguments: object) -> FakeIterator:

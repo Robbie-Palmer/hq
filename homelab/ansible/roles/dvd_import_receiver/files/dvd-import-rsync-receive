@@ -1,0 +1,97 @@
+#!/bin/bash
+
+set -euo pipefail
+
+media_root="${DVD_IMPORT_MEDIA_ROOT:-/Volumes/Expansion/Media}"
+incoming_root="$media_root/.dvd-import-incoming"
+receiver_lock="$media_root/.dvd-import-receiver.lock"
+staging_limit_kib="${DVD_IMPORT_STAGING_LIMIT_KIB:-104857600}"
+
+if [[ $# -lt 6 ]]; then
+  echo "Invalid DVD import rsync command." >&2
+  exit 64
+fi
+
+mode="$1"
+token="$2"
+shift 2
+
+if [[ ! "$token" =~ ^[0-9a-f]{16}$ ]]; then
+  echo "Invalid DVD import transfer token." >&2
+  exit 64
+fi
+
+case "$mode" in
+  movie)
+    expected_destination="$incoming_root/$token/"
+    ;;
+  tv)
+    expected_destination="$incoming_root/tv-$token/"
+    ;;
+  *)
+    echo "Invalid DVD import transfer type." >&2
+    exit 64
+    ;;
+esac
+
+server_arguments=("$@")
+last_index=$((${#server_arguments[@]} - 1))
+separator_index=$((last_index - 1))
+
+if [[ "${server_arguments[0]}" != "--server" || \
+  "${server_arguments[$separator_index]}" != "." || \
+  "${server_arguments[$last_index]}" != "$expected_destination" ]]; then
+  echo "Refusing an unexpected DVD import rsync destination." >&2
+  exit 64
+fi
+
+for ((index = 1; index < separator_index; index += 1)); do
+  argument="${server_arguments[$index]}"
+  case "$argument" in
+    --delete|--delete-before|--delete-during|--delete-delay|--delete-after|--dirs|--no-r|--partial)
+      ;;
+    -*)
+      if [[ ! "$argument" =~ ^-[dte.LsfxCIvu]+$ ]]; then
+        echo "Refusing an unexpected DVD import rsync option." >&2
+        exit 64
+      fi
+      ;;
+    *)
+      echo "Refusing an unexpected DVD import rsync argument." >&2
+      exit 64
+      ;;
+  esac
+done
+
+if [[ ! "$staging_limit_kib" =~ ^[0-9]+$ ]]; then
+  echo "DVD_IMPORT_STAGING_LIMIT_KIB must be a positive integer." >&2
+  exit 64
+fi
+staging_limit_kib="$((10#$staging_limit_kib))"
+if (( staging_limit_kib < 1 )); then
+  echo "DVD_IMPORT_STAGING_LIMIT_KIB must be a positive integer." >&2
+  exit 64
+fi
+
+mkdir -p "$incoming_root"
+if ! mkdir "$receiver_lock" 2>/dev/null; then
+  echo "Another DVD receiver operation is in progress." >&2
+  exit 75
+fi
+release_receiver_lock() {
+  rmdir "$receiver_lock" 2>/dev/null || true
+}
+trap release_receiver_lock EXIT HUP INT TERM
+
+staging_used_kib="$(du -sk "$incoming_root" | awk '{ print $1 }')"
+if (( staging_used_kib >= staging_limit_kib )); then
+  echo "DVD import staging has reached its ${staging_limit_kib} KiB limit." >&2
+  exit 75
+fi
+
+# Limit this serialized transfer to the remaining staging budget. POSIX file
+# size limits use 512-byte blocks.
+staging_remaining_kib="$((staging_limit_kib - staging_used_kib))"
+ulimit -f "$((staging_remaining_kib * 2))"
+
+/usr/bin/rsync "${server_arguments[@]}"

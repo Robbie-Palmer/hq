@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, LockKeyhole, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import {
   RecipeQueryStatus,
 } from "@/components/recipes/recipe-load-state";
 import { ShareRecipeButton } from "@/components/recipes/share-recipe-button";
-import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import {
   parseSavedRecipe,

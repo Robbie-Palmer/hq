@@ -416,6 +416,38 @@ def test_decoder_evidence_and_fixture_probe(
     assert not unsupported.cucim_device_output
     assert unsupported.selection_reason == "cuCIM did not return a CUDA-resident region"
 
+    class HostCuImage:
+        def __init__(self, path: str) -> None:
+            source = FakeCuImage(path)
+            self.resolutions = source.resolutions
+            self.metadata = source.metadata
+            self.associated_images = source.associated_images
+
+        @staticmethod
+        def spacing(axes: str) -> tuple[float, float]:
+            return FakeCuImage.spacing(axes)
+
+        @staticmethod
+        def read_region(**arguments: object) -> np.ndarray[Any, Any]:
+            size = arguments["size"]
+            assert isinstance(size, tuple)
+            return np.zeros((size[1], size[0], 4), dtype=np.uint8)
+
+        def close(self) -> None:
+            return None
+
+    host_output = benchmark._probe_fixture(
+        probe_cupy,
+        SimpleNamespace(CuImage=HostCuImage),
+        tifffile,
+        tmp_path,
+        member,
+        32,
+        0,
+    )
+    assert not host_output.cucim_device_output
+    assert host_output.cucim_error == "cuCIM read_region did not return CUDA-resident pixels"
+
 
 def test_array_preprocessing_and_reader_boundaries() -> None:
     cupy = FakeCupy()
@@ -462,6 +494,14 @@ def test_array_preprocessing_and_reader_boundaries() -> None:
     multiple_batch_image = MultipleBatchImage()
     with pytest.raises(ValueError, match="2 completed batches"):
         benchmark._read_cucim_batch(cupy, multiple_batch_image, coordinates, 0, 4)
+
+    class HostOutputImage:
+        @staticmethod
+        def read_region(**_arguments: object) -> tuple[np.ndarray[Any, Any]]:
+            return (np.zeros((1, 4, 4, 4), dtype=np.uint8),)
+
+    with pytest.raises(ValueError, match="did not return CUDA-resident pixels"):
+        benchmark._read_cucim_batch(cupy, HostOutputImage(), coordinates, 0, 4)
 
 
 def test_pipeline_sampling_and_case_summaries(

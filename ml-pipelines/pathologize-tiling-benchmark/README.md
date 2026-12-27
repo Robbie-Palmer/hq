@@ -40,8 +40,31 @@ viewer measurements for contiguous and random batches. See the
 [Vector JPEG 2000 GPU decode experiment](reports/vector-jpeg2000-gpu-decode.md)
 for the bounded result and its limitations.
 
-The separate cuCIM TIFF harness probes public Aperio SVS, tiled TIFF, and Leica SCN fixtures without
-changing the production tiler or CPU viewer. Its strict capability report compares pyramid geometry,
-per-axis MPP, associated images, output residency, pixel agreement, and the OpenSlide plus pinned-H2D
-baseline. See the [cuCIM TIFF GPU decode trial](reports/cucim-tiff-gpu-decode.md) for the measured
-result and production recommendation.
+The follow-up [model-loader experiment](reports/vector-jpeg2000-model-loader.md)
+feeds both decode routes into a deterministic, locally initialized ResNet-18.
+It measures cold and steady-state decode, queueing, preprocessing, forward,
+backward, overlap, throughput, host CPU, GPU memory, and transfer bytes across
+batch size and loader concurrency. It downloads no model weights.
+
+The [public WSI decoder fixture matrix](reports/wsi-decoder-fixture-matrix.md)
+adds checksum-pinned Aperio, Leica, generic TIFF, and DICOM WSI cases across
+JPEG and JPEG 2000. The default acquisition downloads only a 1.9 MB smoke
+fixture. The 734 MB extended profile is explicit, and neither profile checks
+large binaries into Git.
+
+```bash
+mise run //ml-pipelines/pathologize-tiling-benchmark:fixtures:validate
+mise run //ml-pipelines/pathologize-tiling-benchmark:fixtures:acquire
+mise run //ml-pipelines/pathologize-tiling-benchmark:fixtures:probe
+```
+
+Use `fixtures:acquire:extended` only when the full public matrix is needed.
+The probe retains host output, tests per-axis level selection and boundary
+tiles, and records why an unavailable accelerator fell back to OpenSlide or
+wsidicom.
+
+The optional cuCIM TIFF harness reuses that public fixture boundary to compare
+CUDA-resident cuCIM reads with OpenSlide plus pinned host-to-device transfer.
+It reports pyramid geometry, per-axis MPP, associated images, original output
+residency, pixel agreement, and stage timings without changing the production
+tiler or CPU viewer.

@@ -32,6 +32,9 @@ class TiffFixtureSource(BaseModel):
 
     id: str
     url: str
+    bytes: int = Field(ge=1)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    packaging: Literal["file", "tar"]
     revision: str
     source_commit: str | None = Field(default=None, pattern=r"^[a-f0-9]{40}$")
     license: str

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$script_directory/dvd-dev-runtime" ]]; then
+  # shellcheck source=/dev/null
+  source "$script_directory/dvd-dev-runtime"
+fi
+unset script_directory
+
+device="${1:-/dev/sr0}"
+
+if [[ ! -b "$device" ]]; then
+  echo "No optical drive found at $device." >&2
+  exit 3
+fi
+
+response_file="$(mktemp)"
+error_file="$(mktemp)"
+trap 'rm -f "$response_file" "$error_file"' EXIT
+
+if ! sg_raw --binary --request=8 "$device" \
+  ad 00 00 00 00 00 00 01 00 08 00 00 \
+  >"$response_file" 2>"$error_file"; then
+  echo "Could not read the DVD copyright descriptor." >&2
+  cat "$error_file" >&2
+  exit 3
+fi
+
+read -r _length_high _length_low _reserved_a _reserved_b protection_type region_mask _reserved_c _reserved_d \
+  < <(od -An -v -t u1 "$response_file")
+
+case "$protection_type" in
+  0)
+    echo "unprotected"
+    ;;
+  1)
+    echo "protected: CSS/CPPM (region mask $region_mask)" >&2
+    exit 2
+    ;;
+  *)
+    echo "protected or unknown: copyright protection type $protection_type" >&2
+    exit 2
+    ;;
+esac
