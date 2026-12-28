@@ -61,6 +61,7 @@ GLOBAL_EVENT_TYPES = frozenset(
         "knowledge_scope_relationship.added",
         "knowledge_scope_relationship.removed",
         "knowledge_scope.priority_moved",
+        "pull_request.refreshed",
     }
 )
 
