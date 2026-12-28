@@ -6,11 +6,22 @@ set -euo pipefail
   exit 2
 }
 
+managed_arguments=(--scope AWS,CLOUDFLARE_R2_CREDENTIALS,dvc)
+passed_environment=(
+  GH_TOKEN
+  GITHUB_REPOSITORY
+  GITHUB_RUN_ID
+  GITHUB_RUN_NUMBER
+  GITHUB_SERVER_URL
+  OPENROUTER_API_KEY
+)
+
+for name in "${passed_environment[@]}"; do
+  if [[ -n "${!name:-}" ]]; then
+    managed_arguments+=(--pass-env "$name")
+  fi
+done
+
 exec mise //packages/object-storage:r2:managed -- \
-  --scope AWS,CLOUDFLARE_R2_CREDENTIALS,dvc \
-  --pass-env GH_TOKEN \
-  --pass-env GITHUB_REPOSITORY \
-  --pass-env GITHUB_RUN_ID \
-  --pass-env GITHUB_RUN_NUMBER \
-  --pass-env GITHUB_SERVER_URL \
+  "${managed_arguments[@]}" \
   -- "$@"

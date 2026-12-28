@@ -288,6 +288,63 @@ describe("secret bootstrap contract", () => {
     expect(parsed.secrets[0]?.system_of_record.config).toBe("ops_plan");
   });
 
+  it("accepts a Doppler-only destination without a GitHub identity", async () => {
+    const base = plan();
+    const dopplerOnlyPlan = plan({
+      identities: {
+        doppler: base.identities.doppler,
+        cloudflare_token_provisioner: {
+          token_env: "CLOUDFLARE_TOKEN_PROVISIONER_TOKEN",
+          account_id_env: "CLOUDFLARE_ACCOUNT_ID",
+        },
+      },
+      checkpoints: [],
+      secrets: [
+        {
+          ...base.secrets[0],
+          consumers: [],
+          creation: {
+            mode: "extension",
+            extension: "cloudflare-r2-bucket-credentials",
+            token_name: "sample-local-r2",
+            bucket: "sample-local-bucket",
+            jurisdiction: "default",
+            permission_group: {
+              id: "f".repeat(32),
+              name: "Workers R2 Storage Bucket Item Write",
+            },
+          },
+        },
+      ],
+    });
+    const commands: BootstrapCommand[] = [];
+
+    const result = await executeSecretBootstrap({
+      plan: dopplerOnlyPlan,
+      environment: {
+        DOPPLER_BOOTSTRAP_TOKEN_PRD: "doppler-credential",
+        CLOUDFLARE_TOKEN_PROVISIONER_TOKEN: "cloudflare-credential",
+        CLOUDFLARE_ACCOUNT_ID: "account-id",
+      },
+      persist: vi.fn(),
+      runCommand: async (command) => {
+        commands.push(command);
+      },
+      extensions: {
+        "cloudflare-r2-bucket-credentials": async () => "credential-bundle",
+      },
+    });
+
+    expect(result.plan.secrets[0]?.consumers).toEqual([]);
+    expect(result.state.completed_secrets).toEqual(["cloudflare-api-token"]);
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toMatchObject({
+      command: "doppler",
+      stdin: "credential-bundle",
+      environment: { DOPPLER_TOKEN: "doppler-credential" },
+    });
+  });
+
   it("normalizes the legacy single-config Doppler identity", () => {
     const base = plan();
     const parsed = plan({

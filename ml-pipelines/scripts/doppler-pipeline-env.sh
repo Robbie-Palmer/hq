@@ -20,6 +20,10 @@ if [[ "${DOPPLER_PIPELINE_ENV_WRAPPED:-}" != "1" ]] && ! credentials_available; 
   fi
 fi
 
+if [[ -n "${CLOUDFLARE_R2_CREDENTIALS:-}" ]]; then
+  exec "$(dirname -- "${BASH_SOURCE[0]}")/managed-r2-command.sh" "$@"
+fi
+
 set_if_unset() {
   local name="$1"
   local value="${2:-}"
@@ -37,7 +41,7 @@ set_if_unset AWS_SECRET_ACCESS_KEY "${R2_SECRET_ACCESS_KEY:-}"
 set_if_unset AWS_SESSION_TOKEN "${R2_SESSION_TOKEN:-}"
 
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]] || [[ -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
-  echo "Missing R2 credentials. Set R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the Doppler config '${config}' (or export the AWS_* equivalents)." >&2
+  echo "Missing R2 credentials. Set CLOUDFLARE_R2_CREDENTIALS in the Doppler config '${config}' (or export an AWS key pair)." >&2
   exit 1
 fi
 

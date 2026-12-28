@@ -1,0 +1,2 @@
+beetle_psx_override_bios = "ps1_rom"
+beetle_psx_skip_bios = "disabled"

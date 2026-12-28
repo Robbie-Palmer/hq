@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -41,7 +42,7 @@ interface FluxSchemaReport {
     results: Array<{
       status: string;
       reason?: string;
-      violations?: Array<{ message: string; path: string }>;
+      violations?: Array<{ message: string; path?: string }>;
     }>;
   };
 }
@@ -1932,15 +1933,46 @@ const fluxSchemaArguments = [
   "json",
 ] as const;
 
+function validateWithFluxSchema(
+  input: string,
+  expectedStatus = 0,
+): FluxSchemaReport {
+  const maximumAttempts = 3;
+  let lastResult: SpawnSyncReturns<string> | undefined;
+
+  for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
+    const result = spawnSync("flux-schema", fluxSchemaArguments, {
+      cwd: homelabDirectory,
+      encoding: "utf8",
+      input,
+      timeout: 30_000,
+    });
+    lastResult = result;
+
+    assert.equal(result.error, undefined, result.error?.message);
+    const report = JSON.parse(result.stdout) as FluxSchemaReport;
+    const schemaLoadFailed = report.report.results.some(
+      ({ reason }) => reason === "schema-load-error",
+    );
+    if (schemaLoadFailed && attempt < maximumAttempts) {
+      continue;
+    }
+
+    assert.equal(
+      result.status,
+      expectedStatus,
+      result.stderr || result.stdout,
+    );
+    return report;
+  }
+
+  assert.fail(lastResult?.stderr || lastResult?.stdout || "flux-schema failed");
+}
+
 test("every rendered overlay passes the pinned Kubernetes and Doppler schemas", () => {
   for (const overlay of Object.values(overlays)) {
     const resources = parseResources(overlay);
-    const result = run(
-      "flux-schema",
-      fluxSchemaArguments,
-      renderOverlay(overlay),
-    );
-    const report = JSON.parse(result.stdout) as FluxSchemaReport;
+    const report = validateWithFluxSchema(renderOverlay(overlay));
     assert.deepEqual(report.report.summary, {
       total: resources.length,
       valid: resources.length,
@@ -2019,15 +2051,7 @@ spec:
   managedSecret:
     name: t3-code-runtime
 `;
-  const result = spawnSync("flux-schema", fluxSchemaArguments, {
-    cwd: homelabDirectory,
-    encoding: "utf8",
-    input: invalidDopplerSecret,
-    timeout: 30_000,
-  });
-
-  assert.equal(result.status, 1, result.error?.message || result.stderr);
-  const report = JSON.parse(result.stdout) as FluxSchemaReport;
+  const report = validateWithFluxSchema(invalidDopplerSecret, 1);
   assert.deepEqual(report.report.summary, {
     total: 1,
     valid: 0,
@@ -5940,6 +5964,10 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     new URL("../hosts/vector-development/gaming.nix", import.meta.url),
     "utf8",
   );
+  const vectorRunbook = readFileSync(
+    new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
   const controllerRemap = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/remap-gaming-controller.bash",
@@ -5982,11 +6010,29 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     ),
     "utf8",
   );
+  const retroArchBeetlePs1Options = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-beetle-psx.opt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const ps1EmulationConfig = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-ps1-emulation.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const saveBackup = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/backup-emulator-saves.bash",
       import.meta.url,
     ),
+    "utf8",
+  );
+  const vectorHealth = readFileSync(
+    new URL("../scripts/vector-development-health.sh", import.meta.url),
     "utf8",
   );
   const rpcnInstaller = readFileSync(
@@ -6034,8 +6080,19 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
   assert.ok(controllerRemap.includes("btn:trigger_happy2@controller"));
   assert.ok(controllerRemap.includes("toggle=xenia-fast-forward"));
+  assert.ok(controllerRemap.includes("xenia_mode_marker"));
+  assert.ok(controllerRemap.includes("send-key=key:f10@keyboard"));
+  assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
+  assert.ok(!controllerRemap.includes("send-key=key:leftctrl@keyboard"));
   assert.ok(controllerRemap.includes("key:kpplus@keyboard"));
   assert.ok(controllerRemap.includes("key:kpasterisk@keyboard"));
+  assert.ok(controllerRemap.includes("flock -n"));
+  assert.ok(
+    controllerRemap.includes("/run/user/1001/vector-xenia-fast-forward"),
+  );
+  assert.ok(
+    !controllerRemap.includes("/run/user/1000/vector-xenia-fast-forward"),
+  );
   assert.ok(controllerRemap.includes("--block btn:mode@controller"));
   assert.ok(
     controllerRemap.includes('name="Vector 8BitDo Couch Controller"'),
@@ -6066,11 +6123,33 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
       "${retroArchCouchHotkeys}|${retroArchPs1Controller}",
     ),
   );
+  assert.ok(gamingConfig.includes("beetle-psx"));
+  assert.ok(gamingConfig.includes("mednafen_psx_libretro.so"));
+  assert.ok(!gamingConfig.includes("pcsx_rearmed_libretro.so"));
+  assert.ok(gamingConfig.includes("ps1-emulation-config"));
+  assert.ok(vectorRunbook.includes("Beetle PSX through RetroArch"));
+  assert.ok(vectorRunbook.includes("Sony's PS3 system software"));
+  assert.ok(vectorRunbook.includes("ps1-emulation-config.service"));
+  assert.ok(vectorRunbook.includes("stop steam-big-picture.service"));
+  assert.ok(!vectorRunbook.includes("PCSX-ReARMed through RetroArch with HLE"));
+  assert.ok(
+    retroArchBeetlePs1Options.includes(
+      'beetle_psx_override_bios = "ps1_rom"',
+    ),
+  );
+  assert.ok(gamingConfig.includes("ab05d7bed4980fe1ddde6828b10b4968"));
+  assert.ok(vectorHealth.includes("ab05d7bed4980fe1ddde6828b10b4968"));
+  assert.ok(vectorHealth.includes("beetle_psx_override_bios"));
+  assert.ok(vectorHealth.includes("PS1 emulation is not provisioned"));
+  assert.ok(ps1EmulationConfig.includes("destination_saves"));
+  assert.ok(ps1EmulationConfig.includes("[[ ! -e ${destination_save} ]]"));
+  assert.ok(ps1EmulationConfig.includes("mv -n"));
+  assert.ok(romLibrary.includes("omitting PlayStation shortcuts"));
+  assert.ok(romLibrary.includes('parserId == "vector-playstation"'));
   assert.ok(gamingConfig.includes("emulator-fast-forward-config"));
   assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
   assert.ok(!emulatorFastForward.includes("SpeedToggle"));
-  assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
-  assert.ok(emulatorFastForward.includes("'16733 -1'"));
+  assert.ok(emulatorFastForward.includes("'349 -1'"));
   for (const commit of [
     "71c9faaba83a25510300dd528ab3fb1db3e0fb01",
     "31ab6b8164755f0759b933647e3d43a166a9ed0b",
@@ -6082,10 +6161,10 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.ico"'));
   assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.png"'));
   assert.ok(gamingConfig.includes("cemu-toggle-fast-forward-2x.patch"));
-  assert.ok(
-    dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
-  );
   assert.ok(dolphinHotkeys.includes("XInput2/0/Virtual core pointer:F10"));
+  assert.ok(
+    !dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
+  );
 
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
@@ -6114,10 +6193,97 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(romLibrary.includes(".config/retroarch/states"));
   assert.ok(xeniaLauncher.includes("Xenia will create its default profile"));
   assert.ok(xeniaLauncher.includes("--logged_profile_slot_0_xuid="));
+  assert.ok(xeniaLauncher.includes("flock -n"));
+  assert.ok(xeniaLauncher.includes("forward_signal"));
   assert.ok(
     xeniaLauncher.includes("restart gaming-controller-remap.service"),
   );
   assert.ok(!xeniaLauncher.includes("restore the emulator save backup"));
+});
+
+test("Vector PS1 setup validates firmware and preserves migrated memory cards", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-ps1-"));
+  const gamingHome = join(temporaryDirectory, "gaming");
+  const binDirectory = join(temporaryDirectory, "bin");
+  const sourceBios = join(
+    gamingHome,
+    ".config/rpcs3/dev_flash/ps1emu/ps1_rom.bin",
+  );
+  const sourceSaves = join(
+    gamingHome,
+    ".config/retroarch/saves/PCSX-ReARMed",
+  );
+  const destinationSaves = join(
+    gamingHome,
+    ".config/retroarch/saves/Beetle PSX",
+  );
+  const configurator = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/configure-ps1-emulation.bash",
+      import.meta.url,
+    ),
+  );
+  const biosContents = "verified PS3-derived PS1 firmware fixture";
+  const expectedHash = createHash("sha256").update(biosContents).digest("hex");
+
+  try {
+    mkdirSync(binDirectory, { recursive: true });
+    mkdirSync(join(sourceBios, ".."), { recursive: true });
+    mkdirSync(sourceSaves, { recursive: true });
+    mkdirSync(destinationSaves, { recursive: true });
+    writeFileSync(sourceBios, biosContents);
+    writeFileSync(join(sourceSaves, "Reptar.srm"), "reptar-save");
+    writeFileSync(join(sourceSaves, "Existing.srm"), "old-save");
+    writeFileSync(join(destinationSaves, "Existing.srm"), "new-save");
+    writeFileSync(join(destinationSaves, "Reptar.srm.partial"), "partial-save");
+    writeFileSync(
+      join(binDirectory, "sha256sum"),
+      "#!/usr/bin/env bash\nprintf '%s  %s\\n' \"$" +
+        "{PS1_BIOS_SHA256}\" \"$1\"\n",
+    );
+    chmodSync(join(binDirectory, "sha256sum"), 0o755);
+    const environment = {
+      ...process.env,
+      PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+      PS1_BIOS_SHA256: expectedHash,
+    };
+
+    const result = spawnSync(
+      "bash",
+      [configurator, gamingHome, expectedHash],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      readFileSync(
+        join(gamingHome, ".config/retroarch/system/ps1_rom.bin"),
+        "utf8",
+      ),
+      biosContents,
+    );
+    assert.equal(
+      readFileSync(join(destinationSaves, "Reptar.srm"), "utf8"),
+      "reptar-save",
+    );
+    assert.equal(
+      existsSync(join(destinationSaves, "Reptar.srm.partial")),
+      false,
+    );
+    assert.equal(
+      readFileSync(join(destinationSaves, "Existing.srm"), "utf8"),
+      "new-save",
+    );
+
+    const rejected = spawnSync(
+      "bash",
+      [configurator, gamingHome, "0".repeat(64)],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /checksum is unexpected/);
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
 });
 
 test("Vector L4 fast-forward configuration preserves emulator settings", () => {
@@ -6175,7 +6341,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.equal(initialResult.status, 0, initialResult.stderr);
     assert.ok(
       readFileSync(cemuConfig, "utf8").includes(
-        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+        "<ToggleFastForward>349 -1</ToggleFastForward>",
       ),
     );
 
@@ -6198,7 +6364,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.ok(azahar.includes("turbo_limit=200"));
     assert.ok(
       azahar.includes(
-        "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq=Ctrl+F10",
+        "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq=F10",
       ),
     );
     assert.equal(azahar.split("turbo_limit=200").length - 1, 1);
@@ -6217,7 +6383,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.ok(cemu.includes("<language>en</language>"));
     assert.ok(
       cemu.includes(
-        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+        "<ToggleFastForward>349 -1</ToggleFastForward>",
       ),
     );
     assert.equal(cemu.split("<ToggleFastForward>").length - 1, 1);
@@ -6247,6 +6413,74 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
   }
 });
 
+test("Vector routes L4's Xenia keys only while Xenia is active", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-l4-routing-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const argumentsLog = join(temporaryDirectory, "evsieve-arguments");
+  const xeniaModeMarker = join(temporaryDirectory, "xenia-active");
+  const remapper = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/remap-gaming-controller.bash",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(
+    join(binDirectory, "find"),
+    "#!/usr/bin/env bash\nprintf '/dev/input/fake-controller\\n'\n",
+  );
+  writeFileSync(
+    join(binDirectory, "evsieve"),
+    "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >\"$" +
+      "{EVSIEVE_ARGUMENTS_LOG}\"\n",
+  );
+  writeFileSync(
+    join(binDirectory, "flock"),
+    "#!/usr/bin/env bash\n[[ $" +
+      "{VECTOR_TEST_XENIA_ACTIVE:-0} == 1 ]] && exit 1\nexit 0\n",
+  );
+  for (const command of ["find", "evsieve", "flock"]) {
+    chmodSync(join(binDirectory, command), 0o755);
+  }
+
+  const environment = {
+    ...process.env,
+    EVSIEVE_ARGUMENTS_LOG: argumentsLog,
+    PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+  };
+
+  try {
+    const sharedResult = spawnSync(
+      "bash",
+      [remapper, "/bin/true", xeniaModeMarker],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(sharedResult.status, 0, sharedResult.stderr);
+    const sharedArguments = readFileSync(argumentsLog, "utf8");
+    assert.match(sharedArguments, /send-key=key:f10@keyboard/);
+    assert.match(sharedArguments, /send-key=key:grave@keyboard/);
+    assert.doesNotMatch(sharedArguments, /key:kpplus@keyboard/);
+
+    writeFileSync(xeniaModeMarker, "");
+    const xeniaResult = spawnSync(
+      "bash",
+      [remapper, "/bin/true", xeniaModeMarker],
+      {
+        encoding: "utf8",
+        env: { ...environment, VECTOR_TEST_XENIA_ACTIVE: "1" },
+      },
+    );
+    assert.equal(xeniaResult.status, 0, xeniaResult.stderr);
+    const xeniaArguments = readFileSync(argumentsLog, "utf8");
+    assert.match(xeniaArguments, /key:kpplus@keyboard/);
+    assert.match(xeniaArguments, /key:kpasterisk@keyboard/);
+    assert.doesNotMatch(xeniaArguments, /send-key=key:f10@keyboard/);
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
 test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profiles", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-gaming-"));
   const testHome = join(temporaryDirectory, "home");
@@ -6265,6 +6499,19 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
   );
   const steamGridDirectory = join(steamConfigDirectory, "grid");
   const artworkDirectory = join(temporaryDirectory, "artwork");
+  const installedRomManagerConfig = join(
+    testHome,
+    ".config/steam-rom-manager/userData/userConfigurations.json",
+  );
+  const ps1Bios = join(testHome, ".config/retroarch/system/ps1_rom.bin");
+  const ps1Options = join(
+    testHome,
+    ".config/retroarch/config/Beetle PSX/Beetle PSX.opt",
+  );
+  const ps1BiosContents = "verified PS1 firmware";
+  const expectedPs1BiosHash = createHash("sha256")
+    .update(ps1BiosContents)
+    .digest("hex");
   const xeniaProfileRoot = join(testHome, "xenia-content");
   const xeniaArguments = join(temporaryDirectory, "xenia-arguments");
   const romLibrary = fileURLToPath(
@@ -6294,7 +6541,13 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     const configSource = join(temporaryDirectory, "config.json");
     const settingsSource = join(temporaryDirectory, "settings.json");
     const melonDsSource = join(temporaryDirectory, "melonds.opt");
-    writeFileSync(configSource, "{}\n");
+    writeFileSync(
+      configSource,
+      `${JSON.stringify([
+        { parserId: "vector-nintendo-64", disabled: false },
+        { parserId: "vector-playstation", disabled: false },
+      ])}\n`,
+    );
     writeFileSync(settingsSource, "{}\n");
     writeFileSync(melonDsSource, "option = value\n");
 
@@ -6352,6 +6605,11 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
     writeFileSync(join(binDirectory, "xenia_canary.exe"), "#!/usr/bin/env bash\n");
     writeFileSync(join(binDirectory, "sudo"), "#!/usr/bin/env bash\nexit 0\n");
     writeFileSync(join(binDirectory, "systemctl"), "#!/usr/bin/env bash\nexit 0\n");
+    writeFileSync(
+      join(binDirectory, "flock"),
+      "#!/usr/bin/env bash\n[[ $" +
+        "{VECTOR_TEST_XENIA_LOCKED:-0} == 1 ]] && exit 1\nexit 0\n",
+    );
     for (const command of [
       "id",
       "pgrep",
@@ -6362,6 +6620,7 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       "xenia_canary.exe",
       "sudo",
       "systemctl",
+      "flock",
     ]) {
       chmodSync(join(binDirectory, command), 0o755);
     }
@@ -6379,10 +6638,19 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
         settingsSource,
         melonDsSource,
         artworkDirectory,
+        expectedPs1BiosHash,
       ],
       { encoding: "utf8", env: environment },
     );
     assert.equal(libraryResult.status, 0, libraryResult.stderr);
+    assert.match(libraryResult.stdout, /omitting PlayStation shortcuts/);
+    assert.equal(
+      JSON.parse(readFileSync(installedRomManagerConfig, "utf8")).find(
+        (parser: { parserId: string }) =>
+          parser.parserId === "vector-playstation",
+      ).disabled,
+      true,
+    );
     assert.ok(
       existsSync(
         join(
@@ -6459,6 +6727,7 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
         settingsSource,
         melonDsSource,
         artworkDirectory,
+        expectedPs1BiosHash,
       ],
       { encoding: "utf8", env: environment },
     );
@@ -6487,8 +6756,39 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       "referenced icon",
     );
 
+    mkdirSync(join(ps1Bios, ".."), { recursive: true });
+    mkdirSync(join(ps1Options, ".."), { recursive: true });
+    writeFileSync(ps1Bios, ps1BiosContents);
+    writeFileSync(ps1Options, 'beetle_psx_override_bios = "ps1_rom"\n');
+    const provisionedLibraryResult = spawnSync(
+      "bash",
+      [
+        romLibrary,
+        configSource,
+        settingsSource,
+        melonDsSource,
+        artworkDirectory,
+        expectedPs1BiosHash,
+      ],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(
+      provisionedLibraryResult.status,
+      0,
+      provisionedLibraryResult.stderr,
+    );
+    assert.doesNotMatch(provisionedLibraryResult.stdout, /already current/);
+    assert.equal(
+      JSON.parse(readFileSync(installedRomManagerConfig, "utf8")).find(
+        (parser: { parserId: string }) =>
+          parser.parserId === "vector-playstation",
+      ).disabled,
+      false,
+    );
+
     const xboxRom = join(testHome, "halo.iso");
     const couchControllerLink = join(temporaryDirectory, "couch-controller");
+    const xeniaControllerMode = join(temporaryDirectory, "xenia-controller-mode");
     writeFileSync(xboxRom, "rom");
     writeFileSync(couchControllerLink, "controller");
     const xeniaEnvironment = {
@@ -6498,12 +6798,14 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       XENIA_PROFILE_XUID: "E0300000C06C287C",
       VECTOR_COUCH_CONTROLLER_LINK: couchControllerLink,
       VECTOR_SUDO_COMMAND: join(binDirectory, "sudo"),
+      VECTOR_XENIA_CONTROLLER_MODE_MARKER: xeniaControllerMode,
     };
     const firstLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
       encoding: "utf8",
       env: xeniaEnvironment,
     });
     assert.equal(firstLaunch.status, 0, firstLaunch.stderr);
+    assert.equal(existsSync(xeniaControllerMode), false);
     assert.match(firstLaunch.stdout, /create its default profile/);
     assert.doesNotMatch(
       readFileSync(xeniaArguments, "utf8"),
@@ -6541,6 +6843,13 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       readFileSync(xeniaArguments, "utf8"),
       new RegExp(`--logged_profile_slot_0_xuid=${generatedXuid}`),
     );
+
+    const conflictingLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
+      encoding: "utf8",
+      env: { ...xeniaEnvironment, VECTOR_TEST_XENIA_LOCKED: "1" },
+    });
+    assert.equal(conflictingLaunch.status, 1);
+    assert.match(conflictingLaunch.stderr, /already owns/);
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }

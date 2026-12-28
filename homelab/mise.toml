@@ -397,6 +397,7 @@ for script in \
   hosts/vector-development/scripts/backup-emulator-saves.bash \
   hosts/vector-development/scripts/configure-emulator-fast-forward.bash \
   hosts/vector-development/scripts/configure-gaming-display.bash \
+  hosts/vector-development/scripts/configure-ps1-emulation.bash \
   hosts/vector-development/scripts/configure-retroachievements.bash \
   hosts/vector-development/scripts/configure-rpcn.bash \
   hosts/vector-development/scripts/configure-rpcs3.bash \
@@ -454,6 +455,10 @@ for script in \
 do
   bash -n "${script}"
 done
+shellcheck \
+  --enable=SC2329 \
+  --exclude=SC2154 \
+  hosts/vector-development/scripts/launch-xenia-canary-proton.bash
 shellcheck \
   scripts/push-t3-image.sh \
   tests/pathologize-gpu-image-loader-fixture.sh \
@@ -574,7 +579,10 @@ run = "bash scripts/set-remote-development-healthchecks-state.sh resume"
 [tasks.remote-backup-test]
 description = "Test workspace backup, restore, retention, failure, and export behavior"
 depends = ["//:install"]
-run = "pnpm exec tsx --test tests/remote-development-backup.test.ts"
+run = [
+  "bash scripts/install-remote-development-backup-credentials.test.sh",
+  "pnpm exec tsx --test tests/remote-development-backup.test.ts",
+]
 
 [tasks.personal-archive-install]
 description = "Install a personal archive profile without enabling it"
