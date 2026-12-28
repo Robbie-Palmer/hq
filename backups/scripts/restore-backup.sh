@@ -28,24 +28,43 @@ if [[ ! -r "$AGE_IDENTITY_FILE" ]]; then
   exit 1
 fi
 
-schemas="${SCRATCH_DATABASE_SCHEMAS:-public}"
-IFS=, read -r -a schema_names <<<"$schemas"
+drop_schemas="${SCRATCH_DATABASE_DROP_SCHEMAS:-public}"
+precreate_schemas="${SCRATCH_DATABASE_PRECREATE_SCHEMAS:-public}"
+IFS=, read -r -a drop_schema_names <<<"$drop_schemas"
+IFS=, read -r -a precreate_schema_names <<<"$precreate_schemas"
 reset_sql=""
-for schema in "${schema_names[@]}"; do
+for schema in "${drop_schema_names[@]}"; do
   if [[ ! "$schema" =~ ^[a-z_][a-z0-9_]*$ ]]; then
     echo "Invalid scratch schema name: $schema" >&2
     exit 1
   fi
-  reset_sql+="DROP SCHEMA IF EXISTS \"$schema\" CASCADE; CREATE SCHEMA \"$schema\";"
+  reset_sql+="DROP SCHEMA IF EXISTS \"$schema\" CASCADE;"
+done
+for schema in "${precreate_schema_names[@]}"; do
+  if [[ ! "$schema" =~ ^[a-z_][a-z0-9_]*$ ]]; then
+    echo "Invalid scratch schema name: $schema" >&2
+    exit 1
+  fi
+  reset_sql+="CREATE SCHEMA \"$schema\";"
 done
 
 postgres_image="postgres@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193"
+docker_network_args=()
+if [[ -n "${SCRATCH_DATABASE_DOCKER_NETWORK:-}" ]]; then
+  if [[ ! "$SCRATCH_DATABASE_DOCKER_NETWORK" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
+    echo "Invalid Docker network name: $SCRATCH_DATABASE_DOCKER_NETWORK" >&2
+    exit 1
+  fi
+  docker_network_args=(--network "$SCRATCH_DATABASE_DOCKER_NETWORK")
+fi
 printf '%s\n' "$reset_sql" |
-  docker run --rm --interactive --env SCRATCH_DATABASE_URL "$postgres_image" \
+  docker run --rm --interactive "${docker_network_args[@]}" \
+    --env SCRATCH_DATABASE_URL "$postgres_image" \
     sh -c 'psql --set=ON_ERROR_STOP=1 "$SCRATCH_DATABASE_URL"'
 
 age --decrypt --identity "$AGE_IDENTITY_FILE" "$encrypted_backup" |
-  docker run --rm --interactive --env SCRATCH_DATABASE_URL "$postgres_image" \
+  docker run --rm --interactive "${docker_network_args[@]}" \
+    --env SCRATCH_DATABASE_URL "$postgres_image" \
     sh -c 'pg_restore --exit-on-error --no-owner --no-privileges --dbname "$SCRATCH_DATABASE_URL"'
 
 echo "Restored encrypted backup into the reset scratch database: $encrypted_backup"

@@ -143,7 +143,7 @@ without source ownership or privileges:
 ```bash
 AGE_IDENTITY_FILE=/secure/path/work-graph-backup-age-key.txt \
 SCRATCH_DATABASE_URL='<direct scratch database URL>' \
-SCRATCH_DATABASE_SCHEMAS=public,drizzle \
+SCRATCH_DATABASE_DROP_SCHEMAS=public,drizzle \
 CONFIRM_SCRATCH_DATABASE_RESET=1 \
   mise run //backups:restore -- work-graph-<timestamp>.dump.age
 ```

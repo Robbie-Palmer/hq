@@ -12,6 +12,7 @@ description = "Test backup and restore behavior"
 run = [
   "bash scripts/notify-work-graph-backup-failure.test.sh",
   "bash scripts/restore-backup.test.sh",
+  "bash scripts/restore-backup.integration.test.sh",
 ]
 
 [tasks.decrypt]

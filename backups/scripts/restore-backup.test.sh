@@ -41,7 +41,7 @@ fi
 grep -Fq 'CONFIRM_SCRATCH_DATABASE_RESET=1' "$test_dir/missing-confirmation.log"
 
 if CONFIRM_SCRATCH_DATABASE_RESET=1 \
-  SCRATCH_DATABASE_SCHEMAS='public,bad-name' \
+  SCRATCH_DATABASE_DROP_SCHEMAS='public,bad-name' \
   run_restore >"$test_dir/invalid-schema.log" 2>&1; then
   echo "Restore unexpectedly accepted an invalid schema name" >&2
   exit 1
@@ -49,11 +49,16 @@ fi
 grep -Fq 'Invalid scratch schema name: bad-name' "$test_dir/invalid-schema.log"
 
 CONFIRM_SCRATCH_DATABASE_RESET=1 \
-SCRATCH_DATABASE_SCHEMAS='public,drizzle' \
+SCRATCH_DATABASE_DROP_SCHEMAS='public,drizzle' \
   run_restore >"$test_dir/success.log"
 
-grep -Fq 'DROP SCHEMA IF EXISTS "public" CASCADE; CREATE SCHEMA "public";' "$TEST_LOG"
-grep -Fq 'DROP SCHEMA IF EXISTS "drizzle" CASCADE; CREATE SCHEMA "drizzle";' "$TEST_LOG"
+grep -Fq 'DROP SCHEMA IF EXISTS "public" CASCADE;' "$TEST_LOG"
+grep -Fq 'DROP SCHEMA IF EXISTS "drizzle" CASCADE;' "$TEST_LOG"
+grep -Fq 'CREATE SCHEMA "public";' "$TEST_LOG"
+if grep -Fq 'CREATE SCHEMA "drizzle";' "$TEST_LOG"; then
+  echo "Restore unexpectedly precreated an archive-owned schema" >&2
+  exit 1
+fi
 grep -Fq 'pg_restore --exit-on-error --no-owner --no-privileges' "$TEST_LOG"
 grep -Fq 'stdin:archive-bytes' "$TEST_LOG"
 grep -Fq 'Restored encrypted backup into the reset scratch database' "$test_dir/success.log"
