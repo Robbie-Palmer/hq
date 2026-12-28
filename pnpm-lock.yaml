@@ -1828,9 +1828,6 @@ importers:
       '@biomejs/biome':
         specifier: ^2.3.7
         version: 2.5.15
-      '@cloudflare/workers-types':
-        specifier: 5.20261217.1
-        version: 5.20261217.1
       '@codecov/nextjs-webpack-plugin':
         specifier: 2.0.1
         version: 2.0.1(next@15.5.29(patch_hash=f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11)(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.63.0)(@types/node@24.19.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(webpack@5.112.2(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.28)(sharp@0.35.5(@types/node@24.19.1)))
