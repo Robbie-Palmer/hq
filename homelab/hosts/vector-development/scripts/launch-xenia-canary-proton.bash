@@ -45,11 +45,23 @@ else
   echo "No Xenia profile exists yet; Xenia will create its default profile on first launch."
 fi
 
-# evsieve keeps the alternating Xenia speed route in memory. Restarting the
-# remapper makes the first L4 press reliably send Numpad+ for every launch.
+# Xenia needs alternating double/reset keys instead of the shared F10 toggle.
+# The runtime marker selects that route only for the lifetime of this launch.
 systemctl_path=$(command -v systemctl)
 sudo_command=${VECTOR_SUDO_COMMAND:-/run/wrappers/bin/sudo}
 controller_link=${VECTOR_COUCH_CONTROLLER_LINK:-/dev/input/vector-8bitdo-couch-controller}
+controller_mode_marker=${VECTOR_XENIA_CONTROLLER_MODE_MARKER:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/vector-xenia-fast-forward}
+
+restore_shared_controller_mode() {
+  rm -f -- "${controller_mode_marker}"
+  "${sudo_command}" -n "${systemctl_path}" restart gaming-controller-remap.service || true
+}
+
+trap restore_shared_controller_mode EXIT
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
+
+install -m 0600 /dev/null "${controller_mode_marker}"
 "${sudo_command}" -n "${systemctl_path}" restart gaming-controller-remap.service
 for ((attempt = 0; attempt < 100; attempt += 1)); do
   if [[ -e ${controller_link} ]]; then
@@ -59,4 +71,4 @@ for ((attempt = 0; attempt < 100; attempt += 1)); do
 done
 
 windows_rom_path=Z:${rom_path}
-exec umu-run "$(command -v xenia_canary.exe)" "${windows_rom_path}" "$@" "${profile_arguments[@]}"
+umu-run "$(command -v xenia_canary.exe)" "${windows_rom_path}" "$@" "${profile_arguments[@]}"

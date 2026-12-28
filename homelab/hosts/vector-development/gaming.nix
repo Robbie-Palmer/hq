@@ -31,6 +31,7 @@ let
   xeniaCanaryProton = pkgs.writeShellApplication {
     name = "xenia-canary-proton";
     runtimeInputs = [
+      pkgs.coreutils
       pkgs.umu-launcher
       pkgs.systemd
       xeniaCanaryWindows
@@ -591,7 +592,7 @@ in
     after = [ "systemd-udev-settle.service" ];
     serviceConfig = {
       Type = "simple";
-      ExecStart = "${gamingControllerRemap}/bin/vector-development-remap-gaming-controller ${currentSteamGameExit}/bin/vector-development-exit-current-steam-game";
+      ExecStart = "${gamingControllerRemap}/bin/vector-development-remap-gaming-controller ${currentSteamGameExit}/bin/vector-development-exit-current-steam-game /run/user/1000/vector-xenia-fast-forward";
       Restart = "on-failure";
       RestartSec = 2;
     };

@@ -6030,6 +6030,10 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(controllerRemap.includes("btn:trigger_happy1@controller"));
   assert.ok(controllerRemap.includes("btn:trigger_happy2@controller"));
   assert.ok(controllerRemap.includes("toggle=xenia-fast-forward"));
+  assert.ok(controllerRemap.includes("xenia_mode_marker"));
+  assert.ok(controllerRemap.includes("send-key=key:f10@keyboard"));
+  assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
+  assert.ok(!controllerRemap.includes("send-key=key:leftctrl@keyboard"));
   assert.ok(controllerRemap.includes("key:kpplus@keyboard"));
   assert.ok(controllerRemap.includes("key:kpasterisk@keyboard"));
   assert.ok(controllerRemap.includes("--block btn:mode@controller"));
@@ -6079,8 +6083,7 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(gamingConfig.includes("emulator-fast-forward-config"));
   assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
   assert.ok(!emulatorFastForward.includes("SpeedToggle"));
-  assert.ok(controllerRemap.includes("send-key=key:grave@keyboard"));
-  assert.ok(emulatorFastForward.includes("'16733 -1'"));
+  assert.ok(emulatorFastForward.includes("'349 -1'"));
   for (const commit of [
     "71c9faaba83a25510300dd528ab3fb1db3e0fb01",
     "31ab6b8164755f0759b933647e3d43a166a9ed0b",
@@ -6092,10 +6095,10 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.ico"'));
   assert.ok(gamingConfig.includes('"src/resource/icons8_hotkeys.png"'));
   assert.ok(gamingConfig.includes("cemu-toggle-fast-forward-2x.patch"));
-  assert.ok(
-    dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
-  );
   assert.ok(dolphinHotkeys.includes("XInput2/0/Virtual core pointer:F10"));
+  assert.ok(
+    !dolphinHotkeys.includes("XInput2/0/Virtual core pointer:Ctrl"),
+  );
 
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/savedata"));
   assert.ok(saveBackup.includes(".config/rpcs3/dev_hdd0/home/*/trophy"));
@@ -6252,7 +6255,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.equal(initialResult.status, 0, initialResult.stderr);
     assert.ok(
       readFileSync(cemuConfig, "utf8").includes(
-        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+        "<ToggleFastForward>349 -1</ToggleFastForward>",
       ),
     );
 
@@ -6275,7 +6278,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.ok(azahar.includes("turbo_limit=200"));
     assert.ok(
       azahar.includes(
-        "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq=Ctrl+F10",
+        "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq=F10",
       ),
     );
     assert.equal(azahar.split("turbo_limit=200").length - 1, 1);
@@ -6294,7 +6297,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.ok(cemu.includes("<language>en</language>"));
     assert.ok(
       cemu.includes(
-        "<ToggleFastForward>16733 -1</ToggleFastForward>",
+        "<ToggleFastForward>349 -1</ToggleFastForward>",
       ),
     );
     assert.equal(cemu.split("<ToggleFastForward>").length - 1, 1);
@@ -6319,6 +6322,65 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
     assert.equal(readFileSync(cemuConfig, "utf8"), "<not-cemu />");
     assert.match(readFileSync(azaharConfig, "utf8"), /turbo_limit=200/);
     assert.match(readFileSync(ppssppConfig, "utf8"), /FrameRate=120/);
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("Vector routes L4's Xenia keys only while Xenia is active", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-l4-routing-"));
+  const binDirectory = join(temporaryDirectory, "bin");
+  const argumentsLog = join(temporaryDirectory, "evsieve-arguments");
+  const xeniaModeMarker = join(temporaryDirectory, "xenia-active");
+  const remapper = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/remap-gaming-controller.bash",
+      import.meta.url,
+    ),
+  );
+
+  mkdirSync(binDirectory, { recursive: true });
+  writeFileSync(
+    join(binDirectory, "find"),
+    "#!/usr/bin/env bash\nprintf '/dev/input/fake-controller\\n'\n",
+  );
+  writeFileSync(
+    join(binDirectory, "evsieve"),
+    "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >\"$" +
+      "{EVSIEVE_ARGUMENTS_LOG}\"\n",
+  );
+  chmodSync(join(binDirectory, "find"), 0o755);
+  chmodSync(join(binDirectory, "evsieve"), 0o755);
+
+  const environment = {
+    ...process.env,
+    EVSIEVE_ARGUMENTS_LOG: argumentsLog,
+    PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
+  };
+
+  try {
+    const sharedResult = spawnSync(
+      "bash",
+      [remapper, "/bin/true", xeniaModeMarker],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(sharedResult.status, 0, sharedResult.stderr);
+    const sharedArguments = readFileSync(argumentsLog, "utf8");
+    assert.match(sharedArguments, /send-key=key:f10@keyboard/);
+    assert.match(sharedArguments, /send-key=key:grave@keyboard/);
+    assert.doesNotMatch(sharedArguments, /key:kpplus@keyboard/);
+
+    writeFileSync(xeniaModeMarker, "");
+    const xeniaResult = spawnSync(
+      "bash",
+      [remapper, "/bin/true", xeniaModeMarker],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(xeniaResult.status, 0, xeniaResult.stderr);
+    const xeniaArguments = readFileSync(argumentsLog, "utf8");
+    assert.match(xeniaArguments, /key:kpplus@keyboard/);
+    assert.match(xeniaArguments, /key:kpasterisk@keyboard/);
+    assert.doesNotMatch(xeniaArguments, /send-key=key:f10@keyboard/);
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
@@ -6566,6 +6628,7 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
 
     const xboxRom = join(testHome, "halo.iso");
     const couchControllerLink = join(temporaryDirectory, "couch-controller");
+    const xeniaControllerMode = join(temporaryDirectory, "xenia-controller-mode");
     writeFileSync(xboxRom, "rom");
     writeFileSync(couchControllerLink, "controller");
     const xeniaEnvironment = {
@@ -6575,12 +6638,14 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
       XENIA_PROFILE_XUID: "E0300000C06C287C",
       VECTOR_COUCH_CONTROLLER_LINK: couchControllerLink,
       VECTOR_SUDO_COMMAND: join(binDirectory, "sudo"),
+      VECTOR_XENIA_CONTROLLER_MODE_MARKER: xeniaControllerMode,
     };
     const firstLaunch = spawnSync("bash", [xeniaLauncher, xboxRom], {
       encoding: "utf8",
       env: xeniaEnvironment,
     });
     assert.equal(firstLaunch.status, 0, firstLaunch.stderr);
+    assert.equal(existsSync(xeniaControllerMode), false);
     assert.match(firstLaunch.stdout, /create its default profile/);
     assert.doesNotMatch(
       readFileSync(xeniaArguments, "utf8"),
