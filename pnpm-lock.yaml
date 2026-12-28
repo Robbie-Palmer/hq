@@ -207,7 +207,7 @@ overrides:
   cross-spawn@<7.1.1: 7.1.2
   css-what@<8.1.0: 8.1.0
   csv-parse@<7.0.2: 7.0.2
-  domutils@<4.1.0: 4.1.0
+  domutils@<4.1.0: 4.1.2
   glob@>=9.0.0 <14.0.2: 14.0.9
   katex@<0.18.2: 0.18.2
   lighthouse>@sentry/node: ^11.0.0
@@ -233,7 +233,7 @@ overrides:
 patchedDependencies:
   '@cedar-policy/cedar-wasm@4.14.0': f20c88d7ece5bd397f288d69699ff08f98cd8ce3f8bc469ed1aa9524a25df69d
   '@cooklang/cooklang': 85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7
-  domutils@4.1.0: 18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218
+  domutils@4.1.2: 18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218
   gray-matter@4.0.3: 7576f693c6e2d9a2125de73ab4d3d3a0dfc183d54c672602b06578229d88aee4
   next@15.5.29: f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11
   postgres@3.4.9: 6a163a62b60b09aeb925cf92d8a9f13923c1a4b3670c2b837b0f0e6866dabbe1
@@ -7824,8 +7824,8 @@ packages:
   dompurify@3.5.1:
     resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
-  domutils@4.1.0:
-    resolution: {integrity: sha512-2j2Mg7u7z5tx9Ib2er82239ScSssxVTk5xcRpjXUoohgWuroi7azJ7w7DmBaFlEUmKRX1OGHFei2aym+EO5l6g==}
+  domutils@4.1.2:
+    resolution: {integrity: sha512-oSgrKh9KaGyxAsJSThQksmgAExC1H+pns6jiR63KYshmOIO96L5mt77RwcjsVT9SyRH/AyjLOVqORK49HQ+XAg==}
     engines: {node: '>=20.19.0'}
 
   dot-prop@10.2.0:
@@ -16822,14 +16822,14 @@ snapshots:
       css-what: 8.1.0
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 4.1.0(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
+      domutils: 4.1.2(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
 
   cheerio@1.2.0:
     dependencies:
       cheerio-select: 2.1.0
       dom-serializer: 2.0.0
       domhandler: 5.0.3
-      domutils: 4.1.0(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
+      domutils: 4.1.2(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
       encoding-sniffer: 0.2.1
       htmlparser2: 10.1.0
       parse5: 8.1.1
@@ -17061,7 +17061,7 @@ snapshots:
       boolbase: 1.0.0
       css-what: 8.1.0
       domhandler: 5.0.3
-      domutils: 4.1.0(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
+      domutils: 4.1.2(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
       nth-check: 2.1.1
 
   css-tree@3.2.1:
@@ -17428,7 +17428,7 @@ snapshots:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
-  domutils@4.1.0(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218):
+  domutils@4.1.2(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218):
     dependencies:
       dom-serializer: 3.2.0
       domelementtype: 3.0.0
@@ -18421,7 +18421,7 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 4.1.0(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
+      domutils: 4.1.2(patch_hash=18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218)
       entities: 7.0.1
 
   http-errors@2.0.1:
