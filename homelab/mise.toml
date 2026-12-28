@@ -574,7 +574,10 @@ run = "bash scripts/set-remote-development-healthchecks-state.sh resume"
 [tasks.remote-backup-test]
 description = "Test workspace backup, restore, retention, failure, and export behavior"
 depends = ["//:install"]
-run = "pnpm exec tsx --test tests/remote-development-backup.test.ts"
+run = [
+  "bash scripts/install-remote-development-backup-credentials.test.sh",
+  "pnpm exec tsx --test tests/remote-development-backup.test.ts",
+]
 
 [tasks.personal-archive-install]
 description = "Install a personal archive profile without enabling it"
