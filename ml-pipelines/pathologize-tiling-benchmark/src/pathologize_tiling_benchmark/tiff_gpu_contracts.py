@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -29,9 +29,12 @@ class TiffFixtureMember(BaseModel):
     @field_validator("path")
     @classmethod
     def validate_relative_path(cls, value: str) -> str:
-        path = Path(value)
-        if path.is_absolute() or ".." in path.parts or value in {"", "."}:
+        path = PurePosixPath(value)
+        canonical = path.as_posix()
+        if path.is_absolute() or ".." in path.parts or canonical in {"", "."}:
             raise ValueError("fixture member path must name a file below the fixture root")
+        if canonical != value:
+            raise ValueError("fixture member path must use its canonical POSIX spelling")
         return value
 
 

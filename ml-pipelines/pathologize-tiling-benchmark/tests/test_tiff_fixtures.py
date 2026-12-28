@@ -162,6 +162,17 @@ def test_tiff_fixture_acquisition_reuses_verified_members(
     }
     assert verify_tiff_gpu_fixtures(manifest_path, fixture_root) == 2
 
+    abandoned_part = fixture_root / ".artifact-abandoned.part"
+    abandoned_temporary = fixture_root / "nested/.artifact-abandoned.tmp"
+    abandoned_part.write_bytes(b"partial")
+    abandoned_temporary.write_bytes(b"partial")
+    assert acquire_tiff_gpu_fixtures(manifest_path, fixture_root) == {
+        "acquired": 0,
+        "reused": 2,
+    }
+    assert not abandoned_part.exists()
+    assert not abandoned_temporary.exists()
+
     staged_root = tmp_path / "staged"
     assert stage_tiff_gpu_fixtures(manifest_path, fixture_root, staged_root) == 2
     assert (staged_root / "direct.tiff").read_bytes() == direct_content
@@ -196,7 +207,7 @@ def test_tiff_fixture_paths_cannot_follow_links_outside_root(
 
     monkeypatch.setattr(tiff_fixtures, "install_https_artifact", record_install)
 
-    with pytest.raises(tiff_fixtures.AcquisitionError, match="escapes root"):
+    with pytest.raises(tiff_fixtures.AcquisitionError, match="symbolic link"):
         acquire_tiff_gpu_fixtures(manifest_path, fixture_root)
 
     assert not install_called
@@ -206,26 +217,77 @@ def test_tiff_fixture_paths_cannot_follow_links_outside_root(
 def test_tar_members_are_verified_before_replacing_live_fixtures(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    expected_content = b"expected"
+    direct_content = b"new direct fixture"
+    expected_content = b"expected archive fixture"
     manifest_path = tmp_path / "manifest.json"
-    _write_manifest(
-        manifest_path,
-        packaging="tar",
-        member_path="nested/fixture.tiff",
-        expected_content=expected_content,
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "pathologize.tiff-gpu-fixtures.v1",
+                "sources": [
+                    {
+                        "id": "direct",
+                        "url": "https://fixtures.example/direct.tiff",
+                        "bytes": len(direct_content),
+                        "sha256": _digest(direct_content),
+                        "packaging": "file",
+                        "revision": "v2",
+                        "source_commit": None,
+                        "license": "CC0-1.0",
+                        "members": [
+                            {
+                                "path": "direct.tiff",
+                                "bytes": len(direct_content),
+                                "sha256": _digest(direct_content),
+                                "format": "tiled_tiff",
+                                "codec": "none",
+                                "license_spdx": "CC0-1.0",
+                            }
+                        ],
+                    },
+                    {
+                        "id": "archive",
+                        "url": "https://fixtures.example/fixture.tar",
+                        "bytes": 1,
+                        "sha256": "0" * 64,
+                        "packaging": "tar",
+                        "revision": "v2",
+                        "source_commit": None,
+                        "license": "CC0-1.0",
+                        "members": [
+                            {
+                                "path": "nested/fixture.tiff",
+                                "bytes": len(expected_content),
+                                "sha256": _digest(expected_content),
+                                "format": "tiled_tiff",
+                                "codec": "none",
+                                "license_spdx": "CC0-1.0",
+                            }
+                        ],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
     )
     fixture_root = tmp_path / "fixtures"
+    direct_path = fixture_root / "direct.tiff"
     live_path = fixture_root / "nested/fixture.tiff"
     live_path.parent.mkdir(parents=True)
+    direct_path.write_bytes(b"previous direct fixture")
     live_path.write_bytes(b"previous")
 
     def install_invalid_archive(
-        _client: object, _url: str, destination: Path, **_kwargs: object
+        _client: object, url: str, destination: Path, **_kwargs: object
     ) -> bool:
+        if url.endswith("direct.tiff"):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(direct_content)
+            return True
         with tarfile.open(destination, "w") as archive:
             member = tarfile.TarInfo("nested/fixture.tiff")
             member.size = len(expected_content)
-            archive.addfile(member, io.BytesIO(b"different"))
+            archive.addfile(member, io.BytesIO(b"x" * len(expected_content)))
         return True
 
     monkeypatch.setattr(
@@ -237,4 +299,5 @@ def test_tar_members_are_verified_before_replacing_live_fixtures(
     with pytest.raises(tiff_fixtures.AcquisitionError, match="failed verification"):
         acquire_tiff_gpu_fixtures(manifest_path, fixture_root)
 
+    assert direct_path.read_bytes() == b"previous direct fixture"
     assert live_path.read_bytes() == b"previous"

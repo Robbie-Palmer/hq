@@ -21,6 +21,20 @@ wait_for_signal() {
   done
 }
 
+wait_for_temporary_output_cleanup() {
+  local directory=$1
+  local temporary_output
+
+  for _ in {1..100}; do
+    temporary_output=$(find "${directory}" -name '.benchmark-output.*' -print -quit)
+    if [[ -z ${temporary_output} ]]; then
+      return 0
+    fi
+    sleep 0.01
+  done
+  return 1
+}
+
 if [[ ${1:-} == interrupt-child ]]; then
   write_command_output_atomically "$2" wait_for_signal
   exit 0
@@ -77,4 +91,5 @@ else
 fi
 [[ ${status} -eq 143 ]]
 [[ $(<"${signal_result}") == previous ]]
+wait_for_temporary_output_cleanup "$(dirname -- "${signal_result}")"
 [[ -z $(find "$(dirname -- "${signal_result}")" -name '.benchmark-output.*' -print -quit) ]]

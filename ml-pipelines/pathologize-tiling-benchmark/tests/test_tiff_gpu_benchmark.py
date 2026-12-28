@@ -41,10 +41,15 @@ def test_public_tiff_fixture_manifest_is_strict_and_unique() -> None:
     with pytest.raises(ValueError, match="unexpected"):
         manifest_type.model_validate(payload)
 
-    payload = manifest.model_dump()
-    payload["sources"][0]["members"][0]["path"] = "../outside.tiff"
-    with pytest.raises(ValueError, match="below the fixture root"):
-        manifest_type.model_validate(payload)
+    for invalid_path, message in (
+        ("../outside.tiff", "below the fixture root"),
+        ("nested/./fixture.tiff", "canonical POSIX spelling"),
+        ("nested//fixture.tiff", "canonical POSIX spelling"),
+    ):
+        payload = manifest.model_dump()
+        payload["sources"][0]["members"][0]["path"] = invalid_path
+        with pytest.raises(ValueError, match=message):
+            manifest_type.model_validate(payload)
 
 
 def test_tiff_gpu_config_and_coordinate_selection_are_deterministic() -> None:

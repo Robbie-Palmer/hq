@@ -745,35 +745,53 @@ def test_fixture_selection_and_report_entrypoint(
         tifffile_version="test",
     )
     manifest = SimpleNamespace(sources=(SimpleNamespace(members=(member,)),))
+    probe_roots: list[Path] = []
+    measurement_roots: list[Path] = []
+
+    def record_snapshot_probe(*arguments: object) -> TiffFixtureProbe:
+        snapshot_root = cast(Path, arguments[3])
+        probe_roots.append(snapshot_root)
+        path.write_bytes(b"replacement after snapshot")
+        assert (snapshot_root / path.name).read_bytes() == contents
+        return selected_probe
+
+    def record_snapshot_measurement(
+        _cupy: object,
+        _cucim: object,
+        snapshot_config: TiffGpuBenchmarkConfig,
+        _probes: object,
+    ) -> tuple[tuple[object, ...], tuple[object, ...], tuple[object, ...], tuple[str, ...]]:
+        measurement_roots.append(snapshot_config.fixture_root)
+        assert (snapshot_config.fixture_root / path.name).read_bytes() == contents
+        return (), (), (), ()
+
     monkeypatch.setenv("ENABLE_CUSLIDE2", "1")
     monkeypatch.setattr(benchmark, "import_module", lambda _name: cupy)
     monkeypatch.setattr(benchmark, "load_fixture_manifest", lambda _path: manifest)
-    monkeypatch.setattr(benchmark, "verify_tiff_gpu_fixtures", lambda *_arguments: 1)
-    monkeypatch.setattr(benchmark, "_probe_fixture", lambda *_arguments: selected_probe)
+    monkeypatch.setattr(benchmark, "_probe_fixture", record_snapshot_probe)
     monkeypatch.setattr(benchmark, "_environment", lambda *_arguments: environment)
-    monkeypatch.setattr(
-        benchmark,
-        "_run_selected_fixtures",
-        lambda *_arguments: ((), (), (), ()),
-    )
+    monkeypatch.setattr(benchmark, "_run_selected_fixtures", record_snapshot_measurement)
     report = benchmark.run_tiff_gpu_decode_benchmark(selected_config)
     assert report.probes == (selected_probe,)
+    assert len(probe_roots) == 1
+    assert measurement_roots == probe_roots
+    assert not probe_roots[0].exists()
 
     events: list[str] = []
 
     def reject_unverified_fixtures(*_arguments: object) -> int:
-        events.append("verify")
+        events.append("stage")
         raise ValueError("fixture pin mismatch")
 
     def record_probe(*_arguments: object) -> TiffFixtureProbe:
         events.append("probe")
         return selected_probe
 
-    monkeypatch.setattr(benchmark, "verify_tiff_gpu_fixtures", reject_unverified_fixtures)
+    monkeypatch.setattr(benchmark, "stage_tiff_gpu_fixture_snapshot", reject_unverified_fixtures)
     monkeypatch.setattr(benchmark, "_probe_fixture", record_probe)
     with pytest.raises(ValueError, match="fixture pin mismatch"):
         benchmark.run_tiff_gpu_decode_benchmark(selected_config)
-    assert events == ["verify"]
+    assert events == ["stage"]
 
     monkeypatch.setattr(benchmark, "import_module", lambda _name: FakeCupy(device_count=0))
     with pytest.raises(RuntimeError, match="CUDA is unavailable"):

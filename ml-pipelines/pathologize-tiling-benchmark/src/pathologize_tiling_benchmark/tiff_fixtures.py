@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import fcntl
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -31,6 +34,27 @@ def fixture_member_path(root: Path, relative_path: str) -> Path:
         raise AcquisitionError(f"fixture member escapes root: {relative_path}") from error
 
 
+@contextmanager
+def _fixture_root_lock(root: Path, *, exclusive: bool) -> Generator[None]:
+    lock_path = root.parent / f".{root.name}.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as lock:
+        operation = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        fcntl.flock(lock, operation)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _remove_abandoned_temporary_files(root: Path) -> None:
+    if not root.exists():
+        return
+    for path in root.rglob(".artifact-*"):
+        if path.is_file() and not path.is_symlink() and path.suffix in {".part", ".tmp"}:
+            path.unlink()
+
+
 def _members_are_valid(root: Path, source: TiffFixtureSource) -> bool:
     try:
         for member in source.members:
@@ -59,6 +83,14 @@ def _verify_fixture_inventory(root: Path, manifest: TiffFixtureManifest) -> None
     undeclared = sorted(actual - declared)
     if undeclared:
         raise AcquisitionError(f"fixture root contains undeclared files: {', '.join(undeclared)}")
+
+
+def _verify_fixture_set(root: Path, manifest: TiffFixtureManifest) -> int:
+    for source in manifest.sources:
+        if not _members_are_valid(root, source):
+            raise AcquisitionError(f"fixture source failed verification: {source.id}")
+    _verify_fixture_inventory(root, manifest)
+    return sum(len(source.members) for source in manifest.sources)
 
 
 def _artifact_client(url: str) -> HttpsMetadataClient:
@@ -131,38 +163,58 @@ def _acquire_source(root: Path, source: TiffFixtureSource) -> None:
 
 def acquire_tiff_gpu_fixtures(manifest_path: Path, fixture_root: Path) -> dict[str, int]:
     manifest = load_fixture_manifest(manifest_path)
-    fixture_root.mkdir(parents=True, exist_ok=True)
-    acquired = 0
-    reused = 0
-    for source in manifest.sources:
-        if _members_are_valid(fixture_root, source):
-            reused += len(source.members)
-            continue
-        _acquire_source(fixture_root, source)
-        if not _members_are_valid(fixture_root, source):
-            raise AcquisitionError(f"acquired fixture source failed verification: {source.id}")
-        acquired += len(source.members)
-    _verify_fixture_inventory(fixture_root, manifest)
-    return {"acquired": acquired, "reused": reused}
+    with _fixture_root_lock(fixture_root, exclusive=True):
+        fixture_root.mkdir(parents=True, exist_ok=True)
+        _remove_abandoned_temporary_files(fixture_root)
+        _verify_fixture_inventory(fixture_root, manifest)
+        source_validity = tuple(
+            (source, _members_are_valid(fixture_root, source)) for source in manifest.sources
+        )
+        if all(is_valid for _, is_valid in source_validity):
+            return {
+                "acquired": 0,
+                "reused": sum(len(source.members) for source in manifest.sources),
+            }
+
+        with TemporaryDirectory(prefix="pathologize-tiff-fixture-set-") as temporary_directory:
+            staging_root = Path(temporary_directory)
+            acquired = 0
+            reused = 0
+            for source, is_valid in source_validity:
+                if is_valid:
+                    _publish_staged_members(fixture_root, staging_root, source)
+                    reused += len(source.members)
+                else:
+                    _acquire_source(staging_root, source)
+                    if not _members_are_valid(staging_root, source):
+                        raise AcquisitionError(
+                            f"acquired fixture source failed verification: {source.id}"
+                        )
+                    acquired += len(source.members)
+            _verify_fixture_set(staging_root, manifest)
+            for source in manifest.sources:
+                _publish_staged_members(staging_root, fixture_root, source)
+        _verify_fixture_set(fixture_root, manifest)
+        return {"acquired": acquired, "reused": reused}
 
 
 def verify_tiff_gpu_fixtures(manifest_path: Path, fixture_root: Path) -> int:
     manifest = load_fixture_manifest(manifest_path)
-    for source in manifest.sources:
-        if not _members_are_valid(fixture_root, source):
-            raise AcquisitionError(f"fixture source failed verification: {source.id}")
-    _verify_fixture_inventory(fixture_root, manifest)
-    return sum(len(source.members) for source in manifest.sources)
+    with _fixture_root_lock(fixture_root, exclusive=False):
+        return _verify_fixture_set(fixture_root, manifest)
+
+
+def stage_tiff_gpu_fixture_snapshot(
+    manifest: TiffFixtureManifest, fixture_root: Path, destination_root: Path
+) -> int:
+    with _fixture_root_lock(fixture_root, exclusive=False):
+        count = _verify_fixture_set(fixture_root, manifest)
+        for source in manifest.sources:
+            _publish_staged_members(fixture_root, destination_root, source)
+        _verify_fixture_set(destination_root, manifest)
+        return count
 
 
 def stage_tiff_gpu_fixtures(manifest_path: Path, fixture_root: Path, destination_root: Path) -> int:
-    count = verify_tiff_gpu_fixtures(manifest_path, fixture_root)
     manifest = load_fixture_manifest(manifest_path)
-    for source in manifest.sources:
-        for member in source.members:
-            source_path = fixture_member_path(fixture_root, member.path)
-            destination_path = fixture_member_path(destination_root, member.path)
-            with source_path.open("rb") as content:
-                write_stream(destination_path, content)
-    verify_tiff_gpu_fixtures(manifest_path, destination_root)
-    return count
+    return stage_tiff_gpu_fixture_snapshot(manifest, fixture_root, destination_root)

@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import import_module, metadata
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Literal, cast
 
 import numpy as np
@@ -21,7 +22,7 @@ from openslide import OpenSlide, OpenSlideError
 from .tiff_fixtures import (
     fixture_member_path,
     load_fixture_manifest,
-    verify_tiff_gpu_fixtures,
+    stage_tiff_gpu_fixture_snapshot,
 )
 from .tiff_gpu_contracts import (
     AccessPattern,
@@ -973,33 +974,36 @@ def run_tiff_gpu_decode_benchmark(config: TiffGpuBenchmarkConfig) -> TiffGpuBenc
     if unknown:
         raise ValueError(f"benchmark fixture is not declared: {', '.join(unknown)}")
 
-    verify_tiff_gpu_fixtures(config.fixture_manifest, config.fixture_root)
-    probes = tuple(
-        _probe_fixture(
-            cupy,
-            cucim,
-            tifffile,
-            config.fixture_root,
-            member,
-            config.region_size,
-            config.logical_level,
+    with TemporaryDirectory(prefix="pathologize-tiff-benchmark-") as temporary_directory:
+        snapshot_root = Path(temporary_directory)
+        stage_tiff_gpu_fixture_snapshot(manifest, config.fixture_root, snapshot_root)
+        snapshot_config = config.model_copy(update={"fixture_root": snapshot_root})
+        probes = tuple(
+            _probe_fixture(
+                cupy,
+                cucim,
+                tifffile,
+                snapshot_root,
+                member,
+                snapshot_config.region_size,
+                snapshot_config.logical_level,
+            )
+            for member in members
         )
-        for member in members
-    )
-    invalid = tuple(probe.path for probe in probes if not probe.sha256_verified)
-    if invalid:
-        raise ValueError(f"fixture digest or size mismatch: {', '.join(invalid)}")
+        invalid = tuple(probe.path for probe in probes if not probe.sha256_verified)
+        if invalid:
+            raise ValueError(f"fixture digest or size mismatch: {', '.join(invalid)}")
 
-    cases, agreements, viewer_results, omissions = _run_selected_fixtures(
-        cupy, cucim, config, probes
-    )
+        cases, agreements, viewer_results, omissions = _run_selected_fixtures(
+            cupy, cucim, snapshot_config, probes
+        )
 
-    return TiffGpuBenchmarkReport(
-        config=config,
-        environment=_environment(cupy, tifffile),
-        probes=probes,
-        pixel_agreement=agreements,
-        viewer_cpu=viewer_results,
-        cases=cases,
-        omissions=omissions,
-    )
+        return TiffGpuBenchmarkReport(
+            config=config,
+            environment=_environment(cupy, tifffile),
+            probes=probes,
+            pixel_agreement=agreements,
+            viewer_cpu=viewer_results,
+            cases=cases,
+            omissions=omissions,
+        )
