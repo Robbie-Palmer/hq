@@ -500,8 +500,9 @@ def test_array_preprocessing_and_reader_boundaries() -> None:
         def read_region(**_arguments: object) -> tuple[np.ndarray[Any, Any]]:
             return (np.zeros((1, 4, 4, 4), dtype=np.uint8),)
 
+    host_output_image = HostOutputImage()
     with pytest.raises(ValueError, match="did not return CUDA-resident pixels"):
-        benchmark._read_cucim_batch(cupy, HostOutputImage(), coordinates, 0, 4)
+        benchmark._read_cucim_batch(cupy, host_output_image, coordinates, 0, 4)
 
 
 def test_pipeline_sampling_and_case_summaries(

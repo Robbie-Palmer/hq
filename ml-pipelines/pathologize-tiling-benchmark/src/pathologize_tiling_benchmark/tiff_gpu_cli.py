@@ -16,12 +16,15 @@ from .tiff_fixtures import (
 from .tiff_gpu_benchmark import parse_batch_sizes, run_tiff_gpu_decode_benchmark
 from .tiff_gpu_contracts import TiffGpuBenchmarkConfig
 
+_DEFAULT_FIXTURE_ROOT = "data/tiff-gpu"
+_DEFAULT_FIXTURE_MANIFEST = "fixtures/tiff-gpu-manifest.json"
+
 
 class TiffGpuDecodeBenchmarkApplication:
     def acquire(
         self,
-        fixture_root: str = "data/tiff-gpu",
-        fixture_manifest: str = "fixtures/tiff-gpu-manifest.json",
+        fixture_root: str = _DEFAULT_FIXTURE_ROOT,
+        fixture_manifest: str = _DEFAULT_FIXTURE_MANIFEST,
     ) -> None:
         result = acquire_tiff_gpu_fixtures(
             Path(fixture_manifest).resolve(),
@@ -31,8 +34,8 @@ class TiffGpuDecodeBenchmarkApplication:
 
     def verify_fixtures(
         self,
-        fixture_root: str = "data/tiff-gpu",
-        fixture_manifest: str = "fixtures/tiff-gpu-manifest.json",
+        fixture_root: str = _DEFAULT_FIXTURE_ROOT,
+        fixture_manifest: str = _DEFAULT_FIXTURE_MANIFEST,
     ) -> None:
         count = verify_tiff_gpu_fixtures(
             Path(fixture_manifest).resolve(),
@@ -43,8 +46,8 @@ class TiffGpuDecodeBenchmarkApplication:
     def stage_fixtures(
         self,
         destination_root: str,
-        fixture_root: str = "data/tiff-gpu",
-        fixture_manifest: str = "fixtures/tiff-gpu-manifest.json",
+        fixture_root: str = _DEFAULT_FIXTURE_ROOT,
+        fixture_manifest: str = _DEFAULT_FIXTURE_MANIFEST,
     ) -> None:
         count = stage_tiff_gpu_fixtures(
             Path(fixture_manifest).resolve(),

@@ -338,25 +338,28 @@ def test_file_integrity_checks_bytes_and_sha256(tmp_path: Path) -> None:
     content = b"public fixture"
     destination = tmp_path / "fixture.bin"
     destination.write_bytes(content)
+    content_size = len(content)
+    content_sha256 = hashlib.sha256(content).hexdigest()
+    invalid_sha256 = "0" * 64
 
     verify_file_integrity(
         destination,
-        expected_bytes=len(content),
-        expected_sha256=hashlib.sha256(content).hexdigest(),
+        expected_bytes=content_size,
+        expected_sha256=content_sha256,
     )
 
     with pytest.raises(AcquisitionError, match="SHA-256 differs"):
         verify_file_integrity(
             destination,
-            expected_bytes=len(content),
-            expected_sha256="0" * 64,
+            expected_bytes=content_size,
+            expected_sha256=invalid_sha256,
         )
 
     with pytest.raises(AcquisitionError, match="size differs"):
         verify_file_integrity(
             destination,
-            expected_bytes=len(content) + 1,
-            expected_sha256=hashlib.sha256(content).hexdigest(),
+            expected_bytes=content_size + 1,
+            expected_sha256=content_sha256,
         )
 
 

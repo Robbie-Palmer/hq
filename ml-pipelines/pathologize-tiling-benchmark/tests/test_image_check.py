@@ -38,6 +38,7 @@ def test_model_image_requires_cuda_13() -> None:
     )
 
     assert report.cuda_runtime_version == 13000
+    cuda_12_import = _module_import(12090)
     with pytest.raises(RuntimeError, match=r"CUDA 13\.0"):
         check_image_dependencies(
             "model",
@@ -46,7 +47,7 @@ def test_model_image_requires_cuda_13() -> None:
                 "torch": "2.13.0",
                 "torchvision": "0.28.0",
             }[name],
-            module_import=_module_import(12090),
+            module_import=cuda_12_import,
         )
 
 
@@ -68,11 +69,12 @@ def test_cucim_image_requires_locked_distributions() -> None:
 
     assert report.distributions == versions
     versions["cucim-cu12"] = "26.8.0"
+    cuda_12_import = _module_import(12090)
     with pytest.raises(RuntimeError, match="versions differ"):
         check_image_dependencies(
             "cucim",
             distribution_version=versions.__getitem__,
-            module_import=_module_import(12090),
+            module_import=cuda_12_import,
         )
 
 
