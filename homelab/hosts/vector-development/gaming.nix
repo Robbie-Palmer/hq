@@ -46,10 +46,10 @@ let
   };
   retroarchPackage = pkgs.retroarch.withCores (
     cores: with cores; [
+      beetle-psx
       flycast
       melondsds
       mupen64plus
-      pcsx-rearmed
       play
     ]
   );
@@ -267,10 +267,10 @@ let
     })
     (mkSteamRomParser {
       id = "vector-playstation";
-      title = "PlayStation - RetroArch - PCSX-ReARMed HLE";
+      title = "PlayStation - RetroArch - Beetle PSX";
       category = "PlayStation";
       emulator = "${retroarchPackage}/bin/retroarch";
-      arguments = "--appendconfig \"${retroArchCouchHotkeys}|${retroArchPs1Controller}\" -f -L ${retroarchPackage}/lib/retroarch/cores/pcsx_rearmed_libretro.so \"\${filePath}\"";
+      arguments = "--appendconfig \"${retroArchCouchHotkeys}|${retroArchPs1Controller}\" -f -L ${retroarchPackage}/lib/retroarch/cores/mednafen_psx_libretro.so \"\${filePath}\"";
       directory = "${romDirectory}/psx";
       glob = "**/\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)";
     })
@@ -497,6 +497,14 @@ let
     ];
     text = builtins.readFile ./scripts/configure-emulator-fast-forward.bash;
   };
+  ps1EmulationConfig = pkgs.writeShellApplication {
+    name = "vector-development-configure-ps1-emulation";
+    runtimeInputs = with pkgs; [
+      coreutils
+      findutils
+    ];
+    text = builtins.readFile ./scripts/configure-ps1-emulation.bash;
+  };
   gamingControllerUdevRules = pkgs.writeTextFile {
     name = "vector-8bitdo-remap-udev-rules";
     destination = "/lib/udev/rules.d/74-vector-8bitdo-remap.rules";
@@ -511,6 +519,9 @@ let
   );
   retroArchPs1Controller = pkgs.writeText "retroarch-ps1-controller.cfg" (
     builtins.readFile ./configs/retroarch-ps1-controller.cfg
+  );
+  retroArchBeetlePs1Options = pkgs.writeText "Beetle PSX.opt" (
+    builtins.readFile ./configs/retroarch-beetle-psx.opt
   );
   dolphinGameCubeControllerConfig = pkgs.writeText "dolphin-gcpad-8bitdo.ini" (
     builtins.readFile ./configs/dolphin-gcpad-8bitdo.ini
@@ -610,6 +621,29 @@ in
       };
     };
 
+    ps1-emulation-config = {
+      description = "Configure accurate PS1 emulation and migrate memory cards";
+      wantedBy = [ "graphical-session.target" ];
+      before = [
+        "steam-big-picture.service"
+        "steam-rom-library.service"
+      ];
+      partOf = [ "graphical-session.target" ];
+      restartTriggers = [
+        ps1EmulationConfig
+        retroArchBeetlePs1Options
+      ];
+      unitConfig.ConditionUser = "gaming";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = [
+          "${ps1EmulationConfig}/bin/vector-development-configure-ps1-emulation /home/gaming ab05d7bed4980fe1ddde6828b10b4968ab63d3f75dee3ef1deda16391ec29fb5"
+          "${pkgs.coreutils}/bin/install -D --mode=0600 ${retroArchBeetlePs1Options} '/home/gaming/.config/retroarch/config/Beetle PSX/Beetle PSX.opt'"
+        ];
+        RemainAfterExit = true;
+      };
+    };
+
     dolphin-controller-config = {
       description = "Configure Dolphin for the couch gaming controller";
       wantedBy = [ "graphical-session.target" ];
@@ -666,6 +700,7 @@ in
       wantedBy = [ "graphical-session.target" ];
       after = [
         "graphical-session.target"
+        "ps1-emulation-config.service"
         "vector-gaming-display.service"
       ];
       before = [ "steam-big-picture.service" ];
@@ -688,11 +723,13 @@ in
       ];
       wants = [
         "emulator-fast-forward-config.service"
+        "ps1-emulation-config.service"
         "vector-gaming-display.service"
       ];
       after = [
         "emulator-fast-forward-config.service"
         "graphical-session.target"
+        "ps1-emulation-config.service"
         "rpcs3-controller-config.service"
         "steam-rom-library.service"
         "vector-gaming-display.service"

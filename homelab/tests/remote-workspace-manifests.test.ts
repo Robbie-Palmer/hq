@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -5959,11 +5960,29 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     ),
     "utf8",
   );
+  const retroArchBeetlePs1Options = readFileSync(
+    new URL(
+      "../hosts/vector-development/configs/retroarch-beetle-psx.opt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const ps1EmulationConfig = readFileSync(
+    new URL(
+      "../hosts/vector-development/scripts/configure-ps1-emulation.bash",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const saveBackup = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/backup-emulator-saves.bash",
       import.meta.url,
     ),
+    "utf8",
+  );
+  const vectorHealth = readFileSync(
+    new URL("../scripts/vector-development-health.sh", import.meta.url),
     "utf8",
   );
   const rpcnInstaller = readFileSync(
@@ -6043,6 +6062,20 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
       "${retroArchCouchHotkeys}|${retroArchPs1Controller}",
     ),
   );
+  assert.ok(gamingConfig.includes("beetle-psx"));
+  assert.ok(gamingConfig.includes("mednafen_psx_libretro.so"));
+  assert.ok(!gamingConfig.includes("pcsx_rearmed_libretro.so"));
+  assert.ok(gamingConfig.includes("ps1-emulation-config"));
+  assert.ok(
+    retroArchBeetlePs1Options.includes(
+      'beetle_psx_override_bios = "ps1_rom"',
+    ),
+  );
+  assert.ok(gamingConfig.includes("ab05d7bed4980fe1ddde6828b10b4968"));
+  assert.ok(vectorHealth.includes("ab05d7bed4980fe1ddde6828b10b4968"));
+  assert.ok(vectorHealth.includes("beetle_psx_override_bios"));
+  assert.ok(ps1EmulationConfig.includes("destination_saves"));
+  assert.ok(ps1EmulationConfig.includes("[[ ! -e ${destination_save} ]]"));
   assert.ok(gamingConfig.includes("emulator-fast-forward-config"));
   assert.ok(emulatorFastForward.includes("Toggle%20Turbo%20Mode"));
   assert.ok(!emulatorFastForward.includes("SpeedToggle"));
@@ -6095,6 +6128,73 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     xeniaLauncher.includes("restart gaming-controller-remap.service"),
   );
   assert.ok(!xeniaLauncher.includes("restore the emulator save backup"));
+});
+
+test("Vector PS1 setup validates firmware and preserves migrated memory cards", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-ps1-"));
+  const gamingHome = join(temporaryDirectory, "gaming");
+  const sourceBios = join(
+    gamingHome,
+    ".config/rpcs3/dev_flash/ps1emu/ps1_rom.bin",
+  );
+  const sourceSaves = join(
+    gamingHome,
+    ".config/retroarch/saves/PCSX-ReARMed",
+  );
+  const destinationSaves = join(
+    gamingHome,
+    ".config/retroarch/saves/Beetle PSX",
+  );
+  const configurator = fileURLToPath(
+    new URL(
+      "../hosts/vector-development/scripts/configure-ps1-emulation.bash",
+      import.meta.url,
+    ),
+  );
+  const biosContents = "verified PS3-derived PS1 firmware fixture";
+  const expectedHash = createHash("sha256").update(biosContents).digest("hex");
+
+  try {
+    mkdirSync(join(sourceBios, ".."), { recursive: true });
+    mkdirSync(sourceSaves, { recursive: true });
+    mkdirSync(destinationSaves, { recursive: true });
+    writeFileSync(sourceBios, biosContents);
+    writeFileSync(join(sourceSaves, "Reptar.srm"), "reptar-save");
+    writeFileSync(join(sourceSaves, "Existing.srm"), "old-save");
+    writeFileSync(join(destinationSaves, "Existing.srm"), "new-save");
+
+    const result = spawnSync(
+      "bash",
+      [configurator, gamingHome, expectedHash],
+      { encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      readFileSync(
+        join(gamingHome, ".config/retroarch/system/ps1_rom.bin"),
+        "utf8",
+      ),
+      biosContents,
+    );
+    assert.equal(
+      readFileSync(join(destinationSaves, "Reptar.srm"), "utf8"),
+      "reptar-save",
+    );
+    assert.equal(
+      readFileSync(join(destinationSaves, "Existing.srm"), "utf8"),
+      "new-save",
+    );
+
+    const rejected = spawnSync(
+      "bash",
+      [configurator, gamingHome, "0".repeat(64)],
+      { encoding: "utf8" },
+    );
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /checksum is unexpected/);
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
 });
 
 test("Vector L4 fast-forward configuration preserves emulator settings", () => {
