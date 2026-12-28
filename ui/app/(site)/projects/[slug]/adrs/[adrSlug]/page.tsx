@@ -1,3 +1,5 @@
+import { Badge } from "@hq/ui/badge";
+import { Separator } from "@hq/ui/separator";
 import { Calendar } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,8 +13,6 @@ import { KnowledgeGraph } from "@/components/technology/knowledge-graph";
 import { LazyRechartsDemoChart } from "@/components/technology/lazy-recharts-demo-chart";
 import { MermaidDemo } from "@/components/technology/mermaid-demo";
 import { ShikiDemo } from "@/components/technology/shiki-demo";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { getIdeasForADR } from "@/lib/api/ideas";
 import {
   type ADRDetailView,

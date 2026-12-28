@@ -37,6 +37,12 @@ and group identities needed to trace it back to native evidence. A downstream
 product cannot rewrite a source product or claim a source distinction that the
 publisher did not provide.
 
+Do not classify these downstream products as enrichment, benchmark, or
+aggregate products. Enrichment describes a transformation, benchmarking an
+evaluation use, and aggregation an operation over a declared subject scope.
+Record those facets in the product contract while naming and owning the product
+for the consumer question it answers.
+
 When a product reconciles source concepts, classify each mapping as exact,
 partial, source-merged, unmapped, or dropped. The product must keep unavailable
 distinctions visible rather than forcing every source into a universal schema.
@@ -52,11 +58,20 @@ consumer's published result unchanged when an upstream product advances. The
 reference, storage, materialization, cohort-composition, and invalidation
 mechanics belong to architecture decisions.
 
+Apply the same rule recursively to derived products. Segmentation is one
+producer, not a privileged boundary. A measurement, embedding, whole-slide
+bag, label-evidence, model-input, or classification data product can pin an
+upstream derived artifact and retain its complete parent chain without copying
+the upstream bytes. The data-product contract records these references and
+operations. Model training and classifier behavior remain in consuming ML
+pipelines.
+
 ## Consequences
 
 Source datasets remain honest about what they know, and downstream products can
-become consistent without pretending their inputs were uniform. Enrichment and
-information loss become measurable outputs instead of hidden preparation work.
+become consistent without pretending their inputs were uniform. Added evidence,
+transformations, and information loss become measurable outputs instead of hidden
+preparation work.
 
 The mesh creates more contracts than one registry. Cross-product dependencies
 need maintenance. Some sources cannot answer a requested question without new

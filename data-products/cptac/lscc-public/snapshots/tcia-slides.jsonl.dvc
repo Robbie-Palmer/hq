@@ -1,0 +1,5 @@
+outs:
+- md5: 4cf5b257a92bd27473e0f539a5b3a827
+  size: 982854
+  hash: md5
+  path: tcia-slides.jsonl

@@ -71,14 +71,25 @@ The initial proposals define the intended research boundary:
 * [PDR 008](/projects/pathologize/pdrs/008-evidence-gated-gpu-pixel-decoding) requires an end-to-end
   workload improvement before GPU pixel decoding becomes a default.
 * [PDR 009](/projects/pathologize/pdrs/009-source-native-pathology-data-mesh) proposes reusable,
-  source-native products feeding consumer-owned enrichment, benchmark, and downstream products without
-  overwriting source meaning.
-* [PDR 017](/projects/pathologize/pdrs/017-evidence-gated-pathology-product-readiness) proposes explicit
-  evidence and readiness gates before a diagnosis, subtype, grade, burden, biomarker, prognosis, survival,
-  recurrence, or treatment-response target becomes a data product.
+  source-native products feeding question-owned Pathologize products without overwriting source meaning.
+* [PDR 010](/projects/pathologize/pdrs/010-ingest-skin-frozen-ffpe-preview) rejects the current
+  Zenodo skin frozen and FFPE preview because its deposited files contain no usable whole-slide pixels.
+* [PDR 012](/projects/pathologize/pdrs/012-reusable-tissue-structure-evidence) proposes tissue-structure
+  products whose regions, measurements, uncertainty, and review evidence can be inspected and reused.
+* [PDR 013](/projects/pathologize/pdrs/013-traceable-slide-level-findings) proposes slide findings that preserve
+  their evidence category and connect later patient and aggregate summaries back to slide evidence.
+* [PDR 014](/projects/pathologize/pdrs/014-patient-level-products-as-linked-evidence) proposes
+  patient-, specimen-, longitudinal, and group-level products that keep multi-slide clinical and molecular
+  evidence distinct from slide-derived predictions and group-level findings.
+* [PDR 017](/projects/pathologize/pdrs/017-evidence-gated-pathology-product-readiness) separates source-product
+  admission from evidence and readiness gates for Pathologize questions concerning diagnosis, subtype, grade,
+  burden, biomarkers, prognosis, survival, recurrence, or treatment response.
 * [PDR 018](/projects/pathologize/pdrs/018-organizational-and-population-evidence-products) proposes first-class
   cohort, institution, health-system, and population products with privacy-bounded drill-down to supporting
   patient, slide, tissue-structure, and cell evidence.
+* [PDR 021](/projects/pathologize/pdrs/021-reuse-each-source-image-across-pathology-products) proposes
+  one shared image repository beneath source-native products, with corrected annotations stored separately
+  and tiles or embeddings retained only under explicit cache and release rules.
 
 # Architecture decisions
 
@@ -118,14 +129,18 @@ The proposed architecture evaluations and boundaries are:
 * [ADR 012](/projects/pathologize/adrs/012-evaluate-openlineage-end-to-end-lineage) proposes a bounded
   OpenLineage spike across DVC artifacts, training, evaluation, deployment, and production observations
   before deciding whether a persistent cross-system lineage service earns adoption.
-* [ADR 013](/projects/pathologize/adrs/013-source-and-derived-product-ownership) separates source,
-  enrichment, benchmark, and aggregate product ownership in an acyclic graph.
+* [ADR 013](/projects/pathologize/adrs/013-source-native-and-question-owned-products) separates source-native
+  provenance from products owned around a user or research question, while treating enrichment, aggregation,
+  and benchmarking as cross-cutting facets.
 * [ADR 014](/projects/pathologize/adrs/014-immutable-product-references-and-owner-materialization) proposes
   immutable product references and keeps each derivative with the product that gives it meaning.
 * [ADR 015](/projects/pathologize/adrs/015-leakage-safe-cohort-composition) proposes versioned cohort manifests,
   explicit mapping dispositions, and partitions at the highest known leakage unit.
 * [ADR 016](/projects/pathologize/adrs/016-shared-spatial-evidence-viewer) proposes extending the shared
   Leaflet tile viewer through a versioned evidence-manifest boundary.
+* [ADR 017](/projects/pathologize/adrs/017-shared-immutable-image-objects-and-bounded-derivative-caches)
+  proposes immutable shared image objects, one machine-local DVC cache, and a separately bounded cache for
+  tiles, decoded regions, and embeddings.
 
 # Research programme
 
@@ -136,12 +151,13 @@ patient, specimen, scanner and physical-scale identities. A published patch sour
 WSI group, image-mask pair, native pixel class and publisher role without inventing patient or scanner fields.
 Each source owns its bytes, rights, checksums and native ontology.
 
-Downstream dataset projects pin those sources and own the task ontology, adapters, exclusions, reannotations,
-leakage-aware partitions and training or evaluation roles. A mapping records whether it is exact, partial,
-source-merged, unmapped or dropped. Source records and labels remain attached to the derived record, so a uniform
-training view does not overwrite the source account or claim an equivalence that the annotations do not support.
+Question-owned Pathologize products pin those sources and own the task ontology, adapters, exclusions,
+reannotations, leakage-aware partitions and training or evaluation roles. A mapping records whether it is exact,
+partial, source-merged, unmapped or dropped. Source records and labels remain attached to the derived record, so
+a uniform training view does not overwrite the source account or claim an equivalence that the annotations do not
+support.
 
-Each downstream product reports what another source added and what reconciliation lost. That includes record and
+Each Pathologize product reports what another source added and what reconciliation lost. That includes record and
 group counts, label coverage, collapsed concepts, unavailable distinctions, reannotations, exclusions and role
 overrides. Raw slides and patches remain source artifacts. Tiles, embeddings and harmonized manifests are
 versioned outputs of the project that defines their parameters.

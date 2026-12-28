@@ -1,3 +1,5 @@
+import { Button } from "@hq/ui/button";
+import { Separator } from "@hq/ui/separator";
 import { ExternalLink, FileText, Github, Globe, Rss } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,8 +13,6 @@ import {
 import { ProjectRoleBadge } from "@/components/projects/project-role-badge";
 import { ProjectStatusBadge } from "@/components/projects/project-status-badge";
 import { ProjectTechStack } from "@/components/projects/project-tech-stack";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { getIdeasForProject } from "@/lib/api/ideas";
 import { getInitiativesForProject } from "@/lib/api/initiatives";
 import {

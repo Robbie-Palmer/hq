@@ -1,11 +1,12 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
+import { cn } from "@hq/ui/styles";
 import { Check, Leaf, LoaderCircle, Plus, Search, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { SaveStatus } from "@/components/recipes/settings/save-status";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useDietProfileEditor } from "@/hooks/use-diet-profile-editor";
 import type {
   DietGroupOption,
@@ -14,7 +15,6 @@ import type {
   DietPresetOption,
   DietProfile,
 } from "@/lib/api/diet";
-import { cn } from "@/lib/generic/styles";
 import { PanelHead } from "./panel-head";
 
 const INGREDIENT_RESULT_LIMIT = 8;

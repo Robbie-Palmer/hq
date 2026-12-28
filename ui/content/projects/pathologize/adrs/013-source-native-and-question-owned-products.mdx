@@ -1,0 +1,99 @@
+---
+title: "ADR 013: Source-native and question-owned data products"
+date: "2026-11-11"
+status: "Proposed"
+implements_product_decisions:
+  - "pathologize:009-source-native-pathology-data-mesh"
+  - "pathologize:017-evidence-gated-pathology-product-readiness"
+  - "pathologize:018-organizational-and-population-evidence-products"
+---
+
+## Context
+
+[PDR 009](/projects/pathologize/pdrs/009-source-native-pathology-data-mesh)
+requires source-native products and question-owned Pathologize products without prescribing their
+technical composition. [PDR 017](/projects/pathologize/pdrs/017-evidence-gated-pathology-product-readiness)
+adds cell, tissue-structure, slide, and patient evidence levels. PDR 018 adds cohort, institution,
+[health-system and population products](/projects/pathologize/pdrs/018-organizational-and-population-evidence-products).
+
+The original proposal described source, enrichment, benchmark, and aggregate products as peer roles.
+Those labels mix different concerns. Source describes provenance and authority. Enrichment describes a
+transformation. Benchmarking describes an evaluation use. Aggregation describes an operation and the
+scope of the entities being studied. A product can perform all three operations without moving through
+three architectural tiers.
+
+Pathologize still needs a firm boundary between a publisher's evidence and a consumer's interpretation.
+A publisher's identity, label, and artifact are source evidence. A Pathologize question may combine,
+reannotate, measure, aggregate, or evaluate that evidence, but it must not overwrite the source account.
+
+## Proposed decision
+
+Compose Pathologize as an acyclic graph of independently versioned products with two ownership
+boundaries:
+
+* A **source product** represents one third-party dataset in its publisher's vocabulary. It owns acquired
+  bytes, rights, checksums, publisher identities, native labels, roles, missingness, and retrieval evidence.
+* A **question-owned Pathologize product** answers a named user or research question. It owns the product
+  outcome, intended consumer and action, eligible evidence, interpretation, quality limits, and published
+  outputs. It references rather than rewrites every upstream record.
+
+Name a Pathologize product for the outcome or evidence it provides, such as reusable tissue structures,
+traceable slide findings, prostate grading evidence, or scanner procurement intelligence. Do not name or
+classify it by a generic processing stage.
+
+Each Pathologize product contract records independent facets rather than one exclusive role:
+
+* its subject scope: cell, tissue structure, slide, specimen, patient, cohort, institution, health system,
+  or population;
+* its question, intended consumer, supported action, and explicit non-claims;
+* its upstream product revisions and native record references;
+* transformations such as linkage, reconciliation, reannotation, measurement, composition, or aggregation;
+* evaluation and benchmarking obligations, including eligibility, partitions, metrics, and failure slices;
+  and
+* readiness, rights, uncertainty, privacy, and drill-down limits.
+
+Benchmarking is cross-cutting. Any product can be evaluated at its own evidence level. A frozen evaluation
+cohort or reusable scorecard may be a data product when it has an independent consumer and contract. The
+term "benchmark" describes its evaluation use rather than an exclusive root type. Enrichment and
+aggregation are likewise recorded operations instead of positions in a bronze-to-gold lifecycle.
+
+Place each owned product under `data-products/<bounded-context>/<product>`. Training and evaluation
+code under `ml-pipelines/` consumes product contracts and publishes its own result artifacts. Shared
+orchestration may run the graph, but it does not own product meaning.
+
+Every derived record keeps the upstream product and native record references that support it. A product
+may publish corrections or a new interpretation as its own version. It cannot edit an upstream product,
+replace a native identity with a convenient alias, or create a dependency cycle.
+
+Keep source-specific results beside any reconciled result. If a Pathologize product cannot represent a
+source distinction, it records that loss instead of changing the source contract.
+
+## Consequences
+
+Each product has one owner, question, and vocabulary. New annotations, cohorts, evaluations, and
+organizational views can evolve without making a source dataset claim facts it never supplied. One product
+can support several transformations and evaluation uses without acquiring several conflicting type labels.
+The graph also gives products at every evidence scope a common direction for provenance and drill-down.
+
+The repository will contain more contracts and versioned products. Consumers need explicit compatibility
+and migration work. Some convenient in-place corrections become new product versions or downstream
+records instead.
+
+## Alternatives considered
+
+### Keep one canonical pathology dataset
+
+One dataset would simplify discovery, but it would mix publisher facts, project annotations, cohort roles,
+and aggregate interpretations. Missing identities would become guessed fields, and incompatible ontologies
+would be forced into one schema.
+
+### Classify products as enrichment, benchmark, or aggregate
+
+These labels can help describe work, but they are not mutually exclusive ownership boundaries. Treating them
+as product types mixes transformation, use, and evidence scope and encourages stage-based tiers instead of
+domain-oriented products named for consumer outcomes.
+
+### Let each model pipeline prepare its own inputs
+
+This keeps ownership local to the experiment. It also hides reconciliation, repeats source handling, and
+makes the model code the only account of which evidence entered a result.

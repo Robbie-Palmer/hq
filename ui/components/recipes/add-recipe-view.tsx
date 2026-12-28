@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Input } from "@hq/ui/input";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { isAbortError } from "browser-base/errors";
 import {
@@ -38,8 +40,6 @@ import { RecipeContent } from "@/components/recipes/recipe-content";
 import { RecipeLoadError } from "@/components/recipes/recipe-load-state";
 import { navigateToRecipePage } from "@/components/recipes/recipe-page-link";
 import { SpellcheckEditor } from "@/components/recipes/spellcheck-editor";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useCooklangRecipe } from "@/hooks/use-cooklang-recipe";
 import {
   type ImportedRecipeDraft,

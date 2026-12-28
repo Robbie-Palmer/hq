@@ -39,7 +39,7 @@ opentelemetry:
 describe("project preview links", () => {
   it("loads project UI links from the repository profiles", async () => {
     await expect(loadProjectPreviewLinks(repositoryRoot)).resolves.toEqual([
-      { name: "Asset Tracker", path: "/assettracker" },
+      { name: "Annotation Workbench", path: "/annotation-workbench" },
       { name: "Recipes", path: "/recipes" },
       { name: "Satellite swarm", path: "/satellite-swarm" },
       { name: "Wedding planner", path: "/wedding-planner" },
@@ -99,7 +99,7 @@ describe("project preview links", () => {
     });
 
     expect(output).toEqual([
-      '[{"name":"Asset Tracker","path":"/assettracker"},{"name":"Recipes","path":"/recipes"},{"name":"Satellite swarm","path":"/satellite-swarm"},{"name":"Wedding planner","path":"/wedding-planner"}]\n',
+      '[{"name":"Annotation Workbench","path":"/annotation-workbench"},{"name":"Recipes","path":"/recipes"},{"name":"Satellite swarm","path":"/satellite-swarm"},{"name":"Wedding planner","path":"/wedding-planner"}]\n',
     ]);
   });
 
@@ -117,7 +117,7 @@ describe("project preview links", () => {
       );
 
       await expect(readFile(githubOutput, "utf8")).resolves.toBe(
-        'links=[{"name":"Asset Tracker","path":"/assettracker"},{"name":"Recipes","path":"/recipes"},{"name":"Satellite swarm","path":"/satellite-swarm"},{"name":"Wedding planner","path":"/wedding-planner"}]\n',
+        'links=[{"name":"Annotation Workbench","path":"/annotation-workbench"},{"name":"Recipes","path":"/recipes"},{"name":"Satellite swarm","path":"/satellite-swarm"},{"name":"Wedding planner","path":"/wedding-planner"}]\n',
       );
     } finally {
       await rm(temporaryDirectory, { recursive: true });

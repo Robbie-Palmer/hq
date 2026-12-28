@@ -10,11 +10,11 @@ implements_product_decisions:
 
 ## Context
 
-[ADR 013](/projects/pathologize/adrs/013-source-and-derived-product-ownership)
-gives source, enrichment, benchmark, and aggregate products separate owners. Those products still need
-stable references and a rule for where derived bytes live. A path alone can move, a Git revision alone
-does not identify an external file, and a DVC content hash alone does not state the producer contract or
-source rights.
+[ADR 013](/projects/pathologize/adrs/013-source-native-and-question-owned-products)
+separates source-native products from Pathologize products that own a user or research question. Those
+products still need stable references and a rule for where derived bytes live. A path alone can move, a
+Git revision alone does not identify an external file, and a DVC content hash alone does not state the
+producer contract or source rights.
 
 Pathologize already uses DVC for local pipeline graphs and bounded experiment artifacts. DVC documents
 [repository-local pipeline dependencies](https://dvc.org/doc/user-guide/pipelines/defining-pipelines)
@@ -48,7 +48,7 @@ No shared job may overwrite another product's materialization.
 
 A result can name the exact producer contract and bytes it consumed. Rebuilding or moving a product does
 not require a new source identity when the referenced content and contract remain unchanged. A new upstream
-revision cannot silently change a published benchmark or aggregate.
+revision cannot silently change a published evaluation, cohort result, or other product output.
 
 References carry more fields than a path. Moving a node between repositories requires import migration,
 and large derivatives still need deliberate retention. Duplicate materializations may exist when two

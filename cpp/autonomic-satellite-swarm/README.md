@@ -115,6 +115,23 @@ Run every host, firmware, formatting, lint, and spelling check with:
 mise run check
 ```
 
+The project also has a locked Nix package for the deterministic host build and tests:
+
+```shell
+mise run nix-flake-check
+mise run nix-build
+mise run nix-develop
+```
+
+The project owns its `flake.lock`. Mise remains the command interface, while Nix supplies the
+compiler, CMake, Ninja, Catch2 source, and isolated build environment. Firmware stays in the
+Arduino CLI tasks because the board packages are not part of the Nix derivation.
+
+Nix hosts reuse their machine-wide store across worktrees. The Docker fallback uses the persistent
+`personal-site-nix-store` volume for the same reason. This avoids operating a network cache while
+there is only one Linux build host; a signed HTTPS cache becomes useful when a second Linux host
+needs the same outputs.
+
 `mise run coverage` uses the pinned GNU toolchain on Linux and Apple Clang with `llvm-cov` on macOS.
 It writes SonarQube's generic coverage report and rejects line coverage below 80% or branch coverage
 below 70%. The monorepo's SonarQube workflow imports that report alongside its JavaScript and Python
@@ -141,6 +158,15 @@ same time. After `.github/workflows/codeql.yml` reaches the default branch, an a
 set the repository variable `CODEQL_ADVANCED_ENABLED` to `true`, disable CodeQL default setup, and
 dispatch the CodeQL workflow once. Keep default setup enabled until those first two steps are ready
 to avoid a scanning gap.
+
+The local CodeQL C++ task builds the Uno and ESP32 sketches concurrently. Narrow tasks avoid work
+when a change only affects one target:
+
+```shell
+mise //:security:codeql:cpp:host
+mise //:security:codeql:cpp:uno
+mise //:security:codeql:cpp:esp32
+```
 
 ## Architecture
 

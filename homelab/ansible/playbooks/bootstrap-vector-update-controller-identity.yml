@@ -1,0 +1,73 @@
+---
+- name: Bootstrap the Raspberry Pi Vector controller identity
+  hosts: raspberry-pi
+  gather_facts: true
+  any_errors_fatal: true
+  vars_files:
+    - "{{ playbook_dir }}/../roles/vector_update_controller/defaults/main.yml"
+  tasks:
+    - name: Confirm the Vector controller identity belongs on this host
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.system == "Linux"
+          - ansible_facts.distribution == "Debian"
+          - ansible_facts.architecture == "aarch64"
+        fail_msg: The Vector controller identity belongs on the Debian AArch64 Raspberry Pi only.
+
+    - name: Install the Vector controller identity dependency
+      become: true
+      ansible.builtin.apt:
+        name: openssh-client
+        state: present
+        update_cache: false
+
+    - name: Create the Vector controller state directory
+      become: true
+      ansible.builtin.file:
+        path: "{{ vector_update_controller_state_directory }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Generate the Raspberry Pi Vector controller identity
+      become: true
+      ansible.builtin.command:
+        argv:
+          - ssh-keygen
+          - -q
+          - -t
+          - ed25519
+          - -N
+          - ""
+          - -C
+          - vector-update-controller@raspberrypi
+          - -f
+          - "{{ vector_update_controller_state_directory }}/id_ed25519"
+        creates: "{{ vector_update_controller_state_directory }}/id_ed25519"
+
+    - name: Restrict the Vector controller identity files
+      become: true
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: file
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - "{{ vector_update_controller_state_directory }}/id_ed25519"
+        - "{{ vector_update_controller_state_directory }}/id_ed25519.pub"
+
+    - name: Read the Vector controller public key
+      become: true
+      ansible.builtin.slurp:
+        src: "{{ vector_update_controller_state_directory }}/id_ed25519.pub"
+      register: vector_update_controller_bootstrap_public_key
+
+    - name: Report the public key that must be pinned before configuration
+      ansible.builtin.debug:
+        msg:
+          - >-
+            Pin this public key in vector_update_controller_public_key and the
+            Vector operatorKeys list before running ansible-configure-pi.
+          - "{{ vector_update_controller_bootstrap_public_key.content | b64decode | trim }}"
