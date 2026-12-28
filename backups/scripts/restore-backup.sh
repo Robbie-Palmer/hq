@@ -69,6 +69,6 @@ printf '%s\n' "$reset_sql" |
 age --decrypt --identity "$AGE_IDENTITY_FILE" "$encrypted_backup" |
   docker run --rm --interactive "${docker_network_args[@]}" \
     --env SCRATCH_DATABASE_URL "$postgres_image" \
-    sh -c 'pg_restore --exit-on-error --no-owner --no-privileges --dbname "$SCRATCH_DATABASE_URL"'
+    sh -c 'pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname "$SCRATCH_DATABASE_URL"'
 
 echo "Restored encrypted backup into the reset scratch database: $encrypted_backup"

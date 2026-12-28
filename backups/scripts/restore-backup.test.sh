@@ -78,7 +78,7 @@ if grep -Fq 'CREATE SCHEMA "drizzle";' "$TEST_LOG"; then
   exit 1
 fi
 grep -Fq 'pg_restore --list' "$TEST_LOG"
-grep -Fq 'pg_restore --exit-on-error --no-owner --no-privileges' "$TEST_LOG"
+grep -Fq 'pg_restore --exit-on-error --single-transaction --no-owner --no-privileges' "$TEST_LOG"
 grep -Fq 'stdin:archive-bytes' "$TEST_LOG"
 grep -Fq 'Restored encrypted backup into the reset scratch database' "$test_dir/success.log"
 
