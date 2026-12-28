@@ -18,7 +18,7 @@ COPY ml-pipelines/pathologize-benchmark-contracts/src /tmp/hq/ml-pipelines/patho
 COPY ml-pipelines/pathologize-tiling-benchmark/pyproject.toml ml-pipelines/pathologize-tiling-benchmark/uv.lock /tmp/hq/ml-pipelines/pathologize-tiling-benchmark/
 COPY ml-pipelines/pathologize-tiling-benchmark/src /tmp/hq/ml-pipelines/pathologize-tiling-benchmark/src
 COPY ml-pipelines/pathologize-tiling-benchmark/fixtures/tiff-gpu-manifest.json /opt/pathologize/fixtures/tiff-gpu-manifest.json
-COPY --from=tiff_fixtures . /opt/pathologize/fixtures/tiff-gpu
+COPY --from=tiff_fixtures fixtures/ /opt/pathologize/fixtures/tiff-gpu/
 
 RUN /tmp/install.sh cucim \
     && chmod --recursive a=rX /opt/pathologize \

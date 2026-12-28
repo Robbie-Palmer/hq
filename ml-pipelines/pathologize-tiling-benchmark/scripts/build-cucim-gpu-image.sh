@@ -4,8 +4,9 @@ set -euo pipefail
 repository_root=$(git rev-parse --show-toplevel)
 fixture_root=${repository_root}/ml-pipelines/pathologize-tiling-benchmark/data/tiff-gpu
 image=ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0
-staged_fixture_root=$(mktemp --directory)
-trap 'rm --recursive --force "${staged_fixture_root}"' EXIT
+staged_context=$(mktemp --directory)
+staged_fixture_root=${staged_context}/fixtures
+trap 'rm --recursive --force "${staged_context}"' EXIT
 
 uv run \
   --directory "${repository_root}/ml-pipelines/pathologize-tiling-benchmark" \
@@ -18,7 +19,7 @@ uv run \
 docker build \
   --platform linux/amd64 \
   --file "${repository_root}/ml-pipelines/pathologize-tiling-benchmark/container/cucim.Dockerfile" \
-  --build-context "tiff_fixtures=${staged_fixture_root}" \
+  --build-context "tiff_fixtures=${staged_context}" \
   --pull=false \
   --provenance=false \
   --tag "${image}" \
