@@ -7,6 +7,7 @@ on:
       - "data-products/airaqc/**"
       - "data-products/grandqc/**"
       - "data-products/nucls/**"
+      - "data-products/bcss/**"
       - "data-products/pannuke/**"
       - "data-products/panda/**"
       - "data-products/pathologize/nucleus-analysis/**"
@@ -88,11 +89,24 @@ jobs:
       - name: Check Ultralytics extensions package
         run: mise run //packages/ultralytics-extensions:check
 
+  r2-credential-wrapper-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Check local managed R2 credential selection
+        run: mise run //ml-pipelines:r2-credentials:test
+
   nucls-data-products-check:
     runs-on: ubuntu-latest
     strategy:
       matrix:
         project:
+          - bcss/semantic-segmentation
           - nucls/corrected-single-rater
           - pannuke/published-folds
           - panda/challenge-2020
@@ -196,8 +210,6 @@ jobs:
     environment:
       name: production-ci
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
       GH_TOKEN: ${{ github.token }}

@@ -5,6 +5,7 @@ config_source=${1:?Steam ROM Manager parser configuration is required}
 settings_source=${2:?Steam ROM Manager settings are required}
 melonds_options_source=${3:?melonDS DS core options are required}
 artwork_source=${4:-}
+expected_ps1_bios_sha256=${5:?Expected PS1 firmware checksum is required}
 
 if [[ $(id -un) != gaming ]]; then
   echo "the Steam ROM library must be configured by the gaming account" >&2
@@ -34,6 +35,23 @@ steam_shortcuts=${HOME}/.local/share/Steam/userdata/70619935/config/shortcuts.vd
 steam_grid=${HOME}/.local/share/Steam/userdata/70619935/config/grid
 library_state_file=${srm_user_data}/vector-library-state.sha256
 melonds_options_directory=${HOME}/.config/retroarch/config/melonDS\ DS
+ps1_bios=${HOME}/.config/retroarch/system/ps1_rom.bin
+ps1_options=${HOME}/.config/retroarch/config/Beetle\ PSX/Beetle\ PSX.opt
+prepared_config=
+
+cleanup() {
+  if [[ -n ${prepared_config} ]]; then
+    rm -f -- "${prepared_config}"
+  fi
+}
+
+trap cleanup EXIT
+
+ps1_emulation_ready() {
+  [[ -f ${ps1_bios} ]] &&
+    [[ $(sha256sum "${ps1_bios}" | cut -d ' ' -f 1) == "${expected_ps1_bios_sha256}" ]] &&
+    grep -Fx 'beetle_psx_override_bios = "ps1_rom"' "${ps1_options}" >/dev/null 2>&1
+}
 
 install -d -m 0750 \
   "${gamecube_directory}" \
@@ -231,14 +249,26 @@ move_if_present \
   "${wii_directory}/RMCEA4.wbfs" \
   "${wii_directory}/Mario Kart Wii Deluxe Green.wbfs"
 
-install -m 0640 "${config_source}" "${srm_user_data}/userConfigurations.json"
+config_to_install=${config_source}
+if ! ps1_emulation_ready; then
+  prepared_config=$(mktemp "${srm_user_data}/userConfigurations.json.tmp.XXXXXX")
+  jq 'map(if .parserId == "vector-playstation" then .disabled = true else . end)' \
+    "${config_source}" >"${prepared_config}"
+  chmod 0640 "${prepared_config}"
+  config_to_install=${prepared_config}
+  echo "PS1 firmware is not ready; omitting PlayStation shortcuts"
+fi
+
+install -m 0640 "${config_to_install}" "${srm_user_data}/userConfigurations.json"
 install -m 0640 "${settings_source}" "${srm_user_data}/userSettings.json"
 install -m 0640 "${melonds_options_source}" "${melonds_options_directory}/melonDS DS.opt"
 install_rugrats_artwork
 
 library_state=$(
   {
-    sha256sum "${config_source}" "${settings_source}" "${melonds_options_source}"
+    sha256sum <"${config_to_install}"
+    sha256sum <"${settings_source}"
+    sha256sum <"${melonds_options_source}"
     find "${rom_root}" -type f -printf '%P\0%s\0%T@\0' | sort -z
   } | sha256sum | cut -d ' ' -f 1
 )
@@ -254,7 +284,12 @@ if pgrep -x steam >/dev/null || pgrep -x steamwebhelper >/dev/null; then
   exit 1
 fi
 
-steam-rom-manager remove
+install -m 0640 "${config_source}" "${srm_user_data}/userConfigurations.json"
+if ! steam-rom-manager remove; then
+  install -m 0640 "${config_to_install}" "${srm_user_data}/userConfigurations.json"
+  exit 1
+fi
+install -m 0640 "${config_to_install}" "${srm_user_data}/userConfigurations.json"
 steam-rom-manager add
 install_rugrats_artwork
 

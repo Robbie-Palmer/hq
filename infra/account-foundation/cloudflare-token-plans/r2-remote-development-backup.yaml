@@ -1,0 +1,43 @@
+schema_version: 1
+project_id: r2-remote-development-backup
+
+provider_origins:
+  doppler: https://api.doppler.com
+  github: https://api.github.com
+  cloudflare: https://api.cloudflare.com
+
+identities:
+  doppler:
+    token_env: DOPPLER_BOOTSTRAP_TOKEN_HOMELAB_PRD_REMOTE_DEVELOPMENT_BACKUP
+    project: homelab
+    configs: [prd_remote_development_backup]
+  cloudflare_token_provisioner:
+    token_env: CLOUDFLARE_TOKEN_PROVISIONER_TOKEN
+    account_id_env: CLOUDFLARE_ACCOUNT_ID
+
+checkpoints:
+  - id: rotate-r2-remote-development-backup
+    provider: cloudflare
+    instructions: Keep the old restic key until a backup, check, and isolated restore pass.
+
+secrets:
+  - id: remote-development-backup-r2-credentials
+    name: CLOUDFLARE_R2_CREDENTIALS
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: prd_remote_development_backup
+      name: CLOUDFLARE_R2_CREDENTIALS
+    consumers: []
+    rotation_owner: remote-development-operations
+    creation:
+      mode: extension
+      extension: cloudflare-r2-bucket-credentials
+      checkpoint: rotate-r2-remote-development-backup
+      token_name: hq-remote-development-backup
+      bucket: remote-development-workspace-backups
+      jurisdiction: default
+      permission_group:
+        id: 2efd5506f9c8494dacb1fa10a3e7d5b6
+        name: Workers R2 Storage Bucket Item Write
+      expires_on: 2027-03-27T00:00:00Z
