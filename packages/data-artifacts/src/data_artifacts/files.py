@@ -5,8 +5,9 @@ import json
 import os
 import tempfile
 from collections.abc import Iterable
+from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 from pydantic import BaseModel
@@ -26,17 +27,22 @@ def pretty_bytes(value: Any) -> bytes:
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
 
 
-def write_bytes(path: Path, content: bytes) -> None:
+class ReadableStream(Protocol):
+    def read(self, size: int = -1, /) -> bytes: ...
+
+
+def write_stream(path: Path, source: ReadableStream) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        prefix=".artifact-", suffix=".tmp", dir=path.parent
     )
     temporary = Path(temporary_name)
     try:
         destination = os.fdopen(descriptor, "wb")
         descriptor = -1
         with destination:
-            destination.write(content)
+            while chunk := source.read(1024 * 1024):
+                destination.write(chunk)
             destination.flush()
             os.fsync(destination.fileno())
         temporary.replace(path)
@@ -45,6 +51,10 @@ def write_bytes(path: Path, content: bytes) -> None:
             os.close(descriptor)
         temporary.unlink(missing_ok=True)
         raise
+
+
+def write_bytes(path: Path, content: bytes) -> None:
+    write_stream(path, BytesIO(content))
 
 
 def write_json(path: Path, value: Any) -> None:

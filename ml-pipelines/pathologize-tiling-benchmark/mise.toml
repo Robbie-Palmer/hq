@@ -52,6 +52,11 @@ description = "Verify tiling contracts, leakage boundaries, and scorecards"
 depends = ["sync", "repro"]
 run = "uv run --locked pathologize-benchmark verify && uv run --locked pathologize-tiling-experiment verify"
 
+[tasks."fixtures:tiff-gpu"]
+description = "Acquire and verify the public TIFF GPU trial fixtures"
+depends = ["sync"]
+run = "uv run --locked pathologize-tiff-gpu-decode-benchmark acquire"
+
 [tasks."fixtures:validate"]
 description = "Validate the public WSI decoder fixture matrix"
 depends = ["sync"]
@@ -74,7 +79,7 @@ run = "uv run --locked pathologize-fixture-matrix probe"
 
 [tasks.check]
 description = "Check the tiling benchmark"
-depends = ["lint", "typecheck", "test:coverage", "verify", "fixtures:validate"]
+depends = ["lint", "typecheck", "test:coverage", "verify", "fixtures:validate", "gpu-image-scripts:test"]
 
 [tasks."model-loader:sync"]
 description = "Install the locked CUDA model-loader benchmark environment"
@@ -87,7 +92,14 @@ run = "bash scripts/run-model-loader-benchmark.sh"
 
 [tasks.gpu-image-lint]
 description = "Lint the Pathologize GPU benchmark image scripts"
-run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh"
+run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh scripts/push-gpu-image.sh scripts/build-cucim-gpu-image.sh scripts/check-cucim-gpu-image.sh scripts/run-cucim-benchmark-local.sh scripts/resolve-repository-output.sh scripts/resolve-repository-output.test.sh scripts/atomic-command-output.sh scripts/atomic-command-output.test.sh"
+
+[tasks."gpu-image-scripts:test"]
+description = "Test the Pathologize GPU benchmark image scripts without a GPU"
+run = [
+  "bash scripts/resolve-repository-output.test.sh",
+  "bash scripts/atomic-command-output.test.sh",
+]
 
 [tasks.gpu-image-build]
 description = "Build the pinned Pathologize GPU model-loader benchmark image"
@@ -106,4 +118,23 @@ depends = ["gpu-image-check"]
 [tasks.gpu-image-push]
 description = "Push the checked Pathologize GPU benchmark image to GHCR"
 depends = ["gpu-image-check"]
-run = "docker push ghcr.io/robbie-palmer/pathologize-gpu-benchmark:0.2.0"
+run = "bash scripts/push-gpu-image.sh"
+
+[tasks.cucim-image-build]
+description = "Build the pinned Pathologize cuCIM TIFF trial image"
+depends = ["fixtures:tiff-gpu"]
+run = "bash scripts/build-cucim-gpu-image.sh"
+
+[tasks.cucim-image-check]
+description = "Check the Pathologize cuCIM TIFF trial image without a GPU"
+depends = ["cucim-image-build", "gpu-image-lint"]
+run = "bash scripts/check-cucim-gpu-image.sh"
+
+[tasks.cucim-image-build-check]
+description = "Build and CPU-check the Pathologize cuCIM TIFF trial image"
+depends = ["cucim-image-check"]
+
+[tasks.cucim-run-local]
+description = "Run the bounded cuCIM TIFF trial on the local NVIDIA GPU"
+depends = ["cucim-image-check"]
+run = "bash scripts/run-cucim-benchmark-local.sh"

@@ -2948,6 +2948,20 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
     ),
     "utf8",
   );
+  const checkScript = readFileSync(
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/scripts/check-gpu-image.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const pushScript = readFileSync(
+    new URL(
+      "../../ml-pipelines/pathologize-tiling-benchmark/scripts/push-gpu-image.sh",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const loadScript = readFileSync(
     new URL("../scripts/load-vector-pathologize-gpu-image.sh", import.meta.url),
     "utf8",
@@ -2981,10 +2995,19 @@ test("the Pathologize GPU benchmark image pins CUDA dependencies and public inpu
   assert.match(installer, /--extra cuda/);
   assert.match(installer, /--extra model/);
   assert.match(installer, /--no-editable/);
-  assert.match(installer, /import nvidia\.nvimgcodec/);
+  assert.match(
+    installer,
+    /pathologize-benchmark-image-check dependencies --profile "\$\{profile\}"/,
+  );
   assert.doesNotMatch(installer, /pip install/);
   assert.match(buildScript, /--platform linux\/amd64/);
   assert.match(buildScript, /--pull=false/);
+  assert.match(checkScript, /image_id=\$\(docker image inspect/);
+  assert.doesNotMatch(checkScript, /docker run[\s\S]*?"\$\{image\}"/);
+  assert.match(pushScript, /check-gpu-image\.sh" "\$\{image_id\}"/);
+  assert.match(pushScript, /docker image tag "\$\{image_id\}" "\$\{image\}"/);
+  assert.match(pushScript, /resolved_id=\$\(docker image inspect/);
+  assert.match(pushScript, /docker push "\$\{image\}"/);
   assert.match(
     loadScript,
     /^target=\$\{VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development\.tailaa0e46\.ts\.net\}$/m,

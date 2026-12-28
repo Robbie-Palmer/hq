@@ -15,12 +15,23 @@ dependencies = [
 [project.scripts]
 pathologize-tiling-experiment = "pathologize_tiling_benchmark.cli:main"
 pathologize-gpu-decode-benchmark = "pathologize_tiling_benchmark.gpu_cli:main"
+pathologize-tiff-gpu-decode-benchmark = "pathologize_tiling_benchmark.tiff_gpu_cli:main"
 pathologize-model-loader-benchmark = "pathologize_tiling_benchmark.model_loader_cli:main"
 pathologize-fixture-matrix = "pathologize_tiling_benchmark.fixture_matrix:main"
+pathologize-benchmark-image-check = "pathologize_tiling_benchmark.image_check:main"
 
 [project.optional-dependencies]
 cuda = [
     "nvidia-nvimgcodec-cu13[nvjpeg,nvjpeg2k]>=0.10.0.9,<0.11; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+cucim = [
+    "cucim-cu12==26.10.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "cupy-cuda12x==14.2.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-libnvcomp-cu12==5.3.0.16; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvimgcodec-cu12==0.9.0.20; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvjpeg-cu12==12.4.0.76; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvjpeg2k-cu12==0.12.0.58; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "nvidia-nvtiff-cu12==0.9.0.86; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 model = [
     "cupy-cuda13x>=14.2.0,<15; sys_platform == 'linux' and platform_machine == 'x86_64'",
@@ -46,6 +57,18 @@ data-artifacts = { path = "../../packages/data-artifacts", editable = true }
 ml-evaluation = { path = "../../packages/ml-evaluation", editable = true }
 pathologize-benchmark-contracts = { path = "../pathologize-benchmark-contracts", editable = true }
 pathologize-tiler = { path = "../../packages/pathologize-tiler", editable = true }
+
+[tool.uv]
+conflicts = [
+    [
+        { extra = "cuda" },
+        { extra = "cucim" },
+    ],
+    [
+        { extra = "cucim" },
+        { extra = "model" },
+    ],
+]
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers --cov=pathologize_tiling_benchmark --cov-report=term-missing --cov-fail-under=80"
@@ -93,6 +116,9 @@ max-complexity = 12
 "tests/**" = ["S101"]
 "src/pathologize_tiling_benchmark/gpu_benchmark.py" = [
     "ANN401", # CuPy and nvImageCodec expose dynamic CUDA array types.
+]
+"src/pathologize_tiling_benchmark/tiff_gpu_benchmark.py" = [
+    "ANN401", # cuCIM, CuPy, and tifffile expose dynamic runtime types.
 ]
 "src/pathologize_tiling_benchmark/model_loader_benchmark.py" = [
     "ANN401", # PyTorch, CuPy, nvImageCodec, and NVML are optional dynamic runtimes.
