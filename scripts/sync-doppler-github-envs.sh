@@ -107,6 +107,22 @@ filter_entries_for_environment() {
   esac
 }
 
+managed_secret_names_for_environment() {
+  local github_env="$1"
+
+  case "$github_env" in
+    production-ci|production-database-backup|production-personal-finance-backup|production-work-graph-backup)
+      printf '%s\n' CLOUDFLARE_R2_CREDENTIALS
+      ;;
+    production-work-graph-analytics)
+      printf '%s\n' \
+        CLOUDFLARE_R2_AUDIT_API_TOKEN \
+        CLOUDFLARE_R2_MODEL_CREDENTIALS \
+        CLOUDFLARE_R2_RAW_CREDENTIALS
+      ;;
+  esac
+}
+
 validate_entries_for_environment() {
   local github_env="$1"
   local entries_json="$2"
@@ -246,7 +262,12 @@ sync_env() {
 
   entries_json=$(jq -c 'unique_by(.name)' <<<"$entries_json")
 
-  desired_secrets=$(jq -r '.[] | select(.visibility != "unmasked") | .name' <<<"$entries_json")
+  desired_secrets=$(
+    {
+      jq -r '.[] | select(.visibility != "unmasked") | .name' <<<"$entries_json"
+      managed_secret_names_for_environment "$github_env"
+    } | sed '/^$/d' | sort -u
+  )
   desired_vars=$(jq -r '.[] | select(.visibility == "unmasked") | .name' <<<"$entries_json")
 
   while IFS= read -r entry; do

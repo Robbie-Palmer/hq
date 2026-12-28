@@ -45,9 +45,7 @@ jobs:
           CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
           DATABASE_BACKUP_LABEL: work-graph
           NEON_DATABASE_URL_UNPOOLED: ${{ secrets.NEON_DATABASE_URL_UNPOOLED }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_DATABASE_BACKUPS_BUCKET_NAME: ${{ vars.R2_DATABASE_BACKUPS_BUCKET_NAME }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
   notify-failure:
     needs: backup

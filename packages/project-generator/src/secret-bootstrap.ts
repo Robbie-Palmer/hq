@@ -182,7 +182,8 @@ const identitiesSchema = z
         repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
         environments: z.array(z.string().min(1)).min(1),
       })
-      .strict(),
+      .strict()
+      .optional(),
     cloudflare: z
       .object({
         token_env: environmentNameSchema,
@@ -213,7 +214,7 @@ const bootstrapSecretSchema = z
         name: secretNameSchema,
       })
       .strict(),
-    consumers: z.array(consumerSchema).min(1),
+    consumers: z.array(consumerSchema),
     rotation_owner: z.string().min(1),
     creation: sourceSchema,
   })
@@ -263,7 +264,9 @@ function validateSecretScopes(
   const configs = new Set(
     plan.identities.doppler.configs.map(({ name }) => name),
   );
-  const githubEnvironments = new Set(plan.identities.github.environments);
+  const githubEnvironments = new Set(
+    plan.identities.github?.environments ?? [],
+  );
   const cloudflareWorkers = new Set(plan.identities.cloudflare?.workers ?? []);
   for (const [index, secret] of plan.secrets.entries()) {
     validateCloudflareTokenSource(plan, secret, index, context);
@@ -392,7 +395,7 @@ export const secretBootstrapPlanSchema = z
       context,
     );
     addDuplicateIssues(
-      plan.identities.github.environments,
+      plan.identities.github?.environments ?? [],
       "GitHub environments",
       context,
     );
@@ -833,6 +836,9 @@ async function writeGithubSecret(
   environment: Readonly<Record<string, string | undefined>>,
 ): Promise<void> {
   const identity = plan.identities.github;
+  if (!identity) {
+    throw new Error("GitHub identity is not configured");
+  }
   const token = requiredEnvironmentValue(environment, identity.token_env);
   await runCommand({
     command: "gh",
