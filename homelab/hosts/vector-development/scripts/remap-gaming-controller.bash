@@ -3,7 +3,7 @@
 set -euo pipefail
 
 game_exit=${1:?Current Steam game exit command is required}
-xenia_mode_marker=${2:-/run/user/1000/vector-xenia-fast-forward}
+xenia_mode_marker=${2:-/run/user/1001/vector-xenia-fast-forward}
 
 while :; do
   controller=$(find /dev/input/by-id -maxdepth 1 -name '*8BitDo*event-joystick' -print -quit)
@@ -17,7 +17,16 @@ evsieve_arguments=(
   --input "${controller}" domain=controller grab persist=reopen
 )
 
+xenia_mode_active=false
 if [[ -e ${xenia_mode_marker} ]]; then
+  if flock -n "${xenia_mode_marker}" -c true; then
+    rm -f -- "${xenia_mode_marker}"
+  else
+    xenia_mode_active=true
+  fi
+fi
+
+if [[ ${xenia_mode_active} == true ]]; then
   evsieve_arguments+=(
     --copy btn:trigger_happy1@controller btn:trigger_happy1@xenia-fast-forward
     --toggle btn:trigger_happy1@xenia-fast-forward

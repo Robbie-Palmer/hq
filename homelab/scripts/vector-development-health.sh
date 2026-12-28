@@ -68,12 +68,17 @@ test -x /run/current-system/sw/bin/chdman
 test -x /run/current-system/sw/bin/ppsspp
 test -x /run/current-system/sw/bin/rpcs3
 test -x /run/current-system/sw/bin/retroarch
-printf '%s  %s\n' \
-  ab05d7bed4980fe1ddde6828b10b4968ab63d3f75dee3ef1deda16391ec29fb5 \
-  /home/gaming/.config/retroarch/system/ps1_rom.bin \
-  | sha256sum -c -
-grep -Fx 'beetle_psx_override_bios = "ps1_rom"' \
-  '/home/gaming/.config/retroarch/config/Beetle PSX/Beetle PSX.opt' >/dev/null
+ps1_bios=/home/gaming/.config/retroarch/system/ps1_rom.bin
+ps1_options='/home/gaming/.config/retroarch/config/Beetle PSX/Beetle PSX.opt'
+if [[ -e ${ps1_bios} || -e ${ps1_options} ]]; then
+  printf '%s  %s\n' \
+    ab05d7bed4980fe1ddde6828b10b4968ab63d3f75dee3ef1deda16391ec29fb5 \
+    "${ps1_bios}" \
+    | sha256sum -c -
+  grep -Fx 'beetle_psx_override_bios = "ps1_rom"' "${ps1_options}" >/dev/null
+else
+  echo "PS1 emulation is not provisioned; skipping firmware-specific health checks"
+fi
 test -x /run/current-system/sw/bin/steam
 test -x /run/current-system/sw/bin/steam-rom-manager
 test -x /run/current-system/sw/bin/xenia-canary

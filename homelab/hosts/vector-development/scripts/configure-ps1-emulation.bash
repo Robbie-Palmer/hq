@@ -27,7 +27,10 @@ if [[ -d ${source_saves} ]]; then
   while IFS= read -r -d '' source_save; do
     destination_save=${destination_saves}/${source_save##*/}
     if [[ ! -e ${destination_save} ]]; then
-      install -m 0640 "${source_save}" "${destination_save}"
+      partial_save=${destination_save}.partial
+      install -m 0640 "${source_save}" "${partial_save}"
+      mv -n -- "${partial_save}" "${destination_save}"
+      rm -f -- "${partial_save}"
     fi
   done < <(find "${source_saves}" -maxdepth 1 -type f -name '*.srm' -print0)
 fi

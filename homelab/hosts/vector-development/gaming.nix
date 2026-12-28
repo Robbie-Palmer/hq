@@ -28,12 +28,14 @@ let
   xeniaCanary = pkgs.callPackage ../../packages/xenia-canary.nix { };
   xeniaCanaryWindows = pkgs.callPackage ../../packages/xenia-canary-windows.nix { };
   xeniaProfileXuid = "E0300000C06C287C";
+  ps1BiosSha256 = "ab05d7bed4980fe1ddde6828b10b4968ab63d3f75dee3ef1deda16391ec29fb5";
   xeniaCanaryProton = pkgs.writeShellApplication {
     name = "xenia-canary-proton";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.umu-launcher
       pkgs.systemd
+      pkgs.util-linux
       xeniaCanaryWindows
     ];
     runtimeEnv = {
@@ -485,6 +487,7 @@ let
       coreutils
       evsieve
       findutils
+      util-linux
     ];
     text = builtins.readFile ./scripts/remap-gaming-controller.bash;
   };
@@ -592,7 +595,7 @@ in
     after = [ "systemd-udev-settle.service" ];
     serviceConfig = {
       Type = "simple";
-      ExecStart = "${gamingControllerRemap}/bin/vector-development-remap-gaming-controller ${currentSteamGameExit}/bin/vector-development-exit-current-steam-game /run/user/1000/vector-xenia-fast-forward";
+      ExecStart = "${gamingControllerRemap}/bin/vector-development-remap-gaming-controller ${currentSteamGameExit}/bin/vector-development-exit-current-steam-game /run/user/1001/vector-xenia-fast-forward";
       Restart = "on-failure";
       RestartSec = 2;
     };
@@ -638,7 +641,7 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = [
-          "${ps1EmulationConfig}/bin/vector-development-configure-ps1-emulation /home/gaming ab05d7bed4980fe1ddde6828b10b4968ab63d3f75dee3ef1deda16391ec29fb5"
+          "${ps1EmulationConfig}/bin/vector-development-configure-ps1-emulation /home/gaming ${ps1BiosSha256}"
           "${pkgs.coreutils}/bin/install -D --mode=0600 ${retroArchBeetlePs1Options} '/home/gaming/.config/retroarch/config/Beetle PSX/Beetle PSX.opt'"
         ];
         RemainAfterExit = true;
@@ -709,7 +712,7 @@ in
       unitConfig.ConditionUser = "gaming";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions} ${rugratsSteamArtwork}";
+        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions} ${rugratsSteamArtwork} ${ps1BiosSha256}";
         RemainAfterExit = true;
       };
     };
