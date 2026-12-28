@@ -5918,6 +5918,10 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
     new URL("../hosts/vector-development/gaming.nix", import.meta.url),
     "utf8",
   );
+  const vectorRunbook = readFileSync(
+    new URL("../docs/vector-development.md", import.meta.url),
+    "utf8",
+  );
   const controllerRemap = readFileSync(
     new URL(
       "../hosts/vector-development/scripts/remap-gaming-controller.bash",
@@ -6070,6 +6074,11 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   assert.ok(gamingConfig.includes("mednafen_psx_libretro.so"));
   assert.ok(!gamingConfig.includes("pcsx_rearmed_libretro.so"));
   assert.ok(gamingConfig.includes("ps1-emulation-config"));
+  assert.ok(vectorRunbook.includes("Beetle PSX through RetroArch"));
+  assert.ok(vectorRunbook.includes("Sony's PS3 system software"));
+  assert.ok(vectorRunbook.includes("ps1-emulation-config.service"));
+  assert.ok(vectorRunbook.includes("stop steam-big-picture.service"));
+  assert.ok(!vectorRunbook.includes("PCSX-ReARMed through RetroArch with HLE"));
   assert.ok(
     retroArchBeetlePs1Options.includes(
       'beetle_psx_override_bios = "ps1_rom"',

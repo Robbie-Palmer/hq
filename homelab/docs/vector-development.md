@@ -469,7 +469,7 @@ The installed emulator families are:
 | Systems | Emulator |
 | --- | --- |
 | Nintendo 64 | Mupen64Plus through RetroArch |
-| PlayStation | PCSX-ReARMed through RetroArch with HLE BIOS |
+| PlayStation | Beetle PSX through RetroArch with RPCS3's PS3-derived PS1 BIOS |
 | PlayStation 2 | Play! through RetroArch with high-level emulation |
 | Dreamcast | Flycast through RetroArch |
 | Nintendo DS | melonDS DS through RetroArch |
@@ -481,10 +481,38 @@ The installed emulator families are:
 | Xbox 360 | Xenia Canary's Windows build through GE-Proton and UMU |
 
 The couch library omits Saturn and original Xbox because their practical Linux
-emulators require proprietary console firmware. PlayStation and PlayStation 2
-use high-level emulation to avoid proprietary firmware, with lower
-compatibility than firmware-backed emulators. RPCS3 uses Sony's published PS3
-firmware. Nintendo 3DS dumps must be decrypted before copying them to Vector.
+emulators require proprietary console firmware. PlayStation 2 uses high-level
+emulation, with lower compatibility than a firmware-backed emulator. RPCS3
+uses Sony's published PS3 firmware. Beetle PSX reuses the region-free
+`ps1_rom.bin` installed with that firmware instead of requiring a separate
+retail PlayStation BIOS. Nintendo 3DS dumps must be decrypted before copying
+them to Vector.
+
+Install the PS3 firmware in RPCS3 before the first PlayStation or PlayStation 3
+launch. Download `PS3UPDAT.PUP` from [Sony's PS3 system software
+page](https://www.playstation.com/en-us/support/hardware/ps3/system-software/),
+open RPCS3 in the `gaming` desktop session, choose **File → Install Firmware**,
+select the downloaded file, and let installation finish. The
+`ps1-emulation-config` user service accepts only the pinned `ps1_rom.bin`
+checksum, copies that file into RetroArch's system directory, installs the
+Beetle PSX options, and migrates missing PCSX-ReARMed memory cards without
+overwriting Beetle saves.
+
+If the gaming session started before firmware installation, exit any running
+game, close RPCS3, and retry the dependent services from a terminal in that
+session. Steam must be stopped while its generated shortcut database changes:
+
+```bash
+systemctl --user stop steam-big-picture.service
+systemctl --user restart ps1-emulation-config.service
+systemctl --user restart steam-rom-library.service
+systemctl --user start steam-big-picture.service
+```
+
+`systemctl --user status ps1-emulation-config.service` reports a missing BIOS
+or an unexpected checksum. Reinstall the current Sony PS3 firmware in RPCS3
+before retrying; do not bypass the checksum check or substitute a downloaded
+retail PlayStation BIOS.
 
 The primary couch controller is an 8BitDo Ultimate 2 Wireless Controller using
 its 2.4 GHz receiver in DInput mode. Hold B while powering it on to choose that
@@ -537,10 +565,11 @@ selected instead with `VECTOR_RPCN_SECRET_PROVIDER=proton-pass` when the account
 includes CLI access.
 
 The system supplies no games, console firmware, encryption keys, or
-copyrighted BIOS images. Put dumps from hardware and media you own in the
-matching folder below `~/ROMs`; the next gaming login refreshes Steam. `igir`,
-7-Zip, and `chdman` are installed for staging, verification, and lossless disc
-compression.
+copyrighted BIOS images. It only copies the checksum-verified PS1 BIOS from a
+firmware installation performed by the operator. Put dumps from hardware and
+media you own in the matching folder below `~/ROMs`; the next gaming login
+refreshes Steam. `igir`, 7-Zip, and `chdman` are installed for staging,
+verification, and lossless disc compression.
 
 The 10 TB media drive remains attached to the Mac mini. Keep Vector's playable
 set locally so couch gaming does not depend on the Mac or network. An external
