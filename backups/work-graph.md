@@ -122,8 +122,14 @@ protected branches, then sync the config:
 scripts/sync-doppler-github-envs.sh production-work-graph-backup
 ```
 
-Manually dispatch **Work Graph Database Backup** and confirm that its weekly
-archive and checksum exist before relying on the schedule.
+Dispatch **Cloudflare Token Bootstrap** from `main` with plan
+`infra/account-foundation/cloudflare-token-plans/r2-work-graph-backup.yaml`,
+checkpoint `rotate-r2-work-graph-backup`, and `apply` enabled. Approve its
+`production-cloudflare-token-bootstrap` deployment, then manually dispatch
+**Work Graph Database Backup**.
+
+Confirm that the weekly archive and checksum exist before relying on the
+schedule.
 
 ## Verify and restore
 
@@ -133,7 +139,7 @@ download, age authentication tag, and PostgreSQL archive structure:
 ```bash
 sha256sum --check work-graph-<timestamp>.dump.age.sha256
 AGE_IDENTITY_FILE=/secure/path/work-graph-backup-age-key.txt \
-  mise run //backups:verify -- work-graph-<timestamp>.dump.age
+  mise run //backups:verify -- "$PWD/work-graph-<timestamp>.dump.age"
 ```
 
 Create an isolated scratch database. Never test a restore against production.
@@ -145,7 +151,7 @@ AGE_IDENTITY_FILE=/secure/path/work-graph-backup-age-key.txt \
 SCRATCH_DATABASE_URL='<direct scratch database URL>' \
 SCRATCH_DATABASE_DROP_SCHEMAS=public,drizzle \
 CONFIRM_SCRATCH_DATABASE_RESET=1 \
-  mise run //backups:restore -- work-graph-<timestamp>.dump.age
+  mise run //backups:restore -- "$PWD/work-graph-<timestamp>.dump.age"
 ```
 
 Run this query against the scratch database and retain its output as drill

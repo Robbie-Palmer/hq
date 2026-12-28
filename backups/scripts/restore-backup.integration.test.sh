@@ -25,12 +25,12 @@ docker run --detach --rm \
   "$postgres_image" >/dev/null
 
 for _ in {1..30}; do
-  if docker exec "$container" pg_isready --username postgres --dbname source >/dev/null 2>&1; then
+  if docker exec "$container" pg_isready --host 127.0.0.1 --username postgres --dbname source >/dev/null 2>&1; then
     break
   fi
   sleep 1
 done
-docker exec "$container" pg_isready --username postgres --dbname source >/dev/null
+docker exec "$container" pg_isready --host 127.0.0.1 --username postgres --dbname source >/dev/null
 
 docker exec --interactive "$container" psql --username postgres --dbname source --set=ON_ERROR_STOP=1 <<'SQL'
 CREATE SCHEMA drizzle;

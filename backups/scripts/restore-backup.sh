@@ -57,6 +57,10 @@ if [[ -n "${SCRATCH_DATABASE_DOCKER_NETWORK:-}" ]]; then
   fi
   docker_network_args=(--network "$SCRATCH_DATABASE_DOCKER_NETWORK")
 fi
+
+age --decrypt --identity "$AGE_IDENTITY_FILE" "$encrypted_backup" |
+  docker run --rm --interactive "$postgres_image" pg_restore --list >/dev/null
+
 printf '%s\n' "$reset_sql" |
   docker run --rm --interactive "${docker_network_args[@]}" \
     --env SCRATCH_DATABASE_URL "$postgres_image" \
