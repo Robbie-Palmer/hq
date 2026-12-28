@@ -198,8 +198,6 @@ jobs:
     environment:
       name: production-ci
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
       GH_TOKEN: ${{ github.token }}
