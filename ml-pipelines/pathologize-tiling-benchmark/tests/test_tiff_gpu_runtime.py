@@ -748,6 +748,7 @@ def test_fixture_selection_and_report_entrypoint(
     monkeypatch.setenv("ENABLE_CUSLIDE2", "1")
     monkeypatch.setattr(benchmark, "import_module", lambda _name: cupy)
     monkeypatch.setattr(benchmark, "load_fixture_manifest", lambda _path: manifest)
+    monkeypatch.setattr(benchmark, "verify_tiff_gpu_fixtures", lambda *_arguments: 1)
     monkeypatch.setattr(benchmark, "_probe_fixture", lambda *_arguments: selected_probe)
     monkeypatch.setattr(benchmark, "_environment", lambda *_arguments: environment)
     monkeypatch.setattr(
@@ -757,6 +758,22 @@ def test_fixture_selection_and_report_entrypoint(
     )
     report = benchmark.run_tiff_gpu_decode_benchmark(selected_config)
     assert report.probes == (selected_probe,)
+
+    events: list[str] = []
+
+    def reject_unverified_fixtures(*_arguments: object) -> int:
+        events.append("verify")
+        raise ValueError("fixture pin mismatch")
+
+    def record_probe(*_arguments: object) -> TiffFixtureProbe:
+        events.append("probe")
+        return selected_probe
+
+    monkeypatch.setattr(benchmark, "verify_tiff_gpu_fixtures", reject_unverified_fixtures)
+    monkeypatch.setattr(benchmark, "_probe_fixture", record_probe)
+    with pytest.raises(ValueError, match="fixture pin mismatch"):
+        benchmark.run_tiff_gpu_decode_benchmark(selected_config)
+    assert events == ["verify"]
 
     monkeypatch.setattr(benchmark, "import_module", lambda _name: FakeCupy(device_count=0))
     with pytest.raises(RuntimeError, match="CUDA is unavailable"):

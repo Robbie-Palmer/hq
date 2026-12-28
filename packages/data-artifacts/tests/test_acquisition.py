@@ -220,7 +220,30 @@ def test_https_artifact_install_removes_only_its_failed_temporary_file(
         )
 
     assert not destination.exists()
-    assert list(tmp_path.glob(".artifact.bin.*.part")) == []
+    assert list(tmp_path.glob(".artifact-*.part")) == []
+
+
+def test_https_artifact_install_supports_long_destination_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = b"data"
+    monkeypatch.setattr(
+        acquisition,
+        "_open_with_bounded_https_redirects",
+        lambda *_args, **_kwargs: io.BytesIO(payload),
+    )
+    destination = tmp_path / ("x" * 250)
+
+    assert install_https_artifact(
+        _client(),
+        "https://metadata.example/artifact.bin",
+        destination,
+        expected_bytes=len(payload),
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+
+    assert destination.read_bytes() == payload
+    assert list(tmp_path.glob(".artifact-*.part")) == []
 
 
 def test_anonymous_ftp_listing_is_sorted_and_retains_locators(
@@ -327,6 +350,13 @@ def test_file_integrity_checks_bytes_and_sha256(tmp_path: Path) -> None:
             destination,
             expected_bytes=len(content),
             expected_sha256="0" * 64,
+        )
+
+    with pytest.raises(AcquisitionError, match="size differs"):
+        verify_file_integrity(
+            destination,
+            expected_bytes=len(content) + 1,
+            expected_sha256=hashlib.sha256(content).hexdigest(),
         )
 
 

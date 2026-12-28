@@ -1,4 +1,5 @@
-FROM ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0
+ARG BASE_IMAGE=ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0
+FROM ${BASE_IMAGE}
 
 USER root
 COPY driver-libs/ /usr/local/nvidia/lib64/

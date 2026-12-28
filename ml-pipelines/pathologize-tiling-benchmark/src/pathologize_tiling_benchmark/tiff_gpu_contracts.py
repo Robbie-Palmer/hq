@@ -26,6 +26,14 @@ class TiffFixtureMember(BaseModel):
     codec: FixtureCodec
     license_spdx: str
 
+    @field_validator("path")
+    @classmethod
+    def validate_relative_path(cls, value: str) -> str:
+        path = Path(value)
+        if path.is_absolute() or ".." in path.parts or value in {"", "."}:
+            raise ValueError("fixture member path must name a file below the fixture root")
+        return value
+
 
 class TiffFixtureSource(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)

@@ -8,7 +8,11 @@ from pathlib import Path
 import fire
 from pydantic import ValidationError
 
-from .tiff_fixtures import acquire_tiff_gpu_fixtures, verify_tiff_gpu_fixtures
+from .tiff_fixtures import (
+    acquire_tiff_gpu_fixtures,
+    stage_tiff_gpu_fixtures,
+    verify_tiff_gpu_fixtures,
+)
 from .tiff_gpu_benchmark import parse_batch_sizes, run_tiff_gpu_decode_benchmark
 from .tiff_gpu_contracts import TiffGpuBenchmarkConfig
 
@@ -35,6 +39,19 @@ class TiffGpuDecodeBenchmarkApplication:
             Path(fixture_root).resolve(),
         )
         print(f"Verified {count} TIFF GPU fixtures.")
+
+    def stage_fixtures(
+        self,
+        destination_root: str,
+        fixture_root: str = "data/tiff-gpu",
+        fixture_manifest: str = "fixtures/tiff-gpu-manifest.json",
+    ) -> None:
+        count = stage_tiff_gpu_fixtures(
+            Path(fixture_manifest).resolve(),
+            Path(fixture_root).resolve(),
+            Path(destination_root).resolve(),
+        )
+        print(f"Staged {count} verified TIFF GPU fixtures.")
 
     def run(
         self,

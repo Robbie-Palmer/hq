@@ -11,6 +11,8 @@ source "${script_directory}/atomic-command-output.sh"
 
 image=ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0
 repository_root=$(git rev-parse --show-toplevel)
+image_id=$(docker image inspect --format '{{.Id}}' "${image}")
+"${script_directory}/check-cucim-gpu-image.sh" "${image_id}" >&2
 driver_version=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head --lines=1)
 gpu_uuid=$(nvidia-smi --query-gpu=uuid --format=csv,noheader | head --lines=1)
 driver_library=$(
@@ -41,12 +43,16 @@ for library in \
 done
 
 driver_image=${image}-driver-${driver_version}
+driver_image_id_file=${driver_context}/driver-image-id
 docker build \
+  --build-arg "BASE_IMAGE=${image_id}" \
   --file "${repository_root}/ml-pipelines/pathologize-tiling-benchmark/container/cucim-driver.Dockerfile" \
+  --iidfile "${driver_image_id_file}" \
   --pull=false \
   --provenance=false \
   --tag "${driver_image}" \
   "${driver_context}" >&2
+driver_image_id=$(<"${driver_image_id_file}")
 
 for device in /dev/nvidia0 /dev/nvidiactl /dev/nvidia-uvm; do
   if [[ ! -e ${device} ]]; then
@@ -64,7 +70,7 @@ run=(docker run --rm
   --env PATHOLOGIZE_NVIDIA_DRIVER_VERSION="${driver_version}"
   --env PATHOLOGIZE_NVIDIA_GPU_UUID="${gpu_uuid}"
   --user 1000:1000
-  "${driver_image}"
+  "${driver_image_id}"
   "$@")
 
 result_path=${PATHOLOGIZE_CUCIM_RESULT:-}

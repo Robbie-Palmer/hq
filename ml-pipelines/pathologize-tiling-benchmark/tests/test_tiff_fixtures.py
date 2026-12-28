@@ -11,12 +11,52 @@ import pytest
 from pathologize_tiling_benchmark import tiff_fixtures
 from pathologize_tiling_benchmark.tiff_fixtures import (
     acquire_tiff_gpu_fixtures,
+    stage_tiff_gpu_fixtures,
     verify_tiff_gpu_fixtures,
 )
 
 
 def _digest(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def _write_manifest(
+    path: Path,
+    *,
+    packaging: str,
+    member_path: str,
+    expected_content: bytes,
+) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": "pathologize.tiff-gpu-fixtures.v1",
+                "sources": [
+                    {
+                        "id": "fixture-source",
+                        "url": f"https://fixtures.example/fixture.{packaging}",
+                        "bytes": len(expected_content) if packaging == "file" else 1,
+                        "sha256": _digest(expected_content) if packaging == "file" else "0" * 64,
+                        "packaging": packaging,
+                        "revision": "v1",
+                        "source_commit": None,
+                        "license": "CC0-1.0",
+                        "members": [
+                            {
+                                "path": member_path,
+                                "bytes": len(expected_content),
+                                "sha256": _digest(expected_content),
+                                "format": "tiled_tiff",
+                                "codec": "none",
+                                "license_spdx": "CC0-1.0",
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def test_tiff_fixture_acquisition_reuses_verified_members(
@@ -121,3 +161,80 @@ def test_tiff_fixture_acquisition_reuses_verified_members(
         "reused": 2,
     }
     assert verify_tiff_gpu_fixtures(manifest_path, fixture_root) == 2
+
+    staged_root = tmp_path / "staged"
+    assert stage_tiff_gpu_fixtures(manifest_path, fixture_root, staged_root) == 2
+    assert (staged_root / "direct.tiff").read_bytes() == direct_content
+    assert (staged_root / "nested/archive.tiff").read_bytes() == archived_content
+
+    (fixture_root / "undeclared-private.tiff").write_bytes(b"private")
+    with pytest.raises(tiff_fixtures.AcquisitionError, match="undeclared files"):
+        verify_tiff_gpu_fixtures(manifest_path, fixture_root)
+
+
+def test_tiff_fixture_paths_cannot_follow_links_outside_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    manifest_path = tmp_path / "manifest.json"
+    _write_manifest(
+        manifest_path,
+        packaging="file",
+        member_path="linked/fixture.tiff",
+        expected_content=b"fixture",
+    )
+    fixture_root = tmp_path / "fixtures"
+    fixture_root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (fixture_root / "linked").symlink_to(outside, target_is_directory=True)
+    install_called = False
+
+    def record_install(*_args: object, **_kwargs: object) -> bool:
+        nonlocal install_called
+        install_called = True
+        return True
+
+    monkeypatch.setattr(tiff_fixtures, "install_https_artifact", record_install)
+
+    with pytest.raises(tiff_fixtures.AcquisitionError, match="escapes root"):
+        acquire_tiff_gpu_fixtures(manifest_path, fixture_root)
+
+    assert not install_called
+    assert list(outside.iterdir()) == []
+
+
+def test_tar_members_are_verified_before_replacing_live_fixtures(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    expected_content = b"expected"
+    manifest_path = tmp_path / "manifest.json"
+    _write_manifest(
+        manifest_path,
+        packaging="tar",
+        member_path="nested/fixture.tiff",
+        expected_content=expected_content,
+    )
+    fixture_root = tmp_path / "fixtures"
+    live_path = fixture_root / "nested/fixture.tiff"
+    live_path.parent.mkdir(parents=True)
+    live_path.write_bytes(b"previous")
+
+    def install_invalid_archive(
+        _client: object, _url: str, destination: Path, **_kwargs: object
+    ) -> bool:
+        with tarfile.open(destination, "w") as archive:
+            member = tarfile.TarInfo("nested/fixture.tiff")
+            member.size = len(expected_content)
+            archive.addfile(member, io.BytesIO(b"different"))
+        return True
+
+    monkeypatch.setattr(
+        tiff_fixtures,
+        "install_https_artifact",
+        install_invalid_archive,
+    )
+
+    with pytest.raises(tiff_fixtures.AcquisitionError, match="failed verification"):
+        acquire_tiff_gpu_fixtures(manifest_path, fixture_root)
+
+    assert live_path.read_bytes() == b"previous"

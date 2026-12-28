@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0
+image=${1:-ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0}
 
 docker image inspect "${image}" >/dev/null
 docker run --rm \

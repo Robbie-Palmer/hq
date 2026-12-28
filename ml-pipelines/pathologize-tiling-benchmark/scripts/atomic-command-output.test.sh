@@ -15,6 +15,17 @@ succeed_with_output() {
   printf 'complete\n'
 }
 
+wait_for_signal() {
+  while true; do
+    sleep 1
+  done
+}
+
+if [[ ${1:-} == interrupt-child ]]; then
+  write_command_output_atomically "$2" wait_for_signal
+  exit 0
+fi
+
 test_root=$(mktemp --directory)
 trap 'rm --recursive --force "${test_root}"' EXIT
 result_path=${test_root}/reports/result.json
@@ -34,3 +45,36 @@ fi
 write_command_output_atomically "${result_path}" succeed_with_output
 [[ $(<"${result_path}") == complete ]]
 [[ -z $(find "$(dirname -- "${result_path}")" -name '.benchmark-output.*' -print -quit) ]]
+
+directory_result=${test_root}/reports/directory
+mkdir --parents "${directory_result}"
+if write_command_output_atomically "${directory_result}" succeed_with_output; then
+  echo "directory destination unexpectedly succeeded" >&2
+  exit 1
+else
+  status=$?
+fi
+[[ ${status} -ne 0 ]]
+[[ -d ${directory_result} ]]
+[[ -z $(find "$(dirname -- "${directory_result}")" -name '.benchmark-output.*' -print -quit) ]]
+
+signal_result=${test_root}/reports/interrupted.json
+printf 'previous\n' >"${signal_result}"
+setsid bash "${BASH_SOURCE[0]}" interrupt-child "${signal_result}" &
+signal_pid=$!
+for _ in {1..100}; do
+  if [[ -n $(find "$(dirname -- "${signal_result}")" -name '.benchmark-output.*' -print -quit) ]]; then
+    break
+  fi
+  sleep 0.01
+done
+kill -TERM -- "-${signal_pid}"
+if wait "${signal_pid}"; then
+  echo "interrupted command unexpectedly succeeded" >&2
+  exit 1
+else
+  status=$?
+fi
+[[ ${status} -eq 143 ]]
+[[ $(<"${signal_result}") == previous ]]
+[[ -z $(find "$(dirname -- "${signal_result}")" -name '.benchmark-output.*' -print -quit) ]]

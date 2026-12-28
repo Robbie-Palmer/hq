@@ -241,7 +241,7 @@ def install_https_artifact(
         return False
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.", suffix=".part", dir=destination.parent
+        prefix=".artifact-", suffix=".part", dir=destination.parent
     )
     temporary = Path(temporary_name)
     try:

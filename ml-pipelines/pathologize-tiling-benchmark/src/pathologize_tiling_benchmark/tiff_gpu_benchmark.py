@@ -18,7 +18,11 @@ from typing import Any, Literal, cast
 import numpy as np
 from openslide import OpenSlide, OpenSlideError
 
-from .tiff_fixtures import load_fixture_manifest
+from .tiff_fixtures import (
+    fixture_member_path,
+    load_fixture_manifest,
+    verify_tiff_gpu_fixtures,
+)
 from .tiff_gpu_contracts import (
     AccessPattern,
     ReaderGeometry,
@@ -332,7 +336,7 @@ def _probe_fixture(
     region_size: int,
     logical_level: int,
 ) -> TiffFixtureProbe:
-    path = root / member.path
+    path = fixture_member_path(root, member.path)
     actual_sha256 = _sha256(path)
     compression, tiled, tile_size = _inspect_tiff(tifffile, path)
     openslide_geometry: ReaderGeometry | None = None
@@ -867,7 +871,7 @@ def _run_fixture(
     if not probe.measurement_eligible or probe.openslide_geometry is None:
         return [], [], [], [f"{fixture_path}: {probe.selection_reason}"]
 
-    path = config.fixture_root / fixture_path
+    path = fixture_member_path(config.fixture_root, fixture_path)
     with OpenSlide(path) as slide:
         image = cucim.CuImage(str(path))
         try:
@@ -957,11 +961,19 @@ def run_tiff_gpu_decode_benchmark(config: TiffGpuBenchmarkConfig) -> TiffGpuBenc
 
     manifest = load_fixture_manifest(config.fixture_manifest)
     members = fixture_members(manifest)
-    missing = tuple(
-        member.path for member in members if not (config.fixture_root / member.path).is_file()
-    )
+    resolved_members = {
+        member.path: fixture_member_path(config.fixture_root, member.path) for member in members
+    }
+    missing = tuple(path for path, resolved in resolved_members.items() if not resolved.is_file())
     if missing:
         raise FileNotFoundError(f"fixture files are missing: {', '.join(missing)}")
+
+    member_paths = set(resolved_members)
+    unknown = tuple(path for path in config.benchmark_fixture_paths if path not in member_paths)
+    if unknown:
+        raise ValueError(f"benchmark fixture is not declared: {', '.join(unknown)}")
+
+    verify_tiff_gpu_fixtures(config.fixture_manifest, config.fixture_root)
     probes = tuple(
         _probe_fixture(
             cupy,
@@ -977,11 +989,6 @@ def run_tiff_gpu_decode_benchmark(config: TiffGpuBenchmarkConfig) -> TiffGpuBenc
     invalid = tuple(probe.path for probe in probes if not probe.sha256_verified)
     if invalid:
         raise ValueError(f"fixture digest or size mismatch: {', '.join(invalid)}")
-
-    member_paths = {member.path for member in members}
-    unknown = tuple(path for path in config.benchmark_fixture_paths if path not in member_paths)
-    if unknown:
-        raise ValueError(f"benchmark fixture is not declared: {', '.join(unknown)}")
 
     cases, agreements, viewer_results, omissions = _run_selected_fixtures(
         cupy, cucim, config, probes
