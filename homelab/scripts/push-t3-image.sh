@@ -22,7 +22,7 @@ if docker manifest inspect "${image}" >/dev/null 2>"${inspect_error}"; then
   exit 1
 fi
 
-if ! grep -Eiq 'manifest unknown|no such manifest|not found' "${inspect_error}"; then
+if ! grep -Fxq 'manifest unknown' "${inspect_error}"; then
   echo "Unable to prove that ${image} is unpublished" >&2
   exit 1
 fi

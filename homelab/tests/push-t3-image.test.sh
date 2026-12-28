@@ -17,11 +17,15 @@ if [[ ${1:-} == manifest && ${2:-} == inspect ]]; then
   case ${MOCK_DOCKER_MODE:?} in
     existing) exit 0 ;;
     missing)
-      echo 'no such manifest' >&2
+      echo 'manifest unknown' >&2
       exit 1
       ;;
     unavailable)
       echo 'unauthorized' >&2
+      exit 1
+      ;;
+    unrelated-not-found)
+      echo 'credential helper not found' >&2
       exit 1
       ;;
   esac
@@ -54,6 +58,16 @@ if MOCK_DOCKER_MODE=unavailable "${push_script}" "${image}"; then
 fi
 if grep -F 'push ' "${docker_log}" >/dev/null; then
   echo "the publisher pushed without proving tag availability" >&2
+  exit 1
+fi
+
+: >"${docker_log}"
+if MOCK_DOCKER_MODE=unrelated-not-found "${push_script}" "${image}"; then
+  echo "the publisher treated unrelated not-found text as an unused tag" >&2
+  exit 1
+fi
+if grep -F 'push ' "${docker_log}" >/dev/null; then
+  echo "the publisher pushed after an unrelated not-found error" >&2
   exit 1
 fi
 
