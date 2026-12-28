@@ -5,6 +5,9 @@ script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # The helper is linted separately and resolved from this file.
 # shellcheck disable=SC1091
 source "${script_directory}/resolve-repository-output.sh"
+# The helper is linted separately and resolved from this file.
+# shellcheck disable=SC1091
+source "${script_directory}/atomic-command-output.sh"
 
 image=ghcr.io/robbie-palmer/pathologize-cucim-benchmark:0.2.0
 repository_root=$(git rev-parse --show-toplevel)
@@ -70,8 +73,7 @@ if [[ -n ${result_path} ]]; then
     echo "PATHOLOGIZE_CUCIM_RESULT must be inside ${repository_root}" >&2
     exit 1
   fi
-  mkdir --parents "$(dirname -- "${result_path}")"
-  "${run[@]}" >"${result_path}"
+  write_command_output_atomically "${result_path}" "${run[@]}"
 else
   "${run[@]}"
 fi

@@ -92,11 +92,14 @@ run = "bash scripts/run-model-loader-benchmark.sh"
 
 [tasks.gpu-image-lint]
 description = "Lint the Pathologize GPU benchmark image scripts"
-run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh scripts/build-cucim-gpu-image.sh scripts/check-cucim-gpu-image.sh scripts/run-cucim-benchmark-local.sh scripts/resolve-repository-output.sh scripts/resolve-repository-output.test.sh"
+run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh scripts/build-cucim-gpu-image.sh scripts/check-cucim-gpu-image.sh scripts/run-cucim-benchmark-local.sh scripts/resolve-repository-output.sh scripts/resolve-repository-output.test.sh scripts/atomic-command-output.sh scripts/atomic-command-output.test.sh"
 
 [tasks."gpu-image-scripts:test"]
 description = "Test the Pathologize GPU benchmark image scripts without a GPU"
-run = "bash scripts/resolve-repository-output.test.sh"
+run = [
+  "bash scripts/resolve-repository-output.test.sh",
+  "bash scripts/atomic-command-output.test.sh",
+]
 
 [tasks.gpu-image-build]
 description = "Build the pinned Pathologize GPU model-loader benchmark image"

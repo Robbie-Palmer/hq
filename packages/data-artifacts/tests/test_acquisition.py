@@ -347,3 +347,47 @@ def test_archive_extractors_reject_escaping_paths(tmp_path: Path) -> None:
         archive.writestr("../escape.bin", b"data")
     with pytest.raises(AcquisitionError, match="escapes"):
         extract_zip_archive(zip_path, tmp_path / "zip-output")
+
+
+def test_archive_extractors_validate_every_member_before_writing(tmp_path: Path) -> None:
+    tar_path = tmp_path / "fixtures.tar"
+    with tarfile.open(tar_path, "w") as archive:
+        member = tarfile.TarInfo("fixture.bin")
+        member.size = 3
+        archive.addfile(member, io.BytesIO(b"new"))
+    tar_output = tmp_path / "tar-output"
+    tar_output.mkdir()
+    (tar_output / "fixture.bin").write_bytes(b"previous")
+
+    with pytest.raises(AcquisitionError, match="escapes"):
+        extract_tar_members(tar_path, tar_output, ("fixture.bin", "../escape.bin"))
+    assert (tar_output / "fixture.bin").read_bytes() == b"previous"
+
+    zip_path = tmp_path / "fixtures.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr("fixture.bin", b"new")
+        archive.writestr("../escape.bin", b"unsafe")
+    zip_output = tmp_path / "zip-output"
+    zip_output.mkdir()
+    (zip_output / "fixture.bin").write_bytes(b"previous")
+
+    with pytest.raises(AcquisitionError, match="escapes"):
+        extract_zip_archive(zip_path, zip_output)
+    assert (zip_output / "fixture.bin").read_bytes() == b"previous"
+
+
+def test_archive_extractors_support_long_member_names(tmp_path: Path) -> None:
+    member_name = "x" * 250
+    tar_path = tmp_path / "fixtures.tar"
+    with tarfile.open(tar_path, "w") as archive:
+        member = tarfile.TarInfo(member_name)
+        member.size = 4
+        archive.addfile(member, io.BytesIO(b"data"))
+    extract_tar_members(tar_path, tmp_path / "tar-output", (member_name,))
+    assert (tmp_path / "tar-output" / member_name).read_bytes() == b"data"
+
+    zip_path = tmp_path / "fixtures.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr(member_name, b"data")
+    extract_zip_archive(zip_path, tmp_path / "zip-output")
+    assert (tmp_path / "zip-output" / member_name).read_bytes() == b"data"

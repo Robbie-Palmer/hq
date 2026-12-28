@@ -11,21 +11,23 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from http.client import HTTPMessage
 from pathlib import Path
-from typing import IO, Any, BinaryIO, Protocol, cast, override
+from typing import IO, Any, BinaryIO, cast, override
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from data_artifacts.files import md5_file, resolve_under, sha256_file, write_bytes
+from data_artifacts.files import (
+    ReadableStream,
+    md5_file,
+    resolve_under,
+    sha256_file,
+    write_stream,
+)
 
 
 class AcquisitionError(RuntimeError):
     pass
-
-
-class ReadableStream(Protocol):
-    def read(self, size: int = -1) -> bytes: ...
 
 
 class RemoteFile(BaseModel):
@@ -51,8 +53,8 @@ def verify_file_integrity(
 def extract_tar_members(archive: Path, destination: Path, members: tuple[str, ...]) -> None:
     if not members or len(members) != len(set(members)):
         raise AcquisitionError("tar members must be non-empty and unique")
-    destination.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive) as source:
+        validated_members: list[tuple[str, Path, tarfile.TarInfo]] = []
         for member_name in members:
             try:
                 target = resolve_under(destination, member_name)
@@ -64,16 +66,19 @@ def extract_tar_members(archive: Path, destination: Path, members: tuple[str, ..
                 raise AcquisitionError(f"tar member is missing: {member_name}") from error
             if not member.isfile():
                 raise AcquisitionError(f"tar member is not a regular file: {member_name}")
+            validated_members.append((member_name, target, member))
+
+        for member_name, target, member in validated_members:
             extracted = source.extractfile(member)
             if extracted is None:
                 raise AcquisitionError(f"tar member could not be read: {member_name}")
             with extracted:
-                write_bytes(target, extracted.read())
+                write_stream(target, extracted)
 
 
 def extract_zip_archive(archive: Path, destination: Path) -> None:
-    destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as source:
+        validated_members: list[tuple[zipfile.ZipInfo, Path]] = []
         for member in source.infolist():
             try:
                 target = resolve_under(destination, member.filename)
@@ -81,11 +86,14 @@ def extract_zip_archive(archive: Path, destination: Path) -> None:
                 raise AcquisitionError(
                     f"zip member escapes destination: {member.filename}"
                 ) from error
+            validated_members.append((member, target))
+
+        for member, target in validated_members:
             if member.is_dir():
                 target.mkdir(parents=True, exist_ok=True)
                 continue
             with source.open(member) as extracted:
-                write_bytes(target, extracted.read())
+                write_stream(target, extracted)
 
 
 class _RejectRedirects(HTTPRedirectHandler):
