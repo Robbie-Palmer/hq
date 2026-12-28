@@ -435,6 +435,7 @@ for script in \
   tests/pathologize-gpu-image-loader-fixture.sh \
   scripts/vector-development-agent-auth-health.sh \
   scripts/check-vector-vulnerability-controller-token.sh \
+  scripts/push-t3-image.sh \
   scripts/install-vector-development-agent-credentials.sh \
   scripts/install-vector-vulnerability-controller-credential.sh \
   k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh \
@@ -453,7 +454,10 @@ for script in \
 do
   bash -n "${script}"
 done
-shellcheck tests/pathologize-gpu-image-loader-fixture.sh
+shellcheck \
+  scripts/push-t3-image.sh \
+  tests/pathologize-gpu-image-loader-fixture.sh \
+  tests/push-t3-image.test.sh
 node --check \
   k3s/overlays/vector-development/workspaces/operator/agent-coordinator/mint-controller-token.mjs
 uv run --with fire==0.7.1 --with pydantic==2.13.5 \
@@ -606,7 +610,7 @@ docker build \
   --build-context agent-auth-mcp=../packages/agent-auth-mcp \
   --build-context work-graph-cli=../packages/work-graph-cli \
   --pull=false \
-  --tag ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-2 \
+  --tag ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-3 \
   images/t3-code
 '''
 
@@ -620,7 +624,11 @@ run = "bash scripts/build-and-check-t3-image.sh"
 
 [tasks.t3-image-push]
 description = "Push the checked t3-code image to GHCR"
-run = "docker push ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-2"
+run = "bash scripts/push-t3-image.sh ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-3"
+
+[tasks.t3-image-push-test]
+description = "Test immutable t3-code image publication"
+run = "bash tests/push-t3-image.test.sh"
 
 [tasks.t3-image-load-remote]
 description = "Load the checked image into remote-development K3s over SSH"

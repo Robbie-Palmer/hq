@@ -9,6 +9,8 @@ on:
       - "packages/agent-auth-mcp/**"
       - "homelab/scripts/build-and-check-t3-image.sh"
       - "homelab/scripts/check-t3-image.sh"
+      - "homelab/scripts/push-t3-image.sh"
+      - "homelab/tests/push-t3-image.test.sh"
       - "homelab/mise.toml"
       - ".github/workflows/t3-code-image.yml"
   push:
@@ -21,12 +23,14 @@ on:
       - "packages/agent-auth-mcp/**"
       - "homelab/scripts/build-and-check-t3-image.sh"
       - "homelab/scripts/check-t3-image.sh"
+      - "homelab/scripts/push-t3-image.sh"
+      - "homelab/tests/push-t3-image.test.sh"
       - "homelab/mise.toml"
       - ".github/workflows/t3-code-image.yml"
   workflow_dispatch:
 
 concurrency:
-  group: t3-code-image-${{ github.event.pull_request.number || github.ref }}
+  group: t3-code-image-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'publish' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
@@ -48,7 +52,7 @@ jobs:
         run: mise run //homelab:t3-image-build-check
 
   publish:
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
