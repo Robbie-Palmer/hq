@@ -9,6 +9,8 @@ on:
       - "packages/agent-auth-mcp/**"
       - "homelab/scripts/build-and-check-t3-image.sh"
       - "homelab/scripts/check-t3-image.sh"
+      - "homelab/scripts/push-t3-image.sh"
+      - "homelab/tests/push-t3-image.test.sh"
       - "homelab/mise.toml"
       - ".github/workflows/t3-code-image.yml"
   push:
@@ -21,6 +23,8 @@ on:
       - "packages/agent-auth-mcp/**"
       - "homelab/scripts/build-and-check-t3-image.sh"
       - "homelab/scripts/check-t3-image.sh"
+      - "homelab/scripts/push-t3-image.sh"
+      - "homelab/tests/push-t3-image.test.sh"
       - "homelab/mise.toml"
       - ".github/workflows/t3-code-image.yml"
   workflow_dispatch:
