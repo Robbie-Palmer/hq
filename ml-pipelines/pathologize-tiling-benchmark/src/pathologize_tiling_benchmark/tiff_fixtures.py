@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import fcntl
+import shutil
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import BinaryIO
 from urllib.parse import urlsplit
 
 from data_artifacts.acquisition import (
@@ -34,14 +36,43 @@ def fixture_member_path(root: Path, relative_path: str) -> Path:
         raise AcquisitionError(f"fixture member escapes root: {relative_path}") from error
 
 
+def _fixture_backup_path(root: Path) -> Path:
+    return root.parent / f".{root.name}.previous"
+
+
+def _open_fixture_lock(lock_path: Path, *, exclusive: bool) -> BinaryIO:
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        return lock_path.open("a+b")
+    except PermissionError:
+        if exclusive:
+            raise
+        return lock_path.open("rb")
+
+
+def _recover_interrupted_fixture_publish(root: Path) -> None:
+    backup = _fixture_backup_path(root)
+    if not backup.exists():
+        return
+    if root.exists():
+        shutil.rmtree(backup)
+    else:
+        backup.replace(root)
+
+
 @contextmanager
 def _fixture_root_lock(root: Path, *, exclusive: bool) -> Generator[None]:
     lock_path = root.parent / f".{root.name}.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with lock_path.open("a+b") as lock:
+    with _open_fixture_lock(lock_path, exclusive=exclusive) as lock:
         operation = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
         fcntl.flock(lock, operation)
         try:
+            if not exclusive and _fixture_backup_path(root).exists():
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                _recover_interrupted_fixture_publish(root)
+                fcntl.flock(lock, fcntl.LOCK_SH)
+            elif exclusive:
+                _recover_interrupted_fixture_publish(root)
             yield
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
@@ -133,6 +164,23 @@ def _publish_staged_members(
             write_stream(destination, content)
 
 
+def _publish_staged_fixture_set(staging_root: Path, destination_root: Path) -> None:
+    backup = _fixture_backup_path(destination_root)
+    if backup.exists():
+        raise AcquisitionError(f"fixture backup already exists: {backup}")
+    destination_existed = destination_root.exists()
+    if destination_existed:
+        destination_root.replace(backup)
+    try:
+        staging_root.replace(destination_root)
+    except BaseException:
+        if destination_existed and backup.exists() and not destination_root.exists():
+            backup.replace(destination_root)
+        raise
+    if backup.exists():
+        shutil.rmtree(backup)
+
+
 def _acquire_source(root: Path, source: TiffFixtureSource) -> None:
     if source.packaging == "file":
         if len(source.members) != 1:
@@ -176,7 +224,10 @@ def acquire_tiff_gpu_fixtures(manifest_path: Path, fixture_root: Path) -> dict[s
                 "reused": sum(len(source.members) for source in manifest.sources),
             }
 
-        with TemporaryDirectory(prefix="pathologize-tiff-fixture-set-") as temporary_directory:
+        with TemporaryDirectory(
+            prefix=f".{fixture_root.name}.staging-",
+            dir=fixture_root.parent,
+        ) as temporary_directory:
             staging_root = Path(temporary_directory)
             acquired = 0
             reused = 0
@@ -192,8 +243,8 @@ def acquire_tiff_gpu_fixtures(manifest_path: Path, fixture_root: Path) -> dict[s
                         )
                     acquired += len(source.members)
             _verify_fixture_set(staging_root, manifest)
-            for source in manifest.sources:
-                _publish_staged_members(staging_root, fixture_root, source)
+            staging_root.chmod(fixture_root.stat().st_mode & 0o777)
+            _publish_staged_fixture_set(staging_root, fixture_root)
         _verify_fixture_set(fixture_root, manifest)
         return {"acquired": acquired, "reused": reused}
 

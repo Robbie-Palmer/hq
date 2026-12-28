@@ -556,14 +556,20 @@ def test_pipeline_sampling_and_case_summaries(
         1,
         "steady_state",
         (cuda_sample,),
-        cupy,
+        process_lifetime_peak_host_rss_bytes=128,
+        cupy_pool_reserved_bytes=64,
     )
     assert case.repetitions == 1
     assert case.execution_position == 1
+    assert case.process_lifetime_peak_host_rss_bytes == 128
     assert case.cupy_pool_reserved_bytes == 64
 
     monkeypatch.setattr(benchmark, "_sample_cpu_pipeline", lambda *_arguments: cpu_sample)
     monkeypatch.setattr(benchmark, "_sample_cucim_pipeline", lambda *_arguments: cuda_sample)
+    peak_rss_values = iter((100, 200, 300, 400))
+    pool_reserved_values = iter((64, 128, 192, 256))
+    monkeypatch.setattr(benchmark, "_peak_rss_bytes", peak_rss_values.__next__)
+    monkeypatch.setattr(cupy.pool, "total_bytes", pool_reserved_values.__next__)
     cpu_cases = benchmark._run_case(
         cupy,
         cast(OpenSlide, FakeSlide()),
@@ -591,6 +597,10 @@ def test_pipeline_sampling_and_case_summaries(
     assert len(cpu_cases) == len(cuda_cases) == 2
     assert {case.execution_position for case in cpu_cases} == {1}
     assert {case.execution_position for case in cuda_cases} == {2}
+    assert [case.process_lifetime_peak_host_rss_bytes for case in cpu_cases] == [100, 200]
+    assert [case.cupy_pool_reserved_bytes for case in cpu_cases] == [64, 128]
+    assert [case.process_lifetime_peak_host_rss_bytes for case in cuda_cases] == [300, 400]
+    assert [case.cupy_pool_reserved_bytes for case in cuda_cases] == [192, 256]
 
 
 def test_fixture_cases_alternate_and_record_pipeline_order(

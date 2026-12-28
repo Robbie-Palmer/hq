@@ -45,6 +45,7 @@ def test_public_tiff_fixture_manifest_is_strict_and_unique() -> None:
         ("../outside.tiff", "below the fixture root"),
         ("nested/./fixture.tiff", "canonical POSIX spelling"),
         ("nested//fixture.tiff", "canonical POSIX spelling"),
+        ("nested/.artifact-fixture.part", "reserved temporary-file namespace"),
     ):
         payload = manifest.model_dump()
         payload["sources"][0]["members"][0]["path"] = invalid_path

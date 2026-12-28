@@ -92,7 +92,7 @@ run = "bash scripts/run-model-loader-benchmark.sh"
 
 [tasks.gpu-image-lint]
 description = "Lint the Pathologize GPU benchmark image scripts"
-run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh scripts/build-cucim-gpu-image.sh scripts/check-cucim-gpu-image.sh scripts/run-cucim-benchmark-local.sh scripts/resolve-repository-output.sh scripts/resolve-repository-output.test.sh scripts/atomic-command-output.sh scripts/atomic-command-output.test.sh"
+run = "shellcheck scripts/build-gpu-image.sh scripts/check-gpu-image.sh scripts/push-gpu-image.sh scripts/build-cucim-gpu-image.sh scripts/check-cucim-gpu-image.sh scripts/run-cucim-benchmark-local.sh scripts/resolve-repository-output.sh scripts/resolve-repository-output.test.sh scripts/atomic-command-output.sh scripts/atomic-command-output.test.sh"
 
 [tasks."gpu-image-scripts:test"]
 description = "Test the Pathologize GPU benchmark image scripts without a GPU"
@@ -118,7 +118,7 @@ depends = ["gpu-image-check"]
 [tasks.gpu-image-push]
 description = "Push the checked Pathologize GPU benchmark image to GHCR"
 depends = ["gpu-image-check"]
-run = "docker push ghcr.io/robbie-palmer/pathologize-gpu-benchmark:0.2.0"
+run = "bash scripts/push-gpu-image.sh"
 
 [tasks.cucim-image-build]
 description = "Build the pinned Pathologize cuCIM TIFF trial image"

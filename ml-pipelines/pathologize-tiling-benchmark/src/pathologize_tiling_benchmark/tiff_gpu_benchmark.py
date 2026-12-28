@@ -175,7 +175,7 @@ def _peak_rss_bytes() -> int:
         for line in status.read_text(encoding="utf-8").splitlines():
             if line.startswith("VmHWM:"):
                 return int(line.split()[1]) * 1024
-    multiplier = 1024 if os.name != "darwin" else 1
+    multiplier = 1 if sys.platform == "darwin" else 1024
     return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * multiplier
 
 
@@ -625,7 +625,9 @@ def _case_result(
     execution_position: int,
     runtime_state: Literal["first_sample_after_correctness_probe", "steady_state"],
     samples: tuple[tuple[dict[str, _Measurement], float, float], ...],
-    cupy: Any,
+    *,
+    process_lifetime_peak_host_rss_bytes: int,
+    cupy_pool_reserved_bytes: int,
 ) -> TiffPipelineCase:
     wall = statistics.median(value[1] for value in samples)
     return TiffPipelineCase(
@@ -640,8 +642,8 @@ def _case_result(
         median_end_to_end_wall_milliseconds=wall,
         median_end_to_end_process_cpu_milliseconds=statistics.median(value[2] for value in samples),
         throughput_regions_per_second=batch_size * 1000 / wall if wall else 0,
-        peak_host_rss_bytes=_peak_rss_bytes(),
-        cupy_pool_reserved_bytes=int(cupy.get_default_memory_pool().total_bytes()),
+        process_lifetime_peak_host_rss_bytes=process_lifetime_peak_host_rss_bytes,
+        cupy_pool_reserved_bytes=cupy_pool_reserved_bytes,
     )
 
 
@@ -673,10 +675,14 @@ def _run_case(
     memory_pool = cupy.get_default_memory_pool()
     memory_pool.free_all_blocks()
     first = sample()
+    first_process_peak_host_rss_bytes = _peak_rss_bytes()
+    first_cupy_pool_reserved_bytes = int(memory_pool.total_bytes())
     for _ in range(config.warmup_repetitions):
         sample()
     memory_pool.free_all_blocks()
     steady = tuple(sample() for _ in range(config.measured_repetitions))
+    steady_process_peak_host_rss_bytes = _peak_rss_bytes()
+    steady_cupy_pool_reserved_bytes = int(memory_pool.total_bytes())
     return (
         _case_result(
             fixture_path,
@@ -686,7 +692,8 @@ def _run_case(
             execution_position,
             "first_sample_after_correctness_probe",
             (first,),
-            cupy,
+            process_lifetime_peak_host_rss_bytes=first_process_peak_host_rss_bytes,
+            cupy_pool_reserved_bytes=first_cupy_pool_reserved_bytes,
         ),
         _case_result(
             fixture_path,
@@ -696,7 +703,8 @@ def _run_case(
             execution_position,
             "steady_state",
             steady,
-            cupy,
+            process_lifetime_peak_host_rss_bytes=steady_process_peak_host_rss_bytes,
+            cupy_pool_reserved_bytes=steady_cupy_pool_reserved_bytes,
         ),
     )
 

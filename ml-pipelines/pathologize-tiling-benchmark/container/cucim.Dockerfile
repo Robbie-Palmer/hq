@@ -21,6 +21,7 @@ COPY ml-pipelines/pathologize-tiling-benchmark/fixtures/tiff-gpu-manifest.json /
 COPY --from=tiff_fixtures fixtures/ /opt/pathologize/fixtures/tiff-gpu/
 
 RUN /tmp/install.sh cucim \
+    && touch /opt/pathologize/fixtures/.tiff-gpu.lock \
     && chmod --recursive a=rX /opt/pathologize \
     && rm --recursive --force /tmp/hq /tmp/install.sh /root/.cache
 

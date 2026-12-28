@@ -5,6 +5,7 @@ import io
 import json
 import tarfile
 from pathlib import Path
+from typing import BinaryIO, TextIO, cast
 
 import pytest
 
@@ -161,6 +162,34 @@ def test_tiff_fixture_acquisition_reuses_verified_members(
         "reused": 2,
     }
     assert verify_tiff_gpu_fixtures(manifest_path, fixture_root) == 2
+
+    backup_root = tiff_fixtures._fixture_backup_path(fixture_root)
+    fixture_root.replace(backup_root)
+    assert verify_tiff_gpu_fixtures(manifest_path, fixture_root) == 2
+    assert fixture_root.is_dir()
+    assert not backup_root.exists()
+
+    lock_path = fixture_root.parent / f".{fixture_root.name}.lock"
+    original_open = Path.open
+
+    def open_read_only_lock(
+        path: Path,
+        mode: str = "r",
+        buffering: int = -1,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = None,
+    ) -> BinaryIO | TextIO:
+        if path == lock_path and mode == "a+b":
+            raise PermissionError(lock_path)
+        return cast(
+            BinaryIO | TextIO,
+            original_open(path, mode, buffering, encoding, errors, newline),
+        )
+
+    with monkeypatch.context() as lock_context:
+        lock_context.setattr(Path, "open", open_read_only_lock)
+        assert verify_tiff_gpu_fixtures(manifest_path, fixture_root) == 2
 
     abandoned_part = fixture_root / ".artifact-abandoned.part"
     abandoned_temporary = fixture_root / "nested/.artifact-abandoned.tmp"

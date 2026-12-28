@@ -35,6 +35,8 @@ class TiffFixtureMember(BaseModel):
             raise ValueError("fixture member path must name a file below the fixture root")
         if canonical != value:
             raise ValueError("fixture member path must use its canonical POSIX spelling")
+        if path.name.startswith(".artifact-") and path.suffix in {".part", ".tmp"}:
+            raise ValueError("fixture member path uses the reserved temporary-file namespace")
         return value
 
 
@@ -185,7 +187,7 @@ class TiffPipelineCase(BaseModel):
     median_end_to_end_wall_milliseconds: float = Field(ge=0)
     median_end_to_end_process_cpu_milliseconds: float = Field(ge=0)
     throughput_regions_per_second: float = Field(ge=0)
-    peak_host_rss_bytes: int = Field(ge=0)
+    process_lifetime_peak_host_rss_bytes: int = Field(ge=0)
     cupy_pool_reserved_bytes: int = Field(ge=0)
 
 

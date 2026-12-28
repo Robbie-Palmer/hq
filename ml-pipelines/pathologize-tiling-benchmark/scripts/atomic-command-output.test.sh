@@ -18,6 +18,9 @@ succeed_with_output() {
 }
 
 wait_for_signal() {
+  local ready_path=$1
+
+  printf 'ready\n' >"${ready_path}"
   while true; do
     sleep 1
   done
@@ -38,7 +41,7 @@ wait_for_temporary_output_cleanup() {
 }
 
 if [[ ${1:-} == interrupt-child ]]; then
-  write_command_output_atomically "$2" wait_for_signal
+  write_command_output_atomically "$2" wait_for_signal "$3"
   exit 0
 fi
 
@@ -75,15 +78,22 @@ fi
 [[ -z $(find "$(dirname -- "${directory_result}")" -name "${TEMPORARY_OUTPUT_PATTERN}" -print -quit) ]]
 
 signal_result=${test_root}/reports/interrupted.json
+signal_ready=${test_root}/reports/interrupted.ready
 printf 'previous\n' >"${signal_result}"
-setsid bash "${BASH_SOURCE[0]}" interrupt-child "${signal_result}" &
+setsid bash "${BASH_SOURCE[0]}" interrupt-child "${signal_result}" "${signal_ready}" &
 signal_pid=$!
 for _ in {1..100}; do
-  if [[ -n $(find "$(dirname -- "${signal_result}")" -name "${TEMPORARY_OUTPUT_PATTERN}" -print -quit) ]]; then
+  if [[ -f ${signal_ready} ]]; then
     break
   fi
   sleep 0.01
 done
+if [[ ! -f ${signal_ready} ]]; then
+  echo "interrupted command did not become ready" >&2
+  kill -TERM -- "-${signal_pid}" || true
+  wait "${signal_pid}" || true
+  exit 1
+fi
 kill -TERM -- "-${signal_pid}"
 if wait "${signal_pid}"; then
   echo "interrupted command unexpectedly succeeded" >&2
