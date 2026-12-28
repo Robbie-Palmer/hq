@@ -1944,7 +1944,7 @@ importers:
         version: link:../../packages/drizzle-postgres
       fflate:
         specifier: ^0.8.3
-        version: 0.8.3
+        version: 0.8.4
       finance-tax-rules:
         specifier: workspace:*
         version: link:../../packages/finance-tax-rules
@@ -2069,7 +2069,7 @@ importers:
         version: 0.45.4(@cloudflare/workers-types@5.20261002.1)(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.9.1)(kysely@0.29.5)(postgres@3.4.9(patch_hash=6a163a62b60b09aeb925cf92d8a9f13923c1a4b3670c2b837b0f0e6866dabbe1))
       fflate:
         specifier: ^0.8.3
-        version: 0.8.3
+        version: 0.8.4
       github-client:
         specifier: workspace:*
         version: link:../../packages/github-client
@@ -8309,8 +8309,8 @@ packages:
   fflate@0.4.9:
     resolution: {integrity: sha512-zdxgIEddhfsyCaWpJ2SdXEP8ZMrKJ6+5jl4OupODcywU0IhRk6gdXuVGcPICyfx2H97hVK7xmJtRLPjkxAX8Vw==}
 
-  fflate@0.8.3:
-    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   figures@6.1.0:
     resolution: {integrity: sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==}
@@ -17986,7 +17986,7 @@ snapshots:
 
   fflate@0.4.9: {}
 
-  fflate@0.8.3: {}
+  fflate@0.8.4: {}
 
   figures@6.1.0:
     dependencies:
@@ -20637,7 +20637,7 @@ snapshots:
 
   read-excel-file@9.3.14:
     dependencies:
-      fflate: 0.8.3
+      fflate: 0.8.4
       saxen: 11.2.0
       unzipper-esm: 0.13.3
       worker-f: 0.1.21
