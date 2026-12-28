@@ -105,7 +105,7 @@ mise run //infra/public-platform:apply
 
 The default bucket name is `personal-site-database-backups`.
 
-### 2. Create scoped credentials
+### 2. Create the backup database login
 
 Create a dedicated Neon login on the direct, unpooled endpoint. Use the complete
 Neon connection string with either `sslmode=verify-full`, or
@@ -122,11 +122,6 @@ GRANT pg_read_all_data TO database_backup;
 verify that a dump still succeeds rather than silently switching to a partial
 backup. Keep schema migrations and role creation in source control. A `pg_dump`
 archive covers one database and omits cluster-global roles.
-
-Create an R2 API token with **Object Read & Write**, scoped only to
-`personal-site-database-backups`. Read access is needed to detect an existing
-monthly archive and for the server-side copy that preserves the first successful
-backup of the month.
 
 ### 3. Generate the age key pair
 
@@ -150,9 +145,7 @@ Create the `prd_database_backup` Doppler config with:
 | `AGE_RECIPIENT` | Unmasked | Public `age1...` recipient |
 | `CLOUDFLARE_ACCOUNT_ID` | Unmasked | R2 account identifier |
 | `NEON_DATABASE_URL_UNPOOLED` | Masked | Direct URL for the read-only backup login |
-| `R2_ACCESS_KEY_ID` | Masked | Bucket-scoped R2 credential |
 | `R2_DATABASE_BACKUPS_BUCKET_NAME` | Unmasked | `personal-site-database-backups` |
-| `R2_SECRET_ACCESS_KEY` | Masked | Bucket-scoped R2 credential |
 
 The recipe workflow sets `DATABASE_BACKUP_LABEL=recipes`; the script keeps that
 as its default for compatible manual runs.
@@ -163,6 +156,12 @@ reviewers, because approval gates would block scheduled runs. Then sync it:
 ```bash
 scripts/sync-doppler-github-envs.sh production-database-backup
 ```
+
+The bucket credential is declared in
+[`r2-database-backup.yaml`](../infra/account-foundation/cloudflare-token-plans/r2-database-backup.yaml)
+and published to that environment as `CLOUDFLARE_R2_CREDENTIALS` by the reviewed
+Cloudflare token bootstrap. The settings sync preserves that separately managed
+secret while reconciling the Doppler-owned values.
 
 Apply the Terraform bucket before manually dispatching the first workflow.
 

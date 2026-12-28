@@ -142,7 +142,7 @@ overrides:
   'glob@>=9.0.0 <14.0.2': '14.0.9'
   'katex@<0.18.2': '0.18.2'
   'lighthouse>@sentry/node': '^11.0.0'
-  'lighthouse>ws': '7.5.14'
+  'lighthouse>ws': '7.5.16'
   'lodash-es@<4.18.1': '4.18.1'
   'hono@<4.13.26': '4.13.26'
   js-yaml: '^5.0.0'
