@@ -1,12 +1,12 @@
 "use client";
 
+import { Input } from "@hq/ui/input";
 import { useEffect, useRef, useState } from "react";
 import { RecipeAvatar } from "@/components/recipes/recipe-avatar";
 import {
   SaveStatus,
   type SaveStatusState,
 } from "@/components/recipes/settings/save-status";
-import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 import { PanelHead } from "./panel-head";
 

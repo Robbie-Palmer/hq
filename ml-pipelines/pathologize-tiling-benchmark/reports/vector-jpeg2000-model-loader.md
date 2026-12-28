@@ -186,7 +186,7 @@ mise run //ml-pipelines/pathologize-tiling-benchmark:model-loader:run -- \
 Build and import the pinned image without a registry with:
 
 ```bash
-mise run //homelab:pathologize-gpu-image-build-check
+mise run //ml-pipelines/pathologize-tiling-benchmark:gpu-image-build-check
 mise run //homelab:pathologize-gpu-image-load-vector
 mise run //homelab:vector-gpu-benchmark -- create pathologize-loader-001 \
   ghcr.io/robbie-palmer/pathologize-gpu-benchmark@sha256:<printed-local-digest>

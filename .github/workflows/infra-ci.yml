@@ -41,6 +41,9 @@ jobs:
           # terraform init reaches the Terraform Cloud backend; validate is local
           TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
 
+      - name: Check Finance Pages credentials with mock providers
+        run: mise run //infra/public-platform:test:finance-proxy
+
       - name: Terraform Plan
         run: mise run //infra/public-platform:plan
         env:
@@ -49,6 +52,10 @@ jobs:
           TF_VAR_cf_images_account_hash: ${{ vars.CF_IMAGES_ACCOUNT_HASH }}
           TF_VAR_posthog_key: ${{ vars.POSTHOG_KEY }}
           TF_VAR_github_token: ${{ secrets.MISE_GITHUB_TOKEN }}
+          PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID }}
+          PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET }}
+          PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID }}
+          PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_SECRET: ${{ secrets.PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_SECRET }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           TF_VAR_neon_org_id: ${{ secrets.NEON_ORG_ID }}
           POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}

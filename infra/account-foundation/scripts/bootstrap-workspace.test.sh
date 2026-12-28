@@ -330,16 +330,10 @@ grep -Fxq -- \
   "secrets --project work-graph --config analytics --json" \
   "$work_dir/doppler-calls"
 
-for name in \
-  CLOUDFLARE_R2_AUDIT_API_TOKEN \
-  MODEL_R2_ACCESS_KEY_ID \
-  MODEL_R2_SECRET_ACCESS_KEY \
-  RAW_R2_ACCESS_KEY_ID \
-  RAW_R2_SECRET_ACCESS_KEY; do
-  grep -Fxq -- \
-    "secret set $name production-work-graph-analytics" \
-    "$work_dir/github-calls"
-done
+if grep -Fq -- "secret set " "$work_dir/github-calls"; then
+  echo "Analytics variable sync must not overwrite bootstrap-managed credentials." >&2
+  exit 1
+fi
 grep -Fxq -- \
   "variable set CLOUDFLARE_ACCOUNT_ID production-work-graph-analytics" \
   "$work_dir/github-calls"

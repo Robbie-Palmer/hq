@@ -1,8 +1,8 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hq/ui/tabs";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface ProjectTabsProps {
   projectSlug: string;

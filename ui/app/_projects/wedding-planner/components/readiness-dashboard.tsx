@@ -1,5 +1,15 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Button } from "@hq/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@hq/ui/card";
+import { Input } from "@hq/ui/input";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertTriangle,
@@ -21,16 +31,6 @@ import {
 } from "wedding-planner-domain";
 import { canonicalWeddingPlan } from "@/app/_projects/wedding-planner/application/queries";
 import type { WeddingPlanDraft } from "@/app/_projects/wedding-planner/application/types";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 
 const checkLabels: Record<ReadinessCheckId, string> = {
   guest_responses: "Guest responses",

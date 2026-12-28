@@ -1,0 +1,111 @@
+---
+title: "ADR 034: Reconcile reviewed Vector updates from the Raspberry Pi"
+date: "2026-12-20"
+status: "Proposed"
+implements_product_decisions:
+  - "homelab:013-apply-reviewed-vector-updates-without-local-interaction"
+---
+
+## Context
+
+[PDR 013](/projects/homelab/pdrs/013-apply-reviewed-vector-updates-without-local-interaction)
+requires reviewed NixOS changes to reach a normally sleeping and encrypted
+Vector without somebody opening the laptop. The Raspberry Pi is already on the
+same LAN, always on for DNS and printing, and reachable by the owner over the
+tailnet. [ADR 026](/projects/homelab/adrs/026-vault-assisted-vector-remote-boot)
+already defines constrained wake and initrd-unlock paths.
+
+A push-triggered deployment from GitHub would need an inbound home endpoint or
+a runner with LAN and unlock authority. Rebuilding directly into a running
+system can also mix a new NVIDIA userspace with the old kernel module until a
+reboot.
+
+## Decision
+
+Install a root-owned systemd reconciler and timer on the Raspberry Pi through
+Ansible. Poll the public repository `main` branch every fifteen minutes with
+jitter. Treat a commit as relevant when its changed paths intersect a path or
+pattern in the reviewed activation manifest. Include the manifest itself in
+that set. Do not accept an inbound webhook or install a GitHub credential.
+
+For a relevant commit, record Vector's initial power state, wake and unlock it
+when required, build the exact revision, and stage it as the next boot
+generation. If Vector started off, reboot immediately, unlock again, verify
+the configuration revision and full host health check against the polled
+commit, then shut it down only after success.
+
+If Vector was already awake, leave the generation staged until a configured
+overnight maintenance window. Reboot only when every interactive session has
+reported idle for at least thirty minutes, no launched game or emulator is
+running, and logind reports no shutdown inhibitor. If any signal is busy or
+cannot be read, keep the revision pending and retry during the next maintenance
+window. Never force a reboot after a deferral deadline. Advance the successful
+revision only after the eventual reboot and health checks pass.
+
+Give the Pi a dedicated SSH identity accepted by Vector's constrained normal
+and initrd commands. Give it a read-only, config-scoped Doppler service token
+for the existing unlock material. Store both as root-only files and pin normal
+and initrd host keys. The controller may deploy committed lock files but may
+not create dependency updates or mutate `flake.lock`.
+
+<Mermaid
+  chart={`flowchart LR
+Main["Reviewed main commit"] --> Poll["Pi update timer"]
+Manifest["Trigger-path manifest"] --> Poll
+Poll --> Wake["Wake and constrained unlock"]
+Wake --> Stage["Build and stage generation"]
+Stage --> Gate["Maintenance and idle gate"]
+Gate --> Reboot["Reboot and unlock"]
+Reboot --> Verify["Revision and full health check"]
+Verify --> State[("Last successful revision")]
+Verify -->|"initially off"| Off["Power Vector off"]
+Verify -.->|"failure"| Retry["Leave eligible for retry"]
+
+classDef source fill:#475569,color:#fff,stroke:#334155
+classDef control fill:#2563eb,color:#fff,stroke:#1d4ed8
+classDef action fill:#0f766e,color:#fff,stroke:#115e59
+classDef data fill:#4338ca,color:#fff,stroke:#3730a3
+class Main,Manifest source
+class Poll control
+class Wake,Stage,Gate,Reboot,Verify,Off,Retry action
+class State data
+`}
+/>
+
+## Alternatives
+
+### Deploy from GitHub Actions
+
+A workflow could react immediately to a merge. It would need a route and
+credentials into the home LAN and would make a hosted runner part of the disk
+unlock boundary. A delayed pull from an already trusted home node is safer and
+does not make repository availability depend on the laptop.
+
+### Run the reconciler on the Mac mini
+
+The Mac already holds operator tools and can wake Vector. The Pi is the smaller
+always-on Linux host, is managed by Ansible, and does not share the Mac's media
+and interactive workload. Keeping the controller there gives the update path a
+narrower operational role.
+
+### Activate without rebooting
+
+This is faster for user-space-only changes. The trigger manifest includes
+kernel, NVIDIA, boot, and host configuration, so determining that a change is
+safe for live activation would become another policy engine. Always staging
+and rebooting is slower but produces one testable deployment contract.
+
+## Consequences
+
+A reviewed change can converge after the home network returns, and a failed or
+busy attempt remains visible and retryable. A merge cannot force a reboot over
+active work, and the laptop does not stay powered merely because an update
+occurred.
+
+The Pi becomes a privileged deployment controller and must be maintained as
+part of Vector's security boundary. Polling adds bounded delay, and a bad host
+generation can still require local rollback if it breaks both normal and
+initrd access. The acceptance test therefore includes a failed health check,
+an initially powered-off deployment, exact revision evidence, credential
+permissions, the retained previous boot generation, and a staged update that
+waits through an active gaming or development session before rebooting.

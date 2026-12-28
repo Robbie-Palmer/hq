@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shelfbridge
+  namespace: media
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shelfbridge
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shelfbridge
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        homelab.dev/storage-media: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shelfbridge
+          image: homelab/shelfbridge-english:v0.1.0-4
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: shelfbridge-api-key
+                  key: API_KEY
+            - name: INDEXER_NAME
+              value: ShelfBridge LibGen (English)
+            - name: LISTEN_ADDR
+              value: :8787
+            - name: PUBLIC_BASE_URL
+              value: http://shelfbridge:8787
+            - name: WEBSEED_MODE
+              value: proxy
+            - name: SOURCE_LIBGEN
+              value: "true"
+            - name: SOURCE_ANNAS
+              value: "false"
+            - name: SOURCE_ZLIB
+              value: "false"
+            - name: LIBGEN_MIRRORS
+              value: https://libgen.li,https://libgen.gl
+            - name: LIBGEN_DL_MIRRORS
+              value: https://libgen.li,https://libgen.gl
+            - name: SEARCH_TIMEOUT
+              value: 20s
+            - name: DOWNLOAD_TIMEOUT
+              value: 90s
+            - name: DOWNLOAD_TTL
+              value: 1h
+            - name: MAX_RESULTS
+              value: "100"
+            - name: HTTP_PROXY
+              value: http://media-vpn-proxy:8888
+            - name: HTTPS_PROXY
+              value: http://media-vpn-proxy:8888
+            - name: NO_PROXY
+              value: .svc,.cluster.local,localhost,127.0.0.1,prowlarr,qbittorrent,shelfbridge,media-vpn-proxy
+            - name: http_proxy
+              value: http://media-vpn-proxy:8888
+            - name: https_proxy
+              value: http://media-vpn-proxy:8888
+            - name: no_proxy
+              value: .svc,.cluster.local,localhost,127.0.0.1,prowlarr,qbittorrent,shelfbridge,media-vpn-proxy
+          ports:
+            - name: http
+              containerPort: 8787
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: http
+            failureThreshold: 30
+            periodSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - name: tmp
+          emptyDir: {}

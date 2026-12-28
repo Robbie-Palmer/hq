@@ -1,9 +1,9 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@hq/ui/badge";
+import { cn } from "@hq/ui/styles";
 import {
   INITIATIVE_STATUS_CONFIG,
   type InitiativeStatus,
 } from "@/lib/domain/initiative/initiative";
-import { cn } from "@/lib/generic/styles";
 
 interface InitiativeStatusBadgeProps {
   status: InitiativeStatus;
