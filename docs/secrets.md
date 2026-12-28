@@ -439,8 +439,6 @@ credentials in a separate execution boundary.
 `prd_ci_repo` should own:
 
 - `OPENROUTER_API_KEY`
-- `R2_ACCESS_KEY_ID`
-- `R2_SECRET_ACCESS_KEY`
 - `SONAR_TOKEN`
 
 This OpenRouter key is for repo-wide CI, such as AI review and ML pipeline

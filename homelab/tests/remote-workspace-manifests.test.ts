@@ -42,7 +42,7 @@ interface FluxSchemaReport {
     results: Array<{
       status: string;
       reason?: string;
-      violations?: Array<{ message: string; path: string }>;
+      violations?: Array<{ message: string; path?: string }>;
     }>;
   };
 }
@@ -1933,15 +1933,46 @@ const fluxSchemaArguments = [
   "json",
 ] as const;
 
+function validateWithFluxSchema(
+  input: string,
+  expectedStatus = 0,
+): FluxSchemaReport {
+  const maximumAttempts = 3;
+  let lastResult: SpawnSyncReturns<string> | undefined;
+
+  for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
+    const result = spawnSync("flux-schema", fluxSchemaArguments, {
+      cwd: homelabDirectory,
+      encoding: "utf8",
+      input,
+      timeout: 30_000,
+    });
+    lastResult = result;
+
+    assert.equal(result.error, undefined, result.error?.message);
+    const report = JSON.parse(result.stdout) as FluxSchemaReport;
+    const schemaLoadFailed = report.report.results.some(
+      ({ reason }) => reason === "schema-load-error",
+    );
+    if (schemaLoadFailed && attempt < maximumAttempts) {
+      continue;
+    }
+
+    assert.equal(
+      result.status,
+      expectedStatus,
+      result.stderr || result.stdout,
+    );
+    return report;
+  }
+
+  assert.fail(lastResult?.stderr || lastResult?.stdout || "flux-schema failed");
+}
+
 test("every rendered overlay passes the pinned Kubernetes and Doppler schemas", () => {
   for (const overlay of Object.values(overlays)) {
     const resources = parseResources(overlay);
-    const result = run(
-      "flux-schema",
-      fluxSchemaArguments,
-      renderOverlay(overlay),
-    );
-    const report = JSON.parse(result.stdout) as FluxSchemaReport;
+    const report = validateWithFluxSchema(renderOverlay(overlay));
     assert.deepEqual(report.report.summary, {
       total: resources.length,
       valid: resources.length,
@@ -2020,15 +2051,7 @@ spec:
   managedSecret:
     name: t3-code-runtime
 `;
-  const result = spawnSync("flux-schema", fluxSchemaArguments, {
-    cwd: homelabDirectory,
-    encoding: "utf8",
-    input: invalidDopplerSecret,
-    timeout: 30_000,
-  });
-
-  assert.equal(result.status, 1, result.error?.message || result.stderr);
-  const report = JSON.parse(result.stdout) as FluxSchemaReport;
+  const report = validateWithFluxSchema(invalidDopplerSecret, 1);
   assert.deepEqual(report.report.summary, {
     total: 1,
     valid: 0,
