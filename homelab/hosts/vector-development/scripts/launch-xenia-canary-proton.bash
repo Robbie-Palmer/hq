@@ -54,11 +54,13 @@ controller_mode_marker=${VECTOR_XENIA_CONTROLLER_MODE_MARKER:-${XDG_RUNTIME_DIR:
 controller_mode_fd=
 game_pid=
 
+# shellcheck disable=SC2329 # Invoked indirectly by the EXIT trap below.
 restore_shared_controller_mode() {
   rm -f -- "${controller_mode_marker}"
   "${sudo_command}" -n "${systemctl_path}" restart gaming-controller-remap.service || true
 }
 
+# shellcheck disable=SC2329 # Invoked indirectly by the signal traps below.
 forward_signal() {
   local signal=$1
   local status=$2

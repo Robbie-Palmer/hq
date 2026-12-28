@@ -456,6 +456,10 @@ do
   bash -n "${script}"
 done
 shellcheck \
+  --enable=SC2329 \
+  --exclude=SC2154 \
+  hosts/vector-development/scripts/launch-xenia-canary-proton.bash
+shellcheck \
   scripts/push-t3-image.sh \
   tests/pathologize-gpu-image-loader-fixture.sh \
   tests/push-t3-image.test.sh
