@@ -130,7 +130,7 @@ peerDependencyRules:
 # runtime. The package patch restores the removed isTag export from domhandler
 # for those 3.x consumers without changing domutils behavior.
 overrides:
-  '@cloudflare/workers-types': '5.20261002.1'
+  '@cloudflare/workers-types': '5.20261217.1'
   '@electric-sql/pglite': '^0.5.0'
   '@esbuild-kit/core-utils>esbuild': '^0.28.0'
   '@vitest/mocker@>=2.1.0-beta.7 <4.1.12': '4.1.12'
@@ -138,7 +138,7 @@ overrides:
   'cross-spawn@<7.1.1': '7.1.2'
   'css-what@<8.1.0': '8.1.0'
   'csv-parse@<7.0.2': '7.0.3'
-  'domutils@<4.1.0': '4.1.0'
+  'domutils@<4.1.0': '4.1.2'
   'glob@>=9.0.0 <14.0.2': '14.0.9'
   'katex@<0.18.2': '0.18.2'
   'lighthouse>@sentry/node': '^11.0.0'
@@ -166,7 +166,7 @@ patchedDependencies:
   postgres@3.4.9: patches/postgres@3.4.9.patch
   '@cedar-policy/cedar-wasm@4.14.0': patches/@cedar-policy__cedar-wasm@4.14.0.patch
   '@cooklang/cooklang': patches/@cooklang__cooklang.patch
-  domutils@4.1.0: patches/domutils@4.1.0.patch
+  domutils@4.1.2: patches/domutils@4.1.2.patch
   gray-matter@4.0.3: patches/gray-matter@4.0.3.patch
   next@15.5.29: patches/next@15.5.29.patch
 
