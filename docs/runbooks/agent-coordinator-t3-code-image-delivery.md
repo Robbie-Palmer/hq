@@ -3,9 +3,10 @@
 This contract governs dependency vulnerability fixes whose affected manifest is
 `homelab/images/t3-code/package-lock.json` and whose production effect is the
 shared `ghcr.io/robbie-palmer/t3-code` image. The delivery targets are the
-`t3-code` deployments in the `remote-development` and `vector-development` K3s
-clusters. The checked-in image tag must be the same in the image build task and
-every target manifest before rollout.
+`t3-code` deployment in the `vector-development` K3s cluster. The suspended
+`remote-development` host is not a production target for this contract. The
+checked-in image tag must be the same in the image build task and the Vector
+manifest before rollout.
 
 Use another delivery contract when the fix changes a service that does not run
 in the T3 Code image. Request attention if the change requires a host rebuild,
@@ -23,8 +24,6 @@ Run these checks before publishing or updating the pull request:
 
 ```bash
 mise //homelab:t3-image-build-check
-mise //homelab:k3s-test-remote
-mise //homelab:k3s-render-remote
 mise //homelab:k3s-render-vector
 mise //homelab:vector-static-check
 mise //:lint:actions
@@ -80,26 +79,18 @@ to one digest for the target architecture. Record the tag and digest. Stop if
 the tag is absent, resolves to an unexpected image, or differs from the image
 tested by the workflow.
 
-Roll out one cluster at a time:
+Roll out `vector-development` only after an operator with the guarded Vector
+kubeconfig confirms that active T3 work can be interrupted or has become idle.
+Run `mise //homelab:k3s-dry-run-vector`, `mise //homelab:k3s-deploy-vector`,
+`mise //homelab:vector-health`, and `mise //homelab:vector-agent-auth-health`.
 
-1. Treat `remote-development` as the canary. Fetch its guarded kubeconfig, run
-   the server-side dry run, then run `mise //homelab:t3-image-deploy-remote`.
-   That task must observe an idle T3 runtime before applying the overlay. Run
-   `mise //homelab:remote-health` after the rollout.
-2. Inspect the canary deployment, pod, T3 endpoint, and affected package. The
-   deployment must use the proposed tag and published digest. Every container
-   must be ready, the pod must have no rollout restart, and the package must
-   resolve to the fixed version.
-3. Roll out `vector-development` only after the canary passes and an operator
-   with the guarded Vector kubeconfig confirms that active T3 work can be
-   interrupted or has become idle. Run `mise //homelab:k3s-dry-run-vector`,
-   `mise //homelab:k3s-deploy-vector`, `mise //homelab:vector-health`, and
-   `mise //homelab:vector-agent-auth-health`.
-4. Inspect the latest Vector pod. The T3 server, controller token issuer, and
-   severe-vulnerability controller must be ready on the proposed image digest.
-   Record container restart counts and the controller's next successful
-   reconciliation. A second reconciliation must reuse the same incident and
-   worker identities without creating duplicate work.
+Inspect the latest Vector pod. The deployment must use the proposed tag and
+published digest, every container must be ready, and the affected package must
+resolve to the fixed version. The T3 server, controller token issuer, and
+severe-vulnerability controller must be ready on the proposed image digest.
+Record container restart counts and the controller's next successful
+reconciliation. A second reconciliation must reuse the same incident and
+worker identities without creating duplicate work.
 
 Do not enable or recreate the retired GitHub webhook or T3 scheduled webhook
 task. The production controller is the checked-in polling sidecar.
@@ -110,9 +101,9 @@ Success requires all of this evidence:
 
 1. The pull request is squash-merged and identifies the merge revision.
 2. The image workflow succeeds for that revision and publishes the proposed
-   tag. The recorded GHCR digest matches both deployed clusters.
-3. The remote canary and Vector health checks pass after their rollouts.
-4. Each running image resolves the affected package to a non-vulnerable version.
+   tag. The recorded GHCR digest matches the Vector deployment.
+3. The Vector health and agent-authentication checks pass after rollout.
+4. The running image resolves the affected package to a non-vulnerable version.
 5. Two consecutive Vector controller reconciliations preserve deterministic
    incident and worker identities and create no duplicate incident, lease, or
    thread.
@@ -120,23 +111,17 @@ Success requires all of this evidence:
    alert open for a documented propagation delay. Never dismiss an alert as a
    substitute for a fix.
 
-Record the PR URL, merge revision, image workflow URL, tag and digest, both
-cluster rollout timestamps, health results, package checks, controller
+Record the PR URL, merge revision, image workflow URL, tag and digest, the
+Vector rollout timestamp, health results, package checks, controller
 idempotency proof, and current alert states in each incident's Work Graph note.
 Release an incident only after all required evidence exists.
 
 ## Failed rollout and rollback
 
-Stop after a failed remote canary. Do not continue to Vector. If the service is
-still reachable and a bounded repair is clear, repair it on a new branch and
-repeat every gate. Otherwise restore the previous checked-in image tag, apply
-the remote overlay through the same idle guard, and rerun remote health.
-
-If Vector fails after the canary passed, restore the previous checked-in tag
-through the guarded Vector dry run and deploy tasks, then rerun Vector health
-and agent authentication health. Use the last tag and digest with recorded
-passing health evidence. Never republish an old tag or choose between ambiguous
-rollback images.
+If Vector fails, restore the previous checked-in tag through the guarded Vector
+dry run and deploy tasks, then rerun Vector health and agent authentication
+health. Use the last tag and digest with recorded passing health evidence. Never
+republish an old tag or choose between ambiguous rollback images.
 
 A rollback can reintroduce the vulnerability, so it contains the service
 failure but does not complete the incident. Open or update the repair pull
@@ -160,7 +145,7 @@ checkout, deploy an unmerged revision, bypass an idle or context guard, expose
 or rotate credentials, change branch or environment protections, dismiss an
 alert, enable webhook orchestration, or deploy another service. Vector rollout
 also requires an operator with the guarded kubeconfig to confirm the maintenance
-window after the remote canary passes.
+window.
 
 Request blocking attention when access, policy, image provenance, target
 identity, idleness, validation, or rollback evidence is missing. Ask for one
