@@ -3,8 +3,8 @@
 Date: 2026-11-07
 
 This report records evidence for
-[proposed ADR 048](/projects/personal-engineering-platform/adrs/048-xstate-for-complex-client-workflows).
-ADR 048 owns the proposed architecture decision. This file contains the first
+[ADR 048](/projects/personal-engineering-platform/adrs/048-xstate-for-complex-client-workflows).
+ADR 048 owns the architecture decision. This file contains the first
 pilot's measurements and findings.
 
 ## Scope and boundary
