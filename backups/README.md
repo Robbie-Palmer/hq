@@ -160,7 +160,8 @@ scripts/sync-doppler-github-envs.sh production-database-backup
 The bucket credential is declared in
 [`r2-database-backup.yaml`](../infra/account-foundation/cloudflare-token-plans/r2-database-backup.yaml)
 and published to that environment as `CLOUDFLARE_R2_CREDENTIALS` by the reviewed
-Cloudflare token bootstrap.
+Cloudflare token bootstrap. The settings sync preserves that separately managed
+secret while reconciling the Doppler-owned values.
 
 Apply the Terraform bucket before manually dispatching the first workflow.
 
