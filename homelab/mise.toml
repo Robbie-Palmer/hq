@@ -358,6 +358,19 @@ description = "Import the checked Pathologize GPU image into Vector K3s without 
 depends = ["//ml-pipelines/pathologize-tiling-benchmark:gpu-image-check"]
 run = "bash scripts/load-vector-pathologize-gpu-image.sh"
 
+[tasks.pathologize-gpu-image-load-local]
+description = "Send a locally built Pathologize GPU image to the local Vector importer"
+run = "python3 scripts/load-local-vector-pathologize-gpu-image.py"
+
+[tasks.vector-image-import-test]
+description = "Test the Vector Pathologize archive and CRI import contract"
+run = '''
+uvx --from ruff==0.17.3 ruff check \
+  hosts/vector-development/scripts/import-pathologize-gpu-image.py \
+  scripts/load-local-vector-pathologize-gpu-image.py tests/test_vector_image_import.py
+python3 -m unittest discover -s tests -p test_vector_image_import.py
+'''
+
 [tasks.vector-gpu-diagnostic]
 description = "Run the bounded DCGM level-1 diagnostic on Vector"
 run = "bash scripts/vector-gpu-diagnostic.sh"
@@ -765,7 +778,7 @@ run = "kubectl kustomize k3s/overlays/remote-development"
 
 [tasks.k3s-test-remote]
 description = "Test rendered workspace structure, isolation controls, and Kubernetes schemas"
-depends = ["//:install"]
+depends = ["//:install", "vector-image-import-test"]
 run = '''
 pnpm exec tsc --project tsconfig.json
 pnpm exec tsx --test tests/remote-workspace-manifests.test.ts

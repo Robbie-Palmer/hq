@@ -849,6 +849,41 @@ in
     MemoryMax = "384M";
   };
 
+  systemd.sockets.vector-pathologize-image-import = {
+    description = "Accept Pathologize benchmark image uploads from the Vector workspace";
+    wantedBy = [ "sockets.target" ];
+    socketConfig = {
+      ListenStream = "/run/vector-pathologize-image-import/import.sock";
+      DirectoryMode = "0755";
+      SocketGroup = "t3code";
+      SocketMode = "0660";
+      Accept = true;
+      MaxConnections = 1;
+      RemoveOnStop = true;
+    };
+  };
+
+  systemd.services."vector-pathologize-image-import@" = {
+    description = "Import a Pathologize benchmark image into Vector K3s";
+    after = [ "k3s.service" ];
+    requires = [ "k3s.service" ];
+    path = [ pkgs.k3s ];
+    serviceConfig = {
+      ExecStart = "${pkgs.python3}/bin/python3 ${./scripts/import-pathologize-gpu-image.py}";
+      StandardInput = "socket";
+      StandardOutput = "journal";
+      StandardError = "journal";
+      CollectMode = "inactive-or-failed";
+      RuntimeMaxSec = "15min";
+      MemoryMax = "256M";
+      PrivateTmp = true;
+      ProtectHome = true;
+      ProtectSystem = "strict";
+      NoNewPrivileges = true;
+      RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" ];
+    };
+  };
+
   systemd.services.vector-development-dcgm-proxy = {
     description = "Expose DCGM Exporter metrics to the host collector through the K3s API";
     after = [ "k3s.service" ];

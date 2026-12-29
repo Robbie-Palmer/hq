@@ -291,7 +291,7 @@ accepted by the benchmark launcher:
 
 ```bash
 mise run //ml-pipelines/pathologize-tiling-benchmark:gpu-image-build-check
-mise run //homelab:pathologize-gpu-image-load-vector
+mise run //homelab:pathologize-gpu-image-load-local
 ```
 
 Run the experiment with the resolved manifest digest. Its JSON log compares
@@ -312,13 +312,26 @@ measurements used a 20-core quota, and device decoding consumed up to about 17
 cores, so results from this launcher command are not directly comparable with
 the report.
 
-The local import requires the guarded root SSH path because Docker and K3s use
-separate image stores. It verifies Vector's hostname and location label before
-writing to containerd, then checks the digest through the CRI. For shared or CI
-runs, the optional `//ml-pipelines/pathologize-tiling-benchmark:gpu-image-push` task can publish the same image
-to GHCR when a `write:packages` credential is available. The `ghcr.io` prefix
-remains in the local image name so the admission contract has a stable,
-repository-qualified OCI reference; the import path does not contact GHCR.
+Docker and K3s use separate image stores. From Vector's T3 workspace,
+`pathologize-gpu-image-load-local` streams the bench image to a Unix socket
+owned by the host. The importer accepts the workspace UID, one upload at a
+time, and at most 16 GiB of archive data. It accepts Docker OCI exports of
+`ghcr.io/robbie-palmer/pathologize-gpu-benchmark:0.2.0` and
+`ghcr.io/robbie-palmer/pathologize-dicom-inference-pilot:vector`. To send a
+saved inference pilot image, set `PATHOLOGIZE_VECTOR_INFERENCE_ARCHIVE` to the
+path of the archive when invoking the same task. The host checks the node
+identity and verifies the digest alias in containerd and the CRI. It writes the
+reference to stdout. Import errors are recorded in the host journal for
+`vector-pathologize-image-import@*.service`. K3s unpacks new layers when
+the first Job starts, so time that separately from inference.
+
+Activate the NixOS socket before applying the Vector overlay. To disable the
+importer, stop `vector-pathologize-image-import.socket` on the host. For imports
+from another machine, `pathologize-gpu-image-load-vector` uses the existing
+guarded root SSH path. For shared or CI runs, the optional
+`//ml-pipelines/pathologize-tiling-benchmark:gpu-image-push` task publishes to
+GHCR with a `write:packages` credential. Local imports use the same
+repository-qualified OCI name for admission and require no registry connection.
 
 Use a unique run ID for each Job. The launcher writes the same run ID to the
 Job and pod under `gpu-benchmark.homelab.dev/run-id`. DCGM emits the generated
