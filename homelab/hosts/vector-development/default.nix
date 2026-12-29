@@ -868,12 +868,12 @@ in
     after = [ "k3s.service" ];
     requires = [ "k3s.service" ];
     path = [ pkgs.k3s ];
+    unitConfig.CollectMode = "inactive-or-failed";
     serviceConfig = {
       ExecStart = "${pkgs.python3}/bin/python3 ${./scripts/import-pathologize-gpu-image.py}";
       StandardInput = "socket";
       StandardOutput = "journal";
       StandardError = "journal";
-      CollectMode = "inactive-or-failed";
       RuntimeMaxSec = "15min";
       MemoryMax = "256M";
       PrivateTmp = true;
