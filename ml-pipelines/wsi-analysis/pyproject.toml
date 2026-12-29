@@ -17,6 +17,15 @@ dependencies = [
 pathologize-tiler = { path = "../../packages/pathologize-tiler", editable = true }
 pytest-cases = { git = "https://github.com/smarie/python-pytest-cases.git", rev = "37c72c1350899d45bc80e92b4b4168b5f7a7af7c" }
 
+[project.optional-dependencies]
+model = [
+    "torch>=2.13.0,<2.14; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "torchvision>=0.28.0,<0.29; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+cuda-decode = [
+    "nvidia-nvimgcodec-cu13[nvjpeg,nvjpeg2k]>=0.10.0.9,<0.11; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
 [project.scripts]
 wsi-analysis = "wsi_analysis.cli:main"
 
@@ -68,3 +77,4 @@ max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
+"src/wsi_analysis/dicom_inference.py" = ["ANN401", "TRY003"]
