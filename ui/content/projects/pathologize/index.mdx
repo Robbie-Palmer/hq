@@ -16,6 +16,7 @@ tech_stack:
   - "W3C PROV"
   - "RO-Crate"
   - "OpenSlide"
+  - "cuCIM"
   - "PyTorch"
   - "fastai"
   - "timm"
@@ -88,8 +89,8 @@ The initial proposals define the intended research boundary:
   cohort, institution, health-system, and population products with privacy-bounded drill-down to supporting
   patient, slide, tissue-structure, and cell evidence.
 * [PDR 021](/projects/pathologize/pdrs/021-reuse-each-source-image-across-pathology-products) proposes
-  one shared image repository beneath source-native products, with corrected annotations stored separately
-  and tiles or embeddings retained only under explicit cache and release rules.
+  letting products reuse verified source images without acquiring new copies, while retaining provenance,
+  access controls, and the evidence needed to reproduce released results.
 
 # Architecture decisions
 
@@ -123,24 +124,24 @@ The current implementation decisions and proposals are:
 * [ADR 011](/projects/pathologize/adrs/011-agent-readable-training-monitoring) uses project-owned structured
   logs and OpenTelemetry for framework-neutral training observability, with low-cardinality metrics and
   correlation to the existing DCGM and Netdata path.
-
-The proposed architecture evaluations and boundaries are:
-
 * [ADR 012](/projects/pathologize/adrs/012-evaluate-openlineage-end-to-end-lineage) proposes a bounded
   OpenLineage spike across DVC artifacts, training, evaluation, deployment, and production observations
   before deciding whether a persistent cross-system lineage service earns adoption.
-* [ADR 013](/projects/pathologize/adrs/013-source-native-and-question-owned-products) separates source-native
-  provenance from products owned around a user or research question, while treating enrichment, aggregation,
-  and benchmarking as cross-cutting facets.
-* [ADR 014](/projects/pathologize/adrs/014-immutable-product-references-and-owner-materialization) proposes
-  immutable product references and keeps each derivative with the product that gives it meaning.
-* [ADR 015](/projects/pathologize/adrs/015-leakage-safe-cohort-composition) proposes versioned cohort manifests,
-  explicit mapping dispositions, and partitions at the highest known leakage unit.
-* [ADR 016](/projects/pathologize/adrs/016-shared-spatial-evidence-viewer) proposes extending the shared
-  Leaflet tile viewer through a versioned evidence-manifest boundary.
+* [ADR 013](/projects/pathologize/adrs/013-extend-cucim-for-accelerated-tiff-wsi-reads) adopts cuCIM `cuslide2`
+  as the contribution base for accelerated TIFF WSI reads while keeping OpenSlide as the CPU compatibility,
+  viewer, and fail-closed fallback path.
 * [ADR 017](/projects/pathologize/adrs/017-shared-immutable-image-objects-and-bounded-derivative-caches)
   proposes immutable shared image objects, one machine-local DVC cache, and a separately bounded cache for
   tiles, decoded regions, and embeddings.
+* [ADR 018](/projects/pathologize/adrs/018-source-native-and-question-owned-products) separates source-native
+  provenance from products owned around a user or research question, while treating enrichment, aggregation,
+  and benchmarking as cross-cutting facets.
+* [ADR 019](/projects/pathologize/adrs/019-immutable-product-references-and-owner-materialization) proposes
+  immutable product references and keeps each derivative with the product that gives it meaning.
+* [ADR 020](/projects/pathologize/adrs/020-leakage-safe-cohort-composition) proposes versioned cohort manifests,
+  explicit mapping dispositions, and partitions at the highest known leakage unit.
+* [ADR 021](/projects/pathologize/adrs/021-shared-spatial-evidence-viewer) proposes extending the shared
+  Leaflet tile viewer through a versioned evidence-manifest boundary.
 
 # Research programme
 

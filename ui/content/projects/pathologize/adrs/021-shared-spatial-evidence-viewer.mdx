@@ -1,5 +1,5 @@
 ---
-title: "ADR 016: Shared spatial evidence viewer"
+title: "ADR 021: Shared spatial evidence viewer"
 date: "2026-11-11"
 status: "Proposed"
 tech_stack: ["Leaflet", "Cloudflare R2"]
@@ -31,7 +31,7 @@ a public tile URL. The viewer must distinguish source pixels, human annotations,
 outputs, and attention or instance scores in both metadata and presentation.
 
 The product that creates a spatial derivative owns its versioned materialization under [ADR
-014](/projects/pathologize/adrs/014-immutable-product-references-and-owner-materialization).
+019](/projects/pathologize/adrs/019-immutable-product-references-and-owner-materialization).
 The viewer stores no second authoritative copy and does not decide benchmark eligibility. It reads the
 published evidence manifest and scorecard.
 

@@ -30,3 +30,8 @@ run = "bash {{config_root}}/scripts/dvc-shared-cache.sh prune"
 description = "Test shared DVC cache retention, pruning, locking, and cleanup"
 dir = "{{config_root}}"
 run = "bash scripts/dvc-shared-cache.test.sh"
+
+[tasks."r2-credentials:test"]
+description = "Test managed and overlap local DVC credential selection"
+dir = "{{config_root}}"
+run = "bash scripts/doppler-pipeline-env.test.sh"

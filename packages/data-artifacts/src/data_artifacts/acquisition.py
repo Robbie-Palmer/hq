@@ -3,27 +3,31 @@ from __future__ import annotations
 import ftplib
 import json
 import os
+import tarfile
 import tempfile
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from http.client import HTTPMessage
 from pathlib import Path
-from typing import IO, Any, BinaryIO, Protocol, cast, override
+from typing import IO, Any, BinaryIO, cast, override
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from data_artifacts.files import md5_file, sha256_file
+from data_artifacts.files import (
+    ReadableStream,
+    md5_file,
+    resolve_under,
+    sha256_file,
+    write_stream,
+)
 
 
 class AcquisitionError(RuntimeError):
     pass
-
-
-class ReadableStream(Protocol):
-    def read(self, size: int = -1) -> bytes: ...
 
 
 class RemoteFile(BaseModel):
@@ -32,6 +36,64 @@ class RemoteFile(BaseModel):
     file_name: str = Field(min_length=1)
     bytes: int = Field(ge=1)
     locator: str = Field(min_length=1)
+
+
+def verify_file_integrity(
+    path: Path,
+    *,
+    expected_bytes: int,
+    expected_sha256: str,
+) -> None:
+    if path.stat().st_size != expected_bytes:
+        raise AcquisitionError(f"file size differs for {path}")
+    if sha256_file(path) != expected_sha256:
+        raise AcquisitionError(f"file SHA-256 differs for {path}")
+
+
+def extract_tar_members(archive: Path, destination: Path, members: tuple[str, ...]) -> None:
+    if not members or len(members) != len(set(members)):
+        raise AcquisitionError("tar members must be non-empty and unique")
+    with tarfile.open(archive) as source:
+        validated_members: list[tuple[str, Path, tarfile.TarInfo]] = []
+        for member_name in members:
+            try:
+                target = resolve_under(destination, member_name)
+            except ValueError as error:
+                raise AcquisitionError(f"tar member escapes destination: {member_name}") from error
+            try:
+                member = source.getmember(member_name)
+            except KeyError as error:
+                raise AcquisitionError(f"tar member is missing: {member_name}") from error
+            if not member.isfile():
+                raise AcquisitionError(f"tar member is not a regular file: {member_name}")
+            validated_members.append((member_name, target, member))
+
+        for member_name, target, member in validated_members:
+            extracted = source.extractfile(member)
+            if extracted is None:
+                raise AcquisitionError(f"tar member could not be read: {member_name}")
+            with extracted:
+                write_stream(target, extracted)
+
+
+def extract_zip_archive(archive: Path, destination: Path) -> None:
+    with zipfile.ZipFile(archive) as source:
+        validated_members: list[tuple[zipfile.ZipInfo, Path]] = []
+        for member in source.infolist():
+            try:
+                target = resolve_under(destination, member.filename)
+            except ValueError as error:
+                raise AcquisitionError(
+                    f"zip member escapes destination: {member.filename}"
+                ) from error
+            validated_members.append((member, target))
+
+        for member, target in validated_members:
+            if member.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            with source.open(member) as extracted:
+                write_stream(target, extracted)
 
 
 class _RejectRedirects(HTTPRedirectHandler):
@@ -179,7 +241,7 @@ def install_https_artifact(
         return False
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.", suffix=".part", dir=destination.parent
+        prefix=".artifact-", suffix=".part", dir=destination.parent
     )
     temporary = Path(temporary_name)
     try:

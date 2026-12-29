@@ -405,25 +405,24 @@ Webhooks before deleting the old webhook from the Slack app.
 - `AGE_RECIPIENT` (unmasked; public age recipient, never the private identity)
 - `CLOUDFLARE_ACCOUNT_ID` (unmasked)
 - `NEON_DATABASE_URL_UNPOOLED`
-- `R2_ACCESS_KEY_ID`
 - `R2_DATABASE_BACKUPS_BUCKET_NAME` (unmasked)
-- `R2_SECRET_ACCESS_KEY`
 
 The Neon URL should use a dedicated read-only backup role, the direct unpooled
 endpoint, and either `sslmode=verify-full` or
-`sslmode=require&channel_binding=require`. Scope the R2 Object Read & Write
-token to only the database backup bucket. The private age identity must not be
-stored in Doppler or GitHub; keep it in a password manager plus a separate
+`sslmode=require&channel_binding=require`. The Cloudflare token bootstrap owns
+`CLOUDFLARE_R2_DATABASE_BACKUP_CREDENTIALS` and delivers it to the GitHub
+environment as `CLOUDFLARE_R2_CREDENTIALS`. The private age identity must not
+be stored in Doppler or GitHub; keep it in a password manager plus a separate
 recovery copy.
 
-`work-graph/prd_work_graph_backup` should own the same six names as
-`prd_database_backup`, but with a direct URL for the dedicated
-`work_graph_backup` role and `R2_DATABASE_BACKUPS_BUCKET_NAME` set to
-`work-graph-database-backups`. Its R2 Object Read & Write token must be scoped
-only to that bucket. Do not reuse the recipe database token, Work Graph runtime
-credentials, or the Work Graph Terraform token. The age recipient may be the
-same only if the corresponding recovery-key custody is intentionally shared;
-the private identity still stays outside Doppler and GitHub.
+`work-graph/prd_work_graph_backup` should own those same four names, but with a
+direct URL for the dedicated `work_graph_backup` role and
+`R2_DATABASE_BACKUPS_BUCKET_NAME` set to `work-graph-database-backups`. The
+Cloudflare token bootstrap owns `CLOUDFLARE_R2_WORK_GRAPH_BACKUP_CREDENTIALS`
+and delivers it as `CLOUDFLARE_R2_CREDENTIALS` to
+`production-work-graph-backup`. The age recipient may be the same only if its
+recovery-key custody is intentionally shared; the private identity still stays
+outside Doppler and GitHub.
 
 `work-graph/analytics` should own:
 
@@ -440,8 +439,6 @@ credentials in a separate execution boundary.
 `prd_ci_repo` should own:
 
 - `OPENROUTER_API_KEY`
-- `R2_ACCESS_KEY_ID`
-- `R2_SECRET_ACCESS_KEY`
 - `SONAR_TOKEN`
 
 This OpenRouter key is for repo-wide CI, such as AI review and ML pipeline

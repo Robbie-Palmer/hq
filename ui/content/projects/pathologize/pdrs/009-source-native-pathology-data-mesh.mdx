@@ -58,13 +58,10 @@ consumer's published result unchanged when an upstream product advances. The
 reference, storage, materialization, cohort-composition, and invalidation
 mechanics belong to architecture decisions.
 
-Apply the same rule recursively to derived products. Segmentation is one
-producer, not a privileged boundary. A measurement, embedding, whole-slide
-bag, label-evidence, model-input, or classification data product can pin an
-upstream derived artifact and retain its complete parent chain without copying
-the upstream bytes. The data-product contract records these references and
-operations. Model training and classifier behavior remain in consuming ML
-pipelines.
+Apply the same rule at each step. A slide finding can use tissue boundaries
+from one product and cell measurements from another. A patient-level product
+can then use that slide finding and still show which tissue and cell records
+supported it. Consumers can inspect that chain subject to the source terms.
 
 ## Consequences
 

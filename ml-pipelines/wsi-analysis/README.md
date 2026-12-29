@@ -30,10 +30,10 @@ The `wsi-analysis` command uses Python Fire. Its public commands are
 `inventory`, `validate`, and `tile`; application settings are not exposed as
 CLI members.
 
-The shared `dev_ml_pipelines` Doppler config supplies
-`R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. The repository wrapper maps them
-to the `AWS_*` variables expected by DVC's S3 transport. Credentials never
-belong in `.dvc/config`, `.env`, command arguments, or Git.
+The shared `dev_ml_pipelines` Doppler config supplies the managed
+`CLOUDFLARE_R2_CREDENTIALS` bundle. The repository wrapper gives DVC only the
+scoped `AWS_*` values expected by its S3 transport. Credentials never belong in
+`.dvc/config`, `.env`, command arguments, or Git.
 
 ## Data layout
 

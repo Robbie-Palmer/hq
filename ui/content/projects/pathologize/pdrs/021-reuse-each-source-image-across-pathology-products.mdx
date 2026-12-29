@@ -16,9 +16,8 @@ evidence:
 Pathologize source products increasingly refer to the same pixels. AIRAQc uses
 24 TCGA slides. BCSS refers to 151 TCGA breast slides. MoNuSAC and CryoNuSeg
 retain links to their TCGA source slides. A general TCGA product now proposes
-11,901 diagnostic-slide records. Downloading a slide into every source,
-enrichment, benchmark, and model project would turn provenance boundaries into
-physical duplication.
+11,901 diagnostic-slide records. Acquiring another copy for every product that
+uses the same slide adds cost and time to analysis.
 
 The wider image portfolio is already larger than this machine. The figures
 recorded in merged products and current pull requests give a known lower bound
@@ -43,74 +42,44 @@ capacity assumption, not a measured TCGA total. The controlled EGA single-cell
 source and the PXD064700 proteomics source add another 1.676 TB, but they do not
 belong in an image repository.
 
-Corrected annotations should not require another copy of their source image.
-Points, polygons, labels, adjudication state, and coordinate transforms can be
-stored as enrichment records that reference an immutable image. Compact
-columnar or vector encodings should keep most annotation products small beside
-whole-slide pixels. Verbose geometry can still grow into gigabytes, as the
-3.288 GB BCSS annotation snapshot demonstrates.
-
-Tiles and embeddings are the larger risk. A permanent tile pyramid can rival
-or exceed its source slide. Dense embeddings across every tile can exceed the
-entire source portfolio. Those products need explicit retention rather than an
-assumption that every intermediate result stays forever.
+Researchers also need to revise annotations independently of source images.
+Even annotation data can grow into gigabytes, as the 3.288 GB BCSS annotation
+snapshot demonstrates. Retaining every tile and embedding from exploratory work
+can use more space than the source catalogue and compete with evidence needed
+to reproduce released results.
 
 ## Proposed decision
 
-Give Pathologize one shared image repository beneath its source-native data
-products. Store each verified native image object once for each exact byte
-digest and access tier. Source products retain ownership of publisher
-identities, rights, checksums, native labels, and retrieval evidence. The
-shared repository owns storage and retrieval, not dataset meaning.
+Let authorized consumers reuse a verified source image across products without
+acquiring another copy. A consumer must be able to identify the exact image and
+source-product revision, check the terms of use, and trace different encodings
+back to their origins. Source products retain ownership of publisher identities,
+rights, checksums, native labels, and retrieval evidence.
 
-Let source products and question-owned Pathologize products refer to an image
-by its source-product revision, native artifact identity, byte count, and
-content digest. Keep distinct encodings such as an original SVS and an IDC DICOM
-conversion as separate objects linked by provenance. Do not call them the same
-file merely because they show the same tissue.
+Releasing corrected annotations must preserve the source image, coordinate
+system, and correction history. Preserve the evidence needed to reproduce a
+released result, including derived evidence when regeneration would produce a
+different result. Consumers must be able to tell which evidence is retained and
+which depends on future acquisition or regeneration.
 
-Store corrected annotations as separately versioned outputs of the product that
-owns their meaning, with image and coordinate-system references. Generate tiles,
-decoded regions, and embeddings when a consumer asks for them. Keep reusable derivatives in a bounded cache,
-and promote only experiment inputs or released products that need durable
-reproduction.
-
-Separate public, accepted-terms, and controlled material. Deduplication must
-not create a path by which a less privileged project or user can read a
-restricted object.
-
-Treat 20 to 23 TB as the current full-image catalogue estimate until TCGA,
-CPTAC-LSCC, and PAIP byte inventories replace the assumptions. A machine that
-intends to retain that catalogue should start with at least 30 TB of usable
-capacity. Smaller installations may keep bounded subsets, but they must report
-their source and derivative quotas separately.
+Apply source access terms to images and each use of them. Reuse across products
+must preserve the distinction between public, accepted-terms, and controlled
+material.
 
 ## Evaluation
 
-This proposal is ready to accept when an implementation proves all of the
-following:
-
-* two independent DVC products can resolve the same TCGA slide while the
-  storage inventory counts one physical source object;
-* an inventory reports logical bytes, unique physical bytes, retained
-  derivatives, cache bytes, and headroom by access tier;
-* deleting the tile cache does not remove source images, annotations, released
-  experiment inputs, or the information needed to regenerate a tile;
-* a corrected annotation release adds no image copy and retains its exact
-  source image and coordinate-system references;
-* cache collection preserves every object referenced by the registered DVC
-  projects and their retained revisions; and
-* a clean restore can resolve a pinned public source object by digest after its
-  workspace copy has been removed.
+Accept the proposal when two independent pathology products use one verified
+TCGA slide without requiring separate copies, and a corrected annotation
+release still leads a reviewer to the exact slide and coordinate system. From
+a clean environment, a consumer must be able to recover the declared evidence
+for a released result after temporary derivatives have been removed. Verify
+that consumers can discover the evidence they are entitled to use under each
+access tier.
 
 ## Consequences
 
-Several products can study one slide without paying for the same bytes in each
-worktree. Source provenance remains source-owned, while corrected annotations
-and task-specific products can change independently.
-
-The repository becomes operated infrastructure. It needs capacity monitoring,
-access controls, garbage-collection policy, and restore tests. A catalogue
-reference is not proof that the bytes are locally retained. Experiments must
-state whether they require the publisher, the shared repository, or a durable
-release remote to remain available.
+Several products can study one slide while corrected annotations and
+task-specific evidence change independently. Products take on a responsibility
+to explain their evidence availability. A result that depends on reacquiring
+images from a publisher can become harder to reproduce if the source changes
+or withdraws access.

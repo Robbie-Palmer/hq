@@ -1,0 +1,43 @@
+schema_version: 1
+project_id: r2-ml-development
+
+provider_origins:
+  doppler: https://api.doppler.com
+  github: https://api.github.com
+  cloudflare: https://api.cloudflare.com
+
+identities:
+  doppler:
+    token_env: DOPPLER_BOOTSTRAP_TOKEN_PERSONAL_SITE_DEV_ML_PIPELINES
+    project: personal-site
+    configs: [dev_ml_pipelines]
+  cloudflare_token_provisioner:
+    token_env: CLOUDFLARE_TOKEN_PROVISIONER_TOKEN
+    account_id_env: CLOUDFLARE_ACCOUNT_ID
+
+checkpoints:
+  - id: rotate-r2-ml-development
+    provider: cloudflare
+    instructions: Keep the old local DVC key until a pull and push pass with the managed bundle.
+
+secrets:
+  - id: ml-development-r2-credentials
+    name: CLOUDFLARE_R2_CREDENTIALS
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: dev_ml_pipelines
+      name: CLOUDFLARE_R2_CREDENTIALS
+    consumers: []
+    rotation_owner: ml-pipelines
+    creation:
+      mode: extension
+      extension: cloudflare-r2-bucket-credentials
+      checkpoint: rotate-r2-ml-development
+      token_name: hq-dvc-local-development
+      bucket: dvc
+      jurisdiction: default
+      permission_group:
+        id: 2efd5506f9c8494dacb1fa10a3e7d5b6
+        name: Workers R2 Storage Bucket Item Write
+      expires_on: 2027-03-27T00:00:00Z

@@ -1,5 +1,5 @@
 ---
-title: "ADR 015: Leakage-safe cohort composition"
+title: "ADR 020: Leakage-safe cohort composition"
 date: "2026-11-11"
 status: "Proposed"
 implements_product_decisions:
@@ -12,9 +12,9 @@ implements_product_decisions:
 
 ## Context
 
-[ADR 013](/projects/pathologize/adrs/013-source-native-and-question-owned-products)
+[ADR 018](/projects/pathologize/adrs/018-source-native-and-question-owned-products)
 assigns cohort meaning to the Pathologize product whose question requires that cohort. [ADR
-014](/projects/pathologize/adrs/014-immutable-product-references-and-owner-materialization)
+019](/projects/pathologize/adrs/019-immutable-product-references-and-owner-materialization)
 pins their upstream products. The remaining architecture choice is how several sources become one cohort
 without leaking related evidence or hiding composition differences.
 

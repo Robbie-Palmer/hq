@@ -571,22 +571,19 @@ and writes `/var/lib/remote-development-backup/status.json`. That status
 contains timestamps, state, and the failed step. It contains no source file
 names, endpoints, or credentials.
 
-Create an R2 Object Read & Write token scoped only to
-`remote-development-workspace-backups`, then store these masked Doppler secrets:
+The managed plan limits this workload to Object Read & Write on
+`remote-development-workspace-backups`. Its Doppler config owns:
 
 | Name | Purpose |
 | --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID` | Builds the R2 S3 endpoint |
-| `R2_ACCESS_KEY_ID` | Bucket-scoped R2 access key |
-| `R2_SECRET_ACCESS_KEY` | Bucket-scoped R2 secret |
+| `CLOUDFLARE_R2_CREDENTIALS` | Managed bucket-scoped R2 credential bundle |
 | `RESTIC_PASSWORD` | Encrypts repository metadata and contents |
 
-After Cloudflare creates the token, use the credential helper to enter the
-one-time S3 values without echoing them. It stores the values in the dedicated
-Doppler config and installs the resulting credential file on the host:
+The reviewed bootstrap stores the credential bundle in the dedicated Doppler
+config. Install the resulting credential file on the host with:
 
 ```bash
-./homelab/scripts/store-remote-development-backup-credentials.sh
+mise run //homelab:remote-backup-credentials
 ```
 
 Install credentials after a host replacement, then run and inspect the first
