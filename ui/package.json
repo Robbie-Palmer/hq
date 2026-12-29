@@ -127,7 +127,7 @@
     "oxlint": "^1.85.0",
     "puppeteer": "^25.0.0",
     "qrcode-terminal": "^0.12.0",
-    "react-doctor": "0.9.14",
+    "react-doctor": "0.9.23",
     "serve": "^14.2.5",
     "tailwindcss": "catalog:",
     "tsx": "^4.21.0",
