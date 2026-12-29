@@ -58,9 +58,20 @@ def test_device_selection_and_cpu_fallback(level: DicomLevelMetadata) -> None:
     assert _decoder_for(InferenceOptions(), "cuda", level) == (None, None)
 
 
+@pytest.mark.parametrize(
+    ("successful_decodes", "cuda_batches", "cpu_coordinates"),
+    [
+        (1, 0, [((0, 0), (1, 0)), ((2, 0), (0, 1)), ((1, 1), (2, 1))]),
+        (2, 1, [((2, 0), (0, 1)), ((1, 1), (2, 1))]),
+    ],
+    ids=["first-measured-batch", "after-successful-measured-batch"],
+)
 def test_decoder_failure_falls_back_for_rest_of_run(
     monkeypatch: pytest.MonkeyPatch,
     level: DicomLevelMetadata,
+    successful_decodes: int,
+    cuda_batches: int,
+    cpu_coordinates: list[tuple[tuple[int, int], ...]],
 ) -> None:
     torch = MagicMock()
     torch.zeros.return_value.__iadd__.return_value = torch.zeros.return_value
@@ -69,24 +80,27 @@ def test_decoder_failure_falls_back_for_rest_of_run(
     decoder = MagicMock()
     model = MagicMock()
     slide = MagicMock()
-    gpu_batch = MagicMock(side_effect=[MagicMock(), DeviceDecodeUnavailableError("bad frame")])
+    gpu_batch = MagicMock(
+        side_effect=[MagicMock()] * successful_decodes + [DeviceDecodeUnavailableError("bad frame")]
+    )
     host_batch = MagicMock()
     monkeypatch.setattr("wsi_analysis.dicom_inference._decoder_for", lambda *_: (decoder, None))
     monkeypatch.setattr("wsi_analysis.dicom_inference._check_cuda_pixels", lambda *_: 1)
     monkeypatch.setattr("wsi_analysis.dicom_inference._device_batch", gpu_batch)
     monkeypatch.setattr("wsi_analysis.dicom_inference._host_batch", host_batch)
 
-    result = _run(torch, model, slide, level, InferenceOptions(decode="cuda", batch_size=4), "cuda")
+    result = _run(torch, model, slide, level, InferenceOptions(decode="cuda", batch_size=2), "cuda")
 
-    assert (result.cpu_batches, result.cuda_batches, result.tiles) == (2, 0, 6)
+    assert (result.cpu_batches, result.cuda_batches, result.tiles) == (
+        len(cpu_coordinates),
+        cuda_batches,
+        6,
+    )
     assert result.fallback_reason == "bad frame"
     assert result.cuda_pixel_oracle_max_error == 1
     assert result.peak_torch_cuda_reserved_bytes == 1024
-    assert gpu_batch.call_count == 2
-    assert [call.args[3] for call in host_batch.call_args_list] == [
-        ((0, 0), (1, 0), (2, 0), (0, 1)),
-        ((1, 1), (2, 1)),
-    ]
+    assert gpu_batch.call_count == successful_decodes + 1
+    assert [call.args[3] for call in host_batch.call_args_list] == cpu_coordinates
 
 
 @pytest.mark.parametrize("channel_error", [1, 2])
