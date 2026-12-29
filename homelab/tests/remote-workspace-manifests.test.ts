@@ -2246,6 +2246,29 @@ test("the vector overlay keeps the controller GPU-free on the RTX 4080 laptop", 
   );
   const podVolumes = valueAt(podSpec, ["volumes"]);
   assert.ok(Array.isArray(podVolumes));
+  assert.deepEqual(
+    podVolumes.find((volume) => volume.name === "pathologize-image-import"),
+    {
+      name: "pathologize-image-import",
+      hostPath: { path: "/run/vector-pathologize-image-import", type: "Directory" },
+    },
+  );
+  for (const container of [...containers, ...initContainers]) {
+    const mounts = valueAt(container, ["volumeMounts"]);
+    const importerMounts = Array.isArray(mounts)
+      ? mounts.filter((mount) => mount.name === "pathologize-image-import")
+      : [];
+    assert.deepEqual(
+      importerMounts,
+      container.name === "t3-code"
+        ? [{
+            name: "pathologize-image-import",
+            mountPath: "/run/vector-pathologize-image-import",
+            readOnly: true,
+          }]
+        : [],
+    );
+  }
   const dopplerWrapperVolume = podVolumes.find(
     (volume) =>
       typeof volume === "object" &&
