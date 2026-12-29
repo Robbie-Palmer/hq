@@ -164,7 +164,7 @@ export class GitHubDeliveryConsumer {
     const repository = new WorkGraphRepository(this.db);
     const prepared = this.receipts.get(delivery.deliveryId);
     this.receipts.delete(delivery.deliveryId);
-    const receipt = prepared && prepared.payloadDigest === delivery.payloadDigest
+    const receipt = prepared?.payloadDigest === delivery.payloadDigest
       ? prepared
       : await repository.recordExternalDelivery({
           provider: "github",
