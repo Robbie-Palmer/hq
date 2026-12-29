@@ -138,6 +138,21 @@
       "enabled": false
     },
     {
+      "description": "Update Ruff only in the lockfiles of editable data products because downstream uv lockfiles record their dependency ranges",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "ruff"
+      ],
+      "matchFileNames": [
+        "data-products/nucls/corrected-single-rater/pyproject.toml",
+        "data-products/pathologize/nucleus-analysis/pyproject.toml",
+        "data-products/segpath/registered-if-masks/pyproject.toml"
+      ],
+      "rangeStrategy": "in-range-only"
+    },
+    {
       "description": "Keep the workerd test runner on the Vitest version supported by Cloudflare's pool",
       "matchFileNames": [
         "ai-review/package.json"
