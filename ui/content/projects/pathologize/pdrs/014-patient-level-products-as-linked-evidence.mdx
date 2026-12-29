@@ -107,17 +107,17 @@ Pathologize rule. Each downstream patient-level product owns the question it
 answers and the evidence it accepts.
 
 Treat cohort, institution, health-system, and population products as
-first-class aggregate products. They may use eligible patient-level molecular,
+first-class group-level products. They may use eligible patient-level molecular,
 treatment, response, and outcome evidence to measure prevalence, coverage,
 care pathways, test or treatment use, response and outcome rates, variation,
-and change over time. Each aggregate product will state its unit of analysis,
+and change over time. Each product will state its unit of analysis,
 population and timeframe, inclusion and exclusion rules, denominator,
 institution coverage, missing evidence, and intended operational or research
 question.
 
 Keep the product levels explicit. A patient-level observation or prediction
-can contribute to an aggregate product only under that product's eligibility
-rules. The resulting aggregate describes the group. For an individual patient
+can contribute to a group-level product only under that product's eligibility
+rules. The resulting summary describes the group. For an individual patient
 it is lower-signal context than direct patient- and specimen-level evidence.
 It cannot establish or overwrite that person's diagnosis, molecular or
 proteomic status, treatment, response, recurrence, metastasis, or outcome.
@@ -141,7 +141,7 @@ pretending that one slide is the case. Genomic and proteomic observations can
 remain tied to the assayed material, and longitudinal outcomes can keep their
 event and censoring semantics. Researchers can compare a slide-derived
 prediction with patient-level evidence without erasing the distinction between
-them. Aggregate products can reuse the same qualified evidence for cohort and
+them. Group-level products can reuse the same qualified evidence for cohort and
 operational analysis without turning group-level patterns into patient facts.
 
 The products require more qualification than a table of slide labels. Source
@@ -150,7 +150,7 @@ cover only part of a patient's course. Some cases will be unusable for a
 particular question even though they remain valid source records. Reusing the
 same evidence across diagnostic, prognostic, and treatment questions also
 creates leakage risks unless each product defines its own eligibility and
-assessment boundary. Aggregate products add denominator, missingness,
+assessment boundary. Group-level products add denominator, missingness,
 institution-coverage, and case-mix limits. Their results may not transfer to a
 different health system or population.
 
