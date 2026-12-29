@@ -127,17 +127,15 @@ def _check_cuda_pixels(
     return max_error
 
 
-def _run(
+def _warm_up(
     torch: Any,
     model: Any,
     slide: DicomSlide,
     level: DicomLevelMetadata,
     options: InferenceOptions,
     device: InferenceDevice,
-) -> DicomInferenceReport:
-    coordinates = _batch_coordinates(level, options)
-    if not coordinates:
-        raise ValueError("the selected DICOM level has no complete native tiles")
+    coordinates: tuple[_Tile, ...],
+) -> tuple[NvImageCodecDecoder | None, str | None, int | None]:
     decoder, fallback = _decoder_for(options, device, level)
     oracle_max_error = None
     warmup = coordinates[: options.batch_size]
@@ -155,6 +153,23 @@ def _run(
                 decoder = None
         if decoder is None:
             _model_result(torch, model, _host_batch(torch, slide, level, warmup, device))
+    return decoder, fallback, oracle_max_error
+
+
+def _run(
+    torch: Any,
+    model: Any,
+    slide: DicomSlide,
+    level: DicomLevelMetadata,
+    options: InferenceOptions,
+    device: InferenceDevice,
+) -> DicomInferenceReport:
+    coordinates = _batch_coordinates(level, options)
+    if not coordinates:
+        raise ValueError("the selected DICOM level has no complete native tiles")
+    decoder, fallback, oracle_max_error = _warm_up(
+        torch, model, slide, level, options, device, coordinates
+    )
     cuda_batches = 0
     cpu_batches = 0
     scores = torch.zeros((), device=device)
