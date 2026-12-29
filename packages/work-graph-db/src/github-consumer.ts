@@ -142,15 +142,37 @@ function evaluationId(deliveryId: string, workItemId: string): string {
 export class GitHubDeliveryConsumer {
   constructor(private readonly db: Db) {}
 
+  private readonly receipts = new Map<string, { payloadDigest: string; ingestedAt: string }>();
+
+  // Only newly inserted receipts can skip replay validation. Conflicts and
+  // malformed batches take the normal per-message path with individual retries.
+  async prepareBatch(deliveries: readonly GitHubDelivery[]): Promise<void> {
+    this.receipts.clear();
+    if (deliveries.length < 2) return;
+    const ingestedAt = new Date().toISOString();
+    const inserted = await new WorkGraphRepository(this.db).insertExternalDeliveries(
+      deliveries.map(({ deliveryId, payloadDigest, receivedAt }) => ({
+        provider: "github", externalId: deliveryId, payloadDigest, receivedAt, ingestedAt,
+      })),
+    );
+    for (const row of inserted) {
+      this.receipts.set(row.externalId, { payloadDigest: row.payloadDigest, ingestedAt });
+    }
+  }
+
   async consume(delivery: GitHubDelivery): Promise<GitHubDeliveryDisposition> {
     const repository = new WorkGraphRepository(this.db);
-    const receipt = await repository.recordExternalDelivery({
-      provider: "github",
-      externalId: delivery.deliveryId,
-      payloadDigest: delivery.payloadDigest,
-      receivedAt: delivery.receivedAt,
-      ingestedAt: new Date().toISOString(),
-    });
+    const prepared = this.receipts.get(delivery.deliveryId);
+    this.receipts.delete(delivery.deliveryId);
+    const receipt = prepared && prepared.payloadDigest === delivery.payloadDigest
+      ? prepared
+      : await repository.recordExternalDelivery({
+          provider: "github",
+          externalId: delivery.deliveryId,
+          payloadDigest: delivery.payloadDigest,
+          receivedAt: delivery.receivedAt,
+          ingestedAt: new Date().toISOString(),
+        });
     try {
       const normalized = normalizeGitHubDelivery(delivery);
       if (

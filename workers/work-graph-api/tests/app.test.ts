@@ -322,6 +322,7 @@ describe("Given request usage metrics", () => {
     expect(info).toHaveBeenCalledWith({
       message: "Work Graph request usage",
       event: "request_usage",
+      cacheStatus: "bypass",
       requestId: "usage-request",
       method: "GET",
       route: "/api/work-items",

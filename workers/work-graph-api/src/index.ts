@@ -56,11 +56,15 @@ export default {
     try {
       try {
         const databaseMetrics = createDatabaseQueryMetrics();
-        db = createDb(env.HYPERDRIVE.connectionString, {
-          maxConnections: 1,
-          metrics: databaseMetrics,
+        // Cache hits and denied requests must not even access Hyperdrive.
+        const repository = new WorkGraphRepository(() => {
+          db ??= createDb(env.HYPERDRIVE.connectionString, {
+            maxConnections: 1,
+            metrics: databaseMetrics,
+          });
+          return db;
         });
-        return await createWorkGraphApp(new WorkGraphRepository(db), {
+        return await createWorkGraphApp(repository, {
           databaseMetrics,
           ...(env.ANALYTICS && env.WORKER_VERSION
             ? { readCache: new ReadCache(env.ANALYTICS, env.WORKER_VERSION.id) }

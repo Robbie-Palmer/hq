@@ -1827,6 +1827,22 @@ describe("GitHub delivery consumption", () => {
     expect(await consumer.consume(githubDelivery())).toBe("processed");
   });
 
+  it("batches new immutable receipts and validates duplicate digests independently", async () => {
+    const batch = [githubDelivery(), githubDelivery("workflow_run", 2)];
+    const insert = vi.spyOn(WorkGraphRepository.prototype, "insertExternalDeliveries");
+    try {
+      await consumer.prepareBatch(batch);
+      for (const delivery of batch) expect(await consumer.consume(delivery)).toBe("unmatched");
+      expect(insert).toHaveBeenCalledTimes(1);
+      await consumer.prepareBatch(batch);
+      await expect(consumer.consume({ ...githubDelivery(), payloadDigest: "a".repeat(64) }))
+        .rejects.toThrow("different payload");
+      expect(await consumer.consume(githubDelivery("workflow_run", 2))).toBe("unmatched");
+    } finally {
+      insert.mockRestore();
+    }
+  });
+
   it("does not replay an unlinked commit backlog on each PR refresh", async () => {
     const metrics = createDatabaseQueryMetrics();
     const measured = createDb(databaseURL, { metrics });

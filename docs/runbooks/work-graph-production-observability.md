@@ -169,3 +169,21 @@ Regression tests cover each failure signal, sanitization, and API failures:
 mise //workers/work-graph-api:diagnostics:test
 mise //workers/work-graph-api:test
 ```
+
+## Compare compute and traffic for a UTC hour
+
+Run this on demand with Doppler access to the Work Graph runtime and infrastructure
+configs. It uses Neon consumption history and Cloudflare telemetry without opening
+a Postgres connection. Omit the timestamp to leave one full hour for billing data
+to arrive. Missing billing data fails the query instead of showing zero usage.
+
+```bash
+mise //workers/work-graph-api:diagnostics:compute -- 2026-12-29T11:00:00Z
+```
+
+Compare measured CU-hours with the count of UTC minutes containing API queries,
+route totals, observer deliveries, analytics exports and Hyperdrive pool pressure.
+Several callers can share one active compute interval. These counts cannot assign
+a precise cost to a single route. Treat truncated windows as incomplete. Cache hit,
+miss and refresh counts only cover Workers that emit cache status. A local CLI
+hit produces no Worker event. The monitor does not require access to Neon billing.

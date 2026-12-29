@@ -18,6 +18,7 @@ vi.mock("work-graph-db", async (importOriginal) => ({
   WorkGraphRepository: class {
     constructor(db: unknown) {
       fakes.repositoryConstructor(db);
+      if (typeof db === "function") db();
     }
   },
 }));
@@ -77,7 +78,7 @@ describe("Given the deployed Worker entrypoint", () => {
       databaseMetrics,
       workerVersion: "version-123",
     });
-    expect(fakes.repositoryConstructor).toHaveBeenCalledWith(db);
+    expect(fakes.repositoryConstructor).toHaveBeenCalledWith(expect.any(Function));
     expect(fakes.appFetch).toHaveBeenCalledWith(request, env, context);
     expect(fakes.closeDb).toHaveBeenCalledWith(db);
   });
