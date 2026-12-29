@@ -132,3 +132,26 @@ it("serves an edge hit without touching the Hyperdrive binding", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("sanitizes a lazy Hyperdrive failure inside the real queue route", async () => {
+  const { default: worker } = await import("../src/index");
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+  try {
+    const request = new Request("https://example.com/api/work-items") as Parameters<typeof worker.fetch>[0];
+    const response = await worker.fetch(request, {
+      get HYPERDRIVE(): Hyperdrive { throw new Error("private connection details"); },
+    }, {} as ExecutionContext);
+    expect(response.status).toBe(500);
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({
+      route: "/api/work-items",
+      exceptionClass: "internal_error",
+      requestId: response.headers.get("X-Request-Id"),
+    }));
+    expect(await response.text()).not.toContain("private connection details");
+    expect(JSON.stringify([error.mock.calls, info.mock.calls])).not.toContain("private connection details");
+  } finally {
+    error.mockRestore();
+    info.mockRestore();
+  }
+});
