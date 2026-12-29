@@ -94,7 +94,7 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-cov", specifier = ">=7,<8" },
-    { name = "ruff", specifier = ">=0.17,<0.18" },
+    { name = "ruff", specifier = ">=0.17,<1" },
     { name = "ty", specifier = ">=0.0.75,<0.1" },
 ]
 
@@ -117,7 +117,7 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-cov", specifier = ">=7,<8" },
-    { name = "ruff", specifier = ">=0.17,<0.18" },
+    { name = "ruff", specifier = ">=0.17,<1" },
     { name = "ty", specifier = ">=0.0.75,<0.1" },
 ]
 

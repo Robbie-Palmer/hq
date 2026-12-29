@@ -17,7 +17,7 @@ nucleus-analysis-data = "nucleus_analysis_dataset.cli:main"
 dev = [
   "pytest>=9,<10",
   "pytest-cov>=7,<8",
-  "ruff>=0.17,<0.18",
+    "ruff>=0.17,<1",
   "ty>=0.0.75,<0.1",
 ]
 
