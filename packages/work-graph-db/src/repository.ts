@@ -915,10 +915,10 @@ const workItemSelectionWhere = (
     );
   }
 
-  const ownerWhere =
-    ownerPredicates.length === 0
-      ? undefined
-      : source === "queue"
+  let ownerWhere: SQL | undefined;
+  if (ownerPredicates.length > 0) {
+    ownerWhere =
+      source === "queue"
         // The page already chose the nearest ranked ancestor for every item.
         ? sql`${workItem.id} in (
             select descendant_id from scheduling_owners
@@ -945,6 +945,7 @@ const workItemSelectionWhere = (
           select 1 from selection_owner
           where ${sql.join(ownerPredicates, sql` and `)}
         )`;
+  }
 
   const lineageTitleWhere = (
     titles: readonly string[],
