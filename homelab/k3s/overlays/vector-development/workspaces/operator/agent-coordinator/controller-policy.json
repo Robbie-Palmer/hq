@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policyId": "agent-coordinator:severe-vulnerability-controller",
-  "revision": 3,
+  "revision": 4,
   "authorization": {
     "engine": "cedar",
     "principal": {
@@ -31,7 +31,7 @@
     "maximumActiveIncidents": 1
   },
   "reconciliation": {
-    "intervalSeconds": 60,
+    "intervalSeconds": 900,
     "maximumProviderAgeSeconds": 300
   }
 }

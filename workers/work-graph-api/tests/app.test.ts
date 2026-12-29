@@ -153,8 +153,8 @@ const buildRepository = (): WorkGraphApiRepository => ({
   listKnowledgeScopeRelationships: vi.fn(async () => []),
   addKnowledgeScopeRelationship: vi.fn(async () => undefined),
   removeKnowledgeScopeRelationship: vi.fn(async () => undefined),
-  listWorkItems: vi.fn(async () => []),
   listWorkItemPage: vi.fn(async () => []),
+  assertWorkItemExists: vi.fn(async () => undefined),
   getWorkItem: vi.fn(async (workItemId) => item(workItemId, "ready")),
   resolveWorkItemContext: vi.fn(async () => []),
   listWorkItemDeliveryEvidence: vi.fn(async () => []),
@@ -2043,6 +2043,17 @@ describe("Given a worker recording progress and requesting attention", () => {
 });
 
 describe("Given a worker managing a lease", () => {
+  it("only checks ticket existence for empty lease pages", async () => {
+    const repository = buildRepository();
+    vi.mocked(repository.listLeases).mockResolvedValueOnce([lease()]);
+    const app = createWorkGraphApp(repository);
+    expect((await app.request("/api/work-items/ready/leases")).status).toBe(200);
+    expect(repository.getWorkItem).not.toHaveBeenCalled();
+    expect((await app.request("/api/work-items/ready/leases?afterEpoch=1")).status).toBe(200);
+    expect(repository.assertWorkItemExists).toHaveBeenCalledWith("ready");
+    expect(repository.getWorkItem).not.toHaveBeenCalled();
+  });
+
   it("passes scope filters to scheduler-selected claims", async () => {
     const repository = buildRepository();
     const app = createWorkGraphApp(repository, {
@@ -2124,7 +2135,7 @@ describe("Given a worker managing a lease", () => {
 
   it("decomposes into ranked children and claims one for the same worker", async () => {
     const repository = buildRepository();
-    vi.mocked(repository.listWorkItems).mockResolvedValue(
+    vi.mocked(repository.listWorkItemPage).mockResolvedValue(
       [
         { ...item("parent", "blocked"), parentId: null, rank: null },
         {
@@ -2181,7 +2192,10 @@ describe("Given a worker managing a lease", () => {
       },
       { idempotencyKey },
     );
-    expect(repository.listWorkItems).toHaveBeenCalledOnce();
+    expect(repository.listWorkItemPage).toHaveBeenCalledWith({
+      workItemIds: ["parent", "first", "second"],
+      limit: 3,
+    });
     expect(repository.getWorkItem).not.toHaveBeenCalled();
     expect(await responseJson(response)).toEqual(
       expect.objectContaining({

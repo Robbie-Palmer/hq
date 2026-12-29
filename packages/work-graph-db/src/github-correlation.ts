@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, lt, or, sql } from "drizzle-orm";
 import {
   InvalidGitHubDelivery,
   type DeliveryEvidenceObservation,
@@ -168,16 +168,49 @@ export async function correlateWaitingDeliveries(
     snapshot.acceptedHeadSha,
     snapshot.mergeCommitSha,
   ].filter((value): value is string => value !== null);
+  // Without an implementation link, another snapshot cannot newly correlate
+  // these commits. Keep replays of recorded identities eligible for validation.
+  const linked = transaction
+    .select({ number: pullRequest.number })
+    .from(pullRequest)
+    .innerJoin(workItemPullRequest, and(
+      eq(pullRequest.repository, workItemPullRequest.repository),
+      eq(pullRequest.number, workItemPullRequest.number),
+      eq(workItemPullRequest.role, "implementation"),
+    ))
+    .where(and(
+      eq(pullRequest.repository, snapshot.repository),
+      or(
+        inArray(pullRequest.headSha, commits),
+        inArray(pullRequest.acceptedHeadSha, commits),
+        inArray(pullRequest.mergeCommitSha, commits),
+      ),
+    ));
+  const recorded = transaction
+    .select({ id: deliveryEvidenceObservation.id })
+    .from(deliveryEvidenceObservation)
+    .where(and(
+      eq(deliveryEvidenceObservation.provider, "github"),
+      eq(deliveryEvidenceObservation.kind,
+        sql`(${githubDeliveryProcessing.observation} #>> '{evidence,kind}')::delivery_evidence_kind`),
+      eq(deliveryEvidenceObservation.externalId,
+        sql`${githubDeliveryProcessing.observation} #>> '{evidence,externalId}'`),
+    ));
   const waiting = await transaction
-    .select()
+    .select({
+      deliveryId: githubDeliveryProcessing.deliveryId,
+      observation: githubDeliveryProcessing.observation,
+    })
     .from(githubDeliveryProcessing)
     .where(
       and(
         eq(githubDeliveryProcessing.repository, snapshot.repository),
         eq(githubDeliveryProcessing.disposition, "unmatched"),
         inArray(githubDeliveryProcessing.commitSha, commits),
+        or(exists(linked), exists(recorded)),
       ),
     );
+  const processed: string[] = [];
   for (const item of waiting) {
     if (!item.observation) continue;
     const disposition = await appendCorrelatedEvidence( // NOSONAR: Nested savepoints share one transaction and must run serially.
@@ -186,9 +219,12 @@ export async function correlateWaitingDeliveries(
       recordEvidence,
       recordDeliveryAction,
     );
-    await transaction // NOSONAR: Persist each disposition after its evidence transaction completes.
+    if (disposition === "processed") processed.push(item.deliveryId);
+  }
+  if (processed.length > 0) {
+    await transaction
       .update(githubDeliveryProcessing)
-      .set({ disposition, updatedAt: new Date() })
-      .where(eq(githubDeliveryProcessing.deliveryId, item.deliveryId));
+      .set({ disposition: "processed", updatedAt: new Date() })
+      .where(inArray(githubDeliveryProcessing.deliveryId, processed));
   }
 }

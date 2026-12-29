@@ -37,25 +37,11 @@ export interface WorkItemPageRow extends Record<string, unknown> {
   readonly title: string;
 }
 
-/**
- * Project and page the queue in PostgreSQL. The recursive relations compute the
- * same inherited priority and dependency donation used by the domain model,
- * but the final LIMIT prevents unrelated work-item rows from crossing the
- * database boundary.
- */
-export const workItemPageQuery = ({
-  cursor,
-  limit,
-  selectionWhere,
-  stage,
-}: WorkItemPageQueryInput): SQL => sql`
-  with recursive
-    database_clock as (
-      select clock_timestamp() as database_now
-    ),
+const schedulingOwners = (candidates: SQL) => sql`
     lineage(descendant_id, ancestor_id, depth) as (
       select candidate.id, candidate.id, 0
       from work_items candidate
+      where ${candidates}
       union all
       select
         lineage.descendant_id,
@@ -94,7 +80,32 @@ export const workItemPageQuery = ({
         descendant_id,
         (priority_rank is not null) desc,
         depth
+    )
+`;
+
+// Analytics needs the same inherited owner as the queue, but no dependencies,
+// lease state, ticket text, or priority donation.
+export const analyticsScopesQuery = sql`
+  with recursive ${schedulingOwners(sql`true`)}
+  select descendant_id as "workItemId",
+         scheduling_project_id as "projectId",
+         scheduling_initiative_id as "initiativeId"
+  from scheduling_owners
+`;
+
+// Only open tickets can donate priority. Keep the cursor even if it has
+// since closed, and always traverse ancestors and rank against all peers.
+const queueCandidates = (stage?: WorkStage, cursor?: string): SQL =>
+  stage === undefined || stage === "released" || stage === "cancelled"
+    ? sql`true`
+    : sql`candidate.lifecycle = 'open' or candidate.id = ${cursor ?? null}`;
+
+const orderedQueue = (candidates: SQL, selectionWhere?: SQL): SQL => sql`
+  with recursive
+    database_clock as (
+      select clock_timestamp() as database_now
     ),
+    ${schedulingOwners(candidates)},
     scope_ranks as (
       select
         id,
@@ -208,7 +219,7 @@ export const workItemPageQuery = ({
         and blocker.lifecycle = 'open'
     ),
     donations(recipient_id, donor_id) as (
-      select id, id from work_items
+      select id, id from base_priorities
       union
       select waits.blocker_id, donations.donor_id
       from donations
@@ -246,44 +257,29 @@ export const workItemPageQuery = ({
         current_lease.ended_at as current_lease_ended_at,
         current_lease.outcome as current_lease_outcome,
         database_clock.database_now,
-        exists (
-          select 1
-          from attention_requests request
-          left join attention_resolutions resolution
-            on resolution.attention_request_id = request.id
-          where request.work_item_id = base.id
-            and request.blocking = true
-            and resolution.id is null
-        ) as has_unresolved_blocking_attention,
-        exists (
-          select 1
-          from work_item_hierarchy child_hierarchy
-          inner join work_items child
-            on child.id = child_hierarchy.child_work_item_id
-          where child_hierarchy.parent_work_item_id = base.id
-            and child.lifecycle = 'open'
-        ) as has_unfinished_direct_children,
-        exists (
-          select 1
-          from lineage dependency_lineage
-          inner join work_item_dependencies dependency
-            on dependency.dependent_work_item_id = dependency_lineage.ancestor_id
-          inner join work_items blocker
-            on blocker.id = dependency.blocker_work_item_id
-          where dependency_lineage.descendant_id = base.id
-            and blocker.lifecycle = 'open'
-        ) as has_unsatisfied_dependencies
+        attention.work_item_id is not null as has_unresolved_blocking_attention,
+        parents.parent_work_item_id is not null as has_unfinished_direct_children,
+        blocked.waiting_id is not null as has_unsatisfied_dependencies
       from base_priorities base
       inner join effective_priorities effective
         on effective.recipient_id = base.id
       cross join database_clock
-      left join lateral (
-        select active_lease.*
-        from leases active_lease
-        where active_lease.work_item_id = base.id
-          and active_lease.ended_at is null
-        limit 1
-      ) current_lease on true
+      left join leases current_lease
+        on current_lease.work_item_id = base.id and current_lease.ended_at is null
+      left join (select distinct waiting_id from effective_waits) blocked
+        on blocked.waiting_id = base.id
+      left join (
+        select distinct hierarchy.parent_work_item_id
+        from work_item_hierarchy hierarchy
+        join work_items child on child.id = hierarchy.child_work_item_id
+        where child.lifecycle = 'open'
+      ) parents on parents.parent_work_item_id = base.id
+      left join (
+        select distinct request.work_item_id
+        from attention_requests request
+        left join attention_resolutions resolution on resolution.attention_request_id = request.id
+        where request.blocking and resolution.id is null
+      ) attention on attention.work_item_id = base.id
     ),
     projected as (
       select
@@ -316,7 +312,26 @@ export const workItemPageQuery = ({
       from projected
       inner join work_items on work_items.id = projected.id
       where ${selectionWhere ?? sql`true`}
-    ),
+    )
+`;
+
+// Keep all candidates in priority order so SKIP LOCKED can fall through.
+// The caller rechecks eligibility under the row lock.
+export const claimCandidatesQuery = (selectionWhere?: SQL): SQL => sql`
+  ${orderedQueue(queueCandidates("ready"), selectionWhere)}
+  select id from selected_ordered candidate
+  where stage = 'ready'
+    and not exists (select 1 from leases where work_item_id = candidate.id)
+  order by position
+`;
+
+export const workItemPageQuery = ({
+  cursor,
+  limit,
+  selectionWhere,
+  stage,
+}: WorkItemPageQueryInput): SQL => sql`
+  ${orderedQueue(queueCandidates(stage, cursor), selectionWhere)},
     cursor_position as (
       select position
       from selected_ordered

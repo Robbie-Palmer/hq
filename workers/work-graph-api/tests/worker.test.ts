@@ -203,7 +203,7 @@ describe("Given a scheduled analytics export", () => {
   it("logs successful batch metrics without sensitive data", async () => {
     const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const analytics = {} as R2Bucket;
-    fakes.exportAnalyticsBatch.mockResolvedValue({
+    fakes.exportAnalyticsBatch.mockResolvedValueOnce({
       eventRows: 2,
       manifestKey: "work-state/v1/manifests/1-2.json",
       objectBytes: 512,
@@ -211,6 +211,9 @@ describe("Given a scheduled analytics export", () => {
       sourceUpperWatermark: 3,
       status: "exported",
       throughSequence: 2,
+    }).mockResolvedValueOnce({
+      eventRows: 1, scopeRows: 1, objectBytes: 128,
+      throughSequence: 3, sourceUpperWatermark: 4, status: "exported",
     });
 
     await expect(
@@ -226,10 +229,11 @@ describe("Given a scheduled analytics export", () => {
     );
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventRows: 2,
+        batches: 2,
+        eventRows: 3,
         checkpointLag: 1,
-        scopeRows: 1,
-        throughSequence: 2,
+        scopeRows: 2,
+        throughSequence: 3,
       }),
     );
     expect(fakes.closeDb).toHaveBeenCalledWith(db);
