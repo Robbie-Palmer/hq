@@ -21,17 +21,21 @@ viewer or annotation system.
 ## Proposed decision
 
 Extend the shared Leaflet tile viewer as Pathologize's first public spatial-evidence client. Keep the base
-slide and each mask, region, cell, score, or error layer independently selectable. The viewer receives a
-versioned evidence manifest that names the source or derived product revision, coordinate system, physical
-scale, layer role, run, and scorecard entry.
+slide and each mask, region, cell, score, or error layer independently selectable. The versioned evidence
+manifest carries the complete immutable artifact reference for the base slide and every layer under [ADR
+019](/projects/pathologize/adrs/019-immutable-product-references-and-owner-materialization),
+along with the coordinate system, physical scale, layer role, run, and scorecard entry. Corrected
+human annotations also retain the annotator or correction provenance specified in [ADR
+017](/projects/pathologize/adrs/017-shared-immutable-image-objects-and-bounded-derivative-caches).
 
-Publish only redistributable tiles and overlays through the existing public tile boundary. Restricted or
-private evidence uses the same manifest contract in an authorized local inspection path and never receives
-a public tile URL. The viewer must distinguish source pixels, human annotations, generated images, model
-outputs, and attention or instance scores in both metadata and presentation.
+Assign a public tile URL only when the artifact and all contributing sources have a public access tier
+and documented redistribution rights for the proposed publication. Apply this rule to base slides,
+overlays, and their public manifest entries. Serve accepted-terms, controlled, and otherwise restricted
+evidence through the authorized local inspection path using the same manifest contract. The viewer
+distinguishes source pixels, human annotations, generated images, model outputs, and attention or
+instance scores in both metadata and presentation.
 
-The product that creates a spatial derivative owns its versioned materialization under [ADR
-019](/projects/pathologize/adrs/019-immutable-product-references-and-owner-materialization).
+The product that creates a spatial derivative owns its versioned materialization under ADR 019.
 The viewer stores no second authoritative copy and does not decide benchmark eligibility. It reads the
 published evidence manifest and scorecard.
 

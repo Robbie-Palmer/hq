@@ -35,10 +35,15 @@ group-level analysis requires it. For every included and excluded record, retain
 * mapping disposition as exact, partial, source-merged, unmapped, or dropped; and
 * assigned development, validation, test, external, or group-observation role.
 
-Choose the highest known unit that could leak the target and keep that unit in one partition. Patient is
-the default boundary for patient and slide targets. A stricter case, family, site, acquisition-period, or
-temporal boundary applies when the question or source requires it. Unknown identities remain unknown and
-cannot be reconstructed from filenames to justify a weaker split.
+Keep related evidence in one partition at the highest unit that could leak the target. Use the patient
+as the default boundary for patient, slide, tile, and region targets, including cell and tissue-structure
+tasks. Apply a stricter family, site, acquisition-period, or temporal boundary when the question or source
+requires it.
+
+When patient linkage is missing or incomplete, exclude the affected evidence from evaluation that
+requires patient-level isolation. For an explicitly limited evaluation, keep records grouped at the
+highest verified unit, record the possibility of patient overlap, and report results with that limitation.
+Certify patient-level isolation only when the source provides evidence that establishes it.
 
 Freeze partitions before candidate comparison. Keep final test and external evaluation evidence sealed. Site
 or time holdouts remain separate when they support a transfer or drift question. A product concerning a cohort,
