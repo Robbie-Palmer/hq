@@ -27,8 +27,28 @@ mise run //ml-pipelines/wsi-analysis:check
 ```
 
 The `wsi-analysis` command uses Python Fire. Its public commands are
-`inventory`, `validate`, and `tile`; application settings are not exposed as
+`inventory`, `validate`, `tile`, `prepare`, and `infer-dicom`; application settings are not exposed as
 CLI members.
+
+## DICOM batch inference pilot
+
+Run a local, randomly initialized ResNet-18 on complete native tiles from a DICOM
+file or series directory. This measures inference plumbing and throughput.
+The logits have no diagnostic interpretation.
+
+```bash
+mise run //ml-pipelines/wsi-analysis:infer -- /path/to/series --device=cpu
+mise run //ml-pipelines/wsi-analysis:infer -- /path/to/series --device=cuda --decode=cpu
+mise run //ml-pipelines/wsi-analysis:infer:cuda -- /path/to/series --device=cuda --decode=cuda
+```
+
+The CUDA pilot opts into native JPEG 2000 frames from a `TILED_FULL` level.
+A sampled CPU pixel comparison gates device decode. Unsupported levels, missing
+decoder support, and decoder failures use the CPU reader. When the model runs on
+CUDA, CPU-decoded batches use pinned host buffers. Partial edge tiles are excluded
+from both modes. The JSON summary records the selected native level, X/Y spacing,
+actual decode batch counts, fallback reason, wall and process CPU time, and PyTorch
+allocator peak. Compare runs with equal `--level`, `--batch-size`, and `--batches`.
 
 The shared `dev_ml_pipelines` Doppler config supplies the managed
 `CLOUDFLARE_R2_CREDENTIALS` bundle. The repository wrapper gives DVC only the
