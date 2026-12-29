@@ -31,7 +31,6 @@ import {
   type ExternalDelivery,
   evaluateCompletionCandidate as evaluateDomainCompletionCandidate,
   type GeneratedDeliveryMetadataRevision,
-  getUnsatisfiedDependencies,
   getWorkItemSchedulingOwner,
   type KnowledgeScope,
   type KnowledgeScopeInput,
@@ -87,6 +86,8 @@ import {
   graphCycleQuery,
 } from "./queries/graph-cycle";
 import {
+  analyticsScopesQuery,
+  claimCandidatesQuery,
   type WorkItemPageRow,
   workItemPageQuery,
 } from "./queries/work-item-page";
@@ -403,6 +404,7 @@ export interface ClaimWorkItemInput extends WorkItemSelectionScope {
 export type ListWorkItemsInput = WorkItemSelectionScope;
 
 export interface ListWorkItemPageInput extends WorkItemSelectionScope {
+  readonly workItemIds?: readonly string[];
   readonly cursor?: string;
   readonly limit: number;
   readonly stage?: WorkStage;
@@ -883,6 +885,7 @@ const caseInsensitiveSelectionList = (values: readonly string[]): SQL =>
 
 const workItemSelectionWhere = (
   scope: WorkItemSelectionScope,
+  source: "standalone" | "queue" = "standalone",
 ): SQL | undefined => {
   const normalizedScope = normalizeWorkItemSelectionScope(scope);
   const includeInitiativeIds = normalizedScope.includeInitiativeIds ?? [];
@@ -912,10 +915,16 @@ const workItemSelectionWhere = (
     );
   }
 
-  const ownerWhere =
-    ownerPredicates.length === 0
-      ? undefined
-      : sql`exists (
+  let ownerWhere: SQL | undefined;
+  if (ownerPredicates.length > 0) {
+    ownerWhere =
+      source === "queue"
+        // The page already chose the nearest ranked ancestor for every item.
+        ? sql`${workItem.id} in (
+            select descendant_id from scheduling_owners
+            where ${sql.join(ownerPredicates, sql` and `)}
+          )`
+        : sql`exists (
           with recursive selection_lineage(work_item_id, depth) as (
             select ${workItem.id}, 0
             union all
@@ -936,12 +945,21 @@ const workItemSelectionWhere = (
           select 1 from selection_owner
           where ${sql.join(ownerPredicates, sql` and `)}
         )`;
+  }
 
   const lineageTitleWhere = (
     titles: readonly string[],
     exclude: boolean,
   ): SQL | undefined => {
     if (titles.length === 0) return undefined;
+    if (source === "queue") {
+      const matches = sql`${workItem.id} in (
+        select descendant_id from lineage
+        inner join work_items ancestor on ancestor.id = lineage.ancestor_id
+        where lower(ancestor.title) in (${caseInsensitiveSelectionList(titles)})
+      )`;
+      return exclude ? sql`not (${matches})` : matches;
+    }
     const lineageExists = sql`exists (
       with recursive selection_lineage(work_item_id) as (
         select ${workItem.id}
@@ -1329,7 +1347,11 @@ const translateForeignKeyError = (
 };
 
 export class WorkGraphRepository {
-  constructor(private readonly db: Db | DbTransaction) {}
+  constructor(private readonly connection: Db | DbTransaction | (() => Db)) {}
+
+  private get db(): Db | DbTransaction {
+    return typeof this.connection === "function" ? this.connection() : this.connection;
+  }
 
   async listKnowledgeScopes(
     input: ListKnowledgeScopesInput = {},
@@ -2096,7 +2118,10 @@ export class WorkGraphRepository {
           workItemPageQuery({
             ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
             limit: input.limit,
-            selectionWhere: workItemSelectionWhere(input),
+            selectionWhere: and(
+              workItemSelectionWhere(input, "queue"),
+              input.workItemIds && inArray(workItem.id, input.workItemIds),
+            ),
             ...(input.stage === undefined ? {} : { stage: input.stage }),
           }),
         );
@@ -2125,6 +2150,11 @@ export class WorkGraphRepository {
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
+  }
+
+  async assertWorkItemExists(workItemId: string): Promise<void> {
+    requireIdentifier(workItemId, "invalid_work_item_id");
+    await this.requireWorkItemExists(this.db, workItemId);
   }
 
   async getWorkItem(workItemId: string): Promise<WorkItemReadModel> {
@@ -2209,7 +2239,7 @@ export class WorkGraphRepository {
     requireIdentifier(workItemId, "invalid_work_item_id");
     return this.db.transaction(
       async (transaction) => {
-        const graph = await this.loadGraph(transaction);
+        const graph = await this.loadGraph(transaction, workItemId);
         return resolveDomainWorkItemContext(
           graph,
           workItemId,
@@ -2994,7 +3024,9 @@ export class WorkGraphRepository {
       repository,
       number,
     );
-    const graph = await this.loadSchedulingGraph(transaction);
+    const graph = createWorkGraph({
+      workItems: await this.loadLineage(transaction, workItemId),
+    });
     const item = graph.workItems.find(({ id }) => id === workItemId);
     if (!item) throw workItemNotFound(workItemId);
     const owner = getWorkItemSchedulingOwner(graph, item);
@@ -3231,40 +3263,47 @@ export class WorkGraphRepository {
     }
   }
 
-  async recordExternalDelivery(input: ExternalDelivery): Promise<ExternalDelivery> {
-    const normalized = normalizeExternalDelivery(input);
-    return this.db.transaction(async (transaction) => {
-      await transaction
-        .insert(externalDelivery)
-        .values({
-          ...normalized,
-          receivedAt: new Date(normalized.receivedAt),
-          ingestedAt: new Date(normalized.ingestedAt),
-        })
-        .onConflictDoNothing();
-      const [stored] = await transaction
-        .select()
-        .from(externalDelivery)
-        .where(
-          and(
-            eq(externalDelivery.provider, normalized.provider),
-            eq(externalDelivery.externalId, normalized.externalId),
-          ),
-        )
-        .limit(1);
-      if (!stored) throw new Error("External delivery insert returned no row.");
-      if (stored.payloadDigest !== normalized.payloadDigest) {
-        throw new WorkGraphError(
-          "external_delivery_reused",
-          `External delivery ${normalized.provider}/${normalized.externalId} was replayed with a different payload.`,
-        );
-      }
+  // Receipts are immutable. A conflicting insert waits for the winner, so a
+  // subsequent read sees the original digest without a separate BEGIN/COMMIT.
+  async insertExternalDeliveries(inputs: readonly ExternalDelivery[]) {
+    if (!inputs.length) return [];
+    const rows = inputs.map((input) => {
+      const item = normalizeExternalDelivery(input);
       return {
-        ...stored,
-        receivedAt: stored.receivedAt.toISOString(),
-        ingestedAt: stored.ingestedAt.toISOString(),
+        ...item,
+        receivedAt: new Date(item.receivedAt),
+        ingestedAt: new Date(item.ingestedAt),
       };
     });
+    return this.db.insert(externalDelivery).values(rows).onConflictDoNothing()
+      .returning({ externalId: externalDelivery.externalId, payloadDigest: externalDelivery.payloadDigest });
+  }
+
+  async recordExternalDelivery(input: ExternalDelivery): Promise<ExternalDelivery> {
+    const normalized = normalizeExternalDelivery(input);
+    if ((await this.insertExternalDeliveries([normalized])).length) return normalized;
+    const [stored] = await this.db
+      .select()
+      .from(externalDelivery)
+      .where(
+        and(
+          eq(externalDelivery.provider, normalized.provider),
+          eq(externalDelivery.externalId, normalized.externalId),
+        ),
+      )
+      .limit(1);
+    if (!stored) throw new Error("External delivery insert returned no row.");
+    if (stored.payloadDigest !== normalized.payloadDigest) {
+      throw new WorkGraphError(
+        "external_delivery_reused",
+        `External delivery ${normalized.provider}/${normalized.externalId} was replayed with a different payload.`,
+      );
+    }
+    return {
+      ...stored,
+      receivedAt: stored.receivedAt.toISOString(),
+      ingestedAt: stored.ingestedAt.toISOString(),
+    };
   }
 
   async recordEvidenceObservation(
@@ -4415,9 +4454,8 @@ export class WorkGraphRepository {
     transaction: DbTransaction,
     input: EvaluateCompletionCandidateInput,
   ): Promise<StoredCompletionCandidateEvaluation> {
-    const graph = await this.loadSchedulingGraph(transaction);
-    const item = graph.workItems.find(({ id }) => id === input.workItemId);
-    if (!item) throw workItemNotFound(input.workItemId);
+    const { workItemId } = input;
+    const lineage = await this.loadLineage(transaction, workItemId);
     const [assignedPolicy] = await transaction
       .select({ policy: completionPolicyRevision })
       .from(workItemCompletionPolicy)
@@ -4434,12 +4472,12 @@ export class WorkGraphRepository {
           ),
         ),
       )
-      .where(eq(workItemCompletionPolicy.workItemId, item.id))
+      .where(eq(workItemCompletionPolicy.workItemId, workItemId))
       .limit(1);
     if (!assignedPolicy) {
       throw new WorkGraphError(
         "invalid_completion_policy",
-        `Work item ${item.id} has no completion policy.`,
+        `Work item ${workItemId} has no completion policy.`,
       );
     }
     const implementationPullRequests = (
@@ -4455,7 +4493,7 @@ export class WorkGraphRepository {
         )
         .where(
           and(
-            eq(workItemPullRequest.workItemId, item.id),
+            eq(workItemPullRequest.workItemId, workItemId),
             eq(workItemPullRequest.role, "implementation"),
           ),
         )
@@ -4476,7 +4514,7 @@ export class WorkGraphRepository {
     });
     const implementationCommits = implementationPullRequests.flatMap(
       ({ repository, headSha, acceptedHeadSha, mergeCommitSha }) =>
-        [headSha, acceptedHeadSha, mergeCommitSha]
+        [...new Set([headSha, acceptedHeadSha, mergeCommitSha])]
           .filter((commitSha): commitSha is string => commitSha !== null)
           .map((commitSha) => ({ repository, commitSha })),
     );
@@ -4520,7 +4558,7 @@ export class WorkGraphRepository {
         ),
       )
       .where(
-        eq(workItemPullRequestCurrentDeliveryResolution.workItemId, item.id),
+        eq(workItemPullRequestCurrentDeliveryResolution.workItemId, workItemId),
       );
     for (const { resolution } of resolutions) {
       const identity = `${resolution.repository}\0${resolution.number}`;
@@ -4544,34 +4582,13 @@ export class WorkGraphRepository {
         });
       }
     }
-    const [unfinishedChild] = await transaction
-      .select({ id: workItem.id })
-      .from(workItemHierarchy)
-      .innerJoin(workItem, eq(workItem.id, workItemHierarchy.childWorkItemId))
-      .where(
-        and(
-          eq(workItemHierarchy.parentWorkItemId, item.id),
-          eq(workItem.lifecycle, "open"),
-        ),
-      )
-      .limit(1);
-    const [blockingAttention] = await transaction
-      .select({ id: attentionRequest.id })
-      .from(attentionRequest)
-      .leftJoin(
-        attentionResolution,
-        eq(attentionResolution.attentionRequestId, attentionRequest.id),
-      )
-      .where(
-        and(
-          eq(attentionRequest.workItemId, item.id),
-          eq(attentionRequest.blocking, true),
-          isNull(attentionResolution.id),
-        ),
-      )
-      .limit(1);
+    const readiness = await this.loadReadinessFacts(
+      transaction,
+      workItemId,
+      lineage.map(({ id }) => id),
+    );
     const evaluated = evaluateDomainCompletionCandidate({
-      workItemId: item.id,
+      workItemId,
       policy: {
         ...assignedPolicy.policy,
         createdAt: assignedPolicy.policy.createdAt.toISOString(),
@@ -4579,10 +4596,9 @@ export class WorkGraphRepository {
       implementationPullRequests,
       evidence,
       deliveryTargetRequirements,
-      hasUnfinishedChildren: unfinishedChild !== undefined,
-      hasUnsatisfiedDependencies:
-        getUnsatisfiedDependencies(graph, item.id).length > 0,
-      hasUnresolvedBlockingAttention: blockingAttention !== undefined,
+      hasUnfinishedChildren: readiness.hasUnfinishedDirectChildren,
+      hasUnsatisfiedDependencies: readiness.hasUnsatisfiedDependencies,
+      hasUnresolvedBlockingAttention: readiness.hasUnresolvedBlockingAttention,
       evaluatedAt: input.evaluatedAt,
     });
     await transaction
@@ -4611,7 +4627,7 @@ export class WorkGraphRepository {
     await transaction
       .insert(workItemCompletionCandidate)
       .values({
-        workItemId: item.id,
+        workItemId,
         evaluationId: input.id,
         projectedAt: new Date(evaluated.evaluatedAt),
       })
@@ -4719,7 +4735,7 @@ export class WorkGraphRepository {
       ]),
     );
     if (!replayed) return null;
-    return this.requireLoadedGraphWorkItem(transaction, normalized.id);
+    return this.requireGraphWorkItem(transaction, normalized.id);
   }
 
   private requireValidChildSchedulingScope(
@@ -4775,16 +4791,6 @@ export class WorkGraphRepository {
       .rank;
   }
 
-  private async requireLoadedGraphWorkItem(
-    transaction: DbTransaction,
-    workItemId: string,
-  ): Promise<WorkItem> {
-    const graph = await this.loadGraph(transaction);
-    const stored = graph.workItems.find(({ id }) => id === workItemId);
-    if (!stored) throw workItemNotFound(workItemId);
-    return stored;
-  }
-
   private async createWorkItemInTransaction(
     transaction: DbTransaction,
     normalized: WorkItem,
@@ -4834,7 +4840,7 @@ export class WorkGraphRepository {
         schedulingProjectId: scheduling.projectId,
       },
     });
-    return this.requireLoadedGraphWorkItem(transaction, normalized.id);
+    return this.requireGraphWorkItem(transaction, normalized.id);
   }
 
   async moveWorkItemPriority(
@@ -5297,23 +5303,14 @@ export class WorkGraphRepository {
 
         const scopes = [] as AnalyticsExportScope[];
         if (events.length > 0) {
-          const graph = await this.loadSchedulingGraph(transaction);
-          scopes.push(
-            ...graph.workItems
-              .map((item) => {
-                const owner = getWorkItemSchedulingOwner(graph, item);
-                return {
-                  workItemId: item.id,
-                  projectId: owner.schedulingProjectId,
-                  initiativeId: owner.schedulingInitiativeId,
-                };
-              })
-              .sort((left, right) => {
-                if (left.workItemId < right.workItemId) return -1;
-                if (left.workItemId > right.workItemId) return 1;
-                return 0;
-              }),
+          const rows = await transaction.execute<AnalyticsExportScope & Record<string, unknown>>(
+            analyticsScopesQuery,
           );
+          scopes.push(...rows.sort((left, right) => {
+            if (left.workItemId < right.workItemId) return -1;
+            if (left.workItemId > right.workItemId) return 1;
+            return 0;
+          }));
         }
         const capturedAt = await readDatabaseClock(transaction);
 
@@ -6193,11 +6190,6 @@ export class WorkGraphRepository {
       if (!completedLease) {
         throw leaseNotCurrent(input.leaseId, input.epoch);
       }
-      const graphBeforeRelease =
-        input.outcome === "released"
-          ? await this.loadSchedulingGraph(transaction)
-          : null;
-
       const updated = await transaction
         .update(workItem)
         .set({ lifecycle: input.outcome })
@@ -6250,77 +6242,42 @@ export class WorkGraphRepository {
       return {
         lease: completedLease,
         unblockedWorkItemIds:
-          graphBeforeRelease === null
-            ? []
-            : await this.findNewlyReadyWorkItemIds(
-                transaction,
-                graphBeforeRelease,
-                completedAt,
-              ),
+          input.outcome === "released"
+            ? await this.findNewlyReadyWorkItemIds(transaction, input.workItemId)
+            : [],
       };
     });
   }
 
   private async findNewlyReadyWorkItemIds(
     transaction: DbTransaction,
-    graphBeforeRelease: WorkGraph,
-    releasedAt: Date,
+    releasedId: string,
   ): Promise<readonly string[]> {
-    const graphAfterRelease = await this.loadSchedulingGraph(transaction);
-    const currentLeases = await transaction
-      .select()
-      .from(lease)
-      .where(isNull(lease.endedAt));
-    const unresolvedBlockingAttention = await transaction
-      .select({ workItemId: attentionRequest.workItemId })
-      .from(attentionRequest)
-      .leftJoin(
-        attentionResolution,
-        eq(attentionResolution.attentionRequestId, attentionRequest.id),
-      )
-      .where(
-        and(
-          eq(attentionRequest.blocking, true),
-          isNull(attentionResolution.id),
-        ),
-      );
-    const leasesByWorkItemId = new Map(
-      currentLeases.map((storedLease) => [
-        storedLease.workItemId,
-        storedLease,
-      ]),
-    );
-    const workItemIdsNeedingAttention = new Set(
-      unresolvedBlockingAttention.map(({ workItemId }) => workItemId),
-    );
-    const operationalState = (workItemId: string) => {
-      const currentLease = leasesByWorkItemId.get(workItemId);
-      return {
-        currentLease: currentLease
-          ? { expiresAt: currentLease.expiresAt.getTime() }
-          : null,
-        now: releasedAt.getTime(),
-        hasUnresolvedBlockingAttention:
-          workItemIdsNeedingAttention.has(workItemId),
-      };
-    };
-
-    return graphBeforeRelease.workItems
-      .filter(
-        ({ id }) =>
-          projectWorkItemStage(
-            graphBeforeRelease,
-            id,
-            operationalState(id),
-          ) === "blocked" &&
-          projectWorkItemStage(
-            graphAfterRelease,
-            id,
-            operationalState(id),
-          ) === "ready",
-      )
-      .map(({ id }) => id)
-      .sort((left, right) => left.localeCompare(right));
+    // Only the direct parent and dependents (including inherited dependencies)
+    // could have lost a blocker. A stale lease is recoverable but never ready.
+    const ready = await transaction
+      .select({ id: workItem.id })
+      .from(workItem)
+      .where(and(
+        sql`${workItem.id} in (
+          with recursive affected(id) as (
+            select dependent_work_item_id from work_item_dependencies
+            where blocker_work_item_id = ${releasedId}
+            union
+            select child_work_item_id from work_item_hierarchy
+            join affected on parent_work_item_id = affected.id
+          )
+          select id from affected
+          union
+          select parent_work_item_id from work_item_hierarchy
+          where child_work_item_id = ${releasedId}
+        )`,
+        claimableWorkItemWhere(),
+        sql`not exists (
+          select 1 from leases where work_item_id = ${workItem.id} and ended_at is null
+        )`,
+      ));
+    return ready.map(({ id }) => id).sort((a, b) => a.localeCompare(b));
   }
 
   async listLeases(
@@ -7015,40 +6972,31 @@ export class WorkGraphRepository {
   ): Promise<readonly PriorityLineageRow[]> {
     return transaction.execute<PriorityLineageRow>(sql`
       with recursive
-        all_lineage(descendant_id, ancestor_id) as (
-          select candidate.id, candidate.id
-          from work_items candidate
-          union all
-          select lineage.descendant_id, hierarchy.parent_work_item_id
-          from all_lineage lineage
-          inner join work_item_hierarchy hierarchy
-            on hierarchy.child_work_item_id = lineage.ancestor_id
-        ),
-        effective_waits(waiting_id, blocker_id) as (
-          select distinct waiting.id, dependency.blocker_work_item_id
-          from work_items waiting
-          inner join all_lineage lineage
-            on lineage.descendant_id = waiting.id
-          inner join work_item_dependencies dependency
-            on dependency.dependent_work_item_id = lineage.ancestor_id
-          inner join work_items blocker
-            on blocker.id = dependency.blocker_work_item_id
-          where waiting.lifecycle = 'open'
-            and blocker.lifecycle = 'open'
-        ),
-        reverse_reachable(work_item_id) as (
-          select ${workItemId}::text
+        -- Walk from the requested blocker to its dependents. Their children
+        -- inherit the wait, even through a closed parent. Only open tickets
+        -- donate priority or propagate another dependency.
+        reverse_reachable(work_item_id, inherited) as (
+          select ${workItemId}::text, false
           union
-          select waits.waiting_id
+          select next_item.id, true
           from reverse_reachable reachable
-          inner join effective_waits waits
-            on waits.blocker_id = reachable.work_item_id
+          join work_items source on source.id = reachable.work_item_id
+          cross join lateral (
+            select dependent_work_item_id as id
+            from work_item_dependencies
+            where blocker_work_item_id = source.id and source.lifecycle = 'open'
+            union all
+            select child_work_item_id
+            from work_item_hierarchy
+            where parent_work_item_id = source.id and reachable.inherited
+          ) next_item
         ),
         candidate_lineage(candidate_id, work_item_id, depth) as (
           select reachable.work_item_id, candidate.id, 0
           from reverse_reachable reachable
           inner join work_items candidate
             on candidate.id = reachable.work_item_id
+          where not reachable.inherited or candidate.lifecycle = 'open'
           union all
           select
             lineage.candidate_id,
@@ -7449,10 +7397,8 @@ export class WorkGraphRepository {
     await this.writeWorkItemPriorityRanks(transaction, orderedIds);
   }
 
-  private async loadSchedulingGraph(
-    transaction: DbTransaction,
-  ): Promise<WorkGraph> {
-    const workItems = await transaction
+  private selectWorkItems(transaction: DbTransaction, filter?: SQL) {
+    return transaction
       .select({
         id: workItem.id,
         title: workItem.title,
@@ -7475,7 +7421,28 @@ export class WorkGraphRepository {
         workItemPriorityContext,
         eq(workItemPriorityContext.workItemId, workItem.id),
       )
+      .where(filter)
       .orderBy(workItem.createdAt, workItem.id);
+  }
+
+  private async loadLineage(transaction: DbTransaction, id: string) {
+    const items = await this.selectWorkItems(transaction, sql`${workItem.id} in (
+      with recursive lineage(id) as (
+        select ${id}::text
+        union
+        select parent_work_item_id from work_item_hierarchy
+        join lineage on child_work_item_id = lineage.id
+      )
+      select id from lineage
+    )`);
+    if (items.length === 0) throw workItemNotFound(id);
+    return items;
+  }
+
+  private async loadSchedulingGraph(
+    transaction: DbTransaction,
+  ): Promise<WorkGraph> {
+    const workItems = await this.selectWorkItems(transaction);
     const dependencies = await transaction
       .select({
         dependentWorkItemId: workItemDependency.dependentWorkItemId,
@@ -7490,8 +7457,17 @@ export class WorkGraphRepository {
     return createWorkGraph({ workItems, dependencies });
   }
 
-  private async loadGraph(transaction: DbTransaction): Promise<WorkGraph> {
-    const schedulingGraph = await this.loadSchedulingGraph(transaction);
+  private async loadGraph(
+    transaction: DbTransaction,
+    contextFor?: string,
+  ): Promise<WorkGraph> {
+    // Context inheritance follows parents only, never dependency edges.
+    const schedulingGraph = contextFor === undefined
+      ? await this.loadSchedulingGraph(transaction)
+      : { workItems: await this.loadLineage(transaction, contextFor), dependencies: [] };
+    const ids = contextFor === undefined
+      ? undefined
+      : schedulingGraph.workItems.map(({ id }) => id);
 
     const contexts = await transaction
       .select({
@@ -7500,6 +7476,7 @@ export class WorkGraphRepository {
         content: workItemContext.content,
       })
       .from(workItemContext)
+      .where(ids && inArray(workItemContext.workItemId, ids))
       .orderBy(workItemContext.workItemId, workItemContext.kind);
     const architectureDecisions = await transaction
       .select({
@@ -7509,6 +7486,7 @@ export class WorkGraphRepository {
         role: workItemArchitectureDecision.role,
       })
       .from(workItemArchitectureDecision)
+      .where(ids && inArray(workItemArchitectureDecision.workItemId, ids))
       .orderBy(
         workItemArchitectureDecision.workItemId,
         workItemArchitectureDecision.url,
@@ -7520,6 +7498,7 @@ export class WorkGraphRepository {
         url: workItemReference.url,
       })
       .from(workItemReference)
+      .where(ids && inArray(workItemReference.workItemId, ids))
       .orderBy(workItemReference.workItemId, workItemReference.url);
     const pullRequests = (
       await transaction
@@ -7541,6 +7520,12 @@ export class WorkGraphRepository {
           observedAt: pullRequest.observedAt,
         })
         .from(pullRequest)
+        .where(ids && sql`exists (
+          select 1 from ${workItemPullRequest}
+          where ${workItemPullRequest.repository} = ${pullRequest.repository}
+            and ${workItemPullRequest.number} = ${pullRequest.number}
+            and ${inArray(workItemPullRequest.workItemId, ids)}
+        )`)
         .orderBy(pullRequest.repository, pullRequest.number)
     ).map(
       ({
@@ -7565,6 +7550,7 @@ export class WorkGraphRepository {
         role: workItemPullRequest.role,
       })
       .from(workItemPullRequest)
+      .where(ids && inArray(workItemPullRequest.workItemId, ids))
       .orderBy(
         workItemPullRequest.workItemId,
         workItemPullRequest.repository,
@@ -7652,8 +7638,10 @@ export class WorkGraphRepository {
     transaction: DbTransaction,
     workItemId: string,
   ): Promise<WorkItem> {
-    const graph = await this.loadSchedulingGraph(transaction);
-    const item = graph.workItems.find(({ id }) => id === workItemId);
+    const [item] = await this.selectWorkItems(
+      transaction,
+      eq(workItem.id, workItemId),
+    );
     if (!item) throw workItemNotFound(workItemId);
     return item;
   }
@@ -7687,28 +7675,11 @@ export class WorkGraphRepository {
   ): Promise<string | null> {
     let candidateIds: readonly string[];
     if (requestedWorkItemId === undefined) {
-      const claimableIds = new Set(
-        (
-          await transaction
-            .select({ id: workItem.id })
-            .from(workItem)
-            .where(
-              and(
-                claimableWorkItemWhere(undefined, {
-                  requireNoLeaseHistory: true,
-                }),
-                workItemSelectionWhere(scope),
-              ),
-            )
-        ).map(({ id }) => id),
+      await transaction.execute(sql`set local jit = off`);
+      const rows = await transaction.execute<{ id: string }>(
+        claimCandidatesQuery(workItemSelectionWhere(scope, "queue")),
       );
-      const graph = await this.loadSchedulingGraph(transaction);
-      candidateIds = orderWorkItemsByPriority(
-        graph,
-        await this.loadKnowledgeScopes(transaction),
-      )
-        .map(({ id }) => id)
-        .filter((id) => claimableIds.has(id));
+      candidateIds = rows.map(({ id }) => id);
     } else {
       candidateIds = [requestedWorkItemId];
     }
