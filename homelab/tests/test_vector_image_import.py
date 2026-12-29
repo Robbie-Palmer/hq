@@ -14,7 +14,8 @@ IMPORTER = (
     / "hosts/vector-development/scripts/import-pathologize-gpu-image.py"
 )
 SPEC = importlib.util.spec_from_file_location("vector_image_import", IMPORTER)
-assert SPEC is not None and SPEC.loader is not None
+assert SPEC is not None
+assert SPEC.loader is not None
 importer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(importer)
 
@@ -109,8 +110,9 @@ class ImageImportTests(unittest.TestCase):
         member = tarfile.TarInfo("unexpected")
         member.type = tarfile.XHDTYPE
         member.pax_headers = {"path": "ignored"}
+        archive = io.BytesIO(make_archive(extra=member))
         with self.assertRaisesRegex(ValueError, "unexpected member type"):
-            importer.archive_image(io.BytesIO(make_archive(extra=member)))
+            importer.archive_image(archive)
 
     def test_rejects_duplicate_json_fields_case_insensitively(self) -> None:
         with self.assertRaisesRegex(ValueError, "duplicate fields"):
@@ -140,6 +142,7 @@ class ImageImportTests(unittest.TestCase):
         self.assertEqual(k3s.call_args.args, ("crictl", "inspecti", REFERENCE))
 
     def test_no_reference_is_returned_if_cri_only_knows_the_tag(self) -> None:
+        archive = io.BytesIO(make_archive())
         with (
             patch.object(
                 importer, "k3s", side_effect=["", "", '{"status":{"repoDigests":[]}}']
@@ -148,4 +151,4 @@ class ImageImportTests(unittest.TestCase):
             patch.object(importer, "monotonic", side_effect=[0, 11]),
             self.assertRaisesRegex(ValueError, "CRI could not resolve"),
         ):
-            importer.import_archive(io.BytesIO(make_archive()), importer.TAG, DIGEST)
+            importer.import_archive(archive, importer.TAG, DIGEST)

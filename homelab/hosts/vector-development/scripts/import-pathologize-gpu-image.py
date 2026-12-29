@@ -18,6 +18,7 @@ BLOB_PATH = re.compile(r"blobs/sha256/[0-9a-f]{64}")
 UPLOAD_LIMIT = 16 * 1024**3
 METADATA_LIMIT = 1024 * 1024
 VECTOR_HOST = "vector-development"
+CONTAINERD_NAMESPACE = "k8s.io"
 UPLOAD_END = b"pathologize-image-upload-complete\n"
 
 
@@ -59,35 +60,39 @@ def receive_archive(peer: socket.socket, archive: BinaryIO) -> None:
     archive.seek(0)
 
 
-def archive_image(archive: BinaryIO) -> tuple[str, str]:
-    names: set[str] = set()
+def read_archive_metadata(archive: BinaryIO) -> tuple[set[str], dict[str, object]]:
+    members: set[str] = set()
     metadata = {}
     with tarfile.open(fileobj=archive, mode="r:", tarinfo=ImageTarMember) as image:
         for member in image:
             name = member.name
-            if name in names or len(names) >= 1024:
+            if name in members or len(members) >= 1024:
                 raise ValueError("image archive contains duplicate or too many entries")
-            names.add(name)
+            members.add(name)
             if member.isdir() and name in {"blobs", "blobs/sha256"}:
                 continue
             if not member.isreg() or member.sparse is not None:
                 raise ValueError("image archive contains an unexpected member type")
             if BLOB_PATH.fullmatch(name):
                 continue
-            if name not in {"oci-layout", "index.json", "manifest.json"}:
-                raise ValueError("image archive contains an unexpected member")
-            if not 0 < member.size <= METADATA_LIMIT:
-                raise ValueError("invalid image metadata size")
-            entry = image.extractfile(member)
-            if entry is None:
-                raise ValueError("missing image metadata")
-            with entry:
-                metadata[name] = json.load(entry, object_pairs_hook=unique_metadata)
+            metadata[name] = read_metadata_member(image, member)
+    return members, metadata
 
-    if metadata.get("oci-layout") != {"imageLayoutVersion": "1.0.0"}:
-        raise ValueError("a Docker OCI archive is required")
-    index = metadata["index.json"]
-    if index["schemaVersion"] != 2:
+
+def read_metadata_member(image: tarfile.TarFile, member: tarfile.TarInfo) -> object:
+    if member.name not in {"oci-layout", "index.json", "manifest.json"}:
+        raise ValueError("image archive contains an unexpected member")
+    if not 0 < member.size <= METADATA_LIMIT:
+        raise ValueError("invalid image metadata size")
+    entry = image.extractfile(member)
+    if entry is None:
+        raise ValueError("missing image metadata")
+    with entry:
+        return json.load(entry, object_pairs_hook=unique_metadata)
+
+
+def image_target(index: object) -> tuple[str, str]:
+    if not isinstance(index, dict) or index.get("schemaVersion") != 2:
         raise ValueError("unsupported image index")
     targets = []
     for manifest in index["manifests"]:
@@ -107,8 +112,15 @@ def archive_image(archive: BinaryIO) -> tuple[str, str]:
         targets.append((name, manifest["digest"]))
     if len(targets) != 1 or not DIGEST.fullmatch(targets[0][1]):
         raise ValueError("expected one tagged benchmark image")
-    tag, digest = targets[0]
-    if f"blobs/sha256/{digest[7:]}" not in names:
+    return targets[0]
+
+
+def archive_image(archive: BinaryIO) -> tuple[str, str]:
+    members, metadata = read_archive_metadata(archive)
+    if metadata.get("oci-layout") != {"imageLayoutVersion": "1.0.0"}:
+        raise ValueError("a Docker OCI archive is required")
+    tag, digest = image_target(metadata["index.json"])
+    if f"blobs/sha256/{digest[7:]}" not in members:
         raise ValueError("image manifest is missing")
     archive.seek(0)
     return tag, digest
@@ -127,7 +139,14 @@ def k3s(*args: str, stdin: BinaryIO | None = None) -> str:
 
 
 def containerd_digest(reference: str) -> str | None:
-    images = k3s("ctr", "--namespace", "k8s.io", "images", "list", f"name=={reference}")
+    images = k3s(
+        "ctr",
+        "--namespace",
+        CONTAINERD_NAMESPACE,
+        "images",
+        "list",
+        f"name=={reference}",
+    )
     for line in images.splitlines()[1:]:
         fields = line.split()
         if len(fields) >= 3 and fields[0] == reference:
@@ -141,7 +160,7 @@ def import_archive(archive: BinaryIO, tag: str, digest: str) -> str:
     k3s(
         "ctr",
         "--namespace",
-        "k8s.io",
+        CONTAINERD_NAMESPACE,
         "images",
         "import",
         "--local",
@@ -155,7 +174,16 @@ def import_archive(archive: BinaryIO, tag: str, digest: str) -> str:
     )
     if containerd_digest(tag) != digest:
         raise ValueError("containerd did not import the submitted manifest")
-    k3s("ctr", "--namespace", "k8s.io", "images", "tag", "--force", tag, reference)
+    k3s(
+        "ctr",
+        "--namespace",
+        CONTAINERD_NAMESPACE,
+        "images",
+        "tag",
+        "--force",
+        tag,
+        reference,
+    )
     if containerd_digest(reference) != digest:
         raise ValueError("containerd could not verify the digest alias")
 
