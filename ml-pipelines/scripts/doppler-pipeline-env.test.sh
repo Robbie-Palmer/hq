@@ -8,10 +8,47 @@ trap 'rm -rf -- "${fixture}"' EXIT
 cat >"${fixture}/mise" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ "${1:-}" == "--cd" ]]; then
+  printf '%s\n' "$*" >"${FAKE_DVC_MISE_ARGS}"
+  printf '%s\n' "${FAKE_UV_PATH}"
+  exit 0
+fi
 [[ "${CLOUDFLARE_R2_CREDENTIALS}" == '{"managed":true}' ]]
 printf '%s\n' "$*" >"${FAKE_MISE_ARGS}"
 SH
 chmod +x "${fixture}/mise"
+
+cat >"${fixture}/doppler" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >"${FAKE_DOPPLER_ARGS}"
+SH
+chmod +x "${fixture}/doppler"
+
+cat >"${fixture}/uv" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >"${FAKE_UV_ARGS}"
+pwd >"${FAKE_UV_CWD}"
+SH
+chmod +x "${fixture}/uv"
+
+env \
+  -u DOPPLER_ML_PIPELINES_PROJECT \
+  -u DOPPLER_ML_PIPELINES_CONFIG \
+  -u DOPPLER_PIPELINE_ENV_WRAPPED \
+  -u AWS_ACCESS_KEY_ID \
+  -u AWS_SECRET_ACCESS_KEY \
+  -u R2_ACCESS_KEY_ID \
+  -u R2_SECRET_ACCESS_KEY \
+  FAKE_DOPPLER_ARGS="${fixture}/doppler.args" \
+  PATH="${fixture}:${PATH}" \
+  DOPPLER_PROJECT=homelab \
+  bash "${script_dir}/doppler-pipeline-env.sh" dvc status
+
+grep -Fq 'run --project personal-site --config dev_ml_pipelines -- bash' \
+  "${fixture}/doppler.args"
+grep -Fq -- 'dvc status' "${fixture}/doppler.args"
 
 env \
   -u GH_TOKEN \
@@ -65,6 +102,22 @@ if grep -Fq -- '--pass-env OPENROUTER_API_KEY' "${fixture}/managed-ci.args"; the
   exit 1
 fi
 grep -Fq -- '-- dvc push' "${fixture}/managed-ci.args"
+
+mkdir "${fixture}/pipeline"
+(
+  cd "${fixture}/pipeline"
+  FAKE_DVC_MISE_ARGS="${fixture}/dvc-mise.args" \
+  FAKE_UV_ARGS="${fixture}/uv.args" \
+  FAKE_UV_CWD="${fixture}/uv.cwd" \
+  FAKE_UV_PATH="${fixture}/uv" \
+  PATH="${fixture}:${PATH}" \
+    bash "${script_dir}/dvc.sh" status --cloud
+)
+
+grep -Fq -- "--cd ${script_dir}/.. which uv" "${fixture}/dvc-mise.args"
+grep -Fq -- "run --project ${script_dir}/../dvc-tool --frozen -- dvc status --cloud" \
+  "${fixture}/uv.args"
+grep -Fxq -- "${fixture}/pipeline" "${fixture}/uv.cwd"
 
 cat >"${fixture}/consumer" <<'SH'
 #!/usr/bin/env bash

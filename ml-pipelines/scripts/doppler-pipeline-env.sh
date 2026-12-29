@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-project="${DOPPLER_PROJECT:-personal-site}"
+project="${DOPPLER_ML_PIPELINES_PROJECT:-personal-site}"
 config="${DOPPLER_ML_PIPELINES_CONFIG:-dev_ml_pipelines}"
 
 credentials_available() {
