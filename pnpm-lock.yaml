@@ -710,7 +710,7 @@ importers:
         version: link:../finance-money
       read-excel-file:
         specifier: ^9.0.0
-        version: 9.3.14
+        version: 9.3.31
     devDependencies:
       '@types/node':
         specifier: ^24
@@ -1775,7 +1775,7 @@ importers:
         version: 10.0.1(react@19.3.0)
       read-excel-file:
         specifier: ^9.0.0
-        version: 9.3.14
+        version: 9.3.31
       reading-time:
         specifier: ^1.5.0
         version: 1.5.0
@@ -10499,8 +10499,8 @@ packages:
     resolution: {integrity: sha512-E8LUcbtBWt20bbl2YoHfx4ZDBdxVTfOKtCZn9cDSJ4l6/nuoApcpIBcj47t2wZoVX8g2ZHuMHbiShgCR1T5Sog==}
     engines: {node: '>=0.10.0'}
 
-  read-excel-file@9.3.14:
-    resolution: {integrity: sha512-rfEpNMthm/REIpSCLnGTrQD5aW+U9rrhFuGYF+XRO8Soz+7b+rAOW1z2vJbNiEINbFPbjRW16vz0KnX41Si9qw==}
+  read-excel-file@9.3.31:
+    resolution: {integrity: sha512-ALcn1yccoTcDTsfJD/KbymMo1ncHd1vjLYse4OPhqOu0i85nnYTCLSbF96TFASjIV1fjDQuNvbpvZNMNr7z45A==}
     engines: {node: '>=18'}
 
   read-package-json-fast@3.0.2:
@@ -10803,8 +10803,8 @@ packages:
     resolution: {integrity: sha512-42tBVwLWnaQvW5zc4HbZrTuWccECCZfBi92FDuwtqxasH+JbPB3/FOKb1m222K42R4WxuxzzMsTswfzgtSu64Q==}
     engines: {node: '>=11.0.0'}
 
-  saxen@11.2.0:
-    resolution: {integrity: sha512-2bG564AAJcm/3vyZC0Uhs/mACrH+4AHMaKHKAB2M5xMqomUZa27FQ7MYaQGFKVcJk/MVzSEQ34A8QZWW+eiWEw==}
+  saxen@12.1.0:
+    resolution: {integrity: sha512-qyi+ljLwiapQQ7oECy2z8s1d+WIdfJI36BqwtQm2COwNShJxbKPro4vDgjkEiEQ4aNoxN5LFUoptSJJD9d/img==}
     engines: {node: '>= 20.12'}
 
   saxes@6.0.0:
@@ -20679,10 +20679,10 @@ snapshots:
 
   react@19.3.0: {}
 
-  read-excel-file@9.3.14:
+  read-excel-file@9.3.31:
     dependencies:
       fflate: 0.8.4
-      saxen: 11.2.0
+      saxen: 12.1.0
       unzipper-esm: 0.13.3
       worker-f: 0.1.21
 
@@ -21207,7 +21207,7 @@ snapshots:
 
   sax@1.6.1: {}
 
-  saxen@11.2.0: {}
+  saxen@12.1.0: {}
 
   saxes@6.0.0:
     dependencies:
