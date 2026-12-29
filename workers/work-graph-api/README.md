@@ -113,7 +113,9 @@ only reverting the queue reader; there is no schema or database-role change.
 The CLI opts in with `X-Work-Graph-Cache: read`. Use `refresh` to replace a
 cached response. Ordinary API traffic, controller reads and production smoke
 checks stay live. Authorization runs before every edge lookup. The named
-Cloudflare cache partitions JSON by caller, URL and Worker version. API writes
+Cloudflare cache partitions JSON by caller, URL and Worker version. Only the
+issue time, validity times and token ID may rotate across otherwise identical
+Access service assertions. Authorization still runs before every lookup. API writes
 rotate an opaque generation at `api-cache/v1/generation` in the existing R2 bucket.
 The bucket receives no cached ticket bodies. Invalidation failures log a warning
 and entries expire normally. Direct database and observer writes rely on expiry.

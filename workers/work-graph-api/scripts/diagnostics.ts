@@ -7,6 +7,7 @@ try {
       from: { type: "string" },
       to: { type: "string" },
       monitor: { type: "boolean" },
+      observer: { type: "boolean" },
     },
   });
   const end = values.to ? new Date(values.to) : new Date();
@@ -21,6 +22,7 @@ try {
   const result = await diagnose(
     {
       token: process.env.CLOUDFLARE_DIAGNOSTICS_API_TOKEN ?? "",
+      includeObserver: values.observer === true,
       accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? "",
       analyticsBucketName: "work-graph-private-analytics",
       hyperdriveId: process.env.WORK_GRAPH_HYPERDRIVE_ID ?? "",

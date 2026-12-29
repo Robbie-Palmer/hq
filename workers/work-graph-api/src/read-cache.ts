@@ -16,6 +16,25 @@ export function readLifetime(path: string): number {
   return 0;
 }
 
+// Access authenticates before this Worker; these claims only partition reads
+// after authorization. Preserve the entire assertion for non-service tokens.
+function accessPartition(assertion: string | null) {
+  if (!assertion) return null;
+  try {
+    const parts = assertion.split(".");
+    if (parts.length !== 3 || !parts[1]) return assertion;
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (typeof claims.common_name !== "string" || !claims.common_name ||
+        typeof claims.iss !== "string" || !claims.iss || !Array.isArray(claims.aud) ||
+        !claims.aud.length || claims.sub !== "") return assertion;
+    // Service-token assertions are minted repeatedly for the same principal.
+    const { iat, exp, nbf, jti, ...stable } = claims;
+    return stable;
+  } catch {
+    return assertion;
+  }
+}
+
 export class ReadCache {
   constructor(
     private readonly bucket: R2Bucket,
@@ -42,7 +61,7 @@ export class ReadCache {
       const cache = await this.openCache();
       const digest = createHash("sha256").update(JSON.stringify([
         this.version, generation, identity.principalId, identity.authorityProfileId,
-        request.headers.get("CF-Access-Jwt-Assertion"),
+        accessPartition(request.headers.get("CF-Access-Jwt-Assertion")),
         request.headers.get("CF-Access-Client-Id"),
         request.headers.get("Authorization"), request.headers.get("Cookie"),
         request.url,
@@ -55,6 +74,7 @@ export class ReadCache {
           "Content-Type": "application/json",
           "Cache-Control": "private, no-store",
           [expiresHeader]: expires,
+          "X-Work-Graph-Cache-Status": "hit",
         } }) };
       }
       const until = String(Date.now() + ttl * 1000);
@@ -63,6 +83,7 @@ export class ReadCache {
           if (response.status !== 200 || !response.headers.get("Content-Type")?.includes("application/json")) return;
           try {
             response.headers.set(expiresHeader, until);
+            response.headers.set("X-Work-Graph-Cache-Status", mode === "refresh" ? "refresh" : "miss");
             response.headers.set("Cache-Control", "private, no-store");
             await cache.put(key, new Response(response.clone().body, { headers: {
               "Content-Type": "application/json",

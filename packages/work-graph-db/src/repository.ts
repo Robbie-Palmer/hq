@@ -1347,7 +1347,11 @@ const translateForeignKeyError = (
 };
 
 export class WorkGraphRepository {
-  constructor(private readonly db: Db | DbTransaction) {}
+  constructor(private readonly connection: Db | DbTransaction | (() => Db)) {}
+
+  private get db(): Db | DbTransaction {
+    return typeof this.connection === "function" ? this.connection() : this.connection;
+  }
 
   async listKnowledgeScopes(
     input: ListKnowledgeScopesInput = {},
@@ -3259,42 +3263,47 @@ export class WorkGraphRepository {
     }
   }
 
-  async recordExternalDelivery(input: ExternalDelivery): Promise<ExternalDelivery> {
-    const normalized = normalizeExternalDelivery(input);
-    return this.db.transaction(async (transaction) => {
-      const inserted = await transaction
-        .insert(externalDelivery)
-        .values({
-          ...normalized,
-          receivedAt: new Date(normalized.receivedAt),
-          ingestedAt: new Date(normalized.ingestedAt),
-        })
-        .onConflictDoNothing()
-        .returning();
-      if (inserted.length > 0) return normalized;
-      const [stored] = await transaction
-        .select()
-        .from(externalDelivery)
-        .where(
-          and(
-            eq(externalDelivery.provider, normalized.provider),
-            eq(externalDelivery.externalId, normalized.externalId),
-          ),
-        )
-        .limit(1);
-      if (!stored) throw new Error("External delivery insert returned no row.");
-      if (stored.payloadDigest !== normalized.payloadDigest) {
-        throw new WorkGraphError(
-          "external_delivery_reused",
-          `External delivery ${normalized.provider}/${normalized.externalId} was replayed with a different payload.`,
-        );
-      }
+  // Receipts are immutable. A conflicting insert waits for the winner, so a
+  // subsequent read sees the original digest without a separate BEGIN/COMMIT.
+  async insertExternalDeliveries(inputs: readonly ExternalDelivery[]) {
+    if (!inputs.length) return [];
+    const rows = inputs.map((input) => {
+      const item = normalizeExternalDelivery(input);
       return {
-        ...stored,
-        receivedAt: stored.receivedAt.toISOString(),
-        ingestedAt: stored.ingestedAt.toISOString(),
+        ...item,
+        receivedAt: new Date(item.receivedAt),
+        ingestedAt: new Date(item.ingestedAt),
       };
     });
+    return this.db.insert(externalDelivery).values(rows).onConflictDoNothing()
+      .returning({ externalId: externalDelivery.externalId, payloadDigest: externalDelivery.payloadDigest });
+  }
+
+  async recordExternalDelivery(input: ExternalDelivery): Promise<ExternalDelivery> {
+    const normalized = normalizeExternalDelivery(input);
+    if ((await this.insertExternalDeliveries([normalized])).length) return normalized;
+    const [stored] = await this.db
+      .select()
+      .from(externalDelivery)
+      .where(
+        and(
+          eq(externalDelivery.provider, normalized.provider),
+          eq(externalDelivery.externalId, normalized.externalId),
+        ),
+      )
+      .limit(1);
+    if (!stored) throw new Error("External delivery insert returned no row.");
+    if (stored.payloadDigest !== normalized.payloadDigest) {
+      throw new WorkGraphError(
+        "external_delivery_reused",
+        `External delivery ${normalized.provider}/${normalized.externalId} was replayed with a different payload.`,
+      );
+    }
+    return {
+      ...stored,
+      receivedAt: stored.receivedAt.toISOString(),
+      ingestedAt: stored.ingestedAt.toISOString(),
+    };
   }
 
   async recordEvidenceObservation(

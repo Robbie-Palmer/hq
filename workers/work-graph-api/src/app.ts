@@ -3104,6 +3104,7 @@ export const createWorkGraphApp = (
       console.info({
         message: "Work Graph request usage",
         event: "request_usage",
+        cacheStatus: context.res.headers.get("X-Work-Graph-Cache-Status") ?? "bypass",
         requestId,
         method: context.req.method,
         // A cache hit ends at middleware. Use the matched endpoint template.

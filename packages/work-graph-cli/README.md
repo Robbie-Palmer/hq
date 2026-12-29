@@ -291,7 +291,10 @@ disable the cache. Evidence history remains available through the REST
 collection.
 
 The CLI shares display reads across worktrees using the same directory and
-credentials. The Worker sets an absolute expiration shared by both cache layers.
+credentials. A private SQLite database keeps up to 256 display responses per
+credential set. Concurrent readers wait up to one second for an in-progress read
+before falling back to the API. A write also invalidates unfinished reads.
+The Worker sets an absolute expiration shared by both cache layers.
 Queue pages last 45 seconds, critical paths and dependencies five minutes,
 contexts one hour, and project and initiative metadata 24 hours. Cached context
 can include older pull request evidence. Use `work-graph ready --fresh` or add

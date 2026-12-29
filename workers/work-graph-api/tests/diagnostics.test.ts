@@ -88,6 +88,23 @@ function sender(results: unknown[]) {
 }
 
 describe("production diagnostics", () => {
+  it("counts observer activity without including delivery IDs or raw messages", async () => {
+    const data = responses();
+    const send = sender([...data.slice(0, 4), { result: { events: { events: [
+      { source: { disposition: "processed", deliveryId: "private-id" } },
+      { source: '{"disposition":"unmatched"}' },
+      { source: "unstructured log" },
+      { source: { operation: "github-batch", databaseQueries: 17 } },
+      { source: { operation: "github-reconciliation" } },
+    ] } } }, data.at(-1)]);
+    const result = await diagnose({ ...config, includeObserver: true }, start, end, send);
+    expect(result.observer).toEqual({
+      processed: 1, unmatched: 1, failed: 0, ignored: 0, reconciliations: 1, queueDatabaseQueries: 17,
+    });
+    expect(JSON.stringify(result)).not.toContain("private-id");
+    expect(send.mock.calls[4]?.[1]?.body).toContain("work-graph-github-observer");
+  });
+
   it("queries the same time window and production scope with the dedicated token", async () => {
     const send = sender(responses());
     const result = await diagnose(config, start, end, send);
@@ -297,6 +314,7 @@ describe("production diagnostics", () => {
         source: {
           method: "GET",
           route: "/api/critical-path",
+          cacheStatus: "miss",
           databaseQueryCount: 6,
           databaseResultRowCount: 12,
           databaseResultBytesEstimated: 2_000,
@@ -313,11 +331,13 @@ describe("production diagnostics", () => {
       sender(responses({ usage })),
     );
 
+    expect(result.apiMinutesWithQueries).toBe(1);
     expect(result.usageByRoute).toEqual([
       {
         method: "GET",
         route: "/api/critical-path",
         requests: 1,
+        cacheHits: 0, cacheMisses: 1, cacheRefreshes: 0,
         databaseQueries: 6,
         databaseResultRows: 12,
         databaseResultBytesEstimated: 2_000,
@@ -330,6 +350,7 @@ describe("production diagnostics", () => {
         method: "GET",
         route: "/api/work-items",
         requests: 2,
+        cacheHits: 0, cacheMisses: 0, cacheRefreshes: 0,
         databaseQueries: 5,
         databaseResultRows: 15,
         databaseResultBytesEstimated: 1_500,

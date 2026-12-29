@@ -5,11 +5,15 @@ This Worker is the only public ingress for Work Graph. It accepts
 checks the App installation and repository against explicit allowlists, and
 queues eligible JSON payloads unchanged with their delivery ID and SHA-256 digest.
 After authentication and policy checks, the observer returns HTTP 204 for
-unfinished workflow runs and scheduled runs of this repository's Work Graph
-production health and analytics workflows. These create no queue message or database receipt.
+unfinished workflow runs and explicitly listed scheduled health checks, backups,
+drift checks and analytics runs in this repository. These create no queue message
+or database receipt.
 Manual runs and other completed workflows remain eligible for correlation.
 The queue consumer uses the Work Graph database through Hyperdrive to record
 delivery dispositions, refresh PR snapshots, and append correlated evidence.
+It inserts new immutable receipts together, then handles each delivery independently.
+Duplicates still undergo digest validation. If the batch insert fails, the consumer
+falls back to individual inserts so one malformed delivery cannot block its peers.
 
 The Access-protected `work-graph.robbiepalmer.me` hostname remains separate.
 The observer has no route or binding that can call the Work Graph API.
@@ -65,8 +69,8 @@ mise run //workers/work-graph-observer:check
 mise run //workers/work-graph-observer:deploy
 ```
 
-The deploy task loads runtime values from Doppler, installs the three Worker
-secrets, and deploys the queue producer and bounded consumer configuration.
+The deploy task loads runtime values from Doppler, publishes code and secrets
+in one version, and deploys the queue producer and bounded consumer configuration.
 It requires `WORK_GRAPH_HYPERDRIVE_ID`. Work Graph API CD deploys this Worker
 after the database migration and API smoke test. Infrastructure provisioning
 does not deploy the consumer independently.

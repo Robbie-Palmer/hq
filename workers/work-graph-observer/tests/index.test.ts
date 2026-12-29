@@ -115,6 +115,7 @@ describe("Work Graph GitHub observer", () => {
       workflow_run: { ...run, path, event },
     }), env);
     expect((await send(".github/workflows/work-graph-production-health.yml")).status).toBe(204);
+    expect((await send(".github/workflows/tailnet-drift.yml")).status).toBe(204);
     const analytics = ".github/workflows/work-graph-analytics.yml";
     expect((await send(analytics)).status).toBe(204);
     expect((await send(analytics, "workflow_dispatch")).status).toBe(202);

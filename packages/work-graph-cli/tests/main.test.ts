@@ -2414,3 +2414,29 @@ describe("persistent display cache", () => {
     }
   });
 });
+
+it("coalesces concurrent reads and keeps other credentials isolated", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "work-graph-concurrent-"));
+  const env = { WORK_GRAPH_API_URL: API_URL, WORK_GRAPH_CACHE_DIR: directory };
+  const serve = () => {
+    const result = response({ items: [], nextCursor: null });
+    result.headers.set("X-Work-Graph-Cache-Until", String(Date.now() + 45000));
+    return result;
+  };
+  try {
+    const clients = [harness(serve, env), harness(serve, env), harness(serve, env)];
+    const codes = await Promise.all(clients.map((client) => client.run(["ready"])));
+    expect(codes).toEqual([0, 0, 0]);
+    expect(clients.flatMap((client) => client.requests)).toHaveLength(1);
+    const other = harness(serve, {
+      ...env,
+      WORK_GRAPH_CF_ACCESS_ALLOWED_ORIGINS: new URL(API_URL).origin,
+      WORK_GRAPH_CF_ACCESS_CLIENT_ID: "second",
+      WORK_GRAPH_CF_ACCESS_CLIENT_SECRET: "test",
+    });
+    expect(await other.run(["ready"])).toBe(0);
+    expect(other.requests).toHaveLength(1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
