@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 from pathologize_tiler import DeviceDecodeUnavailableError, DicomLevelMetadata
 
@@ -88,6 +89,50 @@ def test_decoder_failure_falls_back_for_rest_of_run(
     ]
 
 
+@pytest.mark.parametrize("channel_error", [1, 2])
+def test_pixel_gate_selects_decode_path(
+    monkeypatch: pytest.MonkeyPatch,
+    level: DicomLevelMetadata,
+    channel_error: int,
+) -> None:
+    torch = MagicMock(int16=np.int16, abs=np.abs)
+    torch.zeros.return_value.__iadd__.return_value = torch.zeros.return_value
+    torch.zeros.return_value.item.return_value = 12.5
+    torch.cuda.max_memory_reserved.return_value = 1024
+    cpu_rgb = np.array([[[[0, 45, 255]]]], dtype=np.uint8)
+    cuda_rgb = np.array([[[[channel_error, 45, 255]]]], dtype=np.uint8)
+    host_batch = MagicMock(return_value=SimpleNamespace(to=cpu_rgb.astype))
+    device_batch = MagicMock(return_value=SimpleNamespace(to=cuda_rgb.astype))
+    monkeypatch.setattr("wsi_analysis.dicom_inference._decoder_for", lambda *_: (MagicMock(), None))
+    monkeypatch.setattr("wsi_analysis.dicom_inference._host_batch", host_batch)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._device_batch", device_batch)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._model_result", lambda *_: 0.0)
+
+    report = _run(
+        torch,
+        MagicMock(),
+        MagicMock(),
+        level,
+        InferenceOptions(decode="cuda", batch_size=4),
+        "cuda",
+    )
+
+    if channel_error == 1:
+        assert (report.cpu_batches, report.cuda_batches) == (0, 2)
+        assert report.cuda_pixel_oracle_max_error == 1
+        assert report.fallback_reason is None
+        assert host_batch.call_count == 1  # CPU reference for the pixel check.
+        assert device_batch.call_count == 4  # Pixel check, warm-up, and two timed batches.
+    else:
+        assert (report.cpu_batches, report.cuda_batches) == (2, 0)
+        assert report.cuda_pixel_oracle_max_error is None
+        assert (
+            report.fallback_reason == "CUDA pixels differ from CPU reference (max channel error 2)"
+        )
+        assert host_batch.call_count == 4
+        assert device_batch.call_count == 1
+
+
 def test_device_batch_packs_on_stream(
     monkeypatch: pytest.MonkeyPatch,
     level: DicomLevelMetadata,
@@ -153,3 +198,14 @@ def test_inference_cli_cpu(
     assert report["peak_torch_cuda_reserved_bytes"] is None
     assert report["logit_sum"] == 12.5
     torchvision.models.resnet18.assert_called_once_with(weights=None)
+
+
+def test_missing_model_dependencies_explain_platform_requirement(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def missing_import(module: str) -> None:
+        raise ImportError(module)
+
+    monkeypatch.setattr("wsi_analysis.dicom_inference.import_module", missing_import)
+    assert main(["infer-dicom", "slide.dcm", "--device=cpu"]) == 2
+    assert "model extra installs them on Linux x86-64 only" in capsys.readouterr().out

@@ -119,7 +119,7 @@ def _check_cuda_pixels(
 ) -> int:
     expected = _host_batch(torch, slide, level, coordinates, "cuda")
     actual = _device_batch(torch, slide, level, coordinates, decoder)
-    max_error = int((expected.to(torch.int16) - actual.to(torch.int16)).abs().max().item())
+    max_error = int(torch.abs(expected.to(torch.int16) - actual.to(torch.int16)).max().item())
     if max_error > 1:
         raise DeviceDecodeUnavailableError(
             f"CUDA pixels differ from CPU reference (max channel error {max_error})"
@@ -238,7 +238,10 @@ def infer_dicom(
         torch = import_module("torch")
         torchvision = import_module("torchvision")
     except (ImportError, OSError) as error:
-        raise ValueError("install the WSI Analysis model extra for DICOM inference") from error
+        raise ValueError(
+            "DICOM inference requires PyTorch and torchvision. "
+            "The WSI Analysis model extra installs them on Linux x86-64 only."
+        ) from error
     selected_device = _select_device(torch, options.device)
     torch.manual_seed(0)
     model = torchvision.models.resnet18(weights=None).eval().to(selected_device)

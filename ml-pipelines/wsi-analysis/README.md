@@ -36,6 +36,9 @@ Run a local, randomly initialized ResNet-18 on complete native tiles from a DICO
 file or series directory. This measures inference plumbing and throughput.
 The logits have no diagnostic interpretation.
 
+The pilot commands below install the model dependencies on Linux x86-64 only,
+including when the model runs on CPU.
+
 ```bash
 mise run //ml-pipelines/wsi-analysis:infer -- /path/to/series --device=cpu
 mise run //ml-pipelines/wsi-analysis:infer -- /path/to/series --device=cuda --decode=cpu
