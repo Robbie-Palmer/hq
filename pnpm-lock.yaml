@@ -710,7 +710,7 @@ importers:
         version: link:../finance-money
       read-excel-file:
         specifier: ^9.0.0
-        version: 9.3.31
+        version: 9.3.32
     devDependencies:
       '@types/node':
         specifier: ^24
@@ -1775,7 +1775,7 @@ importers:
         version: 10.0.1(react@19.3.0)
       read-excel-file:
         specifier: ^9.0.0
-        version: 9.3.31
+        version: 9.3.32
       reading-time:
         specifier: ^1.5.0
         version: 1.5.0
@@ -10496,8 +10496,8 @@ packages:
     resolution: {integrity: sha512-E8LUcbtBWt20bbl2YoHfx4ZDBdxVTfOKtCZn9cDSJ4l6/nuoApcpIBcj47t2wZoVX8g2ZHuMHbiShgCR1T5Sog==}
     engines: {node: '>=0.10.0'}
 
-  read-excel-file@9.3.31:
-    resolution: {integrity: sha512-ALcn1yccoTcDTsfJD/KbymMo1ncHd1vjLYse4OPhqOu0i85nnYTCLSbF96TFASjIV1fjDQuNvbpvZNMNr7z45A==}
+  read-excel-file@9.3.32:
+    resolution: {integrity: sha512-qu5feQ80Irz3yjmOI+FCwn6KLlZC+YKBG719J5sO4OeuYTVYxs1ycsMC8bG5G5ZsrJZQukgD8EIcTH0u2amGrg==}
     engines: {node: '>=18'}
 
   read-package-json-fast@3.0.2:
@@ -20672,7 +20672,7 @@ snapshots:
 
   react@19.3.0: {}
 
-  read-excel-file@9.3.31:
+  read-excel-file@9.3.32:
     dependencies:
       fflate: 0.8.4
       saxen: 12.1.0
