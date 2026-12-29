@@ -115,11 +115,13 @@ class ImageImportTests(unittest.TestCase):
             importer.archive_image(archive)
 
     def test_rejects_duplicate_json_fields_case_insensitively(self) -> None:
-        with self.assertRaisesRegex(ValueError, "duplicate fields"):
-            json.loads(
-                '{"manifests":[],"Manifests":[]}',
-                object_pairs_hook=importer.unique_metadata,
-            )
+        for key in ("Manifests", "manife\u017fts"):
+            metadata = json.dumps({"manifests": [], key: []})
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, "duplicate fields"),
+            ):
+                json.loads(metadata, object_pairs_hook=importer.unique_metadata)
 
     def test_cri_verifies_exact_alias(self) -> None:
         archive = io.BytesIO(make_archive())

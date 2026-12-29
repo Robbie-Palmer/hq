@@ -35,7 +35,7 @@ class ImageTarMember(tarfile.TarInfo):
 
 def unique_metadata(pairs: list[tuple[str, object]]) -> dict[str, object]:
     # Containerd matches JSON struct fields case-insensitively.
-    if len({key.lower() for key, _ in pairs}) != len(pairs):
+    if len({key.casefold() for key, _ in pairs}) != len(pairs):
         raise ValueError("image metadata contains duplicate fields")
     return dict(pairs)
 
