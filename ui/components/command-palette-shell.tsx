@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { cn } from "@hq/ui/styles";
 import { Search } from "lucide-react";
 import posthog from "posthog-js";
 import {
@@ -21,10 +23,8 @@ import type {
   PaletteProject,
   PaletteTechnology,
 } from "@/components/command-palette-types";
-import { Button } from "@/components/ui/button";
 import { useIsMac } from "@/hooks/use-is-mac";
 import { recoverFromStaleChunk } from "@/lib/browser/stale-chunk-recovery";
-import { cn } from "@/lib/generic/styles";
 
 const CommandPaletteDialog = lazy(() =>
   import("./command-palette").then(

@@ -1,0 +1,85 @@
+---
+title: "PDR 021: Reuse each source image across pathology products"
+date: "2026-11-12"
+status: "Proposed"
+evidence:
+  - title: "GTEx histology source product"
+    url: "https://github.com/Robbie-Palmer/hq/pull/2205"
+  - title: "CAMELYON ROI source product"
+    url: "https://github.com/Robbie-Palmer/hq/pull/2181"
+  - title: "TCGA image-genomics source product"
+    url: "https://github.com/Robbie-Palmer/hq/pull/2186"
+---
+
+## Context
+
+Pathologize source products increasingly refer to the same pixels. AIRAQc uses
+24 TCGA slides. BCSS refers to 151 TCGA breast slides. MoNuSAC and CryoNuSeg
+retain links to their TCGA source slides. A general TCGA product now proposes
+11,901 diagnostic-slide records. Acquiring another copy for every product that
+uses the same slide adds cost and time to analysis.
+
+The wider image portfolio is already larger than this machine. The figures
+recorded in merged products and current pull requests give a known lower bound
+of about 12.8 decimal TB:
+
+| Source                                               | Recorded source bytes | Notes                                                                                                                        |
+| ---------------------------------------------------- | --------------------: | ---------------------------------------------------------------------------------------------------------------------------- |
+| GTEx histology                                       |              8.555 TB | One IDC DICOM representation. The roughly 8 TB AnVIL SVS corpus represents the same biological material in another encoding. |
+| CAMELYON16 and compatible CAMELYON17 training slides |            about 3 TB | The source product describes 449 whole-slide records.                                                                        |
+| Colorectal multistain epithelium                     |            470.971 GB | Eighteen image-mask archives with 13,179 pairs.                                                                              |
+| PANDA                                                |            411.900 GB | 10,616 development slides and 10,516 masks.                                                                                  |
+| SegPath                                              |            305.526 GB | 158,687 H\&E and registered-mask pairs.                                                                                      |
+| CPTAC-COAD DICOM conversion                          |             70.234 GB | Existing Pathologize registry source.                                                                                        |
+| AIRAQc public pilot                                  |             15.814 GB | Twenty-four TCGA slides and masks. These overlap the TCGA portfolio.                                                         |
+| Smaller acquired image and annotation sources        |           about 10 GB | BCSS annotations, SICAPv2, PanNuke, GrandQC, MoNuSAC, NuCLS, and CryoNuSeg.                                                  |
+
+This lower bound excludes the bytes for 11,901 TCGA diagnostic slides, 1,081
+CPTAC-LSCC slides, and 100 PAIP 2019 slides. TCGA alone likely adds 6 to 8 TB
+if the whole release is retained. That range extrapolates the mean of the
+registered 50-slide AIRAQc collection and its fixed 24-slide pilot. It is a
+capacity assumption, not a measured TCGA total. The controlled EGA single-cell
+source and the PXD064700 proteomics source add another 1.676 TB, but they do not
+belong in an image repository.
+
+Researchers also need to revise annotations independently of source images.
+Even annotation data can grow into gigabytes, as the 3.288 GB BCSS annotation
+snapshot demonstrates. Retaining every tile and embedding from exploratory work
+can use more space than the source catalogue and compete with evidence needed
+to reproduce released results.
+
+## Proposed decision
+
+Let authorized consumers reuse a verified source image across products without
+acquiring another copy. A consumer must be able to identify the exact image and
+source-product revision, check the terms of use, and trace different encodings
+back to their origins. Source products retain ownership of publisher identities,
+rights, checksums, native labels, and retrieval evidence.
+
+Releasing corrected annotations must preserve the source image, coordinate
+system, and correction history. Preserve the evidence needed to reproduce a
+released result, including derived evidence when regeneration would produce a
+different result. Consumers must be able to tell which evidence is retained and
+which depends on future acquisition or regeneration.
+
+Apply source access terms to images and each use of them. Reuse across products
+must preserve the distinction between public, accepted-terms, and controlled
+material.
+
+## Evaluation
+
+Accept the proposal when two independent pathology products use one verified
+TCGA slide without requiring separate copies, and a corrected annotation
+release still leads a reviewer to the exact slide and coordinate system. From
+a clean environment, a consumer must be able to recover the declared evidence
+for a released result after temporary derivatives have been removed. Verify
+that consumers can discover the evidence they are entitled to use under each
+access tier.
+
+## Consequences
+
+Several products can study one slide while corrected annotations and
+task-specific evidence change independently. Products take on a responsibility
+to explain their evidence availability. A result that depends on reacquiring
+images from a publisher can become harder to reproduce if the source changes
+or withdraws access.

@@ -1,12 +1,12 @@
-import { Network } from "lucide-react";
-import Link from "next/link";
 import {
   Card,
   CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@hq/ui/card";
+import { Network } from "lucide-react";
+import Link from "next/link";
 import type { InitiativeWithProjects } from "@/lib/api/initiatives";
 import { InitiativeStatusBadge } from "./initiative-status-badge";
 

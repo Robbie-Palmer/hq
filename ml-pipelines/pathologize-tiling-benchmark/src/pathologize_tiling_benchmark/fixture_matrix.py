@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import os
@@ -8,8 +7,6 @@ import platform
 import shutil
 import subprocess
 import time
-import urllib.request
-import zipfile
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
 from importlib.metadata import PackageNotFoundError, version
@@ -18,6 +15,14 @@ from typing import Literal, Self
 from urllib.parse import urlsplit
 
 import fire
+from data_artifacts.acquisition import (
+    AcquisitionError,
+    HttpsMetadataClient,
+    extract_zip_archive,
+    install_https_artifact,
+    verify_file_integrity,
+)
+from data_artifacts.files import sha256_file
 from openslide import OpenSlide
 from pathologize_tiler import DicomSlide, probe_nvimagecodec
 from PIL import features
@@ -26,6 +31,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 MATRIX_PATH = Path("fixtures/wsi-decoder-matrix.json")
 REPORT_PATH = Path("reports/wsi-decoder-fixture-probes.json")
 SHA256_PATTERN = r"^[a-f0-9]{64}$"
+FIXTURE_DOWNLOAD_TIMEOUT_SECONDS = 120
+FIXTURE_USER_AGENT = "pathologize-tiling-benchmark/0.1"
+FIXTURE_REDIRECT_HOST_SUFFIXES = (".amazonaws.com",)
 
 
 class StrictModel(BaseModel):
@@ -223,46 +231,49 @@ def load_matrix(root: Path) -> FixtureMatrix:
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return sha256_file(path)
 
 
 def _verify_source(path: Path, source: SourceObject) -> None:
-    if path.stat().st_size != source.bytes:
-        raise ValueError(f"fixture size differs for {path}")
-    if _sha256(path) != source.sha256:
-        raise ValueError(f"fixture SHA-256 differs for {path}")
+    try:
+        verify_file_integrity(
+            path,
+            expected_bytes=source.bytes,
+            expected_sha256=source.sha256,
+        )
+    except AcquisitionError as error:
+        raise ValueError(str(error).replace("file ", "fixture ", 1)) from error
 
 
 def _download(source: SourceObject, destination: Path) -> None:
-    if urlsplit(source.url).scheme != "https":
-        raise ValueError(f"fixture source URL must use HTTPS: {source.url}")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_suffix(destination.suffix + ".partial")
-    temporary.unlink(missing_ok=True)
-    with (
-        urllib.request.urlopen(  # noqa: S310 - HTTPS is required above.
-            source.url, timeout=120
-        ) as response,
-        temporary.open("wb") as out,
-    ):
-        shutil.copyfileobj(response, out, length=1024 * 1024)
-    _verify_source(temporary, source)
-    temporary.replace(destination)
+    host = urlsplit(source.url).hostname
+    if host is None:
+        raise ValueError(f"fixture source URL has no host: {source.url}")
+    client = HttpsMetadataClient(
+        allowed_hosts=frozenset({host}),
+        user_agent=FIXTURE_USER_AGENT,
+        timeout_seconds=FIXTURE_DOWNLOAD_TIMEOUT_SECONDS,
+    )
+    try:
+        install_https_artifact(
+            client,
+            source.url,
+            destination,
+            expected_bytes=source.bytes,
+            expected_sha256=source.sha256,
+            artifact_kind="WSI fixture source",
+            allowed_redirect_hosts=client.allowed_hosts,
+            allowed_redirect_host_suffixes=FIXTURE_REDIRECT_HOST_SUFFIXES,
+        )
+    except AcquisitionError as error:
+        raise ValueError(str(error)) from error
 
 
 def _safe_extract(archive: Path, destination: Path) -> None:
-    destination.mkdir(parents=True, exist_ok=True)
-    destination_root = destination.resolve()
-    with zipfile.ZipFile(archive) as zipped:
-        for member in zipped.infolist():
-            member_path = (destination / member.filename).resolve()
-            if not member_path.is_relative_to(destination_root):
-                raise ValueError(f"archive member escapes fixture root: {member.filename}")
-        zipped.extractall(destination)
+    try:
+        extract_zip_archive(archive, destination)
+    except AcquisitionError as error:
+        raise ValueError("archive member escapes fixture root") from error
 
 
 def acquire_fixtures(root: Path, data_root: Path, profile: str) -> dict[str, int]:

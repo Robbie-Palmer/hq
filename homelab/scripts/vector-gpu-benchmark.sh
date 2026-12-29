@@ -5,8 +5,9 @@ namespace=gpu-benchmarks
 smoke_image=nvcr.io/nvidia/k8s/cuda-sample@sha256:7c7540bdf1f942d4fb6db97069fd6c289471b54ac29e3c7fcdf914cf77af7d41
 
 usage() {
-  echo "usage: vector-gpu-benchmark <create|profile|smoke|status|logs|delete|list> [arguments]" >&2
+  echo "usage: vector-gpu-benchmark <create|decode|profile|smoke|status|logs|delete|list> [arguments]" >&2
   echo "  create <run-id> <image@sha256:digest> [-- <container arguments...>]" >&2
+  echo "  decode <run-id> <image@sha256:digest>" >&2
   echo "  profile <run-id> <image@sha256:digest> -- <profiled command...>" >&2
   echo "  smoke [run-id]" >&2
   echo "  status|logs|delete <run-id>" >&2
@@ -150,6 +151,13 @@ case "${action}" in
       shift
     fi
     create_job benchmark "${run_id}" "${image}" null "$@"
+    ;;
+  decode)
+    [[ $# -eq 3 ]] || usage
+    decode_command='["pathologize-gpu-decode-benchmark"]'
+    create_job decode "$2" "$3" "${decode_command}" \
+      run \
+      --fixture-root=/opt/pathologize/fixtures/cptac-coad-dicom
     ;;
   profile)
     [[ $# -ge 5 && $4 == -- ]] || usage

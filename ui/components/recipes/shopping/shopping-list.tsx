@@ -1,5 +1,7 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { Input } from "@hq/ui/input";
 import {
   ArrowRight,
   Layers,
@@ -14,8 +16,6 @@ import {
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
 import { ShoppingCheckbox } from "@/components/recipes/shopping/shopping-checkbox";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import {
   type ShoppingListView,
   useShoppingListView,

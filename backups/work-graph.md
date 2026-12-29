@@ -10,7 +10,7 @@ The Work Graph has three complementary recovery mechanisms:
    bucket.
 
 The third layer reuses the tested recipe backup implementation without sharing
-its storage boundary. The Work Graph bucket, database login, R2 token, Doppler
+its storage boundary. The Work Graph bucket, database login, R2 credential, Doppler
 config, GitHub environment, workflow concurrency group, and failure issue are
 all separate.
 
@@ -93,10 +93,10 @@ endpoint. Use either `sslmode=verify-full`, or
 cluster-global roles, so the backup role itself is intentionally absent from
 the archive.
 
-Create a Cloudflare R2 API token with **Object Read & Write**, scoped only to
-`work-graph-database-backups`. Do not reuse the recipe backup token or a broad
-Terraform token. Read access is required for monthly promotion and upload
-verification.
+The reviewed bootstrap plan
+`infra/account-foundation/cloudflare-token-plans/r2-work-graph-backup.yaml`
+creates and rotates the bucket-scoped R2 credential. Its read access supports
+monthly promotion and upload verification.
 
 ### 3. Configure the backup environment
 
@@ -107,9 +107,12 @@ Create Doppler config `work-graph/prd_work_graph_backup` with:
 | `AGE_RECIPIENT` | Unmasked | Public `age1...` recipient |
 | `CLOUDFLARE_ACCOUNT_ID` | Unmasked | R2 account identifier |
 | `NEON_DATABASE_URL_UNPOOLED` | Masked | Direct URL for `work_graph_backup` |
-| `R2_ACCESS_KEY_ID` | Masked | Work Graph bucket-scoped R2 credential |
 | `R2_DATABASE_BACKUPS_BUCKET_NAME` | Unmasked | `work-graph-database-backups` |
-| `R2_SECRET_ACCESS_KEY` | Masked | Work Graph bucket-scoped R2 credential |
+
+The bootstrap stores the managed credential in
+`cloudflare-token-bootstrap/ops_provisioner` and delivers it to the GitHub
+environment as `CLOUDFLARE_R2_CREDENTIALS`; it does not belong in this Doppler
+config.
 
 Create GitHub environment `production-work-graph-backup` without required
 reviewers, because an approval gate would block scheduled runs. Restrict it to
@@ -119,8 +122,14 @@ protected branches, then sync the config:
 scripts/sync-doppler-github-envs.sh production-work-graph-backup
 ```
 
-Manually dispatch **Work Graph Database Backup** and confirm that its weekly
-archive and checksum exist before relying on the schedule.
+Dispatch **Cloudflare Token Bootstrap** from `main` with plan
+`infra/account-foundation/cloudflare-token-plans/r2-work-graph-backup.yaml`,
+checkpoint `rotate-r2-work-graph-backup`, and `apply` enabled. Approve its
+`production-cloudflare-token-bootstrap` deployment, then manually dispatch
+**Work Graph Database Backup**.
+
+Confirm that the weekly archive and checksum exist before relying on the
+schedule.
 
 ## Verify and restore
 
@@ -130,25 +139,19 @@ download, age authentication tag, and PostgreSQL archive structure:
 ```bash
 sha256sum --check work-graph-<timestamp>.dump.age.sha256
 AGE_IDENTITY_FILE=/secure/path/work-graph-backup-age-key.txt \
-  mise run //backups:verify -- work-graph-<timestamp>.dump.age
+  mise run //backups:verify -- "$PWD/work-graph-<timestamp>.dump.age"
 ```
 
-Create a new, empty scratch database. Never test a restore against production.
-Decrypt explicitly and restore without source ownership or privileges:
+Create an isolated scratch database. Never test a restore against production.
+The restore task resets the listed schemas, decrypts in a stream, and restores
+without source ownership or privileges:
 
 ```bash
 AGE_IDENTITY_FILE=/secure/path/work-graph-backup-age-key.txt \
-  mise run //backups:decrypt -- \
-  work-graph-<timestamp>.dump.age work-graph-<timestamp>.dump
-
-export SCRATCH_DATABASE_URL='<direct scratch database URL>'
-docker run \
-  --rm \
-  --interactive \
-  --env SCRATCH_DATABASE_URL \
-  postgres@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193 \
-  sh -c 'pg_restore --exit-on-error --no-owner --no-privileges --dbname "$SCRATCH_DATABASE_URL"' \
-  < work-graph-<timestamp>.dump
+SCRATCH_DATABASE_URL='<direct scratch database URL>' \
+SCRATCH_DATABASE_DROP_SCHEMAS=public,drizzle \
+CONFIRM_SCRATCH_DATABASE_RESET=1 \
+  mise run //backups:restore -- "$PWD/work-graph-<timestamp>.dump.age"
 ```
 
 Run this query against the scratch database and retain its output as drill

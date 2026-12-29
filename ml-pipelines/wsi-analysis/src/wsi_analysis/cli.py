@@ -5,7 +5,6 @@ from pathlib import Path
 
 import fire
 from pathologize_tiler import extract_tiles
-from pydantic import ValidationError
 
 from wsi_analysis.config import PROJECT_DIR, PipelineSettings
 from wsi_analysis.dataset import (
@@ -15,6 +14,7 @@ from wsi_analysis.dataset import (
     validate_pngs,
     write_inventory,
 )
+from wsi_analysis.dicom_inference import infer_dicom
 from wsi_analysis.models import DatasetInventory
 from wsi_analysis.pipeline import prepare_tiles
 
@@ -76,6 +76,7 @@ def main(command: Sequence[str] | None = None) -> int:
         fire.Fire(
             {
                 "inventory": application.inventory,
+                "infer-dicom": infer_dicom,
                 "prepare": application.prepare,
                 "tile": application.tile,
                 "validate": application.validate,
@@ -86,7 +87,7 @@ def main(command: Sequence[str] | None = None) -> int:
     except DatasetValidationError as error:
         print(error)
         return 1
-    except (OSError, ValidationError) as error:
+    except (OSError, ValueError) as error:
         print(f"Configuration error: {error}")
         return 2
     return 0

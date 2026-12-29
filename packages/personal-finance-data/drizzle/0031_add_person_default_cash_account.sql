@@ -1,0 +1,2 @@
+ALTER TABLE "financial_entity" ADD COLUMN "default_cash_account_id" uuid;--> statement-breakpoint
+ALTER TABLE "financial_entity" ADD CONSTRAINT "person_default_cash_account_fk" FOREIGN KEY ("household_id","default_cash_account_id") REFERENCES "public"."financial_account"("household_id","id") ON DELETE no action ON UPDATE no action;

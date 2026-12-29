@@ -1,7 +1,7 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import { useState } from "react";
-import { cn } from "@/lib/generic/styles";
 
 export function RecipeAvatar({
   name,

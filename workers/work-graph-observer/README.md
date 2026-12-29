@@ -3,7 +3,11 @@
 This Worker is the only public ingress for Work Graph. It accepts
 `POST /webhooks/github`, verifies GitHub's HMAC over the raw request body,
 checks the App installation and repository against explicit allowlists, and
-queues the unchanged JSON payload with its delivery ID and SHA-256 digest.
+queues eligible JSON payloads unchanged with their delivery ID and SHA-256 digest.
+After authentication and policy checks, the observer returns HTTP 204 for
+unfinished workflow runs and scheduled runs of this repository's Work Graph
+production health and analytics workflows. These create no queue message or database receipt.
+Manual runs and other completed workflows remain eligible for correlation.
 The queue consumer uses the Work Graph database through Hyperdrive to record
 delivery dispositions, refresh PR snapshots, and append correlated evidence.
 
@@ -78,7 +82,7 @@ The App ID and private key are installed as Worker secrets for scheduled
 reconciliation. They are used only to mint short-lived installation tokens and
 are never logged or returned by the webhook route.
 
-The Worker reconciles every six hours, at 17 minutes past the hour. It loads
+The Worker reconciles every twelve hours, at 24 minutes past the hour. It loads
 each open ticket's linked implementation PR, then fetches the PR, completed
 workflow runs, deployments, and deployment statuses for the exact head and
 merge commits. These facts pass through the same receipt, normalization,

@@ -1,3 +1,4 @@
+import { cn } from "@hq/ui/styles";
 import hedgehogDeskWizardPng from "@posthog/brand/hoggies/png/desk-wizard";
 import hedgehogHeartPng from "@posthog/brand/hoggies/png/heart";
 import { Logo } from "@posthog/brand/logo";
@@ -21,7 +22,6 @@ import {
   type PostHogApplicationLink,
   posthogApplication,
 } from "@/content/posthog";
-import { cn } from "@/lib/generic/styles";
 import { AgentPlatformSection } from "./agent-platform-section";
 import { CultureSection } from "./culture-section";
 import { PostHogFooterActions } from "./footer-actions";

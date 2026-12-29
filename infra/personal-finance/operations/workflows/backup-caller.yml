@@ -34,6 +34,7 @@ jobs:
       secret_config_ref: "doppler://personal-finance/backup"
       checkout_ref: ${{ github.sha }}
     secrets:
+      CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
       DOPPLER_TOKEN: ${{ secrets.PROJECT_BACKUP_DOPPLER_TOKEN }}
 
   restore:
@@ -47,4 +48,5 @@ jobs:
       subject: ${{ inputs.restore_drill_id }}
       checkout_ref: ${{ github.sha }}
     secrets:
+      CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
       DOPPLER_TOKEN: ${{ secrets.PROJECT_BACKUP_DOPPLER_TOKEN }}
