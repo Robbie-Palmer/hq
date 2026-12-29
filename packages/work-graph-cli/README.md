@@ -284,11 +284,21 @@ latest completion-candidate evaluation. The evaluation includes the policy ID
 and revision used to produce it. A null `completionCandidate` means no
 evaluation has been recorded. The CLI caches released and cancelled ticket
 details under `WORK_GRAPH_CACHE_DIR`, `$XDG_CACHE_HOME/work-graph`, or
-`$HOME/.cache/work-graph`, in that order. Open tickets always use the API. Run
+`$HOME/.cache/work-graph`, in that order. Open ticket details always use the API. Run
 `show <ticket> --refresh` when an audit needs delivery evidence that arrived
 after the terminal transition. Set `WORK_GRAPH_CACHE_DIR` to an empty value to
 disable the cache. Evidence history remains available through the REST
 collection.
+
+The CLI shares display reads across worktrees using the same directory and
+credentials. The Worker sets an absolute expiration shared by both cache layers.
+Queue pages last 45 seconds, critical paths and dependencies five minutes,
+contexts one hour, and project and initiative metadata 24 hours. Cached context
+can include older pull request evidence. Use `work-graph ready --fresh` or add
+`--fresh` to any read to bypass both layers. Claims, lease lookups and writes
+always go to the API. Local writes invalidate the local display cache. Changes
+by other clients can take up to the stated lifetime to appear locally.
+Setting `WORK_GRAPH_CACHE_DIR` to an empty value disables both layers.
 
 `completion-policy put` creates an immutable policy revision.
 `completion-policy assign` assigns a revision to a ticket and immediately

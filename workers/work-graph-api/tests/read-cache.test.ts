@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from "vitest";
+import { createWorkGraphApp, type WorkGraphApiRepository } from "../src/app";
+import { ReadCache, readLifetime } from "../src/read-cache";
+
+function fixture(databaseMetrics?: { queryCount: number; resultRowCount: number; resultBytesEstimated: number }) {
+  const entries = new Map<string, Response>();
+  const edge = {
+    match: async (key: Request) => entries.get(key.url)?.clone(),
+    put: async (key: Request, value: Response) => entries.set(key.url, value),
+  } as unknown as Cache;
+  let etag = "before";
+  const bucket = {
+    head: async () => ({ etag }),
+    put: async () => { etag = crypto.randomUUID(); },
+  } as unknown as R2Bucket;
+  const cache = new ReadCache(bucket, "version", async () => edge);
+  const listWorkItemPage = vi.fn(async () => []);
+  const repository = { listWorkItemPage } as unknown as WorkGraphApiRepository;
+  const app = createWorkGraphApp(repository, { readCache: cache, databaseMetrics });
+  const get = (mode = "read", client = "client-one", query = "") =>
+    app.request(`/api/work-items${query}`, {
+      headers: { "X-Work-Graph-Cache": mode, "CF-Access-Client-Id": client },
+    });
+  return { get, listWorkItemPage, cache, entries, bucket };
+}
+
+describe("authorized display read cache", () => {
+  it("reports cache hits under the endpoint with zero database queries", async () => {
+    const metrics = { queryCount: 1, resultRowCount: 0, resultBytesEstimated: 0 };
+    const { get, listWorkItemPage } = fixture(metrics);
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      const miss = await get();
+      metrics.queryCount = 0;
+      const hit = await get();
+      expect(listWorkItemPage).toHaveBeenCalledOnce();
+      expect(hit.headers.get("X-Request-Id")).not.toBe(miss.headers.get("X-Request-Id"));
+      expect(info).toHaveBeenCalledTimes(2);
+      expect(info).toHaveBeenLastCalledWith(expect.objectContaining({
+        event: "request_usage",
+        route: "/api/work-items",
+        requestId: hit.headers.get("X-Request-Id"),
+        databaseQueryCount: 0,
+        responseBytes: (await hit.arrayBuffer()).byteLength,
+        status: 200,
+      }));
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  it("isolates callers and queries, honors refresh, and invalidates generations", async () => {
+    const { get, listWorkItemPage, cache, entries } = fixture();
+    const first = await get();
+    const hit = await get();
+    expect(first.status).toBe(200);
+    expect(await hit.json()).toEqual(await first.json());
+    expect(hit.headers.get("Cache-Control")).toContain("no-store");
+    expect(hit.headers.get("X-Work-Graph-Cache-Until")).toBe(first.headers.get("X-Work-Graph-Cache-Until"));
+    expect(listWorkItemPage).toHaveBeenCalledTimes(1);
+    await get("read", "client-two");
+    await get("read", "client-one", "?limit=2");
+    await get("refresh");
+    await get("live");
+    expect(listWorkItemPage).toHaveBeenCalledTimes(5);
+    await cache.invalidate();
+    await get();
+    expect(listWorkItemPage).toHaveBeenCalledTimes(6);
+    expect([...entries.keys()].join()).not.toContain("client-one");
+  });
+
+  it("bypasses failed storage and never stores validation errors", async () => {
+    const { get, bucket, entries, listWorkItemPage } = fixture();
+    expect((await get("read", "client-one", "?limit=-1")).status).toBe(422);
+    expect(entries.size).toBe(0);
+    vi.spyOn(bucket, "head").mockRejectedValue(new Error("offline"));
+    expect((await get()).status).toBe(200);
+    expect(listWorkItemPage).toHaveBeenCalledOnce();
+    expect(entries.size).toBe(0);
+  });
+
+  it("keeps leases, detail snapshots and evidence live", () => {
+    for (const suffix of ["leases", "details", "notes", "evidence", "pull-requests"]) {
+      expect(readLifetime(`/api/work-items/t/${suffix}`)).toBe(0);
+    }
+    expect(readLifetime("/api/work-items")).toBe(45);
+    expect(readLifetime("/api/critical-path")).toBe(300);
+    expect(readLifetime("/api/work-items/t/dependencies")).toBe(300);
+    expect(readLifetime("/api/work-items/t/contexts")).toBe(3600);
+    expect(readLifetime("/api/knowledge-scopes")).toBe(86400);
+  });
+});

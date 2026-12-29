@@ -25,7 +25,7 @@ import {
 async function previousTerminalDisposition(
   transaction: DbTransaction,
   deliveryId: string,
-): Promise<GitHubDeliveryDisposition | undefined> {
+) {
   // Share the PR/link event lock so association and projection are atomic
   // with explicit links and concurrent consumers, including redeliveries.
   await transaction
@@ -34,18 +34,21 @@ async function previousTerminalDisposition(
     .where(eq(graphMutationLock.id, "event-sequence"))
     .for("update");
   const [previous] = await transaction
-    .select()
+    .select({
+      disposition: githubDeliveryProcessing.disposition,
+      commitSha: githubDeliveryProcessing.commitSha,
+    })
     .from(githubDeliveryProcessing)
     .where(eq(githubDeliveryProcessing.deliveryId, deliveryId));
   return previous?.disposition === "processed" ||
     previous?.disposition === "ignored"
-    ? previous.disposition
+    ? previous
     : undefined;
 }
 
 async function processObservation(
   transaction: DbTransaction,
-  delivery: GitHubDelivery,
+  raw: GitHubObservation | null,
   ingestedAt: string,
 ): Promise<{
   disposition: GitHubDeliveryDisposition;
@@ -58,7 +61,6 @@ async function processObservation(
   const recordDeliveryAction = async (observationId: string) => {
     await scopedRepository.recordDeliveryActionObservation(observationId);
   };
-  const raw = normalizeGitHubDelivery(delivery);
   const observation =
     raw === null
       ? null
@@ -164,7 +166,7 @@ export class GitHubDeliveryConsumer {
           { reconcileLinkedPullRequests: false },
         );
       }
-      const disposition = await this.db.transaction(async (transaction) => {
+      const { disposition, commitSha } = await this.db.transaction(async (transaction) => {
         const previous = await previousTerminalDisposition(
           transaction,
           delivery.deliveryId,
@@ -172,7 +174,7 @@ export class GitHubDeliveryConsumer {
         if (previous !== undefined) return previous;
         const { disposition, observation } = await processObservation(
           transaction,
-          delivery,
+          normalized,
           receipt.ingestedAt,
         );
         await storeProcessingDisposition(
@@ -181,14 +183,9 @@ export class GitHubDeliveryConsumer {
           disposition,
           observation,
         );
-        return disposition;
+        return { disposition, commitSha: observation?.evidence.commitSha ?? null };
       });
-      const [processing] = await this.db
-        .select({ commitSha: githubDeliveryProcessing.commitSha })
-        .from(githubDeliveryProcessing)
-        .where(eq(githubDeliveryProcessing.deliveryId, delivery.deliveryId))
-        .limit(1);
-      if (processing?.commitSha) {
+      if (commitSha) {
         const targets = await this.db
           .selectDistinct({ workItemId: workItemPullRequest.workItemId })
           .from(workItemPullRequest)
@@ -204,9 +201,9 @@ export class GitHubDeliveryConsumer {
               eq(workItemPullRequest.role, "implementation"),
               eq(pullRequest.repository, delivery.repository.toLowerCase()),
               or(
-                eq(pullRequest.headSha, processing.commitSha),
-                eq(pullRequest.acceptedHeadSha, processing.commitSha),
-                eq(pullRequest.mergeCommitSha, processing.commitSha),
+                eq(pullRequest.headSha, commitSha),
+                eq(pullRequest.acceptedHeadSha, commitSha),
+                eq(pullRequest.mergeCommitSha, commitSha),
               ),
             ),
           );

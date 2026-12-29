@@ -106,6 +106,7 @@ function projectAnalyticsRun(event: Event): Record<string, unknown> {
   }
   for (const key of [
     "status",
+    "batches",
     "eventRows",
     "scopeRows",
     "bytes",
@@ -307,17 +308,18 @@ export async function diagnose(
   );
   const analyticsFreshnessMilliseconds =
     latestAnalyticsTimestamp === 0 ? null : end.getTime() - latestAnalyticsTimestamp;
-  const analyticsLimitBreached = successfulAnalyticsRuns.some(
-    (run) =>
+  const analyticsLimitBreached = successfulAnalyticsRuns.some((run) => {
+    const batches = typeof run.batches === "number" ? run.batches : 1;
+    return batches < 1 || batches > 10 ||
       (typeof run.durationMilliseconds === "number" &&
-        run.durationMilliseconds > 30_000) ||
-      (typeof run.databaseReads === "number" && run.databaseReads > 10) ||
+        run.durationMilliseconds > batches * 30_000) ||
+      (typeof run.databaseReads === "number" && run.databaseReads > batches * 10) ||
       (typeof run.databaseResultBytesEstimated === "number" &&
-        run.databaseResultBytesEstimated > 2 * 1024 * 1024) ||
-      (typeof run.eventRows === "number" && run.eventRows > 1_000) ||
-      (typeof run.bytes === "number" && run.bytes > 1024 * 1024) ||
-      (typeof run.checkpointLag === "number" && run.checkpointLag > 2_000),
-  );
+        run.databaseResultBytesEstimated > batches * 2 * 1024 * 1024) ||
+      (typeof run.eventRows === "number" && run.eventRows > batches * 1_000) ||
+      (typeof run.bytes === "number" && run.bytes > batches * 1024 * 1024) ||
+      (typeof run.checkpointLag === "number" && run.checkpointLag > 2_000);
+  });
   // Project fixed application fields. Native URLs, headers, stacks, SQL, and
   // historical raw exception messages must not reach terminal or CI output.
   const errors = records.map((event) => {
@@ -432,7 +434,7 @@ export async function diagnose(
       analyticsRuns.some(({ outcome }) => outcome === "error") ||
       analyticsLimitBreached ||
       (analyticsFreshnessMilliseconds !== null &&
-        analyticsFreshnessMilliseconds > 2 * 60 * 60 * 1_000) ||
+        analyticsFreshnessMilliseconds > 7 * 60 * 60 * 1_000) ||
       queryErrors > 0 ||
       pools.some(
         (row) =>

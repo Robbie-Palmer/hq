@@ -101,6 +101,27 @@ describe("Work Graph GitHub observer", () => {
     },
   );
 
+  it.each(["requested", "in_progress"])("skips %s runs after authorization", async (action) => {
+    const payload = { ...payloads.workflow_run, action };
+    expect((await handleWebhook(request("workflow_run", payload), env)).status).toBe(204);
+    expect((await handleWebhook(request("workflow_run", payload, { signature: "invalid" }), env)).status).toBe(401);
+    expect(queue.send).not.toHaveBeenCalled();
+  });
+
+  it("skips scheduled maintenance but keeps other completed runs", async () => {
+    const run = { ...payloads.workflow_run.workflow_run, event: "schedule" };
+    const send = (path: string, event = "schedule") => handleWebhook(request("workflow_run", {
+      ...payloads.workflow_run,
+      workflow_run: { ...run, path, event },
+    }), env);
+    expect((await send(".github/workflows/work-graph-production-health.yml")).status).toBe(204);
+    const analytics = ".github/workflows/work-graph-analytics.yml";
+    expect((await send(analytics)).status).toBe(204);
+    expect((await send(analytics, "workflow_dispatch")).status).toBe(202);
+    expect((await send(".github/workflows/ci.yml")).status).toBe(202);
+    expect(queue.send).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects requests outside the single ingress route", async () => {
     const response = await handleWebhook(
       request("pull_request", undefined, { path: "/api/work-items" }),

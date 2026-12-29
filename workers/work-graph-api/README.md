@@ -108,12 +108,24 @@ bounded query runs in a few milliseconds. The setting ends with the
 transaction and does not change a pooled Hyperdrive session. Rollback requires
 only reverting the queue reader; there is no schema or database-role change.
 
+### Display caching
+
+The CLI opts in with `X-Work-Graph-Cache: read`. Use `refresh` to replace a
+cached response. Ordinary API traffic, controller reads and production smoke
+checks stay live. Authorization runs before every edge lookup. The named
+Cloudflare cache partitions JSON by caller, URL and Worker version. API writes
+rotate an opaque generation at `api-cache/v1/generation` in the existing R2 bucket.
+The bucket receives no cached ticket bodies. Invalidation failures log a warning
+and entries expire normally. Direct database and observer writes rely on expiry.
+A local CLI hit does not contact Access. Use a private cache directory.
+
 ### Scheduled analytics export
 
-The Worker runs a scheduled export at minute 23 every hour. Each run reads
+The Worker runs a scheduled export at minute 23 every six hours. Each run processes
+up to ten batches to reach the initial watermark. Each batch reads
 at most `ANALYTICS_BATCH_SIZE` committed events above the R2 checkpoint. It
 fixes the database watermark before reading the range, so commits made during
-the export belong to a later run. Sequence gaps do not stop a batch.
+a batch can be picked up by a later batch. Sequence gaps do not stop a batch.
 
 The exporter writes redacted NDJSON events and a current inherited-scope
 snapshot under `work-state/v1/`. It writes a complete manifest after both data

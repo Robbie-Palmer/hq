@@ -94,7 +94,7 @@ describe("queue acknowledgments", () => {
     expect(mocks.closeDb).toHaveBeenCalledTimes(2);
   });
 
-  it("rotates bounded reconciliation targets across six-hour slots", () => {
+  it("rotates bounded reconciliation targets across twelve-hour slots", () => {
     const targets = Array.from({ length: 12 }, (_, index) => ({
       repository: "example/site",
       number: index + 1,
@@ -108,7 +108,7 @@ describe("queue acknowledgments", () => {
     expect(
       selectReconciliationTargets(
         targets,
-        new Date(6 * 60 * 60 * 1_000),
+        new Date(12 * 60 * 60 * 1_000),
       ).map(({ number }) => number),
     ).toEqual([4, 5, 6]);
   });

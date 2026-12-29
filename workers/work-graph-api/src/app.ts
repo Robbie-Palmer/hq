@@ -1,3 +1,4 @@
+import type { ReadCache } from "./read-cache";
 import { createHash } from "node:crypto";
 import {
   createRoute,
@@ -33,7 +34,6 @@ import {
   type ListWorkItemLeasesInput,
   type ListWorkItemNotesInput,
   type ListWorkItemPageInput,
-  type ListWorkItemsInput,
   type PriorityMoveInput,
   type ProjectCriticalPathInput,
   type PutDeliveryTargetOverrideInput,
@@ -2690,12 +2690,10 @@ export interface WorkGraphApiRepository {
     relationship: KnowledgeScopeRelationship,
     options?: IdempotentMutationOptions,
   ): Promise<void>;
-  listWorkItems(
-    input?: ListWorkItemsInput,
-  ): Promise<readonly WorkItemReadModel[]>;
   listWorkItemPage(
     input: ListWorkItemPageInput,
   ): Promise<readonly WorkItemReadModel[]>;
+  assertWorkItemExists(workItemId: string): Promise<void>;
   getWorkItem(workItemId: string): Promise<WorkItemReadModel>;
   listWorkItemDeliveryEvidence(
     input: ListWorkItemDeliveryEvidenceInput,
@@ -2835,6 +2833,7 @@ export interface WorkGraphApiRepository {
 }
 
 export interface WorkGraphAppOptions {
+  readonly readCache?: ReadCache;
   readonly authorization?: {
     readonly authorizer?: WorkGraphAuthorizer;
     readonly resolveIdentity?: (
@@ -3094,6 +3093,32 @@ export const createWorkGraphApp = (
       principalId: "cloudflare-access:service-client",
     }));
   const databaseMetrics = options.databaseMetrics;
+  if (databaseMetrics !== undefined) {
+    app.use("*", async (context, next) => {
+      const startedAt = Date.now();
+      await next();
+      const requestId =
+        context.res.headers.get("X-Request-Id") ?? createRequestId();
+      context.header("X-Request-Id", requestId);
+      const responseBytes = (await context.res.clone().arrayBuffer()).byteLength;
+      console.info({
+        message: "Work Graph request usage",
+        event: "request_usage",
+        requestId,
+        method: context.req.method,
+        // A cache hit ends at middleware. Use the matched endpoint template.
+        route: routePath(context, -1) || "unmatched",
+        outcome: "usage",
+        status: context.res.status,
+        workerVersion: options.workerVersion ?? "local",
+        databaseQueryCount: databaseMetrics.queryCount,
+        databaseResultRowCount: databaseMetrics.resultRowCount,
+        databaseResultBytesEstimated: databaseMetrics.resultBytesEstimated,
+        responseBytes,
+        durationMs: Date.now() - startedAt,
+      });
+    });
+  }
   app.use("/api/*", async (context, next) => {
     const identity = await resolveAuthorizationIdentity(context.req.raw);
     const path = new URL(context.req.url).pathname;
@@ -3115,7 +3140,19 @@ export const createWorkGraphApp = (
         403,
       );
     }
+    const entry = await options.readCache?.lookup(context.req.raw, identity);
+    if (entry?.response) {
+      context.res = entry.response;
+      context.header("X-Request-Id", createRequestId());
+      return;
+    }
     await next();
+    if (context.req.method !== "GET" && context.req.method !== "HEAD" &&
+        (context.res.ok || context.res.status >= 500)) {
+      await options.readCache?.invalidate();
+    } else if (entry?.store) {
+      await entry.store(context.res);
+    }
   });
   app.use("/mcp", async (context, next) => {
     const identity = await resolveAuthorizationIdentity(context.req.raw);
@@ -3139,31 +3176,6 @@ export const createWorkGraphApp = (
     }
     await next();
   });
-  if (databaseMetrics !== undefined) {
-    app.use("*", async (context, next) => {
-      const startedAt = Date.now();
-      await next();
-      const requestId =
-        context.res.headers.get("X-Request-Id") ?? createRequestId();
-      context.header("X-Request-Id", requestId);
-      const responseBytes = (await context.res.clone().arrayBuffer()).byteLength;
-      console.info({
-        message: "Work Graph request usage",
-        event: "request_usage",
-        requestId,
-        method: context.req.method,
-        route: routePath(context) || "unmatched",
-        outcome: "usage",
-        status: context.res.status,
-        workerVersion: options.workerVersion ?? "local",
-        databaseQueryCount: databaseMetrics.queryCount,
-        databaseResultRowCount: databaseMetrics.resultRowCount,
-        databaseResultBytesEstimated: databaseMetrics.resultBytesEstimated,
-        responseBytes,
-        durationMs: Date.now() - startedAt,
-      });
-    });
-  }
   const resolveContextWithEvidence = async (workItemId: string) => {
     const resolved = [...(await repository.resolveWorkItemContext(workItemId))];
     const remaining = Math.max(0, 1_000 - resolved.length);
@@ -3869,15 +3881,18 @@ export const createWorkGraphApp = (
     return context.json(serializeNote(created), 201);
   });
 
+  // Nonempty metadata pages prove existence through their ticket foreign keys.
   app.openapi(listWorkItemNotesRoute, async (context) => {
     const { workItemId } = context.req.valid("param");
     const { cursor, limit } = context.req.valid("query");
-    await repository.getWorkItem(workItemId);
     const notes = await repository.listNotes({
       workItemId,
       ...(cursor === undefined ? {} : { cursor }),
       limit: limit + 1,
     });
+    if (notes.length === 0) {
+      await repository.assertWorkItemExists(workItemId);
+    }
     const page = notes.slice(0, limit);
     const last = page.at(-1);
     return context.json(
@@ -3893,7 +3908,6 @@ export const createWorkGraphApp = (
     const { workItemId } = context.req.valid("param");
     const { afterSequence, lifecycle, limit, type } =
       context.req.valid("query");
-    await repository.getWorkItem(workItemId);
     const events = await repository.listEvents({
       workItemId,
       ...(type === undefined ? {} : { type }),
@@ -3901,6 +3915,9 @@ export const createWorkGraphApp = (
       ...(afterSequence === undefined ? {} : { afterSequence }),
       limit: limit + 1,
     });
+    if (events.length === 0) {
+      await repository.assertWorkItemExists(workItemId);
+    }
     const page = events.slice(0, limit);
     return context.json(
       {
@@ -3915,7 +3932,6 @@ export const createWorkGraphApp = (
   app.openapi(listWorkItemDependenciesRoute, async (context) => {
     const { workItemId } = context.req.valid("param");
     const { cursor, limit } = context.req.valid("query");
-    await repository.getWorkItem(workItemId);
     const dependencies = await repository.listDependencies({
       workItemId,
       ...(cursor === undefined
@@ -3923,6 +3939,9 @@ export const createWorkGraphApp = (
         : { cursor: decodeWorkItemDependencyCursor(cursor) }),
       limit: limit + 1,
     });
+    if (dependencies.length === 0) {
+      await repository.assertWorkItemExists(workItemId);
+    }
     const page = dependencies.slice(0, limit);
     const last = page.at(-1);
     return context.json(
@@ -3940,12 +3959,14 @@ export const createWorkGraphApp = (
   app.openapi(listWorkItemLeasesRoute, async (context) => {
     const { workItemId } = context.req.valid("param");
     const { afterEpoch, limit } = context.req.valid("query");
-    await repository.getWorkItem(workItemId);
     const leases = await repository.listLeases({
       workItemId,
       ...(afterEpoch === undefined ? {} : { afterEpoch }),
       limit: limit + 1,
     });
+    if (leases.length === 0) {
+      await repository.assertWorkItemExists(workItemId);
+    }
     const page = leases.slice(0, limit);
     return context.json(
       {
@@ -3959,9 +3980,6 @@ export const createWorkGraphApp = (
   app.openapi(listAttentionRequestsRoute, async (context) => {
     const { blocking, cursor, limit, state, workItemId } =
       context.req.valid("query");
-    if (workItemId !== undefined) {
-      await repository.getWorkItem(workItemId);
-    }
     const requests = await repository.listAttentionRequests({
       ...(workItemId === undefined ? {} : { workItemId }),
       ...(state === "all" ? {} : { state }),
@@ -3969,6 +3987,9 @@ export const createWorkGraphApp = (
       ...(blocking === undefined ? {} : { blocking: blocking === "true" }),
       ...(cursor === undefined ? {} : { cursor }),
     });
+    if (workItemId !== undefined && requests.length === 0) {
+      await repository.assertWorkItemExists(workItemId);
+    }
     const page = requests.slice(0, limit);
     return context.json(
       {
@@ -4113,9 +4134,15 @@ export const createWorkGraphApp = (
       { ...request, workItemId },
       idempotencyOptions(headers["idempotency-key"]),
     );
-    const projection = new Map(
-      (await repository.listWorkItems()).map((item) => [item.id, item]),
-    );
+    const workItemIds = [
+      workItemId,
+      ...decomposed.children.map(({ workItem }) => workItem.id),
+    ];
+    const items = await repository.listWorkItemPage({
+      workItemIds,
+      limit: workItemIds.length,
+    });
+    const projection = new Map(items.map((item) => [item.id, item]));
     const parent = projection.get(workItemId);
     if (!parent) throw new Error("Decomposition parent projection is missing.");
     return context.json(

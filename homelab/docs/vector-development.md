@@ -630,7 +630,7 @@ be added later by storing them in `gaming/prd` and extending the explicit
 
 The Vector overlay mounts the versioned controller policy, Cedar schema, and
 subsystem policy modules at `/etc/agent-coordinator`. A dedicated sidecar runs
-the checked-in reconciler every 60 seconds. It reads the current open
+the checked-in reconciler every 15 minutes. It reads the current open
 Dependabot alerts from GitHub and therefore catches up after Vector has been
 offline without replaying webhook text. The JSON manifest pins the exact Cedar
 bundle digest. The controller stops if the digest, schema validation, request
