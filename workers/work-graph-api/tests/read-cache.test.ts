@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createWorkGraphApp, type WorkGraphApiRepository } from "../src/app";
 import { ReadCache, readLifetime } from "../src/read-cache";
 
-function fixture() {
+function fixture(databaseMetrics?: { queryCount: number; resultRowCount: number; resultBytesEstimated: number }) {
   const entries = new Map<string, Response>();
   const edge = {
     match: async (key: Request) => entries.get(key.url)?.clone(),
@@ -16,7 +16,7 @@ function fixture() {
   const cache = new ReadCache(bucket, "version", async () => edge);
   const listWorkItemPage = vi.fn(async () => []);
   const repository = { listWorkItemPage } as unknown as WorkGraphApiRepository;
-  const app = createWorkGraphApp(repository, { readCache: cache });
+  const app = createWorkGraphApp(repository, { readCache: cache, databaseMetrics });
   const get = (mode = "read", client = "client-one", query = "") =>
     app.request(`/api/work-items${query}`, {
       headers: { "X-Work-Graph-Cache": mode, "CF-Access-Client-Id": client },
@@ -25,6 +25,30 @@ function fixture() {
 }
 
 describe("authorized display read cache", () => {
+  it("reports cache hits under the endpoint with zero database queries", async () => {
+    const metrics = { queryCount: 1, resultRowCount: 0, resultBytesEstimated: 0 };
+    const { get, listWorkItemPage } = fixture(metrics);
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      const miss = await get();
+      metrics.queryCount = 0;
+      const hit = await get();
+      expect(listWorkItemPage).toHaveBeenCalledOnce();
+      expect(hit.headers.get("X-Request-Id")).not.toBe(miss.headers.get("X-Request-Id"));
+      expect(info).toHaveBeenCalledTimes(2);
+      expect(info).toHaveBeenLastCalledWith(expect.objectContaining({
+        event: "request_usage",
+        route: "/api/work-items",
+        requestId: hit.headers.get("X-Request-Id"),
+        databaseQueryCount: 0,
+        responseBytes: (await hit.arrayBuffer()).byteLength,
+        status: 200,
+      }));
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   it("isolates callers and queries, honors refresh, and invalidates generations", async () => {
     const { get, listWorkItemPage, cache, entries } = fixture();
     const first = await get();

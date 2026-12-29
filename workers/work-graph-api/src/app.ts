@@ -3093,6 +3093,32 @@ export const createWorkGraphApp = (
       principalId: "cloudflare-access:service-client",
     }));
   const databaseMetrics = options.databaseMetrics;
+  if (databaseMetrics !== undefined) {
+    app.use("*", async (context, next) => {
+      const startedAt = Date.now();
+      await next();
+      const requestId =
+        context.res.headers.get("X-Request-Id") ?? createRequestId();
+      context.header("X-Request-Id", requestId);
+      const responseBytes = (await context.res.clone().arrayBuffer()).byteLength;
+      console.info({
+        message: "Work Graph request usage",
+        event: "request_usage",
+        requestId,
+        method: context.req.method,
+        // A cache hit ends at middleware. Use the matched endpoint template.
+        route: routePath(context, -1) || "unmatched",
+        outcome: "usage",
+        status: context.res.status,
+        workerVersion: options.workerVersion ?? "local",
+        databaseQueryCount: databaseMetrics.queryCount,
+        databaseResultRowCount: databaseMetrics.resultRowCount,
+        databaseResultBytesEstimated: databaseMetrics.resultBytesEstimated,
+        responseBytes,
+        durationMs: Date.now() - startedAt,
+      });
+    });
+  }
   app.use("/api/*", async (context, next) => {
     const identity = await resolveAuthorizationIdentity(context.req.raw);
     const path = new URL(context.req.url).pathname;
@@ -3150,31 +3176,6 @@ export const createWorkGraphApp = (
     }
     await next();
   });
-  if (databaseMetrics !== undefined) {
-    app.use("*", async (context, next) => {
-      const startedAt = Date.now();
-      await next();
-      const requestId =
-        context.res.headers.get("X-Request-Id") ?? createRequestId();
-      context.header("X-Request-Id", requestId);
-      const responseBytes = (await context.res.clone().arrayBuffer()).byteLength;
-      console.info({
-        message: "Work Graph request usage",
-        event: "request_usage",
-        requestId,
-        method: context.req.method,
-        route: routePath(context) || "unmatched",
-        outcome: "usage",
-        status: context.res.status,
-        workerVersion: options.workerVersion ?? "local",
-        databaseQueryCount: databaseMetrics.queryCount,
-        databaseResultRowCount: databaseMetrics.resultRowCount,
-        databaseResultBytesEstimated: databaseMetrics.resultBytesEstimated,
-        responseBytes,
-        durationMs: Date.now() - startedAt,
-      });
-    });
-  }
   const resolveContextWithEvidence = async (workItemId: string) => {
     const resolved = [...(await repository.resolveWorkItemContext(workItemId))];
     const remaining = Math.max(0, 1_000 - resolved.length);
