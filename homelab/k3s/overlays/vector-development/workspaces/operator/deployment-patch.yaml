@@ -216,6 +216,9 @@ spec:
             - name: gpu-benchmark-kubernetes-api
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
+            - name: pathologize-image-import
+              mountPath: /run/vector-pathologize-image-import
+              readOnly: true
             - name: vector-doppler-wrapper
               mountPath: /opt/vector/bin
               readOnly: true
@@ -412,6 +415,10 @@ spec:
             - name: docker-data
               mountPath: /home/rootless/.local/share/docker
       volumes:
+        - name: pathologize-image-import
+          hostPath:
+            path: /run/vector-pathologize-image-import
+            type: Directory
         - name: agent-coordinator-vulnerability-controller
           configMap:
             name: agent-coordinator-vulnerability-controller

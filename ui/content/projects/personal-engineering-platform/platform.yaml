@@ -1171,6 +1171,12 @@ slots:
       client components."
     rationale: "TanStack Query, SWR, framework data APIs, and bespoke caches differ
       in query lifecycle, mutation coordination, and invalidation support."
+  - slug: "web-app.client-workflow-orchestrator"
+    title: "Client-side workflow orchestrator"
+    description: "A declared event graph and actor lifecycle for complex browser
+      workflows."
+    rationale: "XState, smaller state-machine libraries, reducer conventions, and
+      effect middleware differ in graph inspection, cancellation, and trace support."
   - slug: "web-app.client-state-store"
     title: "Client-side shared-state store"
     description: "Project-scoped mutable client state with selector subscriptions
@@ -1814,6 +1820,15 @@ policies:
       - slot: "web-app.ui-library"
         technology: "react"
       - requirement: "interactive-browser-server-state"
+  - id: "web-app-client-workflow-orchestrator-2026-12-28"
+    layer: "web-app"
+    slot: "web-app.client-workflow-orchestrator"
+    mode: "preferred"
+    effective_from: "2026-12-28T00:00:00Z"
+    decision: "personal-engineering-platform:048-xstate-for-complex-client-workflows"
+    prerequisites:
+      - slot: "web-app.ui-library"
+        technology: "react"
   - id: "web-app-client-state-store-2026-12-27"
     layer: "web-app"
     slot: "web-app.client-state-store"
@@ -2875,6 +2890,15 @@ selections:
     decision: "personal-engineering-platform:021-tanstack-query-for-client-server-state"
     origin_projects: [ "recipe-site" ]
     evidence_adrs: [ "recipe-site:018-tanstack-query-for-client-server-state" ]
+  - id: "web-app-client-workflow-orchestrator-xstate-2026-12-28"
+    slot: "web-app.client-workflow-orchestrator"
+    technology: "XState"
+    status: "Accepted"
+    effective_from: "2026-12-28T00:00:00Z"
+    decision: "personal-engineering-platform:048-xstate-for-complex-client-workflows"
+    origin_projects: [ "personal-engineering-platform" ]
+    evidence_adrs:
+      [ "personal-engineering-platform:048-xstate-for-complex-client-workflows" ]
   - id: "web-app-client-state-store-redux-toolkit-2026-12-27"
     slot: "web-app.client-state-store"
     technology: "Redux Toolkit"

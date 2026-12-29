@@ -412,6 +412,7 @@ describe("severe vulnerability reconciliation", () => {
     });
 
     expect(result).toEqual({ admitted: [], launched: [], observed: 0 });
+    expect(graph.client.listWorkItems).not.toHaveBeenCalled();
     expect(launchWorker).not.toHaveBeenCalled();
   });
 
@@ -479,6 +480,7 @@ describe("severe vulnerability reconciliation", () => {
       workGraph: graph.client,
     });
 
+    expect(graph.client.listWorkItems).toHaveBeenCalledOnce();
     const launchedId = "github:repository:123:dependabot-alert:8";
     expect(result).toEqual({
       admitted: [launchedId],
@@ -665,6 +667,7 @@ describe("severe vulnerability reconciliation", () => {
         workGraph: graph.client,
       }),
     ).resolves.toEqual({ admitted: [], launched: [], observed: 0 });
+    expect(graph.client.listWorkItems).not.toHaveBeenCalled();
   });
 
   it("loads and verifies the checked-in Cedar policy bundle", () => {

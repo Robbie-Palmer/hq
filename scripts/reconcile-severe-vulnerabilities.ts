@@ -248,7 +248,7 @@ async function reconcileAlert(
   input: {
     alertNumber: number;
     configured: VulnerabilityControllerPolicy["repositories"][number];
-    items: z.infer<typeof WorkItemPageSchema>["items"];
+    loadItems: () => Promise<z.infer<typeof WorkItemPageSchema>["items"]>;
     owner: string;
     repository: string;
     result: ReconciliationResult;
@@ -269,15 +269,17 @@ async function reconcileAlert(
       maxProviderAgeMs: policy.reconciliation.maximumProviderAgeSeconds * 1_000,
     },
   );
-  const evaluatedAt = now();
   const incidentId = createVulnerabilityIncidentId(
     snapshot.repository.id,
     snapshot.alert.number,
   );
   const correlation = decideVulnerabilityCorrelation(snapshot, {
-    now: evaluatedAt.getTime(),
+    now: now().getTime(),
   });
   if (!workerRequired(correlation)) return false;
+
+  const items = await input.loadItems();
+  const evaluatedAt = now();
 
   const admission = decideVulnerabilityAdmission(
     policy,
@@ -290,7 +292,7 @@ async function reconcileAlert(
         observedAt: snapshot.observedAt,
       },
       activeIncidentCount: currentIncidentCount(
-        input.items,
+        items,
         incidentId,
         evaluatedAt.getTime(),
       ),
@@ -300,11 +302,7 @@ async function reconcileAlert(
   );
   if (admission.decision === "reject") return false;
 
-  const existing = input.items.find(({ id }) => id === incidentId);
-  const transitions =
-    existing === undefined
-      ? new Set<string>()
-      : await incidentTransitions(workGraph, incidentId);
+  const existing = items.find(({ id }) => id === incidentId);
   if (
     existing !== undefined &&
     !["ready", "in_progress", "stale"].includes(existing.stage)
@@ -312,6 +310,10 @@ async function reconcileAlert(
     return false;
   }
 
+  const transitions =
+    existing === undefined
+      ? new Set<string>()
+      : await incidentTransitions(workGraph, incidentId);
   const ledger = new VulnerabilityIncidentLedger(
     workGraph as VulnerabilityIncidentWorkGraphPort,
     {
@@ -390,15 +392,22 @@ export async function reconcileSevereVulnerabilities(
   dependencies: ReconcilerDependencies,
 ): Promise<{ admitted: string[]; launched: string[]; observed: number }> {
   const { github, policy, workGraph } = dependencies;
-  const listed = WorkItemPageSchema.parse(
-    await workGraph.listWorkItems({
-      includeProjectIds: [POLICY_PROJECT],
-      limit: 100,
-    }),
-  );
-  if (listed.nextCursor !== null) {
-    throw new Error("Agent Coordinator incidents exceed the reconciliation page limit");
-  }
+  // Keep idle GitHub polls off Neon. Never reuse incident state across cycles.
+  let items: z.infer<typeof WorkItemPageSchema>["items"] | undefined;
+  const loadItems = async () => {
+    if (items !== undefined) return items;
+    const listed = WorkItemPageSchema.parse(
+      await workGraph.listWorkItems({
+        includeProjectIds: [POLICY_PROJECT],
+        limit: 100,
+      }),
+    );
+    if (listed.nextCursor !== null) {
+      throw new Error("Agent Coordinator incidents exceed the reconciliation page limit");
+    }
+    items = listed.items;
+    return items;
+  };
   const result: ReconciliationResult = {
     admitted: [],
     launched: [],
@@ -419,7 +428,7 @@ export async function reconcileSevereVulnerabilities(
       const admitted = await reconcileAlert(dependencies, {
         alertNumber,
         configured,
-        items: listed.items,
+        loadItems,
         owner,
         repository,
         result,

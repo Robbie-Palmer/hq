@@ -19,7 +19,7 @@ work-graph-analytics = "work_graph_analytics.cli:main"
 dev = [
     "pytest>=9.0.0,<10",
     "pytest-cov>=7.0.0,<8",
-    "ruff>=0.14.0,<0.15",
+    "ruff>=0.17.8,<0.18",
 ]
 
 [build-system]

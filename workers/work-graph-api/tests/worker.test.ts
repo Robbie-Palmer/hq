@@ -16,8 +16,13 @@ vi.mock("work-graph-db", async (importOriginal) => ({
   createDatabaseQueryMetrics: fakes.createDatabaseQueryMetrics,
   createDb: fakes.createDb,
   WorkGraphRepository: class {
-    constructor(db: unknown) {
+    constructor(private readonly db: unknown) {
       fakes.repositoryConstructor(db);
+    }
+
+    listWorkItemPage() {
+      if (typeof this.db === "function") this.db();
+      return [];
     }
   },
 }));
@@ -51,12 +56,32 @@ const env = {
 };
 const context = {} as ExecutionContext;
 
+function simulateFetch(handle: () => Response) {
+  fakes.createWorkGraphApp.mockImplementation((repository) => {
+    fakes.appFetch.mockImplementation(() => {
+      repository.listWorkItemPage();
+      return handle();
+    });
+    return { fetch: fakes.appFetch };
+  });
+}
+
 describe("Given the deployed Worker entrypoint", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fakes.createDatabaseQueryMetrics.mockReturnValue(databaseMetrics);
     fakes.createDb.mockReturnValue(db);
+  });
+
+  it("neither opens nor closes a client when the handler skips the repository", async () => {
     fakes.createWorkGraphApp.mockReturnValue({ fetch: fakes.appFetch });
+    fakes.appFetch.mockResolvedValue(new Response(null, { status: 204 }));
+    const response = await worker.fetch(
+      new Request("https://work-graph.example/health") as WorkerRequest, env, context,
+    );
+    expect(response.status).toBe(204);
+    expect(fakes.createDb).not.toHaveBeenCalled();
+    expect(fakes.closeDb).not.toHaveBeenCalled();
   });
 
   it("serves requests through the Hyperdrive repository and closes the database", async () => {
@@ -64,7 +89,7 @@ describe("Given the deployed Worker entrypoint", () => {
     const request = new Request(
       "https://work-graph.example/api/work-items",
     ) as WorkerRequest;
-    fakes.appFetch.mockResolvedValue(expected);
+    simulateFetch(() => expected);
 
     const actual = await worker.fetch(request, env, context);
 
@@ -77,14 +102,14 @@ describe("Given the deployed Worker entrypoint", () => {
       databaseMetrics,
       workerVersion: "version-123",
     });
-    expect(fakes.repositoryConstructor).toHaveBeenCalledWith(db);
+    expect(fakes.repositoryConstructor).toHaveBeenCalledWith(expect.any(Function));
     expect(fakes.appFetch).toHaveBeenCalledWith(request, env, context);
     expect(fakes.closeDb).toHaveBeenCalledWith(db);
   });
 
   it("closes the database when request handling fails", async () => {
     const failure = new Error("request failed");
-    fakes.appFetch.mockRejectedValue(failure);
+    simulateFetch(() => { throw failure; });
 
     const response = await worker.fetch(
       new Request("https://work-graph.example/api/work-items") as WorkerRequest,
@@ -102,11 +127,11 @@ describe("Given a Worker lifecycle failure", () => {
     const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
+    fakes.appFetch.mockClear();
     const secret = "postgresql://owner:SECRET@db.invalid/database";
     fakes.createDb.mockReset().mockReturnValue(db);
     fakes.closeDb.mockReset().mockResolvedValue(undefined);
-    fakes.appFetch.mockResolvedValue(new Response(null, { status: 204 }));
-    fakes.createWorkGraphApp.mockReturnValue({ fetch: fakes.appFetch });
+    simulateFetch(() => new Response(null, { status: 204 }));
     if (phase === "startup")
       fakes.createDb.mockImplementation(() => {
         throw new Error(secret);
@@ -119,6 +144,8 @@ describe("Given a Worker lifecycle failure", () => {
       env,
       context,
     );
+    expect(fakes.appFetch).toHaveBeenCalledBefore(fakes.createDb);
+    expect(fakes.closeDb).toHaveBeenCalledTimes(phase === "startup" ? 0 : 1);
     expect(response.status).toBe(phase === "startup" ? 500 : 204);
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -146,8 +173,7 @@ describe("Given database cleanup fails after the app completes", () => {
         headers: { "X-Request-Id": "app-request-id" },
       },
     );
-    fakes.appFetch.mockResolvedValue(expected);
-    fakes.createWorkGraphApp.mockReturnValue({ fetch: fakes.appFetch });
+    simulateFetch(() => expected);
     const response = await worker.fetch(
       new Request("https://work-graph.example/api/work-items") as WorkerRequest,
       env,
@@ -203,7 +229,7 @@ describe("Given a scheduled analytics export", () => {
   it("logs successful batch metrics without sensitive data", async () => {
     const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const analytics = {} as R2Bucket;
-    fakes.exportAnalyticsBatch.mockResolvedValue({
+    fakes.exportAnalyticsBatch.mockResolvedValueOnce({
       eventRows: 2,
       manifestKey: "work-state/v1/manifests/1-2.json",
       objectBytes: 512,
@@ -211,6 +237,9 @@ describe("Given a scheduled analytics export", () => {
       sourceUpperWatermark: 3,
       status: "exported",
       throughSequence: 2,
+    }).mockResolvedValueOnce({
+      eventRows: 1, scopeRows: 1, objectBytes: 128,
+      throughSequence: 3, sourceUpperWatermark: 4, status: "exported",
     });
 
     await expect(
@@ -226,10 +255,11 @@ describe("Given a scheduled analytics export", () => {
     );
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventRows: 2,
+        batches: 2,
+        eventRows: 3,
         checkpointLag: 1,
-        scopeRows: 1,
-        throughSequence: 2,
+        scopeRows: 2,
+        throughSequence: 3,
       }),
     );
     expect(fakes.closeDb).toHaveBeenCalledWith(db);

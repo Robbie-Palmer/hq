@@ -9,7 +9,7 @@ preview_urls = false
 enabled = true
 
 [triggers]
-crons = ["17 */6 * * *"]
+crons = ["24 */12 * * *"]
 
 [[queues.producers]]
 binding = "DELIVERIES"
