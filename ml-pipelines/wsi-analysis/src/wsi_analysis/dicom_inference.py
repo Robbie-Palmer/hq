@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import time
 from importlib import import_module
 from itertools import islice, product
@@ -16,6 +15,8 @@ from pathologize_tiler import (
 )
 from pydantic import BaseModel, Field
 
+from wsi_analysis.models import DicomInferenceReport, InferenceDevice
+
 _JPEG_2000 = frozenset({"1.2.840.10008.1.2.4.90", "1.2.840.10008.1.2.4.91"})
 _Tile = tuple[int, int]
 
@@ -25,7 +26,7 @@ class InferenceOptions(BaseModel):
     batch_size: int = Field(default=16, ge=1, le=128)
     batches: int = Field(default=16, ge=1, le=512)
     device: Literal["auto", "cpu", "cuda"] = "auto"
-    decode: Literal["cpu", "cuda"] = "cpu"
+    decode: InferenceDevice = "cpu"
 
 
 def _batch_coordinates(level: DicomLevelMetadata, options: InferenceOptions) -> tuple[_Tile, ...]:
@@ -35,7 +36,7 @@ def _batch_coordinates(level: DicomLevelMetadata, options: InferenceOptions) -> 
     return tuple((x, y) for y, x in islice(locations, options.batch_size * options.batches))
 
 
-def _select_device(torch: Any, requested: str) -> str:
+def _select_device(torch: Any, requested: str) -> InferenceDevice:
     if requested == "cpu":
         return "cpu"
     if torch.cuda.is_available():
@@ -132,8 +133,8 @@ def _run(
     slide: DicomSlide,
     level: DicomLevelMetadata,
     options: InferenceOptions,
-    device: str,
-) -> dict[str, Any]:
+    device: InferenceDevice,
+) -> DicomInferenceReport:
     coordinates = _batch_coordinates(level, options)
     if not coordinates:
         raise ValueError("the selected DICOM level has no complete native tiles")
@@ -180,25 +181,24 @@ def _run(
             scores += _model_result(torch, model, pixels)
     checksum = scores.item()
     elapsed = time.perf_counter() - start
-    return {
-        "device": device,
-        "decode_requested": options.decode,
-        "fallback_reason": fallback,
-        "cuda_pixel_oracle_max_error": oracle_max_error,
-        "cpu_batches": cpu_batches,
-        "cuda_batches": cuda_batches,
-        "tiles": len(coordinates),
-        "logical_level": level.logical_level,
-        "microns_per_pixel_xy": level.microns_per_pixel,
-        "model": "resnet18-local-seed-0",
-        "logit_sum": checksum,
-        "wall_seconds": elapsed,
-        "tiles_per_second": len(coordinates) / elapsed,
-        "process_cpu_seconds": time.process_time() - start_cpu,
-        "peak_torch_cuda_reserved_bytes": (
+    return DicomInferenceReport(
+        device=device,
+        decode_requested=options.decode,
+        fallback_reason=fallback,
+        cuda_pixel_oracle_max_error=oracle_max_error,
+        cpu_batches=cpu_batches,
+        cuda_batches=cuda_batches,
+        tiles=len(coordinates),
+        logical_level=level.logical_level,
+        microns_per_pixel_xy=level.microns_per_pixel,
+        logit_sum=checksum,
+        wall_seconds=elapsed,
+        tiles_per_second=len(coordinates) / elapsed,
+        process_cpu_seconds=time.process_time() - start_cpu,
+        peak_torch_cuda_reserved_bytes=(
             torch.cuda.max_memory_reserved() if device == "cuda" else None
         ),
-    }
+    )
 
 
 def infer_dicom(
@@ -235,4 +235,5 @@ def infer_dicom(
         )
         if selected_level is None:
             raise ValueError(f"DICOM logical level {options.level} is absent")
-        print(json.dumps(_run(torch, model, source, selected_level, options, selected_device)))
+        report = _run(torch, model, source, selected_level, options, selected_device)
+        print(report.model_dump_json())

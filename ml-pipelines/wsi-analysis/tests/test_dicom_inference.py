@@ -62,6 +62,9 @@ def test_decoder_failure_falls_back_for_rest_of_run(
     level: DicomLevelMetadata,
 ) -> None:
     torch = MagicMock()
+    torch.zeros.return_value.__iadd__.return_value = torch.zeros.return_value
+    torch.zeros.return_value.item.return_value = 12.5
+    torch.cuda.max_memory_reserved.return_value = 1024
     decoder = MagicMock()
     model = MagicMock()
     slide = MagicMock()
@@ -74,9 +77,10 @@ def test_decoder_failure_falls_back_for_rest_of_run(
 
     result = _run(torch, model, slide, level, InferenceOptions(decode="cuda", batch_size=4), "cuda")
 
-    assert (result["cpu_batches"], result["cuda_batches"], result["tiles"]) == (2, 0, 6)
-    assert result["fallback_reason"] == "bad frame"
-    assert result["cuda_pixel_oracle_max_error"] == 1
+    assert (result.cpu_batches, result.cuda_batches, result.tiles) == (2, 0, 6)
+    assert result.fallback_reason == "bad frame"
+    assert result.cuda_pixel_oracle_max_error == 1
+    assert result.peak_torch_cuda_reserved_bytes == 1024
     assert gpu_batch.call_count == 2
     assert [call.args[3] for call in host_batch.call_args_list] == [
         ((0, 0), (1, 0), (2, 0), (0, 1)),
@@ -145,4 +149,7 @@ def test_inference_cli_cpu(
     assert report["microns_per_pixel_xy"] == [0.25, 0.31]
     assert report["cpu_batches"] == 1
     assert report["fallback_reason"] == "CUDA model device unavailable"
+    assert report["cuda_pixel_oracle_max_error"] is None
+    assert report["peak_torch_cuda_reserved_bytes"] is None
+    assert report["logit_sum"] == 12.5
     torchvision.models.resnet18.assert_called_once_with(weights=None)
