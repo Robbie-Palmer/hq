@@ -100,16 +100,15 @@ painting a bulk signal onto every cell. A virtual stain can focus inspection wit
 laboratory stain. Later diagnostic, grading, prognosis, treatment-response, and research products can cite each
 contribution and its authority separately.
 
-### Aggregate products and trace-back
+### Group-level questions and supporting evidence
 
-Cohort, institution, health-system, and population products will consume cross-assay evidence as first-class
-inputs. They can compare sampling and untested groups, assay and control failure rates, missingness, agreement
-between assays or readers, turnaround and repeat-testing patterns, and associations with diagnoses, treatments,
-responses, recurrence, survival, or other outcomes. The aggregate product will keep assay versions, eligibility,
-denominators, uncertainty, and plausible confounding. It will not treat a difference in assay availability or
-workflow as a biological difference.
+Cohort, institution, health-system, and population products can use cross-assay evidence to compare sampling,
+untested groups, assay and control failure rates, missingness, agreement between assays or readers, turnaround,
+repeat testing, and associations with diagnoses, treatments, and outcomes. Each analysis retains assay versions,
+eligibility, denominators, uncertainty, and plausible confounding. Comparisons account for differences in assay
+availability and workflow when interpreting biological variation.
 
-Authorized users must be able to trace an aggregate finding to the contributing patient result, specimen,
+Authorized users must be able to trace a group-level finding to the contributing patient result, specimen,
 slide, region, cell evidence, assay control, annotation, and prediction. A concordance change can lead back to
 equivocal cases and control failures. An outcome association can lead back to test availability, sampled material,
 and the exact observed or predicted input. Privacy can restrict access to those records, but not sever their
@@ -122,8 +121,9 @@ spatial-matching methods, model design, or the mechanics used to assemble study 
 
 Users can combine assays without mistaking resemblance or correlation for direct observation. Cell phenotyping,
 tissue mapping, slide diagnosis, biomarker interpretation, and patient products can gain complementary evidence
-while retaining the source needed for audit and review. Aggregate products can expose assay drift, uneven access,
-workflow failures, and outcome associations, then direct investigation back to the affected evidence.
+while retaining the source needed for audit and review. Institution and population products can expose assay
+drift, uneven access, workflow failures, and outcome associations, then direct investigation back to the
+affected evidence.
 
 The product will expose gaps that a flat joined table could hide. Serial sections may not support a desired
 cell-level comparison. Bulk molecular results may remain specimen-level. Controls, reagent identity, or annotation
@@ -135,6 +135,7 @@ than measured target assays until their stated use has independent evidence.
 Accept the proposal when one product combines at least three assay families and lets a user inspect their separate
 observations, expert labels, measurements, controls, predictions, and failures at every supported evidence level.
 It must state whether the inputs use the same material, paired slides, serial sections, registered regions, or
-unpaired groups and limit its claims accordingly. It must enrich a lower-level and a patient-level product, feed a
-first-class concordance or data-quality aggregate, and support authorized tracing from that aggregate to the
-assay-specific evidence without turning a generated or transferred signal into an observation.
+unpaired groups and limit its claims accordingly. It must contribute to products at both a lower evidence level
+and the patient level, and support a named concordance or data-quality question for a defined group. An authorized
+reviewer must be able to trace that group's result to the assay-specific evidence and distinguish observations,
+predictions, and signals inferred from other material.

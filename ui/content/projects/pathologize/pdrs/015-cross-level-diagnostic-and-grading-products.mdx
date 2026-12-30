@@ -19,6 +19,14 @@ evidence:
     url: "https://pubmed.ncbi.nlm.nih.gov/33953404/"
   - title: "Histology-based microsatellite-instability prediction"
     url: "https://pubmed.ncbi.nlm.nih.gov/31160815/"
+  - title: "Quantitative assessment of ulcerative colitis histology"
+    url: "https://pubmed.ncbi.nlm.nih.gov/36841434/"
+  - title: "Clinical validation of an AI-based MASH scoring tool"
+    url: "https://www.nature.com/articles/s41591-024-03301-2"
+  - title: "Whole-slide assessment of cardiac allograft rejection"
+    url: "https://www.nature.com/articles/s41591-022-01709-2"
+  - title: "Deep Bio DeepDx Prostate needle biopsy product"
+    url: "https://deepbio.co.kr/products/prostate-cnb/"
 ---
 
 ## Context
@@ -79,6 +87,24 @@ A molecular-screening result inferred from morphology remains a prediction of mo
 tissue-of-origin result provides a ranked prediction. User-facing products will show the question they can answer
 and the evidence still needed to resolve the primary site or answer another stronger question.
 
+### Examples from research and commercial tools
+
+* An [ulcerative colitis study](https://pubmed.ncbi.nlm.nih.gov/36841434/) used cell and tissue features to predict
+  the Nancy Histological Index. A Pathologize product could retain the contributing features and report whether
+  the predicted score meets a prespecified histological remission definition.
+* A [clinical validation study for MASH trials](https://www.nature.com/articles/s41591-024-03301-2) evaluated
+  steatosis, lobular inflammation, and hepatocellular ballooning scores used to assess disease activity, alongside
+  a separate fibrosis stage. A product could retain each component and the rules used for the trial endpoints.
+* A [heart-transplant biopsy study](https://www.nature.com/articles/s41591-022-01709-2) evaluated rejection
+  detection, subtyping, and grading from whole slides. A product could expose rejection status and ordinal grade
+  as distinct results, each linked to the biopsy and reference assessment.
+* [Deep Bio describes DeepDx Prostate](https://deepbio.co.kr/products/prostate-cnb/) as reporting regions of
+  interest, Gleason pattern overlays and proportions, scores, and Grade Group in needle biopsies. A Pathologize
+  grade record could let reviewers trace the reported group back to the pattern evidence and quantification.
+
+These examples inform the outputs to consider. Each Pathologize target still needs its own evidence and
+readiness review under [PDR 017](/projects/pathologize/pdrs/017-evidence-gated-pathology-product-readiness).
+
 ### Uncertainty, failure, and review
 
 Every result will preserve uncertainty at the component and final-result levels. It will show unavailable tissue,
@@ -89,29 +115,27 @@ Expert review will record whether the expert supplied the reference assessment, 
 reviewed a prediction. A reviewed prediction does not rewrite its origin. A changed assessment retains both the
 earlier result and the reason for the change so audit products can study disagreement instead of hiding it.
 
-### Aggregate products and trace-back
+### Group-level questions and supporting evidence
 
-Cohort, institution, health-system, and population products are first-class consumers of diagnostic and grading
-results. They can analyze sampling and representation, adequacy and data quality, reader or site concordance,
-workflow volume and review burden, and associations with treatment response, recurrence, survival, or other
-outcomes. Each aggregate must keep the result definition, eligible denominator, missingness, uncertainty, and
-known confounding. It must not imply that a site difference is biological when preparation, sampling, referral,
-or review practice could explain it.
+Cohort, institution, health-system, and population products can use diagnostic and grading results to study
+sampling and representation, adequacy and data quality, reader or site concordance, workflow volume and review
+burden, and associations with treatment response, recurrence, survival, or other outcomes. Each analysis retains
+the result definition, eligible denominator, missingness, uncertainty, and known confounding. A site comparison
+must account for preparation, sampling, referral, and review practice before attributing a difference to biology.
 
-Aggregate findings must support authorized tracing to the contributing patients, slides, tissue structures,
-cells, assessments, and predictions. A rise in grade discordance can lead back to the affected grade components;
-an outcome difference can lead back to sampling, assay availability, or failure patterns. Privacy and access
-limits may restrict who can follow that path, but the product must preserve it.
+Group-level findings must support authorized tracing to the contributing patients, slides, tissue structures,
+cells, assessments, and predictions. A rise in grade discordance can lead back to the affected grade components.
+An outcome difference can lead back to sampling, assay availability, or failure patterns. Privacy and access
+controls govern who can follow that path.
 
 This decision defines product meaning and user-visible evidence. It does not choose data storage, learning or
 aggregation methods, or the mechanics used to assemble study groups.
 
 ## Consequences
 
-Diagnostic and grading products become reusable without pretending that every input has the same authority. A
-cell or tissue product can enrich a later grade, and that grade can enrich patient, audit, prognostic,
-treatment-response, research, and aggregate products. Conversely, an aggregate signal can identify the exact
-lower-level evidence that needs review.
+Diagnostic and grading results can be reused with the authority of each input intact. A cell or tissue product
+can inform a later grade, and that grade can support patient review, prognosis research, or an institutional
+audit. A finding from the audit can identify the specific evidence that needs review.
 
 The richer record costs more to curate than a flat label. Some public sources will lack component assessments,
 review provenance, denominators, or patient context and support only a weaker product. Some results
@@ -123,5 +147,6 @@ will be visible, which may reduce apparently clean coverage while making the pro
 Accept the proposal when one grading product and one diagnostic, quantification, or screening product each trace a
 user-visible result through all available evidence levels without changing the authority of any input. At least one
 must include a source label, expert assessment, measurement, rule-derived result, and prediction as separately
-inspectable records. Both must preserve failure and uncertainty, feed a first-class aggregate analysis, and allow
-an authorized user to trace an aggregate discrepancy back to the lower-level evidence that produced it.
+inspectable records. Both must preserve failure and uncertainty and support a named cohort or institutional
+question. An authorized user must be able to trace a discrepancy in that analysis back to the supporting
+evidence.

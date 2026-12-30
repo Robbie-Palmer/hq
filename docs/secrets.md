@@ -2,6 +2,7 @@
 
 This repo uses Doppler as the source of truth for both secrets and deploy-time
 configuration. Non-secret values such as `RECIPE_API_URL`,
+`PERSONAL_FINANCE_API_URL`,
 `CF_PAGES_HOST`, and `NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH` belong in Doppler too
 when they are needed by CI/CD or runtime builds. Mark those values unmasked in
 Doppler so the manual GitHub sync script publishes them as GitHub Actions
@@ -107,6 +108,8 @@ Current Pages Function config:
 
 - `RECIPE_API_URL` - production Worker origin override
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE` - maps PR aliases to preview Workers
+- `PERSONAL_FINANCE_API_URL` - Personal Finance production Worker origin
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE` - maps PR aliases to isolated Personal Finance Workers
 - `CF_PAGES_HOST` - recognizes canonical PR aliases
 - `POSTHOG_API_HOST` - optional PostHog ingest proxy override
 - `POSTHOG_ASSETS_HOST` - optional PostHog assets proxy override
@@ -193,6 +196,8 @@ Pages:
 
 - `RECIPE_API_URL`
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE`
+- `PERSONAL_FINANCE_API_URL`
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`
 - `CF_PAGES_HOST`
 - `POSTHOG_KEY` / `NEXT_PUBLIC_POSTHOG_KEY`
 - `POSTHOG_HOST` / `NEXT_PUBLIC_POSTHOG_HOST`
@@ -306,6 +311,8 @@ origin, `https://eu.posthog.com` for the current project, not the
 - `CF_PAGES_HOST`
 - `RECIPE_API_URL`
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE`
+- `PERSONAL_FINANCE_API_URL`
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`
 - `POSTHOG_KEY` / `NEXT_PUBLIC_POSTHOG_KEY` if preview analytics are enabled
 - `POSTHOG_HOST` / `NEXT_PUBLIC_POSTHOG_HOST` if preview analytics are enabled
 
@@ -344,6 +351,8 @@ spend-limited `OPENROUTER_API_KEY` so recipe imports can be QA'd end to end.
 - `NEXT_PUBLIC_POSTHOG_HOST`
 - `RECIPE_API_URL`
 - `RECIPE_API_PREVIEW_ORIGIN_TEMPLATE`
+- `PERSONAL_FINANCE_API_URL`
+- `PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE`
 - `CF_PAGES_HOST`
 
 `prd_site_ui` should own production UI deploy credentials:
@@ -396,47 +405,40 @@ Webhooks before deleting the old webhook from the Slack app.
 - `AGE_RECIPIENT` (unmasked; public age recipient, never the private identity)
 - `CLOUDFLARE_ACCOUNT_ID` (unmasked)
 - `NEON_DATABASE_URL_UNPOOLED`
-- `R2_ACCESS_KEY_ID`
 - `R2_DATABASE_BACKUPS_BUCKET_NAME` (unmasked)
-- `R2_SECRET_ACCESS_KEY`
 
 The Neon URL should use a dedicated read-only backup role, the direct unpooled
 endpoint, and either `sslmode=verify-full` or
-`sslmode=require&channel_binding=require`. Scope the R2 Object Read & Write
-token to only the database backup bucket. The private age identity must not be
-stored in Doppler or GitHub; keep it in a password manager plus a separate
+`sslmode=require&channel_binding=require`. The Cloudflare token bootstrap owns
+`CLOUDFLARE_R2_DATABASE_BACKUP_CREDENTIALS` and delivers it to the GitHub
+environment as `CLOUDFLARE_R2_CREDENTIALS`. The private age identity must not
+be stored in Doppler or GitHub; keep it in a password manager plus a separate
 recovery copy.
 
-`work-graph/prd_work_graph_backup` should own the same six names as
-`prd_database_backup`, but with a direct URL for the dedicated
-`work_graph_backup` role and `R2_DATABASE_BACKUPS_BUCKET_NAME` set to
-`work-graph-database-backups`. Its R2 Object Read & Write token must be scoped
-only to that bucket. Do not reuse the recipe database token, Work Graph runtime
-credentials, or the Work Graph Terraform token. The age recipient may be the
-same only if the corresponding recovery-key custody is intentionally shared;
-the private identity still stays outside Doppler and GitHub.
+`work-graph/prd_work_graph_backup` should own those same four names, but with a
+direct URL for the dedicated `work_graph_backup` role and
+`R2_DATABASE_BACKUPS_BUCKET_NAME` set to `work-graph-database-backups`. The
+Cloudflare token bootstrap owns `CLOUDFLARE_R2_WORK_GRAPH_BACKUP_CREDENTIALS`
+and delivers it as `CLOUDFLARE_R2_CREDENTIALS` to
+`production-work-graph-backup`. The age recipient may be the same only if its
+recovery-key custody is intentionally shared; the private identity still stays
+outside Doppler and GitHub.
 
 `work-graph/analytics` should own:
 
 - `CLOUDFLARE_ACCOUNT_ID` (unmasked)
-- `CLOUDFLARE_R2_AUDIT_API_TOKEN`
-- `MODEL_R2_ACCESS_KEY_ID`
-- `MODEL_R2_SECRET_ACCESS_KEY`
 - `R2_REGION` (unmasked; `auto` for Cloudflare R2)
-- `RAW_R2_ACCESS_KEY_ID`
-- `RAW_R2_SECRET_ACCESS_KEY`
 - `WORK_GRAPH_ANALYTICS_SCHEDULE_ENABLED` (unmasked)
 
-The audit token has account R2 configuration read permission only. The raw key
-pair has Object Read on the raw analytics bucket, while the model key pair has
-Object Read and Write on the model bucket. Keep report-reader credentials in a
-separate execution boundary.
+The Cloudflare token bootstrap owns `CLOUDFLARE_R2_AUDIT_API_TOKEN`,
+`CLOUDFLARE_R2_RAW_CREDENTIALS`, and `CLOUDFLARE_R2_MODEL_CREDENTIALS`. The
+analytics environment consumes them with account R2 configuration read, raw
+Object Read, and model Object Read and Write respectively. Keep report-reader
+credentials in a separate execution boundary.
 
 `prd_ci_repo` should own:
 
 - `OPENROUTER_API_KEY`
-- `R2_ACCESS_KEY_ID`
-- `R2_SECRET_ACCESS_KEY`
 - `SONAR_TOKEN`
 
 This OpenRouter key is for repo-wide CI, such as AI review and ML pipeline

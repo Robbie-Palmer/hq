@@ -1,12 +1,12 @@
-import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@hq/ui/badge";
 import {
   Card,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@hq/ui/card";
+import Link from "next/link";
 import type { InitiativeWithProjects } from "@/lib/api/initiatives";
 
 interface InitiativeOverviewProps {

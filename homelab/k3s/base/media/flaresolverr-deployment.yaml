@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flaresolverr
+  namespace: media
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flaresolverr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: flaresolverr
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        homelab.dev/storage-media: "true"
+      initContainers:
+        - name: verify-egress-isolation
+          image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -c
+            - |
+              import socket
+              import time
+
+              host = "flaresolverr-policy-sentinel"
+              deadline = time.monotonic() + 120
+              while time.monotonic() < deadline:
+                  try:
+                      with socket.create_connection((host, 8080), 3):
+                          pass
+                  except OSError:
+                      time.sleep(1)
+                      continue
+
+                  try:
+                      with socket.create_connection((host, 8081), 3):
+                          pass
+                  except OSError:
+                      try:
+                          with socket.create_connection((host, 8080), 3):
+                              pass
+                      except OSError:
+                          time.sleep(1)
+                          continue
+                      raise SystemExit(0)
+
+                  time.sleep(1)
+
+              raise SystemExit("FlareSolverr egress policy was not proven within 120 seconds")
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: flaresolverr
+          image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TZ
+              value: UTC
+            - name: PROXY_URL
+              value: http://media-vpn-proxy:8888
+          ports:
+            - name: http
+              containerPort: 8191
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 10
+            initialDelaySeconds: 120
+            periodSeconds: 30
+            timeoutSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 10
+            initialDelaySeconds: 240
+            periodSeconds: 60
+            timeoutSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      terminationGracePeriodSeconds: 30

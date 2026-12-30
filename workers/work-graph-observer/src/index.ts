@@ -1,5 +1,6 @@
 import {
   closeDb,
+  createDatabaseQueryMetrics,
   createDb,
   GitHubDeliveryConsumer,
   type GitHubReconciliationTarget,
@@ -23,7 +24,17 @@ const SUPPORTED_EVENTS = new Set([
   "pull_request",
   "workflow_run",
 ]);
-const RECONCILIATION_INTERVAL_MS = 6 * 60 * 60 * 1_000;
+const SCHEDULED_MAINTENANCE = new Set([
+  ".github/workflows/work-graph-production-health.yml",
+  ".github/workflows/work-graph-analytics.yml",
+  ".github/workflows/work-graph-database-backup.yml",
+  ".github/workflows/tailnet-drift.yml",
+  ".github/workflows/cloudflare-access-drift.yml",
+  ".github/workflows/personal-finance-drift.yml",
+  ".github/workflows/personal-finance-operations-backup.yml",
+  ".github/workflows/database-backup.yml",
+]);
+const RECONCILIATION_INTERVAL_MS = 12 * 60 * 60 * 1_000;
 const RECONCILIATION_TARGET_LIMIT = 3;
 
 export interface ObserverBindings {
@@ -214,6 +225,24 @@ async function readBody(request: Request): Promise<ArrayBuffer | Response> {
   return body;
 }
 
+function skipWorkflowRun(event: string, payload: Record<string, unknown>, repository: string) {
+  // Only completed runs can produce CI evidence. Keep scheduled maintenance
+  // from waking the database through its own webhooks.
+  if (event === "workflow_run" && isRecord(payload.workflow_run)) {
+    const run = payload.workflow_run;
+    if (
+      payload.action !== "completed" ||
+      (repository === "robbie-palmer/hq" &&
+        run.event === "schedule" &&
+        typeof run.path === "string" &&
+        SCHEDULED_MAINTENANCE.has(run.path))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function handleWebhook(
   request: Request,
   env: ObserverBindings,
@@ -262,6 +291,10 @@ export async function handleWebhook(
 
   const rejection = policyRejection(identity, env);
   if (rejection) return rejection;
+
+  if (skipWorkflowRun(event, payload, identity.repository)) {
+    return new Response(null, { status: 204 });
+  }
 
   await env.DELIVERIES.send({
     deliveryId,
@@ -359,9 +392,15 @@ export function createTargetScopedDeliveryConsumer(
 export default {
   fetch: handleWebhook,
   async queue(batch, env) {
-    const db = createDb(env.HYPERDRIVE.connectionString, { maxConnections: 1 });
+    const metrics = createDatabaseQueryMetrics();
+    const db = createDb(env.HYPERDRIVE.connectionString, { maxConnections: 1, metrics });
     try {
       const consumer = new GitHubDeliveryConsumer(db);
+      try {
+        await consumer.prepareBatch(batch.messages.map(({ body }) => body));
+      } catch {
+        console.warn("GitHub batch receipt insert failed; processing individually");
+      }
       for (const message of batch.messages) {
         try {
           const disposition = await consumer.consume(message.body); // NOSONAR: Serialize messages on the single database connection.
@@ -374,6 +413,11 @@ export default {
       }
     } finally {
       await closeDb(db);
+      console.log(JSON.stringify({
+        operation: "github-batch",
+        deliveries: batch.messages.length,
+        databaseQueries: metrics.queryCount,
+      }));
     }
   },
   async scheduled(_controller, env) {

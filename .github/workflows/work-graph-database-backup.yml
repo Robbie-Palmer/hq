@@ -31,15 +31,21 @@ jobs:
 
       - name: Create and upload encrypted backup
         timeout-minutes: 30
-        run: mise run //backups:backup
+        run: >-
+          mise //packages/object-storage:r2:managed --
+          --scope "R2,CLOUDFLARE_R2_CREDENTIALS,$R2_DATABASE_BACKUPS_BUCKET_NAME"
+          --pass-env AGE_RECIPIENT
+          --pass-env CLOUDFLARE_ACCOUNT_ID
+          --pass-env DATABASE_BACKUP_LABEL
+          --pass-env NEON_DATABASE_URL_UNPOOLED
+          -- mise //backups:backup
         env:
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
           DATABASE_BACKUP_LABEL: work-graph
           NEON_DATABASE_URL_UNPOOLED: ${{ secrets.NEON_DATABASE_URL_UNPOOLED }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_DATABASE_BACKUPS_BUCKET_NAME: ${{ vars.R2_DATABASE_BACKUPS_BUCKET_NAME }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
   notify-failure:
     needs: backup
@@ -47,22 +53,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     steps:
-      - name: Create issue on failure
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record failure in issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          existing=$(gh issue list --search "Work Graph database backup failed in:title" --state open --json number --jq '.[0].number // empty')
-          if [[ -n "$existing" ]]; then
-            echo "Issue #$existing already exists, skipping"
-          else
-            gh issue create \
-              --title "Work Graph database backup failed" \
-              --body "The scheduled encrypted Work Graph database backup failed.
-
-          **Workflow run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-          The most recent successful Work Graph R2 backup may now be stale. Please investigate and rerun the workflow."
-          fi
+        run: backups/scripts/notify-work-graph-backup-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

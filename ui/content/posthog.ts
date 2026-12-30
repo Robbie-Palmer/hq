@@ -156,7 +156,7 @@ export const posthogApplication = {
         imageHeight: 972,
         imageFit: "cover",
         alt: "A personal finance chart plotting net worth and account balances over time",
-        href: "/assettracker",
+        href: "https://thelongsum.com/assettracker",
         accent: "#f5c842",
       },
       {

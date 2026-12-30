@@ -73,6 +73,41 @@ const sourceSchema = z.union([
   z
     .object({
       mode: z.literal("extension"),
+      extension: z.literal("cloudflare-r2-parent-credentials"),
+      checkpoint: slugSchema.optional(),
+      token_name: z.string().min(1).max(120),
+      permission_group: z
+        .object({
+          id: z.string().regex(/^[0-9a-f]{32}$/),
+          name: z.literal("Workers R2 Storage Write"),
+        })
+        .strict(),
+      expires_on: z.iso.datetime().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      mode: z.literal("extension"),
+      extension: z.literal("cloudflare-r2-bucket-credentials"),
+      checkpoint: slugSchema.optional(),
+      token_name: z.string().min(1).max(120),
+      bucket: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
+      jurisdiction: z.enum(["default", "eu", "us", "fedramp", "fedramp-high"]),
+      permission_group: z
+        .object({
+          id: z.string().regex(/^[0-9a-f]{32}$/),
+          name: z.enum([
+            "Workers R2 Storage Bucket Item Read",
+            "Workers R2 Storage Bucket Item Write",
+          ]),
+        })
+        .strict(),
+      expires_on: z.iso.datetime().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      mode: z.literal("extension"),
       extension: z.literal("cloudflare-account-token-authority"),
       checkpoint: slugSchema,
       value_env: environmentNameSchema,
@@ -84,7 +119,9 @@ const sourceSchema = z.union([
       extension: slugSchema.refine(
         (value) =>
           value !== "cloudflare-account-token" &&
-          value !== "cloudflare-account-token-authority",
+          value !== "cloudflare-account-token-authority" &&
+          value !== "cloudflare-r2-bucket-credentials" &&
+          value !== "cloudflare-r2-parent-credentials",
         "built-in Cloudflare extensions require their credential fields",
       ),
       checkpoint: slugSchema.optional(),
@@ -145,7 +182,8 @@ const identitiesSchema = z
         repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
         environments: z.array(z.string().min(1)).min(1),
       })
-      .strict(),
+      .strict()
+      .optional(),
     cloudflare: z
       .object({
         token_env: environmentNameSchema,
@@ -176,7 +214,7 @@ const bootstrapSecretSchema = z
         name: secretNameSchema,
       })
       .strict(),
-    consumers: z.array(consumerSchema).min(1),
+    consumers: z.array(consumerSchema),
     rotation_owner: z.string().min(1),
     creation: sourceSchema,
   })
@@ -226,7 +264,9 @@ function validateSecretScopes(
   const configs = new Set(
     plan.identities.doppler.configs.map(({ name }) => name),
   );
-  const githubEnvironments = new Set(plan.identities.github.environments);
+  const githubEnvironments = new Set(
+    plan.identities.github?.environments ?? [],
+  );
   const cloudflareWorkers = new Set(plan.identities.cloudflare?.workers ?? []);
   for (const [index, secret] of plan.secrets.entries()) {
     validateCloudflareTokenSource(plan, secret, index, context);
@@ -295,8 +335,9 @@ function validateCloudflareTokenSource(
   }
   if (
     secret.creation.mode !== "extension" ||
-    secret.creation.extension !== "cloudflare-account-token" ||
-    !("permission_groups" in secret.creation)
+    (secret.creation.extension !== "cloudflare-account-token" &&
+      secret.creation.extension !== "cloudflare-r2-bucket-credentials" &&
+      secret.creation.extension !== "cloudflare-r2-parent-credentials")
   ) {
     return;
   }
@@ -314,11 +355,16 @@ function validateCloudflareTokenSource(
       message: "must be true for a generated Cloudflare API token",
     });
   }
-  addDuplicateIssues(
-    secret.creation.permission_groups.map(({ id }) => id),
-    `Cloudflare permission-group ids for secret '${secret.id}'`,
-    context,
-  );
+  if (
+    secret.creation.extension === "cloudflare-account-token" &&
+    "permission_groups" in secret.creation
+  ) {
+    addDuplicateIssues(
+      secret.creation.permission_groups.map(({ id }) => id),
+      `Cloudflare permission-group ids for secret '${secret.id}'`,
+      context,
+    );
+  }
 }
 
 export const secretBootstrapPlanSchema = z
@@ -349,7 +395,7 @@ export const secretBootstrapPlanSchema = z
       context,
     );
     addDuplicateIssues(
-      plan.identities.github.environments,
+      plan.identities.github?.environments ?? [],
       "GitHub environments",
       context,
     );
@@ -428,6 +474,8 @@ export interface SafeBootstrapPlan {
         readonly name: string;
       }[];
       readonly expiresOn?: string;
+      readonly credentialKind?: "r2-bucket" | "r2-parent";
+      readonly resourceScope?: string;
     };
     readonly status: "complete" | "ready" | "waiting";
   }[];
@@ -445,12 +493,16 @@ export type CredentialFetch = (
   url: URL,
   init: RequestInit,
 ) => Promise<Pick<Response, "ok" | "status"> & { json?: () => Promise<unknown> }>;
+export interface SecretSourceValue {
+  readonly value: string;
+  readonly rollback?: () => Promise<void>;
+}
 export type SecretSourceExtension = (input: {
   readonly plan: SecretBootstrapPlan;
   readonly secret: BootstrapSecret;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly fetch: CredentialFetch;
-}) => Promise<string>;
+}) => Promise<string | SecretSourceValue>;
 
 export interface ExecuteSecretBootstrapInput {
   readonly plan: SecretBootstrapPlan;
@@ -554,6 +606,71 @@ function consumerLabel(
     : `cloudflare-worker:${consumer.worker}/${consumer.name}`;
 }
 
+function cloudflareSourceDetails(
+  plan: SecretBootstrapPlan,
+  secret: BootstrapSecret,
+): NonNullable<SafeBootstrapPlan["secrets"][number]["sourceDetails"]> | undefined {
+  const creation = secret.creation;
+  if (creation.mode !== "extension") return undefined;
+  const accountIdEnvironment =
+    plan.identities.cloudflare_token_provisioner?.account_id_env ?? "";
+  if (
+    creation.extension === "cloudflare-account-token" &&
+    "permission_groups" in creation
+  ) {
+    return {
+      provider: "cloudflare",
+      ownership: "account",
+      tokenName: creation.token_name,
+      accountIdEnvironment,
+      permissionGroups: creation.permission_groups,
+      ...(creation.expires_on ? { expiresOn: creation.expires_on } : {}),
+    };
+  }
+  if (
+    creation.extension === "cloudflare-r2-bucket-credentials" &&
+    "permission_group" in creation &&
+    "bucket" in creation
+  ) {
+    return {
+      provider: "cloudflare",
+      ownership: "account",
+      tokenName: creation.token_name,
+      accountIdEnvironment,
+      permissionGroups: [creation.permission_group],
+      credentialKind: "r2-bucket",
+      resourceScope: `r2-bucket:${creation.jurisdiction}:${creation.bucket}`,
+      ...(creation.expires_on ? { expiresOn: creation.expires_on } : {}),
+    };
+  }
+  if (
+    creation.extension === "cloudflare-r2-parent-credentials" &&
+    "permission_group" in creation
+  ) {
+    return {
+      provider: "cloudflare",
+      ownership: "account",
+      tokenName: creation.token_name,
+      accountIdEnvironment,
+      permissionGroups: [creation.permission_group],
+      credentialKind: "r2-parent",
+      resourceScope: "all-r2-buckets",
+      ...(creation.expires_on ? { expiresOn: creation.expires_on } : {}),
+    };
+  }
+  return undefined;
+}
+
+function safeSecretStatus(input: {
+  readonly secret: BootstrapSecret;
+  readonly complete: ReadonlySet<string>;
+  readonly acknowledged: ReadonlySet<string>;
+}): "complete" | "waiting" | "ready" {
+  if (input.complete.has(input.secret.id)) return "complete";
+  const checkpoint = checkpointForSecret(input.secret);
+  return checkpoint && !input.acknowledged.has(checkpoint) ? "waiting" : "ready";
+}
+
 export function planSecretBootstrap(input: {
   readonly plan: SecretBootstrapPlan;
   readonly state?: SecretBootstrapState;
@@ -579,13 +696,7 @@ export function planSecretBootstrap(input: {
       status: acknowledged.has(checkpoint.id) ? "acknowledged" : "waiting",
     })),
     secrets: input.plan.secrets.map((secret) => {
-      const checkpoint = checkpointForSecret(secret);
-      let status: "complete" | "waiting" | "ready" = "ready";
-      if (complete.has(secret.id)) {
-        status = "complete";
-      } else if (checkpoint && !acknowledged.has(checkpoint)) {
-        status = "waiting";
-      }
+      const sourceDetails = cloudflareSourceDetails(input.plan, secret);
       return {
         id: secret.id,
         name: secret.name,
@@ -594,25 +705,8 @@ export function planSecretBootstrap(input: {
         consumers: secret.consumers.map(consumerLabel),
         rotationOwner: secret.rotation_owner,
         creation: secret.creation.mode,
-        ...(secret.creation.mode === "extension" &&
-        secret.creation.extension === "cloudflare-account-token" &&
-        "permission_groups" in secret.creation
-          ? {
-              sourceDetails: {
-                provider: "cloudflare" as const,
-                ownership: "account" as const,
-                tokenName: secret.creation.token_name,
-                accountIdEnvironment:
-                  input.plan.identities.cloudflare_token_provisioner
-                    ?.account_id_env ?? "",
-                permissionGroups: secret.creation.permission_groups,
-                ...(secret.creation.expires_on
-                  ? { expiresOn: secret.creation.expires_on }
-                  : {}),
-              },
-            }
-          : {}),
-        status,
+        ...(sourceDetails ? { sourceDetails } : {}),
+        status: safeSecretStatus({ secret, complete, acknowledged }),
       };
     }),
   };
@@ -631,12 +725,14 @@ async function resolveSecretValue(
   plan: SecretBootstrapPlan,
   secret: BootstrapSecret,
   input: ExecuteSecretBootstrapInput,
-): Promise<string> {
+): Promise<SecretSourceValue> {
   if (secret.creation.mode === "manual") {
-    return requiredEnvironmentValue(input.environment, secret.creation.value_env);
+    return {
+      value: requiredEnvironmentValue(input.environment, secret.creation.value_env),
+    };
   }
   if (secret.creation.mode === "generated") {
-    return randomBytes(secret.creation.bytes).toString("base64url");
+    return { value: randomBytes(secret.creation.bytes).toString("base64url") };
   }
   const extension = input.extensions?.[secret.creation.extension];
   if (!extension) {
@@ -644,14 +740,19 @@ async function resolveSecretValue(
       `Secret '${secret.id}' requires unavailable source extension '${secret.creation.extension}'`,
     );
   }
-  const value = await extension({
+  const source = await extension({
     plan,
     secret,
     environment: input.environment,
     fetch: input.fetch ?? fetch,
   });
-  if (!value) throw new Error(`Source extension '${secret.creation.extension}' returned an empty value`);
-  return value;
+  const resolved = typeof source === "string" ? { value: source } : source;
+  if (!resolved.value) {
+    throw new Error(
+      `Source extension '${secret.creation.extension}' returned an empty value`,
+    );
+  }
+  return resolved;
 }
 
 function providerEnvironment(
@@ -735,6 +836,9 @@ async function writeGithubSecret(
   environment: Readonly<Record<string, string | undefined>>,
 ): Promise<void> {
   const identity = plan.identities.github;
+  if (!identity) {
+    throw new Error("GitHub identity is not configured");
+  }
   const token = requiredEnvironmentValue(environment, identity.token_env);
   await runCommand({
     command: "gh",
@@ -788,6 +892,16 @@ async function writeCloudflareWorkerSecret(
   }
 }
 
+class PartialSecretDistributionError extends Error {
+  constructor(secretId: string, deliveredDestinations: number, cause: unknown) {
+    super(
+      `Secret '${secretId}' reached ${deliveredDestinations} destination(s) before a later delivery failed; the source remains active for recovery`,
+      { cause },
+    );
+    this.name = "PartialSecretDistributionError";
+  }
+}
+
 async function distributeSecret(
   plan: SecretBootstrapPlan,
   secret: BootstrapSecret,
@@ -797,24 +911,62 @@ async function distributeSecret(
   const runCommand = input.runCommand ?? runBootstrapCommand;
   const fetchCredential = input.fetch ?? fetch;
   await writeDopplerSecret(plan, secret, value, runCommand, input.environment);
+  let deliveredDestinations = 1;
   for (const consumer of secret.consumers) {
-    if (consumer.kind === "github-environment") {
-      await writeGithubSecret(
-        plan,
-        consumer,
-        value,
-        runCommand,
-        input.environment,
-      );
-    } else {
-      await writeCloudflareWorkerSecret(
-        plan,
-        consumer,
-        value,
-        fetchCredential,
-        input.environment,
+    try {
+      if (consumer.kind === "github-environment") {
+        await writeGithubSecret(
+          plan,
+          consumer,
+          value,
+          runCommand,
+          input.environment,
+        );
+      } else {
+        await writeCloudflareWorkerSecret(
+          plan,
+          consumer,
+          value,
+          fetchCredential,
+          input.environment,
+        );
+      }
+      deliveredDestinations += 1;
+    } catch (error_) {
+      throw new PartialSecretDistributionError(
+        secret.id,
+        deliveredDestinations,
+        error_,
       );
     }
+  }
+}
+
+async function distributeSecretWithRollback(
+  plan: SecretBootstrapPlan,
+  secret: BootstrapSecret,
+  source: SecretSourceValue,
+  input: ExecuteSecretBootstrapInput,
+): Promise<void> {
+  try {
+    await distributeSecret(plan, secret, source.value, input);
+  } catch (distributionError) {
+    if (distributionError instanceof PartialSecretDistributionError) {
+      throw distributionError;
+    }
+    if (!source.rollback) throw distributionError;
+    try {
+      await source.rollback();
+    } catch (rollbackError) {
+      const rollbackMessage = rollbackError instanceof Error
+        ? rollbackError.message
+        : "unknown rollback failure";
+      throw new Error(
+        `Secret '${secret.id}' distribution failed and source rollback also failed (${rollbackMessage})`,
+        { cause: distributionError },
+      );
+    }
+    throw distributionError;
   }
 }
 
@@ -843,8 +995,8 @@ export async function executeSecretBootstrap(
     if (completed.has(secret.id)) continue;
     const checkpoint = checkpointForSecret(secret);
     if (checkpoint && !acknowledged.has(checkpoint)) continue;
-    const value = await resolveSecretValue(input.plan, secret, input);
-    await distributeSecret(input.plan, secret, value, input);
+    const source = await resolveSecretValue(input.plan, secret, input);
+    await distributeSecretWithRollback(input.plan, secret, source, input);
     completed.add(secret.id);
     state = {
       ...state,

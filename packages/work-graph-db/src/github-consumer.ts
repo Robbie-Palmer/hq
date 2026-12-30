@@ -25,7 +25,7 @@ import {
 async function previousTerminalDisposition(
   transaction: DbTransaction,
   deliveryId: string,
-): Promise<GitHubDeliveryDisposition | undefined> {
+) {
   // Share the PR/link event lock so association and projection are atomic
   // with explicit links and concurrent consumers, including redeliveries.
   await transaction
@@ -34,18 +34,21 @@ async function previousTerminalDisposition(
     .where(eq(graphMutationLock.id, "event-sequence"))
     .for("update");
   const [previous] = await transaction
-    .select()
+    .select({
+      disposition: githubDeliveryProcessing.disposition,
+      commitSha: githubDeliveryProcessing.commitSha,
+    })
     .from(githubDeliveryProcessing)
     .where(eq(githubDeliveryProcessing.deliveryId, deliveryId));
   return previous?.disposition === "processed" ||
     previous?.disposition === "ignored"
-    ? previous.disposition
+    ? previous
     : undefined;
 }
 
 async function processObservation(
   transaction: DbTransaction,
-  delivery: GitHubDelivery,
+  raw: GitHubObservation | null,
   ingestedAt: string,
 ): Promise<{
   disposition: GitHubDeliveryDisposition;
@@ -58,7 +61,6 @@ async function processObservation(
   const recordDeliveryAction = async (observationId: string) => {
     await scopedRepository.recordDeliveryActionObservation(observationId);
   };
-  const raw = normalizeGitHubDelivery(delivery);
   const observation =
     raw === null
       ? null
@@ -140,15 +142,37 @@ function evaluationId(deliveryId: string, workItemId: string): string {
 export class GitHubDeliveryConsumer {
   constructor(private readonly db: Db) {}
 
+  private readonly receipts = new Map<string, { payloadDigest: string; ingestedAt: string }>();
+
+  // Only newly inserted receipts can skip replay validation. Conflicts and
+  // malformed batches take the normal per-message path with individual retries.
+  async prepareBatch(deliveries: readonly GitHubDelivery[]): Promise<void> {
+    this.receipts.clear();
+    if (deliveries.length < 2) return;
+    const ingestedAt = new Date().toISOString();
+    const inserted = await new WorkGraphRepository(this.db).insertExternalDeliveries(
+      deliveries.map(({ deliveryId, payloadDigest, receivedAt }) => ({
+        provider: "github", externalId: deliveryId, payloadDigest, receivedAt, ingestedAt,
+      })),
+    );
+    for (const row of inserted) {
+      this.receipts.set(row.externalId, { payloadDigest: row.payloadDigest, ingestedAt });
+    }
+  }
+
   async consume(delivery: GitHubDelivery): Promise<GitHubDeliveryDisposition> {
     const repository = new WorkGraphRepository(this.db);
-    const receipt = await repository.recordExternalDelivery({
-      provider: "github",
-      externalId: delivery.deliveryId,
-      payloadDigest: delivery.payloadDigest,
-      receivedAt: delivery.receivedAt,
-      ingestedAt: new Date().toISOString(),
-    });
+    const prepared = this.receipts.get(delivery.deliveryId);
+    this.receipts.delete(delivery.deliveryId);
+    const receipt = prepared?.payloadDigest === delivery.payloadDigest
+      ? prepared
+      : await repository.recordExternalDelivery({
+          provider: "github",
+          externalId: delivery.deliveryId,
+          payloadDigest: delivery.payloadDigest,
+          receivedAt: delivery.receivedAt,
+          ingestedAt: new Date().toISOString(),
+        });
     try {
       const normalized = normalizeGitHubDelivery(delivery);
       if (
@@ -164,7 +188,7 @@ export class GitHubDeliveryConsumer {
           { reconcileLinkedPullRequests: false },
         );
       }
-      const disposition = await this.db.transaction(async (transaction) => {
+      const { disposition, commitSha } = await this.db.transaction(async (transaction) => {
         const previous = await previousTerminalDisposition(
           transaction,
           delivery.deliveryId,
@@ -172,7 +196,7 @@ export class GitHubDeliveryConsumer {
         if (previous !== undefined) return previous;
         const { disposition, observation } = await processObservation(
           transaction,
-          delivery,
+          normalized,
           receipt.ingestedAt,
         );
         await storeProcessingDisposition(
@@ -181,14 +205,9 @@ export class GitHubDeliveryConsumer {
           disposition,
           observation,
         );
-        return disposition;
+        return { disposition, commitSha: observation?.evidence.commitSha ?? null };
       });
-      const [processing] = await this.db
-        .select({ commitSha: githubDeliveryProcessing.commitSha })
-        .from(githubDeliveryProcessing)
-        .where(eq(githubDeliveryProcessing.deliveryId, delivery.deliveryId))
-        .limit(1);
-      if (processing?.commitSha) {
+      if (commitSha) {
         const targets = await this.db
           .selectDistinct({ workItemId: workItemPullRequest.workItemId })
           .from(workItemPullRequest)
@@ -204,9 +223,9 @@ export class GitHubDeliveryConsumer {
               eq(workItemPullRequest.role, "implementation"),
               eq(pullRequest.repository, delivery.repository.toLowerCase()),
               or(
-                eq(pullRequest.headSha, processing.commitSha),
-                eq(pullRequest.acceptedHeadSha, processing.commitSha),
-                eq(pullRequest.mergeCommitSha, processing.commitSha),
+                eq(pullRequest.headSha, commitSha),
+                eq(pullRequest.acceptedHeadSha, commitSha),
+                eq(pullRequest.mergeCommitSha, commitSha),
               ),
             ),
           );

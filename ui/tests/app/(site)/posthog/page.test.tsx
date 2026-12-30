@@ -135,6 +135,14 @@ describe("PostHog application page", () => {
     expect(
       screen.getByRole("link", { name: /^See the PostHog parallel$/i }),
     ).toHaveAttribute("href", "#agent-platform");
+  });
+
+  it("links to the independent finance app and presents the project evidence", () => {
+    render(<PostHogApplicationPage />);
+
+    expect(
+      screen.getByRole("link", { name: /A financial twin/i }),
+    ).toHaveAttribute("href", "https://thelongsum.com/assettracker");
     expect(
       screen.getByRole("link", { name: /^Satellite swarm$/i }),
     ).toHaveAttribute("href", "/projects/autonomic-satellite-swarm");
@@ -197,6 +205,11 @@ describe("PostHog application page", () => {
     expect(
       screen.getByText(/Public product footage · Terminal Industries/i),
     ).toBeVisible();
+  });
+
+  it("explains team fit and links the supporting work", () => {
+    render(<PostHogApplicationPage />);
+
     expect(screen.getByText(/Belfast is home/i)).toBeVisible();
     expect(screen.getByText(/cat who would object to the move/i)).toBeVisible();
     expect(

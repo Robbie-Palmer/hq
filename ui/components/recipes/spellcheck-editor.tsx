@@ -1,5 +1,13 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from "@hq/ui/popover";
+import { cn } from "@hq/ui/styles";
 import { Check, RefreshCw, SpellCheck, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -7,20 +15,12 @@ import {
   type CooklangTokenKind,
   tokenizeCooklang,
 } from "recipe-domain/cooklang-highlighting";
-import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { useTypoDictionary } from "@/hooks/use-typo-dictionary";
 import {
   applyCorrection,
   findMisspellings,
   type Misspelling,
 } from "@/lib/domain/recipe/spellcheck";
-import { cn } from "@/lib/generic/styles";
 
 // Typography/layout classes shared by the editable textarea and the highlight
 // backdrop drawn over it. They must match exactly so highlighted ranges line up
