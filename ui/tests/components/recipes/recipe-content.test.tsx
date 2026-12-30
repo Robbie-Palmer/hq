@@ -254,7 +254,7 @@ describe("RecipeContent", () => {
 
     await user.click(screen.getByRole("button", { name: "Start cooking" }));
     await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole("button", { name: "Finish ✓" }));
+    await user.click(screen.getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(2));
   });
 
@@ -276,7 +276,7 @@ describe("RecipeContent", () => {
     );
 
     const started = mocks.recordCookingSession.mock.calls[0]?.[0];
-    await user.click(screen.getByRole("button", { name: "Finish ✓" }));
+    await user.click(screen.getByRole("button", { name: "Finish" }));
 
     expect(mocks.recordCookingSession).toHaveBeenLastCalledWith(
       expect.objectContaining({
