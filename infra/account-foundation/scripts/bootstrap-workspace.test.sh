@@ -251,11 +251,36 @@ cat > "$work_dir/account-foundation-secrets.json" <<'FIXTURE'
 }
 FIXTURE
 
+cat > "$work_dir/database-backup-secrets.json" <<'FIXTURE'
+{
+  "AGE_RECIPIENT": {
+    "computed": "age1fixture",
+    "computedVisibility": "unmasked"
+  },
+  "CLOUDFLARE_ACCOUNT_ID": {
+    "computed": "fixture-account-id",
+    "computedVisibility": "unmasked"
+  },
+  "NEON_DATABASE_URL_UNPOOLED": {
+    "computed": "fixture-database-url",
+    "computedVisibility": "masked"
+  },
+  "R2_DATABASE_BACKUPS_BUCKET_NAME": {
+    "computed": "fixture-bucket",
+    "computedVisibility": "unmasked"
+  }
+}
+FIXTURE
+
 cat > "$mock_bin/doppler" <<'MOCK_DOPPLER'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$SYNC_TEST_DIRECTORY/doppler-calls"
-cat "$SYNC_TEST_DIRECTORY/account-foundation-secrets.json"
+if [[ " $* " == *" --config prd_database_backup "* ]]; then
+  cat "$SYNC_TEST_DIRECTORY/database-backup-secrets.json"
+else
+  cat "$SYNC_TEST_DIRECTORY/account-foundation-secrets.json"
+fi
 MOCK_DOPPLER
 chmod +x "$mock_bin/doppler"
 
@@ -266,11 +291,44 @@ if [[ " $* " != *" --repo Robbie-Palmer/hq "* ]]; then
   echo "Missing explicit GitHub repository: $*" >&2
   exit 1
 fi
-if [[ "${2:-}" == "list" ]]; then
+github_environment=""
+for ((index = 1; index <= $#; index++)); do
+  if [[ "${!index}" == "--env" ]]; then
+    next_index=$((index + 1))
+    github_environment="${!next_index}"
+    break
+  fi
+done
+if [[ "${1:-}" == "secret" && "${2:-}" == "list" ]]; then
+  case "$github_environment" in
+    production-database-backup)
+      jq -n '[
+        {name: "CLOUDFLARE_R2_CREDENTIALS"},
+        {name: "STALE_SECRET"}
+      ]'
+      ;;
+    production-work-graph-analytics)
+      jq -n '[
+        {name: "CLOUDFLARE_R2_AUDIT_API_TOKEN"},
+        {name: "CLOUDFLARE_R2_MODEL_CREDENTIALS"},
+        {name: "CLOUDFLARE_R2_RAW_CREDENTIALS"},
+        {name: "STALE_SECRET"}
+      ]'
+      ;;
+    *)
+      echo '[]'
+      ;;
+  esac
+  exit 0
+fi
+if [[ "${1:-}" == "variable" && "${2:-}" == "list" ]]; then
   echo '[]'
   exit 0
 fi
 if [[ "${2:-}" == "set" ]]; then
+  printf '%s %s %s %s\n' "$1" "$2" "$3" "$5" >> "$SYNC_TEST_DIRECTORY/github-calls"
+fi
+if [[ "${2:-}" == "delete" ]]; then
   printf '%s %s %s %s\n' "$1" "$2" "$3" "$5" >> "$SYNC_TEST_DIRECTORY/github-calls"
 fi
 MOCK_GH
@@ -330,16 +388,10 @@ grep -Fxq -- \
   "secrets --project work-graph --config analytics --json" \
   "$work_dir/doppler-calls"
 
-for name in \
-  CLOUDFLARE_R2_AUDIT_API_TOKEN \
-  MODEL_R2_ACCESS_KEY_ID \
-  MODEL_R2_SECRET_ACCESS_KEY \
-  RAW_R2_ACCESS_KEY_ID \
-  RAW_R2_SECRET_ACCESS_KEY; do
-  grep -Fxq -- \
-    "secret set $name production-work-graph-analytics" \
-    "$work_dir/github-calls"
-done
+if grep -Fq -- "secret set " "$work_dir/github-calls"; then
+  echo "Analytics variable sync must not overwrite bootstrap-managed credentials." >&2
+  exit 1
+fi
 grep -Fxq -- \
   "variable set CLOUDFLARE_ACCOUNT_ID production-work-graph-analytics" \
   "$work_dir/github-calls"
@@ -348,6 +400,39 @@ grep -Fxq -- \
   "$work_dir/github-calls"
 grep -Fxq -- \
   "variable set WORK_GRAPH_ANALYTICS_SCHEDULE_ENABLED production-work-graph-analytics" \
+  "$work_dir/github-calls"
+for secret_name in \
+  CLOUDFLARE_R2_AUDIT_API_TOKEN \
+  CLOUDFLARE_R2_MODEL_CREDENTIALS \
+  CLOUDFLARE_R2_RAW_CREDENTIALS; do
+  if grep -Fxq -- \
+    "secret delete $secret_name production-work-graph-analytics" \
+    "$work_dir/github-calls"; then
+    echo "Analytics sync deleted bootstrap-managed secret: $secret_name" >&2
+    exit 1
+  fi
+done
+grep -Fxq -- \
+  "secret delete STALE_SECRET production-work-graph-analytics" \
+  "$work_dir/github-calls"
+
+: > "$work_dir/github-calls"
+SYNC_TEST_DIRECTORY="$work_dir" \
+  PATH="$mock_bin:$PATH" \
+  bash "$script_dir/../../../scripts/sync-doppler-github-envs.sh" \
+    production-database-backup
+
+grep -Fq -- \
+  "--config prd_database_backup --json" \
+  "$work_dir/doppler-calls"
+if grep -Fxq -- \
+  "secret delete CLOUDFLARE_R2_CREDENTIALS production-database-backup" \
+  "$work_dir/github-calls"; then
+  echo "Database-backup sync deleted its bootstrap-managed credential." >&2
+  exit 1
+fi
+grep -Fxq -- \
+  "secret delete STALE_SECRET production-database-backup" \
   "$work_dir/github-calls"
 
 : > "$work_dir/github-calls"

@@ -1,10 +1,10 @@
 "use client";
 
+import { Badge, type badgeVariants } from "@hq/ui/badge";
+import { cn } from "@hq/ui/styles";
 import type { VariantProps } from "class-variance-authority";
 import { Minus, X } from "lucide-react";
 import type * as React from "react";
-import { Badge, type badgeVariants } from "@/components/ui/badge";
-import { cn } from "@/lib/generic/styles";
 
 interface FilterChipProps
   extends Omit<React.ComponentProps<"span">, "onClick">,

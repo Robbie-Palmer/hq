@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChartConfig } from "@/components/ui/chart";
+import type { ChartConfig } from "@hq/ui/chart";
 import { LineChartCard } from "./line-chart-card";
 
 const FI_VALUE = 365724.48;

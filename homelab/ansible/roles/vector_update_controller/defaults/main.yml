@@ -1,0 +1,13 @@
+---
+vector_update_controller_repository_url: https://github.com/Robbie-Palmer/hq.git
+vector_update_controller_branch: main
+vector_update_controller_state_directory: /var/lib/vector-update-controller
+vector_update_controller_config_directory: /etc/vector-update-controller
+vector_update_controller_runtime_directory: /usr/local/lib/vector-update-controller
+vector_update_controller_vector_host: vector-development.tailaa0e46.ts.net
+vector_update_controller_vector_host_public_key: >-
+  ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII3IYDSafEdDeUNH4IARmmlYfTVEk4aTz52BzQ8DdAe4
+vector_update_controller_public_key: >-
+  ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAwRKUaFCrEcxEHKGRK2w9WcOhZ7+mHyXdIn+zKLFOyt
+  vector-update-controller@raspberrypi
+vector_update_controller_schedule: "*:0/15"

@@ -1439,7 +1439,7 @@ describe("Given agent-facing Work Graph commands", () => {
 
   it("finds the active lease when recording a note", async () => {
     const test = harness((request) =>
-      request.method === "GET" ? response(activeWorkItem()) : response(),
+      request.method === "GET" ? response({ items: [activeWorkItem().currentLease], nextCursor: null }) : response(),
       {
         WORK_GRAPH_API_URL: API_URL,
         WORK_GRAPH_WORKER_ID: "agent-a",
@@ -1449,7 +1449,7 @@ describe("Given agent-facing Work Graph commands", () => {
     await test.run(["note", "item-1", "--content", "Tests pass"]);
 
     expect(test.requests).toHaveLength(2);
-    expect(test.requests[0]?.url.pathname).toBe("/root/api/work-items/item-1");
+    expect(test.requests[0]?.url.pathname).toBe("/root/api/work-items/item-1/leases");
     expect(test.requests[1]?.body).toMatchObject({
       leaseId: UUID,
       epoch: 3,
@@ -1457,8 +1457,22 @@ describe("Given agent-facing Work Graph commands", () => {
     });
   });
 
+  it("follows lease history to the current epoch", async () => {
+    const lease = activeWorkItem().currentLease;
+    const test = harness((request) => {
+      if (request.method !== "GET") return response();
+      return request.url.searchParams.has("afterEpoch")
+        ? response({ items: [lease], nextCursor: null })
+        : response({ items: [{ ...lease, epoch: 2, endedAt: lease.acquiredAt }], nextCursor: 2 });
+    }, { WORK_GRAPH_API_URL: API_URL, WORK_GRAPH_WORKER_ID: "agent-a" });
+
+    await test.run(["touch", "item-1"]);
+    expect(test.requests[1]?.url.searchParams.get("afterEpoch")).toBe("2");
+    expect(test.requests[2]?.body).toMatchObject({ epoch: 3 });
+  });
+
   it("does not infer another worker's lease", async () => {
-    const test = harness(() => response(activeWorkItem("agent-b")), {
+    const test = harness(() => response({ items: [activeWorkItem("agent-b").currentLease], nextCursor: null }), {
       WORK_GRAPH_API_URL: API_URL,
       WORK_GRAPH_WORKER_ID: "agent-a",
     });
@@ -1563,7 +1577,7 @@ describe("Given agent-facing Work Graph commands", () => {
 
   it("renews a ticket without copying its lease fields", async () => {
     const test = harness((request) =>
-      request.method === "GET" ? response(activeWorkItem()) : response(),
+      request.method === "GET" ? response({ items: [activeWorkItem().currentLease], nextCursor: null }) : response(),
       {
         WORK_GRAPH_API_URL: API_URL,
         WORK_GRAPH_WORKER_ID: "agent-a",
@@ -2367,4 +2381,62 @@ describe("scope selection lists", () => {
       expect(help).toContain("Deprecated one-value alias");
     },
   );
+});
+
+describe("persistent display cache", () => {
+  it("shares reads across invocations, expires, refreshes and invalidates after mutations", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "work-graph-reads-"));
+    const env = { WORK_GRAPH_API_URL: API_URL, WORK_GRAPH_CACHE_DIR: directory };
+    const serve = () => {
+      const result = response({ items: [], nextCursor: null });
+      result.headers.set("X-Work-Graph-Cache-Until", String(Date.now() + 45000));
+      return result;
+    };
+    const test = harness(serve, env);
+    const other = harness(serve, env);
+    try {
+      expect(await test.run(["ready"])).toBe(EXIT_CODES.success);
+      await other.run(["ready"]);
+      expect(other.requests).toHaveLength(0);
+      await test.run(["ready", "--fresh"]);
+      expect(test.requests[1]?.headers.get("X-Work-Graph-Cache")).toBe("refresh");
+      await test.run(["ready", "--limit", "2"]);
+      expect(test.requests).toHaveLength(3);
+      await test.run(["note", "item-1", "--lease-id", UUID, "--epoch", "1", "--content", "ok"]);
+      await other.run(["ready"]);
+      expect(other.requests).toHaveLength(1);
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 46000);
+      await other.run(["ready"]);
+      expect(other.requests).toHaveLength(2);
+    } finally {
+      vi.restoreAllMocks();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+it("coalesces concurrent reads and keeps other credentials isolated", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "work-graph-concurrent-"));
+  const env = { WORK_GRAPH_API_URL: API_URL, WORK_GRAPH_CACHE_DIR: directory };
+  const serve = () => {
+    const result = response({ items: [], nextCursor: null });
+    result.headers.set("X-Work-Graph-Cache-Until", String(Date.now() + 45000));
+    return result;
+  };
+  try {
+    const clients = [harness(serve, env), harness(serve, env), harness(serve, env)];
+    const codes = await Promise.all(clients.map((client) => client.run(["ready"])));
+    expect(codes).toEqual([0, 0, 0]);
+    expect(clients.flatMap((client) => client.requests)).toHaveLength(1);
+    const other = harness(serve, {
+      ...env,
+      WORK_GRAPH_CF_ACCESS_ALLOWED_ORIGINS: new URL(API_URL).origin,
+      WORK_GRAPH_CF_ACCESS_CLIENT_ID: "second",
+      WORK_GRAPH_CF_ACCESS_CLIENT_SECRET: "test",
+    });
+    expect(await other.run(["ready"])).toBe(0);
+    expect(other.requests).toHaveLength(1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

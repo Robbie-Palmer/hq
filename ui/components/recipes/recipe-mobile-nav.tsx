@@ -1,6 +1,15 @@
 "use client";
 
 import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@hq/ui/drawer";
+import {
   BookOpenText,
   CalendarDays,
   Compass,
@@ -11,15 +20,6 @@ import {
   ShoppingBasket,
   UserRound,
 } from "lucide-react";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
 
 const primary = [
   { href: "/recipes", label: "Recipes", icon: BookOpenText },

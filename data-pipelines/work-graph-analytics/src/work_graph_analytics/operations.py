@@ -74,12 +74,20 @@ class DownloadedRaw(StrictModel):
 
 
 class R2Client:
-    def __init__(self, access_key: str, secret_key: str, account_id: str, region: str) -> None:
+    def __init__(
+        self,
+        access_key: str,
+        secret_key: str,
+        account_id: str,
+        region: str,
+        session_token: str | None = None,
+    ) -> None:
         self.client: Any = boto3.client(
             "s3",
             endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
+            aws_session_token=session_token,
             region_name=region,
         )
         self.requests = 0
@@ -144,12 +152,14 @@ def _clients() -> tuple[R2Client, R2Client]:
             _required_environment("RAW_R2_SECRET_ACCESS_KEY"),
             account_id,
             region,
+            os.environ.get("RAW_R2_SESSION_TOKEN"),
         ),
         R2Client(
             _required_environment("MODEL_R2_ACCESS_KEY_ID"),
             _required_environment("MODEL_R2_SECRET_ACCESS_KEY"),
             account_id,
             region,
+            os.environ.get("MODEL_R2_SESSION_TOKEN"),
         ),
     )
 

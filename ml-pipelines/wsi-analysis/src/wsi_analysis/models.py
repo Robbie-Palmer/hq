@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
@@ -87,3 +88,24 @@ class TilingParameters(StrictModel):
 
 class PipelineParameters(StrictModel):
     tiling: TilingParameters
+
+
+type InferenceDevice = Literal["cpu", "cuda"]
+
+
+class DicomInferenceReport(StrictModel):
+    device: InferenceDevice
+    decode_requested: InferenceDevice
+    fallback_reason: str | None
+    cuda_pixel_oracle_max_error: int | None = Field(ge=0)
+    cpu_batches: int = Field(ge=0)
+    cuda_batches: int = Field(ge=0)
+    tiles: int = Field(gt=0)
+    logical_level: int = Field(ge=0)
+    microns_per_pixel_xy: tuple[float, float]
+    model: Literal["resnet18-local-seed-0"] = "resnet18-local-seed-0"
+    logit_sum: float = Field(allow_inf_nan=False)
+    wall_seconds: float = Field(gt=0, allow_inf_nan=False)
+    tiles_per_second: float = Field(gt=0, allow_inf_nan=False)
+    process_cpu_seconds: float = Field(ge=0, allow_inf_nan=False)
+    peak_torch_cuda_reserved_bytes: int | None = Field(ge=0)

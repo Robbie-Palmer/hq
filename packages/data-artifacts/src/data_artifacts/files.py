@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 from collections.abc import Iterable
+from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 from pydantic import BaseModel
@@ -24,17 +27,43 @@ def pretty_bytes(value: Any) -> bytes:
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
 
 
-def write_json(path: Path, value: Any) -> None:
+class ReadableStream(Protocol):
+    def read(self, size: int = -1, /) -> bytes: ...
+
+
+def write_stream(path: Path, source: ReadableStream) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as destination:
-        destination.write(pretty_bytes(value))
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".artifact-", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        destination = os.fdopen(descriptor, "wb")
+        descriptor = -1
+        with destination:
+            while chunk := source.read(1024 * 1024):
+                destination.write(chunk)
+            destination.flush()
+            os.fsync(destination.fileno())
+        temporary.replace(path)
+    except BaseException:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def write_bytes(path: Path, content: bytes) -> None:
+    write_stream(path, BytesIO(content))
+
+
+def write_json(path: Path, value: Any) -> None:
+    write_bytes(path, pretty_bytes(value))
 
 
 def write_jsonl(path: Path, values: Iterable[Any]) -> int:
     content = b"".join(canonical_bytes(value) for value in values)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as destination:
-        destination.write(content)
+    write_bytes(path, content)
     return len(content)
 
 

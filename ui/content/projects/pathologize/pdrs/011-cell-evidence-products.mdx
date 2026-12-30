@@ -13,6 +13,8 @@ evidence:
     url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9982301/"
   - title: "CAP quantitative IHC biomarker reporting template"
     url: "https://www.cap.org/wp-content/uploads/protocols/IHC.Bmk_1.2.0.0.REL_CAPCP.pdf?download=true"
+  - title: "DICOM slide coordinates module"
+    url: "https://dicom.nema.org/medical/dicom/2026c/output/chtml/part03/sect_C.8.12.2.html"
 ---
 
 ## Context
@@ -57,17 +59,20 @@ unresolved cellular object. It can expose:
 * confidence, annotation author and role, review state, source vocabulary, and
   any disagreement between raters or methods.
 
+Show cell-type semantic masks as a separate region layer. Include them in
+coverage summaries where supported. Counts of individual objects require
+instance evidence.
+
 Observed pixels, annotated identities, measured morphology, and inferred
 identity or state remain distinct. Missing marker evidence is unknown or not
 assessed, not marker-negative. A nucleus-only source cannot produce a supported
 whole-cell boundary by changing its display label.
 
-One cell map applies to one physical section, slide acquisition, and stain or
-assay at a stated timepoint. Serial sections do not contain the same physical
-cells. Restained or registered images may support correspondence, but the
-product states whether that relationship is exact, estimated, or unavailable.
-Longitudinal comparisons concern separate observations and do not imply that
-the same cell persisted across patient timepoints.
+Anchor each map to a physical section, acquisition, and stain or assay at a
+stated timepoint. Follow
+[PDR 016](/projects/pathologize/pdrs/016-cross-assay-evidence-products) when
+relating observations from different assays. Identify whether each proposed
+cell match is confirmed, estimated, or unavailable.
 
 ### Local summaries
 
@@ -111,30 +116,23 @@ equivalent:
   spatial coverage that their evidence supports. The product shows unsupported
   distinctions rather than filling them with a broader class.
 
-Source-native labels remain available beside any Pathologize grouping. A
-grouping explains what it merged or omitted and never rewrites the publisher's
-annotation. The Pathologize-owned product consists of the cell map, reviewed
-additions or corrections, measurements, local summaries, uncertainty, and the
-explanation of how each item should be read. Source images, publisher labels,
-assay results, and report statements remain attributed source evidence.
+Use the source-label mapping rules from
+[PDR 009](/projects/pathologize/pdrs/009-source-native-pathology-data-mesh).
+Show each native label beside its Pathologize grouping so users can see which
+cell distinctions the grouping retains.
 
 ### Downstream use and review
 
-Tissue-microenvironment products can reuse cell positions, states, marker
-evidence, neighborhoods, counts, and densities. Grading products can reuse
-supported morphology, identity, proliferation, or arrangement evidence when
-the grading question calls for it. Slide products can reuse spatial coverage,
-burden, heterogeneity, and quality limitations. Patient products can cite
-reviewed cell and tissue findings, but they cannot turn a patch-level cell map
-into a patient diagnosis, prognosis, molecular status, or treatment response
-without the required higher-level evidence and review.
+Tissue products can use cell positions and neighborhoods to describe a local
+microenvironment. Grading products can use supported mitotic counts or nuclear
+features as components of a later assessment. Use
+[PDR 015](/projects/pathologize/pdrs/015-cross-level-diagnostic-and-grading-products)
+for how those components support a grade or diagnostic result.
 
-Every downstream product preserves a route back to the contributing cell map
-and source evidence when access permits. It also reports material information
-loss. Common losses include reducing a boundary to a point, treating nuclei as
-cells, converting semantic masks into instances, merging native labels,
-discarding rater disagreement, omitting uncertain cells, losing physical
-scale, or summarizing a patch as though it covered a slide.
+Downstream products preserve a route back to the cell map when access permits
+and report which cell evidence they lost. For example, reducing a boundary
+to a point removes the geometry needed to measure size and shape. Counts
+derived from patches carry the assessed field and coverage limits.
 
 Request expert review or new annotation when the source lacks a required
 boundary or distinction, cell identity and state are disputed, marker controls

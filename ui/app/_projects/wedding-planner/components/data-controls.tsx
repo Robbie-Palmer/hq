@@ -1,8 +1,8 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { Download, Upload } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
 
 type Props = {
   hasData: boolean;

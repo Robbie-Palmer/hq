@@ -340,11 +340,14 @@ run "cloudflare_token_bootstrap_is_restricted" {
       github_repository_environment.managed["hq/production-cloudflare-token-bootstrap"].reviewers[0].users == toset([8760191]) &&
       github_repository_environment.managed["hq/production-cloudflare-token-bootstrap"].deployment_branch_policy[0].custom_branch_policies == true
     )
-    error_message = "Cloudflare token provisioning must require a reviewer and the main branch."
+    error_message = "Cloudflare token provisioning must require a reviewer and explicit branch policies."
   }
 
   assert {
-    condition     = github_repository_environment_deployment_policy.managed["hq/production-cloudflare-token-bootstrap/main"].branch_pattern == "main"
-    error_message = "Cloudflare token provisioning must be restricted to main."
+    condition = (
+      github_repository_environment_deployment_policy.managed["hq/production-cloudflare-token-bootstrap/main"].branch_pattern == "main" &&
+      github_repository_environment_deployment_policy.managed["hq/production-cloudflare-token-bootstrap/refs/pull/*/merge"].branch_pattern == "refs/pull/*/merge"
+    )
+    error_message = "Cloudflare token provisioning must be restricted to reviewed main and pull-request runs."
   }
 }

@@ -16,6 +16,7 @@ tech_stack:
   - "W3C PROV"
   - "RO-Crate"
   - "OpenSlide"
+  - "cuCIM"
   - "PyTorch"
   - "fastai"
   - "timm"
@@ -64,19 +65,41 @@ The initial proposals define the intended research boundary:
 * [PDR 005](/projects/pathologize/pdrs/005-restoration-as-reconstruction-and-model-input) proposes
   evaluating image restoration as uncertain reconstruction and as a possible input to downstream models.
 * [PDR 006](/projects/pathologize/pdrs/006-task-native-pathology-model-development) proposes matching
-  classification, regression, detection, segmentation and multiple instance learning to task-native
-  supervision and prediction contracts.
+  each pathology question to its evidence unit, label authority, native prediction contract, and evaluation.
 * [PDR 007](/projects/pathologize/pdrs/007-source-native-wsi-compatibility) supports source-native
   whole-slide formats through tested readers, preserves a CPU host-pixel path, and allows explicit
   format-specific acceleration.
 * [PDR 008](/projects/pathologize/pdrs/008-evidence-gated-gpu-pixel-decoding) requires an end-to-end
   workload improvement before GPU pixel decoding becomes a default.
 * [PDR 009](/projects/pathologize/pdrs/009-source-native-pathology-data-mesh) proposes reusable,
-  source-native DVC projects feeding consumer-owned reconciled products through versioned adapters.
-* [PDR 010](/projects/pathologize/pdrs/010-connected-pathology-evidence-products) proposes connected
-  individual and aggregate evidence products with bidirectional investigation and enrichment.
+  source-native products feeding question-owned Pathologize products without overwriting source meaning.
+* [PDR 010](/projects/pathologize/pdrs/010-ingest-skin-frozen-ffpe-preview) rejects the current
+  Zenodo skin frozen and FFPE preview because its deposited files contain no usable whole-slide pixels.
 * [PDR 011](/projects/pathologize/pdrs/011-cell-evidence-products) proposes inspectable cell maps and
-  local summaries that preserve source-native geometry, labels, uncertainty, and provenance.
+  local summaries that distinguish nuclei, whole cells, detection points, and cell-type regions.
+* [PDR 012](/projects/pathologize/pdrs/012-reusable-tissue-structure-evidence) proposes tissue-structure
+  products whose regions, measurements, uncertainty, and review evidence can be inspected and reused.
+* [PDR 013](/projects/pathologize/pdrs/013-traceable-slide-level-findings) proposes slide findings that preserve
+  their evidence category and connect later patient and aggregate summaries back to slide evidence.
+* [PDR 014](/projects/pathologize/pdrs/014-patient-level-products-as-linked-evidence) proposes
+  patient-, specimen-, longitudinal, and group-level products that keep multi-slide clinical and molecular
+  evidence distinct from slide-derived predictions and group-level findings.
+* [PDR 015](/projects/pathologize/pdrs/015-cross-level-diagnostic-and-grading-products) proposes diagnostic and
+  grading results that trace back to their supporting assessments, measurements, rules, and predictions.
+* [PDR 016](/projects/pathologize/pdrs/016-cross-assay-evidence-products) proposes combining complementary assays
+  while preserving their separate observations, provenance, and limits on what can be inferred.
+* [PDR 017](/projects/pathologize/pdrs/017-evidence-gated-pathology-product-readiness) separates source-product
+  admission from evidence and readiness gates for Pathologize questions concerning diagnosis, subtype, grade,
+  burden, biomarkers, prognosis, survival, recurrence, or treatment response.
+* [PDR 018](/projects/pathologize/pdrs/018-organizational-and-population-evidence-products) proposes first-class
+  cohort, institution, health-system, and population products with privacy-bounded drill-down to supporting
+  patient, slide, tissue-structure, and cell evidence.
+* [PDR 019](/projects/pathologize/pdrs/019-scanner-procurement-intelligence) proposes institute-facing
+  scanner procurement and partnership intelligence that keeps claims, observations, controlled comparisons,
+  and inferred effects separate.
+* [PDR 021](/projects/pathologize/pdrs/021-reuse-each-source-image-across-pathology-products) proposes
+  letting products reuse verified source images without acquiring new copies, while retaining provenance,
+  access controls, and the evidence needed to reproduce released results.
 
 # Architecture decisions
 
@@ -110,12 +133,24 @@ The current implementation decisions and proposals are:
 * [ADR 011](/projects/pathologize/adrs/011-agent-readable-training-monitoring) uses project-owned structured
   logs and OpenTelemetry for framework-neutral training observability, with low-cardinality metrics and
   correlation to the existing DCGM and Netdata path.
-
-One architecture evaluation remains open:
-
 * [ADR 012](/projects/pathologize/adrs/012-evaluate-openlineage-end-to-end-lineage) proposes a bounded
   OpenLineage spike across DVC artifacts, training, evaluation, deployment, and production observations
   before deciding whether a persistent cross-system lineage service earns adoption.
+* [ADR 013](/projects/pathologize/adrs/013-extend-cucim-for-accelerated-tiff-wsi-reads) adopts cuCIM `cuslide2`
+  as the contribution base for accelerated TIFF WSI reads while keeping OpenSlide as the CPU compatibility,
+  viewer, and fail-closed fallback path.
+* [ADR 017](/projects/pathologize/adrs/017-shared-immutable-image-objects-and-bounded-derivative-caches)
+  proposes immutable shared image objects, one machine-local DVC cache, and a separately bounded cache for
+  tiles, decoded regions, and embeddings.
+* [ADR 018](/projects/pathologize/adrs/018-source-native-and-question-owned-products) separates source-native
+  provenance from products owned around a user or research question, while treating enrichment, aggregation,
+  and benchmarking as cross-cutting facets.
+* [ADR 019](/projects/pathologize/adrs/019-immutable-product-references-and-owner-materialization) proposes
+  immutable product references and keeps each derivative with the product that gives it meaning.
+* [ADR 020](/projects/pathologize/adrs/020-leakage-safe-cohort-composition) proposes versioned cohort manifests,
+  explicit mapping dispositions, and partitions at the highest known leakage unit.
+* [ADR 021](/projects/pathologize/adrs/021-shared-spatial-evidence-viewer) proposes extending the shared
+  Leaflet tile viewer through a versioned evidence-manifest boundary.
 
 # Research programme
 
@@ -126,12 +161,13 @@ patient, specimen, scanner and physical-scale identities. A published patch sour
 WSI group, image-mask pair, native pixel class and publisher role without inventing patient or scanner fields.
 Each source owns its bytes, rights, checksums and native ontology.
 
-Downstream dataset projects pin those sources and own the task ontology, adapters, exclusions, reannotations,
-leakage-aware partitions and training or evaluation roles. A mapping records whether it is exact, partial,
-source-merged, unmapped or dropped. Source records and labels remain attached to the derived record, so a uniform
-training view does not overwrite the source account or claim an equivalence that the annotations do not support.
+Question-owned Pathologize products pin those sources and own the task ontology, adapters, exclusions,
+reannotations, leakage-aware partitions and training or evaluation roles. A mapping records whether it is exact,
+partial, source-merged, unmapped or dropped. Source records and labels remain attached to the derived record, so
+a uniform training view does not overwrite the source account or claim an equivalence that the annotations do not
+support.
 
-Each downstream product reports what another source added and what reconciliation lost. That includes record and
+Each Pathologize product reports what another source added and what reconciliation lost. That includes record and
 group counts, label coverage, collapsed concepts, unavailable distinctions, reannotations, exclusions and role
 overrides. Raw slides and patches remain source artifacts. Tiles, embeddings and harmonized manifests are
 versioned outputs of the project that defines their parameters.

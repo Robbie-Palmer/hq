@@ -15,5 +15,6 @@ if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
   sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
 fi
 
+mise run //homelab:t3-image-push-test
 mise run //homelab:t3-image-build
 mise run //homelab:t3-image-check

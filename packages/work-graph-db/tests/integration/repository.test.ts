@@ -1827,6 +1827,41 @@ describe("GitHub delivery consumption", () => {
     expect(await consumer.consume(githubDelivery())).toBe("processed");
   });
 
+  it("batches new immutable receipts and validates duplicate digests independently", async () => {
+    const batch = [githubDelivery(), githubDelivery("workflow_run", 2)];
+    const insert = vi.spyOn(WorkGraphRepository.prototype, "insertExternalDeliveries");
+    try {
+      await consumer.prepareBatch(batch);
+      for (const delivery of batch) expect(await consumer.consume(delivery)).toBe("unmatched");
+      expect(insert).toHaveBeenCalledTimes(1);
+      await consumer.prepareBatch(batch);
+      await expect(consumer.consume({ ...githubDelivery(), payloadDigest: "a".repeat(64) }))
+        .rejects.toThrow("different payload");
+      expect(await consumer.consume(githubDelivery("workflow_run", 2))).toBe("unmatched");
+    } finally {
+      insert.mockRestore();
+    }
+  });
+
+  it("does not replay an unlinked commit backlog on each PR refresh", async () => {
+    const metrics = createDatabaseQueryMetrics();
+    const measured = createDb(databaseURL, { metrics });
+    try {
+      const observer = new GitHubDeliveryConsumer(measured);
+      expect(await observer.consume(githubDelivery())).toBe("unmatched");
+      const initialQueries = metrics.queryCount;
+      for (let n = 2; n <= 11; n++) {
+        await consumer.consume(githubDelivery("workflow_run", n));
+      }
+      Object.assign(metrics, createDatabaseQueryMetrics());
+      expect(await observer.consume(githubDelivery("pull_request", 12))).toBe("unmatched");
+      expect(metrics.queryCount).toBeLessThanOrEqual(initialQueries);
+      expect(await disposition(githubDelivery("workflow_run", 2))).toBe("unmatched");
+    } finally {
+      await closeDb(measured);
+    }
+  });
+
   it("keeps an ambiguous shared commit unmatched", async () => {
     await linkImplementation();
     const snapshot = normalizeGitHubDelivery(githubDelivery())?.pullRequest;
@@ -2058,6 +2093,35 @@ describe("work-item context persistence", () => {
       "reference:child",
       "reference:parent",
     ]);
+  });
+
+  it("keeps unrelated tickets out of inherited context reads", async () => {
+    await repository.createWorkItem({ id: "root", title: "Root" });
+    await repository.createWorkItem({ id: "leaf", title: "Leaf", parentId: "root" });
+    await repository.putWorkItemContext({
+      workItemId: "root",
+      kind: "brief",
+      content: "Inherited",
+    });
+    const metrics = createDatabaseQueryMetrics();
+    const measured = createDb(databaseURL, { metrics });
+    try {
+      const reader = new WorkGraphRepository(measured);
+      const expected = await reader.resolveWorkItemContext("leaf");
+      expect(expected).toContainEqual(expect.objectContaining({ sourceWorkItemId: "root" }));
+      const rows = metrics.resultRowCount;
+      await repository.createWorkItem({ id: "other", title: "Other" });
+      await repository.putWorkItemContext({
+        workItemId: "other",
+        kind: "brief",
+        content: "Unrelated",
+      });
+      Object.assign(metrics, createDatabaseQueryMetrics());
+      expect(await reader.resolveWorkItemContext("leaf")).toEqual(expected);
+      expect(metrics.resultRowCount).toBe(rows);
+    } finally {
+      await closeDb(measured);
+    }
   });
 
   it("removes an architecture-decision link by its normalized URL", async () => {
@@ -4667,6 +4731,33 @@ describe("lease-backed claiming", () => {
     });
   });
 
+  it("includes inherited priority donors even when a page omits them", async () => {
+    await repository.createWorkItem({ id: "blocker", title: "Blocker" });
+    await repository.createWorkItem({ id: "parent", title: "Parent" });
+    await repository.createWorkItem({
+      id: "child",
+      title: "Urgent child",
+      parentId: "parent",
+      expedited: true,
+      expediteReason: "Restore service.",
+    });
+    await repository.addDependency(dependency("parent", "blocker"));
+    const expected = (await repository.listWorkItems()).find(
+      ({ id }) => id === "blocker",
+    );
+    expect(expected?.priority.donatedFromWorkItemId).toBe("child");
+    await expect(repository.getWorkItem("blocker")).resolves.toEqual(expected);
+    await expect(repository.listWorkItemPage({
+      workItemIds: ["blocker"],
+      limit: 1,
+    })).resolves.toEqual([expected]);
+    await repository.cancelWorkItem("parent");
+    const after = (await repository.listWorkItems()).find(
+      ({ id }) => id === "blocker",
+    );
+    await expect(repository.getWorkItem("blocker")).resolves.toEqual(after);
+  });
+
   it("matches the full queue projection across stages, scopes, cursors, and point reads", async () => {
     await repository.putKnowledgeScope({
       id: "delivery",
@@ -4789,6 +4880,15 @@ describe("lease-backed claiming", () => {
       }),
     ).resolves.toEqual(scopedProjection);
 
+    for (const filters of [
+      { includeParentTitles: ["URGENT DELIVERY"], includeInitiativeIds: ["delivery"] },
+      { excludeParentTitles: ["urgent child"], includeProjectIds: ["work-graph"] },
+      { excludeProjectIds: ["work-graph"] },
+    ]) {
+      await expect(repository.listWorkItemPage({ ...filters, limit: 100 }))
+        .resolves.toEqual(await repository.listWorkItems(filters));
+    }
+
     for (const stage of [
       "ready",
       "blocked",
@@ -4816,6 +4916,13 @@ describe("lease-backed claiming", () => {
         limit: 3,
       }),
     ).resolves.toEqual(expectedAfterCursor);
+    const closedIndex = fullProjection.findIndex(({ id }) => id === "released");
+    expect(closedIndex).toBeGreaterThanOrEqual(0);
+    await expect(
+      repository.listWorkItemPage({ cursor: "released", stage: "ready", limit: 100 }),
+    ).resolves.toEqual(
+      fullProjection.slice(closedIndex + 1).filter(({ stage }) => stage === "ready"),
+    );
     await expect(
       repository.listWorkItemPage({ cursor: "missing", limit: 3 }),
     ).resolves.toEqual([]);

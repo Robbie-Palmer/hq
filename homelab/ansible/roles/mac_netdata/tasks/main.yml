@@ -1,0 +1,103 @@
+---
+- name: Confirm Mac Netdata management is running on macOS
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == "Darwin"
+    fail_msg: Mac Netdata management supports macOS only.
+
+- name: Inspect the Netdata installation
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /opt/homebrew/opt/netdata/sbin/netdata
+    - "{{ netdata_config_path }}"
+    - "{{ netdata_log_dir }}"
+  register: mac_netdata_installation
+
+- name: Require the Homebrew Netdata installation
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: "Missing required Netdata path: {{ item.item }}"
+  loop: "{{ mac_netdata_installation.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Ensure the Netdata plugins section exists
+  ansible.builtin.lineinfile:
+    path: "{{ netdata_config_path }}"
+    regexp: '^\[plugins\]$'
+    line: "[plugins]"
+    insertafter: EOF
+    mode: "0640"
+  notify: Restart Mac Netdata
+
+- name: Disable the noisy macOS process collector
+  ansible.builtin.lineinfile:
+    path: "{{ netdata_config_path }}"
+    regexp: '^\s*#?\s*apps\s*='
+    line: "    apps = no"
+    insertafter: '^\[plugins\]$'
+    mode: "0640"
+  notify: Restart Mac Netdata
+
+- name: Install the Mac disk-space alarm policy
+  ansible.builtin.copy:
+    src: disks.conf
+    dest: "{{ netdata_disk_alarm_path }}"
+    mode: "0640"
+  notify: Restart Mac Netdata
+
+- name: Restrict the Netdata notification secret
+  ansible.builtin.file:
+    path: "{{ netdata_notifier_path }}"
+    state: file
+    mode: "0600"
+
+- name: Create Netdata maintenance directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ ansible_facts.env.HOME }}/.local/bin"
+      mode: "0755"
+    - path: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents"
+      mode: "0755"
+    - path: "{{ ansible_facts.env.HOME }}/Library/Logs/homelab"
+      mode: "0700"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Install the Netdata log maintenance script
+  ansible.builtin.copy:
+    src: netdata-log-maintenance.sh
+    dest: "{{ netdata_log_maintenance_path }}"
+    mode: "0700"
+    validate: /bin/bash -n %s
+  notify: Reload Netdata log maintenance job
+
+- name: Install the Netdata log maintenance launchd definition
+  ansible.builtin.template:
+    src: homelab.netdata-log-maintenance.plist.j2
+    dest: >-
+      {{ ansible_facts.env.HOME }}/Library/LaunchAgents/
+      {{ netdata_log_maintenance_label }}.plist
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  notify: Reload Netdata log maintenance job
+
+- name: Inspect the Netdata log maintenance launchd job
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - print
+      - "gui/{{ ansible_facts.user_uid }}/{{ netdata_log_maintenance_label }}"
+  check_mode: false
+  changed_when: mac_netdata_maintenance_status.rc != 0
+  failed_when: false
+  register: mac_netdata_maintenance_status
+  notify: Reload Netdata log maintenance job
+
+- name: Apply pending Mac Netdata handlers
+  ansible.builtin.meta: flush_handlers

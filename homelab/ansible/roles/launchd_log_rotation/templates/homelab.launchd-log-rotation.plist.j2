@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{{ launchd_log_rotation_launchd_label }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ launchd_log_rotation_script_path }}</string>
+{% for log_path in launchd_log_rotation_log_paths %}
+        <string>--log-path</string>
+        <string>{{ log_path }}</string>
+{% endfor %}
+        <string>--max-bytes</string>
+        <string>{{ launchd_log_rotation_max_bytes }}</string>
+        <string>--keep</string>
+        <string>{{ launchd_log_rotation_keep }}</string>
+        <string>--launchd-label</string>
+        <string>{{ launchd_log_rotation_service_label }}</string>
+        <string>--state-dir</string>
+        <string>{{ launchd_log_rotation_state_dir }}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>{{ launchd_log_rotation_interval_seconds }}</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>LowPriorityIO</key>
+    <true/>
+    <key>Nice</key>
+    <integer>10</integer>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>{{ ansible_facts.env.HOME }}</string>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>{{ launchd_log_rotation_maintenance_log_path }}</string>
+    <key>StandardErrorPath</key>
+    <string>{{ launchd_log_rotation_maintenance_log_path }}</string>
+</dict>
+</plist>
