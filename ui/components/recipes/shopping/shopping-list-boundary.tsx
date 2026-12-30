@@ -16,6 +16,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { createActor } from "xstate";
+import {
+  RecipeNotice,
+  useSyncWarning,
+} from "@/components/recipes/recipe-notices";
+import { ShoppingSyncContext } from "@/hooks/use-shopping-session";
 import { isApiError } from "@/lib/api/http";
 import {
   type ShoppingListContents,
@@ -47,6 +53,7 @@ import {
   subscribeShoppingList,
 } from "@/lib/shopping/shoppingListStore";
 import { useShoppingCommandSync } from "./shopping-command-sync";
+import { shoppingSaveMachine } from "./shopping-save-machine";
 
 function shoppingListContents(): ShoppingListContents {
   const { recipes, checked, extras, plan } = getShoppingListSnapshot();
@@ -95,6 +102,7 @@ function recoverCachedShoppingList(
     return serverList.snapshot;
   }
   if (
+    !hasUnsavedChanges &&
     cached.recipes.length === 0 &&
     cached.checked.length === 0 &&
     cached.extras.length === 0 &&
@@ -142,6 +150,7 @@ interface ShoppingSyncRefs {
   savedList: MutableValue<StoredShoppingList | undefined>;
   supersededRevisions: MutableValue<Set<string>>;
   pendingCacheRecovery: MutableValue<string | undefined>;
+  commandsBusy: MutableValue<boolean>;
 }
 
 function installInitialShoppingList(
@@ -217,7 +226,12 @@ type ShoppingListChangeSource = Parameters<
 >[0];
 
 class ShoppingListSaveQueue {
-  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly actor = createActor(
+    shoppingSaveMachine.provide({
+      actions: { flush: () => this.enqueueCurrentSnapshot() },
+    }),
+  );
+  private active = false;
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
   private saving = Promise.resolve();
 
@@ -230,27 +244,29 @@ class ShoppingListSaveQueue {
   ) {}
 
   start(): () => void {
+    this.active = true;
+    this.actor.start();
+    const online = () => this.actor.send({ type: "ONLINE" });
+    window.addEventListener("online", online);
     const unsubscribe = subscribeShoppingList(this.handleSource);
     this.recoverPendingCache();
     return () => {
-      this.clearTimers();
+      this.active = false;
+      this.actor.stop();
+      window.removeEventListener("online", online);
+      if (this.syncTimer) clearTimeout(this.syncTimer);
       unsubscribe();
     };
   }
 
   private readonly handleSource = (source: ShoppingListChangeSource): void => {
     if (source === "local") {
-      this.scheduleSave();
+      this.actor.send({ type: "EDIT" });
       return;
     }
-    if (source === "install") this.clearSaveTimer();
+    if (source === "install") this.actor.send({ type: "INSTALL" });
     if (source === "storage") this.scheduleSync();
   };
-
-  private scheduleSave(): void {
-    this.clearSaveTimer();
-    this.saveTimer = setTimeout(this.enqueueCurrentSnapshot, 250);
-  }
 
   private scheduleSync(): void {
     if (this.syncTimer) clearTimeout(this.syncTimer);
@@ -262,9 +278,14 @@ class ShoppingListSaveQueue {
   }
 
   private readonly enqueueCurrentSnapshot = (): void => {
+    if (this.refs.commandsBusy.current) return;
     const snapshot = shoppingListContents();
     const serialized = JSON.stringify(snapshot);
-    if (serialized === this.refs.savedSnapshot.current) return;
+    if (serialized === this.refs.savedSnapshot.current) {
+      this.actor.send({ type: "SAVED" });
+      this.setSaveFailed(false);
+      return;
+    }
     const listId = this.refs.installedId.current;
     if (!listId) return;
     this.saving = this.saving
@@ -280,6 +301,7 @@ class ShoppingListSaveQueue {
     serialized: string,
   ): Promise<void> {
     if (
+      !this.active ||
       this.refs.installedId.current !== listId ||
       !this.refs.savedRevision.current
     ) {
@@ -291,7 +313,8 @@ class ShoppingListSaveQueue {
       baseRevision,
       snapshot,
     );
-    if (this.refs.installedId.current !== listId) return;
+    if (!this.active || this.refs.installedId.current !== listId) return;
+    this.actor.send({ type: "SAVED" });
     this.refs.supersededRevisions.current.add(baseRevision);
     this.refs.savedSnapshot.current = serialized;
     this.refs.savedRevision.current = updated.revision;
@@ -306,6 +329,10 @@ class ShoppingListSaveQueue {
   }
 
   private readonly handleSaveError = (error: unknown): void => {
+    if (!this.active) return;
+    this.actor.send({
+      type: isApiError(error) && error.status < 500 ? "CONFLICT" : "FAILED",
+    });
     this.setSaveFailed(true);
     if (isApiError(error) && error.status === 409) {
       void this.queryClient.invalidateQueries({
@@ -339,24 +366,13 @@ class ShoppingListSaveQueue {
       this.resourceId,
     );
   }
-
-  private clearSaveTimer(): void {
-    if (!this.saveTimer) return;
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
-  }
-
-  private clearTimers(): void {
-    this.clearSaveTimer();
-    if (this.syncTimer) clearTimeout(this.syncTimer);
-  }
 }
 
 function useShoppingListSync(
   userId: string,
   serverList: StoredShoppingList | undefined,
   pendingCommands: readonly ShoppingCommandOutboxRecord[],
-): { installedId: string | undefined; saveFailed: boolean } {
+) {
   const queryClient = useQueryClient();
   const [installedId, setInstalledId] = useState<string>();
   const installedIdRef = useRef<string | undefined>(undefined);
@@ -366,7 +382,9 @@ function useShoppingListSync(
   const supersededRevisions = useRef<Set<string>>(new Set());
   const pendingCacheRecovery = useRef<string | undefined>(undefined);
   const [saveFailed, setSaveFailed] = useState(false);
+  const commandsBusy = useRef(false);
   const refs = useRef<ShoppingSyncRefs>({
+    commandsBusy,
     installedId: installedIdRef,
     savedSnapshot,
     savedRevision,
@@ -427,7 +445,7 @@ function useShoppingListSync(
     ).start();
   }, [hasInstalledList, queryClient, refs, serverList?.resourceId, userId]);
 
-  return { installedId, saveFailed };
+  return { installedId, saveFailed, commandsBusy };
 }
 
 function useOfflineShoppingListRestore(
@@ -475,6 +493,32 @@ function useOfflineShoppingListRestore(
   return restored?.userId === userId ? restored.commands : undefined;
 }
 
+function retryLocalChanges() {
+  const identity = getShoppingListCacheIdentity();
+  if (identity.listId)
+    installShoppingListSnapshot(
+      getShoppingListSnapshot(),
+      identity.listId,
+      "local",
+      true,
+      identity.revision,
+      undefined,
+      identity.resourceId,
+    );
+}
+
+function shoppingWarning(
+  sync: ReturnType<typeof useShoppingCommandSync>,
+  saveFailed: boolean,
+) {
+  if (sync.failed.length)
+    return "Shopping list conflict. Open Sync status to review.";
+  const repeatedFailure = sync.pending.some((record) => record.attempts >= 2);
+  if ((saveFailed || repeatedFailure) && navigator.onLine)
+    return "Shopping list changes are saved locally. Check Sync status.";
+  return null;
+}
+
 function ShoppingListSyncStatus({
   saveFailed,
   commandSync,
@@ -482,25 +526,35 @@ function ShoppingListSyncStatus({
   saveFailed: boolean;
   commandSync: ReturnType<typeof useShoppingCommandSync>;
 }>) {
+  useSyncWarning(shoppingWarning(commandSync, saveFailed));
   return (
-    <>
+    <RecipeNotice>
       {saveFailed ? (
-        <p className="rt-body bg-[var(--cream-dark)] px-4 py-2 text-center">
+        <p role="alert">
           Your latest shopping-list changes have not been saved. They remain on
-          this device; edit the list to try again.
+          this device.{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              commandSync.retry();
+              retryLocalChanges();
+            }}
+          >
+            Retry
+          </button>
         </p>
       ) : null}
-      {commandSync.pending.length > 0 ? (
-        <output className="rt-body block bg-[var(--butter-soft)] px-4 py-2 text-center">
+      {commandSync.pending.length > 0 &&
+      (!navigator.onLine ||
+        commandSync.pending.some(({ outcome }) => outcome === "retry")) ? (
+        <output className="block">
           {commandSync.pending.length} offline shopping-list change
           {commandSync.pending.length === 1 ? " is" : "s are"} waiting to sync.
         </output>
       ) : null}
       {commandSync.failed.length > 0 ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-center gap-3 bg-[var(--cream-dark)] px-4 py-2 text-center"
-        >
+        <div role="alert" className="space-y-2">
           <p className="rt-body text-[var(--berry)]">
             An offline shopping-list change needs attention.{" "}
             {commandSync.failed[0]?.lastError}
@@ -514,56 +568,127 @@ function ShoppingListSyncStatus({
           </button>
         </div>
       ) : null}
-    </>
+    </RecipeNotice>
+  );
+}
+
+export function ShoppingSyncProvider({
+  children,
+}: Readonly<{ children: ReactNode }>) {
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id;
+  return (
+    <AccountShoppingSync key={userId} userId={userId}>
+      {children}
+    </AccountShoppingSync>
+  );
+}
+
+function useResumeSnapshotSave(
+  blocked: boolean,
+  commandsBusy: MutableValue<boolean>,
+  installedId: string | undefined,
+) {
+  useLayoutEffect(() => {
+    const wasBlocked = commandsBusy.current;
+    commandsBusy.current = blocked;
+    if (
+      !wasBlocked ||
+      blocked ||
+      !installedId ||
+      !getShoppingListCacheMetadata().hasUnsavedChanges
+    )
+      return;
+    const identity = getShoppingListCacheIdentity();
+    if (identity.listId === installedId) {
+      installShoppingListSnapshot(
+        getShoppingListSnapshot(),
+        installedId,
+        "local",
+        true,
+        identity.revision,
+        undefined,
+        identity.resourceId,
+      );
+    }
+  }, [blocked, commandsBusy, installedId]);
+}
+
+function AccountShoppingSync({
+  children,
+  userId,
+}: Readonly<{ children: ReactNode; userId?: string }>) {
+  const owner = userId ?? "pending";
+  const restoredCommands = useOfflineShoppingListRestore(
+    owner,
+    Boolean(userId),
+  );
+
+  const current = useQuery({
+    ...shoppingListQuery(owner),
+    refetchInterval: 60_000,
+    enabled: Boolean(userId) && restoredCommands !== undefined,
+  });
+  const { installedId, saveFailed, commandsBusy } = useShoppingListSync(
+    owner,
+    restoredCommands ? current.data : undefined,
+    restoredCommands ?? EMPTY_OUTBOX_COMMANDS,
+  );
+  const commandSync = useShoppingCommandSync(
+    owner,
+    restoredCommands ? current.data : undefined,
+    installedId,
+    restoredCommands ?? EMPTY_OUTBOX_COMMANDS,
+    pendingShoppingListSaves,
+  );
+
+  const blocked = commandSync.pending.length + commandSync.failed.length > 0;
+  useResumeSnapshotSave(blocked, commandsBusy, installedId);
+  const scope = current.data && installedId ? current.data.scope : undefined;
+  return (
+    <ShoppingSyncContext.Provider
+      value={{
+        scope,
+        error: current.isError && !current.data,
+        retry: () => void current.refetch(),
+      }}
+    >
+      <ShoppingListSyncStatus
+        saveFailed={saveFailed || commandSync.storageError}
+        commandSync={commandSync}
+      />
+      {children}
+    </ShoppingSyncContext.Provider>
   );
 }
 
 export function ShoppingListBoundary({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const { data: session } = authClient.useSession();
-  const userId = session?.user.id ?? "pending";
-  const restoredCommands = useOfflineShoppingListRestore(
-    userId,
-    Boolean(session),
-  );
-
-  const current = useQuery({
-    ...shoppingListQuery(userId),
-    enabled: Boolean(session) && restoredCommands !== undefined,
-  });
-  const { installedId, saveFailed } = useShoppingListSync(
-    userId,
-    current.data,
-    restoredCommands ?? EMPTY_OUTBOX_COMMANDS,
-  );
-  const commandSync = useShoppingCommandSync(
-    userId,
-    current.data,
-    installedId,
-    restoredCommands ?? EMPTY_OUTBOX_COMMANDS,
-  );
-
-  if (current.isError && !current.data) {
+  const sync = useContext(ShoppingSyncContext);
+  if (!sync)
     return (
-      <p className="rt-body p-8 text-center">
-        Your shopping list could not be loaded.
-      </p>
+      <ShoppingSyncProvider>
+        <ShoppingListBoundary>{children}</ShoppingListBoundary>
+      </ShoppingSyncProvider>
     );
-  }
-  if (!current.data || !installedId) {
+  if (sync.error)
+    return (
+      <div className="rt-body p-8 text-center">
+        <p>Your shopping list could not be loaded.</p>
+        <button type="button" className="underline" onClick={sync.retry}>
+          Retry
+        </button>
+      </div>
+    );
+  if (!sync.scope)
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="animate-spin text-[var(--terracotta)]" />
       </div>
     );
-  }
   return (
-    <ShoppingListScopeContext.Provider value={current.data.scope}>
-      <ShoppingListSyncStatus
-        saveFailed={saveFailed}
-        commandSync={commandSync}
-      />
+    <ShoppingListScopeContext.Provider value={sync.scope}>
       {children}
     </ShoppingListScopeContext.Provider>
   );

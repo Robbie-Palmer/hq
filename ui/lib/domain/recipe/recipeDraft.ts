@@ -158,11 +158,25 @@ export function serializeSavedRecipe(
   );
 }
 
+// TanStack Query preserves unchanged record references across refreshes.
+// Share the expensive payload validation between cards, Plan, Kitchen and Shop.
+const parsedRecords = new WeakMap<
+  SavedRecipeApiRecord,
+  { body: string | null; slug: string; detail: RecipeDetailView | null }
+>();
+
 export function parseSavedRecipe(
   record: SavedRecipeApiRecord,
 ): RecipeDetailView | null {
+  const cached = parsedRecords.get(record);
+  if (cached && cached.body === record.body && cached.slug === record.slug)
+    return cached.detail;
   const payload = parseSavedRecipePayload(record);
-  return payload ? recipeContentToDetail(payload.recipe, record.slug) : null;
+  const detail = payload
+    ? recipeContentToDetail(payload.recipe, record.slug)
+    : null;
+  parsedRecords.set(record, { body: record.body, slug: record.slug, detail });
+  return detail;
 }
 
 export type RecipeGridItem = RecipeCardView & {

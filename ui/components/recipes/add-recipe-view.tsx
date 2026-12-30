@@ -38,7 +38,6 @@ import {
 } from "@/components/recipes/photo-recipe-import";
 import { RecipeContent } from "@/components/recipes/recipe-content";
 import { RecipeLoadError } from "@/components/recipes/recipe-load-state";
-import { navigateToRecipePage } from "@/components/recipes/recipe-page-link";
 import { SpellcheckEditor } from "@/components/recipes/spellcheck-editor";
 import { useCooklangRecipe } from "@/hooks/use-cooklang-recipe";
 import {
@@ -797,7 +796,12 @@ export function AddRecipeView({
           },
           next,
         );
-        await queryClient.invalidateQueries({ queryKey: recipeQueryKeys.all });
+        await invalidateSavedRecipeQueries({
+          queryClient,
+          userId: sessionUserId ?? null,
+          slug: normalizeSlug(title),
+          visibility,
+        });
         return;
       }
       const saved = await persistRecipe({
@@ -816,7 +820,7 @@ export function AddRecipeView({
         previousVisibility: initialRecipe?.visibility,
       });
       if (initialRecipe) {
-        navigateToRecipePage(saved);
+        router.push(`/recipes/saved?slug=${encodeURIComponent(saved.slug)}`);
         return;
       }
       const returnTo = new URLSearchParams(window.location.search).get(
@@ -830,7 +834,7 @@ export function AddRecipeView({
       if (safeReturnTo) {
         router.push(safeReturnTo);
       } else {
-        navigateToRecipePage(saved);
+        router.push(`/recipes/saved?slug=${encodeURIComponent(saved.slug)}`);
       }
     } catch (error) {
       setSaveError(recipeSaveErrorMessage(error));

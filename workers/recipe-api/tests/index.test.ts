@@ -5668,6 +5668,21 @@ describe("recipe profile bootstrap", () => {
     expect(body.diet.profile.recipeMatchMode).toBe("hide");
     expect(body.diet.options.presets).toHaveLength(2);
     expect(body.unreadNotificationCount).toBe(0);
+
+    const saved = await app.request("/api/profile/recipe-box", {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+      body: JSON.stringify({ recipeSlugs: [] }),
+    }, env);
+    expect(saved.status).toBe(200);
+    const refreshed = await app.request("/api/profile/bootstrap", {}, env);
+    const completed = (await refreshed.json()) as typeof body;
+    expect(completed.recipeBox.readableRecipes).toEqual([]);
+    expect(completed.recipeBox.ownedRecipes).toHaveLength(1);
+    dbMock.state.recipeBoxItems.push({ userId: "owner-user", recipeSlug: "public-pasta" });
+    const selected = await app.request("/api/profile/bootstrap", {}, env);
+    const payload = (await selected.json()) as typeof body;
+    expect(payload.recipeBox.readableRecipes.map((recipe) => recipe.slug)).toEqual(["public-pasta"]);
   });
 });
 

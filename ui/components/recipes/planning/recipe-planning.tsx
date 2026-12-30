@@ -44,8 +44,6 @@ export function RecipePlanning() {
       <RecipeQueryStatus
         error={recipeBox.error}
         hasData
-        isFetching={recipeBox.isFetching}
-        isStale={recipeBox.isStale}
         subject="your meal-planning recipes"
       />
       <MealPlanningView recipes={recipeBox.data} />

@@ -350,8 +350,6 @@ export function PublicCooksView() {
       <RecipeQueryStatus
         error={result.error}
         hasData={result.data !== undefined}
-        isFetching={result.isFetching}
-        isStale={result.isStale}
         subject={subject.toLowerCase()}
       />
       <div className="container mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:py-14">

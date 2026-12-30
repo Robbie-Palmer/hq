@@ -119,19 +119,21 @@ function NotificationGroup({
   );
 }
 
-export function NotificationsView() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
+function useNotificationPage(sessionUserId: string | undefined) {
   const queryClient = useQueryClient();
-  const sessionUserId = session?.user.id;
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  useEffect(() => {
+    if (loadedUserId && loadedUserId === sessionUserId)
+      queryClient.setQueryData(
+        recipeQueryKeys.unreadCount(loadedUserId),
+        unreadCount,
+      );
+  }, [loadedUserId, sessionUserId, queryClient, unreadCount]);
   const [items, setItems] = useState<InAppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [acting, setActing] = useState<string | null>(null);
-  const [clearing, setClearing] = useState(false);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async (userId: string, signal?: AbortSignal) => {
     try {
@@ -171,6 +173,39 @@ export function NotificationsView() {
     return () => controller.abort();
   }, [load, sessionUserId]);
 
+  return {
+    items,
+    setItems,
+    loading,
+    error,
+    setError,
+    nextOffset,
+    setNextOffset,
+    unreadCount,
+    setUnreadCount,
+    loadedUserId,
+  };
+}
+
+export function NotificationsView() {
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const queryClient = useQueryClient();
+  const sessionUserId = session?.user.id;
+  const {
+    items,
+    setItems,
+    loading,
+    error,
+    setError,
+    nextOffset,
+    setNextOffset,
+    unreadCount,
+    setUnreadCount,
+    loadedUserId,
+  } = useNotificationPage(sessionUserId);
+  const [acting, setActing] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   async function performAction(item: InAppNotification, actionKey: string) {
     setActing(item.id);
     try {

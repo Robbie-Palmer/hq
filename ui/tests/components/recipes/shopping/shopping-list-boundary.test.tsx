@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RecipeShoppingListButton } from "@/components/recipes/recipe-shopping-list-button";
 import {
   ShoppingListBoundary,
+  ShoppingSyncProvider,
   useStartNewShoppingList,
 } from "@/components/recipes/shopping/shopping-list-boundary";
 import { ApiError } from "@/lib/api/http";
@@ -162,6 +163,113 @@ function StatefulStartNewButton() {
 }
 
 describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
+  it("adds a recipe immediately and saves it through the session queue", async () => {
+    renderWithQueryClient(
+      <ShoppingSyncProvider>
+        <RecipeShoppingListButton
+          recipeSlug="rice"
+          servings={3}
+          userId="user-1"
+        />
+      </ShoppingSyncProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add to shopping list" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "On shopping list" }),
+    ).toBeVisible();
+    expect(mocks.getCurrentShoppingList).toHaveBeenCalledOnce();
+    expect(mocks.saveCurrentShoppingList).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledWith(
+        storedList.id,
+        "0",
+        { ...emptySnapshot, recipes: [{ slug: "rice", servings: 3 }] },
+      ),
+    );
+  });
+
+  it("automatically retries an unsaved edit on reconnect", async () => {
+    mocks.saveCurrentShoppingList.mockRejectedValueOnce(
+      new TypeError("offline"),
+    );
+    renderWithQueryClient(<ShoppingListBoundary>Ready</ShoppingListBoundary>);
+    await screen.findByText("Ready");
+    act(() => addExtra("Bread"));
+    await screen.findByText(
+      /latest shopping-list changes have not been saved/i,
+    );
+    act(() => window.dispatchEvent(new Event("online")));
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+  it("keeps a second edit queued while the first acknowledgement is in flight", async () => {
+    let resolve!: (list: StoredShoppingList) => void;
+    mocks.applyShoppingListCommand.mockImplementationOnce(
+      () =>
+        new Promise<StoredShoppingList>((done) => {
+          resolve = done;
+        }),
+    );
+    renderWithQueryClient(<ShoppingListBoundary>Ready</ShoppingListBoundary>);
+    await screen.findByText("Ready");
+    act(() => toggleChecked("garlic"));
+    await waitFor(() =>
+      expect(mocks.applyShoppingListCommand).toHaveBeenCalledOnce(),
+    );
+    act(() => toggleChecked("ginger"));
+    await waitFor(() =>
+      expect(mocks.enqueueShoppingCommand).toHaveBeenCalledTimes(2),
+    );
+    resolve({
+      ...storedList,
+      revision: "1",
+      snapshot: { ...emptySnapshot, checked: ["garlic"] },
+    });
+    await waitFor(() =>
+      expect(mocks.removeShoppingCommand).toHaveBeenCalledTimes(2),
+    );
+    expect(mocks.applyShoppingListCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        baseRevision: "1",
+        command: expect.objectContaining({ itemId: "ginger" }),
+      }),
+    );
+  });
+
+  it("finishes a debounced edit after leaving Shopping", async () => {
+    function Routes() {
+      const [visible, setVisible] = useState(true);
+      return (
+        <ShoppingSyncProvider>
+          {visible ? (
+            <ShoppingListBoundary>
+              <button
+                type="button"
+                onClick={() => {
+                  addExtra("Bread");
+                  setVisible(false);
+                }}
+              >
+                Leave
+              </button>
+            </ShoppingListBoundary>
+          ) : (
+            <p>Recipes</p>
+          )}
+        </ShoppingSyncProvider>
+      );
+    }
+    renderWithQueryClient(<Routes />);
+    fireEvent.click(await screen.findByText("Leave"));
+    expect(screen.getByText("Recipes")).toBeVisible();
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+  });
   beforeEach(() => {
     __resetShoppingListForTests();
     localStorage.clear();
@@ -586,9 +694,7 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       expect(mocks.applyShoppingListCommand).toHaveBeenCalledOnce(),
     );
     expect(mocks.removeShoppingCommand).not.toHaveBeenCalled();
-    expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "1 offline shopping-list change is waiting to sync",
-    );
+    expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument();
 
     view.unmount();
     acknowledge?.({
@@ -703,6 +809,7 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       );
       expect(mocks.applyShoppingListCommand).not.toHaveBeenCalled();
 
+      expect(await screen.findByText(/waiting to sync/)).toBeInTheDocument();
       online = true;
       act(() => globalThis.dispatchEvent(new Event("online")));
 
@@ -737,9 +844,13 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
     expect(
       await screen.findByRole("alert", {}, { timeout: 3_000 }),
     ).toHaveTextContent("needs attention");
+    act(() => addExtra("Keep this local edit"));
     fireEvent.click(screen.getByRole("button", { name: "Use server version" }));
     await waitFor(() => expect(mocks.removeShoppingCommand).toHaveBeenCalled());
     expect(getShoppingListSnapshot().checked).toEqual([]);
+    expect(getShoppingListSnapshot().extras[0]?.text).toBe(
+      "Keep this local edit",
+    );
   });
 
   it("does not resave a change received from another tab", async () => {

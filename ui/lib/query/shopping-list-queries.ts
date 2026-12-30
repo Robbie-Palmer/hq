@@ -36,5 +36,4 @@ export const shoppingListQuery = (userId: string) =>
     queryKey: recipeQueryKeys.shoppingList(userId),
     queryFn: ({ signal }) => getCurrentShoppingList(signal),
     staleTime: 15_000,
-    refetchInterval: 30_000,
   });
