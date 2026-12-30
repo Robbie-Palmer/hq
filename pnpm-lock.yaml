@@ -1623,7 +1623,7 @@ importers:
         version: 0.18.7(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
       '@cosmos.gl/graph':
         specifier: ^3.4.1
-        version: 3.4.2
+        version: 3.6.2(@luma.gl/core@9.3.6)(@luma.gl/engine@9.3.6(@luma.gl/core@9.3.6)(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6)))(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6))(@luma.gl/webgl@9.3.6(@luma.gl/core@9.3.6))
       '@hq/ui':
         specifier: workspace:*
         version: link:../packages/ui
@@ -3040,9 +3040,14 @@ packages:
     peerDependencies:
       solid-js: ^1.8
 
-  '@cosmos.gl/graph@3.4.2':
-    resolution: {integrity: sha512-BNGSpaabPG2KkhyVMVVrcBrHE02+dG/PUH1/WUKrLp4UEw1ETGJ0qI98UOdW3X4fHwqTROu3D44v2exp9NW/fA==}
-    engines: {node: '>=22.0.0', npm: '>=10.0.0'}
+  '@cosmos.gl/graph@3.6.2':
+    resolution: {integrity: sha512-QyXUrbfM/ODfLtGDYGN1o60xnKfjBkak/rCnWHxb4Q8aOjB97zF7z75GJ6bwyE3wkObX8Ojg5M6k9e0fGjkwjg==}
+    engines: {node: '>=22.0.0'}
+    peerDependencies:
+      '@luma.gl/core': ~9.3.0
+      '@luma.gl/engine': ~9.3.0
+      '@luma.gl/shadertools': ~9.3.0
+      '@luma.gl/webgl': ~9.3.0
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -12797,7 +12802,7 @@ snapshots:
       '@floating-ui/dom': 1.8.0
       solid-js: 1.9.17
 
-  '@cosmos.gl/graph@3.4.2':
+  '@cosmos.gl/graph@3.6.2(@luma.gl/core@9.3.6)(@luma.gl/engine@9.3.6(@luma.gl/core@9.3.6)(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6)))(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6))(@luma.gl/webgl@9.3.6(@luma.gl/core@9.3.6))':
     dependencies:
       '@luma.gl/core': 9.3.6
       '@luma.gl/engine': 9.3.6(@luma.gl/core@9.3.6)(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6))
