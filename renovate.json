@@ -138,6 +138,21 @@
       "enabled": false
     },
     {
+      "description": "Update Ruff only in the lockfiles of editable data products because downstream uv lockfiles record their dependency ranges",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "ruff"
+      ],
+      "matchFileNames": [
+        "data-products/nucls/corrected-single-rater/pyproject.toml",
+        "data-products/pathologize/nucleus-analysis/pyproject.toml",
+        "data-products/segpath/registered-if-masks/pyproject.toml"
+      ],
+      "rangeStrategy": "in-range-only"
+    },
+    {
       "description": "Keep the workerd test runner on the Vitest version supported by Cloudflare's pool",
       "matchFileNames": [
         "ai-review/package.json"
@@ -471,7 +486,8 @@
     {
       "description": "Media stack images run unattended against real data - group and review bumps by hand instead of automerging",
       "matchManagers": [
-        "custom.regex"
+        "custom.regex",
+        "kubernetes"
       ],
       "matchDepNames": [
         "lscr.io/linuxserver/prowlarr",
@@ -479,7 +495,8 @@
         "lscr.io/linuxserver/radarr",
         "lscr.io/linuxserver/qbittorrent",
         "jellyfin/jellyfin",
-        "ghcr.io/recyclarr/recyclarr"
+        "ghcr.io/recyclarr/recyclarr",
+        "ghcr.io/vavallee/bindery"
       ],
       "groupName": "media stack images",
       "minimumReleaseAge": "7 days",

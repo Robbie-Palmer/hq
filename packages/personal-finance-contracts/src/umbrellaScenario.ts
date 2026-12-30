@@ -1,3 +1,4 @@
+import { Decimal, applyBasisPoints as roundRate } from "finance-money";
 import {
   calculateHistoricalSalary,
   type HistoricalSalaryResult,
@@ -264,9 +265,6 @@ type ScenarioIssue = {
 const sum = (values: readonly number[]) =>
   values.reduce((total, value) => total + value, 0);
 
-const roundRate = (amountPence: number, rateBasisPoints: number) =>
-  Math.round((amountPence * rateBasisPoints) / 10_000);
-
 function distribute(total: number, weights: readonly number[]): number[] {
   if (weights.length === 0) return [];
   const weightTotal = sum(weights);
@@ -276,7 +274,7 @@ function distribute(total: number, weights: readonly number[]): number[] {
     weight > 0 ? [index] : [],
   );
   const values = effectiveWeights.map((weight) =>
-    Math.floor((total * weight) / effectiveTotal),
+    new Decimal(total).times(weight).div(effectiveTotal).floor().toNumber(),
   );
   let remainder = total - sum(values);
   let index = 0;
@@ -290,7 +288,7 @@ function distribute(total: number, weights: readonly number[]): number[] {
 }
 
 function assignmentRevenue(period: UmbrellaScenarioInput["assignmentPeriods"][number]) {
-  return Math.round(period.assignmentRatePence * period.workedUnits) + period.assignmentBonusPence;
+  return new Decimal(period.assignmentRatePence).times(period.workedUnits).round().toNumber() + period.assignmentBonusPence;
 }
 
 function marginByPeriod(input: UmbrellaScenarioInput, revenue: readonly number[]) {

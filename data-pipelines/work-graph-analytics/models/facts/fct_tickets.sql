@@ -1,7 +1,7 @@
 {{ config(location=model_location('fct_tickets.parquet'), options={'compression': 'zstd'}) }}
 
 with identities as (
-  select work_item_id from {{ ref('stg_events') }}
+  select work_item_id from {{ ref('stg_events') }} where work_item_id is not null
   union
   select work_item_id from {{ ref('stg_scopes') }}
 ),

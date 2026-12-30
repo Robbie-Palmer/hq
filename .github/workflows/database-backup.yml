@@ -31,15 +31,21 @@ jobs:
 
       - name: Create and upload encrypted backup
         timeout-minutes: 30
-        run: mise run //backups:backup
+        run: >-
+          mise //packages/object-storage:r2:managed --
+          --scope "R2,CLOUDFLARE_R2_CREDENTIALS,$R2_DATABASE_BACKUPS_BUCKET_NAME"
+          --pass-env AGE_RECIPIENT
+          --pass-env CLOUDFLARE_ACCOUNT_ID
+          --pass-env DATABASE_BACKUP_LABEL
+          --pass-env NEON_DATABASE_URL_UNPOOLED
+          -- mise //backups:backup
         env:
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
           DATABASE_BACKUP_LABEL: recipes
           NEON_DATABASE_URL_UNPOOLED: ${{ secrets.NEON_DATABASE_URL_UNPOOLED }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_DATABASE_BACKUPS_BUCKET_NAME: ${{ vars.R2_DATABASE_BACKUPS_BUCKET_NAME }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
   notify-failure:
     needs: backup

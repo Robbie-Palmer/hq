@@ -26,8 +26,24 @@ digest=$(
         test "$(hostname)" = vector-development
         test "$(k3s kubectl get node vector-development --output=jsonpath='"'"'{.metadata.labels.homelab\.dev/location}'"'"')" = home
         gzip --decompress --stdout | k3s ctr images import - >/dev/null
-        k3s ctr images list "name==${image}" \
-          | awk "NR > 1 && \$1 == \"${image}\" { print \$3; exit }"
+        digest=$(
+          k3s ctr images list "name==${image}" \
+            | awk "NR > 1 && \$1 == \"${image}\" { print \$3; exit }"
+        )
+        if [[ ! ${digest} =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          echo "K3s returned an invalid imported image digest" >&2
+          exit 1
+        fi
+
+        reference=${image%:*}@${digest}
+        k3s ctr images tag --force "${image}" "${reference}" >/dev/null
+        resolved_digest=$(
+          k3s ctr images list "name==${reference}" \
+            | awk "NR > 1 && \$1 == \"${reference}\" { print \$3; exit }"
+        )
+        test "${resolved_digest}" = "${digest}"
+        k3s crictl inspecti "${reference}" >/dev/null
+        printf "%s\n" "${digest}"
       '
 )
 
@@ -37,7 +53,4 @@ if [[ ! ${digest} =~ ^sha256:[a-f0-9]{64}$ ]]; then
 fi
 
 reference=${image%:*}@${digest}
-ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "${target}" \
-  "k3s crictl inspecti '${reference}' >/dev/null"
-
 echo "${reference}"

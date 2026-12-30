@@ -1,10 +1,10 @@
+import { Badge } from "@hq/ui/badge";
+import { Separator } from "@hq/ui/separator";
 import { Calendar, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Markdown } from "@/components/markdown";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import {
   getAllProductDecisions,
   getProductDecision,

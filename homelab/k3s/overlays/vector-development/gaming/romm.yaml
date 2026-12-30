@@ -1,0 +1,154 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: romm
+  namespace: gaming
+spec:
+  clusterIP: 10.43.80.80
+  selector:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/name: romm
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP
+      targetPort: http
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: romm
+  namespace: gaming
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: web
+      app.kubernetes.io/name: romm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/name: romm
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: romm
+          image: rommapp/romm:5.4.1@sha256:8677fb7b81b1d3db20b849e989a1dadc2a11159e51eb34a2acdcb01102274edf
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DB_HOST
+              value: romm-db
+            - name: DB_NAME
+              value: romm
+            - name: DB_USER
+              value: romm
+            - name: DB_PASSWD
+              valueFrom:
+                secretKeyRef:
+                  key: ROMM_DB_PASSWORD
+                  name: romm-runtime
+            - name: HASHEOUS_API_ENABLED
+              value: "true"
+            - name: ROMM_AUTH_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: ROMM_AUTH_SECRET_KEY
+                  name: romm-runtime
+            - name: ROMM_BASE_URL
+              value: https://vector-development.tailaa0e46.ts.net:8080
+            - name: ROMM_DB_DRIVER
+              value: mariadb
+            - name: ROMM_PORT
+              value: "8080"
+            - name: ROMM_SESSION_SECURE_COOKIE
+              value: "true"
+            - name: SCAN_WORKERS
+              value: "2"
+            - name: TZ
+              value: Europe/Dublin
+            - name: WEB_SERVER_CONCURRENCY
+              value: "2"
+            - name: RETROACHIEVEMENTS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: RETROACHIEVEMENTS_API_KEY
+                  name: romm-runtime
+                  optional: true
+            - name: SCREENSCRAPER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: SCREENSCRAPER_PASSWORD
+                  name: romm-runtime
+                  optional: true
+            - name: SCREENSCRAPER_USER
+              valueFrom:
+                secretKeyRef:
+                  key: SCREENSCRAPER_USER
+                  name: romm-runtime
+                  optional: true
+            - name: STEAMGRIDDB_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: STEAMGRIDDB_API_KEY
+                  name: romm-runtime
+                  optional: true
+          ports:
+            - containerPort: 8080
+              name: http
+              protocol: TCP
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+          volumeMounts:
+            - mountPath: /romm/assets
+              name: state
+              subPath: assets
+            - mountPath: /romm/config
+              name: state
+              subPath: config
+            - mountPath: /redis-data
+              name: state
+              subPath: redis
+            - mountPath: /romm/resources
+              name: state
+              subPath: resources
+            - mountPath: /romm/library/roms
+              name: library
+              readOnly: true
+      nodeSelector:
+        kubernetes.io/hostname: vector-development
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: romm-state
+        - name: library
+          persistentVolumeClaim:
+            claimName: romm-library
+            readOnly: true

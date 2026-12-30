@@ -3,15 +3,18 @@ import type { GitHubDelivery } from "work-graph-domain";
 
 const mocks = vi.hoisted(() => ({
   consume: vi.fn(),
+  prepareBatch: vi.fn(),
   closeDb: vi.fn(),
   createDb: vi.fn(() => ({})),
   targets: vi.fn(),
 }));
 vi.mock("work-graph-db", () => ({
   closeDb: mocks.closeDb,
+  createDatabaseQueryMetrics: () => ({ queryCount: 8 }),
   createDb: mocks.createDb,
   GitHubDeliveryConsumer: class {
     consume = mocks.consume;
+    prepareBatch = mocks.prepareBatch;
   },
   WorkGraphRepository: class {
     listGitHubReconciliationTargets = mocks.targets;
@@ -45,6 +48,10 @@ describe("queue acknowledgments", () => {
         HYPERDRIVE: { connectionString: "postgres://test" },
       } as ObserverBindings,
     );
+    expect(log).toHaveBeenCalledWith(JSON.stringify({
+      operation: "github-batch", deliveries: 4, databaseQueries: 8,
+    }));
+    expect(mocks.prepareBatch).toHaveBeenCalledWith(messages.map(({ body }) => body));
     expect(messages.map((message) => message.ack.mock.calls.length)).toEqual([
       1, 0, 1, 1,
     ]);
@@ -57,6 +64,19 @@ describe("queue acknowledgments", () => {
     expect(mocks.closeDb).toHaveBeenCalledOnce();
     log.mockRestore();
     error.mockRestore();
+  });
+
+  it("falls back to individual receipt writes on a batch failure", async () => {
+    mocks.prepareBatch.mockRejectedValueOnce(new Error("batch failed"));
+    mocks.consume.mockResolvedValueOnce("processed");
+    const message = { body: { deliveryId: "retry" }, ack: vi.fn(), retry: vi.fn() };
+    await worker.queue(
+      { messages: [message] } as unknown as MessageBatch<GitHubDelivery>,
+      { HYPERDRIVE: { connectionString: "postgres://test" } } as ObserverBindings,
+    );
+    expect(mocks.consume).toHaveBeenCalledWith(message.body);
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
   });
 
   it("runs bounded scheduled reconciliation and closes the database", async () => {
@@ -94,7 +114,7 @@ describe("queue acknowledgments", () => {
     expect(mocks.closeDb).toHaveBeenCalledTimes(2);
   });
 
-  it("rotates bounded reconciliation targets across six-hour slots", () => {
+  it("rotates bounded reconciliation targets across twelve-hour slots", () => {
     const targets = Array.from({ length: 12 }, (_, index) => ({
       repository: "example/site",
       number: index + 1,
@@ -108,7 +128,7 @@ describe("queue acknowledgments", () => {
     expect(
       selectReconciliationTargets(
         targets,
-        new Date(6 * 60 * 60 * 1_000),
+        new Date(12 * 60 * 60 * 1_000),
       ).map(({ number }) => number),
     ).toEqual([4, 5, 6]);
   });

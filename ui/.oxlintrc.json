@@ -6,6 +6,10 @@
   "plugins": ["jsx-a11y"],
   "jsPlugins": ["@shadcn/lint"],
   "settings": {
+    "shadcn": {
+      "componentImports": ["^@/components/ui/"],
+      "themeImports": ["^@hq/ui/"]
+    },
     "jsx-a11y": {
       "components": {
         "Image": "img",
@@ -20,6 +24,10 @@
     "content/projects/recipe-site/designs/**",
     "e2e/**",
     "app/_projects/**/tests/**",
+    "personal-finance-app/tests/**",
+    "personal-finance-app/e2e/**",
+    "personal-finance-app/.next/**",
+    "personal-finance-app/out/**",
     "tests/**"
   ],
   "rules": {
@@ -61,7 +69,7 @@
     "shadcn/no-unknown-classes": [
       "error",
       {
-        "allow": ["not-prose", "toaster"]
+        "allow": ["not-prose", "ph-no-capture", "toaster"]
       }
     ],
     "shadcn/require-static-classes": "error"
@@ -76,7 +84,7 @@
         "components/projects/satellite-swarm/**",
         "components/technology/cesium/**",
         "components/ui/tech-icon-orbit.tsx",
-        "app/_projects/personal-finance-app/components/**"
+        "personal-finance-app/components/**"
       ],
       "rules": {
         "shadcn/no-raw-colors": "off"

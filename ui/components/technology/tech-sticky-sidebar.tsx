@@ -1,8 +1,8 @@
 "use client";
 
+import { cn } from "@hq/ui/styles";
 import { useNavbarVisibility } from "@/hooks/use-navbar-visibility";
 import type { TechnologyBadgeView } from "@/lib/domain/technology/technologyViews";
-import { cn } from "@/lib/generic/styles";
 import { TechNavContent } from "./tech-nav-content";
 
 interface TechStickySidebarProps {

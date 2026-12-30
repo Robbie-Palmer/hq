@@ -115,14 +115,35 @@ error record, a Hyperdrive query error, or sustained waiting at pool capacity.
 The capacity threshold requires average waiting clients of at least one and
 peak open connections at the configured pool maximum. Brief waiting remains
 in the diagnostic output. Exit 2 means the monitor itself failed. Both fail the workflow.
-The smoke step runs even when diagnostics fail and checks the production
-Access boundary and queue reads without changing production tickets. The deployment workflow also runs that
-smoke test after every deployment.
+Manual runs and scheduled checks at 00:22, 06:22, 12:22 and 18:22 UTC exercise the Access boundary
+and queue reads. The smoke step runs even if diagnostics fail. Deployments
+also run it. The other scheduled runs query Cloudflare telemetry only.
+The health job suppresses GitHub deployment records, and the observer skips
+its scheduled workflow events so passive checks do not wake Neon indirectly.
+The six-hour check is close to the analytics export at minute 23, though GitHub
+may delay it. An outage without traffic may go undetected until the next smoke test.
 
 GitHub Actions schedules can be delayed. Workflow failure notifications are
 GitHub's existing notification mechanism; operators must enable notifications
 for failed workflows. The checks run periodically. Use a paging service if real-time alerts become necessary.
-A green run with empty metrics means no matching observations. The smoke test exercises the production API to check availability.
+A green run with empty metrics means no matching observations. Check the most
+recent smoke step for end-to-end availability.
+
+To verify compute savings, compare equal windows of complete UTC days in
+[Neon consumption history](https://neon.com/docs/introduction/usage-calculations).
+Filter by the Work Graph project and divide `compute_unit_seconds` by 3,600 for
+CU-hours. Compare quiet days separately from days with heavy GitHub activity.
+Check other projects before attributing an organization spending alert to Work
+Graph. A faster query may leave the same five-minute idle window on Launch.
+
+If the database stays awake during quiet hours, compare the request count for
+`GET /api/work-items` with the severe-vulnerability controller logs. The controller
+checks GitHub every 15 minutes. It should read the incident queue at most once per
+cycle and skip Work Graph entirely when no alert requires a worker. An older
+controller process can keep polling even after the API Worker is deployed.
+Verify the controller checkout and running revision separately from the Worker.
+During active incidents, queue reads are expected because admission depends on
+current leases and incident state.
 
 On a failed run:
 
@@ -148,3 +169,21 @@ Regression tests cover each failure signal, sanitization, and API failures:
 mise //workers/work-graph-api:diagnostics:test
 mise //workers/work-graph-api:test
 ```
+
+## Compare compute and traffic for a UTC hour
+
+Run this on demand with Doppler access to the Work Graph runtime and infrastructure
+configs. It uses Neon consumption history and Cloudflare telemetry without opening
+a Postgres connection. Omit the timestamp to leave one full hour for billing data
+to arrive. Missing billing data fails the query instead of showing zero usage.
+
+```bash
+mise //workers/work-graph-api:diagnostics:compute -- 2026-12-29T11:00:00Z
+```
+
+Compare measured CU-hours with the count of UTC minutes containing API queries,
+route totals, observer deliveries, analytics exports and Hyperdrive pool pressure.
+Several callers can share one active compute interval. These counts cannot assign
+a precise cost to a single route. Treat truncated windows as incomplete. Cache hit,
+miss and refresh counts only cover Workers that emit cache status. A local CLI
+hit produces no Worker event. The monitor does not require access to Neon billing.

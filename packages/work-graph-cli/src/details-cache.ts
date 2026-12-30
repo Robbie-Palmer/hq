@@ -112,20 +112,23 @@ const disabledCache: WorkItemDetailsCache = {
   write: () => Promise.resolve(),
 };
 
-export const createWorkItemDetailsCache = (
-  environment: NodeJS.ProcessEnv,
-): WorkItemDetailsCache => {
+export const cacheDirectory = (environment: NodeJS.ProcessEnv): string | undefined => {
   const configuredDirectory = environment.WORK_GRAPH_CACHE_DIR?.trim();
   if (environment.WORK_GRAPH_CACHE_DIR !== undefined && !configuredDirectory) {
-    return disabledCache;
+    return undefined;
   }
 
   const cacheRoot = environment.XDG_CACHE_HOME?.trim();
   const home = environment.HOME?.trim();
-  const directory =
-    configuredDirectory ||
+  return configuredDirectory ||
     (cacheRoot ? join(cacheRoot, "work-graph") : undefined) ||
     (home ? join(home, ".cache", "work-graph") : undefined);
 
+};
+
+export const createWorkItemDetailsCache = (
+  environment: NodeJS.ProcessEnv,
+): WorkItemDetailsCache => {
+  const directory = cacheDirectory(environment);
   return directory ? new FileWorkItemDetailsCache(directory) : disabledCache;
 };

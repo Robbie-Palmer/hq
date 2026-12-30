@@ -94,6 +94,11 @@ def test_migration_maps_keep_source_paths_as_references() -> None:
         ),
         (("images", 0, "artifact_id"), "example:artifact:embedding", "images require"),
         (
+            ("images", 0, "source_record_id"),
+            "fixture:record:independent",
+            "source-backed image must name",
+        ),
+        (
             ("images", 4, "artifact_id"),
             "fixture:artifact:if",
             "virtual stains require",
@@ -146,6 +151,42 @@ def test_contract_rejects_derived_lineage_cycle() -> None:
     payload["derived_artifacts"][6]["parent_artifact_ids"] = ["example:artifact:registration"]
 
     with pytest.raises(ValidationError, match="acyclic"):
+        ProvenanceContract.model_validate(payload)
+
+
+def test_source_record_must_list_its_artifact() -> None:
+    payload = _payload()
+    payload["source_records"][0]["artifact_ids"].remove("fixture:artifact:he")
+
+    with pytest.raises(ValidationError, match="source record must list"):
+        ProvenanceContract.model_validate(payload)
+
+
+def test_unlisted_artifact_cannot_claim_another_imported_source_product() -> None:
+    payload = _payload()
+    other_product = "fixture.other-source/v1"
+    other_dataset = "fixture-other-source-v1"
+    payload["product"]["imported_source_product_ids"].append(other_product)
+    payload["source_datasets"].append(
+        {
+            **payload["source_datasets"][0],
+            "source_product_id": other_product,
+            "source_dataset_id": other_dataset,
+        }
+    )
+    payload["source_records"][2]["source_dataset_id"] = other_dataset
+    cish_artifact = next(
+        artifact
+        for artifact in payload["source_artifacts"]
+        if artifact["artifact_id"] == "fixture:artifact:cish"
+    )
+    cish_artifact["owner_product_id"] = other_product
+    ProvenanceContract.model_validate(payload)
+
+    payload["source_records"][0]["artifact_ids"].remove("fixture:artifact:he")
+    payload["source_artifacts"][0]["owner_product_id"] = other_product
+
+    with pytest.raises(ValidationError, match="source artifact owner"):
         ProvenanceContract.model_validate(payload)
 
 

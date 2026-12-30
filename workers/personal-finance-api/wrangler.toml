@@ -12,9 +12,6 @@ DEPLOYMENT_ENV = "production"
 [secrets]
 required = [
   "BETTER_AUTH_SECRET",
-  "BETTER_AUTH_URL",
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET",
 ]
 
 # Environment-specific delivery configuration supplies the HYPERDRIVE binding.

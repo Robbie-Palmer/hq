@@ -1,5 +1,15 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { Card } from "@hq/ui/card";
+import { Input } from "@hq/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@hq/ui/select";
 import { LoaderCircle, RotateCcw } from "lucide-react";
 import {
   type SubmitEvent,
@@ -8,16 +18,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { SatelliteSwarmSimulation as SimulationData } from "@/lib/api/satellite-swarm-simulation";
 import {
   runSatelliteSwarmSimulation,

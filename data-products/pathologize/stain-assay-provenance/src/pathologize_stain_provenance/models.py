@@ -407,7 +407,7 @@ class ProvenanceContract(StrictModel):
         _unique_by(self.annotations, "annotation_id", "annotation IDs")
         _validate_product_boundary(self, datasets)
         _validate_source_records(self, datasets, records, source_artifacts)
-        _validate_artifacts(self, records, source_artifacts, derived_artifacts, artifacts)
+        _validate_derived_artifacts(self, derived_artifacts, artifacts)
         _validate_images(self, records, sections, images, artifacts)
         for relation in self.relations:
             _validate_relation(relation, images, sections, relations, derived_artifacts)
@@ -443,28 +443,22 @@ def _validate_source_records(
         _require_reference(record.source_dataset_id, datasets, "source dataset")
         _require_artifact_references(record.artifact_ids, source_artifacts)
         for artifact_id in record.artifact_ids:
-            artifact = source_artifacts[artifact_id]
-            dataset = datasets[record.source_dataset_id]
-            if artifact.source_record_id != record.source_record_id:
+            if source_artifacts[artifact_id].source_record_id != record.source_record_id:
                 raise ValueError("source artifact record ID must match its source record")
-            if artifact.owner_product_id != dataset.source_product_id:
-                raise ValueError("source artifact owner must be its dataset product")
     for artifact in contract.source_artifacts:
         _require_reference(artifact.source_record_id, records, "source record")
+        record = records[artifact.source_record_id]
+        if artifact.owner_product_id != datasets[record.source_dataset_id].source_product_id:
+            raise ValueError("source artifact owner must be its dataset product")
+        if artifact.artifact_id not in record.artifact_ids:
+            raise ValueError("source record must list each of its artifacts")
 
 
-def _validate_artifacts(
+def _validate_derived_artifacts(
     contract: ProvenanceContract,
-    records: dict[str, SourceRecord],
-    source_artifacts: dict[str, StableSourceArtifact],
     derived_artifacts: dict[str, DerivedArtifact],
     artifacts: dict[str, StableSourceArtifact | DerivedArtifact],
 ) -> None:
-    source_products = {dataset.source_product_id: dataset for dataset in contract.source_datasets}
-    for artifact in source_artifacts.values():
-        _require_reference(artifact.source_record_id, records, "source record")
-        if artifact.owner_product_id not in source_products:
-            raise ValueError("source artifacts must be owned by an imported source product")
     for artifact in derived_artifacts.values():
         wrong_owner = artifact.owner_product_id != contract.product.product_id
         if contract.product.kind != "derived" or wrong_owner:
@@ -496,22 +490,28 @@ def _validate_images(
             message = "images require a source image, tile, or transformed image artifact"
             raise ValueError(message)
         if isinstance(image.assay, VirtualStainAssay):
-            _require_image_references(image.assay.source_image_ids, images)
-            if image.image_id in image.assay.source_image_ids:
-                raise ValueError("virtual stain cannot use itself as a source image")
-            valid_artifact = (
-                isinstance(image_artifact, DerivedArtifact)
-                and image_artifact.kind == "transformed_image"
-            )
-            if not valid_artifact:
-                raise ValueError("virtual stains require an owned transformed image artifact")
-            parent_artifact_ids = {
-                images[source_image_id].artifact_id
-                for source_image_id in image.assay.source_image_ids
-            }
-            if not parent_artifact_ids.issubset(set(image_artifact.parent_artifact_ids)):
-                message = "virtual stain artifact must reference every source image artifact"
-                raise ValueError(message)
+            _validate_virtual_stain(image, image.assay, image_artifact, images)
+        if (
+            isinstance(image_artifact, StableSourceArtifact)
+            and image.source_record_id != image_artifact.source_record_id
+        ):
+            raise ValueError("source-backed image must name its artifact's source record")
+
+
+def _validate_virtual_stain(
+    image: ImageRecord,
+    assay: VirtualStainAssay,
+    artifact: StableSourceArtifact | DerivedArtifact,
+    images: dict[str, ImageRecord],
+) -> None:
+    _require_image_references(assay.source_image_ids, images)
+    if image.image_id in assay.source_image_ids:
+        raise ValueError("virtual stain cannot use itself as a source image")
+    if not isinstance(artifact, DerivedArtifact) or artifact.kind != "transformed_image":
+        raise ValueError("virtual stains require an owned transformed image artifact")
+    parent_ids = {images[source_id].artifact_id for source_id in assay.source_image_ids}
+    if not parent_ids.issubset(artifact.parent_artifact_ids):
+        raise ValueError("virtual stain artifact must reference every source image artifact")
 
 
 def _validate_annotations(

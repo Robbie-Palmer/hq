@@ -1,0 +1,50 @@
+schema_version: 1
+project_id: r2-database-backup
+
+provider_origins:
+  doppler: https://api.doppler.com
+  github: https://api.github.com
+  cloudflare: https://api.cloudflare.com
+
+identities:
+  doppler:
+    token_env: DOPPLER_BOOTSTRAP_TOKEN
+    project: cloudflare-token-bootstrap
+    configs: [ops_provisioner]
+  github:
+    token_env: GH_BOOTSTRAP_TOKEN
+    repository: Robbie-Palmer/hq
+    environments: [production-database-backup]
+  cloudflare_token_provisioner:
+    token_env: CLOUDFLARE_TOKEN_PROVISIONER_TOKEN
+    account_id_env: CLOUDFLARE_ACCOUNT_ID
+
+checkpoints:
+  - id: rotate-r2-database-backup
+    provider: cloudflare
+    instructions: Keep the old key through one encrypted backup and scratch restore.
+
+secrets:
+  - id: database-backup-r2-credentials
+    name: CLOUDFLARE_R2_DATABASE_BACKUP_CREDENTIALS
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: ops_provisioner
+      name: CLOUDFLARE_R2_DATABASE_BACKUP_CREDENTIALS
+    consumers:
+      - kind: github-environment
+        environment: production-database-backup
+        name: CLOUDFLARE_R2_CREDENTIALS
+    rotation_owner: backup-operations
+    creation:
+      mode: extension
+      extension: cloudflare-r2-bucket-credentials
+      checkpoint: rotate-r2-database-backup
+      token_name: hq-personal-site-database-backup
+      bucket: personal-site-database-backups
+      jurisdiction: default
+      permission_group:
+        id: 2efd5506f9c8494dacb1fa10a3e7d5b6
+        name: Workers R2 Storage Bucket Item Write
+      expires_on: 2027-03-27T00:00:00Z

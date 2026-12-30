@@ -1,7 +1,7 @@
 ---
-title: "ADR 024: Trial Proton VPN for programmable egress"
+title: "ADR 024: Use Proton VPN for programmable media egress"
 date: "2026-10-18"
-status: "Proposed"
+status: "Accepted"
 tech_stack: ["Proton VPN", "Gluetun"]
 ---
 
@@ -32,19 +32,28 @@ the provider's GUI.
 
 # Decision
 
-Trial Proton VPN as the intended programmable replacement for Hotspot Shield.
-Use Proton's normal clients for personal devices, its
+Use Proton VPN as the programmable replacement for Hotspot Shield around media
+acquisition. Use Proton's normal clients for personal devices, its
 [Linux CLI](https://protonvpn.com/support/linux-cli), and provider-generated
 [WireGuard configuration](https://protonvpn.com/support/wireguard-configurations/)
-for an isolated Gluetun proof of concept around qBittorrent.
+for an isolated Gluetun network boundary around qBittorrent.
 
-Do not cancel Dashlane or Hotspot Shield during the trial. The existing
-provider-agnostic startup gate remains in place until the container-level route
-has passed failure tests and the VPN decision is accepted.
+Gluetun owns qBittorrent's network namespace, firewall, DNS, and forwarded
+port. Its HTTP proxy is exposed only through a cluster-internal service.
+Prowlarr uses that proxy for public requests while bypassing local cluster
+services. A Kubernetes egress policy denies Prowlarr direct public traffic, so
+its first startup and a later proxy misconfiguration also fail closed. Sonarr,
+Radarr, and Jellyfin do not share the tunnel: their local management and
+playback surfaces remain available when Proton is unavailable.
+
+Retire the provider-agnostic host-route gate. A host reconciler may keep the
+deployments at their intended replica counts and replace a damaged Gluetun pod,
+but it must not make Jellyfin availability depend on an interactive macOS VPN.
 
 The proof must demonstrate:
 
 * qBittorrent has no route outside Gluetun's network namespace;
+* Prowlarr's public requests use Gluetun's cluster-only HTTP proxy;
 * traffic stops when the tunnel is killed and resumes only after reconnection;
 * the torrent client's observed address is the selected VPN exit;
 * Tailscale access to Jellyfin and the management surfaces still works;
@@ -105,8 +114,8 @@ fit for qBittorrent.
 
 # Consequences
 
-A successful trial closes the mid-session leak left by ADR 017 and turns VPN
-state into something the lab can configure, observe, and test. The
+This decision closes the mid-session leak left by ADR 017 and turns VPN state
+into something the lab can configure, observe, and test. The
 [Personal Digital Infrastructure](/projects/personal-digital-infrastructure)
 project will combine this evidence with the password, document, email, and
 renewal-price trials. VPN success alone does not justify Proton Unlimited.

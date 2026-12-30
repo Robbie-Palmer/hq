@@ -62,3 +62,9 @@ Use `fixtures:acquire:extended` only when the full public matrix is needed.
 The probe retains host output, tests per-axis level selection and boundary
 tiles, and records why an unavailable accelerator fell back to OpenSlide or
 wsidicom.
+
+The optional cuCIM TIFF harness reuses that public fixture boundary to compare
+CUDA-resident cuCIM reads with OpenSlide plus pinned host-to-device transfer.
+It reports pyramid geometry, per-axis MPP, associated images, original output
+residency, pixel agreement, and stage timings without changing the production
+tiler or CPU viewer.

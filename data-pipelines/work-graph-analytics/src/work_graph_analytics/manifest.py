@@ -21,8 +21,13 @@ EVENT_TYPES = frozenset(
     {
         ATTENTION_REQUESTED_EVENT,
         "attention.resolved",
+        "context.removed",
         "dependency.added",
         "dependency.removed",
+        "delivery_action.requested",
+        "delivery_action.result_recorded",
+        "delivery_recovery.recorded",
+        "delivery_recovery.delivery_reserved",
         "context.put",
         "knowledge_scope.put",
         "knowledge_scope.archived",
@@ -30,6 +35,7 @@ EVENT_TYPES = frozenset(
         "knowledge_scope_relationship.added",
         "knowledge_scope_relationship.removed",
         "reference.put",
+        "pull_request.delivery_targets_resolved",
         "pull_request.linked",
         "pull_request.refreshed",
         "lease.claimed",
@@ -45,6 +51,17 @@ EVENT_TYPES = frozenset(
         "work_item.scheduling_scope_changed",
         "work_item.unexpedited",
         "knowledge_scope.priority_moved",
+    }
+)
+GLOBAL_EVENT_TYPES = frozenset(
+    {
+        "knowledge_scope.put",
+        "knowledge_scope.archived",
+        "knowledge_scope.restored",
+        "knowledge_scope_relationship.added",
+        "knowledge_scope_relationship.removed",
+        "knowledge_scope.priority_moved",
+        "pull_request.refreshed",
     }
 )
 
@@ -162,7 +179,7 @@ class EventEnvelope(StrictModel):
     schema_version: Literal[1] = Field(validation_alias="schemaVersion")
     sequence: int = Field(ge=1)
     event_type: NonEmptyString = Field(validation_alias="type")
-    work_item_id: NonEmptyString = Field(validation_alias="workItemId")
+    work_item_id: NonEmptyString | None = Field(validation_alias="workItemId")
     occurred_at: Timestamp = Field(validation_alias="occurredAt")
     data: dict[str, Any]
 
@@ -172,6 +189,13 @@ class EventEnvelope(StrictModel):
         if value not in EVENT_TYPES:
             raise ValueError("unsupported event type")
         return value
+
+    @model_validator(mode="after")
+    def validate_work_item_scope(self) -> EventEnvelope:
+        is_global = self.event_type in GLOBAL_EVENT_TYPES
+        if is_global != (self.work_item_id is None):
+            raise ValueError("workItemId must be null only for global event types")
+        return self
 
 
 class ScopeRow(StrictModel):
@@ -192,7 +216,7 @@ class StagedEvent(StrictModel):
     schema_version: Literal[1] = 1
     sequence: int = Field(ge=1)
     event_type: NonEmptyString
-    work_item_id: NonEmptyString
+    work_item_id: NonEmptyString | None
     occurred_at: Timestamp
     attention_request_id: NonEmptyString | None = None
     attention_kind: NonEmptyString | None = None
