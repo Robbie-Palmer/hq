@@ -89,7 +89,7 @@ export function SavedRecipeView() {
   return (
     <>
       <RecipeQueryStatus error={result.error} hasData subject="this recipe" />
-      <div className="container mx-auto min-h-screen max-w-5xl px-4 py-5 md:py-8">
+      <div className="container mx-auto w-full max-w-5xl px-4 py-5 md:py-8">
         <div className="mb-5 flex items-center justify-between gap-4">
           <Link
             href="/recipes"

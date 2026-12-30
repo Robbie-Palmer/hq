@@ -20,7 +20,7 @@ export function RecipeSiteNav() {
 
   if (isPending) {
     return (
-      <div className="flex max-w-full items-center gap-3 overflow-hidden sm:gap-4">
+      <div className="order-2 hidden min-w-0 flex-1 items-center gap-4 overflow-hidden md:flex">
         <Skeleton className="h-6 w-20" />
         <Skeleton className="h-6 w-16" />
         <Skeleton className="h-6 w-24" />
@@ -36,7 +36,7 @@ export function RecipeSiteNav() {
   return (
     <nav
       aria-label="Recipe sections"
-      className="flex max-w-full items-center gap-3 overflow-x-auto pb-1 sm:gap-4"
+      className="order-3 flex w-full min-w-0 items-center gap-3 overflow-x-auto sm:order-2 sm:flex-1 pb-1 sm:gap-4"
     >
       {publicTabs.map((tab) => (
         <RecipeSectionLink

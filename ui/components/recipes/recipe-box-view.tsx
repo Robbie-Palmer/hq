@@ -70,7 +70,7 @@ export function RecipeBoxView() {
   }, [catalogStatsState, isPending, recipeCountLabel, sessionUserId]);
 
   return (
-    <div className="container mx-auto min-h-screen max-w-7xl px-4 pt-5 pb-10 md:pt-7 md:pb-14">
+    <div className="container mx-auto w-full max-w-7xl px-4 pt-5 pb-10 md:pt-7 md:pb-14">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 md:mb-8">
         <div>
           <p className="rt-mono text-[var(--terracotta)]">Your recipe box</p>

@@ -93,7 +93,7 @@ function ShoppingViewContent({
   }
 
   return (
-    <div className="container mx-auto px-4 pt-5 pb-16 md:pt-7 max-w-5xl">
+    <div className="container mx-auto px-4 pt-5 pb-6 md:pt-7 md:pb-16 max-w-5xl">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
         <div>
           <p className="rt-mono text-[var(--terracotta)]">Shopping</p>
