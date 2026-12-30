@@ -1,7 +1,7 @@
 ---
 title: "ADR 049: Project-scoped Redux Toolkit stores"
 date: "2026-11-04"
-status: "Proposed"
+status: "Accepted"
 tech_stack: ["Redux Toolkit"]
 ---
 
@@ -41,7 +41,7 @@ one module-level store shared by server requests.
 
 ## Decision
 
-Add `web-app.client-state-store` as a proposed Personal Engineering Platform
+Add `web-app.client-state-store` as a preferred Personal Engineering Platform
 capability. Select Redux Toolkit for shared mutable client state and React Redux
 for its React binding. Scope each store to one product experience or narrower
 feature boundary. Do not add a site-wide Redux store to the shared Next.js host.
@@ -96,27 +96,37 @@ Use XState when ordered phases, interruption, cancellation, or actor lifecycles
 drive the feature. Do not add RTK Query; TanStack Query remains the server-state
 client.
 
-Run two pilots before accepting this ADR:
+The acceptance decision used two pilots:
 
-1. Move the cooking-timer state and transitions into a Recipe Site store. Keep
-   clock ticks, storage, wake locks, audio, visibility changes, and analytics in
-   adapters. Preserve the current persistence and identity-isolation tests.
-2. Replace the mutable data and status core of Personal Finance's
-   `AssetTrackerProvider` with a project-scoped store. Migrate consumers to
-   selectors without changing the browser repository or domain command API.
+1. The Recipe Site pilot moved cooking-timer state and transitions into a
+   project-scoped store while retaining clock, storage, wake-lock, audio,
+   visibility, analytics, persistence, and identity rules in adapters.
+2. The Personal Finance pilot replaced the mutable data and status core of
+   `AssetTrackerProvider` with a project-scoped store and selector subscriptions
+   without changing the browser repository or domain command API.
 
-Each pilot must retain its existing behavior tests and add direct reducer and
-selector tests. The development checks must run with no exceptions. A React
-test must show that a component subscribed to an unchanged selector result does
-not rerender when another slice changes. A transition failure must print its
-replayable action sequence. Record implementation size, test runtime,
-action-log usefulness, persistence code retained, and defects found during
-migration.
+Both pilots retained their behavior tests and added direct reducer, selector,
+invariant, rejected-event, subscription-isolation, and action-replay coverage.
+Neither added a site-wide provider, duplicated TanStack Query state, disabled a
+development check, or introduced a hydration warning.
 
-Accept the ADR only if both pilots produce clearer failure evidence without a
-site-wide provider, duplicated server state, or new hydration warnings. Defer
-the shopping-list migration until the pilots establish the boundary between a
-Redux offline working copy and TanStack Query's canonical server snapshot.
+The pilots did not establish Redux as a code-reduction or performance measure.
+The Recipe Site production infrastructure grew from 448 to 936 lines, and the
+Personal Finance migration added 924 production lines. Persistence and domain
+rules remained product code. The action history did, however, make transition
+failures replayable, and the migration and review process found six timer
+defects, including blocked-storage cleanup, post-deadline pause behavior, and
+analytics failures interrupting runtime work. The Personal Finance pilot also
+demonstrated that unrelated selector subscribers remain isolated in a much
+larger provider boundary.
+
+Those results satisfy the acceptance gate because more project-scoped stores
+are expected: one checked convention now avoids designing another subscription,
+event, and diagnostic protocol for each project. The eligibility rule remains
+narrow. Adopt this capability only for shared mutable client state that crosses
+real ownership boundaries and benefits from selectors and event replay. Defer
+the shopping-list migration until its offline working-copy ownership relative
+to TanStack Query's canonical server snapshot is explicit.
 
 ## Ecosystem review
 
@@ -213,7 +223,7 @@ can represent loading or cached data if used carelessly. Reviews must reject
 query-cache copies in Redux and multi-phase workflows rebuilt in listener
 middleware.
 
-The two current Recipe Site stores remain supported until a pilot replaces
-them. Their validation, persistence, ownership, and browser synchronization
-rules remain product code after migration. Redux Toolkit standardizes how
-state changes and how agents observe it; it does not make those rules disappear.
+The Recipe Site shopping-list store remains supported until a separate decision
+replaces it. Its validation, persistence, ownership, and browser synchronization
+rules remain product code after migration. Redux Toolkit standardizes how state
+changes and how agents observe it; it does not make those rules disappear.

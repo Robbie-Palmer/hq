@@ -29,6 +29,7 @@ require_env AGE_RECIPIENT
 require_env CLOUDFLARE_ACCOUNT_ID
 require_env NEON_DATABASE_URL_UNPOOLED
 require_env R2_ACCESS_KEY_ID
+R2_DATABASE_BACKUPS_BUCKET_NAME="${R2_DATABASE_BACKUPS_BUCKET_NAME:-${R2_BUCKET:-}}"
 require_env R2_DATABASE_BACKUPS_BUCKET_NAME
 require_env R2_SECRET_ACCESS_KEY
 
@@ -67,6 +68,9 @@ fi
 
 export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
 export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+if [[ -n "${R2_SESSION_TOKEN:-}" ]]; then
+  export AWS_SESSION_TOKEN="$R2_SESSION_TOKEN"
+fi
 export AWS_DEFAULT_REGION="auto"
 export AWS_EC2_METADATA_DISABLED="true"
 export PGAPPNAME="github-actions-${DATABASE_BACKUP_LABEL}-database-backup"
@@ -143,12 +147,12 @@ copy_object() {
   local destination_size
 
   source_size=$(object_size "$source_key")
-  aws s3 cp \
-    "s3://${R2_DATABASE_BACKUPS_BUCKET_NAME}/${source_key}" \
-    "s3://${R2_DATABASE_BACKUPS_BUCKET_NAME}/${destination_key}" \
+  aws s3api copy-object \
+    --bucket "$R2_DATABASE_BACKUPS_BUCKET_NAME" \
+    --copy-source "${R2_DATABASE_BACKUPS_BUCKET_NAME}/${source_key}" \
     --endpoint-url "$endpoint" \
-    --no-progress \
-    --only-show-errors
+    --key "$destination_key" \
+    --output json >/dev/null
   destination_size=$(object_size "$destination_key")
 
   if [[ "$source_size" != "$destination_size" ]]; then

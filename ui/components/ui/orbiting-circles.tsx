@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/generic/styles";
+import { cn } from "@hq/ui/styles";
 
 interface OrbitingCirclesProps {
   className?: string;

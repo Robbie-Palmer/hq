@@ -150,6 +150,7 @@ const toCliError = (
 const rootCommand = (args: readonly string[]): string | undefined => {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
+    if (arg === "--fresh") continue;
     if (arg === "--api-url" || arg === "--cf-access-allowed-origin") {
       index += 1;
     } else if (
@@ -211,6 +212,7 @@ export const runCli = async (
     },
   };
   const program = cli.buildProgram(runParameters) as Command;
+  program.option("--fresh", "Bypass local and Worker read caches");
   program.option(
     "--api-url <url>",
     globalOptionsSchema.shape.apiUrl.description ?? "API base URL",

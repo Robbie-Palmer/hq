@@ -84,5 +84,5 @@ jq -n '{
 }' >"$secret_file"
 chmod 600 "$secret_file"
 
-(cd "$worker_dir" && "$wrangler" secret bulk "$secret_file" --config "$generated_config")
-(cd "$worker_dir" && "$wrangler" deploy --config "$generated_config")
+# Publish one version. A separate secret edit fails after a rollback.
+(cd "$worker_dir" && "$wrangler" deploy --config "$generated_config" --secrets-file "$secret_file")

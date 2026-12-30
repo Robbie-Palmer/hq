@@ -1,0 +1,2 @@
+ALTER TABLE "income_fact" ADD COLUMN "person_id" uuid;--> statement-breakpoint
+ALTER TABLE "income_fact" ADD CONSTRAINT "income_fact_person_fk" FOREIGN KEY ("household_id","person_id") REFERENCES "public"."financial_entity"("household_id","id") ON DELETE cascade ON UPDATE no action;

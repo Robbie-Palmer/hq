@@ -57,21 +57,22 @@ limits and would become stale as assays, standards, staff, reagents, and case mi
 
 ## Proposed decision
 
-Build an institute-facing specimen preparation and SOP intelligence product. It will help an institute choose
-and govern a locally approved preparation path for a stated tissue, question, time constraint, and downstream
-test plan. It will explain why a path is eligible, what it may change, what local validation supports it, and
-when a person must review an exception or unresolved risk.
+Build a research product for institute teams reviewing evidence about specimen preparation SOPs. It will
+compare preparation paths for a stated tissue, question, time constraint, and downstream test plan. It will
+explain which paths institute policy allows, what each path may change, and which evidence gaps warrant
+local evaluation or expert review.
 
-The product will not direct patient care. Pathologists, laboratory leaders, safety specialists, and other
-authorised institute experts remain responsible for clinical and laboratory policy. The product will not call
-one preparation method best in the abstract.
+[PDR 000](/projects/pathologize/pdrs/000-open-evidence-bounded-research) limits this product to research,
+including retrospective SOP review and planning validation studies. Use in live clinical workflows or for
+patient-specific preparation choices requires a separate product decision establishing the evidence,
+governance, and regulatory boundary. Institute experts retain authority over clinical and laboratory policy.
 
 ### Questions the product answers
 
-For clinical work, the product answers which locally validated preparation paths can support the stated
-diagnostic question or margin assessment in the available time. It shows expected morphology and artifacts,
+For research on diagnostic workflows, the product compares what locally validated preparation paths have
+supported for a stated diagnostic question or margin assessment. It shows observed morphology and artifacts,
 the basis and limits of diagnostic confidence, known frozen-to-permanent or other method concordance, and the
-conditions that require deferral, repeat work, another specimen, or expert escalation. It keeps a slide finding
+conditions associated with deferral, repeat work, another specimen, or expert escalation. It keeps a slide finding
 separate from the patient-level finding to which an authorised expert relates it.
 
 For laboratory work, it answers how cold ischaemia, fixation, decalcification, embedding, sectioning, and
@@ -115,20 +116,12 @@ specific fresh or calcified tissues when relevant. These are not drop-in equival
 across morphology, IHC, DNA, RNA, and proteomics and required protocol optimisation. The product will preserve
 that conditional account instead of turning the study into a general preference.
 
-### Relate published datasets without rewriting them
+### Establish what source evidence can support
 
-Apply the source-native boundary from
-[PDR 009](/projects/pathologize/pdrs/009-source-native-pathology-data-mesh) when third-party datasets contribute
-preparation evidence. Keep each published dataset as one source product even when it mixes FFPE, frozen-section,
-fresh-frozen, fresh, or other material. Preserve the publisher's preparation facts on each native specimen or
-slide, including an explicit unknown when the source does not report them. Do not split a source into artificial
-preparation-specific datasets or assign one dataset-wide method that erases mixed preparation.
-
-Downstream SOP and preparation-comparison products select and combine the relevant native records while
-retaining their source identity. They refer to the source images rather than copying them into a new product.
-A published dataset establishes availability alone. Preparation suitability for another institute or intended
-use requires separate evidence. Dataset discovery belongs to the separate source catalog outcome. This decision
-does not define catalog, storage, or dataset-composition mechanics.
+Use the source ownership rules in [PDR 009](/projects/pathologize/pdrs/009-source-native-pathology-data-mesh).
+Show the publisher's preparation facts for each contributing specimen or slide, including unknown values and
+mixed preparation within one dataset. State what endpoints the records can support and what evidence is needed
+to assess suitability for a different institute or use.
 
 ### Connect each preparation step to outcomes
 
@@ -207,6 +200,10 @@ Flag temporal drift after staff changes, new instruments, reagent or stain chang
 case mix, longer storage, or a shift in downstream testing. A historical concordance or failure rate cannot
 silently describe current practice.
 
+When scanner and preparation changes coincide, report the limits on attributing their effects. Use
+[PDR 019](/projects/pathologize/pdrs/019-scanner-procurement-intelligence) for questions about scanner
+configuration, performance, and procurement.
+
 Rare tissues, unusual combinations, damaged specimens, urgent out-of-hours cases, and new downstream assays
 will often lack close evidence. The product will show the nearest evidence, why it may not transfer, and what
 remains uncertain. It will favour escalation over a precise-looking estimate built from unlike cases.
@@ -218,16 +215,16 @@ at the level required by institute policy and the intended use.
 
 ### Support selection, exceptions, escalation, validation, and review
 
-For a selection, the institute states the tissue and specimen type, clinical or research question, available
-time, amount and quality of material, planned downstream tests, and material operating constraints. The product
-returns the locally eligible SOPs and compares their expected consequences. It may explain that two paths serve
-different priorities. It must not hide alternatives behind a single score.
+For a study or retrospective review, the institute states the specimen type, question, available time, amount
+and quality of material, planned tests, and operating constraints. The product shows which SOPs the applicable
+policy allows for that scenario and compares the evidence for their consequences. Show the trade-offs when
+different paths serve different priorities.
 
 An exception records the unmet SOP condition, reason, available material, expected effects, tests or findings
 at risk, uncertainty, tissue-conservation consequence, and the expert policy that permits or rejects the
-departure. Institute policy requires escalation when the intended use lacks local validation, evidence conflicts,
-a rare scenario exceeds policy, a preparation failure could exhaust irreplaceable tissue, a rapid result has
-material discordance risk, or a safety or resource constraint cannot be met.
+departure. Show whether institute policy calls for escalation when local validation is missing, evidence conflicts,
+a rare scenario exceeds policy, a failure could exhaust irreplaceable tissue, a rapid result has material discordance
+risk, or a safety or resource constraint cannot be met.
 
 For validation, the product states the claim that needs support and the required evidence boundary. It can call
 for relevant tissues, paired material where feasible, intended assays, morphology and artifact review,
@@ -261,8 +258,8 @@ or staffing models for an institute.
 
 ## Evaluation
 
-Accept the proposal when institute reviewers can use one product account to assess four representative
-decisions:
+Accept the proposal when institute reviewers can use one product account to assess four retrospective or
+simulated decisions:
 
 1. a fresh specimen with a time-critical question and possible intraoperative frozen-section or margin work;
 2. a small specimen that must support morphology, IHC or ISH, and planned DNA, RNA, or protein testing;

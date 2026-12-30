@@ -9,6 +9,12 @@
     "ignoreUnknown": true,
     "includes": [
       "app/**",
+      "personal-finance-app/**",
+      "!personal-finance-app/.next",
+      "!personal-finance-app/out",
+      "!personal-finance-app/next-env.d.ts",
+      "!personal-finance-app/coverage",
+      "!personal-finance-app/test-results",
       "components/**",
       "content/**",
       "!content/projects/*/designs",
@@ -70,7 +76,7 @@
           "options": {
             "patterns": [
               {
-                "group": ["@/app/_projects/personal-finance-app/**"],
+                "group": ["@/personal-finance-app/**"],
                 "message": "Asset Tracker internals are private to the Asset Tracker project. Cross-project access requires an explicitly supported server API."
               }
             ]
@@ -92,10 +98,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "app/_projects/personal-finance-app/**",
-        "app/assettracker/**"
-      ],
+      "includes": ["personal-finance-app/**"],
       "linter": {
         "rules": {
           "style": {

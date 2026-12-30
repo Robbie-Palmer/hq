@@ -1,10 +1,10 @@
 "use client";
 
+import { Badge } from "@hq/ui/badge";
+import { cn } from "@hq/ui/styles";
 import Link from "next/link";
 import posthog from "posthog-js";
-import { Badge } from "@/components/ui/badge";
 import type { ProjectListItemView } from "@/lib/domain/project/projectViews";
-import { cn } from "@/lib/generic/styles";
 
 interface ProjectBadgeProps {
   project: ProjectListItemView;

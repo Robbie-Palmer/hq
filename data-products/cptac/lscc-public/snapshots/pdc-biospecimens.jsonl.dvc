@@ -1,0 +1,5 @@
+outs:
+- md5: 9e67c8c8ffbfb12dafceed3be371b2ab
+  size: 991854
+  hash: md5
+  path: pdc-biospecimens.jsonl

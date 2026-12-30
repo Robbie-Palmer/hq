@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
+import { cn } from "@hq/ui/styles";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,7 +15,6 @@ import {
 import Link from "next/link";
 import { AuthButton } from "@/components/recipes/auth-button";
 import { RecipeThumb, recipeMetaLabel } from "@/components/recipes/recipe-card";
-import { Button } from "@/components/ui/button";
 import { useRecipeOnboarding } from "@/hooks/use-recipe-onboarding";
 import type {
   DietOptions,
@@ -21,7 +22,6 @@ import type {
   DietProfile,
 } from "@/lib/api/diet";
 import type { RecipeCardView } from "@/lib/api/recipes";
-import { cn } from "@/lib/generic/styles";
 
 const STEPS = ["sign up", "your diet", "fill your box", "ready"];
 

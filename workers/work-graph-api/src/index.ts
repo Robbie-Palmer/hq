@@ -1,3 +1,4 @@
+import { ReadCache } from "./read-cache";
 export {
   createWorkGraphApp,
   type WorkGraphAuthorizationIdentity,
@@ -55,12 +56,19 @@ export default {
     try {
       try {
         const databaseMetrics = createDatabaseQueryMetrics();
-        db = createDb(env.HYPERDRIVE.connectionString, {
-          maxConnections: 1,
-          metrics: databaseMetrics,
+        // Cache hits and denied requests must not even access Hyperdrive.
+        const repository = new WorkGraphRepository(() => {
+          db ??= createDb(env.HYPERDRIVE.connectionString, {
+            maxConnections: 1,
+            metrics: databaseMetrics,
+          });
+          return db;
         });
-        return await createWorkGraphApp(new WorkGraphRepository(db), {
+        return await createWorkGraphApp(repository, {
           databaseMetrics,
+          ...(env.ANALYTICS && env.WORKER_VERSION
+            ? { readCache: new ReadCache(env.ANALYTICS, env.WORKER_VERSION.id) }
+            : {}),
           workerVersion: env.WORKER_VERSION?.id,
         }).fetch(request, env, context);
       } finally {
@@ -119,18 +127,33 @@ export default {
           "The ANALYTICS bucket binding is missing.",
         );
       }
-      const result = await exportAnalyticsBatch(
-        new WorkGraphRepository(db),
-        new R2AnalyticsObjectStore(env.ANALYTICS),
-        analyticsBatchSize(env.ANALYTICS_BATCH_SIZE),
-      );
+      const repository = new WorkGraphRepository(db);
+      const store = new R2AnalyticsObjectStore(env.ANALYTICS);
+      const limit = analyticsBatchSize(env.ANALYTICS_BATCH_SIZE);
+      let result = await exportAnalyticsBatch(repository, store, limit);
+      const target = result.sourceUpperWatermark;
+      let batches = 1;
+      let { eventRows, scopeRows, objectBytes } = result;
+      // Drain bursts without chasing new commits or letting one run grow unbounded.
+      while (result.throughSequence < target && batches < 10) {
+        const previous = result.throughSequence;
+        result = await exportAnalyticsBatch(repository, store, limit);
+        if (result.throughSequence <= previous) {
+          throw new AnalyticsExportError("source_range_invalid", "Checkpoint stalled.");
+        }
+        batches++;
+        eventRows += result.eventRows;
+        scopeRows += result.scopeRows;
+        objectBytes += result.objectBytes;
+      }
       console.info({
         message: "Work Graph analytics export completed",
         route: "worker.scheduled.analytics",
         status: result.status,
-        eventRows: result.eventRows,
-        scopeRows: result.scopeRows,
-        bytes: result.objectBytes,
+        batches,
+        eventRows,
+        scopeRows,
+        bytes: objectBytes,
         durationMilliseconds: Date.now() - startedAt,
         databaseReads: databaseMetrics.queryCount,
         databaseResultRows: databaseMetrics.resultRowCount,

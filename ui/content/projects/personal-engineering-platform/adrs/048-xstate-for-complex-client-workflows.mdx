@@ -1,7 +1,7 @@
 ---
 title: "ADR 048: XState for complex client workflows"
 date: "2026-11-04"
-status: "Proposed"
+status: "Accepted"
 tech_stack: ["XState"]
 ---
 
@@ -48,10 +48,10 @@ fast, local feedback. The relevant signals are:
 
 ## Decision
 
-Add `web-app.client-workflow-orchestrator` as a proposed Personal Engineering
+Add `web-app.client-workflow-orchestrator` as a preferred Personal Engineering
 Platform capability. Select stable XState 5, with `@xstate/react` at the React
-boundary, for complex client workflows. Do not use the XState 6 alpha while its
-APIs and behavior remain subject to change.
+boundary, for complex client workflows. Do not use XState 6 while it remains a
+beta whose APIs and behavior may change.
 
 This selects a workflow orchestrator, not a general client-state store. Keep the
 existing ownership boundaries:
@@ -75,6 +75,11 @@ must not enter the machine definition. Keep canonical remote data in TanStack
 Query; pass the identifiers or immutable inputs needed to make a workflow
 decision rather than copying a query cache into machine context.
 
+Keep one runtime machine when cancellation, final states, or graph analysis
+span the whole workflow. Split its authoring into named state configurations or
+modules when nested regions obscure the top-level flow. This preserves one
+event graph without requiring one deeply nested source object.
+
 Every adopted machine must provide all of the following feedback:
 
 * direct Vitest tests for normal, recovery, cancellation, and forbidden paths;
@@ -94,26 +99,33 @@ source runtime, inspection API, graph utilities, TypeScript support, React
 adapter, and Vitest tests are the required platform surface. Studio may be used
 as an optional design and visualization aid.
 
-Run two pilots before accepting this ADR:
+The acceptance decision used two pilots:
 
-1. Model `AgentApprovalView` in Recipe Site, including reauthentication, OAuth
-   interruption and resumption, denial, request failure, and final result.
-2. Model one Personal Finance import drawer, including file-read failure,
-   invalid review, submission failure, retry, cancellation or closure, and
-   successful cleanup.
+1. The Recipe Site `AgentApprovalView` pilot covered request loading, approval,
+   denial, reauthentication, OAuth interruption and resumption, request
+   failure, cancellation, and final results.
+2. The Personal Finance `SpreadsheetImportDrawer` pilot covered file reading,
+   invalid review, submission failure, retry, closure, and cleanup.
 
-Each pilot must preserve its component-level behavior tests and add direct
-machine tests plus generated path checks. It must demonstrate that an invalid
-event cannot enter an impossible state, that an in-flight actor is stopped when
-its owning state exits, and that a failing sequence produces a useful trace.
-Record implementation size, test runtime, graph size, defects or missing cases
-found, and the amount of React effect code removed or retained.
+Both pilots preserved their component behavior tests and added direct machine
+tests, bounded graph checks, replaceable actors, forbidden-event assertions,
+actor cancellation checks, and transition traces. Neither copied TanStack Query
+state, moved ordinary form data into machine context, persisted raw snapshots,
+or required Stately Studio.
 
-Accept this ADR only if both pilots meet those checks without duplicating
-TanStack Query, hiding product state in machine context, or requiring Studio.
-If XState 6 becomes stable before the second pilot finishes, record a focused
-migration assessment before acceptance rather than changing major versions
-inside a pilot.
+The Recipe Site implementation grew by 645 production lines. It removed ten
+workflow `useState` calls and reduced three React effects to one. Its graph and
+review checks found a missing live-session guard, a dropped account change, and
+an ineffective cancellation path. The Personal Finance pilot added a 364-line
+machine and increased the drawer integration by 64 net lines. It removed five
+workflow `useState` calls, retained five product-input values in React, and
+found stale review state after closing and reopening the drawer.
+
+Those results meet the acceptance gate. The defects belonged to phase and
+actor-lifecycle rules that the previous setters did not express. The code cost
+also confirms the narrow eligibility rule. Use XState when forbidden events,
+interruption, cancellation, recovery, or concurrent phases justify a declared
+graph. Do not migrate flat or synchronous state solely for consistency.
 
 ## Ecosystem review
 
@@ -149,10 +161,11 @@ convention an agent must infer.
 
 The costs are real. XState adds a domain-specific language, actor concepts, and
 more structure than most components need. Statecharts can hide data flow when
-context becomes a second cache or actions become anonymous closures. XState 6
-is currently [in alpha](https://stately.ai/docs/xstate/v6/xstate-v5-to-v6)
-and changes authoring and effect APIs. Pinning the pilots to stable v5 and
-requiring named, replaceable implementations bounds those risks.
+context becomes a second cache or actions become anonymous closures. At
+acceptance, XState 6 remains [in beta](https://stately.ai/docs/xstate/v6/faq)
+and changes authoring and effect APIs. Keep stable v5 until version 6 is stable,
+then assess one machine and its graph tests before changing the platform
+default.
 
 ### Machina 8
 
@@ -230,6 +243,6 @@ or actions perform hidden work. The activation boundary and pilot evidence are
 therefore part of the decision, not optional guidance.
 
 Most frontend code will continue using `useState`, forms, URLs, and TanStack
-Query. `useReducer` remains useful, but it is no longer the proposed ceiling for
-workflows whose correctness depends on asynchronous lifecycle and a
-non-trivial transition graph.
+Query. `useReducer` remains useful, but it is no longer the ceiling for
+workflows whose correctness depends on asynchronous lifecycle and a non-trivial
+transition graph.
