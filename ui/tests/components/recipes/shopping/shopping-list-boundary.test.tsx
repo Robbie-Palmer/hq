@@ -26,6 +26,7 @@ import {
 import { __resetShoppingListForTests } from "@/tests/support/recipe-state";
 
 const mocks = vi.hoisted(() => ({
+  useSession: vi.fn(),
   applyShoppingListCommand: vi.fn(),
   captureRecipeProductActivity: vi.fn(),
   getCurrentShoppingList: vi.fn(),
@@ -48,10 +49,7 @@ vi.mock("@/lib/analytics/recipe-product", () => ({
 
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({
-      data: { user: { id: "user-1" } },
-      isPending: false,
-    }),
+    useSession: mocks.useSession,
   },
 }));
 
@@ -163,6 +161,124 @@ function StatefulStartNewButton() {
 }
 
 describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
+  it("advances overlapping checks from the revision acknowledged by a list save", async () => {
+    let finishSave!: (list: StoredShoppingList) => void;
+    let finishCheck!: (list: StoredShoppingList) => void;
+    mocks.saveCurrentShoppingList.mockImplementationOnce(
+      () =>
+        new Promise<StoredShoppingList>((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    mocks.applyShoppingListCommand.mockImplementationOnce(
+      () =>
+        new Promise<StoredShoppingList>((resolve) => {
+          finishCheck = resolve;
+        }),
+    );
+    renderWithQueryClient(<ShoppingListBoundary>Ready</ShoppingListBoundary>);
+    await screen.findByText("Ready");
+    act(() => addExtra("Milk"));
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+    const snapshot = mocks.saveCurrentShoppingList.mock.calls[0]?.[2];
+    act(() => toggleChecked("garlic"));
+    await waitFor(() =>
+      expect(mocks.enqueueShoppingCommand).toHaveBeenCalledOnce(),
+    );
+    expect(mocks.applyShoppingListCommand).not.toHaveBeenCalled();
+    finishSave({ ...storedList, revision: "1", snapshot });
+    await waitFor(() =>
+      expect(mocks.applyShoppingListCommand).toHaveBeenCalledWith(
+        expect.objectContaining({ baseRevision: "1" }),
+      ),
+    );
+    act(() => toggleChecked("ginger"));
+    await waitFor(() =>
+      expect(mocks.enqueueShoppingCommand).toHaveBeenCalledTimes(2),
+    );
+    finishCheck({
+      ...storedList,
+      revision: "2",
+      snapshot: { ...snapshot, checked: ["garlic"] },
+    });
+    await waitFor(() =>
+      expect(mocks.applyShoppingListCommand).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ baseRevision: "2" }),
+      ),
+    );
+  });
+
+  it("keeps the active screen mounted when authentication finishes", async () => {
+    mocks.useSession.mockReturnValueOnce({ data: null, isPending: true });
+    const client = new QueryClient();
+    const tree = () => (
+      <QueryClientProvider client={client}>
+        <ShoppingSyncProvider>
+          <input aria-label="Draft" />
+        </ShoppingSyncProvider>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    const input = screen.getByLabelText("Draft");
+    view.rerender(tree());
+    await waitFor(() =>
+      expect(mocks.getCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+    expect(screen.getByLabelText("Draft")).toBe(input);
+  });
+
+  it("saves a reversal after an in-flight add and retries the reversal on reconnect", async () => {
+    let finish!: (list: StoredShoppingList) => void;
+    mocks.saveCurrentShoppingList
+      .mockImplementationOnce(
+        () =>
+          new Promise<StoredShoppingList>((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new TypeError("offline"));
+    renderWithQueryClient(
+      <ShoppingSyncProvider>
+        <RecipeShoppingListButton
+          recipeSlug="rice"
+          servings={3}
+          userId="user-1"
+        />
+      </ShoppingSyncProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add to shopping list" }),
+    );
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "On shopping list" }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    finish({
+      ...storedList,
+      revision: "1",
+      snapshot: { ...emptySnapshot, recipes: [{ slug: "rice", servings: 3 }] },
+    });
+    await screen.findByText(
+      /latest shopping-list changes have not been saved/i,
+    );
+    expect(mocks.saveCurrentShoppingList).toHaveBeenNthCalledWith(
+      2,
+      storedList.id,
+      "1",
+      emptySnapshot,
+    );
+    act(() => window.dispatchEvent(new Event("online")));
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledTimes(3),
+    );
+    expect(getShoppingListSnapshot().recipes).toEqual([]);
+  });
   it("adds a recipe immediately and saves it through the session queue", async () => {
     renderWithQueryClient(
       <ShoppingSyncProvider>
@@ -275,6 +391,10 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
     localStorage.clear();
     statefulChildMounts = 0;
     vi.clearAllMocks();
+    mocks.useSession.mockReturnValue({
+      data: { user: { id: "user-1" } },
+      isPending: false,
+    });
     mocks.loadOfflineShoppingListSnapshot.mockResolvedValue(null);
     mocks.listShoppingCommands.mockResolvedValue([]);
     mocks.saveOfflineShoppingListSnapshot.mockResolvedValue({

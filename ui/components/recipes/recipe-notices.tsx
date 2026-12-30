@@ -26,23 +26,23 @@ export function RecipeNotices({ children }: Readonly<{ children: ReactNode }>) {
   );
 }
 
-export function RecipeSyncButton() {
-  const register = useContext(RegisterHost);
-  const details = useRef<HTMLDetailsElement>(null);
+function useSyncDisclosure() {
+  const details = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const element = details.current;
-    if (!element) return;
+    if (!element || !open) return;
     const close = () => {
-      element.open = false;
+      setOpen(false);
     };
     const outside = (event: Event) => {
       if (event.target instanceof Node && !element.contains(event.target))
         close();
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && element.open) {
+      if (event.key === "Escape") {
         close();
-        element.querySelector("summary")?.focus();
+        element.querySelector("button")?.focus();
       }
     };
     const observer = new MutationObserver(() => {
@@ -56,15 +56,25 @@ export function RecipeSyncButton() {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, []);
+  }, [open]);
+  return { details, open, setOpen };
+}
+
+export function RecipeSyncButton() {
+  const register = useContext(RegisterHost);
+  const { details, open, setOpen } = useSyncDisclosure();
   return (
-    <details
+    <div
       ref={details}
       className="group invisible size-9 has-[div:not(:empty)]:visible"
     >
-      <summary
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="recipe-sync-panel"
+        onClick={() => setOpen(!open)}
         aria-label="Sync status"
-        className="grid size-9 cursor-pointer list-none place-items-center rounded-full hover:bg-[var(--paper-warm)] [&::-webkit-details-marker]:hidden"
+        className="grid size-9 cursor-pointer place-items-center rounded-full hover:bg-[var(--paper-warm)]"
       >
         <CloudOff
           aria-hidden="true"
@@ -74,13 +84,20 @@ export function RecipeSyncButton() {
           aria-hidden="true"
           className="hidden size-5 text-[var(--berry)] group-has-[[role=alert]]:block"
         />
-      </summary>
+      </button>
+      {/* Keep live status text available to screen readers when collapsed.
+          Recovery controls only enter the tab order when expanded. */}
       <div
+        id="recipe-sync-panel"
         data-sync-panel=""
         ref={register}
-        className="absolute top-full right-3 max-h-[50dvh] w-[min(22rem,calc(100vw-1.5rem))] space-y-3 overflow-y-auto rounded-xl border border-[var(--line-strong)] bg-[var(--paper)] p-4 text-sm text-[var(--ink-2)] shadow-md"
+        className={
+          open
+            ? "absolute top-full right-3 max-h-[50dvh] w-[min(22rem,calc(100vw-1.5rem))] space-y-3 overflow-y-auto rounded-xl border border-[var(--line-strong)] bg-[var(--paper)] p-4 text-sm text-[var(--ink-2)] shadow-md"
+            : "sr-only [&_button]:hidden"
+        }
       />
-    </details>
+    </div>
   );
 }
 

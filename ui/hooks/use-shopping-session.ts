@@ -8,7 +8,7 @@ import {
   subscribeShoppingList,
 } from "@/lib/shopping/shoppingListStore";
 
-type SyncState = {
+export type SyncState = {
   scope?: ShoppingListScope;
   error: boolean;
   retry: () => void;

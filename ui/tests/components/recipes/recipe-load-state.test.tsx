@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   RecipeLoadError,
@@ -63,10 +64,12 @@ describe("RecipeQueryStatus", () => {
     );
     expect(screen.getByRole("main")).toBeEmptyDOMElement();
     const notice = screen.getByText(/Couldn’t refresh your kitchen/);
-    expect(notice.closest("details")).toHaveClass("size-9");
-    expect(notice).not.toBeVisible();
-    screen.getByLabelText("Sync status").click();
-    expect(notice).toBeVisible();
+    const button = screen.getByRole("button", { name: "Sync status" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(notice.closest("[data-sync-panel]")).toHaveClass("sr-only");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(notice.closest("[data-sync-panel]")).not.toHaveClass("sr-only");
   });
 
   it("stays quiet whenever cached data is available without an error", () => {

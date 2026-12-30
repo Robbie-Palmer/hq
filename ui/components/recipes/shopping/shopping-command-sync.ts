@@ -82,6 +82,7 @@ async function replayShoppingCommandQueue({
 }): Promise<{
   canonical: StoredShoppingList;
   remaining: ShoppingCommandOutboxRecord[];
+  replayBase: string;
 }> {
   let canonical = initialCanonical;
   let remaining = commands;
@@ -114,7 +115,7 @@ async function replayShoppingCommandQueue({
       break;
     }
   }
-  return { canonical, remaining };
+  return { canonical, remaining, replayBase: initialCanonical.revision };
 }
 
 function readyCommands(
@@ -143,18 +144,18 @@ function readyCommands(
   return ready;
 }
 
+export type LocalReceipt = { listId: string; base: string; revision: string };
+
 async function advanceFirstCommand(
   ready: ShoppingCommandOutboxRecord[],
-  previousSave: Promise<void> | undefined,
-  serverList: StoredShoppingList,
   current: StoredShoppingList,
-  acknowledged: Map<string, string>,
+  receipt: LocalReceipt | undefined,
 ) {
   const first = ready[0];
   const revision =
-    previousSave && first?.baseRevision === serverList.revision
-      ? current.revision
-      : first && acknowledged.get(first.baseRevision);
+    receipt?.listId === current.id && receipt.base === first?.baseRevision
+      ? receipt.revision
+      : undefined;
   if (
     first &&
     revision &&
@@ -220,6 +221,7 @@ export function useShoppingCommandSync(
   installedId: string | undefined,
   initialCommands: readonly ShoppingCommandOutboxRecord[],
   pendingSaves: ReadonlyMap<string, Promise<void>>,
+  acknowledged: { current: LocalReceipt | undefined },
 ) {
   const queryClient = useQueryClient();
   const [commands, setCommands] = useState<ShoppingCommandOutboxRecord[]>([
@@ -231,7 +233,7 @@ export function useShoppingCommandSync(
   const duringReplay = useRef<ShoppingCommandOutboxRecord[]>([]);
   const completed = useRef(new Set<string>());
   const active = useRef(false);
-  const acknowledged = useRef(new Map<string, string>());
+
   useEffect(() => {
     active.current = true;
     return () => {
@@ -330,19 +332,13 @@ export function useShoppingCommandSync(
     const previousSave = pendingSaves.get(serverList.id);
     const batch = new Set(commands.map((record) => record.commandId));
     void (async () => {
-      if (previousSave) await previousSave;
+      await previousSave;
       if (!isCurrent(serverList)) return null;
       const current =
         queryClient.getQueryData<StoredShoppingList>(
           recipeQueryKeys.shoppingList(userId),
         ) ?? serverList;
-      await advanceFirstCommand(
-        ready,
-        previousSave,
-        serverList,
-        current,
-        acknowledged.current,
-      );
+      await advanceFirstCommand(ready, current, acknowledged.current);
       return replayShoppingCommandQueue({
         canonical: current,
         commands: [...commands],
@@ -355,9 +351,12 @@ export function useShoppingCommandSync(
         const { canonical, remaining } = result;
         setStorageError(false);
         if (!isCurrent(canonical)) return;
-        if (canonical.revision !== serverList.revision) {
-          acknowledged.current.clear();
-          acknowledged.current.set(serverList.revision, canonical.revision);
+        if (canonical.revision !== result.replayBase) {
+          acknowledged.current = {
+            listId: canonical.id,
+            base: result.replayBase,
+            revision: canonical.revision,
+          };
         }
         rememberCompleted(batch, remaining, completed.current);
         setCommands((current) => [
@@ -389,6 +388,7 @@ export function useShoppingCommandSync(
         replaying.current = false;
       });
   }, [
+    acknowledged,
     commands,
     installedId,
     pendingSaves,

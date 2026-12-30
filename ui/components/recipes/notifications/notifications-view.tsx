@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@hq/ui/button";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAbortError } from "browser-base/errors";
 import { Bell, LoaderCircle, Lock, X } from "lucide-react";
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { NotificationContent } from "@/components/recipes/notifications/notifica
 import {
   clearAllNotifications,
   getNotificationPage,
+  getUnreadNotificationCount,
   type InAppNotification,
   markAllNotificationsRead,
   performNotificationAction,
@@ -121,47 +122,56 @@ function NotificationGroup({
 
 function useNotificationPage(sessionUserId: string | undefined) {
   const queryClient = useQueryClient();
-  const [unreadCount, setUnreadCount] = useState(0);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
-  useEffect(() => {
-    if (loadedUserId && loadedUserId === sessionUserId)
-      queryClient.setQueryData(
-        recipeQueryKeys.unreadCount(loadedUserId),
-        unreadCount,
+  const { data: unreadCount = 0 } = useQuery<number>({
+    queryKey: recipeQueryKeys.unreadCount(sessionUserId ?? "pending"),
+    queryFn: ({ signal }) => getUnreadNotificationCount(signal),
+    enabled: false,
+  });
+  const setUnreadCount = (update: number | ((count: number) => number)) => {
+    if (sessionUserId)
+      queryClient.setQueryData<number>(
+        recipeQueryKeys.unreadCount(sessionUserId),
+        (count) => (typeof update === "number" ? update : update(count ?? 0)),
       );
-  }, [loadedUserId, sessionUserId, queryClient, unreadCount]);
+  };
   const [items, setItems] = useState<InAppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
 
-  const load = useCallback(async (userId: string, signal?: AbortSignal) => {
-    try {
-      setError(null);
-      const page = await getNotificationPage(0, signal);
-      if (signal?.aborted) return;
-      setItems(page.items);
-      setNextOffset(page.nextOffset);
-      setUnreadCount(page.unreadCount);
-      setLoadedUserId(userId);
-    } catch (cause) {
-      if (!isAbortError(cause)) {
-        setLoadedUserId(userId);
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Couldn't load notifications.",
+  const load = useCallback(
+    async (userId: string, signal?: AbortSignal) => {
+      try {
+        setError(null);
+        const page = await getNotificationPage(0, signal);
+        if (signal?.aborted) return;
+        setItems(page.items);
+        setNextOffset(page.nextOffset);
+        queryClient.setQueryData(
+          recipeQueryKeys.unreadCount(userId),
+          page.unreadCount,
         );
+        setLoadedUserId(userId);
+      } catch (cause) {
+        if (!isAbortError(cause)) {
+          setLoadedUserId(userId);
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Couldn't load notifications.",
+          );
+        }
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
     setItems([]);
     setNextOffset(null);
-    setUnreadCount(0);
     setLoadedUserId(null);
     if (!sessionUserId) {
       setLoading(false);

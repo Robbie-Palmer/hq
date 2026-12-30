@@ -14,6 +14,7 @@ export function RecipeSectionLink({
     <Link
       {...props}
       href={href}
+      prefetch={true}
       onNavigate={(event) => {
         // The service worker serves cached documents for offline navigations.
         if (!navigator.onLine) {

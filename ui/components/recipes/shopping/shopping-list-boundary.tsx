@@ -13,7 +13,6 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -22,7 +21,10 @@ import {
   RecipeNotice,
   useSyncWarning,
 } from "@/components/recipes/recipe-notices";
-import { ShoppingSyncContext } from "@/hooks/use-shopping-session";
+import {
+  ShoppingSyncContext,
+  type SyncState,
+} from "@/hooks/use-shopping-session";
 import { isApiError } from "@/lib/api/http";
 import {
   type ShoppingListContents,
@@ -53,7 +55,10 @@ import {
   type ShoppingListState,
   subscribeShoppingList,
 } from "@/lib/shopping/shoppingListStore";
-import { useShoppingCommandSync } from "./shopping-command-sync";
+import {
+  type LocalReceipt,
+  useShoppingCommandSync,
+} from "./shopping-command-sync";
 import { shoppingSaveMachine } from "./shopping-save-machine";
 
 function shoppingListContents(): ShoppingListContents {
@@ -152,6 +157,7 @@ interface ShoppingSyncRefs {
   supersededRevisions: MutableValue<Set<string>>;
   pendingCacheRecovery: MutableValue<string | undefined>;
   commandsBusy: MutableValue<boolean>;
+  acknowledged: MutableValue<LocalReceipt | undefined>;
 }
 
 function installInitialShoppingList(
@@ -282,18 +288,33 @@ class ShoppingListSaveQueue {
     if (this.refs.commandsBusy.current) return;
     const snapshot = shoppingListContents();
     const serialized = JSON.stringify(snapshot);
-    if (serialized === this.refs.savedSnapshot.current) {
-      this.actor.send({ type: "SAVED" });
-      this.setSaveFailed(false);
-      return;
-    }
     const listId = this.refs.installedId.current;
     if (!listId) return;
-    this.saving = this.saving
-      .catch(() => undefined)
+    // Compare only after earlier writes settle. A reversal can match the
+    // original snapshot while the add it undoes is still in flight.
+    const pending: Promise<void> = this.saving
       .then(() => this.save(listId, snapshot, serialized))
-      .catch(this.handleSaveError);
-    this.trackPendingSave(listId, this.saving);
+      .then(
+        () => {
+          if (
+            this.active &&
+            this.saving === pending &&
+            this.refs.installedId.current === listId
+          ) {
+            this.actor.send({ type: "SAVED" });
+            this.setSaveFailed(false);
+          }
+        },
+        (error) => {
+          if (
+            this.saving === pending &&
+            this.refs.installedId.current === listId
+          )
+            this.handleSaveError(error);
+        },
+      );
+    this.saving = pending;
+    this.trackPendingSave(listId, pending);
   };
 
   private async save(
@@ -308,6 +329,7 @@ class ShoppingListSaveQueue {
     ) {
       return;
     }
+    if (serialized === this.refs.savedSnapshot.current) return;
     const baseRevision = this.refs.savedRevision.current;
     const updated = await saveCurrentShoppingList(
       listId,
@@ -315,9 +337,13 @@ class ShoppingListSaveQueue {
       snapshot,
     );
     if (!this.active || this.refs.installedId.current !== listId) return;
-    this.actor.send({ type: "SAVED" });
     this.refs.supersededRevisions.current.add(baseRevision);
     this.refs.savedSnapshot.current = serialized;
+    this.refs.acknowledged.current = {
+      listId,
+      base: baseRevision,
+      revision: updated.revision,
+    };
     this.refs.savedRevision.current = updated.revision;
     this.refs.savedList.current = updated;
     this.refs.pendingCacheRecovery.current = undefined;
@@ -326,7 +352,6 @@ class ShoppingListSaveQueue {
       recipeQueryKeys.shoppingList(this.userId),
       updated,
     );
-    this.setSaveFailed(false);
   }
 
   private readonly handleSaveError = (error: unknown): void => {
@@ -384,7 +409,9 @@ function useShoppingListSync(
   const pendingCacheRecovery = useRef<string | undefined>(undefined);
   const [saveFailed, setSaveFailed] = useState(false);
   const commandsBusy = useRef(false);
+  const acknowledged = useRef<LocalReceipt | undefined>(undefined);
   const refs = useRef<ShoppingSyncRefs>({
+    acknowledged,
     commandsBusy,
     installedId: installedIdRef,
     savedSnapshot,
@@ -446,12 +473,11 @@ function useShoppingListSync(
     ).start();
   }, [hasInstalledList, queryClient, refs, serverList?.resourceId, userId]);
 
-  return { installedId, saveFailed, commandsBusy };
+  return { installedId, saveFailed, commandsBusy, acknowledged };
 }
 
 function useOfflineShoppingListRestore(
   userId: string,
-  enabled: boolean,
 ): ShoppingCommandOutboxRecord[] | undefined {
   const queryClient = useQueryClient();
   const [restored, setRestored] = useState<{
@@ -460,10 +486,6 @@ function useOfflineShoppingListRestore(
   }>();
   useEffect(() => {
     let disposed = false;
-    if (!enabled) {
-      setRestored(undefined);
-      return;
-    }
     void Promise.all([
       loadOfflineShoppingListSnapshot(userId).catch(() => null),
       listShoppingCommands(userId).catch(() => []),
@@ -490,7 +512,7 @@ function useOfflineShoppingListRestore(
     return () => {
       disposed = true;
     };
-  }, [enabled, queryClient, userId]);
+  }, [queryClient, userId]);
   return restored?.userId === userId ? restored.commands : undefined;
 }
 
@@ -532,8 +554,10 @@ function ShoppingListSyncStatus({
     <RecipeNotice>
       {saveFailed ? (
         <p role="alert">
-          Your latest shopping-list changes have not been saved. They remain on
-          this device.{" "}
+          <span>
+            Your latest shopping-list changes have not been saved. They remain
+            on this device; edit the list to try again.
+          </span>{" "}
           <button
             type="button"
             className="underline"
@@ -573,15 +597,23 @@ function ShoppingListSyncStatus({
   );
 }
 
+const loadingSync: SyncState = { error: false, retry: () => {} };
+type AccountSync = SyncState & { owner: string };
 export function ShoppingSyncProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const { data: session } = authClient.useSession();
   const userId = session?.user.id;
+  const [state, publish] = useState<AccountSync>();
   return (
-    <AccountShoppingSync key={userId} userId={userId}>
+    <ShoppingSyncContext.Provider
+      value={state && state.owner === userId ? state : loadingSync}
+    >
+      {userId && (
+        <AccountShoppingSync key={userId} userId={userId} publish={publish} />
+      )}
       {children}
-    </AccountShoppingSync>
+    </ShoppingSyncContext.Provider>
   );
 }
 
@@ -616,31 +648,29 @@ function useResumeSnapshotSave(
 }
 
 function AccountShoppingSync({
-  children,
-  userId,
-}: Readonly<{ children: ReactNode; userId?: string }>) {
-  const owner = userId ?? "pending";
-  const restoredCommands = useOfflineShoppingListRestore(
-    owner,
-    Boolean(userId),
-  );
+  userId: owner,
+  publish,
+}: Readonly<{ userId: string; publish: (state: AccountSync) => void }>) {
+  const restoredCommands = useOfflineShoppingListRestore(owner);
 
   const current = useQuery({
     ...shoppingListQuery(owner),
     refetchInterval: 60_000,
-    enabled: Boolean(userId) && restoredCommands !== undefined,
+    enabled: restoredCommands !== undefined,
   });
-  const { installedId, saveFailed, commandsBusy } = useShoppingListSync(
-    owner,
-    restoredCommands ? current.data : undefined,
-    restoredCommands ?? EMPTY_OUTBOX_COMMANDS,
-  );
+  const { installedId, saveFailed, commandsBusy, acknowledged } =
+    useShoppingListSync(
+      owner,
+      restoredCommands ? current.data : undefined,
+      restoredCommands ?? EMPTY_OUTBOX_COMMANDS,
+    );
   const commandSync = useShoppingCommandSync(
     owner,
     restoredCommands ? current.data : undefined,
     installedId,
     restoredCommands ?? EMPTY_OUTBOX_COMMANDS,
     pendingShoppingListSaves,
+    acknowledged,
   );
 
   const blocked = commandSync.pending.length + commandSync.failed.length > 0;
@@ -648,18 +678,15 @@ function AccountShoppingSync({
   const scope = current.data && installedId ? current.data.scope : undefined;
   const error = current.isError && !current.data;
   const { refetch } = current;
-  const sync = useMemo(
-    () => ({ scope, error, retry: () => void refetch() }),
-    [scope, error, refetch],
+  useLayoutEffect(
+    () => publish({ owner, scope, error, retry: () => void refetch() }),
+    [owner, scope, error, refetch, publish],
   );
   return (
-    <ShoppingSyncContext.Provider value={sync}>
-      <ShoppingListSyncStatus
-        saveFailed={saveFailed || commandSync.storageError}
-        commandSync={commandSync}
-      />
-      {children}
-    </ShoppingSyncContext.Provider>
+    <ShoppingListSyncStatus
+      saveFailed={saveFailed || commandSync.storageError}
+      commandSync={commandSync}
+    />
   );
 }
 

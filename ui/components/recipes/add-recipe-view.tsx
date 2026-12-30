@@ -91,6 +91,10 @@ async function invalidateSavedRecipeQueries({
   ];
   if (visibility === "public" || previousVisibility === "public") {
     invalidations.push(
+      // The directory key also prefixes individual public cook profiles.
+      queryClient.invalidateQueries({
+        queryKey: recipeQueryKeys.publicCooks(),
+      }),
       queryClient.invalidateQueries({
         queryKey: recipeQueryKeys.publicDiscoverFeed(),
       }),
