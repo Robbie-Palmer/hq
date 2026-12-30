@@ -12,6 +12,7 @@ on:
       - "data-products/panda/**"
       - "data-products/pathologize/nucleus-analysis/**"
       - "data-products/pathologize/slide-quality/**"
+      - "data-products/pathologize/stain-assay-provenance/**"
       - "packages/recipe-parsing/**"
       - "packages/recipe-domain/**"
       - "packages/ai-review-domain/**"
@@ -111,6 +112,7 @@ jobs:
           - pannuke/published-folds
           - panda/challenge-2020
           - pathologize/nucleus-analysis
+          - pathologize/stain-assay-provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

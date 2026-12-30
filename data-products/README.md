@@ -55,6 +55,9 @@ Current products:
   with frozen patient- and slide-disjoint roles.
 - `pathologize/roi-segmentation`: the multi-source slide-coordinate ROI
   composition contract, adapters, group-safe roles, and reconciliation reports.
+- `pathologize/stain-assay-provenance`: metadata-only contracts for stain,
+  assay, pairing, source artifact references, derived artifact lineage, and
+  annotation provenance.
 - `pathologize/tissue-segmentation`: the assay-aware, multi-source semantic
   tissue-segmentation product for BCSS, SegPath, and colorectal epithelium
   records.
