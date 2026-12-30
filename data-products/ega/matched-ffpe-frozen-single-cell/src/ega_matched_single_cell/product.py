@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import IO, Literal, Protocol, cast, override
 from urllib.parse import urlsplit
 
+from data_artifacts.files import read_json, write_json
+
 from ega_matched_single_cell.models import (
     Dac,
     Dataset,
@@ -51,20 +53,11 @@ class _HasAccession(Protocol):
     def accession_id(self) -> str: ...
 
 
-def _read_json(path: Path) -> object:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def _read_list(path: Path) -> list[object]:
-    value = _read_json(path)
+    value = read_json(path)
     if not isinstance(value, list):
         raise ProductError(f"{path} must contain a JSON array")
     return cast("list[object]", value)
-
-
-def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def _fixtures(root: Path) -> Path:
@@ -166,11 +159,11 @@ def _validate_repository_counts(
 
 def build_product(root: Path = PROJECT_DIR) -> dict[str, object]:
     fixtures = _fixtures(root)
-    contract = SourceContract.model_validate(_read_json(root / "contracts/source-product.json"))
-    dataset = Dataset.model_validate(_read_json(fixtures / "dataset.json"))
+    contract = SourceContract.model_validate(read_json(root / "contracts/source-product.json"))
+    dataset = Dataset.model_validate(read_json(fixtures / "dataset.json"))
     studies = [Study.model_validate(value) for value in _read_list(fixtures / "studies.json")]
     dacs = [Dac.model_validate(value) for value in _read_list(fixtures / "dacs.json")]
-    policy = Policy.model_validate(_read_json(fixtures / "policy.json"))
+    policy = Policy.model_validate(read_json(fixtures / "policy.json"))
     samples = [Sample.model_validate(value) for value in _read_list(fixtures / "samples.json")]
     experiments = [
         Experiment.model_validate(value) for value in _read_list(fixtures / "experiments.json")
@@ -247,8 +240,8 @@ def build_product(root: Path = PROJECT_DIR) -> dict[str, object]:
         "experiment_model_counts": dict(Counter(item.model for item in experiments)),
         "experiment_strategy_counts": dict(Counter(item.library_strategy for item in experiments)),
     }
-    _write_json(root / "outputs/source-inventory.json", inventory.model_dump(mode="json"))
-    _write_json(root / "outputs/metrics.json", metrics)
+    write_json(root / "outputs/source-inventory.json", inventory)
+    write_json(root / "outputs/metrics.json", metrics)
     return metrics
 
 
@@ -306,7 +299,7 @@ def check_public_drift(root: Path = PROJECT_DIR) -> dict[str, str]:
     fixtures = _fixtures(root)
     drift: dict[str, str] = {}
     for fixture_name, endpoint in FIXTURE_ENDPOINTS.items():
-        expected = _normalize(_read_json(fixtures / fixture_name))
+        expected = _normalize(read_json(fixtures / fixture_name))
         observed = _normalize(_fetch_public_json(endpoint))
         if observed != expected:
             drift[fixture_name] = endpoint

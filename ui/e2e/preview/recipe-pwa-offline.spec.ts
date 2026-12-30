@@ -327,6 +327,49 @@ async function expectOfflineDestination(page: Page, path: string) {
 test.describe.configure({ retries: 0, timeout: 90_000 });
 
 test.describe("deployed recipe PWA offline navigation", () => {
+  test("keeps warm mobile navigation and resume independent of slow data requests", async ({
+    createPreviewSession,
+  }) => {
+    const { page } = await createPreviewSession("household-owner");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prepareOfflineRecipeSession(page);
+    const nav = page.getByRole("navigation", {
+      name: "Primary recipe sections",
+    });
+    await nav.getByRole("link", { name: /^Shopping/ }).click();
+    const heading = page.getByRole("heading", { name: "Shopping list." });
+    await expect(heading).toBeVisible();
+    await nav.getByRole("link", { name: "Recipes", exact: true }).click();
+    await expect(
+      page.getByText("Your recipe box", { exact: true }),
+    ).toBeVisible();
+    const origin = await page.evaluate(() => performance.timeOrigin);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      /\/api\/(profile\/bootstrap|shopping-lists\/current)(\?|$)/,
+      async (route) => {
+        await gate;
+        await route.continue();
+      },
+    );
+    try {
+      await nav.getByRole("link", { name: /^Shopping/ }).click();
+      await expect(heading).toBeVisible({ timeout: 3000 });
+      const before = await heading.boundingBox();
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      await expect(heading).toBeVisible();
+      expect((await heading.boundingBox())?.y).toBe(before?.y);
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+    } finally {
+      release();
+    }
+  });
+
   test("routes unavailable app navigation through the offline page", async ({
     createPreviewSession,
   }) => {
@@ -395,11 +438,13 @@ test.describe("deployed recipe PWA offline navigation", () => {
   }) => {
     const { context, page } = await createPreviewSession("household-owner");
     await prepareOfflineRecipeSession(page);
+    const timeOrigin = await page.evaluate(() => performance.timeOrigin);
     await page.getByRole("link", { name: "Shopping", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Shopping list." }),
     ).toBeVisible();
 
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
     const readiness = await readOfflineReadiness(page);
     if (!readiness.scopedSnapshotStore) {
       await context.setOffline(true);
@@ -419,6 +464,7 @@ test.describe("deployed recipe PWA offline navigation", () => {
     await expect(
       page.getByRole("heading", { name: "Shopping list." }),
     ).toBeVisible();
+    await page.getByLabel("Sync status").click();
     await expect(
       page.getByRole("status").filter({
         hasText: "Offline. Showing saved data from",
@@ -440,6 +486,7 @@ test.describe("deployed recipe PWA offline navigation", () => {
 
     await context.setOffline(true);
     await page.getByRole("button", { name: item, exact: true }).click();
+    await page.getByLabel("Sync status").click();
     await expect(
       page.getByRole("status").filter({
         hasText: "1 offline shopping-list change is waiting to sync.",
@@ -488,11 +535,11 @@ test.describe("deployed recipe PWA offline navigation", () => {
     await expect(
       page.getByRole("button", { name: offlineItem, exact: true }),
     ).toHaveAttribute("aria-pressed", "false");
+    await page.getByLabel("Sync status").click();
     await expect(
-      page.getByText(
-        "Your latest shopping-list changes have not been saved. They remain on this device; edit the list to try again.",
-      ),
+      page.getByText(/Your latest shopping-list changes have not been saved/),
     ).toBeVisible();
+    await page.getByLabel("Sync status").click();
 
     await page
       .getByRole("button", { name: checklistItem, exact: true })

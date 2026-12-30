@@ -1,0 +1,59 @@
+---
+title: "PDR 012: Play owned games from the sofa"
+date: "2026-12-20"
+status: "Accepted"
+decision_date: "2026-12-20"
+---
+
+## Context
+
+The Vector laptop is already connected to the living-room television and has
+the strongest local GPU. It can run PC games and console emulators, but an
+ordinary desktop session makes every launch, controller failure, emulator
+dialog, and exit path a laptop-keyboard task. Game dumps and saves also need a
+clear home so testing one emulator does not create an untracked collection of
+shortcuts and mutable state.
+
+The household does not need another dedicated console for games the owner
+already has. It needs a controller-first path that remains compatible with the
+Vector's development role and does not put Steam credentials, firmware, game
+dumps, or save files in Git.
+
+## Decision
+
+Give the Vector a dedicated couch-gaming session that starts at Steam's
+controller interface on the television. Present compatible PC games and owned
+console dumps in one library, with predictable controller mappings, a
+controller-only exit path, optional fast-forward where the emulator supports
+it, and television audio and display selection.
+
+Keep gaming isolated from development through a locked, non-administrative
+`gaming` account. Declare packages, launchers, controller profiles, save
+backups, and library generation in NixOS. Keep Steam authentication, console
+firmware, ROMs, emulator caches, achievements, and saves as mutable private
+state outside the repository.
+
+Use Vector-local storage for the playable set so the console experience does
+not depend on the Mac mini or its 10 TB media disk being awake. A private web
+catalog may inspect the library and enrich its metadata, but it must not become
+the launch path or receive write access to the original dumps.
+
+## Consequences
+
+The television can be used like a console without first navigating GNOME.
+Steam provides one controller-visible library while individual emulators keep
+their native compatibility and save formats.
+
+The setup has more moving parts than a dedicated console. Emulator updates can
+change compatibility, controller identity, or rendering behaviour. Some
+systems require owner-supplied firmware, and newer-console emulation may be
+less reliable than a native PC release. Those failures must remain game- or
+emulator-specific instead of weakening the normal Steam and desktop paths.
+
+## Evaluation
+
+The decision succeeds when the owner can power on Vector, select and play a PC
+or emulated game, use ordinary gameplay controls and configured convenience
+controls, preserve progress, and return to Steam without opening the laptop or
+using a keyboard. A reboot must restore the same library and controller-first
+session without reapplying manual emulator configuration.

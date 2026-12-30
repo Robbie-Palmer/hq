@@ -75,8 +75,6 @@ export function RecipeCollection({
       <RecipeQueryStatus
         error={recipeBox.error}
         hasData={recipeBox.data !== undefined}
-        isFetching={recipeBox.isFetching}
-        isStale={recipeBox.isStale}
         subject="your recipe box"
       />
       {session && box && !box.completed ? (

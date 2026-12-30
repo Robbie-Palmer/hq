@@ -1,0 +1,112 @@
+---
+title: "ADR 025: Locked Nix package boundary"
+status: "Accepted"
+date: "2026-12-23"
+tech_stack:
+  - "Nix"
+implements_pdr:
+  - "autonomic-satellite-swarm:001-reproducible-evidence-bounded-revival"
+---
+
+## Context
+
+[PDR 001](/projects/autonomic-satellite-swarm/pdrs/001-reproducible-evidence-bounded-revival)
+requires a reproducible research artifact rather than a machine that happens to build it.
+[ADR 008](/projects/autonomic-satellite-swarm/adrs/008-cmake-and-arduino-cli-builds) keeps the
+portable host graph in CMake and the reference firmware graph in Arduino CLI. The repository pins
+their command-line tools through mise, but a tool-version file does not describe the complete
+compiler, library, and system-package closure or produce an independently installable artifact.
+
+The platform's [versioned Nix flake contract](/projects/personal-engineering-platform/adrs/038-versioned-nix-flake-contract)
+already defines the repository boundary: Nix owns reproducible inputs and artifacts, each
+independent project owns its adjacent lock, and people, agents, and CI invoke those operations
+through mise. This project needs to apply that contract without replacing its working native build
+graphs or pretending that a successful host package proves either firmware target.
+
+Flox and Dagger both address parts of the same developer experience. Flox provides declarative,
+locked environments on top of Nix with a simpler manifest and optional sharing through FloxHub.
+Dagger runs a typed, container-backed execution graph locally or in CI with integrated scheduling
+and caching. The decision must distinguish environment and artifact reproducibility from portable
+pipeline execution.
+
+## Decision
+
+Give `cpp/autonomic-satellite-swarm` its own locked Nix flake. It is an independent research
+artifact with a distinct compiler input policy and release boundary, so it should not inherit the
+homelab host lock. The flake implements contract version 1 for Linux and macOS on x86-64 and ARM,
+and owns its adjacent `flake.lock`.
+
+Nix packages the native CMake simulation, resource profiler, libraries, and headers. It fetches the
+pinned Catch2 source as an explicit derivation input, runs the native tests during the build, and
+exposes the simulation as its default application. A flake check verifies the contract and builds
+the package without updating the lock. The development shell supplies the native and firmware
+tooling, formatter, and Node.js tooling needed by the existing project tasks.
+
+CMake remains the authoritative native build graph. Arduino CLI remains the authoritative Uno and
+ESP32 firmware graph because board cores, libraries, and firmware-size evidence have their own
+lock and cache behavior. Firmware compilation stays outside the Nix derivation until it can be
+expressed without hidden downloads and without weakening the current board-specific evidence.
+
+Keep mise as the stable command interface. Its project tasks enter the Nix flake, check the lock,
+build the package, and run the packaged simulation. CI calls the same tasks. Nix-capable hosts get
+the locked build; existing native tasks remain the documented fallback for hosts where installing
+Nix is disproportionate.
+
+Do not add Flox or Dagger now. Flox would add a second environment manifest and lock around a flake
+whose interface the repository already standardizes. Dagger would add an execution SDK, engine,
+and container boundary while the workflow already delegates to portable mise tasks and native
+build systems. Reconsider Flox if contributors without Nix knowledge need shared environment
+activation or centrally promoted environments. Reconsider Dagger if measured CI-provider drift,
+cross-project execution graphs, or remote cache scheduling can no longer be handled cleanly by the
+existing task boundary.
+
+## Alternatives
+
+### Use Flox as the project environment and build interface
+
+Flox makes Nix-backed environments approachable through a TOML manifest, resolves them to a lock,
+and can share versioned environments through FloxHub. That is valuable for a team that wants Nix
+semantics without maintaining Nix expressions. This repository already owns the Nix expertise,
+flake contract, cache policy, and mise interface. Adding Flox here would duplicate environment
+ownership without improving the package derivation or the firmware evidence.
+
+### Express the build and CI graph in Dagger
+
+Dagger can run the same sandboxed functions on a laptop or CI runner and supplies integrated
+caching, scheduling, and tracing. It is a strong option when pipeline logic itself must move among
+providers. It does not replace Nix's package, immutable-store, and locked-input model. Adopting it
+for this project would also make the container execution graph a third owner beside CMake and
+Arduino CLI before provider portability has become the limiting problem.
+
+### Pin tools only through mise
+
+This is the smallest change and remains useful as the command interface. It pins executable
+versions but does not define the system-package closure, create a Nix-store artifact, or verify that
+the build used only declared inputs.
+
+### Put the project in a repository-root or homelab flake
+
+A shared lock would reduce the number of update streams. It would also couple this distributable
+research artifact to unrelated application or host changes. The platform contract selects a
+project-owned flake when the artifact, input policy, or release boundary is independent.
+
+## Consequences
+
+The native artifact and tests now have a reviewable package definition and locked dependency
+closure. A warm Nix binary cache can reuse identical outputs across Vector and other Nix hosts, but
+cache availability cannot change the result and is not required for correctness.
+
+The project gains another lockfile and Nix expression that Renovate and reviewers must maintain.
+Lock updates are deliberate changes rather than an incidental effect of a build. The first build
+still needs network access for absent locked inputs, and reproducible evaluation does not guarantee
+that every upstream source remains available forever.
+
+The derivation proves the native C++ package and tests. Uno and ESP32 compile evidence remains a
+separate, explicit check, and neither compile path proves behavior on physical hardware. Flox and
+Dagger remain documented escalation options rather than overlapping layers installed in advance.
+
+## References
+
+* [Dagger introduction](https://docs.dagger.io/getting-started/introduction/)
+* [Flox environment and Nix terminology](https://flox.dev/glossary/)
+* [Flox manifest reference](https://flox.dev/docs/man/manifest.toml)

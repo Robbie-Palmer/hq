@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll for reviewed Vector NixOS updates
+
+[Timer]
+OnCalendar={{ vector_update_controller_schedule }}
+Persistent=true
+RandomizedDelaySec=2m
+Unit=vector-update-controller.service
+
+[Install]
+WantedBy=timers.target

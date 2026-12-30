@@ -26,6 +26,7 @@ export {
   type ShoppingListState,
   savePlannedMeal,
   setRecipeServings,
+  setSelectedRecipes,
   setShoppingListOwner,
   subscribeShoppingList,
   subscribeShoppingListCommands,

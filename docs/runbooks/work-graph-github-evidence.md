@@ -2,7 +2,7 @@
 
 The Work Graph observer records pull-request, workflow-run, and deployment
 evidence. GitHub webhooks provide the normal low-latency path. A scheduled
-reconciliation at minute 17 every six hours repairs missed deliveries and
+reconciliation at minute 24 every twelve hours repairs missed deliveries and
 backfills current facts for every open ticket with an `implementation` pull
 request link.
 
@@ -137,7 +137,7 @@ order:
 5. The linked implementation PR has not been transferred or deleted.
 
 After repair, redeploy with `mise //workers/work-graph-observer:deploy` if a
-secret or binding changed. Otherwise the next six-hour run retries the work.
+secret or binding changed. Otherwise the next twelve-hour run retries the work.
 Inspect its summary and the ticket before closing the incident.
 
 ## Rotate credentials

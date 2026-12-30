@@ -10,7 +10,7 @@ implements_product_decisions:
 ## Context
 
 [PDR 009](/projects/pathologize/pdrs/009-source-native-pathology-data-mesh)
-gives each source and derived product its own DVC graph and vocabulary. [ADR
+gives each source and downstream data product ownership of its vocabulary. [ADR
 003](/projects/pathologize/adrs/003-on-demand-source-acquisition) acquires
 sources on demand and keeps bounded verified inputs. Those decisions prevent
 one canonical dataset from erasing source meaning, but they do not prevent
@@ -119,6 +119,11 @@ decision. Pathologize requires the object and cache interfaces, a measured
 link strategy, and enough usable capacity for the retained subset. It does not
 choose a disk model, RAID layout, backup provider, or mount point in this ADR.
 
+Use 20 to 23 TB as a planning estimate for the full-image catalogue until TCGA,
+CPTAC-LSCC, and PAIP byte inventories replace the assumptions. An installation
+that retains the full catalogue should budget at least 30 TB of usable capacity.
+Installations retaining a subset report source and derivative quotas separately.
+
 ## Alternatives considered
 
 ### Give every DVC project its own cache
@@ -150,8 +155,14 @@ that active or released experiments need.
 ## Acceptance criteria
 
 Before accepting this ADR, prove the PDR 021 evaluation with at least two DVC
-projects and one shared TCGA source object. Add a dry-run garbage-collection
-report that names every protected project and retained Git revision. Measure
-workspace bytes under the selected link type, tile-cache hit rate, rebuild
-time, and source-restore time. Record the source, DVC, and derivative cache
-quotas before attaching routine pipeline work to the repository.
+projects and one shared TCGA source object. Inventory logical bytes, unique
+physical bytes, retained derivatives, cache bytes, and available capacity by
+access tier. Restore a pinned public image by digest after removing its
+workspace copy. Clear the tile cache and verify that source images, annotations,
+released inputs, and tile regeneration remain available.
+
+Add a dry-run garbage-collection report that names every protected project and
+retained Git revision. Measure workspace bytes under the selected link type,
+tile-cache hit rate, rebuild time, and source-restore time. Record the source,
+DVC, and derivative cache quotas before attaching routine pipeline work to the
+repository.

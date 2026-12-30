@@ -14,7 +14,7 @@ writing, infrastructure, and homelab configuration.
 Things you can visit:
 
 - [Recipe Site](https://robbiepalmer.me/recipes), with its [project notes](https://robbiepalmer.me/projects/recipe-site)
-- [Asset Tracker](https://robbiepalmer.me/assettracker), with its [project notes](https://robbiepalmer.me/projects/personal-finance-app)
+- [Asset Tracker](https://thelongsum.com/assettracker), with its [project notes](https://robbiepalmer.me/projects/personal-finance-app)
 - [Agentic Code Review](https://robbiepalmer.me/projects/agentic-code-review) and its [GitHub App](https://github.com/apps/robbie-palmer-ai-review)
 - [Work Graph](https://robbiepalmer.me/projects/work-graph) and its [Access-protected API](https://work-graph.robbiepalmer.me)
 - [Autonomic Satellite Swarm](https://robbiepalmer.me/satellite-swarm), an interactive simulation with [project notes](https://robbiepalmer.me/projects/autonomic-satellite-swarm)
@@ -38,7 +38,8 @@ Each project owns its details in its own README:
 - [`backups/`](backups/README.md), encrypted Postgres backups to R2
 - [`docs/`](docs/), project context and guides: [external dashboards](docs/dashboards.md),
   [social preview QA](docs/social-previews.md), [database operations](docs/database.md),
-  [preview environments](docs/preview-environments.md), [secrets](docs/secrets.md), and
+  [preview environments](docs/preview-environments.md), [local CodeQL](docs/local-codeql.md),
+  [secrets](docs/secrets.md), and
   focused [operational runbooks](docs/runbooks/)
 
 ## Development
@@ -49,8 +50,26 @@ All build and development tasks run through [mise](https://mise.jdx.dev/). Task 
 ```bash
 mise //:install   # install dependencies
 mise //ui:dev     # site only, http://localhost:3000
+mise //ui:finance:dev  # The Long Sum, http://localhost:3000/assettracker
 mise run //:dev   # site + recipe-api Worker together (requires Doppler)
 ```
+
+The two sites share the `ui` workspace. Run `mise //ui:build` for the personal
+site or `mise //ui:finance:build` for [The Long Sum](ui/personal-finance-app/README.md).
+
+Both apps import React controls, theme defaults, Tailwind styles and the
+`cn` helper from [`@hq/ui`](packages/ui/package.json). Each app declares
+its own Tailwind sources and owns its Next.js layout and routing. Keep
+site-specific widgets in `ui/components` and finance features in
+`ui/personal-finance-app`. Use `browser-base/storage` for browser storage.
+Run `mise //packages/ui:check` and `mise //packages/browser-base:check`
+to test the shared packages independently.
+
+Pull requests collect SonarQube and Codecov reports for changed projects and
+their workspace dependants. CI uses the coverage tasks in `.mise.toml` and
+the shared inputs in `scripts/affected-projects.mjs`. Main, manual runs,
+global tooling changes and unavailable Git comparisons retain full coverage.
+Run `mise //:sonar:coverage` locally for the complete suite.
 
 ## Contributing
 

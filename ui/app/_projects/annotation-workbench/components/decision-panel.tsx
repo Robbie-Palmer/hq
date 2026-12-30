@@ -1,7 +1,7 @@
+import { Button } from "@hq/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@hq/ui/card";
+import { Textarea } from "@hq/ui/textarea";
 import { CircleCheck, CircleHelp, CircleX, Save } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
 import type { ObjectDecision, Proposal } from "../domain/review-contract";
 import {
   canSaveDraft,

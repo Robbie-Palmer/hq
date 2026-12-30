@@ -1,0 +1,53 @@
+schema: '2.0'
+stages:
+  publish_native_linkage:
+    cmd: uv run --locked cptac-lscc-source publish
+    deps:
+    - path: .python-version
+      hash: md5
+      md5: 61939823fbcc7e8de3b61ab105331baf
+      size: 5
+    - path: contracts
+      hash: md5
+      md5: d652c314ac3b50e8786eff7bd54c03ea.dir
+      size: 2107
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: 52683a4adbd74ff407866007bc3a82ea
+      size: 1276
+    - path: snapshots
+      hash: md5
+      md5: e9985495819ee85693ce17904775a1ce.dir
+      size: 26460849
+      nfiles: 17
+    - path: src/cptac_lscc_source
+      hash: md5
+      md5: 7af8c3c9a85a4310cd5e3d06405764fb.dir
+      size: 41488
+      nfiles: 5
+    - path: uv.lock
+      hash: md5
+      md5: 1343dbcddb146d2bc18227578dd0df9d
+      size: 38993
+    outs:
+    - path: outputs/artifact-index.jsonl
+      hash: md5
+      md5: 8e1f3864744903069910f631e825cde3
+      size: 7641483
+    - path: outputs/lineage.json
+      hash: md5
+      md5: ba32eb9b5e7ccc1863fa94afa4a021ac
+      size: 1737
+    - path: outputs/metrics.json
+      hash: md5
+      md5: 6faeb6994a191d6bf15a06857059ffad
+      size: 747
+    - path: outputs/missingness.json
+      hash: md5
+      md5: bb57e273e5c2f4ac2a1e9552b91b6a7d
+      size: 327
+    - path: outputs/native-index.jsonl
+      hash: md5
+      md5: 84f3c1008925f2c6b09ae12893fc2d69
+      size: 681674

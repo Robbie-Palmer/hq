@@ -121,11 +121,24 @@ describe("NotificationsView", () => {
       new Error("Notification service unavailable"),
     );
 
-    renderNotifications();
+    const { queryClient } = renderNotifications();
+    const key = recipeQueryKeys.unreadCount("user-1");
+    queryClient.setQueryData(key, 5);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Notification service unavailable",
     );
+    expect(queryClient.getQueryData(key)).toBe(5);
+  });
+
+  it("decrements the latest polled count after accepting an invitation", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderNotifications();
+    const button = await screen.findByRole("button", { name: "Accept" });
+    const key = recipeQueryKeys.unreadCount("user-1");
+    queryClient.setQueryData(key, 5);
+    await user.click(button);
+    await waitFor(() => expect(queryClient.getQueryData(key)).toBe(4));
   });
 
   it("adds a recommended recipe to the recipe box", async () => {

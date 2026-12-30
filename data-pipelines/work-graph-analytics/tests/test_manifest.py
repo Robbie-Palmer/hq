@@ -107,6 +107,19 @@ def test_rejects_invalid_event_ndjson(tmp_path: Path) -> None:
         stage_dataset(root, tmp_path / "staged")
 
 
+def test_rejects_ticket_event_without_work_item(tmp_path: Path) -> None:
+    root = copied_fixture(tmp_path)
+    event_path = root / "work-state/v1/events/1-9.ndjson"
+    rows = event_path.read_text().splitlines()
+    event = json.loads(rows[0])
+    event["workItemId"] = None
+    rows[0] = json.dumps(event, sort_keys=True, separators=(",", ":"))
+    rewrite_descriptor(root, "1-9.json", "eventObject", ("\n".join(rows) + "\n").encode())
+
+    with pytest.raises(DatasetError, match="workItemId must be null only"):
+        stage_dataset(root, tmp_path / "staged")
+
+
 def test_rejects_manifest_object_path_traversal(tmp_path: Path) -> None:
     root = copied_fixture(tmp_path)
     path = root / "work-state/v1/manifests/1-9.json"

@@ -1,29 +1,25 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, ShoppingBasket } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { useShoppingSession } from "@/hooks/use-shopping-session";
 import { captureRecipeProductActivity } from "@/lib/analytics/recipe-product";
 import { isApiError } from "@/lib/api/http";
 import { saveCurrentShoppingList } from "@/lib/api/shopping-lists";
 import { recipeQueryKeys } from "@/lib/query/recipe-query-keys";
 import { shoppingListQuery } from "@/lib/query/shopping-list-queries";
-import { installShoppingListSnapshot } from "@/lib/shopping/shoppingListStore";
+import {
+  getShoppingListSnapshot,
+  installShoppingListSnapshot,
+  setSelectedRecipes,
+} from "@/lib/shopping/shoppingListStore";
 
-export function RecipeShoppingListButton({
-  recipeSlug,
-  servings,
-  userId,
-}: Readonly<{ recipeSlug: string; servings: number; userId: string }>) {
+function useStandaloneShoppingMutation(userId: string, recipeSlug: string) {
   const queryClient = useQueryClient();
   const queryKey = recipeQueryKeys.shoppingList(userId);
-  const current = useQuery(shoppingListQuery(userId));
-  const isOnShoppingList =
-    current.data?.snapshot.recipes.some(
-      (recipe) => recipe.slug === recipeSlug,
-    ) ?? false;
-  const mutation = useMutation({
+  return useMutation({
     mutationFn: async ({
       add,
       selectedServings,
@@ -84,11 +80,30 @@ export function RecipeShoppingListButton({
       );
     },
   });
+}
 
-  const isLoading = current.isPending || mutation.isPending;
+export function RecipeShoppingListButton({
+  recipeSlug,
+  servings,
+  userId,
+}: Readonly<{ recipeSlug: string; servings: number; userId: string }>) {
+  const session = useShoppingSession();
+  const current = useQuery({ ...shoppingListQuery(userId), enabled: !session });
+  const loading = session
+    ? !session.scope && !session.error
+    : current.isPending;
+  const unavailable = session
+    ? session.error
+    : current.isError && !current.data;
+  const isOnShoppingList =
+    (session?.recipes ?? current.data?.snapshot.recipes)?.some(
+      (recipe) => recipe.slug === recipeSlug,
+    ) ?? false;
+  const mutation = useStandaloneShoppingMutation(userId, recipeSlug);
+  const isLoading = loading || mutation.isPending;
   const label = (() => {
-    if (current.isError) return "Shopping list unavailable";
-    if (current.isPending) return "Loading shopping list";
+    if (unavailable) return "Shopping list unavailable";
+    if (loading) return "Loading shopping list";
     if (mutation.isPending) {
       return isOnShoppingList ? "Removing..." : "Adding...";
     }
@@ -105,11 +120,27 @@ export function RecipeShoppingListButton({
       type="button"
       size="lg"
       variant="outline"
-      disabled={isLoading || current.isError}
+      disabled={isLoading || unavailable}
       aria-pressed={isOnShoppingList}
-      onClick={() =>
-        mutation.mutate({ add: !isOnShoppingList, selectedServings: servings })
-      }
+      onClick={() => {
+        if (!session) {
+          mutation.mutate({
+            add: !isOnShoppingList,
+            selectedServings: servings,
+          });
+          return;
+        }
+        const currentRecipes = getShoppingListSnapshot().recipes;
+        const recipes = isOnShoppingList
+          ? currentRecipes.filter((recipe) => recipe.slug !== recipeSlug)
+          : [...currentRecipes, { slug: recipeSlug, servings }];
+        setSelectedRecipes(recipes);
+        if (!isOnShoppingList)
+          captureRecipeProductActivity("shopping_recipe_added", {
+            recipe_slug: recipeSlug,
+            shopping_recipe_count: recipes.length,
+          });
+      }}
       className={
         isOnShoppingList
           ? "w-full border-[var(--sage)] bg-[var(--sage)]/10 text-[var(--sage)] hover:bg-[var(--sage)]/15 sm:w-auto"

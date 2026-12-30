@@ -47,6 +47,7 @@ function createNextConfig(phase: string): NextConfig {
     // Pages Router manifests such as pages/_app/build-manifest.json.
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
     output: "export",
+    transpilePackages: ["@hq/ui"],
     images: {
       unoptimized: true,
       remotePatterns: [

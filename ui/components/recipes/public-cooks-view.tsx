@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -17,7 +18,6 @@ import { RecipeAvatar } from "@/components/recipes/recipe-avatar";
 import { RecipeThumb } from "@/components/recipes/recipe-card";
 import { RecipeQueryStatus } from "@/components/recipes/recipe-load-state";
 import { RecipePageLink } from "@/components/recipes/recipe-page-link";
-import { Button } from "@/components/ui/button";
 import type {
   CookFollowStatus,
   PublicCookProfile,
@@ -350,8 +350,6 @@ export function PublicCooksView() {
       <RecipeQueryStatus
         error={result.error}
         hasData={result.data !== undefined}
-        isFetching={result.isFetching}
-        isStale={result.isStale}
         subject={subject.toLowerCase()}
       />
       <div className="container mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:py-14">

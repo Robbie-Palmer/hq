@@ -310,13 +310,16 @@ def test_r2_path_and_temporary_credential_configuration(
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
     monkeypatch.setenv("R2_ACCESS_KEY_ID", "access")
     monkeypatch.setenv("R2_SECRET_ACCESS_KEY", "secret")
+    monkeypatch.setenv("R2_SESSION_TOKEN", "session")
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "original-access")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "original-secret")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "original-session")
     _configure_r2(connection)  # type: ignore[arg-type]
     assert len(connection.statements) == 3
     assert connection.statements[-1].lstrip().startswith("create secret")
     assert os.environ["AWS_ACCESS_KEY_ID"] == "original-access"
     assert os.environ["AWS_SECRET_ACCESS_KEY"] == "original-secret"
+    assert os.environ["AWS_SESSION_TOKEN"] == "original-session"
 
 
 def test_r2_manifest_blob_and_verification_helpers(tmp_path: Path) -> None:

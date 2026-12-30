@@ -1,3 +1,4 @@
+import { cacheNamespace, cachedFetch } from "./read-cache.js";
 import { createHash, randomUUID } from "node:crypto";
 import { initTRPC } from "@trpc/server";
 import { getCliContext, type TrpcCliMeta } from "trpc-cli";
@@ -6,6 +7,7 @@ import { WorkGraphClient, type Fetch } from "./client.js";
 import { resolveClientConfig } from "./config.js";
 import { renderCriticalPath } from "./critical-path.js";
 import {
+  cacheDirectory,
   createWorkItemDetailsCache,
   type WorkItemDetailsCache,
 } from "./details-cache.js";
@@ -122,6 +124,7 @@ const mutationUuid = (
 };
 
 export const globalOptionsSchema = z.object({
+  fresh: z.boolean().default(false),
   apiUrl: z
     .string()
     .optional()
@@ -196,8 +199,15 @@ const resolveLeaseFence = async (
     );
   }
 
-  const workItem = await client.getWorkItem(workItemId);
-  const lease = workItem.currentLease;
+  // Read indexed lease history without projecting the ticket's graph priority.
+  let page = await client.listWorkItemLeases(workItemId, { limit: 100 });
+  while (page.nextCursor !== null) {
+    page = await client.listWorkItemLeases(workItemId, {
+      afterEpoch: page.nextCursor,
+      limit: 100,
+    });
+  }
+  const lease = page.items.at(-1);
   if (lease?.endedAt !== null) {
     throw usageError(
       `Ticket ${workItemId} has no active lease. Claim it first with: work-graph claim ${workItemId}`,
@@ -242,7 +252,7 @@ const jsonArray = <Schema extends z.ZodArray>(
 
 const resolveClientConnection = (
   context: CommandContext,
-): { cacheNamespace: string; client: WorkGraphClient } => {
+): { cacheNamespace: string; client: WorkGraphClient; fresh: boolean } => {
   const rawOptions = getCliContext()?.program.opts() ?? {};
   const parsed = globalOptionsSchema.safeParse(rawOptions);
   if (!parsed.success) throw usageError(z.prettifyError(parsed.error));
@@ -255,8 +265,12 @@ const resolveClientConnection = (
     context.environment,
   );
   return {
-    cacheNamespace: config.apiUrl.href,
-    client: new WorkGraphClient(config, context.fetch),
+    cacheNamespace: cacheNamespace(config),
+    fresh: parsed.data.fresh,
+    client: new WorkGraphClient(config, cachedFetch(
+      config, cacheDirectory(context.environment), context.detailsCache,
+      parsed.data.fresh, context.fetch,
+    )),
   };
 };
 
@@ -1821,8 +1835,8 @@ export const workGraphRouter = t.router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const { cacheNamespace, client } = resolveClientConnection(ctx);
-      if (!input.refresh) {
+      const { cacheNamespace, client, fresh } = resolveClientConnection(ctx);
+      if (!input.refresh && !fresh) {
         const cached = await ctx.detailsCache.read(
           cacheNamespace,
           input.workItemId,

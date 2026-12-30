@@ -1,6 +1,15 @@
 "use client";
 
 import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@hq/ui/drawer";
+import {
   BookOpenText,
   CalendarDays,
   Compass,
@@ -11,15 +20,7 @@ import {
   ShoppingBasket,
   UserRound,
 } from "lucide-react";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
+import { RecipeSectionLink } from "@/components/recipes/recipe-section-link";
 
 const primary = [
   { href: "/recipes", label: "Recipes", icon: BookOpenText },
@@ -107,7 +108,7 @@ function MoreDrawer({
         <div className="px-3 pb-3">
           {more.map(({ href, label, description, icon: Icon }) => (
             <DrawerClose key={href} asChild>
-              <a
+              <RecipeSectionLink
                 href={href}
                 aria-current={isActive(pathname, href) ? "page" : undefined}
                 className="flex items-center gap-3 border-t border-[var(--line)] px-2 py-3 text-left"
@@ -123,7 +124,7 @@ function MoreDrawer({
                     {description}
                   </span>
                 </span>
-              </a>
+              </RecipeSectionLink>
             </DrawerClose>
           ))}
         </div>
@@ -145,7 +146,7 @@ export function RecipeMobileNav({
       {primary.map(({ href, label, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
-          <a
+          <RecipeSectionLink
             key={href}
             href={href}
             aria-label={
@@ -159,7 +160,7 @@ export function RecipeMobileNav({
             <Icon aria-hidden="true" className="size-5" />
             <span>{label}</span>
             {href === "/recipes/shopping" && <CountBadge count={count} />}
-          </a>
+          </RecipeSectionLink>
         );
       })}
       <MoreDrawer active={moreActive} pathname={pathname} />

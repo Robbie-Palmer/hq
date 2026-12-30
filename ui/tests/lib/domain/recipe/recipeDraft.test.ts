@@ -92,6 +92,15 @@ describe("savedRecipeCard", () => {
     };
   }
 
+  it("reuses a validated recipe across screens until the payload changes", () => {
+    const recipe = record("private");
+    const detail = parseSavedRecipe(recipe);
+    expect(detail).not.toBeNull();
+    expect(parseSavedRecipe(recipe)).toBe(detail);
+    recipe.body = "broken";
+    expect(parseSavedRecipe(recipe)).toBeNull();
+  });
+
   it.each(["public", "private", "household"] as const)(
     "uses the unified recipe route for %s recipes",
     (visibility) => {

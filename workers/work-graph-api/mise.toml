@@ -81,3 +81,8 @@ run = "pnpm exec vitest run tests/diagnostics.test.ts"
 description = "Check GraphQL query syntax, lint rules, and formatting"
 depends = ["//:install"]
 run = "pnpm exec biome check --config-path ../../biome.json queries"
+
+[tasks."diagnostics:compute"]
+description = "Compare one complete UTC hour of Neon compute with Worker and pool telemetry"
+depends = ["install"]
+run = "bash scripts/compute-hour.sh"

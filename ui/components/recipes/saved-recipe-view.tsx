@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@hq/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, LockKeyhole, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import {
   RecipeQueryStatus,
 } from "@/components/recipes/recipe-load-state";
 import { ShareRecipeButton } from "@/components/recipes/share-recipe-button";
-import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import {
   parseSavedRecipe,
@@ -88,13 +88,7 @@ export function SavedRecipeView() {
 
   return (
     <>
-      <RecipeQueryStatus
-        error={result.error}
-        hasData
-        isFetching={result.isFetching}
-        isStale={result.isStale}
-        subject="this recipe"
-      />
+      <RecipeQueryStatus error={result.error} hasData subject="this recipe" />
       <div className="container mx-auto min-h-screen max-w-5xl px-4 py-5 md:py-8">
         <div className="mb-5 flex items-center justify-between gap-4">
           <Link

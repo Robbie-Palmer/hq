@@ -1,0 +1,50 @@
+schema_version: 1
+project_id: r2-ci
+
+provider_origins:
+  doppler: https://api.doppler.com
+  github: https://api.github.com
+  cloudflare: https://api.cloudflare.com
+
+identities:
+  doppler:
+    token_env: DOPPLER_BOOTSTRAP_TOKEN
+    project: cloudflare-token-bootstrap
+    configs: [ops_provisioner]
+  github:
+    token_env: GH_BOOTSTRAP_TOKEN
+    repository: Robbie-Palmer/hq
+    environments: [production-ci]
+  cloudflare_token_provisioner:
+    token_env: CLOUDFLARE_TOKEN_PROVISIONER_TOKEN
+    account_id_env: CLOUDFLARE_ACCOUNT_ID
+
+checkpoints:
+  - id: rotate-r2-ci
+    provider: cloudflare
+    instructions: Keep the old DVC key until CI reads the remote with this replacement.
+
+secrets:
+  - id: dvc-r2-credentials
+    name: CLOUDFLARE_R2_CI_CREDENTIALS
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: ops_provisioner
+      name: CLOUDFLARE_R2_CI_CREDENTIALS
+    consumers:
+      - kind: github-environment
+        environment: production-ci
+        name: CLOUDFLARE_R2_CREDENTIALS
+    rotation_owner: ml-pipelines
+    creation:
+      mode: extension
+      extension: cloudflare-r2-bucket-credentials
+      checkpoint: rotate-r2-ci
+      token_name: hq-dvc-ci
+      bucket: dvc
+      jurisdiction: default
+      permission_group:
+        id: 2efd5506f9c8494dacb1fa10a3e7d5b6
+        name: Workers R2 Storage Bucket Item Write
+      expires_on: 2027-03-27T00:00:00Z

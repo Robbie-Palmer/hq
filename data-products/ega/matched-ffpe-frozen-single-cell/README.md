@@ -1,13 +1,13 @@
 # EGA matched FFPE and frozen single-cell source product
 
-This DVC product pins public metadata for controlled EGA dataset
-`EGAD00001015781` and publisher evidence from DOI
+This DVC product pins the 11 November 2026 public metadata snapshot for
+controlled EGA dataset `EGAD00001015781` and publisher evidence from DOI
 `10.3389/fgene.2026.1755978`. It does not contain sequence payloads or
 credentials.
 
 The product keeps four publisher views separate:
 
-- The EGA dataset page displays four samples.
+- The pinned EGA dataset summary reports four samples.
 - The public metadata API returns 24 sample records. Their publisher names form
   12 FFPE and fresh-frozen or OCT pairs across seven patient labels.
 - The paper reports 12 matched tissue pairs from seven POG patients.
