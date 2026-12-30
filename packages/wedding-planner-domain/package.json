@@ -17,7 +17,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@cedar-policy/cedar-wasm": "4.14.0",
+    "@cedar-policy/cedar-wasm": "4.16.0",
     "cedar-authorization": "workspace:*",
     "ts-base": "workspace:*",
     "zod": "^4.2.1"
