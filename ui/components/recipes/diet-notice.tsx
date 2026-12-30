@@ -2,6 +2,7 @@
 
 import { cn } from "@hq/ui/styles";
 import { Leaf, TriangleAlert } from "lucide-react";
+import { RecipeSectionLink } from "@/components/recipes/recipe-section-link";
 import type { DietMatch } from "@/lib/domain/diet";
 
 function summariseDietLabels(labels: string[]): string {
@@ -48,12 +49,12 @@ export function DietListNotice({
         <b className="text-[var(--ink)]">Your diet</b> · {summary}.{" "}
         <span className="text-[var(--ink-3)]">{statusText}</span>
       </p>
-      <a
+      <RecipeSectionLink
         href="/recipes/settings?section=diet"
         className="rt-mono text-[var(--sage)] hover:underline"
       >
         edit diet →
-      </a>
+      </RecipeSectionLink>
       {mode === "hide" && hiddenCount > 0 && onToggleHidden && (
         <button
           type="button"
@@ -107,9 +108,12 @@ export function DietLoadErrorNotice() {
         <p className="rt-body text-sm">
           <b>Diet preferences are unavailable.</b> Refresh before relying on
           recipe filtering, or check your{" "}
-          <a href="/recipes/settings?section=diet" className="underline">
+          <RecipeSectionLink
+            href="/recipes/settings?section=diet"
+            className="underline"
+          >
             diet settings
-          </a>
+          </RecipeSectionLink>
           {"."}
         </p>
       </div>

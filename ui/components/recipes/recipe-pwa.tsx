@@ -1,8 +1,8 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { RecipeNotice } from "@/components/recipes/recipe-notices";
 import { useCookingTimerCommands } from "@/hooks/use-cooking-timers";
 import { authClient } from "@/lib/auth-client";
 import { clearCookingTimerStorage } from "@/lib/cooking/timerStore";
@@ -12,7 +12,6 @@ import {
   getServerOfflineCacheStatus,
   subscribeOfflineCacheStatus,
 } from "@/lib/pwa/offline-recipe-cache";
-import { recipeQueryKeys } from "@/lib/query/recipe-query-keys";
 import { clearShoppingListStorage } from "@/lib/shopping/shoppingListStore";
 
 const PRIVATE_RECIPE_CACHE_NAMES = ["recipe-session-v1", "recipe-images-v2"];
@@ -143,7 +142,6 @@ function useRecipeServiceWorker(
   userId: string | undefined,
   offline: boolean,
 ): void {
-  const queryClient = useQueryClient();
   useEffect(() => {
     let disposed = false;
     if (
@@ -159,10 +157,6 @@ function useRecipeServiceWorker(
       .then(async () => {
         if (disposed || !userId || offline) return;
         await fetch("/api/auth/get-session", { credentials: "same-origin" });
-        if (disposed) return;
-        await queryClient.invalidateQueries({
-          queryKey: recipeQueryKeys.bootstrap(userId),
-        });
       })
       .catch(() => {
         // The web app remains usable online when registration or priming fails.
@@ -171,7 +165,7 @@ function useRecipeServiceWorker(
     return () => {
       disposed = true;
     };
-  }, [offline, queryClient, userId]);
+  }, [offline, userId]);
 }
 
 function offlineStatusMessage(
@@ -183,7 +177,7 @@ function offlineStatusMessage(
   if (offline) {
     messages.push(
       oldestSavedAt === null
-        ? "Offline. Saved data is read-only until you reconnect."
+        ? "Offline. Some features need a connection."
         : `Offline. Showing saved data from ${formatOfflineSnapshotAge(oldestSavedAt)}.`,
     );
   }
@@ -211,16 +205,15 @@ export function RecipePwa() {
   if (!offline && !cacheStatus.quotaExceeded) return null;
 
   return (
-    <output
-      aria-live="polite"
-      className="rt-mono sticky top-[61px] z-40 flex items-center justify-center gap-2 border-b border-[var(--line-strong)] bg-[var(--butter-soft)] px-4 py-2 text-center text-[var(--ink-2)] sm:top-[65px]"
-    >
-      <WifiOff className="size-3.5" aria-hidden="true" />
-      {offlineStatusMessage(
-        offline,
-        cacheStatus.oldestSavedAt,
-        cacheStatus.quotaExceeded,
-      )}
-    </output>
+    <RecipeNotice>
+      <output aria-live="polite" className="flex items-center gap-2">
+        <WifiOff className="size-3.5" aria-hidden="true" />
+        {offlineStatusMessage(
+          offline,
+          cacheStatus.oldestSavedAt,
+          cacheStatus.quotaExceeded,
+        )}
+      </output>
+    </RecipeNotice>
   );
 }

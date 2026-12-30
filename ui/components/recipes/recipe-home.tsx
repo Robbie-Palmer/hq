@@ -32,8 +32,6 @@ export function RecipeHome() {
     <RecipeQueryStatus
       error={publicRecipes.error}
       hasData={hasPublicRecipes}
-      isFetching={publicRecipes.isFetching}
-      isStale={publicRecipes.isStale}
       subject="public recipes"
     />
   );

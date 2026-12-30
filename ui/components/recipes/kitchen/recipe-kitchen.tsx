@@ -52,8 +52,6 @@ export function RecipeKitchen() {
       <RecipeQueryStatus
         error={recipeBox.error}
         hasData
-        isFetching={recipeBox.isFetching}
-        isStale={recipeBox.isStale}
         subject="your kitchen"
       />
       <KitchenView {...recipeBox.data} />
