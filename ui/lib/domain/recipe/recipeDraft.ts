@@ -169,7 +169,7 @@ export function parseSavedRecipe(
   record: SavedRecipeApiRecord,
 ): RecipeDetailView | null {
   const cached = parsedRecords.get(record);
-  if (cached && cached.body === record.body && cached.slug === record.slug)
+  if (cached?.body === record.body && cached.slug === record.slug)
     return cached.detail;
   const payload = parseSavedRecipePayload(record);
   const detail = payload

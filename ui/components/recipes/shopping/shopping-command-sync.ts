@@ -433,7 +433,10 @@ export function useShoppingCommandSync(
         const remaining = scopedCommands.filter(
           (record) => record.commandId !== rejected.commandId,
         );
-        const next = remaining.reduce(applyProjectedCommand, restored);
+        const next = remaining.reduce(
+          (snapshot, record) => applyProjectedCommand(snapshot, record),
+          restored,
+        );
         installShoppingListSnapshot(
           next,
           serverList.id,

@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -645,14 +646,14 @@ function AccountShoppingSync({
   const blocked = commandSync.pending.length + commandSync.failed.length > 0;
   useResumeSnapshotSave(blocked, commandsBusy, installedId);
   const scope = current.data && installedId ? current.data.scope : undefined;
+  const error = current.isError && !current.data;
+  const { refetch } = current;
+  const sync = useMemo(
+    () => ({ scope, error, retry: () => void refetch() }),
+    [scope, error, refetch],
+  );
   return (
-    <ShoppingSyncContext.Provider
-      value={{
-        scope,
-        error: current.isError && !current.data,
-        retry: () => void current.refetch(),
-      }}
-    >
+    <ShoppingSyncContext.Provider value={sync}>
       <ShoppingListSyncStatus
         saveFailed={saveFailed || commandSync.storageError}
         commandSync={commandSync}
