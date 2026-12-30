@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from pathologize_stain_provenance.models import MigrationMap, ProvenanceContract
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
+JSON_GLOB = "*.json"
 SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "migration-map.schema.json": MigrationMap,
     "provenance-contract.schema.json": ProvenanceContract,
@@ -54,8 +55,8 @@ def _sha256(path: Path) -> str:
 
 
 def verify_metadata(root: Path = PROJECT_DIR) -> VerificationSummary:
-    contracts = sorted((root / "examples").glob("*.json"))
-    migrations = sorted((root / "migrations").glob("*.json"))
+    contracts = sorted((root / "examples").glob(JSON_GLOB))
+    migrations = sorted((root / "migrations").glob(JSON_GLOB))
     if not contracts or not migrations:
         raise ValueError("metadata verification requires contracts and migration maps")
     for path in contracts:
@@ -63,7 +64,7 @@ def verify_metadata(root: Path = PROJECT_DIR) -> VerificationSummary:
     for path in migrations:
         load_migration(path)
     write_schemas(root, check=True)
-    paths = [*contracts, *migrations, *(root / "schemas").glob("*.json")]
+    paths = [*contracts, *migrations, *(root / "schemas").glob(JSON_GLOB)]
     checksums = {
         str(path.relative_to(root)): _sha256(path) for path in sorted(paths) if path.is_file()
     }
