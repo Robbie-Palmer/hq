@@ -228,6 +228,7 @@ overrides:
   terser@>=5.0.0 <5.51.3: 5.51.4
   undici@>=7.0.0 <7.30.1: 7.30.5
   undici@>=8.0.0 <8.12.2: 8.12.3
+  ws@>=8.0.0 <8.23.2: 8.23.4
   zod@<4.6.6: 4.6.7
 
 patchedDependencies:
@@ -244,7 +245,7 @@ importers:
     dependencies:
       '@wyrd-company/t3code-client':
         specifier: 0.6.0
-        version: 0.6.0(ws@8.23.0)
+        version: 0.6.0(ws@8.23.4)
       agent-coordinator-domain:
         specifier: workspace:*
         version: link:packages/agent-coordinator-domain
@@ -1041,7 +1042,7 @@ importers:
     dependencies:
       openai:
         specifier: ^7.0.0
-        version: 7.23.0(undici@7.30.5)(ws@8.23.0)(zod@4.6.7)
+        version: 7.23.0(undici@7.30.5)(ws@8.23.4)(zod@4.6.7)
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^5.0.0
@@ -2135,7 +2136,7 @@ importers:
         specifier: ^4
         version: 4.177.0(@types/node@24.19.1)(vitest@5.0.3)
       ws:
-        specifier: ^8.18.3
+        specifier: 8.23.4
         version: 8.23.4
 
   workers/recipe-ingest:
@@ -6867,7 +6868,7 @@ packages:
     resolution: {integrity: sha512-yMIv6I98DOKuZQ1pRl54bIoDhey72KuimY1KsMALWvDX7Du9xB2vPh6SqmG9DJkxCsL4fCfNVodHco8qk0OdKg==}
     engines: {node: '>=22.16'}
     peerDependencies:
-      ws: ^8.0.0
+      ws: 8.23.4
     peerDependenciesMeta:
       ws:
         optional: true
@@ -9968,7 +9969,7 @@ packages:
       '@smithy/hash-node': '>=4.3.0 <5'
       '@smithy/signature-v4': '>=5.4.0 <6'
       undici: 7.30.5
-      ws: ^8.21.0
+      ws: 8.23.4
       zod: 4.6.7
     peerDependenciesMeta:
       '@aws-sdk/credential-provider-node':
@@ -11893,18 +11894,6 @@ packages:
     peerDependencies:
       bufferutil: ^4.0.1
       utf-8-validate: ^5.0.2
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
     peerDependenciesMeta:
       bufferutil:
         optional: true
@@ -16293,11 +16282,11 @@ snapshots:
       '@webassemblyjs/ast': 1.14.1
       '@xtuc/long': 4.2.2
 
-  '@wyrd-company/t3code-client@0.6.0(ws@8.23.0)':
+  '@wyrd-company/t3code-client@0.6.0(ws@8.23.4)':
     dependencies:
       zod: 4.6.7
     optionalDependencies:
-      ws: 8.23.0
+      ws: 8.23.4
 
   '@xstate/react@6.1.0(@types/react@19.3.0)(react@19.3.0)(xstate@5.33.5)':
     dependencies:
@@ -19992,10 +19981,10 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openai@7.23.0(undici@7.30.5)(ws@8.23.0)(zod@4.6.7):
+  openai@7.23.0(undici@7.30.5)(ws@8.23.4)(zod@4.6.7):
     optionalDependencies:
       undici: 7.30.5
-      ws: 8.23.0
+      ws: 8.23.4
       zod: 4.6.7
 
   openapi3-ts@4.6.1:
@@ -20390,7 +20379,7 @@ snapshots:
       devtools-protocol: 0.0.1687809
       typed-query-selector: 2.12.2
       webdriver-bidi-protocol: 0.4.3
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -22404,8 +22393,6 @@ snapshots:
   wrappy@1.0.2: {}
 
   ws@7.5.16: {}
-
-  ws@8.23.0: {}
 
   ws@8.23.4: {}
 
