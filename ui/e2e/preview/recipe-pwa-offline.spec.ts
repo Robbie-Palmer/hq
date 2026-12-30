@@ -609,3 +609,33 @@ test.describe("deployed recipe PWA offline navigation", () => {
     await removeShoppingExtra(page, item);
   });
 });
+
+test("keeps the mobile recipe box in place across offline suspension and reconnect", async ({
+  createPreviewSession,
+}) => {
+  const { page, context } = await createPreviewSession("household-owner");
+  await page.setViewportSize({ width: 360, height: 680 });
+  await prepareOfflineRecipeSession(page);
+  const box = page.getByText("Your recipe box", { exact: true });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const top = await box.evaluate((el) => el.getBoundingClientRect().top);
+  const session = await context.newCDPSession(page);
+  try {
+    await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await session.send("Page.setWebLifecycleState", { state: "frozen" });
+    await session.send("Page.setWebLifecycleState", { state: "active" });
+    await expect(box).toBeVisible();
+    expect(await box.evaluate((el) => el.getBoundingClientRect().top)).toBe(
+      top,
+    );
+  } finally {
+    await context.setOffline(false);
+    await session.detach();
+  }
+  await page.waitForFunction(() => navigator.onLine);
+  await expect(box).toBeVisible();
+  expect(await box.evaluate((el) => el.getBoundingClientRect().top)).toBe(top);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+});
