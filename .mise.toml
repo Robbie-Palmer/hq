@@ -966,3 +966,14 @@ run = ["node --test homelab/finance-signoff/*.test.mjs", "bash homelab/finance-s
 [tasks."finance:benchmark"]
 depends = ["//:install"]
 run = "pnpm exec tsx packages/finance-portfolio/tests/money.benchmark.ts"
+
+[tasks."project:artifacts:publish"]
+tools = { oras = "1.3.6", cosign = "3.1.4" }
+run = "bash scripts/publish-project-artifacts.sh"
+
+[tasks."project:artifacts:bootstrap"]
+tools = { oras = "1.3.6" }
+run = "bash scripts/bootstrap-project-artifacts.sh"
+
+[tasks."project:artifacts:test"]
+run = "bash scripts/project-artifacts.test.sh"
