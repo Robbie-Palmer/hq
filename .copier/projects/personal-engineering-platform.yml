@@ -219,6 +219,84 @@ blueprint:
             type: part_of
         source_paths:
           - packages/ui
+      - id: component:personal-engineering-platform/repository-governance
+        kind: component
+        name: Repository governance
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - .agents
+          - .claude
+          - .coderabbit.yaml
+          - .config
+          - .copier
+          - .gitattributes
+          - .github
+          - .gitignore
+          - .husky
+          - .markdownlint.json
+          - .markdownlintignore
+          - .mise.toml
+          - .remarkignore
+          - .remarkrc.js
+          - .trivyignore.yaml
+          - .vale
+          - .vale.audit.ini
+          - .vale.ini
+          - .yamllint
+          - AGENTS.md
+          - CLAUDE.md
+          - CONTRIBUTING.md
+          - LICENSE
+          - README.md
+          - SECURITY.md
+          - _typos.toml
+          - api-governance
+          - biome.json
+          - codecov.yml
+          - data-pipelines/README.md
+          - docs
+          - infra/README.md
+          - knip.json
+          - mise.lock
+          - package.json
+          - patches
+          - pnpm-lock.yaml
+          - pnpm-workspace.yaml
+          - renovate.json
+          - scripts
+          - sonar-project.properties
+          - t3.json
+      - id: component:personal-engineering-platform/cpp-workspace
+        kind: component
+        name: C++ workspace
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - cpp/.clang-format
+          - cpp/.clang-tidy
+          - cpp/.editorconfig
+          - cpp/README.md
+          - cpp/mise.toml
+      - id: component:personal-engineering-platform/python-pipeline-workspace
+        kind: component
+        name: Python pipeline workspace
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - ml-pipelines/.env.example
+          - ml-pipelines/README.md
+          - ml-pipelines/dvc-tool
+          - ml-pipelines/mise.toml
+          - ml-pipelines/scripts
+          - pyproject.toml
+          - uv.lock
     system:
       decision_refs:
         - personal-engineering-platform:032-monorepo-project-package-layout
@@ -231,13 +309,57 @@ blueprint:
         - target: project:personal-engineering-platform
           type: part_of
       source_paths:
+        - .agents
+        - .claude
+        - .coderabbit.yaml
+        - .config
+        - .copier
+        - .gitattributes
+        - .github
+        - .gitignore
+        - .husky
+        - .markdownlint.json
+        - .markdownlintignore
         - .mise.toml
+        - .remarkignore
+        - .remarkrc.js
+        - .trivyignore.yaml
+        - .vale
+        - .vale.audit.ini
+        - .vale.ini
+        - .yamllint
+        - AGENTS.md
+        - CLAUDE.md
+        - CONTRIBUTING.md
+        - LICENSE
+        - README.md
+        - SECURITY.md
+        - _typos.toml
+        - api-governance
+        - biome.json
+        - codecov.yml
+        - cpp/.clang-format
+        - cpp/.clang-tidy
+        - cpp/.editorconfig
+        - cpp/README.md
+        - cpp/mise.toml
+        - data-pipelines/README.md
+        - docs
+        - infra/README.md
         - infra/bootstrap
         - infra/cloudflare-access
         - infra/oci-r2-artifact-spike
         - infra/oci-registry-spike
         - infra/project-modules
         - infra/public-platform
+        - knip.json
+        - mise.lock
+        - ml-pipelines/.env.example
+        - ml-pipelines/README.md
+        - ml-pipelines/dvc-tool
+        - ml-pipelines/mise.toml
+        - ml-pipelines/scripts
+        - package.json
         - packages/browser-base
         - packages/cedar-authorization
         - packages/data-artifacts
@@ -255,8 +377,17 @@ blueprint:
         - packages/project-generator
         - packages/ts-base
         - packages/ui
+        - patches
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - pyproject.toml
+        - renovate.json
+        - scripts
         - scripts/check-monorepo-layout.ts
+        - sonar-project.properties
+        - t3.json
         - ui/content/projects/personal-engineering-platform
+        - uv.lock
   components:
     - id: bootstrap-infrastructure
       kind: terraform-root
@@ -741,7 +872,7 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
-  effective_at: 2026-12-31 00:00:00+00:00
+  effective_at: 2026-12-31 17:00:00+00:00
   fulfillment_checkpoints: []
   nix:
     enabled: false

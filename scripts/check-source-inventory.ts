@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import { pathExists } from "node-base/fs";
 import {
@@ -31,11 +31,20 @@ const IGNORED_DIRECTORY_NAMES = new Set([
 interface ProfileDeclaration {
   project?: { id?: string };
   components?: Array<{ id?: string }>;
+  source_groups?: Array<{ id: string; paths: string[] }>;
 }
 
 interface ReceiptDeclaration {
   blueprint?: {
     project?: { id?: string };
+    catalog?: {
+      components?: Array<{
+        id: string;
+        kind: string;
+        project: string;
+        source_paths: string[];
+      }>;
+    };
     components?: Array<{ stable_id?: string; path?: string }>;
   };
 }
@@ -194,34 +203,43 @@ async function loadYaml<T>(repositoryRoot: string, relativePath: string): Promis
   ) as T;
 }
 
-async function validateProfileCoverage(
+function matchingPaths(paths: string[], expected: string[]): boolean {
+  return Array.isArray(paths) && isDeepStrictEqual(
+    paths.toSorted(compareStrings),
+    expected.toSorted(compareStrings),
+  );
+}
+
+async function validateComponentCoverage(
   repositoryRoot: string,
   component: SourceInventoryComponent,
 ): Promise<string[]> {
-  if (component.profile === null) return [];
-  if (!(await pathExists(path.join(repositoryRoot, component.profile.path)))) {
+  const { profile: reference } = component;
+  if (!reference) return validateReceiptCoverage(repositoryRoot, component, false);
+  if (!(await pathExists(path.join(repositoryRoot, reference.path)))) {
     return [
-      `Component '${component.id}' references missing profile '${component.profile.path}'`,
+      `Component '${component.id}' references missing profile '${reference.path}'`,
+      ...await validateReceiptCoverage(repositoryRoot, component, false),
     ];
   }
-  const profile = await loadYaml<ProfileDeclaration>(
-    repositoryRoot,
-    component.profile.path,
-  );
+  const profile = await loadYaml<ProfileDeclaration>(repositoryRoot, reference.path);
+  const group = profile.source_groups?.find(({ id }) => id === reference.component_id);
+  const issues = await validateReceiptCoverage(repositoryRoot, component, !!group);
   const expectedProject = component.project.replace(/^project:/, "");
-  const issues: string[] = [];
   if (profile.project?.id !== expectedProject) {
     issues.push(
-      `Profile '${component.profile.path}' does not declare project '${expectedProject}'`,
+      `Profile '${reference.path}' does not declare project '${expectedProject}'`,
     );
   }
-  if (
-    !profile.components?.some(
-      ({ id }) => id === component.profile?.component_id,
-    )
-  ) {
+  const directory = profile.components?.some(({ id }) => id === reference.component_id);
+  if (group) {
+    if (directory || component.id !== `component:${expectedProject}/${group.id}` ||
+        !matchingPaths(group.paths, component.paths)) {
+      issues.push(`Profile source group '${group.id}' conflicts with inventory component '${component.id}'`);
+    }
+  } else if (!directory) {
     issues.push(
-      `Profile '${component.profile.path}' does not declare component '${component.profile.component_id}'`,
+      `Profile '${reference.path}' does not declare component '${reference.component_id}'`,
     );
   }
   return issues;
@@ -230,6 +248,7 @@ async function validateProfileCoverage(
 async function validateReceiptCoverage(
   repositoryRoot: string,
   component: SourceInventoryComponent,
+  sourceGroup: boolean,
 ): Promise<string[]> {
   if (component.receipt === null) return [];
   if (!(await pathExists(path.join(repositoryRoot, component.receipt.path)))) {
@@ -251,7 +270,13 @@ async function validateReceiptCoverage(
   const recorded = receipt.blueprint?.components?.find(
     ({ stable_id }) => stable_id === component.id,
   );
-  if (!recorded) {
+  if (sourceGroup) {
+    const entry = receipt.blueprint?.catalog?.components?.find(({ id }) => id === component.id);
+    if (recorded || entry?.kind !== "component" || entry.project !== component.project ||
+        !matchingPaths(entry.source_paths, component.paths)) {
+      issues.push(`Receipt source group '${component.id}' conflicts with the inventory`);
+    }
+  } else if (!recorded) {
     issues.push(
       `Receipt '${component.receipt.path}' does not declare stable component '${component.id}'`,
     );
@@ -377,12 +402,7 @@ export async function validateSourceInventory(
     validateCoverage(repositoryRoot, inventory, claims),
     Promise.all(
       inventory.components.map((component) =>
-        validateProfileCoverage(repositoryRoot, component),
-      ),
-    ).then((issues) => issues.flat()),
-    Promise.all(
-      inventory.components.map((component) =>
-        validateReceiptCoverage(repositoryRoot, component),
+        validateComponentCoverage(repositoryRoot, component),
       ),
     ).then((issues) => issues.flat()),
   ]);
