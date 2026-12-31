@@ -23,8 +23,7 @@ import { effectiveObservations, observationAgeDays } from "./valuation";
 
 const CHECKPOINT_MAX_AGE_DAYS = 31;
 export type PerformanceGroup =
-  | "financial"
-  | Exclude<AssetType, "mortgage" | "debt">;
+  "financial" | Exclude<AssetType, "mortgage" | "debt">;
 
 export type PerformanceSeries = {
   group: PerformanceGroup;

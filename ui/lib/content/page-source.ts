@@ -1,9 +1,7 @@
 import { siteConfig } from "@/lib/config/site-config";
 
 export type PageSourceKind =
-  | "repository-file"
-  | "runtime-fallback"
-  | "repository-fallback";
+  "repository-file" | "runtime-fallback" | "repository-fallback";
 
 export interface PageSource {
   kind: PageSourceKind;

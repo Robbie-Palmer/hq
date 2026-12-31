@@ -2,12 +2,7 @@ import { apiRequest } from "@/lib/api/http";
 
 export type TermKind = "ingredient" | "equipment";
 export type TermResolutionAction =
-  | "alias"
-  | "new_canonical"
-  | "merge"
-  | "defer"
-  | "reject"
-  | "reversal";
+  "alias" | "new_canonical" | "merge" | "defer" | "reject" | "reversal";
 
 export type TermReviewQueueItem = {
   kind: TermKind;
