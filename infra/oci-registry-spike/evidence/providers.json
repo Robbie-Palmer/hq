@@ -1,0 +1,48 @@
+{
+  "ticket": "pep-oci-registry-provider-comparison",
+  "asOf": "2026-12-31",
+  "recommendation": "pilot-ecr-private",
+  "productionApproved": false,
+  "monthly": {
+    "units": "GiB, USD",
+    "classes": {
+      "images":       {"stored": 35, "ciUpload": 20, "privatePull": 100, "publicPull": 70},
+      "models":       {"stored": 50, "ciUpload": 20, "privatePull": 80, "publicPull": 20},
+      "charts":       {"stored": 1,  "ciUpload": 1,  "privatePull": 2, "publicPull": 1},
+      "signatures":   {"stored": 1,  "ciUpload": 1,  "privatePull": 1, "publicPull": 1},
+      "sbomAndAttestations": {"stored": 3, "ciUpload": 2, "privatePull": 7, "publicPull": 3},
+      "bundles":      {"stored": 10, "ciUpload": 6,  "privatePull": 10, "publicPull": 5}
+    },
+    "publicStored": 20,
+    "ciPublishes": 100,
+    "privatePulls": 1000,
+    "publicPulls": 500,
+    "r2ClassA": 10000,
+    "r2ClassB": 100000,
+    "operatorHourly": 50,
+    "managedHours": 0.25,
+    "selfHostedHours": 2,
+    "hostIncludingTransfer": 10
+  },
+  "scoreOrder": ["operations", "upgradesAndSecurity", "community", "incidentAndSupport", "portability", "migration", "failureContainment"],
+  "providers": {
+    "ghcr": {"scores": [3,3,3,2,1,1,1], "serviceUsd": null, "imageOnlyUsd": 0, "gate": "native-referrers-unsupported-on-probe"},
+    "dockerHubPro": {"scores": [3,3,3,2,2,2,2], "serviceUsd": 11, "gate": "confirm-fair-use-and-signed-export"},
+    "ecr": {"scores": [3,3,3,3,2,2,2], "serviceUsd": 26, "gate": "test-private-publish-and-signed-export"},
+    "googleArtifactRegistry": {"scores": [3,3,3,2,2,1,2], "serviceUsd": 46, "gate": "repeat-with-valid-subject-descriptors"},
+    "zotR2": {"scores": [1,1,2,1,3,2,1], "serviceUsd": 16.48, "afterRateChangeUsd": 16.86, "gate": "prove-host-failover-and-restore"}
+  },
+  "evidence": {
+    "local": "scorecard.json",
+    "r2": {"run": "https://github.com/Robbie-Palmer/hq/actions/runs/52097587373", "passed": 11, "objects": 31, "bytes": 22025865, "directA": 13, "directB": 5},
+    "anonymous": [
+      {"source": "ZOT_IMAGE", "nativeReferrers": "unsupported", "amd64Blobs": 19, "orasSeconds": 3.419, "dockerSeconds": 5.032},
+      {"source": "DISTRIBUTION_IMAGE", "nativeReferrers": 0, "amd64Blobs": 7, "orasSeconds": 1.444, "dockerSeconds": 2.871},
+      {"source": "docker.io/library/alpine", "nativeReferrers": 0, "amd64Blobs": 3, "orasSeconds": 1.069, "dockerSeconds": 0.800, "recursiveSeconds": 4.501},
+      {"source": "public.ecr.aws/docker/library/alpine", "nativeReferrers": 0, "amd64Blobs": 3, "orasSeconds": 1.497, "dockerSeconds": 1.522, "recursiveSeconds": 12.168},
+      {"source": "us-docker.pkg.dev/google-samples/containers/gke/hello-app@sha256:649188051906c9df7f87fb2ef04a21acbdb009c0877fa67b3132b83230411f6e", "nativeReferrers": 2, "amd64Blobs": 15, "orasSeconds": 5.063, "dockerSeconds": 3.337, "recursive": "failed-size-mismatch"}
+    ],
+    "alpine": {"digest": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab", "blobs": 56, "bytes": 28457998, "hubToZotImportSeconds": 0.386, "reexportIdentical": true},
+    "managedNotRun": ["private-auth", "publication", "conformance", "concurrent-writes", "helm", "kitops", "cosign", "signed-promotion", "retention", "outage-recovery"]
+  }
+}
