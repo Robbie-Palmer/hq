@@ -24,7 +24,17 @@ permissions:
   contents: read
 
 jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - run: mise x -- pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+
   data-artifacts-package-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,6 +47,7 @@ jobs:
         run: mise run //packages/data-artifacts:check
 
   ml-evaluation-package-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,6 +60,7 @@ jobs:
         run: mise run //packages/ml-evaluation:check
 
   pathologize-tiler-package-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +73,7 @@ jobs:
         run: mise run //packages/pathologize-tiler:check
 
   pathologize-data-products-package-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,6 +86,7 @@ jobs:
         run: mise run //packages/pathologize-data-products:check
 
   ultralytics-extensions-package-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,6 +99,7 @@ jobs:
         run: mise run //packages/ultralytics-extensions:check
 
   r2-credential-wrapper-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,6 +112,7 @@ jobs:
         run: mise run //ml-pipelines:r2-credentials:test
 
   nucls-data-products-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -118,6 +134,7 @@ jobs:
         run: mise run //data-products/${{ matrix.project }}:check
 
   ai-review-evaluation-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,6 +147,7 @@ jobs:
         run: mise run //ml-pipelines/ai-review-evaluation:check
 
   financial-document-idp-evaluation-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,6 +160,7 @@ jobs:
         run: mise run //ml-pipelines/financial-document-idp-evaluation:check
 
   pathologize-benchmark-contracts-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,6 +173,7 @@ jobs:
         run: mise run //ml-pipelines/pathologize-benchmark-contracts:check
 
   pathologize-benchmark-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -172,6 +192,7 @@ jobs:
         run: mise run //ml-pipelines/${{ matrix.project }}:check
 
   pathologize-data-registry-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -184,6 +205,7 @@ jobs:
         run: mise run //ml-pipelines/pathologize-data-registry:check
 
   wsi-analysis-check:
+    needs: lockfile
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -199,6 +221,7 @@ jobs:
         run: mise run //ml-pipelines/wsi-analysis:check
 
   dvc-validate-and-report:
+    needs: lockfile
     runs-on: ubuntu-latest
     permissions:
       contents: read

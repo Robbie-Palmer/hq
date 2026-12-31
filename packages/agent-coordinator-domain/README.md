@@ -141,3 +141,34 @@ The coordinator sends these events to a private OTLP destination. Access,
 retention, and deletion are destination policies rather than an application
 ledger. Free text is redacted before export, and `toPublicWorkEvidence` omits
 session, account, route, provider, model, quota, cost, and free-text fields.
+
+## Renovate patch recovery
+
+The Renovate patch recovery workflow listens for Renovate's pnpm artifact
+failure comments on pull requests. It runs the domain policy independently of
+Dependabot admission. It has no merge or deployment authority.
+
+The policy accepts one exact, stable dependency upgrade within a major release
+across existing workspace manifests. The branch must contain one commit on
+current main. The policy matches the reported failure to one patch, preserves a
+matching caret or tilde range, and advances an unused selector without changing
+its operator. It can trim obsolete generated export names from the historical
+Cedar WASM patch. Other patch conflicts, changes to the dependency graph and
+ambiguous updates require manual review.
+
+The read-only job reads Git blobs from the proposed commit and applies only
+verified version changes to a trusted checkout. It regenerates the lockfile,
+checks the patched resolution and performs a frozen install with scripts
+disabled. A disposable container runs Vitest for each changed project without
+network access, credentials or host mounts. A separate job verifies the artifact
+digest and commits only the validated files to the original branch using
+GitHub's expected head check.
+
+Before enabling publication, restrict the GitHub environment
+`renovate-repair` to `main`. Set its environment secret
+`RENOVATE_REPAIR_TOKEN` to a fine-grained token scoped to this repository with
+Contents read and write and Pull requests read. The dedicated token lets the
+repair commit trigger normal PR checks. Keep it out of repository-wide secrets.
+Missing credentials, stale branches and failed validation trigger a PR comment
+linking to the run. Review the diagnostics and patch before retrying. Renovate
+can pause rebases after a repair commit and a manual rebase can discard it.
