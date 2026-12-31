@@ -212,6 +212,14 @@ function hasWebSocketUpgrade(headers: Headers): boolean {
   return headers.get("upgrade")?.toLowerCase() === "websocket";
 }
 
+function forwardFinanceHeaders(request: Request, headers: Headers) {
+  const demo = request.headers.get("x-finance-demo");
+  if (demo !== null) headers.set("x-finance-demo", demo);
+  // Only the Pages edge supplies the source used to limit demo allocations.
+  const source = request.headers.get("cf-connecting-ip");
+  if (source) headers.set("x-finance-source", source);
+}
+
 function forwardedHeaders(request: Request): Headers {
   const headers = new Headers();
   const isWebSocketUpgrade =
@@ -334,6 +342,7 @@ export async function proxyRecipeApiRequest(
   destinationUrl.search = url.search;
   const destination = destinationUrl.toString();
   const headers = forwardedHeaders(context.request);
+  if (apiLabel === "Personal Finance") forwardFinanceHeaders(context.request, headers);
   for (const [name, value] of new Headers(upstreamHeaders)) {
     headers.set(name, value);
   }
