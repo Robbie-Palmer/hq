@@ -65,16 +65,13 @@ def test_queue_keeps_partial_submission_alive_during_cleanup(failure_point: str)
         assert reference() is not None
         drained = True
 
-    with (
-        pytest.raises(RuntimeError, match=failure_point),
-        ModelLoaderCudaQueue[_Buffer](record_completion=record, synchronize=drain) as queue,
-        queue.submit(buffer),
-    ):
-        del buffer
-        if failure_point == "work":
-            raise RuntimeError("work")
+    with ModelLoaderCudaQueue[_Buffer](record_completion=record, synchronize=drain) as queue:
+        with pytest.raises(RuntimeError, match=failure_point), queue.submit(buffer):
+            del buffer
+            if failure_point == "work":
+                raise RuntimeError("work")
 
-    assert drained
+        assert drained
     assert reference() is None
 
 

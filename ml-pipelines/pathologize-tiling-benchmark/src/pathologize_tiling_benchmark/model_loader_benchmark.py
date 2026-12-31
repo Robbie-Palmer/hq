@@ -332,9 +332,14 @@ def _record_cuda_stage(
     end = _event(torch)
     with torch.cuda.stream(stream):
         start.record()
-        yield
-        end.record()
-    stages.append(_CudaStage(name=name, start=start, end=end))
+        try:
+            yield
+        except BaseException as error:
+            error.add_note(f"CUDA stage {name!r} failed")
+            raise
+        else:
+            end.record()
+            stages.append(_CudaStage(name=name, start=start, end=end))
 
 
 def _preprocess(torch: Any, batch: Any, output_size: int) -> Any:
