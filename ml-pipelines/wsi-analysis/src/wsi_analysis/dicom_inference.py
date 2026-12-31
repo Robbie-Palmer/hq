@@ -18,7 +18,8 @@ from pydantic import BaseModel, Field
 
 from wsi_analysis.models import DicomInferenceReport, InferenceDevice
 
-_JPEG_2000 = frozenset({"1.2.840.10008.1.2.4.90", "1.2.840.10008.1.2.4.91"})
+_JPEG_2000_LOSSLESS_ONLY = "1.2.840.10008.1.2.4.90"
+_JPEG_2000_LOSSY_ALLOWED = "1.2.840.10008.1.2.4.91"
 _MAX_CHANNEL_ERROR = 1
 _Tile = tuple[int, int]
 
@@ -55,11 +56,13 @@ def _decoder_for(
         return None, None
     if device != "cuda":
         return None, "CUDA model device unavailable"
+    if level.transfer_syntax_uid == _JPEG_2000_LOSSY_ALLOWED:
+        return None, "JPEG 2000 transfer syntax permits lossy compression; using CPU decode"
     if (
-        level.transfer_syntax_uid not in _JPEG_2000
+        level.transfer_syntax_uid != _JPEG_2000_LOSSLESS_ONLY
         or level.dimension_organization_type != "TILED_FULL"
     ):
-        return None, "CUDA pilot requires a TILED_FULL JPEG 2000 level"
+        return None, "CUDA pilot requires a TILED_FULL JPEG 2000 Lossless Only level"
     try:
         return NvImageCodecDecoder(), None
     except DeviceDecodeUnavailableError as error:
