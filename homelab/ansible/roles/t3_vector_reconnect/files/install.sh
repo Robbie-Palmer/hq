@@ -41,11 +41,9 @@ staged_app="$staging_dir/Reconnect to Vector.app"
 previous_app="$staging_dir/previous.app"
 
 cleanup() {
-  if [[ -d "$previous_app" && ! -e "$app" ]]; then
-    if ! mv "$previous_app" "$app"; then
-      printf 'The previous app is still available at %s\n' "$previous_app" >&2
-      return 1
-    fi
+  if [[ -d "$previous_app" && ! -e "$app" ]] && ! mv "$previous_app" "$app"; then
+    printf 'The previous app is still available at %s\n' "$previous_app" >&2
+    return 1
   fi
   rm -rf "$staging_dir"
 }
