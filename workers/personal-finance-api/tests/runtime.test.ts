@@ -133,7 +133,7 @@ describe("authenticated Worker runtime", () => {
     const authResponse = await app.request(
       "/api/finance/auth/session",
       {},
-      {} as never,
+      { BETTER_AUTH_URL: "https://robbiepalmer.me" } as never,
     );
     await expect(authResponse.text()).resolves.toBe("auth");
     expect(closeDatabase).toHaveBeenCalledTimes(2);
