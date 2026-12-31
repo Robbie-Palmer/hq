@@ -56,3 +56,6 @@ run = "bash scripts/check-scorecard.sh evidence/scorecard.json"
 description = "Validate inputs for the explicitly separate, unrun live R2 check"
 depends = ["install"]
 run = "bash scripts/live-r2-check.sh"
+
+[tasks."ghcr:probe"]
+run = "bash scripts/ghcr-probe.sh"
