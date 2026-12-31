@@ -165,8 +165,8 @@ settings:
 catalogs:
   default:
     '@cooklang/cooklang':
-      specifier: 0.18.7
-      version: 0.18.7
+      specifier: 0.24.1
+      version: 0.24.1
     '@radix-ui/react-dialog':
       specifier: ^1.1.15
       version: 1.1.23
@@ -401,7 +401,7 @@ importers:
     dependencies:
       '@cooklang/cooklang':
         specifier: 'catalog:'
-        version: 0.18.7(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
+        version: 0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
@@ -1306,7 +1306,7 @@ importers:
     dependencies:
       '@cooklang/cooklang':
         specifier: 'catalog:'
-        version: 0.18.7(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
+        version: 0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
@@ -1620,7 +1620,7 @@ importers:
         version: 1.4.1
       '@cooklang/cooklang':
         specifier: 'catalog:'
-        version: 0.18.7(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
+        version: 0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
       '@cosmos.gl/graph':
         specifier: ^3.4.1
         version: 3.6.2(@luma.gl/core@9.3.6)(@luma.gl/engine@9.3.6(@luma.gl/core@9.3.6)(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6)))(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6))(@luma.gl/webgl@9.3.6(@luma.gl/core@9.3.6))
@@ -3032,8 +3032,8 @@ packages:
     peerDependencies:
       webpack: 5.x
 
-  '@cooklang/cooklang@0.18.7':
-    resolution: {integrity: sha512-wvPecy5NoKt28CUjkJdZmpg8onDct/qHjbINO0KfwBLO0M9uXNBlXlW0I6DKSY11ZNf/XTKqij35y/1uWmXy2w==}
+  '@cooklang/cooklang@0.24.1':
+    resolution: {integrity: sha512-S0goPr7LmYhR2tLRwgjQ6LUVxlH4SCtc99yY1SM9nB/ApbjD5BZGWp6ey+9ADMiWfsSXveBkESCiA1phm6LbQw==}
 
   '@corvu/utils@0.4.2':
     resolution: {integrity: sha512-Ox2kYyxy7NoXdKWdHeDEjZxClwzO4SKM8plAaVwmAJPxHMqA0rLOoAsa+hBDwRLpctf+ZRnAd/ykguuJidnaTA==}
@@ -12784,7 +12784,7 @@ snapshots:
       unplugin: 1.16.1
       webpack: 5.112.2(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.28)(sharp@0.35.6(@types/node@24.19.1))
 
-  '@cooklang/cooklang@0.18.7(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)': {}
+  '@cooklang/cooklang@0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)': {}
 
   '@corvu/utils@0.4.2(solid-js@1.9.17)':
     dependencies:
