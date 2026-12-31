@@ -1,0 +1,56 @@
+---
+- name: Confirm the Vector reconnect launcher is running on macOS
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == "Darwin"
+    fail_msg: The Vector reconnect launcher requires macOS.
+
+- name: Create Vector reconnect directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ t3_vector_reconnect_applications_dir }}"
+    - "{{ t3_vector_reconnect_build_dir }}"
+
+- name: Install Vector reconnect build inputs
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ t3_vector_reconnect_build_dir }}/{{ item }}"
+    mode: "0600"
+  loop:
+    - Info.plist
+    - Reconnect.swift
+    - install.sh
+  register: t3_vector_reconnect_build_inputs
+
+- name: Check whether the Vector reconnect launcher needs to be built
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - "{{ t3_vector_reconnect_build_dir }}/install.sh"
+      - --check
+      - "{{ t3_vector_reconnect_applications_dir }}/Reconnect to Vector.app"
+  check_mode: false
+  changed_when: t3_vector_reconnect_preview.stdout == "needs install"
+  register: t3_vector_reconnect_preview
+  when:
+    - ansible_check_mode
+    - not t3_vector_reconnect_build_inputs.changed
+
+- name: Build and install the signed Vector reconnect launcher
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/lockf
+      - -k
+      - -t
+      - "30"
+      - "{{ t3_vector_reconnect_build_dir }}/install.lock"
+      - /bin/bash
+      - "{{ t3_vector_reconnect_build_dir }}/install.sh"
+      - --apply
+      - "{{ t3_vector_reconnect_applications_dir }}/Reconnect to Vector.app"
+  changed_when: t3_vector_reconnect_install.stdout == "installed"
+  register: t3_vector_reconnect_install
+  when: not ansible_check_mode
