@@ -1007,10 +1007,7 @@ function importActions(
   };
 }
 
-export function AssetTrackerProvider({
-  children,
-  mode = "local",
-}: AssetTrackerProviderProps) {
+function useWorkspaceAdapter(mode: WorkspaceMode) {
   const [store] = useState(createAssetTrackerStore);
   const adapter = useMemo(
     () =>
@@ -1027,6 +1024,14 @@ export function AssetTrackerProvider({
     return adapter.dispose;
   }, [adapter]);
 
+  return { store, adapter };
+}
+
+export function AssetTrackerProvider({
+  children,
+  mode = "local",
+}: AssetTrackerProviderProps) {
+  const { store, adapter } = useWorkspaceAdapter(mode);
   const actions = useMemo<AssetTrackerActions>(() => {
     const mutate = adapter.run;
     const currentData = () => selectAssetTrackerData(store.getState());

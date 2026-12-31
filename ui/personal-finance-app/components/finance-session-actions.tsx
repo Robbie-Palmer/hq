@@ -7,6 +7,18 @@ import { useState } from "react";
 
 const auth = createAuthClient({ basePath: "/api/finance/auth" });
 
+async function signInWithGoogle() {
+  const callbackURL = new URL(window.location.href);
+  callbackURL.searchParams.delete("error");
+  callbackURL.searchParams.delete("error_description");
+  const result = await auth.signIn.social({
+    provider: "google",
+    callbackURL: callbackURL.href,
+    errorCallbackURL: callbackURL.href,
+  });
+  if (result.error || !result.data?.url) throw new Error("Sign-in failed");
+}
+
 export function FinanceSessionActions({ demo }: Readonly<{ demo: boolean }>) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(
@@ -20,16 +32,7 @@ export function FinanceSessionActions({ demo }: Readonly<{ demo: boolean }>) {
     setError(false);
     try {
       if (demo) {
-        const callbackURL = new URL(window.location.href);
-        callbackURL.searchParams.delete("error");
-        callbackURL.searchParams.delete("error_description");
-        const result = await auth.signIn.social({
-          provider: "google",
-          callbackURL: callbackURL.href,
-          errorCallbackURL: callbackURL.href,
-        });
-        if (result.error || !result.data?.url)
-          throw new Error("Sign-in failed");
+        await signInWithGoogle();
       } else {
         const result = await auth.signOut();
         if (result.error) throw new Error("Sign-out failed");
