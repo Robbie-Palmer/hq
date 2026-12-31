@@ -159,6 +159,7 @@ import {
   selectLocalDataStatus,
   useAssetTrackerSelector,
 } from "@/personal-finance-app/state/asset-tracker-store";
+import { createDurableAssetTrackerApi } from "../api/durable-assettracker";
 import {
   balanceImportSource,
   type ReviewedBalances,
@@ -185,6 +186,7 @@ import type {
   RetirementPlanEdit,
 } from "../domain/retirementPlan";
 import type { SavingEdit } from "../domain/savingScenario";
+import type { WorkspaceMode } from "./demo-session";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
@@ -302,7 +304,7 @@ export interface AssetTrackerContextValue {
     linkedAccountId?: string;
     ownership: Ownership;
   }>;
-  /** True once the user has made changes that are persisted in this browser */
+  /** True for a saved household or an edited demo */
   hasLocalChanges: boolean;
   localDataStatus: "loading" | "ready" | "error";
   localDataError: string | null;
@@ -410,7 +412,11 @@ export interface AssetTrackerContextValue {
   restoreBackup(backup: AssetTrackerBackup): Promise<void>;
 }
 
-function downloadFile(filename: string, content: string, mime: string): void {
+export function downloadFile(
+  filename: string,
+  content: string,
+  mime: string,
+): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -905,7 +911,10 @@ type AssetTrackerActions = Omit<
 
 const AssetTrackerContext = createContext<AssetTrackerActions | null>(null);
 
-type AssetTrackerProviderProps = Readonly<{ children: ReactNode }>;
+type AssetTrackerProviderProps = Readonly<{
+  children: ReactNode;
+  mode?: WorkspaceMode;
+}>;
 
 function planActions(
   mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
@@ -998,11 +1007,19 @@ function importActions(
   };
 }
 
-export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
+export function AssetTrackerProvider({
+  children,
+  mode = "local",
+}: AssetTrackerProviderProps) {
   const [store] = useState(createAssetTrackerStore);
   const adapter = useMemo(
-    () => createAssetTrackerCommandAdapter(store),
-    [store],
+    () =>
+      createAssetTrackerCommandAdapter(
+        store,
+        mode === "local" ? undefined : () => createDurableAssetTrackerApi(mode),
+        mode !== "local",
+      ),
+    [store, mode],
   );
 
   useEffect(() => {

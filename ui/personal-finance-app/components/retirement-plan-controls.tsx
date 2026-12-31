@@ -6,6 +6,7 @@ import {
   RetirementPlanSchema,
 } from "../domain/retirementPlan";
 import type { AssetTrackerContextValue } from "./asset-tracker-provider";
+import { useWorkspaceMode } from "./demo-session";
 import type { useStoredRetirementStressDraft } from "./retirement-stress-planner-model";
 
 type Tracker = Pick<
@@ -85,6 +86,7 @@ function usePlanSave({ tracker, editor }: Controls) {
 }
 
 function HouseholdPlan(props: Controls) {
+  const signedIn = useWorkspaceMode() !== "local";
   const {
     saved,
     saving,
@@ -100,7 +102,9 @@ function HouseholdPlan(props: Controls) {
     <>
       <output className="block">
         {saved
-          ? "This plan is saved in this browser and will be included in your next backup."
+          ? signedIn
+            ? "This plan is saved to your household."
+            : "This plan is saved in this browser and will be included in your next backup."
           : "Edits stay in this browser. Save one household plan to include it in future backups."}
       </output>
       <div className="flex flex-wrap gap-2">

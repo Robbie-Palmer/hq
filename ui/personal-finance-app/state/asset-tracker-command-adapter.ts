@@ -45,6 +45,7 @@ export function createAssetTrackerCommandAdapter(
   store: AssetTrackerStore,
   createApi: () => AssetTrackerApi = () =>
     createLocalAssetTrackerApi(window.localStorage),
+  remote = false,
 ): AssetTrackerCommandAdapter {
   let api: AssetTrackerApi | null = null;
   let loadRequest = 0;
@@ -79,7 +80,9 @@ export function createAssetTrackerCommandAdapter(
         store.dispatch(
           assetTrackerEvents.localDataLoadRejected({
             requestId,
-            message: LOAD_ERROR,
+            message: remote
+              ? "Could not load the household. Check your connection or reload to start a new session."
+              : LOAD_ERROR,
           }),
         );
         reportFailure("local data load", error);

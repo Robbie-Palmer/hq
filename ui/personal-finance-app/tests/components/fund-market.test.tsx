@@ -74,38 +74,33 @@ it.each([
   },
 );
 
-it("uses private mode when the session probe fails", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(null, { status: 503 })),
-  );
-  render(
-    <FundSession>
-      <FundSessionMode />
-    </FundSession>,
-  );
-  expect(await screen.findByText("Private")).toBeInTheDocument();
-});
-
-it("keeps an authenticated deployment private when its session route returns 404", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(null, { status: 404 })),
-  );
-  render(
-    <FundSession>
-      <FundSessionMode />
-    </FundSession>,
-  );
-  expect(await screen.findByText("Private")).toBeInTheDocument();
-});
+it.each([404, 503])(
+  "requires an explicit demo choice when the session probe returns %i",
+  async (status) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status })),
+    );
+    render(
+      <FundSession>
+        <FundSessionMode />
+      </FundSession>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "sign-in status",
+    );
+    expect(screen.queryByText("Private")).toBeNull();
+    expect(screen.queryByText("Demo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open demo" }));
+    expect(screen.getByText("Demo")).toBeVisible();
+  },
+);
 
 it("uses demo mode in the standalone export without probing a session", async () => {
-  vi.stubEnv("NEXT_PUBLIC_FINANCE_STANDALONE", "true");
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   render(
-    <FundSession>
+    <FundSession standalone>
       <FundSessionMode />
     </FundSession>,
   );
