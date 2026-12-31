@@ -124,7 +124,10 @@ export async function inventoryMove(root: string, rendered: string, move: MoveRo
   if (!files.size) throw new Error(`Empty migration source: ${move.from}`);
   const preserved: string[] = [];
   const regenerated: string[] = [];
-  const entries = [...files].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  const entries = [...files].sort(([a], [b]) => {
+    if (a === b) return 0;
+    return a < b ? -1 : 1;
+  });
   for (const [name, digest] of entries) {
     if (template.has(name) && template.get(name) !== digest) {
       throw new Error(`Review local template edits before moving ${move.from}/${name}`);
