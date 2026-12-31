@@ -597,7 +597,7 @@ function validateProfile(profile: ProjectProfileInput, context: z.RefinementCtx)
   const compatibleKinds: Record<z.infer<typeof projectKindSchema>, readonly z.infer<typeof componentKindSchema>[]> = {
     application: ["ui", "project-ui", "standalone-ui", "project-content", "worker"],
     service: ["worker", "python-pipeline"],
-    library: ["typescript-package", "cpp-project"],
+    library: ["typescript-package", "python-package", "cpp-project"],
     "data-pipeline": ["python-pipeline"],
     "embedded-system": ["cpp-project"],
     infrastructure: ["terraform-root", "kubernetes-component", "homelab-system", "homelab-subsystem"],

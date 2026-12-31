@@ -297,24 +297,27 @@ describe("project profile contracts", () => {
     }));
   });
 
-  it("parses a versioned YAML profile and supplies collection defaults", () => {
-    const parsed = parseProjectProfile(stringify({
-      schema_version: 1,
-      project: { id: "library-one", name: "Library one", kind: "library" },
-      components: [{ id: "library-one", name: "Library one", kind: "typescript-package" }],
-      layers: [{ layer: "base" }],
-      nix: { boundary: "none" },
-      opentelemetry: { enabled: false },
-    }));
-    expect(parsed.components[0]?.task_exceptions).toEqual([]);
-    expect(parsed.preview_links).toEqual([]);
-    expect(parsed).toMatchObject({
-      requirements: [],
-      overrides: [],
-      checkpoint_fulfillment: [],
-      reconciliation: { mode: "tracking" },
-    });
-  });
+  it.each(["typescript-package", "python-package"])(
+    "parses a standalone %s library and supplies collection defaults",
+    (kind) => {
+      const parsed = parseProjectProfile(stringify({
+        schema_version: 1,
+        project: { id: "library-one", name: "Library one", kind: "library" },
+        components: [{ id: "library-one", name: "Library one", kind }],
+        layers: [{ layer: "base" }],
+        nix: { boundary: "none" },
+        opentelemetry: { enabled: false },
+      }));
+      expect(parsed.components[0]?.task_exceptions).toEqual([]);
+      expect(parsed.preview_links).toEqual([]);
+      expect(parsed).toMatchObject({
+        requirements: [],
+        overrides: [],
+        checkpoint_fulfillment: [],
+        reconciliation: { mode: "tracking" },
+      });
+    },
+  );
 
   it.each([
     [{ schema_version: 4 }, /schema_version/],
