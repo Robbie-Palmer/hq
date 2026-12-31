@@ -46,7 +46,7 @@ function dependencyChange({ path, before, after }: ManifestChange) {
   for (const [name, from] of Object.entries(original.dependencies ?? {})) {
     const to = updated.dependencies?.[name];
     if (from === to) continue;
-    const version = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+    const version = /^\d+\.\d+\.\d+$/;
     if (
       typeof from !== "string" ||
       typeof to !== "string" ||
@@ -82,10 +82,10 @@ export function planRenovateRepair(comment: string, workspace: string, changes: 
   if (entries.length !== 1 || !line || !selector || !patch) {
     throw new Error(`Expected one patch for ${name}`);
   }
-  const failure = comment.match(/The following patches were not used: ([^\r\n]+)/)?.[1]?.trim();
+  const failure = /The following patches were not used: ([^\r\n]+)/.exec(comment)?.[1]?.trim();
 
   const spec = selector.slice(name.length + 1);
-  const range = spec.match(/^([~^])(\d+\.\d+\.\d+)$/);
+  const range = /^([~^])(\d+\.\d+\.\d+)$/.exec(spec);
   const covers = (version: string) => {
     if (!range?.[2]) return version === spec;
     const parts = range[1] === "^" ? 1 : 2;

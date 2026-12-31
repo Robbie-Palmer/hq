@@ -35,7 +35,7 @@ jobs:
       - id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise x -- node scripts/renovate-repair.mjs prepare
+        run: mise x -- node scripts/renovate-repair.mjs prepare "$(mise which pnpm)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: repair-${{ github.run_attempt }}

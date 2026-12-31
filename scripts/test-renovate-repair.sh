@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PATH=/usr/local/bin:/usr/bin:/bin
 
 # Stream a disposable copy. No host mounts, Actions command files, network,
 # credentials or Docker socket reach the updated dependency.
