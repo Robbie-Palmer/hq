@@ -159,6 +159,7 @@ async function adoptionDigest(filePath: string): Promise<string> {
 async function inventoryFiles(
   root: string,
   relativeRoot = "",
+  rejectEmptyDirectories = false,
 ): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   const absoluteRoot = path.join(root, relativeRoot);
@@ -174,12 +175,15 @@ async function inventoryFiles(
     return files;
   }
   const entries = await readdir(absoluteRoot, { withFileTypes: true });
+  if (rejectEmptyDirectories && !entries.length) {
+    throw new Error(`Empty directory cannot be moved by Git: ${absoluteRoot}`);
+  }
   const inventories = await Promise.all(entries.map(async (entry) => {
     const relativePath = relativeRoot
       ? path.posix.join(relativeRoot, entry.name)
       : entry.name;
     if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      return inventoryFiles(root, relativePath);
+      return inventoryFiles(root, relativePath, rejectEmptyDirectories);
     }
     return new Map([
       [relativePath, await adoptionDigest(path.join(root, relativePath))],
@@ -923,6 +927,10 @@ interface GenerationInput {
   readonly expectedDiff?: string;
 }
 
+function inventorySource(root: string) {
+  return inventoryFiles(root, "", true);
+}
+
 async function prepareMoves(input: GenerationInput, worktreeRoot: string, temporaryRoot: string, repositoryRoot: string) {
   const moves: ComponentMove[] = [];
 
@@ -955,31 +963,42 @@ async function prepareMoves(input: GenerationInput, worktreeRoot: string, tempor
 }
 
 async function finishMoves(moves: ComponentMove[], worktreeRoot: string, repositoryRoot: string) {
+  const destinations: string[] = [];
   for (const move of moves) {
     const files = await finishMove(worktreeRoot, move, inventoryFiles);
-    const original = await inventoryFiles(path.join(repositoryRoot, move.from));
+    const original = await inventorySource(path.join(repositoryRoot, move.from));
     if (move.preserved.some((name) => original.get(name) !== files.get(name))) {
       throw new Error(`Preserved files changed in ${move.from}`);
     }
     await checkDirectory(worktreeRoot, move.from, true);
+    for (const name of files.keys()) destinations.push(`${move.to}/${name}`);
   }
+  return destinations;
 }
 
-function validateCandidatePaths(candidatePaths: string[], plan: ProjectPlan, moves: ComponentMove[]) {
+function validateCandidatePaths(
+  candidatePaths: string[],
+  plan: ProjectPlan,
+  moves: ComponentMove[],
+  destinations: string[],
+) {
   assertAuthorizedChanges(candidatePaths.filter((file) => !moves.length || file !== SOURCE_INVENTORY_PATH), {
     ...plan,
     owned_paths: [...plan.owned_paths, ...moves.map((move) => move.from)],
   });
-  for (const move of moves) {
-    if (move.preserved.some((name) => !candidatePaths.includes(`${move.to}/${name}`))) {
-      throw new Error("Moved file excluded from candidate patch");
-    }
+  const included = new Set(candidatePaths);
+  for (const file of destinations) {
+    if (!included.has(file)) throw new Error(`Moved file excluded from candidate patch: ${file}`);
   }
 }
 
 async function applyCandidate(repositoryRoot: string, patch: string, moves: ComponentMove[]) {
   for (const move of moves) {
     await checkDirectory(repositoryRoot, move.to, true);
+    const files = await inventorySource(path.join(repositoryRoot, move.from));
+    if (files.size !== move.preserved.length + move.regenerated.length) {
+      throw new Error(`Source inventory changed before apply: ${move.from}`);
+    }
   }
   await applyPatch(repositoryRoot, patch);
   for (const move of moves) await checkDirectory(repositoryRoot, move.from, true);
@@ -1020,7 +1039,7 @@ export async function executeProjectPlan(input: GenerationInput): Promise<Genera
       input.template,
     );
 
-    await finishMoves(moves, worktreeRoot, repositoryRoot);
+    const destinations = await finishMoves(moves, worktreeRoot, repositoryRoot);
     const copierPaths = await changedPaths(worktreeRoot, prepared.baseline);
     const sharedManifestChanges = copierPaths.filter((relativePath) =>
       SHARED_MANIFEST_PATHS.has(relativePath),
@@ -1038,7 +1057,7 @@ export async function executeProjectPlan(input: GenerationInput): Promise<Genera
       input.plan.shared_manifest_edits,
     );
     const candidatePaths = await changedPaths(worktreeRoot, prepared.baseline);
-    validateCandidatePaths(candidatePaths, input.plan, moves);
+    validateCandidatePaths(candidatePaths, input.plan, moves, destinations);
     await assertNoConflicts(
       worktreeRoot,
       prepared.baseline,

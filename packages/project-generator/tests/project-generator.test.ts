@@ -1709,11 +1709,22 @@ describe("stable component moves", () => {
     await write(repository, `${to}/collision`, "occupied");
     await expect(executeProjectPlan({ ...input, mode: "plan" })).rejects.toThrow(/Occupied/);
     await rm(path.join(repository, to), { recursive: true });
+    await write(repository, ".gitignore", `/${to}/generated.txt\n`);
+    await expect(executeProjectPlan({ ...input, mode: "plan" })).rejects.toThrow(
+      `Moved file excluded from candidate patch: ${to}/generated.txt`,
+    );
+    await rm(path.join(repository, ".gitignore"));
     const preview = await executeProjectPlan({ ...input, mode: "plan" });
     expect(preview.moves).toMatchObject([{
       from, to, stableId: "component:alpha/alpha", preserved: ["binary", "link"], regenerated: ["generated.txt"], manualReferences: [".mise.toml"],
     }]);
     await expect(executeProjectPlan({ ...input, mode: "update", expectedDiff: "" })).rejects.toThrow(/reviewed candidate/);
+    const empty = path.join(repository, from, "empty");
+    await mkdir(empty);
+    await expect(executeProjectPlan({ ...input, mode: "update", expectedDiff: preview.diff }))
+      .rejects.toThrow(/Empty directory cannot be moved by Git/);
+    expect(await git(repository, "status", "--short")).toBe("");
+    await rm(empty, { recursive: true });
     await executeProjectPlan({ ...input, mode: "update", expectedDiff: preview.diff });
     await expect(lstat(path.join(repository, from))).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(path.join(repository, to, "binary"))).toEqual(binary);
