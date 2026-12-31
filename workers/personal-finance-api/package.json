@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@cedar-policy/cedar-wasm": "4.16.0",
-    "@hono/zod-openapi": "1.6.5",
+    "@hono/zod-openapi": "1.7.0",
     "better-auth": "^1.6.19",
     "cedar-authorization": "workspace:*",
     "drizzle-orm": "^0.45.0",
