@@ -1,3 +1,4 @@
+import { Skeleton } from "@hq/ui/skeleton";
 import {
   ArrowRight,
   BookHeart,
@@ -10,6 +11,7 @@ import { AuthButton } from "@/components/recipes/auth-button";
 import { RecipeThumb, recipeMetaLabel } from "@/components/recipes/recipe-card";
 import { RecipeList } from "@/components/recipes/recipe-list";
 import { RecipePageLink } from "@/components/recipes/recipe-page-link";
+import { CardGridSkeleton } from "@/components/ui/card-grid-skeleton";
 import type { RecipeCardView } from "@/lib/api/recipes";
 import { recipePageHref } from "@/lib/domain/recipe/recipeDraft";
 
@@ -45,9 +47,7 @@ function previewActionLabel(index: number) {
 
 export function LoggedOutLanding({
   recipes,
-}: Readonly<{ recipes: RecipeCardView[] }>) {
-  const previewRecipes = recipes.slice(0, 3);
-
+}: Readonly<{ recipes?: RecipeCardView[] }>) {
   return (
     <div className="w-full max-w-full overflow-x-clip">
       <section className="container mx-auto grid min-w-0 max-w-7xl items-center gap-5 sm:gap-12 overflow-x-clip px-4 pt-4 pb-3 sm:pt-10 sm:pb-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:py-8">
@@ -97,27 +97,7 @@ export function LoggedOutLanding({
               </span>
             </div>
             <div className="mt-2 divide-y divide-dashed divide-[var(--line)]">
-              {previewRecipes.map((recipe, index) => (
-                <RecipePageLink
-                  key={recipe.slug}
-                  href={recipePageHref(recipe)}
-                  className="group flex items-center gap-4 py-4"
-                >
-                  <RecipeThumb recipe={recipe} size={72} />
-                  <div className="min-w-0 flex-1">
-                    <p className="rt-mono text-[var(--ink-3)]">
-                      {previewActionLabel(index)}
-                    </p>
-                    <h2 className="rt-display mt-1 truncate text-2xl transition-colors group-hover:text-[var(--terracotta)] sm:text-3xl">
-                      {recipe.title}
-                    </h2>
-                    <p className="rt-body mt-1 truncate text-xs text-[var(--ink-3)]">
-                      {recipeMetaLabel(recipe)}
-                    </p>
-                  </div>
-                  <ArrowRight className="size-4 shrink-0 text-[var(--ink-3)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--terracotta)]" />
-                </RecipePageLink>
-              ))}
+              <PreviewCards recipes={recipes} />
             </div>
             <Link
               href="/recipes/discover"
@@ -141,7 +121,7 @@ export function LoggedOutLanding({
             Every public recipe is here to search, filter and cook.
           </p>
         </div>
-        <RecipeList recipes={recipes} />
+        {recipes ? <RecipeList recipes={recipes} /> : <PublicRecipesLoading />}
       </section>
 
       <section
@@ -198,4 +178,44 @@ export function LoggedOutLanding({
       </section>
     </div>
   );
+}
+
+function PublicRecipesLoading() {
+  return (
+    <>
+      <output className="sr-only">Loading recipes…</output>
+      <CardGridSkeleton variant="filters" />
+    </>
+  );
+}
+
+function PreviewCards({ recipes }: Readonly<{ recipes?: RecipeCardView[] }>) {
+  if (!recipes)
+    return ["one", "two", "three"].map((id) => (
+      <div key={id} className="flex items-center gap-4 py-4">
+        <Skeleton className="size-[72px] shrink-0" />
+        <Skeleton className="h-6 w-1/2" />
+      </div>
+    ));
+  return recipes.slice(0, 3).map((recipe, index) => (
+    <RecipePageLink
+      key={recipe.slug}
+      href={recipePageHref(recipe)}
+      className="group flex items-center gap-4 py-4"
+    >
+      <RecipeThumb recipe={recipe} size={72} />
+      <div className="min-w-0 flex-1">
+        <p className="rt-mono text-[var(--ink-3)]">
+          {previewActionLabel(index)}
+        </p>
+        <h2 className="rt-display mt-1 truncate text-2xl transition-colors group-hover:text-[var(--terracotta)] sm:text-3xl">
+          {recipe.title}
+        </h2>
+        <p className="rt-body mt-1 truncate text-xs text-[var(--ink-3)]">
+          {recipeMetaLabel(recipe)}
+        </p>
+      </div>
+      <ArrowRight className="size-4 shrink-0 text-[var(--ink-3)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--terracotta)]" />
+    </RecipePageLink>
+  ));
 }
