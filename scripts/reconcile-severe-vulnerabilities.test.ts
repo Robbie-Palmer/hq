@@ -284,7 +284,7 @@ function readyProvider() {
     auth: { status: "authenticated" },
     models: [
       {
-        slug: "gpt-5.6-sol",
+        slug: "gpt-6.2-sol",
         capabilities: {
           optionDescriptors: [
             {
@@ -828,6 +828,14 @@ describe("severe vulnerability reconciliation", () => {
     });
     expect(client.threads.launch).toHaveBeenCalledWith(
       expect.objectContaining({
+        modelSelection: {
+          instanceId: "codex",
+          model: "gpt-6.2-sol",
+          options: [
+            { id: "reasoningEffort", value: "high" },
+            { id: "serviceTier", value: "priority" },
+          ],
+        },
         workspace: {
           type: "worktree",
           baseRef: "main",

@@ -34,7 +34,7 @@ import { resolveClientConfig } from "../packages/work-graph-cli/src/config.js";
 
 const POLICY_PROJECT = "agent-coordinator";
 const CONTROLLER_ID = "controller:severe-vulnerability";
-const WORKER_MODEL = "gpt-5.6-sol";
+const WORKER_MODEL = "gpt-6.2-sol";
 const INCIDENT_ID_PATTERN = /^github:repository:\d+:dependabot-alert:\d+$/;
 
 const GithubAlertListItemSchema = z.looseObject({
