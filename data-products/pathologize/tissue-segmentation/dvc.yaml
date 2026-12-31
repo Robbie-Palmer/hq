@@ -2,6 +2,9 @@ stages:
   build_contract_fixture:
     cmd: uv run --locked tissue-segmentation-data build
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - adapters
       - imports.json
@@ -10,9 +13,8 @@ stages:
       - pyproject.toml
       - src/tissue_segmentation_dataset
       - tests/fixtures
-      - uv.lock
+      - ../../../uv.lock
       - ../../../packages/data-artifacts/pyproject.toml
-      - ../../../packages/data-artifacts/src/data_artifacts
       - ../../segpath/registered-if-masks/dvc.lock
       - ../../segpath/registered-if-masks/manifest.json
       - ../../segpath/registered-if-masks/src/segpath_source_data/models.py

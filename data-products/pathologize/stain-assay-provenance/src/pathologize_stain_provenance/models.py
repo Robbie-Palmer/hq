@@ -3,14 +3,11 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
+from data_artifacts.models import StrictModel
+from pydantic import AnyHttpUrl, Field, model_validator
 
 ID_PATTERN = r"^[a-z0-9][a-z0-9:._/-]+$"
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class AccessMode(StrEnum):

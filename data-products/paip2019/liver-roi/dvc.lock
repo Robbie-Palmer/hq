@@ -3,6 +3,22 @@ stages:
   publish_source_contract:
     cmd: uv run --locked paip2019-source-data publish
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -13,17 +29,13 @@ stages:
       size: 5292
     - path: pyproject.toml
       hash: md5
-      md5: 4224fb2b7d4491b19e7f9d38006d787d
-      size: 1140
+      md5: 4edae160d806ddb366c1d863d9354e13
+      size: 765
     - path: src/paip2019_source_data
       hash: md5
-      md5: e25a8a4c052e3164fcd8cb3dec0875fa.dir
-      size: 22758
+      md5: b743eccb6e62a74205d8c276beef4437.dir
+      size: 22253
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 3f8fce7e4317b4a3b60cd4bedd7dfb78
-      size: 40085
     outs:
     - path: outputs/source-contract.json
       hash: md5

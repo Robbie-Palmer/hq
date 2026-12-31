@@ -7,23 +7,34 @@ stages:
       hash: md5
       md5: 46ffb461099f8a1fa39d761c481b6f5b
       size: 1429
-    - path: ../../../packages/data-artifacts/src/data_artifacts
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
       hash: md5
-      md5: 8c3ea708a05332c54dd6e12d27308b14.dir
-      size: 14461
-      nfiles: 6
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: ../../segpath/registered-if-masks/dvc.lock
       hash: md5
-      md5: 368800d83d0a85bf802b68acfa2b4134
-      size: 1705
+      md5: 268435a7f0538eb7e7fba5fa646f9f03
+      size: 2617
     - path: ../../segpath/registered-if-masks/manifest.json
       hash: md5
       md5: a29ef5a294173fac1fe0abc96db628cc
       size: 11902
     - path: ../../segpath/registered-if-masks/src/segpath_source_data/models.py
       hash: md5
-      md5: 2ac6e13a6186d000818af0b7231bb198
-      size: 6899
+      md5: 2ff7d3e1699d38c59b274e752f51763e
+      size: 6831
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -35,8 +46,8 @@ stages:
       nfiles: 3
     - path: imports.json
       hash: md5
-      md5: 0e523a36092d5359b698748fd793dd85
-      size: 2592
+      md5: 85bd0127a8afd2583506b9216e2955a0
+      size: 3852
     - path: ontologies
       hash: md5
       md5: 951d12992de20e0adf6b4a0267342c00.dir
@@ -49,22 +60,18 @@ stages:
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: fe6d4d87e5f2c36cf62008b62d36b068
-      size: 1359
+      md5: aac3be33748612a10d65c3804f5e486e
+      size: 779
     - path: src/tissue_segmentation_dataset
       hash: md5
-      md5: 8c9dd03c48d36c0a9a789f1356e61ba1.dir
-      size: 35291
+      md5: 3cb5e4f6662007af027074d42979ae9a.dir
+      size: 40283
       nfiles: 4
     - path: tests/fixtures
       hash: md5
-      md5: a5f1d4fadeb7abed199ea6dd197deb89.dir
-      size: 6094
+      md5: 76537dbe7b883c126b78bd239ebea60f.dir
+      size: 6118
       nfiles: 3
-    - path: uv.lock
-      hash: md5
-      md5: 7a077b6325a912e37479a479cea2bc69
-      size: 40479
     outs:
     - path: outputs/assay-provenance.json
       hash: md5
@@ -72,21 +79,21 @@ stages:
       size: 467
     - path: outputs/lineage.json
       hash: md5
-      md5: 81d48dc7a351f1c21e1ede339bd3d1f5
-      size: 3224
+      md5: a420b5dd77f5fb591c36e11c656fb4a0
+      size: 4841
     - path: outputs/metrics.json
       hash: md5
-      md5: 89e2273a695544622c472a31b08f7cf3
-      size: 1710
+      md5: 72896ca0f8442c9559405cbd797f07db
+      size: 1671
     - path: outputs/partitions.json
       hash: md5
       md5: a10270d249608d04620d39703fc4a14e
       size: 611
     - path: outputs/reconciliation.json
       hash: md5
-      md5: 36c55aa25c851fd190a6c0e756918e98
-      size: 4141
+      md5: 495ff490d0ba8aba934ce44da91095dd
+      size: 2030
     - path: outputs/records.jsonl
       hash: md5
-      md5: d8b0bd47c0939d0751585d17fd2ddee1
-      size: 13851
+      md5: 68ff5a84924a0deb2baef1b00c9c4705
+      size: 13854

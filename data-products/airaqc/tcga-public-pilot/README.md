@@ -13,6 +13,7 @@ does not redistribute slide or annotation bytes.
 ## Reproduce the contract
 
 ```bash
+mise //data-products/airaqc/tcga-public-pilot:pull -- records/native-corpus.json.dvc
 mise //data-products/airaqc/tcga-public-pilot:repro
 mise //data-products/airaqc/tcga-public-pilot:check
 ```

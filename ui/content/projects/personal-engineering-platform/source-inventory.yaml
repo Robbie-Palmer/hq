@@ -720,7 +720,13 @@ components:
 
   - id: "component:pathologize/data-product-operations"
     project: "project:pathologize"
-    paths: [ "data-products/README.md", "data-products/mise.toml" ]
+    paths:
+      - "data-products/README.md"
+      - "data-products/mise.toml"
+      - "data-products/tasks.toml"
+      - "data-products/dvc-tasks.toml"
+      - "data-products/r2-tasks.toml"
+      - "data-products/ruff.toml"
     toolchains: [ "content", "python" ]
     profile: null
     receipt: null

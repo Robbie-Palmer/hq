@@ -4,6 +4,22 @@ stages:
     cmd: uv run --locked monusac-source-data verify-metadata --output
       outputs/metadata-verification.json
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -18,17 +34,13 @@ stages:
       size: 5296
     - path: pyproject.toml
       hash: md5
-      md5: a31091440eb9a888d1e76ae725947bd0
-      size: 1111
+      md5: 2acd8c86953616effdfdcb01b5ba6313
+      size: 736
     - path: src/monusac_source_data
       hash: md5
-      md5: 13cf7a6d42efbaf5fce86fe92f5ff644.dir
-      size: 31051
+      md5: 3af088302c0aa7d283ef0003d18abd86.dir
+      size: 30738
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 9333fa07a98b7e322c2f133e56406b3d
-      size: 35401
     outs:
     - path: outputs/metadata-verification.json
       hash: md5
@@ -37,6 +49,22 @@ stages:
   acquire_native:
     cmd: uv run --locked monusac-source-data acquire
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -47,17 +75,13 @@ stages:
       size: 5296
     - path: pyproject.toml
       hash: md5
-      md5: a31091440eb9a888d1e76ae725947bd0
-      size: 1111
+      md5: 2acd8c86953616effdfdcb01b5ba6313
+      size: 736
     - path: src/monusac_source_data
       hash: md5
-      md5: 13cf7a6d42efbaf5fce86fe92f5ff644.dir
-      size: 31051
+      md5: 3af088302c0aa7d283ef0003d18abd86.dir
+      size: 30738
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 9333fa07a98b7e322c2f133e56406b3d
-      size: 35401
     outs:
     - path: data/raw
       hash: md5
@@ -67,6 +91,22 @@ stages:
   index_native:
     cmd: uv run --locked monusac-source-data index
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: contracts/organ-roles.json
       hash: md5
       md5: eec6b9125726641badc398ddbc7c8573
@@ -82,17 +122,13 @@ stages:
       size: 5296
     - path: pyproject.toml
       hash: md5
-      md5: a31091440eb9a888d1e76ae725947bd0
-      size: 1111
+      md5: 2acd8c86953616effdfdcb01b5ba6313
+      size: 736
     - path: src/monusac_source_data
       hash: md5
-      md5: 13cf7a6d42efbaf5fce86fe92f5ff644.dir
-      size: 31051
+      md5: 3af088302c0aa7d283ef0003d18abd86.dir
+      size: 30738
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 9333fa07a98b7e322c2f133e56406b3d
-      size: 35401
     outs:
     - path: outputs/native-index.jsonl
       hash: md5

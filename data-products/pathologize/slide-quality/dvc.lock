@@ -3,22 +3,38 @@ stages:
   reconcile_artifact_spatial:
     cmd: uv run --locked slide-quality-data build
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: ../../airaqc/tcga-public-pilot/contracts/subset.json
       hash: md5
       md5: 87afb214b066e335a0216de799859f11
       size: 4054
     - path: ../../airaqc/tcga-public-pilot/dvc.lock
       hash: md5
-      md5: 0d331e9edcbdff0f323da7c04faeb080
-      size: 1024
+      md5: 73d104c7c6c9ea7a8084198adbaccffa
+      size: 1479
     - path: ../../airaqc/tcga-public-pilot/outputs/native-corpus.json
       hash: md5
       md5: 34439fd0fdc38ab7f7f4f855e9e008fa
       size: 43849
     - path: ../../grandqc/mpp20/dvc.lock
       hash: md5
-      md5: d7b31190593321521601bda3fae4732f
-      size: 1776
+      md5: 8248c695e7d5f6992c4726b80bf03baf
+      size: 2688
     - path: ../../grandqc/mpp20/manifest.json
       hash: md5
       md5: b13f6f44ca4c94baa3483548109edb89
@@ -52,17 +68,13 @@ stages:
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 972a1a02c9df6ae43c391eabe758d8b5
-      size: 1105
+      md5: ee5bb45d1c41adb49ba3ed0130b9e3bf
+      size: 730
     - path: src/slide_quality_dataset
       hash: md5
-      md5: f6ce65d2950d1d6f11a9ae051f346517.dir
-      size: 18046
+      md5: fa7ecc299fa7d01b0876ffa630bfb350.dir
+      size: 17632
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 0711d1d43d1e067f6edb7f65a69cccba
-      size: 34598
     outs:
     - path: outputs/harmonized/artifact-spatial-v1.jsonl
       hash: md5

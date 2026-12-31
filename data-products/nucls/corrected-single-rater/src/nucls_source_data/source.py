@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 import shutil
 import urllib.request
@@ -13,6 +12,8 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import IO, Literal, override
 from urllib.parse import urlsplit
+
+from data_artifacts.files import file_digest
 
 from nucls_source_data.models import (
     AcquisitionEvidence,
@@ -51,14 +52,6 @@ def load_manifest(root: Path = PROJECT_DIR) -> SourceManifest:
     return SourceManifest.model_validate_json((root / "manifest.json").read_text(encoding="utf-8"))
 
 
-def _digest(path: Path, algorithm: str) -> str:
-    digest = hashlib.new(algorithm)
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     @override
     def redirect_request(
@@ -84,9 +77,9 @@ def _download(archive: SourceArchive, destination: Path) -> None:
         shutil.copyfileobj(response, target, length=1024 * 1024)
     if destination.stat().st_size != archive.bytes:
         raise SourceDataError(f"downloaded byte count differs for {archive.name}")
-    if _digest(destination, "md5") != archive.md5:
+    if file_digest(destination, "md5") != archive.md5:
         raise SourceDataError(f"downloaded MD5 differs for {archive.name}")
-    if _digest(destination, "sha256") != archive.sha256:
+    if file_digest(destination, "sha256") != archive.sha256:
         raise SourceDataError(f"downloaded SHA-256 differs for {archive.name}")
 
 

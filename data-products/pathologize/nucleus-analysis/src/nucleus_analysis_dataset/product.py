@@ -5,9 +5,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, cast
 
-from nucls_source_data.models import NativeRecord
+from data_artifacts.files import write_json
 
 from nucleus_analysis_dataset.models import Adapter, CohortEvidence, DatasetRecord, ProductSpec
+from nucls_source_data.models import NativeRecord
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 REPOSITORY_DIR = PROJECT_DIR.parents[2]
@@ -138,8 +139,7 @@ def _cohort(records: list[DatasetRecord], spec: ProductSpec) -> CohortEvidence:
 
 
 def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, value, ensure_ascii=True)
 
 
 def build_product(
