@@ -37,6 +37,7 @@ jq --exit-status '
   ($p.ecr.serviceUsd == (total("stored") - $m.publicStored) * 0.10 + total("privatePull") * 0.09) and
   ($p.googleArtifactRegistry.serviceUsd == total("stored") * 0.10 +
     (total("privatePull") + total("publicPull")) * 0.12) and
+  ($p.zotR2.storageAndRequestsUsd + $m.hostIncludingTransfer == zot(0.015)) and
   ($p.zotR2.serviceUsd == zot(0.015)) and
   ($p.zotR2.afterRateChangeUsd == zot(0.0185))
 ' "$(dirname "$0")/../evidence/providers.json" >/dev/null

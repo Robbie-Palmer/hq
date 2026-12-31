@@ -1,15 +1,17 @@
 # OCI registry providers, 31 December 2026
 
-**Pilot Amazon ECR Private for releases.** It has documented native referrers,
-regional availability terms and predictable lifecycle rules. Test Docker Hub Pro
-alongside it if Docker confirms the workload fits fair use. Hub saves $15/month
-at the individual FAQ rate and could win if the same signed release survives
-promotion, expiry and recovery.
-Keep zot on R2 as the self-hosted fallback. No provider has passed the full
+**Pilot zot on R2 with agent-managed maintenance.** It passed the live
+storage and recovery checks, and the modeled bill falls below ECR's on
+one host. Docker Hub Pro is cheaper with a dedicated host for zot. Prefer
+Hub if the individual plan covers automated publishing and the signed
+release survives promotion, expiry and recovery. Keep ECR as the regional
+managed option if host failover or agent recovery falls short.
+
+No provider has passed the full
 [PDR 002](https://robbiepalmer.me/projects/personal-engineering-platform/pdrs/002-manage-project-artifacts-through-portable-contracts)
 exit test. The hosting ADR can defer production selection until one does.
 
-## Monthly cost
+## Monthly service charges
 
 The [scorecard](providers.json) allocates a hypothetical month across images,
 models, Helm charts, signatures, SBOMs, attestations and release bundles. Retain
@@ -19,19 +21,19 @@ pulls averaging 0.2 GiB each. Assume US origins and North American clients,
 no cache hits, no paid scanning or premium support. CI ingress is free in this
 model. Registry requests consume quotas. Only R2 bills operations separately here.
 
-| Service | Storage + delivery + host (USD) | With operator time |
-| --- | ---: | ---: |
-| GHCR | $0 for images, mixed total unknown | ≥$12.50 |
-| Docker Hub Pro | $11 monthly, one publisher | $23.50 |
-| ECR Private + Public | 80 × $0.10 + 200 × $0.09 = $26 | $38.50 |
-| Google Artifact Registry | 100 × $0.10 + 300 × $0.12 = $46 | $58.50 |
-| zot + R2 Standard | 108 × $0.015 + $4.50 + $0.36 + $10 = $16.48 | $116.48 |
+| Service | Monthly USD |
+| --- | ---: |
+| GHCR | $0 for images, mixed total unknown |
+| Docker Hub Pro | $11 for one publisher |
+| zot + R2 Standard | 108 × $0.015 + $4.50 + $0.36 + host = $6.48 + host |
+| ECR Private + Public | 80 × $0.10 + 200 × $0.09 = $26 |
+| Google Artifact Registry | 100 × $0.10 + 300 × $0.12 = $46 |
 
-Budget 15 minutes/month for managed permissions, alerts and lifecycle review
-versus two hours for zot including patching and recovery at $50/hour. These
-are estimates. The $10 host assumes 300 GiB outbound included and a single
-instance. At today's rates zot saves only $9.52 before labour, about 11 extra
-minutes of operator time versus ECR. A second host alone consumes that saving.
+For zot, count only incremental hosting and transfer charges. With spare
+capacity and 300 GiB of included outbound traffic, the bill is $6.48.
+A hypothetical $10 dedicated host brings it to $16.48. Two such hosts
+bring it to $26.48 before load balancing. At current rates, hosting and
+transfer must stay below $4.52 to beat Hub or $19.52 to beat ECR.
 
 Use gross marginal rates with shared allowances exhausted, except ECR Public's
 dedicated 50 GB storage and 500 GB anonymous transfer allowances (assume no
@@ -46,9 +48,20 @@ and source egress. Keep the zot backup outside its failure domain.
 R2 uses rounded decimal GB and rounds each operation class up to a million.
 Budget 100 A operations per publication and roughly 67 B per pull (100,000
 total), including registry overhead. The [announced rate](https://developers.cloudflare.com/r2/pricing/)
-of $0.0185 takes the service to $16.86 for new subscriptions on 1 January
+of $0.0185 raises R2 to $6.86 ($16.86 with the example host) for new subscriptions on 1 January
 2027 and existing pay-as-you-go subscriptions on 15 March. Free allocations
 can reduce the bill. Include host egress overages even though R2 egress is free.
+
+## Maintenance pilot
+
+Use free or subsidized agents for routine updates, integrity checks and
+restore drills. Track actual incremental agent charges separately if the
+subsidy runs out. The comparison assigns no dollar value to time.
+
+Have an agent stage a pinned zot upgrade, verify a signed pull, detect an
+injected failure and roll back. Repeat with the agent unavailable and check
+that a failed deployment stops safely and alerts the owner. Record recovery
+time, manual interventions and whether a second host is needed.
 
 ## Constraints behind the scores
 

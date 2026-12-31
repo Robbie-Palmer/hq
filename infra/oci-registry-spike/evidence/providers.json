@@ -1,7 +1,7 @@
 {
   "ticket": "pep-oci-registry-provider-comparison",
   "asOf": "2026-12-31",
-  "recommendation": "pilot-ecr-private",
+  "recommendation": "pilot-agent-managed-zot-r2",
   "productionApproved": false,
   "monthly": {
     "units": "GiB, USD",
@@ -19,9 +19,6 @@
     "publicPulls": 500,
     "r2ClassA": 10000,
     "r2ClassB": 100000,
-    "operatorHourly": 50,
-    "managedHours": 0.25,
-    "selfHostedHours": 2,
     "hostIncludingTransfer": 10
   },
   "scoreOrder": ["operations", "upgradesAndSecurity", "community", "incidentAndSupport", "portability", "migration", "failureContainment"],
@@ -30,7 +27,7 @@
     "dockerHubPro": {"scores": [3,3,3,2,2,2,2], "serviceUsd": 11, "gate": "confirm-fair-use-and-signed-export"},
     "ecr": {"scores": [3,3,3,3,2,2,2], "serviceUsd": 26, "gate": "test-private-publish-and-signed-export"},
     "googleArtifactRegistry": {"scores": [3,3,3,2,2,1,2], "serviceUsd": 46, "gate": "repeat-with-valid-subject-descriptors"},
-    "zotR2": {"scores": [1,1,2,1,3,2,1], "serviceUsd": 16.48, "afterRateChangeUsd": 16.86, "gate": "prove-host-failover-and-restore"}
+    "zotR2": {"scores": [1,1,2,1,3,2,1], "storageAndRequestsUsd": 6.48, "serviceUsd": 16.48, "afterRateChangeUsd": 16.86, "gate": "prove-agent-rollback-host-failover-and-restore"}
   },
   "evidence": {
     "local": "scorecard.json",
