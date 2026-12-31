@@ -529,7 +529,16 @@ describe("Engineering platform adoption", () => {
     const blueprint = resolveProjectProfile(profile, contracts, receipt.blueprint.effective_at);
     expect(blueprint).toEqual(receipt.blueprint);
     expect(blueprint.ownership.owned_paths).not.toContain("ui/content/projects/personal-engineering-platform");
-    expect(blueprint.catalog.system.source_paths).toContain(".mise.toml");
+    expect(profile.source_groups).toHaveLength(3);
+    for (const group of profile.source_groups) {
+      const id = `component:personal-engineering-platform/${group.id}`;
+      expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+        id, source_paths: expect.arrayContaining(group.paths),
+      }));
+      expect(blueprint.catalog.system.source_paths).toEqual(expect.arrayContaining(group.paths));
+      expect(blueprint.components.some((item) => item.stable_id === id)).toBe(false);
+      for (const source of group.paths) expect(blueprint.ownership.owned_paths).not.toContain(source);
+    }
     expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
       id: "component:personal-engineering-platform/project-generator",
       decision_refs: expect.arrayContaining(["personal-engineering-platform:028-copier-monorepo-scaffolding"]),

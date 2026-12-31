@@ -39,6 +39,7 @@ import {
   normalizeSlug,
 } from "ts-base/strings";
 import { parse } from "yaml";
+import { repositoryPathSchema } from "./contracts.js";
 import { SHARED_MANIFEST_PATHS } from "./manifests.js";
 import { z } from "zod";
 
@@ -495,6 +496,11 @@ const projectProfileVersion1FieldsSchema = z
       .strict(),
     artifacts: artifactsSchema.optional(),
     components: z.array(componentSchema).min(1),
+    source_groups: z.array(z.object({
+      id: slugSchema,
+      name: z.string().min(1),
+      paths: z.array(repositoryPathSchema).min(1),
+    }).strict()).default([]),
     preview_links: z.array(previewLinkSchema).default([]),
     layers: z.array(layerUseSchema).min(1),
     requirements: z.array(slugSchema).default([]),
@@ -543,8 +549,13 @@ type ProjectProfileInput =
 
 function validateProfile(profile: ProjectProfileInput, context: z.RefinementCtx): void {
   addDuplicateIssues(
-    profile.components.map(({ id }) => id),
+    [...profile.components, ...profile.source_groups].map(({ id }) => id),
     "component ids",
+    context,
+  );
+  addDuplicateIssues(
+    profile.source_groups.flatMap(({ paths }) => paths),
+    "source group paths",
     context,
   );
   addDuplicateIssues(
@@ -1037,6 +1048,9 @@ function resolveDeliveryEvidence(
   }
   for (const component of components) {
     subjectPaths.set(component.stable_id, [component.path]);
+  }
+  for (const group of profile.source_groups) {
+    subjectPaths.set(`component:${projectId}/${group.id}`, group.paths);
   }
   for (const workload of workloads) {
     const id = `workload:${projectId}/${workload.workload.id}`;
@@ -1686,8 +1700,21 @@ function resolveSystemRecord(
     kind: "system",
     name: profile.project.name,
     project: `project:${profile.project.id}`,
-    source_paths: [...new Set([...extraPaths, ...components.map((item) => item.path)])].toSorted(compareStrings),
+    source_paths: [...new Set([
+      ...extraPaths,
+      ...components.map((item) => item.path),
+      ...profile.source_groups.flatMap(({ paths }) => paths),
+    ])].toSorted(compareStrings),
   };
+}
+
+function assertSourceGroupPaths(profile: ProjectProfile, ownedPaths: string[]): void {
+  const claimed = [...ownedPaths];
+  for (const source of profile.source_groups.flatMap(({ paths }) => paths)) {
+    const conflict = claimed.find((other) => pathsOverlap(other, source));
+    if (conflict) throw new Error(`Source group path '${source}' overlaps '${conflict}'`);
+    claimed.push(source);
+  }
 }
 
 export function resolveProjectProfile(
@@ -1728,6 +1755,21 @@ export function resolveProjectProfile(
       : { mount_path: component.mount_path }),
     relations: [{ type: "part_of", target: `system:${profile.project.id}/${profile.project.kind}` }],
   }));
+  // Shared sources appear in the catalog without granting template ownership.
+  const orderedGroups = profile.source_groups.toSorted((left, right) => compareStrings(left.id, right.id));
+  const groupRecords = orderedGroups.map((group) => {
+    const id = `component:${profile.project.id}/${group.id}`;
+    return {
+      ...annotations(id),
+      id,
+      kind: "component",
+      name: group.name,
+      project: `project:${profile.project.id}`,
+      source_paths: group.paths.toSorted(compareStrings),
+      relations: [{ type: "part_of", target: `system:${profile.project.id}/${profile.project.kind}` }],
+    };
+  });
+  componentRecords.push(...groupRecords);
   const deliveryTargetRecords =
     deliveryEvidence?.targets.map((target) => ({
       id: target.id,
@@ -1760,6 +1802,7 @@ export function resolveProjectProfile(
         : []),
     ]),
   ].toSorted(compareStrings);
+  assertSourceGroupPaths(profile, ownedPaths);
   const otelRuntime = profile.opentelemetry.runtime;
   const transport = otelRuntime ? contracts.opentelemetry.transport.runtime_defaults[otelRuntime] : undefined;
   if (otelRuntime && !transport) throw new Error(`OpenTelemetry runtime '${otelRuntime}' has no current transport default`);

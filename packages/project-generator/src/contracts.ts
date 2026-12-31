@@ -32,7 +32,7 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   ]),
 );
 
-const repositoryPathSchema = z.string().min(1).superRefine((value, context) => {
+export const repositoryPathSchema = z.string().min(1).superRefine((value, context) => {
   const normalized = value.replaceAll("\\", "/");
   const segments = normalized.split("/");
   if (

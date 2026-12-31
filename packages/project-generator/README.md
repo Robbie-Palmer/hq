@@ -208,6 +208,12 @@ component `bootstrap-infrastructure` uses `bootstrap` to resolve to
 `terraform/roots/bootstrap-infrastructure`. The layout contract supplies the
 parent directory in both cases.
 
+Use `source_groups` for shared files that have no single movable root.
+Each group has an `id`, a `name` and repository-relative `paths`. The catalog
+and receipt record the group as a component. Its paths must match the source
+inventory and cannot overlap another group or a component directory.
+Copier does not gain permission to rewrite or move these paths.
+
 ## Move an adopted component
 
 Run profile reconciliation after changing the layout for an existing component.

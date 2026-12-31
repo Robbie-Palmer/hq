@@ -390,6 +390,18 @@ describe("project profile contracts", () => {
 });
 
 describe("project profile resolution", () => {
+  it("rejects unsafe or ambiguous source groups", () => {
+    const group = (paths: string[], id = "shared") => profile({
+      source_groups: [{ id, name: "Shared sources", paths }],
+    });
+    expect(() => group(["../outside"])).toThrow();
+    expect(() => group(["scripts"], "api")).toThrow("component ids");
+    expect(() => group(["scripts", "scripts"])).toThrow("source group paths");
+    for (const paths of [["scripts", "scripts/test.ts"], ["workers/api/index.ts"]]) {
+      expect(() => resolveProjectProfile(group(paths), contracts(), effectiveAt)).toThrow("overlaps");
+    }
+  });
+
   it("resolves stable repository, task, catalog, Nix, and telemetry declarations", () => {
     const blueprint = resolveProjectProfile(profile(), contracts(), effectiveAt);
     expect(blueprint.project.stable_id).toBe("project:sample-app");
@@ -501,9 +513,15 @@ describe("project profile resolution", () => {
   });
 
   it("serializes equivalent profiles byte-for-byte regardless of source ordering", () => {
-    const first = profile();
+    const first = profile({
+      source_groups: [
+        { id: "tools", name: "Tools", paths: ["scripts"] },
+        { id: "config", name: "Config", paths: [".mise.toml"] },
+      ],
+    });
     const second = projectProfileSchema.parse({
       ...first,
+      source_groups: first.source_groups.toReversed(),
       components: [...first.components].reverse(),
       layers: [...first.layers].reverse(),
       requirements: [...first.requirements].reverse(),

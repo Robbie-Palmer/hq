@@ -29,6 +29,7 @@ additional_roots:
   - "_typos.toml"
   - "api-governance"
   - "biome.json"
+  - "codecov.yml"
   - "copier-templates"
   - "copier.yml"
   - "data-pipelines/README.md"
@@ -41,10 +42,12 @@ additional_roots:
   - "patches"
   - "pnpm-lock.yaml"
   - "pnpm-workspace.yaml"
+  - "pyproject.toml"
   - "renovate.json"
   - "scripts"
   - "sonar-project.properties"
   - "t3.json"
+  - "uv.lock"
 
 components:
   # Components already represented by project profiles and Copier receipts.
@@ -392,6 +395,7 @@ components:
       - "_typos.toml"
       - "api-governance"
       - "biome.json"
+      - "codecov.yml"
       - "data-pipelines/README.md"
       - "docs"
       - "infra/README.md"
@@ -406,9 +410,9 @@ components:
       - "sonar-project.properties"
       - "t3.json"
     toolchains: [ "content", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "repository-governance" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/project-generator"
     project: "project:personal-engineering-platform"
@@ -598,17 +602,17 @@ components:
     project: "project:personal-engineering-platform"
     paths: [ "cpp/.clang-format", "cpp/.clang-tidy", "cpp/.editorconfig", "cpp/README.md", "cpp/mise.toml" ]
     toolchains: [ "cpp" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "cpp-workspace" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/python-pipeline-workspace"
     project: "project:personal-engineering-platform"
-    paths: [ "ml-pipelines/.env.example", "ml-pipelines/README.md", "ml-pipelines/dvc-tool", "ml-pipelines/mise.toml", "ml-pipelines/scripts" ]
+    paths: [ "ml-pipelines/.env.example", "ml-pipelines/README.md", "ml-pipelines/dvc-tool", "ml-pipelines/mise.toml", "ml-pipelines/scripts", "pyproject.toml", "uv.lock" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "python-pipeline-workspace" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   # Project code that has not yet been adopted into a Copier receipt.
   - id: "component:agent-coordinator/agent-auth"
