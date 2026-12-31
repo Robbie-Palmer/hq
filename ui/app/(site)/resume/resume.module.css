@@ -272,10 +272,33 @@
   text-decoration: none;
 }
 
+.projectHeading > a:first-child {
+  text-decoration: underline;
+  text-decoration-color: #a1a1aa;
+  text-underline-offset: 1.2px;
+}
+
 .projectHeading svg {
   width: 2.6mm;
   height: 2.6mm;
   color: #71717a;
+}
+
+.projectHeading .projectAction {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6mm;
+  color: #71717a;
+  font-size: 6.2pt;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.projectHeading .projectAction svg {
+  width: 2.2mm;
+  height: 2.2mm;
 }
 
 .projectEntry > p:not(.technologyLine, .projectCompany) {
@@ -310,20 +333,6 @@
   font-size: 7pt;
 }
 
-.pageFooter {
-  position: absolute;
-  right: 13mm;
-  bottom: 5mm;
-  left: 13mm;
-  display: flex;
-  justify-content: space-between;
-  padding-top: 1.6mm;
-  border-top: 1px solid #e4e4e7;
-  color: #a1a1aa;
-  font-size: 6.2pt;
-  letter-spacing: 0.02em;
-}
-
 @media (max-width: 860px) {
   .shell {
     padding-inline: 0;
@@ -347,11 +356,6 @@
     min-width: 0;
     min-height: 0;
     padding: 1.5rem;
-  }
-
-  .pageFooter {
-    position: static;
-    margin-top: 2rem;
   }
 }
 
@@ -452,10 +456,5 @@
     padding-left: 6mm;
     border-top: 0;
     border-left: 1px solid #d4d4d8;
-  }
-
-  .pageFooter {
-    position: absolute;
-    margin-top: 0;
   }
 }
