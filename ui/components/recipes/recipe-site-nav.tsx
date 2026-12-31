@@ -20,14 +20,16 @@ export function RecipeSiteNav() {
 
   if (isPending) {
     return (
-      <div className="order-2 hidden min-w-0 flex-1 items-center gap-4 overflow-hidden md:flex">
-        <Skeleton className="h-6 w-20" />
-        <Skeleton className="h-6 w-16" />
-        <Skeleton className="h-6 w-24" />
+      <>
+        <div className="order-2 hidden min-w-0 flex-1 items-center gap-4 overflow-hidden md:flex">
+          <Skeleton className="h-6 w-20" />
+          <Skeleton className="h-6 w-16" />
+          <Skeleton className="h-6 w-24" />
+        </div>
         <output aria-label="Loading recipe navigation" className="sr-only">
           Loading recipe navigation…
         </output>
-      </div>
+      </>
     );
   }
 
