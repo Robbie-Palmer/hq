@@ -73,21 +73,24 @@ def test_decoder_failure_falls_back_for_rest_of_run(
     cuda_batches: int,
     cpu_coordinates: list[tuple[tuple[int, int], ...]],
 ) -> None:
-    torch = MagicMock()
+    torch = MagicMock(int16=np.int16, abs=np.abs)
     torch.zeros.return_value.__iadd__.return_value = torch.zeros.return_value
     torch.zeros.return_value.item.return_value = 12.5
     torch.cuda.max_memory_reserved.return_value = 1024
     decoder = MagicMock()
     model = MagicMock()
     slide = MagicMock()
+    rgb = np.array([[[[0, 45, 255]]]], dtype=np.uint8)
+    pixels = SimpleNamespace(to=rgb.astype)
     gpu_batch = MagicMock(
-        side_effect=[MagicMock()] * successful_decodes + [DeviceDecodeUnavailableError("bad frame")]
+        side_effect=[pixels] * successful_decodes + [DeviceDecodeUnavailableError("bad frame")]
     )
-    host_batch = MagicMock()
+    host_batch = MagicMock(return_value=pixels)
     monkeypatch.setattr("wsi_analysis.dicom_inference._decoder_for", lambda *_: (decoder, None))
-    monkeypatch.setattr("wsi_analysis.dicom_inference._check_cuda_pixels", lambda *_: 1)
     monkeypatch.setattr("wsi_analysis.dicom_inference._device_batch", gpu_batch)
     monkeypatch.setattr("wsi_analysis.dicom_inference._host_batch", host_batch)
+    model_result = MagicMock(return_value=0.0)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._model_result", model_result)
 
     result = _run(torch, model, slide, level, InferenceOptions(decode="cuda", batch_size=2), "cuda")
 
@@ -97,10 +100,13 @@ def test_decoder_failure_falls_back_for_rest_of_run(
         6,
     )
     assert result.fallback_reason == "bad frame"
-    assert result.cuda_pixel_oracle_max_error == 1
+    assert result.cuda_pixel_oracle_max_error == 0
     assert result.peak_torch_cuda_reserved_bytes == 1024
     assert gpu_batch.call_count == successful_decodes + 1
-    assert [call.args[3] for call in host_batch.call_args_list] == cpu_coordinates
+    reference_requests = [call.args[3] for call in host_batch.call_args_list]
+    assert reference_requests[0] == ((0, 0), (1, 0))
+    assert reference_requests[-len(cpu_coordinates) :] == cpu_coordinates
+    assert model_result.call_count == 4
 
 
 @pytest.mark.parametrize("channel_error", [1, 2])
@@ -135,16 +141,77 @@ def test_pixel_gate_selects_decode_path(
         assert (report.cpu_batches, report.cuda_batches) == (0, 2)
         assert report.cuda_pixel_oracle_max_error == 1
         assert report.fallback_reason is None
-        assert host_batch.call_count == 1  # CPU reference for the pixel check.
-        assert device_batch.call_count == 4  # Pixel check, warm-up, and two timed batches.
+        assert host_batch.call_count == 3  # Warm-up and two timed CPU references.
+        assert device_batch.call_count == 3
     else:
         assert (report.cpu_batches, report.cuda_batches) == (2, 0)
-        assert report.cuda_pixel_oracle_max_error is None
+        assert report.cuda_pixel_oracle_max_error == 2
         assert (
             report.fallback_reason == "CUDA pixels differ from CPU reference (max channel error 2)"
         )
-        assert host_batch.call_count == 4
+        assert host_batch.call_count == 3
         assert device_batch.call_count == 1
+
+
+def test_later_tile_missed_by_sample_never_reaches_model(
+    monkeypatch: pytest.MonkeyPatch,
+    level: DicomLevelMetadata,
+) -> None:
+    # Slide 1 first failed at raster index 148 (36, 2) in the 512-tile Vector run.
+    level = DicomLevelMetadata(
+        0,
+        0,
+        (14400, 14770),
+        (256, 256),
+        (0.2501, 0.2501),
+        3306,
+        level.transfer_syntax_uid,
+        "YBR_ICT",
+        level.dimension_organization_type,
+        level.decoder,
+    )
+    options = InferenceOptions(decode="cuda", batch_size=4, batches=128)
+    coordinates = _batch_coordinates(level, options)
+    mismatch = (36, 2)
+    assert coordinates[148] == mismatch
+    assert mismatch not in coordinates[::32]
+
+    torch = MagicMock(int16=np.int16, abs=np.abs)
+    torch.zeros.return_value.__iadd__.return_value = torch.zeros.return_value
+    torch.zeros.return_value.item.return_value = 12.5
+
+    def pixels(value: int) -> SimpleNamespace:
+        return SimpleNamespace(to=np.array([[[[value, 45, 255]]]], dtype=np.uint8).astype)
+
+    cpu_rgb, accepted_rgb, rejected_rgb = pixels(2), pixels(1), pixels(0)
+    host_batch = MagicMock(return_value=cpu_rgb)
+
+    def decode(
+        _torch: object,
+        _slide: object,
+        _level: object,
+        tiles: tuple[tuple[int, int], ...],
+        _decoder: object,
+    ) -> SimpleNamespace:
+        return rejected_rgb if mismatch in tiles else accepted_rgb
+
+    device_batch = MagicMock(side_effect=decode)
+    model_result = MagicMock(return_value=0.0)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._decoder_for", lambda *_: (MagicMock(), None))
+    monkeypatch.setattr("wsi_analysis.dicom_inference._host_batch", host_batch)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._device_batch", device_batch)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._model_result", model_result)
+
+    report = _run(torch, MagicMock(), MagicMock(), level, options, "cuda")
+
+    assert device_batch.call_args.args[3][0] == mismatch
+    assert (report.cuda_batches, report.cpu_batches) == (37, 91)
+    assert report.cuda_pixel_oracle_max_error == 2
+    assert report.fallback_reason is not None
+    assert host_batch.call_count == 129
+    assert [call.args[2] for call in model_result.call_args_list] == (
+        [accepted_rgb] * 38 + [cpu_rgb] * 91
+    )
 
 
 def test_device_batch_packs_on_stream(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from importlib import import_module
 from itertools import islice, product
 from pathlib import Path
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field
 from wsi_analysis.models import DicomInferenceReport, InferenceDevice
 
 _JPEG_2000 = frozenset({"1.2.840.10008.1.2.4.90", "1.2.840.10008.1.2.4.91"})
+_MAX_CHANNEL_ERROR = 1
 _Tile = tuple[int, int]
 
 
@@ -110,50 +112,37 @@ def _model_result(torch: Any, model: Any, pixels: Any) -> Any:
     return model(inputs).sum()
 
 
-def _check_cuda_pixels(
-    torch: Any,
-    slide: DicomSlide,
-    level: DicomLevelMetadata,
-    coordinates: tuple[_Tile, ...],
-    decoder: NvImageCodecDecoder,
-) -> int:
-    expected = _host_batch(torch, slide, level, coordinates, "cuda")
-    actual = _device_batch(torch, slide, level, coordinates, decoder)
-    max_error = int(torch.abs(expected.to(torch.int16) - actual.to(torch.int16)).max().item())
-    if max_error > 1:
-        raise DeviceDecodeUnavailableError(
-            f"CUDA pixels differ from CPU reference (max channel error {max_error})"
-        )
-    return max_error
+@dataclass(slots=True)
+class _BatchReader:
+    decoder: NvImageCodecDecoder | None
+    fallback_reason: str | None
+    pixel_error: int | None = None
 
-
-def _warm_up(
-    torch: Any,
-    model: Any,
-    slide: DicomSlide,
-    level: DicomLevelMetadata,
-    options: InferenceOptions,
-    device: InferenceDevice,
-    coordinates: tuple[_Tile, ...],
-) -> tuple[NvImageCodecDecoder | None, str | None, int | None]:
-    decoder, fallback = _decoder_for(options, device, level)
-    oracle_max_error = None
-    warmup = coordinates[: options.batch_size]
-    with torch.inference_mode():
-        if decoder is not None:
-            try:
-                # Use spread-out coordinates for the untimed, per-slide color check.
-                stride = max(1, len(coordinates) // 16)
-                oracle_max_error = _check_cuda_pixels(
-                    torch, slide, level, coordinates[::stride][:16], decoder
-                )
-                _model_result(torch, model, _device_batch(torch, slide, level, warmup, decoder))
-            except DeviceDecodeUnavailableError as error:
-                fallback = str(error)
-                decoder = None
-        if decoder is None:
-            _model_result(torch, model, _host_batch(torch, slide, level, warmup, device))
-    return decoder, fallback, oracle_max_error
+    def read(
+        self,
+        torch: Any,
+        slide: DicomSlide,
+        level: DicomLevelMetadata,
+        coordinates: tuple[_Tile, ...],
+        device: InferenceDevice,
+    ) -> Any:
+        expected = _host_batch(torch, slide, level, coordinates, device)
+        if self.decoder is None:
+            return expected
+        try:
+            actual = _device_batch(torch, slide, level, coordinates, self.decoder)
+        except DeviceDecodeUnavailableError as error:
+            self.fallback_reason = str(error)
+        else:
+            error = int(torch.abs(expected.to(torch.int16) - actual.to(torch.int16)).max().item())
+            self.pixel_error = max(self.pixel_error or 0, error)
+            if error <= _MAX_CHANNEL_ERROR:
+                return actual
+            self.fallback_reason = (
+                f"CUDA pixels differ from CPU reference (max channel error {error})"
+            )
+        self.decoder = None
+        return expected
 
 
 def _run(
@@ -167,9 +156,10 @@ def _run(
     coordinates = _batch_coordinates(level, options)
     if not coordinates:
         raise ValueError("the selected DICOM level has no complete native tiles")
-    decoder, fallback, oracle_max_error = _warm_up(
-        torch, model, slide, level, options, device, coordinates
-    )
+    reader = _BatchReader(*_decoder_for(options, device, level))
+    with torch.inference_mode():
+        warmup = reader.read(torch, slide, level, coordinates[: options.batch_size], device)
+        _model_result(torch, model, warmup)
     cuda_batches = 0
     cpu_batches = 0
     scores = torch.zeros((), device=device)
@@ -181,15 +171,8 @@ def _run(
     with torch.inference_mode():
         for offset in range(0, len(coordinates), options.batch_size):
             tiles = coordinates[offset : offset + options.batch_size]
-            pixels = None
-            if decoder is not None:
-                try:
-                    pixels = _device_batch(torch, slide, level, tiles, decoder)
-                except DeviceDecodeUnavailableError as error:
-                    fallback = str(error)
-                    decoder = None
-            if pixels is None:
-                pixels = _host_batch(torch, slide, level, tiles, device)
+            pixels = reader.read(torch, slide, level, tiles, device)
+            if reader.decoder is None:
                 cpu_batches += 1
             else:
                 cuda_batches += 1
@@ -199,8 +182,8 @@ def _run(
     return DicomInferenceReport(
         device=device,
         decode_requested=options.decode,
-        fallback_reason=fallback,
-        cuda_pixel_oracle_max_error=oracle_max_error,
+        fallback_reason=reader.fallback_reason,
+        cuda_pixel_oracle_max_error=reader.pixel_error,
         cpu_batches=cpu_batches,
         cuda_batches=cuda_batches,
         tiles=len(coordinates),
