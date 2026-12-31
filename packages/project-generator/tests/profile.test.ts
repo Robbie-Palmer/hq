@@ -513,9 +513,15 @@ describe("project profile resolution", () => {
   });
 
   it("serializes equivalent profiles byte-for-byte regardless of source ordering", () => {
-    const first = profile();
+    const first = profile({
+      source_groups: [
+        { id: "tools", name: "Tools", paths: ["scripts"] },
+        { id: "config", name: "Config", paths: [".mise.toml"] },
+      ],
+    });
     const second = projectProfileSchema.parse({
       ...first,
+      source_groups: first.source_groups.toReversed(),
       components: [...first.components].reverse(),
       layers: [...first.layers].reverse(),
       requirements: [...first.requirements].reverse(),

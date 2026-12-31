@@ -210,19 +210,43 @@ function matchingPaths(paths: string[], expected: string[]): boolean {
   );
 }
 
+async function validateProfileCoverage(
+  repositoryRoot: string,
+  profilePath: string | undefined,
+  components: SourceInventoryComponent[],
+): Promise<string[]> {
+  const profile = profilePath && await pathExists(path.join(repositoryRoot, profilePath))
+    ? await loadYaml<ProfileDeclaration>(repositoryRoot, profilePath)
+    : undefined;
+  const issues = await Promise.all(components.map((component) =>
+    validateComponentCoverage(repositoryRoot, component, profile),
+  ));
+  const result = issues.flat();
+  for (const group of profile?.source_groups ?? []) {
+    const id = `component:${profile?.project?.id}/${group.id}`;
+    const owner = components.find((component) =>
+      component.id === id && component.profile?.component_id === group.id,
+    );
+    if (!owner) {
+      result.push(`Profile '${profilePath}' declares source group '${id}' without an inventory reference`);
+    }
+  }
+  return result;
+}
+
 async function validateComponentCoverage(
   repositoryRoot: string,
   component: SourceInventoryComponent,
+  profile: ProfileDeclaration | undefined,
 ): Promise<string[]> {
   const { profile: reference } = component;
   if (!reference) return validateReceiptCoverage(repositoryRoot, component, false);
-  if (!(await pathExists(path.join(repositoryRoot, reference.path)))) {
+  if (!profile) {
     return [
       `Component '${component.id}' references missing profile '${reference.path}'`,
       ...await validateReceiptCoverage(repositoryRoot, component, false),
     ];
   }
-  const profile = await loadYaml<ProfileDeclaration>(repositoryRoot, reference.path);
   const group = profile.source_groups?.find(({ id }) => id === reference.component_id);
   const issues = await validateReceiptCoverage(repositoryRoot, component, !!group);
   const expectedProject = component.project.replace(/^project:/, "");
@@ -396,15 +420,14 @@ export async function validateSourceInventory(
   inventory: SourceInventory,
 ): Promise<string[]> {
   const claims = claimsFor(inventory);
+  const byProfile = Map.groupBy(inventory.components, (component) => component.profile?.path);
   const checks = await Promise.all([
     validateClaimsExist(repositoryRoot, claims),
     validateProjectOwners(repositoryRoot, inventory),
     validateCoverage(repositoryRoot, inventory, claims),
-    Promise.all(
-      inventory.components.map((component) =>
-        validateComponentCoverage(repositoryRoot, component),
-      ),
-    ).then((issues) => issues.flat()),
+    ...Array.from(byProfile, ([profilePath, components]) =>
+      validateProfileCoverage(repositoryRoot, profilePath, components),
+    ),
   ]);
   return [...validateClaimStructure(inventory, claims), ...checks.flat()].sort(
     compareStrings,

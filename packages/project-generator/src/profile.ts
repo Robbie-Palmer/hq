@@ -1756,7 +1756,8 @@ export function resolveProjectProfile(
     relations: [{ type: "part_of", target: `system:${profile.project.id}/${profile.project.kind}` }],
   }));
   // Shared sources appear in the catalog without granting template ownership.
-  const groupRecords = profile.source_groups.map((group) => {
+  const orderedGroups = profile.source_groups.toSorted((left, right) => compareStrings(left.id, right.id));
+  const groupRecords = orderedGroups.map((group) => {
     const id = `component:${profile.project.id}/${group.id}`;
     return {
       ...annotations(id),

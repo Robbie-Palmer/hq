@@ -219,6 +219,34 @@ blueprint:
             type: part_of
         source_paths:
           - packages/ui
+      - id: component:personal-engineering-platform/cpp-workspace
+        kind: component
+        name: C++ workspace
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - cpp/.clang-format
+          - cpp/.clang-tidy
+          - cpp/.editorconfig
+          - cpp/README.md
+          - cpp/mise.toml
+      - id: component:personal-engineering-platform/python-pipeline-workspace
+        kind: component
+        name: Python pipeline workspace
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - ml-pipelines/.env.example
+          - ml-pipelines/README.md
+          - ml-pipelines/dvc-tool
+          - ml-pipelines/mise.toml
+          - ml-pipelines/scripts
+          - pyproject.toml
+          - uv.lock
       - id: component:personal-engineering-platform/repository-governance
         kind: component
         name: Repository governance
@@ -269,34 +297,6 @@ blueprint:
           - scripts
           - sonar-project.properties
           - t3.json
-      - id: component:personal-engineering-platform/cpp-workspace
-        kind: component
-        name: C++ workspace
-        project: project:personal-engineering-platform
-        relations:
-          - target: system:personal-engineering-platform/platform
-            type: part_of
-        source_paths:
-          - cpp/.clang-format
-          - cpp/.clang-tidy
-          - cpp/.editorconfig
-          - cpp/README.md
-          - cpp/mise.toml
-      - id: component:personal-engineering-platform/python-pipeline-workspace
-        kind: component
-        name: Python pipeline workspace
-        project: project:personal-engineering-platform
-        relations:
-          - target: system:personal-engineering-platform/platform
-            type: part_of
-        source_paths:
-          - ml-pipelines/.env.example
-          - ml-pipelines/README.md
-          - ml-pipelines/dvc-tool
-          - ml-pipelines/mise.toml
-          - ml-pipelines/scripts
-          - pyproject.toml
-          - uv.lock
     system:
       decision_refs:
         - personal-engineering-platform:032-monorepo-project-package-layout

@@ -126,6 +126,25 @@ describe("managed source inventory", () => {
     ]);
   });
 
+  it("rejects a profile group claiming paths inventoried under another component", async () => {
+    const root = await fixtureRepository();
+    const profilePath = "ui/content/projects/alpha/project-profile.yaml";
+    await appendFile(path.join(root, profilePath), `source_groups:
+  - id: unlisted
+    paths: [packages/planned]
+`);
+    await appendFile(path.join(root, ".copier/projects/alpha.yml"), `  catalog:
+    components:
+      - id: component:alpha/unlisted
+        kind: component
+        project: project:alpha
+        source_paths: [packages/planned]
+`);
+    await expect(validateSourceInventory(root, inventory())).resolves.toEqual([
+      `Profile '${profilePath}' declares source group 'component:alpha/unlisted' without an inventory reference`,
+    ]);
+  });
+
   it("falls back to filesystem discovery outside a Git checkout", async () => {
     const root = await fixtureRepository(false);
 
