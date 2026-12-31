@@ -141,7 +141,8 @@ export function buildVulnerabilityWorkerPrompt(
     `The current ${decision.alert.severity} Dependabot alert is #${String(decision.alert.number)} for ${decision.alert.package.name} in ${decision.repository.fullName}.`,
     proposal,
     "Claim only this incident and follow AGENTS.md plus docs/runbooks/agent-coordinator-hq-delivery.md.",
-    "Complete the implementation, review loop, merge, deployment, production proof, and final alert recheck. Record exact evidence or request precise attention when policy or authority blocks a safe result.",
+    "Attach the implementation PR early. Complete the review loop, merge, deployment, production proof, and final alert recheck.",
+    "Accept a deployed descendant only after verifying ancestry, the retained fix, and production health. Summarize proof in one Work Graph note and release without waiting for missing audit events. Request attention if safe resolution is blocked.",
   ].join(" ");
 }
 
