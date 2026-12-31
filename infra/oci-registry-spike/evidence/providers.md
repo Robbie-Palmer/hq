@@ -1,11 +1,14 @@
 # OCI registry providers, 31 December 2026
 
-**Pilot zot on R2 with agent-managed maintenance.** It passed the live
-storage and recovery checks, and the modeled bill falls below ECR's on
-one host. Docker Hub Pro is cheaper with a dedicated host for zot. Prefer
-Hub if the individual plan covers automated publishing and the signed
-release survives promotion, expiry and recovery. Keep ECR as the regional
-managed option if host failover or agent recovery falls short.
+**Use GHCR by default for container images.** GitHub currently includes
+image storage and transfer. The existing Actions identity can publish
+without a separate registry account. Qualify charts, ModelKits and signed
+bundles through a private export and recovery drill before adopting those
+classes. Native discovery failed on the public probe. Test digest-derived
+fallback tags against the same verification requirements.
+
+Keep zot on R2 as the exit path if pricing changes or an artifact fails
+verification. Consider ECR where a regional availability commitment matters.
 
 No provider has passed the full
 [PDR 002](https://robbiepalmer.me/projects/personal-engineering-platform/pdrs/002-manage-project-artifacts-through-portable-contracts)
@@ -52,7 +55,7 @@ of $0.0185 raises R2 to $6.86 ($16.86 with the example host) for new subscriptio
 2027 and existing pay-as-you-go subscriptions on 15 March. Free allocations
 can reduce the bill. Include host egress overages even though R2 egress is free.
 
-## Maintenance pilot
+## Self-hosted fallback
 
 Use free or subsidized agents for routine updates, integrity checks and
 restore drills. Track actual incremental agent charges separately if the
@@ -101,8 +104,8 @@ standard client workflows. No paid support response time is assumed.
   [Restore](https://docs.github.com/en/packages/learn-github-packages/deleting-and-restoring-a-package)
   is conditional within 30 days. Public versions over 5,000 downloads need
   support for deletion. GitHub outages could affect both CI and delivery.
-  No numeric registry pull guarantee was verified. Keep GHCR for image-only
-  use where the evidence retrieval path is independently verified.
+  No numeric registry pull guarantee was verified. Verify the evidence retrieval path
+  independently before relying on a signed release.
 - **Google Artifact Registry.** [Regional or multi-region](https://docs.cloud.google.com/artifact-registry/docs/repositories/repo-locations)
   placement, [60-minute access tokens](https://docs.cloud.google.com/artifact-registry/docs/docker/authentication),
   [60,000 requests and 18,000 writes/minute per location](https://docs.cloud.google.com/artifact-registry/quotas),

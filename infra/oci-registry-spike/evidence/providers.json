@@ -1,7 +1,7 @@
 {
   "ticket": "pep-oci-registry-provider-comparison",
   "asOf": "2026-12-31",
-  "recommendation": "pilot-agent-managed-zot-r2",
+  "recommendation": "ghcr-default-images",
   "productionApproved": false,
   "monthly": {
     "units": "GiB, USD",
@@ -23,7 +23,7 @@
   },
   "scoreOrder": ["operations", "upgradesAndSecurity", "community", "incidentAndSupport", "portability", "migration", "failureContainment"],
   "providers": {
-    "ghcr": {"scores": [3,3,3,2,1,1,1], "serviceUsd": null, "imageOnlyUsd": 0, "gate": "native-referrers-unsupported-on-probe"},
+    "ghcr": {"scores": [3,3,3,2,1,1,1], "serviceUsd": null, "imageOnlyUsd": 0, "gate": "verify-tag-fallback-and-private-restore"},
     "dockerHubPro": {"scores": [3,3,3,2,2,2,2], "serviceUsd": 11, "gate": "confirm-fair-use-and-signed-export"},
     "ecr": {"scores": [3,3,3,3,2,2,2], "serviceUsd": 26, "gate": "test-private-publish-and-signed-export"},
     "googleArtifactRegistry": {"scores": [3,3,3,2,2,1,2], "serviceUsd": 46, "gate": "repeat-with-valid-subject-descriptors"},
