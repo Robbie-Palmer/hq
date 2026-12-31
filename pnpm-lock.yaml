@@ -1984,8 +1984,8 @@ importers:
         specifier: 4.16.0
         version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       '@hono/zod-openapi':
-        specifier: 1.6.5
-        version: 1.6.5(hono@4.13.28)(zod@4.6.7)
+        specifier: 1.7.0
+        version: 1.7.0(hono@4.13.28)(zod@4.6.7)
       better-auth:
         specifier: ^1.6.19
         version: 1.7.32(@opentelemetry/api@1.9.1)(@types/react@19.3.4)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.6.4)(@opentelemetry/api@1.9.1)(kysely@0.29.5)(postgres@3.4.9(patch_hash=6a163a62b60b09aeb925cf92d8a9f13923c1a4b3670c2b837b0f0e6866dabbe1)))(next@15.5.29(patch_hash=f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11)(@babel/core@8.0.9)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@24.19.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.17)(vitest@5.0.3)
@@ -2048,8 +2048,8 @@ importers:
         specifier: 4.16.0
         version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       '@hono/zod-openapi':
-        specifier: 1.6.5
-        version: 1.6.5(hono@4.13.28)(zod@4.6.7)
+        specifier: 1.7.0
+        version: 1.7.0(hono@4.13.28)(zod@4.6.7)
       agent-auth:
         specifier: workspace:*
         version: link:../../packages/agent-auth
@@ -2216,8 +2216,8 @@ importers:
         specifier: 4.16.0
         version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       '@hono/zod-openapi':
-        specifier: 1.6.5
-        version: 1.6.5(hono@4.13.28)(zod@4.6.7)
+        specifier: 1.7.0
+        version: 1.7.0(hono@4.13.28)(zod@4.6.7)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(supports-color@10.2.2)(zod@4.6.7)
@@ -3699,8 +3699,8 @@ packages:
     peerDependencies:
       hono: 4.13.28
 
-  '@hono/zod-openapi@1.6.5':
-    resolution: {integrity: sha512-Yj8QSuo8YLVKPLg5gGvPXcLZPH9Sy26GAzbeYkaDJSt3TWGJ7kSpVwPXvU4tjDj/2ZjlejKdUUzJbGdiBxr48A==}
+  '@hono/zod-openapi@1.7.0':
+    resolution: {integrity: sha512-D+RiCtLq3mMAgbxBnIggm/e8gXaT3vyN7YWmW2VqCVm9k2VZuFMSHB+5IEQ7CjdUbUzDBXco7LLLvZbTw6HVGg==}
     engines: {node: '>=16.0.0'}
     peerDependencies:
       hono: 4.13.28
@@ -13272,7 +13272,7 @@ snapshots:
     dependencies:
       hono: 4.13.28
 
-  '@hono/zod-openapi@1.6.5(hono@4.13.28)(zod@4.6.7)':
+  '@hono/zod-openapi@1.7.0(hono@4.13.28)(zod@4.6.7)':
     dependencies:
       '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.6.7)
       '@hono/zod-validator': 0.9.3(hono@4.13.28)(zod@4.6.7)
