@@ -57,4 +57,48 @@ for (const width of [360, 390]) {
         .evaluate((el) => el.getBoundingClientRect().bottom),
     ).toBeLessThanOrEqual(navTop);
   });
+
+  test(`signed-out recipe search fits in the first screen at ${width}px`, async ({
+    createPreviewSession,
+  }) => {
+    const { page } = await createPreviewSession();
+    await page.setViewportSize({ width, height: 680 });
+    await page.goto("/recipes");
+    await expect(
+      page.getByRole("link", { name: "Browse activity" }),
+    ).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(page.getByPlaceholder(/^Search .*recipes/)).toBeInViewport({
+      ratio: 1,
+    });
+  });
+
+  test(`shopping controls stay compact at ${width}px`, async ({
+    createPreviewSession,
+  }) => {
+    const { page } = await createPreviewSession("user-with-recipes");
+    await page.setViewportSize({ width, height: 680 });
+    await page.goto("/recipes/shopping");
+    const title = page.getByRole("heading", { name: "Shopping list." });
+    await expect(page.getByPlaceholder(/^Add an item/)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const share = page.getByRole("link", { name: "share with a household" });
+    await expect(share).toBeVisible();
+    const center = (el: Element) => {
+      const rect = el.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    };
+    expect(
+      Math.abs((await title.evaluate(center)) - (await share.evaluate(center))),
+    ).toBeLessThan(5);
+    const picker = page.getByRole("heading", { name: "Add recipes." });
+    const gap = await picker.evaluate((el) => {
+      const list = el.closest("section")?.previousElementSibling;
+      if (!list) throw new Error("Missing shopping list before recipe picker");
+      return (
+        el.getBoundingClientRect().top - list.getBoundingClientRect().bottom
+      );
+    });
+    expect(gap).toBeLessThanOrEqual(24);
+  });
 }

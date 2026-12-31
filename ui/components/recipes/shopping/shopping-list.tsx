@@ -274,7 +274,7 @@ function ExtrasSection({
     ...extras.filter((e) => e.checked),
   ];
   return (
-    <div className="mt-6">
+    <div className="mt-3 sm:mt-6">
       {showItems && <SectionHeading title="added items" />}
       {showItems && extras.length > 0 && (
         <div className="mt-1">
@@ -461,7 +461,7 @@ export function ShoppingList({
   }
 
   return (
-    <div className="rounded-xl border-[1.25px] border-[var(--line-strong)] bg-[var(--card)] p-4 sm:p-6">
+    <div className="rounded-xl border-[1.25px] border-[var(--line-strong)] bg-[var(--card)] p-3 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="rt-mono text-[var(--ink-3)]">{list.stats}</p>
         <div className="flex flex-wrap gap-1.5">

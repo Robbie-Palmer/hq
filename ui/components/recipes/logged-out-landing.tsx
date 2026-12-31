@@ -50,23 +50,21 @@ export function LoggedOutLanding({
 
   return (
     <div className="w-full max-w-full overflow-x-clip">
-      <section className="container mx-auto grid min-w-0 max-w-7xl items-center gap-12 overflow-x-clip px-4 pt-8 pb-10 sm:pt-10 sm:pb-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:py-8">
+      <section className="container mx-auto grid min-w-0 max-w-7xl items-center gap-5 sm:gap-12 overflow-x-clip px-4 pt-4 pb-3 sm:pt-10 sm:pb-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:py-8">
         <div className="min-w-0 max-w-3xl">
-          <p className="rt-mono text-[var(--terracotta)]">
+          <p className="rt-mono hidden sm:block text-[var(--terracotta)]">
             A recipe box built for real life
           </p>
-          <h1 className="rt-display mt-4 break-words text-6xl leading-[0.82] tracking-[-0.035em] min-[380px]:text-[4.25rem] sm:text-[clamp(4.25rem,10vw,7.75rem)] sm:leading-[0.78]">
+          <h1 className="rt-display sm:mt-4 break-words text-4xl tracking-[-0.035em] sm:text-[clamp(4.25rem,10vw,7.75rem)] sm:leading-[0.78]">
             Find something worth cooking.{" "}
             <span className="text-[var(--terracotta)]">
               Keep what you love.
             </span>
           </h1>
-          <p className="rt-body mt-7 max-w-2xl text-lg leading-relaxed text-[var(--ink-2)] sm:text-xl">
-            Follow recipe activity from home cooks, collect the dishes that earn
-            a repeat, and turn scattered links into a recipe box that works in
-            your kitchen.
+          <p className="rt-body mt-3 sm:mt-7 max-w-2xl text-base leading-relaxed text-[var(--ink-2)] sm:text-xl">
+            Follow home cooks and save your favourite recipes in one place.
           </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-4 sm:mt-8 flex flex-wrap items-center gap-2 sm:gap-3">
             <AuthButton
               intent="signup"
               className="h-11 px-5 text-base shadow-[var(--paper-shadow)]"
@@ -78,12 +76,12 @@ export function LoggedOutLanding({
               Browse activity <ArrowRight className="size-4" />
             </Link>
           </div>
-          <p className="rt-mono mt-5 text-[var(--ink-3)]">
+          <p className="rt-mono hidden sm:block mt-5 text-[var(--ink-3)]">
             Browse freely · make an account when you’re ready to save
           </p>
         </div>
 
-        <div className="relative mx-auto min-w-0 w-full max-w-xl lg:mx-0">
+        <div className="relative hidden sm:block mx-auto min-w-0 w-full max-w-xl lg:mx-0">
           <div className="absolute -top-12 -right-16 hidden size-56 rounded-full bg-[var(--butter)]/30 blur-3xl sm:block" />
           <div className="absolute -bottom-12 -left-16 hidden size-56 rounded-full bg-[var(--sage)]/20 blur-3xl sm:block" />
           <div className="relative max-w-full rounded-[2rem] border border-[var(--line-strong)] bg-[var(--card)] p-5 shadow-[0_24px_70px_rgba(31,26,20,0.14)] sm:rotate-[0.6deg] sm:p-7">
@@ -131,13 +129,15 @@ export function LoggedOutLanding({
         </div>
       </section>
 
-      <section className="container mx-auto max-w-7xl px-4 py-10 sm:py-12 lg:py-14">
-        <div className="mb-7 max-w-2xl">
-          <p className="rt-mono text-[var(--terracotta)]">Public recipes</p>
-          <h2 className="rt-display mt-3 text-5xl sm:text-6xl">
+      <section className="container mx-auto max-w-7xl px-4 py-3 sm:py-12 lg:py-14">
+        <div className="mb-3 sm:mb-7 max-w-2xl">
+          <p className="rt-mono hidden sm:block text-[var(--terracotta)]">
+            Public recipes
+          </p>
+          <h2 className="rt-display sm:mt-3 text-3xl sm:text-6xl">
             Browse the whole collection.
           </h2>
-          <p className="rt-body mt-3 text-[var(--ink-2)]">
+          <p className="rt-body hidden sm:block mt-3 text-[var(--ink-2)]">
             Every public recipe is here to search, filter and cook.
           </p>
         </div>

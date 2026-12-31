@@ -51,7 +51,6 @@ function ShoppingViewContent({
   const { recipes: selected, extras } = useShoppingList();
   const [showHidden, setShowHidden] = useState(false);
   const startNewList = useStartNewShoppingList();
-  const scope = useShoppingListScope();
   const selectedSlugs = useMemo(
     () => new Set(selected.map((entry) => entry.slug)),
     [selected],
@@ -93,37 +92,23 @@ function ShoppingViewContent({
   }
 
   return (
-    <div className="container mx-auto px-4 pt-5 pb-6 md:pt-7 md:pb-16 max-w-5xl">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
+    <div className="container mx-auto px-4 pt-3 pb-6 md:pt-7 md:pb-16 max-w-5xl">
+      <div className="flex flex-wrap items-center justify-between gap-1 mb-2 sm:items-end sm:gap-4 sm:mb-4">
         <div>
-          <p className="rt-mono text-[var(--terracotta)]">Shopping</p>
-          <h1 className="rt-display text-5xl md:text-6xl mt-2">
+          <p className="rt-mono hidden sm:block text-[var(--terracotta)]">
+            Shopping
+          </p>
+          <h1 className="rt-display text-3xl sm:text-5xl md:text-6xl sm:mt-2">
             Shopping list.
           </h1>
-          <p className="rt-body mt-2 text-[var(--ink-2)]">{summary}</p>
+          <p className="rt-body hidden sm:block mt-2 text-[var(--ink-2)]">
+            {summary}
+          </p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-          {scope.type === "household" ? (
-            <ShareShoppingList scope={scope} />
-          ) : (
-            <Link
-              href="/recipes/settings?section=household"
-              className="inline-flex items-center gap-1.5 rt-mono text-[var(--ink-3)] hover:text-[var(--terracotta)] transition-colors"
-            >
-              <Share2 className="h-3.5 w-3.5" /> share with a household
-            </Link>
-          )}
-          {hasListContent && (
-            <button
-              type="button"
-              onClick={startNewList.start}
-              disabled={startNewList.isPending}
-              className="inline-flex items-center gap-1.5 rt-mono text-[var(--ink-3)] hover:text-[var(--berry)] transition-colors"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> start a new list
-            </button>
-          )}
-        </div>
+        <ShoppingActions
+          hasListContent={hasListContent}
+          startNewList={startNewList}
+        />
       </div>
 
       {startNewList.isError && (
@@ -136,13 +121,15 @@ function ShoppingViewContent({
         </p>
       )}
 
-      <div className="space-y-10">
+      <div className="space-y-4 sm:space-y-10">
         <ShoppingList ingredientCatalog={ingredientCatalog} recipes={recipes} />
 
         <section aria-labelledby="recipe-picker-heading">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-2 border-t border-[var(--line)] pt-8">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-1 sm:gap-2 sm:border-t sm:border-[var(--line)] sm:pt-8">
             <div>
-              <p className="rt-mono text-[var(--terracotta)]">Recipe picker</p>
+              <p className="rt-mono hidden sm:block text-[var(--terracotta)]">
+                Recipe picker
+              </p>
               <h2
                 id="recipe-picker-heading"
                 className="rt-display text-3xl text-[var(--ink)]"
@@ -166,6 +153,46 @@ function ShoppingViewContent({
           <RecipePicker recipes={pickerRecipes} dietMatches={dietMatches} />
         </section>
       </div>
+    </div>
+  );
+}
+
+function ShoppingActions({
+  hasListContent,
+  startNewList,
+}: Readonly<{
+  hasListContent: boolean;
+  startNewList: ReturnType<typeof useStartNewShoppingList>;
+}>) {
+  const scope = useShoppingListScope();
+  return (
+    <div className="flex flex-wrap items-center gap-2 sm:gap-x-4">
+      {scope.type === "household" ? (
+        <ShareShoppingList scope={scope} />
+      ) : (
+        <Link
+          href="/recipes/settings?section=household"
+          aria-label="share with a household"
+          className="inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 sm:min-h-0 rt-mono text-[var(--ink-3)] hover:text-[var(--terracotta)] transition-colors"
+        >
+          <Share2 className="size-5 sm:size-3.5" />{" "}
+          <span className="hidden sm:inline">share with a household</span>
+        </Link>
+      )}
+      {hasListContent && (
+        <button
+          type="button"
+          onClick={startNewList.start}
+          aria-label="start a new list"
+          disabled={startNewList.isPending}
+          className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rt-mono text-[var(--ink-3)] hover:text-[var(--berry)] transition-colors"
+        >
+          <Trash2 className="h-3.5 w-3.5" />{" "}
+          <span>
+            <span className="hidden sm:inline">start a </span>new list
+          </span>
+        </button>
+      )}
     </div>
   );
 }
