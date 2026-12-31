@@ -414,185 +414,185 @@ components:
     project: "project:personal-engineering-platform"
     paths: [ "packages/project-generator", "copier-templates", "copier.yml" ]
     toolchains: [ "copier", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "project-generator" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/bootstrap-infrastructure"
     project: "project:personal-engineering-platform"
     paths: [ "infra/bootstrap" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "bootstrap-infrastructure" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/cloudflare-access"
     project: "project:personal-engineering-platform"
     paths: [ "infra/cloudflare-access" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "cloudflare-access" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/oci-registry-spike"
     project: "project:personal-engineering-platform"
     paths: [ "infra/oci-registry-spike" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "oci-registry-spike" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/oci-r2-artifact-spike"
     project: "project:personal-engineering-platform"
     paths: [ "infra/oci-r2-artifact-spike" ]
     toolchains: [ "shell" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "oci-r2-artifact-spike" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/project-infrastructure-modules"
     project: "project:personal-engineering-platform"
     paths: [ "infra/project-modules" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "project-infrastructure-modules" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/public-platform"
     project: "project:personal-engineering-platform"
     paths: [ "infra/public-platform" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "public-platform" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/browser-base"
     project: "project:personal-engineering-platform"
     paths: [ "packages/browser-base" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "browser-base" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/cedar-authorization"
     project: "project:personal-engineering-platform"
     paths: [ "packages/cedar-authorization" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "cedar-authorization" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/data-artifacts"
     project: "project:personal-engineering-platform"
     paths: [ "packages/data-artifacts" ]
-    toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    toolchains: [ "python" ]
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "data-artifacts" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/drizzle-postgres"
     project: "project:personal-engineering-platform"
     paths: [ "packages/drizzle-postgres" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "drizzle-postgres" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/drizzle-tooling"
     project: "project:personal-engineering-platform"
     paths: [ "packages/drizzle-tooling" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "drizzle-tooling" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/iso-codes"
     project: "project:personal-engineering-platform"
     paths: [ "packages/iso-codes" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "iso-codes" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/mdx-rendering"
     project: "project:personal-engineering-platform"
     paths: [ "packages/mdx-rendering" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "mdx-rendering" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/ml-evaluation"
     project: "project:personal-engineering-platform"
     paths: [ "packages/ml-evaluation" ]
-    toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    toolchains: [ "python" ]
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "ml-evaluation" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/node-base"
     project: "project:personal-engineering-platform"
     paths: [ "packages/node-base" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "node-base" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/object-storage"
     project: "project:personal-engineering-platform"
     paths: [ "packages/object-storage" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "object-storage" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/observability"
     project: "project:personal-engineering-platform"
     paths: [ "packages/observability" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "observability" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/openrouter-client"
     project: "project:personal-engineering-platform"
     paths: [ "packages/openrouter-client" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "openrouter-client" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/platform-contracts"
     project: "project:personal-engineering-platform"
     paths: [ "packages/platform-contracts" ]
     toolchains: [ "python", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "platform-contracts" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/project-economics-domain"
     project: "project:personal-engineering-platform"
     paths: [ "packages/project-economics-domain" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "project-economics-domain" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/ts-base"
     project: "project:personal-engineering-platform"
     paths: [ "packages/ts-base" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "ts-base" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/ui"
     project: "project:personal-engineering-platform"
     paths: [ "packages/ui" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "ui" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/cpp-workspace"
     project: "project:personal-engineering-platform"
