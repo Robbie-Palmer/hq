@@ -48,7 +48,7 @@ export function DemoSession({ children }: { children: ReactNode }) {
 }
 
 async function detectFundMode(signal: AbortSignal) {
-  const response = await fetch("/api/finance/auth/get-session", {
+  const response = await fetch("/api/auth/get-session", {
     credentials: "same-origin",
     cache: "no-store",
     signal,

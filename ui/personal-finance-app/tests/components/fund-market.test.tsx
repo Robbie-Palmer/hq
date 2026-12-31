@@ -272,7 +272,7 @@ it("requests only the share class when expanding an identified investment and sh
   fireEvent.click(screen.getByRole("button", { name: "Holdings" }));
   await screen.findByText("Example");
   expect(fetcher).toHaveBeenCalledWith(
-    "/api/finance/v1/funds/GB00BD3RZ582",
+    "/api/v1/funds/GB00BD3RZ582",
     expect.objectContaining({ credentials: "same-origin" }),
   );
   expect(screen.getByText(/20.0% classified/)).toBeInTheDocument();
@@ -383,7 +383,7 @@ it("prefers saved weights even after a provider refresh and can revert to the fe
   fireEvent.click(screen.getByText("Remove my saved holdings"));
   await screen.findByText("Example");
   expect(fetcher).toHaveBeenCalledWith(
-    "/api/finance/v1/funds/GB00BD3RZ582/personal-disclosure",
+    "/api/v1/funds/GB00BD3RZ582/personal-disclosure",
     expect.objectContaining({
       method: "PUT",
       body: JSON.stringify({ expectedRevision: revision, snapshot: null }),

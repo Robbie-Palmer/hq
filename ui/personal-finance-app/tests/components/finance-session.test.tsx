@@ -60,30 +60,30 @@ it("saves demo edits on the server and switches to a separate private household 
   const privateId = "30000000-0000-4000-8000-000000000002";
   let signedIn = false;
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === "/api/finance/auth/get-session")
+    if (url === "/api/auth/get-session")
       return Response.json(
         signedIn ? { session: { id: "s" }, user: { id: "u" } } : null,
       );
     const selected = new Headers(init?.headers).get("x-finance-demo");
-    if (url === "/api/finance/v1/demo-session") {
+    if (url === "/api/v1/demo-session") {
       expect(signedIn).toBe(false);
       expect(init?.method).toBe("POST");
       return Response.json({ householdId });
     }
     expect(selected).toBe(signedIn ? null : householdId);
     switch (url) {
-      case "/api/finance/v1/households":
+      case "/api/v1/households":
         expect(signedIn).toBe(true);
         return Response.json({
           households: [
             { ...fixture().meta, householdId: privateId, name: "Private" },
           ],
         });
-      case `/api/finance/v1/households/${privateId}/projection`:
+      case `/api/v1/households/${privateId}/projection`:
         return Response.json(fixture().projection);
-      case `/api/finance/v1/households/${householdId}/projection`:
+      case `/api/v1/households/${householdId}/projection`:
         return Response.json(projection);
-      case `/api/finance/v1/households/${householdId}/settings`:
+      case `/api/v1/households/${householdId}/settings`:
         expect(init?.method).toBe("PUT");
         projection.settings.settings.expectedAnnualInflation = JSON.parse(
           String(init?.body),
@@ -121,19 +121,19 @@ it("saves demo edits on the server and switches to a separate private household 
 it("loads the signed-in household without touching the browser demo", async () => {
   const { projection, householdId, meta } = fixture();
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === "/api/finance/auth/get-session")
+    if (url === "/api/auth/get-session")
       return Response.json({
         user: { id: "user" },
         session: { id: "session" },
       });
-    if (url === "/api/finance/v1/households")
+    if (url === "/api/v1/households")
       return Response.json({
         households: [{ ...meta, householdId, name: "Private" }],
       });
-    if (url === `/api/finance/v1/households/${householdId}/projection`)
+    if (url === `/api/v1/households/${householdId}/projection`)
       return Response.json(projection);
     if (
-      url === `/api/finance/v1/households/${householdId}/settings` &&
+      url === `/api/v1/households/${householdId}/settings` &&
       init?.method === "PUT"
     ) {
       const body = JSON.parse(String(init.body));

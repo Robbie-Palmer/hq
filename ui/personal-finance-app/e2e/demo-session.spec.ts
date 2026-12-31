@@ -19,15 +19,15 @@ test("a server demo survives reload but does not follow Google sign-in", async (
       response: await page.request.get(baseURL + pathname + search),
     });
   });
-  await page.route(`${origin}/api/finance/auth/**`, async (route) => {
+  await page.route(`${origin}/api/auth/**`, async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const respond = (json: unknown) => route.fulfill({ json });
-    if (pathname === "/api/finance/auth/get-session")
+    if (pathname === "/api/auth/get-session")
       return respond(
         signedIn ? { user: { id: "owner" }, session: { id: "session" } } : null,
       );
-    if (pathname === "/api/finance/auth/sign-in/social") {
+    if (pathname === "/api/auth/sign-in/social") {
       const { callbackURL, provider } = request.postDataJSON();
       expect(provider).toBe("google");
       expect(callbackURL).toBe(`${origin}/assettracker/settings`);
@@ -36,13 +36,13 @@ test("a server demo survives reload but does not follow Google sign-in", async (
     }
     return route.abort();
   });
-  await page.route(`${origin}/api/finance/v1/**`, async (route) => {
+  await page.route(`${origin}/api/v1/**`, async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const respond = (json: unknown) => route.fulfill({ json });
-    if (!signedIn && pathname === "/api/finance/v1/demo-session")
+    if (!signedIn && pathname === "/api/v1/demo-session")
       return respond({ householdId: demo.householdId });
-    if (signedIn && pathname === "/api/finance/v1/households")
+    if (signedIn && pathname === "/api/v1/households")
       return respond({
         households: [
           {
@@ -53,7 +53,7 @@ test("a server demo survives reload but does not follow Google sign-in", async (
         ],
       });
     const active = signedIn ? personal : demo;
-    const root = `/api/finance/v1/households/${active.householdId}`;
+    const root = `/api/v1/households/${active.householdId}`;
     expect(request.headers()["x-finance-demo"]).toBe(
       signedIn ? undefined : demo.householdId,
     );

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { onRequest as middleware } from "../../../functions/_middleware";
 import type { PersonalFinanceApiProxyEnv } from "../../../functions/api/auth/routing";
 import { onRequest } from "../../../functions/api/finance/[[path]]";
+import { onRequest as standalone } from "../../personal-finance-app/functions/api/[[path]]";
 
 const originalFetch = globalThis.fetch;
 
@@ -259,5 +260,46 @@ describe("Personal Finance API proxy", () => {
     expect(forwarded.url).toBe(
       "https://personal-finance-api-pr-42.example.workers.dev/api/v1/households",
     );
+  });
+});
+
+describe("The Long Sum production proxy", () => {
+  const env = {
+    DEPLOYMENT_ENV: "production",
+    PERSONAL_FINANCE_API_URL: "https://worker.example.test",
+    CF_ACCESS_CLIENT_ID: "test-id",
+    CF_ACCESS_CLIENT_SECRET: "test-secret",
+  } as const;
+
+  it.each([
+    "/api/auth/callback/google?code=test",
+    "/api/v1/households/private-id/projection",
+  ])("preserves %s while redacting the trace", async (path) => {
+    const span = vi.spyOn(observability, "withPostHogSpan");
+    const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
+    globalThis.fetch = fetchMock as typeof fetch;
+    const response = await standalone({
+      request: new Request(`https://thelongsum.com${path}`),
+      env,
+    });
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls[0]?.[0].url).toBe(
+      `https://worker.example.test${path}`,
+    );
+    expect(span.mock.calls[0]?.[0].attributes?.["url.path"]).toBe("/api/*");
+  });
+
+  it.each([
+    "https://thelongsum.com/api/finance/auth/get-session",
+    "https://thelongsum.com/api/recipes",
+    "https://thelongsum.com/api/canary/household",
+    "https://other.test/api/auth/get-session",
+  ])("rejects %s before forwarding", async (url) => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+    expect((await standalone({ request: new Request(url), env })).status).toBe(
+      404,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

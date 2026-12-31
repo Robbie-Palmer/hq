@@ -9,6 +9,7 @@ database. Use fictional data only. Google sign-in for approved users
 opens a separate household without transferring demo changes.
 
 Both modes use the [Finance API proxy](../../infra/public-platform/README.md#finance-api-credentials-for-pages).
+The standalone site uses `/api/auth/*` for sign-in and `/api/v1/*` for household data.
 Run the finance database migration and deploy the Worker before deploying
 the UI. Local static builds on loopback use the browser fixture for offline
 development and tests. On the public site, Imports lets users download

@@ -36,7 +36,7 @@ function disclosureRevision(
 function useDisclosure({ fund, saved, onSave }: ImportProps) {
   const demo = useDemoSession();
   const disclosures = demo?.disclosures;
-  const url = `/api/finance/v1/funds/${fund.isin}/personal-disclosure`;
+  const url = `/api/v1/funds/${fund.isin}/personal-disclosure`;
   const [preview, setPreview] = useState<Preview>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);

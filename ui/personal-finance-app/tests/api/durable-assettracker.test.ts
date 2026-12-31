@@ -51,7 +51,7 @@ function durableService() {
     version: 1,
     withdrawalRate: 0.04,
   };
-  const householdRoot = `/api/finance/v1/households/${householdId}`;
+  const householdRoot = `/api/v1/households/${householdId}`;
   const accountURL = `${householdRoot}/accounts`;
   function snapshot(snapshotRevision = revision) {
     const meta = { revision: snapshotRevision, role: "owner" };
@@ -84,7 +84,7 @@ function durableService() {
   }
   const readHandlers = new Map<string, () => Response>([
     [
-      "/api/finance/v1/households",
+      "/api/v1/households",
       () =>
         jsonResponse({
           households: [
@@ -813,8 +813,8 @@ describe("createDurableAssetTrackerApi", () => {
         init?.method ?? "GET",
       ]),
     ).toEqual([
-      ["/api/finance/v1/households", "GET"],
-      [`/api/finance/v1/households/${householdId}/projection`, "GET"],
+      ["/api/v1/households", "GET"],
+      [`/api/v1/households/${householdId}/projection`, "GET"],
     ]);
   });
 
@@ -874,10 +874,10 @@ describe("createDurableAssetTrackerApi", () => {
         ]),
       ).toEqual([
         [
-          `/api/finance/v1/households/${householdId}/accounts/with-opening-balance`,
+          `/api/v1/households/${householdId}/accounts/with-opening-balance`,
           "POST",
         ],
-        [`/api/finance/v1/households/${householdId}/projection`, "GET"],
+        [`/api/v1/households/${householdId}/projection`, "GET"],
       ]);
       expect(
         JSON.parse(String(service.fetcher.mock.calls[0]?.[1]?.body)),
@@ -1233,7 +1233,7 @@ describe("demo household commands", () => {
     );
     const [start, ...calls] = service.fetcher.mock.calls;
     expect(start).toEqual([
-      "/api/finance/v1/demo-session",
+      "/api/v1/demo-session",
       expect.objectContaining({ method: "POST" }),
     ]);
     for (const [url, init] of calls) {

@@ -191,7 +191,7 @@ export function createDurableAssetTrackerApi(
   let revision = 0;
 
   async function request(path: string, init?: RequestInit): Promise<unknown> {
-    const response = await fetcher(`/api/finance/v1${path}`, {
+    const response = await fetcher(`/api/v1${path}`, {
       ...init,
       credentials: "same-origin",
       headers: {

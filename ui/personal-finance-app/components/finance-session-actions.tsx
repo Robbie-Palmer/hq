@@ -5,7 +5,7 @@ import { createAuthClient } from "better-auth/react";
 import { LogInIcon, LogOutIcon } from "lucide-react";
 import { useState } from "react";
 
-const auth = createAuthClient({ basePath: "/api/finance/auth" });
+const auth = createAuthClient({ basePath: "/api/auth" });
 
 async function signInWithGoogle() {
   const callbackURL = new URL(window.location.href);

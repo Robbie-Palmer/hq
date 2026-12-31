@@ -18,12 +18,13 @@ export type RecipeApiProxyEnv = AuthProxyRoutingEnv &
     RECIPE_API_URL?: string;
   };
 
-export function proxyTraceTarget(path: string, destination = path) {
+export function proxyTraceTarget(path: string, destination = path, apiLabel = "Recipe") {
+  const redactedDestination = apiLabel === "Personal Finance" ? "/api/*" : destination;
   // Pages shares one telemetry provider per isolate. Keep the service name
   // used by existing alerts and distinguish Finance by its redacted route.
   return {
     serviceName: "recipe-pages",
-    path: path.startsWith("/api/finance/") ? "/api/finance/*" : destination,
+    path: path.startsWith("/api/finance/") ? "/api/finance/*" : redactedDestination,
   };
 }
 
@@ -346,7 +347,11 @@ export async function proxyRecipeApiRequest(
   for (const [name, value] of new Headers(upstreamHeaders)) {
     headers.set(name, value);
   }
-  const target = proxyTraceTarget(url.pathname, destinationPath);
+  const target = proxyTraceTarget(
+    url.pathname,
+    destinationPath,
+    apiLabel,
+  );
   const isPantryRealtime = destinationPath === "/pantry/realtime";
 
   logProxyRequest(
@@ -430,6 +435,7 @@ function financeDestinationPath(path: string): string {
 
 export function proxyPersonalFinanceApiRequest(
   context: RecipeApiProxyContext & { env: PersonalFinanceApiProxyEnv },
+  site: "shared" | "standalone" = "shared",
 ): Promise<Response> | Response {
   const accessClientId = context.env.CF_ACCESS_CLIENT_ID;
   const accessClientSecret = context.env.CF_ACCESS_CLIENT_SECRET;
@@ -454,7 +460,7 @@ export function proxyPersonalFinanceApiRequest(
     },
     "Personal Finance is available on the canonical PR preview URL only",
     undefined, // Finance paths and upstream errors may contain private account identifiers.
-    financeDestinationPath,
+    site === "shared" ? financeDestinationPath : undefined,
     "Personal Finance",
     accessClientId && accessClientSecret
       ? {
