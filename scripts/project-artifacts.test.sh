@@ -32,9 +32,10 @@ exit 1
 SH
 chmod +x "$work"/{gh,oras,git}
 check() {
+  local visibility="$1" anonymous="$2" expected="$3"
   : > "$RECORD"
-  if VISIBILITY=$1 ANONYMOUS=$2 bash scripts/publish-project-artifacts.sh; then exit 1; fi
-  [[ $(cat "$RECORD") == "$3" ]]
+  if VISIBILITY="$visibility" ANONYMOUS="$anonymous" bash scripts/publish-project-artifacts.sh; then exit 1; fi
+  [[ $(cat "$RECORD") == "$expected" ]]
 }
 check public allow ""
 check private allow ""
