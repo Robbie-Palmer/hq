@@ -238,7 +238,7 @@ describe("authenticated Worker runtime", () => {
     const response = await app.request(
       "/api/finance/auth/capabilities",
       {},
-      { DEPLOYMENT_ENV: "production" } as never,
+      { DEPLOYMENT_ENV: "production", BETTER_AUTH_URL: "https://robbiepalmer.me" } as never,
     );
     await expect(response.json()).resolves.toEqual({ methods: ["google"] });
   });

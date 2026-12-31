@@ -466,6 +466,7 @@ it.each([
   };
   const read = (route: string) => app.fetch(new Request(origin + route), bindings);
   expect((await read(other + "/get-session")).status).toBe(404);
+  expect((await read(other + "/capabilities")).status).toBe(404);
   const session = await read(path + "/get-session");
   expect(session.status).toBe(200);
   expect(await session.json()).toBeNull();
