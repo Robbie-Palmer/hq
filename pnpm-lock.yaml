@@ -232,12 +232,12 @@ overrides:
   zod@<4.6.6: 4.6.7
 
 patchedDependencies:
-  '@cedar-policy/cedar-wasm@4.16.0': 90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa
+  '@cedar-policy/cedar-wasm@^4.14.0': 5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228
   '@cooklang/cooklang': 85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7
-  domutils@4.1.2: 18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218
-  gray-matter@4.0.3: 7576f693c6e2d9a2125de73ab4d3d3a0dfc183d54c672602b06578229d88aee4
-  next@15.5.29: f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11
-  postgres@3.4.9: 6a163a62b60b09aeb925cf92d8a9f13923c1a4b3670c2b837b0f0e6866dabbe1
+  domutils@~4.1.2: 18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218
+  gray-matter@~4.0.3: 7576f693c6e2d9a2125de73ab4d3d3a0dfc183d54c672602b06578229d88aee4
+  next@~15.5.29: f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11
+  postgres@~3.4.9: 6a163a62b60b09aeb925cf92d8a9f13923c1a4b3670c2b837b0f0e6866dabbe1
 
 importers:
 
@@ -569,7 +569,7 @@ importers:
     dependencies:
       '@cedar-policy/cedar-wasm':
         specifier: 4.16.0
-        version: 4.16.0(patch_hash=90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa)
+        version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       '@opentelemetry/api':
         specifier: ^1.9.0
         version: 1.9.1
@@ -637,7 +637,7 @@ importers:
     dependencies:
       '@cedar-policy/cedar-wasm':
         specifier: 4.16.0
-        version: 4.16.0(patch_hash=90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa)
+        version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
     devDependencies:
       '@vitest/coverage-v8':
         specifier: ^5.0.0
@@ -1483,7 +1483,7 @@ importers:
     dependencies:
       '@cedar-policy/cedar-wasm':
         specifier: 4.16.0
-        version: 4.16.0(patch_hash=90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa)
+        version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       cedar-authorization:
         specifier: workspace:*
         version: link:../cedar-authorization
@@ -1982,7 +1982,7 @@ importers:
     dependencies:
       '@cedar-policy/cedar-wasm':
         specifier: 4.16.0
-        version: 4.16.0(patch_hash=90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa)
+        version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       '@hono/zod-openapi':
         specifier: 1.6.5
         version: 1.6.5(hono@4.13.28)(zod@4.6.7)
@@ -2046,7 +2046,7 @@ importers:
         version: 0.6.2(@better-auth/core@1.7.31(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.2.19)(kysely@0.29.5)(nanostores@1.5.3))(better-auth@1.7.31(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.5.16)(@opentelemetry/api@1.9.1)(kysely@0.29.5)(postgres@3.4.9(patch_hash=6a163a62b60b09aeb925cf92d8a9f13923c1a4b3670c2b837b0f0e6866dabbe1)))(next@15.5.29(patch_hash=f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@24.19.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.17)(vitest@5.0.3))
       '@cedar-policy/cedar-wasm':
         specifier: 4.16.0
-        version: 4.16.0(patch_hash=90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa)
+        version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       '@hono/zod-openapi':
         specifier: 1.6.5
         version: 1.6.5(hono@4.13.28)(zod@4.6.7)
@@ -2214,7 +2214,7 @@ importers:
     dependencies:
       '@cedar-policy/cedar-wasm':
         specifier: 4.16.0
-        version: 4.16.0(patch_hash=90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa)
+        version: 4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)
       '@hono/zod-openapi':
         specifier: 1.6.5
         version: 1.6.5(hono@4.13.28)(zod@4.6.7)
@@ -12616,7 +12616,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@cedar-policy/cedar-wasm@4.16.0(patch_hash=90108322d0944273466b11262df776195422624bf53e7e277b1bfcb4158034fa)': {}
+  '@cedar-policy/cedar-wasm@4.16.0(patch_hash=5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228)': {}
 
   '@cesium/engine@26.3.0':
     dependencies:

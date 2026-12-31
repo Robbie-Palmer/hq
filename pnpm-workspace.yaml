@@ -163,14 +163,16 @@ overrides:
   'ws@>=8.0.0 <8.23.2': '8.23.4'
   'zod@<4.6.6': '4.6.7'
 
+# Bound patches to compatible releases so Renovate can refresh the lockfile.
+# Keep patch failures fatal when the upstream implementation changes.
 patchedDependencies:
   # workerd may reject the pending read after a completed close removed all listeners.
-  postgres@3.4.9: patches/postgres@3.4.9.patch
-  '@cedar-policy/cedar-wasm@4.16.0': patches/@cedar-policy__cedar-wasm@4.16.0.patch
+  postgres@~3.4.9: patches/postgres.patch
+  '@cedar-policy/cedar-wasm@^4.14.0': patches/@cedar-policy__cedar-wasm.patch
   '@cooklang/cooklang': patches/@cooklang__cooklang.patch
-  domutils@4.1.2: patches/domutils@4.1.2.patch
-  gray-matter@4.0.3: patches/gray-matter@4.0.3.patch
-  next@15.5.29: patches/next@15.5.29.patch
+  domutils@~4.1.2: patches/domutils.patch
+  gray-matter@~4.0.3: patches/gray-matter.patch
+  next@~15.5.29: patches/next.patch
 
 minimumReleaseAgeExclude:
   # Exact ADR 065 bridge pin; reviewed as part of the adopting change.
