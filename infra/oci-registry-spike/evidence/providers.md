@@ -183,6 +183,20 @@ both subject edges. Both signatures verified offline and the chart, model
 and release bytes matched. This covers the fixture graph only. Transparency
 log verification, issuer policy and provider metadata remain untested.
 
+## Private GHCR access
+
+The [Actions canary](https://github.com/Robbie-Palmer/hq/actions/runs/52982091639)
+created a public marker again. It stopped before publishing fixtures and
+confirmed deletion. An owner classic token created a private package from
+a local runner. The owner read the marker, anonymous access failed and a
+second credential received HTTP 403. The private Helm, ModelKit and signed
+release round trip into zot passed. A separate [publisher test](https://github.com/Robbie-Palmer/hq/pull/2532)
+verified the archive hash and both offline signatures with an ephemeral
+key. Both private packages returned HTTP 404 after cleanup.
+
+Bootstrap private packages with the owner identity. Verify the repository's
+Actions grant and fork isolation separately before enabling private releases.
+
 ## Production gate
 
 Keep the destructive Compose suite local. In isolated
