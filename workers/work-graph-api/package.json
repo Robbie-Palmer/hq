@@ -16,7 +16,7 @@
     "lint:api": "pnpm openapi:check && spectral lint openapi.json --ruleset .spectral.yaml --fail-severity error"
   },
   "dependencies": {
-    "@cedar-policy/cedar-wasm": "4.14.0",
+    "@cedar-policy/cedar-wasm": "4.16.0",
     "@hono/zod-openapi": "1.6.5",
     "@modelcontextprotocol/sdk": "1.32.3",
     "cedar-authorization": "workspace:*",

@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@better-auth/agent-auth": "0.6.2",
-    "@cedar-policy/cedar-wasm": "4.14.0",
+    "@cedar-policy/cedar-wasm": "4.16.0",
     "@hono/zod-openapi": "1.6.5",
     "agent-auth": "workspace:*",
     "better-auth": "^1.6.19",
