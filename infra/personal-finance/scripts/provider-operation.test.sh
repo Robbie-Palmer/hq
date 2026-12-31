@@ -78,6 +78,12 @@ if grep -Fq "sentinel-secret" "$temp_dir/stdout" "$temp_dir/stderr"; then
   fail "successful bootstrap check printed a supplied value"
 fi
 
+assert_succeeds env -u R2_ACCESS_KEY_ID -u R2_SECRET_ACCESS_KEY -u CLOUDFLARE_R2_CREDENTIALS \
+  OPERATIONS_SECRET_CONFIG_REF=doppler://personal-finance/backup \
+  AGE_RECIPIENT=sentinel-recipient CLOUDFLARE_ACCOUNT_ID=sentinel-id \
+  NEON_DATABASE_URL_UNPOOLED=sentinel-secret R2_DATABASE_BACKUPS_BUCKET_NAME=example-backups \
+  bash "$bootstrap" runtime
+
 common_preview=(
   PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1
   PR_NUMBER=42
