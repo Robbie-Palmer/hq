@@ -23,7 +23,7 @@
     "object-storage": "workspace:*"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.0",
+    "@electric-sql/pglite": "^0.6.0",
     "@types/node": "^24",
     "@vitest/coverage-v8": "^5.0.0",
     "drizzle-kit": "^0.31.0",
