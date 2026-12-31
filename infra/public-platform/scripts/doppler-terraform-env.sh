@@ -5,7 +5,8 @@ project="${DOPPLER_PROJECT:-personal-site}"
 pages_env_config="${DOPPLER_PAGES_ENV_CONFIG:-dev_pages_env}"
 infra_config="${DOPPLER_INFRA_CONFIG:-dev_infra}"
 
-if [[ "${DOPPLER_TERRAFORM_ENV_WRAPPED:-}" != "1" ]]; then
+# CI supplies step-scoped credentials even when mise installs Doppler.
+if [[ "${CI:-}" != "true" && "${DOPPLER_TERRAFORM_ENV_WRAPPED:-}" != "1" ]]; then
   if command -v doppler >/dev/null 2>&1; then
     export DOPPLER_TERRAFORM_ENV_WRAPPED=1
     exec doppler run --project "$project" --config "$pages_env_config" -- doppler run \
@@ -13,7 +14,7 @@ if [[ "${DOPPLER_TERRAFORM_ENV_WRAPPED:-}" != "1" ]]; then
       --config "$infra_config" \
       --preserve-env=CF_IMAGES_ACCOUNT_HASH,NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH,POSTHOG_KEY,NEXT_PUBLIC_POSTHOG_KEY,POSTHOG_HOST,NEXT_PUBLIC_POSTHOG_HOST,POSTHOG_OTLP_BASE_URL,RECIPE_API_URL,RECIPE_API_PREVIEW_ORIGIN_TEMPLATE,PERSONAL_FINANCE_API_URL,PERSONAL_FINANCE_API_PREVIEW_ORIGIN_TEMPLATE,PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID,PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET,PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID,PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_SECRET,CF_PAGES_HOST \
       -- bash "$0" "$@"
-  elif [[ "${CI:-}" != "true" ]]; then
+  else
     echo "Cannot run Terraform locally: doppler is required." >&2
     echo "Install and authenticate the Doppler CLI, then run this command again." >&2
     exit 1
