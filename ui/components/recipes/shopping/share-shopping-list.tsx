@@ -62,14 +62,7 @@ export function ShareShoppingList({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 rt-mono text-[var(--ink-3)] hover:text-[var(--terracotta)] transition-colors"
-        >
-          <Share2 className="h-3.5 w-3.5" /> share
-        </button>
-      </PopoverTrigger>
+      <ShareTrigger />
       <PopoverContent align="end" className="w-80">
         <p className="rt-display text-xl text-[var(--ink)]">
           Share shopping list
@@ -144,5 +137,20 @@ export function ShareShoppingList({
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function ShareTrigger() {
+  return (
+    <PopoverTrigger asChild>
+      <button
+        type="button"
+        aria-label="share"
+        className="inline-flex min-h-11 min-w-11 justify-center sm:min-h-0 items-center gap-1.5 rt-mono text-[var(--ink-3)] hover:text-[var(--terracotta)] transition-colors"
+      >
+        <Share2 className="size-5 sm:size-3.5" />{" "}
+        <span className="hidden sm:inline">share</span>
+      </button>
+    </PopoverTrigger>
   );
 }

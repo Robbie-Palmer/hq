@@ -70,9 +70,9 @@ export function RecipeBoxView() {
   }, [catalogStatsState, isPending, recipeCountLabel, sessionUserId]);
 
   return (
-    <div className="container mx-auto min-h-screen max-w-7xl px-4 pt-5 pb-10 md:pt-7 md:pb-14">
+    <div className="container mx-auto w-full max-w-7xl px-4 pt-5 pb-10 md:pt-7 md:pb-14">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 md:mb-8">
-        <div>
+        <div className="w-full sm:w-auto">
           <p className="rt-mono text-[var(--terracotta)]">Your recipe box</p>
           <h1 className="rt-display mt-2 text-5xl sm:text-6xl lg:text-7xl">
             What's <span className="text-[var(--terracotta)]">cooking?</span>
@@ -81,7 +81,7 @@ export function RecipeBoxView() {
             {catalogStats == null ? (
               <Skeleton
                 aria-label="Loading recipe stats"
-                className="h-5 w-52"
+                className="h-[1lh] w-52 max-w-full"
               />
             ) : (
               catalogStats.map((stat, index) => (

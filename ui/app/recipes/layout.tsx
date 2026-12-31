@@ -70,8 +70,8 @@ export const viewport: Viewport = {
 
 function RecipeFooter() {
   return (
-    <footer className="border-t border-[var(--line)] mt-auto">
-      <div className="container mx-auto px-4 py-8">
+    <footer className="border-t border-[var(--line)] mt-auto max-md:peer-data-recipe-nav:pb-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))]">
+      <div className="container mx-auto px-4 py-4 md:py-8">
         <div className="flex flex-col items-center gap-4">
           <PageSourceLinks
             className="rt-mono text-[var(--ink-3)]"
@@ -89,7 +89,7 @@ function RecipeFooter() {
 function RecipeHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--line)] bg-[var(--paper)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--paper)]/75">
-      <nav className="container mx-auto px-4 py-3 max-w-7xl flex flex-wrap items-center gap-x-4 gap-y-2">
+      <nav className="container mx-auto px-4 py-2 max-w-7xl flex flex-wrap items-center gap-2 md:gap-x-4 md:py-3">
         <RecipeSectionLink
           href="/recipes"
           className="order-1 min-w-0 shrink whitespace-nowrap rt-display text-2xl leading-none text-foreground min-[360px]:text-3xl"
@@ -102,9 +102,7 @@ function RecipeHeader() {
           <AuthButton intent="signup" compactOnMobile />
           <AuthButton compactOnMobile />
         </div>
-        <div className="order-3 min-w-0 w-full sm:order-2 sm:flex-1">
-          <RecipeSiteNav />
-        </div>
+        <RecipeSiteNav />
       </nav>
     </header>
   );
@@ -127,7 +125,7 @@ export default function RecipesLayout({
           drawer, popovers) inherits the warm palette instead of the dark base. */}
           <RecipeThemeBody classNames={`recipe-theme ${fontVars}`} />
           <div
-            className={`recipe-theme recipe-surface ${fontVars} antialiased flex flex-col min-h-screen`}
+            className={`recipe-theme recipe-surface ${fontVars} antialiased flex flex-col min-h-dvh`}
           >
             <RecipeNotices>
               <RecipeHeader />
@@ -141,7 +139,7 @@ export default function RecipesLayout({
               <ShoppingSyncProvider>
                 <DietProvider>
                   <EquipmentReadinessProvider>
-                    <main className="relative z-0 flex-1 flex flex-col pb-20 md:pb-0">
+                    <main className="relative z-0 flex-1 flex flex-col">
                       {children}
                     </main>
                   </EquipmentReadinessProvider>
