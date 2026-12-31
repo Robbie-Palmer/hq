@@ -87,11 +87,7 @@ export type KitchenRecipeMatch = KitchenRecipeView & {
 };
 
 export type KitchenFreshnessStatus =
-  | "past_use_by"
-  | "past_best_before"
-  | "estimate_elapsed"
-  | "use_soon"
-  | null;
+  "past_use_by" | "past_best_before" | "estimate_elapsed" | "use_soon" | null;
 
 export function localIsoDate(date = new Date()): string {
   const year = date.getFullYear();

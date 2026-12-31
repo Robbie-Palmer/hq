@@ -22,10 +22,7 @@ export type HousingValueRange = {
 };
 
 export type HousingStrategyKind =
-  | "stay"
-  | "sell-and-rent"
-  | "downsize"
-  | "equity-release";
+  "stay" | "sell-and-rent" | "downsize" | "equity-release";
 
 export type HousingMortgagePayment = ConvertedMortgagePayment;
 

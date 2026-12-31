@@ -37,8 +37,7 @@ function canRevoke(agent: AgentSummary): boolean {
 }
 
 type LoadResult<T> =
-  | { success: true; value: T }
-  | { success: false; error: unknown };
+  { success: true; value: T } | { success: false; error: unknown };
 
 async function loadResult<T>(request: Promise<T>): Promise<LoadResult<T>> {
   try {

@@ -87,10 +87,7 @@ export type Reply<K extends Comparison = Comparison> =
   | { kind: "error"; message: string };
 
 type ProtectionStudy =
-  | "insuranceRetirement"
-  | "insuranceRisk"
-  | "quotes"
-  | "sensitivities";
+  "insuranceRetirement" | "insuranceRisk" | "quotes" | "sensitivities";
 const protectionStudies = new Set<unknown>([
   "insuranceRetirement",
   "insuranceRisk",

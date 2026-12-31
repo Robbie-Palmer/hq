@@ -60,8 +60,7 @@ export type CookingCompletionEvent = CookingSessionBase & {
 };
 
 export type CookingSessionEvent =
-  | CookingSessionStartEvent
-  | CookingCompletionEvent;
+  CookingSessionStartEvent | CookingCompletionEvent;
 
 type PendingCookingCompletion = {
   userId: string;

@@ -28,10 +28,7 @@ export type EcbReferenceRateResult = {
 };
 
 export type EcbReferenceRateFailureKind =
-  | "throttled"
-  | "malformed_response"
-  | "timeout"
-  | "provider_outage";
+  "throttled" | "malformed_response" | "timeout" | "provider_outage";
 
 export class EcbReferenceRateProviderError extends Error {
   readonly kind: EcbReferenceRateFailureKind;

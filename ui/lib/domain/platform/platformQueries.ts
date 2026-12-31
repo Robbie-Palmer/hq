@@ -17,10 +17,7 @@ import {
 } from "./platform";
 
 export type EffectiveTechnologySource =
-  | "project-specific"
-  | "required-layer"
-  | "preferred-layer"
-  | "override";
+  "project-specific" | "required-layer" | "preferred-layer" | "override";
 
 export type EffectivePolicySource = Exclude<
   EffectiveTechnologySource,

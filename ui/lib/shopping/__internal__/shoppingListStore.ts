@@ -46,10 +46,7 @@ export type AddCommittedMealsResult = {
 };
 
 export type ShoppingListChangeSource =
-  | "command"
-  | "install"
-  | "local"
-  | "storage";
+  "command" | "install" | "local" | "storage";
 
 export type ShoppingListCommandIntent = Pick<
   ShoppingListCommandRequest,
