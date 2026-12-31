@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from data_artifacts import cli
 
 
@@ -28,3 +30,14 @@ def test_cli_combines_package_fingerprints(tmp_path: Path) -> None:
         == 0
     )
     assert len(output.read_text(encoding="utf-8").strip()) == 64
+
+
+def test_application_reports_declared_domain_errors(capsys: pytest.CaptureFixture[str]) -> None:
+    class Application:
+        def publish(self) -> None:
+            raise RuntimeError("incomplete release")
+
+    assert cli.run_application(Application, ["publish"], RuntimeError) == 1
+    assert "incomplete release" in capsys.readouterr().out
+    with pytest.raises(RuntimeError, match="incomplete release"):
+        cli.run_application(Application, ["publish"])

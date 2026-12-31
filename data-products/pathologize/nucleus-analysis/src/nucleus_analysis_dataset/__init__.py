@@ -1,5 +1,3 @@
-from nucls_source_data import Annotation, load_annotations
-
 from nucleus_analysis_dataset.models import CohortEvidence, DatasetRecord, SplitItem
 from nucleus_analysis_dataset.product import (
     DATASET_ROOT,
@@ -8,6 +6,7 @@ from nucleus_analysis_dataset.product import (
     load_ontology_labels,
     load_records,
 )
+from nucls_source_data import Annotation, load_annotations
 
 __all__ = [
     "DATASET_ROOT",

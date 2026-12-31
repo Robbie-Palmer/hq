@@ -9,6 +9,7 @@ from data_artifacts.files import (
     load_model,
     md5_file,
     read_json,
+    read_json_object,
     read_jsonl,
     read_yaml,
     resolve_under,
@@ -39,6 +40,16 @@ def test_json_artifacts_are_canonical_and_typed(tmp_path: Path) -> None:
     assert content_address("artifact", {"a": 1}).startswith("artifact:sha256:")
     assert md5_file(path) == "77a50623fecf529de87538b0e01aaed7"
     assert len(sha256_file(path)) == 64
+
+
+def test_object_reader_preserves_domain_errors_and_escaped_output(tmp_path: Path) -> None:
+    path = tmp_path / "metadata.json"
+    write_json(path, {"label": "µm"}, ensure_ascii=True)
+    assert path.read_bytes().isascii()
+    assert read_json_object(path) == {"label": "µm"}
+    write_json(path, [])
+    with pytest.raises(RuntimeError, match=r"metadata\.json must contain a JSON object"):
+        read_json_object(path, RuntimeError)
 
 
 def test_json_lines_report_written_bytes(tmp_path: Path) -> None:

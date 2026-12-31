@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections import Counter
@@ -9,6 +8,7 @@ from typing import Any, Literal, cast
 from xml.etree.ElementTree import Element
 
 import tifffile
+from data_artifacts.files import sha256_file, write_json
 from defusedxml import ElementTree
 
 from paip2019_source_data.models import (
@@ -36,8 +36,7 @@ def load_manifest(root: Path = PROJECT_DIR) -> SourceManifest:
 
 
 def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, value, ensure_ascii=True)
 
 
 def publish_contract(root: Path = PROJECT_DIR) -> dict[str, object]:
@@ -55,14 +54,6 @@ def publish_contract(root: Path = PROJECT_DIR) -> dict[str, object]:
     _write_json(root / "outputs/source-contract.json", payload)
     _write_json(root / "outputs/source-metrics.json", metrics)
     return metrics
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _resolve_artifact(root: Path, relative: str) -> Path:
@@ -113,7 +104,7 @@ def _artifact(
             "kind": kind,
             "path": relative,
             "bytes": path.stat().st_size,
-            "sha256": _sha256(path),
+            "sha256": sha256_file(path),
             "format": format_name,
             "geometry": geometry,
         }

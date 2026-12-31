@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal, Self
 
+from data_artifacts.models import StrictModel
 from pydantic import (
     AnyUrl,
     BaseModel,
@@ -20,10 +21,6 @@ from pydantic import (
 _ARTIFACT_REF_PATTERN = r"^sicapv2:v2:artifact:"
 _PATIENT_REF_PATTERN = r"^sicapv2:v2:patient:"
 HttpsUrl = Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"])]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class PublisherModel(BaseModel):

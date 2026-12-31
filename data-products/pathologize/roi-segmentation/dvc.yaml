@@ -2,6 +2,8 @@ stages:
   build_roi_portfolio:
     cmd: uv run --locked roi-segmentation-data build
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
       - .python-version
       - adapters
       - contracts
@@ -11,7 +13,7 @@ stages:
       - products
       - pyproject.toml
       - src/roi_segmentation_dataset
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/records.jsonl
       - outputs/manifest.json

@@ -686,6 +686,7 @@ name = "nucleus-analysis-dataset"
 version = "0.1.0"
 source = { editable = "../../data-products/pathologize/nucleus-analysis" }
 dependencies = [
+    { name = "data-artifacts" },
     { name = "fire" },
     { name = "nucls-source-data" },
     { name = "pydantic" },
@@ -693,17 +694,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "data-artifacts", editable = "../../packages/data-artifacts" },
     { name = "fire", specifier = ">=0.7,<0.8" },
     { name = "nucls-source-data", editable = "../../data-products/nucls/corrected-single-rater" },
     { name = "pydantic", specifier = ">=2.12,<3" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9,<10" },
-    { name = "pytest-cov", specifier = ">=7,<8" },
-    { name = "ruff", specifier = ">=0.17,<1" },
-    { name = "ty", specifier = ">=0.0.75,<0.1" },
 ]
 
 [[package]]
@@ -711,22 +705,16 @@ name = "nucls-source-data"
 version = "0.1.0"
 source = { editable = "../../data-products/nucls/corrected-single-rater" }
 dependencies = [
+    { name = "data-artifacts" },
     { name = "fire" },
     { name = "pydantic" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "data-artifacts", editable = "../../packages/data-artifacts" },
     { name = "fire", specifier = ">=0.7,<0.8" },
     { name = "pydantic", specifier = ">=2.12,<3" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9,<10" },
-    { name = "pytest-cov", specifier = ">=7,<8" },
-    { name = "ruff", specifier = ">=0.17,<1" },
-    { name = "ty", specifier = ">=0.0.75,<0.1" },
 ]
 
 [[package]]

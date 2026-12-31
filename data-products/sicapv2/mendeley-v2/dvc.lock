@@ -3,6 +3,22 @@ stages:
   verify_publisher_metadata:
     cmd: uv run --locked sicapv2-source-data verify-metadata
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -13,18 +29,14 @@ stages:
       size: 2845
     - path: pyproject.toml
       hash: md5
-      md5: 28fbdea9a09eeee4be862793702a3072
-      size: 1111
+      md5: c64b073b30335d23dd624be5552657b0
+      size: 736
     - path: records/publisher-metadata.json
       hash: md5
       md5: 47c0f91b43c73e1a659165543338a1f4
       size: 670
     - path: src/sicapv2_source_data
       hash: md5
-      md5: 9058cf1cebcd335df12924fac32f6066.dir
-      size: 46572
+      md5: 5fa901a7b8f2f9b356d79b62d7dfa08d.dir
+      size: 46170
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 0fdf9ec6f06584c03a7546ff0a036097
-      size: 36139

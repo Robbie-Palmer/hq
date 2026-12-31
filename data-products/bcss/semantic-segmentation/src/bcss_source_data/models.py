@@ -4,11 +4,8 @@ import math
 from pathlib import PurePath, PureWindowsPath
 from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, model_validator
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+from data_artifacts.models import StrictModel
+from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 
 
 def _matches_published_float(value: float, expected: float) -> bool:

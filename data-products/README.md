@@ -10,7 +10,21 @@ roles. Derived products pin upstream interfaces and own their adapters, target
 ontologies, exclusions, annotations, and partitions. Every derived record
 retains source lineage.
 
-Current products:
+## Python workspace
+
+All products share the repository's uv lock and Python 3.12 environment with
+`data-artifacts` and `pathologize-data-products`. Run a member's mise tasks
+from the repository root. For example, `mise //data-products/camelyon/roi:check`
+runs that product's checks. Its `lock` task updates the workspace lock.
+
+Each member declares its runtime dependencies and entry points. Shared mise
+tasks cover development, DVC reproduction and R2 transfers. Products opt into
+the task files they use and define their own acquisition and publication steps.
+Keep source contracts and small offline test fixtures in Git. Store dataset
+records and published outputs in DVC. Products with R2 storage document the
+pull command needed before reproduction.
+
+## Current products
 
 - `gtex/histology`: source-native GTEx histology, preanalytic metadata, original
   AnVIL SVS inventory, and IDC-harmonized DICOM inventory.

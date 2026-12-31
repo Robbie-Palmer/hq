@@ -10,6 +10,17 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .files import canonical_bytes, sha256_bytes, source_fingerprint
 
 
+def run_application(
+    application: type, command: Sequence[str] | None, *errors: type[Exception]
+) -> int:
+    try:
+        fire.Fire(application, command=list(command) if command is not None else None)
+    except (OSError, ValueError, *errors) as error:
+        print(error)
+        return 1
+    return 0
+
+
 class FingerprintOptions(BaseModel):
     model_config = ConfigDict(strict=True)
 

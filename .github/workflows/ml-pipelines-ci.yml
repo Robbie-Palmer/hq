@@ -4,15 +4,9 @@ on:
   pull_request:
     paths:
       - "ml-pipelines/**"
-      - "data-products/airaqc/**"
-      - "data-products/grandqc/**"
-      - "data-products/nucls/**"
-      - "data-products/bcss/**"
-      - "data-products/pannuke/**"
-      - "data-products/panda/**"
-      - "data-products/pathologize/nucleus-analysis/**"
-      - "data-products/pathologize/slide-quality/**"
-      - "data-products/pathologize/stain-assay-provenance/**"
+      - "data-products/**"
+      - "pyproject.toml"
+      - "uv.lock"
       - "packages/recipe-parsing/**"
       - "packages/recipe-domain/**"
       - "packages/ai-review-domain/**"
