@@ -92,6 +92,8 @@ run "finance_site_has_only_production_finance_bindings" {
   assert {
     condition = (
       cloudflare_pages_project.thelongsum.name == "thelongsum" &&
+      cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].compatibility_date == "2026-12-22" &&
+      cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].usage_model == "standard" &&
       cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].environment_variables == tomap({
         DEPLOYMENT_ENV           = "production"
         PERSONAL_FINANCE_API_URL = var.personal_finance_api_url

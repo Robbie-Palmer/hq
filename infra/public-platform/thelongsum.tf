@@ -29,7 +29,8 @@ resource "cloudflare_pages_project" "thelongsum" {
       secrets = {
         for key, value in local.finance_access.production : key => value if trimspace(value) != ""
       }
-      compatibility_date  = "2026-05-28"
+      compatibility_date  = "2026-12-22"
+      usage_model         = "standard"
       compatibility_flags = ["nodejs_compat"]
     }
   }
