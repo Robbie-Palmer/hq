@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -56,6 +57,58 @@ def test_device_selection_and_cpu_fallback(level: DicomLevelMetadata) -> None:
         "CUDA model device unavailable",
     )
     assert _decoder_for(InferenceOptions(), "cuda", level) == (None, None)
+
+
+def test_lossy_allowed_level_uses_cpu_from_the_first_batch(
+    monkeypatch: pytest.MonkeyPatch,
+    level: DicomLevelMetadata,
+) -> None:
+    level = replace(level, transfer_syntax_uid="1.2.840.10008.1.2.4.91")
+    torch = MagicMock()
+    torch.zeros.return_value.__iadd__.return_value = torch.zeros.return_value
+    torch.zeros.return_value.item.return_value = 12.5
+    torch.cuda.max_memory_reserved.return_value = 1024
+    decoder = MagicMock()
+    host_batch = MagicMock()
+    device_batch = MagicMock()
+    model_result = MagicMock(return_value=0.0)
+    monkeypatch.setattr("wsi_analysis.dicom_inference.NvImageCodecDecoder", decoder)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._host_batch", host_batch)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._device_batch", device_batch)
+    monkeypatch.setattr("wsi_analysis.dicom_inference._model_result", model_result)
+
+    report = _run(torch, MagicMock(), MagicMock(), level, InferenceOptions(decode="cuda"), "cuda")
+
+    assert report.device == "cuda"
+    assert (report.cpu_batches, report.cuda_batches) == (1, 0)
+    assert report.cuda_pixel_oracle_max_error is None
+    assert report.fallback_reason == (
+        "JPEG 2000 transfer syntax permits lossy compression; using CPU decode"
+    )
+    decoder.assert_not_called()
+    device_batch.assert_not_called()
+    assert [call.args[4] for call in host_batch.call_args_list] == ["cuda", "cuda"]
+    assert all(call.args[2] is host_batch.return_value for call in model_result.call_args_list)
+
+
+def test_only_full_tiled_lossless_level_can_start_cuda_decoder(
+    monkeypatch: pytest.MonkeyPatch,
+    level: DicomLevelMetadata,
+) -> None:
+    options = InferenceOptions(decode="cuda")
+    decoder = MagicMock()
+    monkeypatch.setattr("wsi_analysis.dicom_inference.NvImageCodecDecoder", decoder)
+    for rejected in (
+        replace(level, transfer_syntax_uid="1.2.840.10008.1.2.4.50"),
+        replace(level, dimension_organization_type="TILED_SPARSE"),
+    ):
+        assert _decoder_for(options, "cuda", rejected) == (
+            None,
+            "CUDA pilot requires a TILED_FULL JPEG 2000 Lossless Only level",
+        )
+    decoder.assert_not_called()
+    assert _decoder_for(options, "cuda", level) == (decoder.return_value, None)
+    decoder.assert_called_once_with()
 
 
 @pytest.mark.parametrize(

@@ -45,8 +45,11 @@ mise run //ml-pipelines/wsi-analysis:infer -- /path/to/series --device=cuda --de
 mise run //ml-pipelines/wsi-analysis:infer:cuda -- /path/to/series --device=cuda --decode=cuda
 ```
 
-The CUDA pilot opts into native JPEG 2000 frames from a `TILED_FULL` level.
-It checks every CUDA-decoded batch against the CPU reader before model input.
+The CUDA pilot can attempt native JPEG 2000 Lossless Only (`1.2.840.10008.1.2.4.90`)
+frames from a `TILED_FULL` level. The general JPEG 2000 transfer syntax
+(`1.2.840.10008.1.2.4.91`) permits lossy compression and goes directly to CPU
+decode. The model can still run on CUDA. The pilot checks every CUDA-decoded
+batch against the CPU reader before model input.
 A channel difference greater than one uses the CPU batch and disables CUDA
 decode for the rest of the run. Unsupported levels, missing decoder support,
 and decoder failures also use the CPU reader. CUDA pilot timings include the
