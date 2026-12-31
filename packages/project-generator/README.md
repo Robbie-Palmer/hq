@@ -194,6 +194,24 @@ workspace merely to express project ownership. Project and component catalog
 records become typed structural edits with compare-before-replace values taken
 from the checked-in contracts.
 
+## Move an adopted component
+
+Run profile reconciliation after changing the layout for an existing component.
+The receipt, catalog and managed source inventory must agree on the old root
+and stable component identity. Keep the destination absent. Use a clean
+checkout because ignored files below the old root stop planning.
+
+Review each entry in `candidate.moves`. It lists files preserved byte for byte,
+files managed by the previous template, and remaining literal path references
+that need manual review. Check CI filters, deployment inputs and relative
+imports as well. The scan cannot infer computed paths. Resolve local edits to
+template files before moving the component.
+
+The candidate updates the receipt, catalog, inventory, mise roots and pnpm
+workspace registrations. Apply through `project:profile:reconcile:apply` with
+the reviewed plan. Repeat reconciliation at the same instant and verify an
+empty patch before starting another batch.
+
 ## Plan contract
 
 ```yaml
