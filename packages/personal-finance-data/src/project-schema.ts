@@ -985,3 +985,15 @@ export const propertyPeriod = pgTable("property_period", propertyPeriodColumns()
   }).onDelete("cascade"),
   check("property_period_use", sql`${t.use} in ('home','rental','second','vacant')`),
 ]);
+
+// A demo actor has no sign-in credentials and exactly one disposable household.
+export const demoSession = pgTable("finance_demo_session", {
+  tokenHash: char({ length: 64 }).primaryKey(),
+  actorId: text().notNull().unique().references(() => user.id),
+  householdId: uuid().notNull().unique().references(() => household.id),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  sourceHash: char({ length: 64 }).notNull(),
+}, (t) => [
+  index("finance_demo_expiry_idx").on(t.expiresAt),
+  index("finance_demo_source_idx").on(t.sourceHash),
+]);

@@ -409,3 +409,45 @@ it("isolates private catalogue revisions, allocations and disclosures without en
   expect(await (await request(url, other)).json()).toEqual({ snapshot: null, revision: null });
   expect(await (await request('/api/v1/funds/GB00BD3RZ582/personal-disclosure', owner)).json()).toEqual({ snapshot: null, revision: null });
 });
+
+it("isolates editable demos, private sessions and expired households", async () => {
+  const start = async () => {
+    const result = await request("/api/v1/demo-session", undefined, {method:"POST"});
+    expect(result.status).toBe(200);
+    const cookie = result.headers.get("set-cookie")!.split(";")[0]!;
+    const {householdId} = await result.json<{householdId:string}>();
+    return {cookie,householdId};
+  };
+  const demo = await start();
+  const resumed = await request("/api/v1/demo-session",undefined,{method:"POST",headers:{cookie:demo.cookie}});
+  expect(await resumed.json()).toMatchObject({householdId:demo.householdId});
+  const other = await start();
+  expect(other.householdId).not.toBe(demo.householdId);
+  const base = "/api/v1/households/" + demo.householdId;
+  const headers = {cookie:demo.cookie,"x-finance-demo":demo.householdId};
+  const read = (cookie = demo.cookie) => request(base+"/projection",undefined,{headers:{...headers,cookie}});
+  const first = await read();
+  expect(first.status).toBe(200);
+  const {revision} = await first.json<{revision:number}>();
+  const save = await request(base+"/settings",undefined,{
+    method:"PUT", headers:{...headers,"content-type":"application/json","idempotency-key":crypto.randomUUID()},
+    body:JSON.stringify({expectedRevision:revision, baseCurrency:"GBP",expectedAnnualInflation:0.03,targetIsReal:false,targetNetWorth:null,valuationMaxAgeDays:7,withdrawalRate:0.04}),
+  });
+  expect(save.status).toBe(200);
+  expect(await (await read()).json()).toMatchObject({settings:{settings:{expectedAnnualInflation:0.03}}});
+  expect((await read(other.cookie)).status).toBe(401);
+  const privateUser = await createUser("private-after-demo");
+  const both = demo.cookie+"; "+privateUser.cookie;
+  expect((await read(both)).status).toBe(401);
+  expect(await (await request("/api/v1/households",undefined,{headers:{cookie:both}})).json()).toEqual({households:[]});
+  const {client,db}=createRuntimeDatabase(env);
+  try {
+    await db.update(schema.demoSession).set({expiresAt:new Date(0)}).where(eq(schema.demoSession.householdId,demo.householdId));
+    expect((await read()).status).toBe(401);
+    await worker.scheduled({}, env);
+    expect(await db.select().from(schema.household).where(eq(schema.household.id,demo.householdId))).toHaveLength(0);
+    expect(await db.select().from(schema.household).where(eq(schema.household.id,other.householdId))).toHaveLength(1);
+  } finally {
+    await closeRuntimeDatabase(client);
+  }
+});

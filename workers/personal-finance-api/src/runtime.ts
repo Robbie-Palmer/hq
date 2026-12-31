@@ -1,3 +1,4 @@
+import { registerDemo } from "./demo";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -44,6 +45,7 @@ type RuntimeVariables = {
   authorizationPolicy: AuthorizationPolicy;
   db: RuntimeDatabase;
   session: AuthenticatedSession | null;
+  demoActorId?: string;
 };
 
 type RuntimeEnv = {
@@ -216,6 +218,7 @@ export function createRuntimeApp(
     await next();
   });
 
+  registerDemo(app);
   dependencies.registerRoutes(app);
   return app;
 }
@@ -237,4 +240,9 @@ export function authorizeProjectRequest(
     requireAuthenticatedSession(context),
     request,
   );
+}
+
+
+export function requireHouseholdActor(context: Context<RuntimeEnv>): string {
+  return context.var.demoActorId ?? requireAuthenticatedSession(context).user.id;
 }

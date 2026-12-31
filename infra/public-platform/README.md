@@ -130,8 +130,12 @@ The two Next.js apps share the `ui` pnpm workspace. The personal site builds
 `ui/app` into `ui/out` and redirects `/finance`, `/assettracker` and their
 deep links to The Long Sum. The finance app owns its root layout, routes,
 configuration and tests in `ui/personal-finance-app`. Its Pages project
-receives only `ui/personal-finance-app/out`. The personal site's Pages
-Functions, including the `/api/finance` proxy, stay on the personal site.
+publishes `ui/personal-finance-app/out` with a single Pages Function for
+`/api/finance/*` on the production apex. Apply the Pages bindings before
+deploying the UI. Set the production Worker’s `PERSONAL_FINANCE_SITE_URL` to
+`https://thelongsum.com` and register
+`https://thelongsum.com/api/finance/auth/callback/google` with the Google OAuth
+client. Keep the existing callback until the new deployment is verified.
 
 Use `mise //ui:finance:dev` and open `/assettracker` to work on the app.
 Browser storage is specific to each origin. Users with data on the old
