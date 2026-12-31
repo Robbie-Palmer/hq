@@ -619,33 +619,33 @@ components:
     project: "project:agent-coordinator"
     paths: [ "packages/agent-auth" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "agent-auth" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-coordinator/agent-auth-mcp"
     project: "project:agent-coordinator"
     paths: [ "packages/agent-auth-mcp" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "agent-auth-mcp" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-coordinator/agent-coordinator-domain"
     project: "project:agent-coordinator"
     paths: [ "packages/agent-coordinator-domain" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "agent-coordinator-domain" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-coordinator/github-client"
     project: "project:agent-coordinator"
     paths: [ "packages/github-client" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "github-client" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-friendly-remote-development/remote-development"
     project: "project:agent-friendly-remote-development"
@@ -675,9 +675,9 @@ components:
     project: "project:inbox-signal"
     paths: [ "packages/inbox-signal-data" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/inbox-signal/project-profile.yaml", component_id: "data" }
+    receipt: { path: ".copier/projects/inbox-signal.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:intelligent-document-processing/evaluation"
     project: "project:intelligent-document-processing"
@@ -1167,9 +1167,9 @@ components:
     project: "project:agent-coordinator"
     paths: [ "ui/content/projects/agent-coordinator" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-first-writing/publication"
     project: "project:agent-first-writing"
@@ -1279,9 +1279,9 @@ components:
     project: "project:inbox-signal"
     paths: [ "ui/content/projects/inbox-signal" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/inbox-signal/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/inbox-signal.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:intelligent-document-processing/publication"
     project: "project:intelligent-document-processing"

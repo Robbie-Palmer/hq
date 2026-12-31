@@ -567,3 +567,35 @@ describe("Engineering platform adoption", () => {
     });
   });
 });
+
+describe("Project package adoption", () => {
+  it.each([
+    {
+      project: "agent-coordinator",
+      packages: ["agent-auth", "agent-auth-mcp", "agent-coordinator-domain", "github-client"],
+    },
+    { project: "inbox-signal", packages: ["inbox-signal-data"] },
+  ])("keeps $project packages and publication in place", async ({ project, packages }) => {
+    const { contracts } = await productionBlueprint();
+    const publication = `ui/content/projects/${project}`;
+    const profile = parseProjectProfile(await readFile(
+      new URL(`${publication}/project-profile.yaml`, repositoryRoot),
+      "utf8",
+    ));
+    const receipt = parse(await readFile(
+      new URL(`.copier/projects/${project}.yml`, repositoryRoot),
+      "utf8",
+    ));
+    const instant = new Date(receipt.blueprint.effective_at).toISOString().replace(".000Z", "Z");
+    const blueprint = resolveProjectProfile(profile, contracts, instant);
+    expect(blueprint).toEqual({ ...receipt.blueprint, effective_at: instant });
+    expect(blueprint.components).toContainEqual(expect.objectContaining({
+      stable_id: `component:${project}/publication`,
+      path: publication,
+      kind: "project-content",
+    }));
+    const adopted = blueprint.components.filter((component) => component.kind === "typescript-package");
+    expect(adopted.map((component) => component.path)).toEqual(packages.map((name) => `packages/${name}`));
+    for (const component of adopted) expect(component.template_ownership).toBe("project");
+  });
+});
