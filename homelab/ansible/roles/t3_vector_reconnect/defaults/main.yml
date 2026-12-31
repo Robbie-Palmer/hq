@@ -1,0 +1,3 @@
+---
+t3_vector_reconnect_applications_dir: "{{ ansible_facts.env.HOME }}/Applications"
+t3_vector_reconnect_build_dir: "{{ ansible_facts.env.HOME }}/.local/share/homelab/t3-vector-reconnect"

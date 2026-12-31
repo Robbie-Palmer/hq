@@ -435,6 +435,18 @@ commissioning and recovery.
 
 ## Connect and operate
 
+On the Mac mini, install the **Reconnect to Vector** Spotlight launcher with:
+
+```bash
+mise run //homelab:ansible-configure-t3-vector-reconnect
+```
+
+The role builds and installs the launcher in `~/Applications` using the macOS
+Command Line Tools. When you run it, the launcher uses your existing Tailscale
+SSH access to create a fresh one-time pairing link and opens it in T3 Code.
+Approve the pairing prompt in T3 Code. The direct session renews automatically
+while T3 Code can reach Vector. Use the launcher when re-pairing is needed.
+
 The T3 Code desktop application appears in GNOME. Create a pairing URL inside
 the running pod with `t3 pair`. The command prints the pod address; replace only
 that origin with `https://vector-development.tailaa0e46.ts.net` before opening
