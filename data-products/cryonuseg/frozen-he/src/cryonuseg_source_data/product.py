@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import csv
-import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from data_artifacts.files import read_json_object, write_json
 from pydantic import BaseModel
 
 from cryonuseg_source_data.models import GdcSlide, SelectedWSI, SourceContract
@@ -30,10 +30,7 @@ class ProductError(RuntimeError):
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ProductError(f"{path} must contain a JSON object")
-    return payload
+    return read_json_object(path, ProductError)
 
 
 def load_contract(root: Path = PROJECT_DIR) -> SourceContract:
@@ -175,8 +172,7 @@ def _record_payload(
 
 
 def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, value, ensure_ascii=True)
 
 
 def publish_product(root: Path = PROJECT_DIR) -> dict[str, object]:

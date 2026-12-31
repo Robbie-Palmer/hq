@@ -80,7 +80,7 @@ import {
   voidBalance,
   voidSalaryHistoryRecord,
 } from "personal-finance-data";
-import { requireAuthenticatedSession, type RuntimeApp } from "./runtime";
+import { requireHouseholdActor, requireAuthenticatedSession, type RuntimeApp } from "./runtime";
 
 const {
   accountSchema,
@@ -1643,8 +1643,8 @@ export function registerProjectApiRoutes(
   });
   app.openapi(listPlanningRoute, async (context) => {
     const { householdId } = context.req.valid("param");
-    const session = requireAuthenticatedSession(context);
-    const result = await dependencies.loadPlanning(context.var.db, householdId, session.user.id);
+    const actorId = requireHouseholdActor(context);
+    const result = await dependencies.loadPlanning(context.var.db, householdId, actorId);
     context.header("cache-control", "private, no-store");
     return context.json(result, 200);
   });
@@ -1657,11 +1657,11 @@ export function registerProjectApiRoutes(
   }));
   app.openapi(savePlanningRoute, async (context) => {
     const { householdId } = context.req.valid("param");
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const body = context.req.valid("json");
     const headers = context.req.valid("header");
     const operation = "planning.save";
-    const result = await dependencies.savePlanning(context.var.db, householdId, session.user.id, {
+    const result = await dependencies.savePlanning(context.var.db, householdId, actorId, {
       ...body,
       ...await commandMetadata(operation, headers, body),
     });
@@ -1729,13 +1729,13 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(positionRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const body = context.req.valid("json");
     const operation = "position.save";
     const result = await dependencies.savePosition(
       context.var.db,
       context.req.valid("param").householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         ...await commandMetadata(operation, context.req.valid("header"), body),
@@ -1745,20 +1745,20 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(householdProjectionRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
-    const result = await dependencies.loadProjection(context.var.db, householdId, session.user.id);
+    const result = await dependencies.loadProjection(context.var.db, householdId, actorId);
     context.header("cache-control", "private, no-store");
     return context.json(householdProjectionSchema.parse(result), 200);
   });
 
   app.openapi(listAccountsRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.listAccounts(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json({
       ...result,
@@ -1782,22 +1782,22 @@ export function registerProjectApiRoutes(
   }
 
   app.openapi(createAccountRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     return context.json(await createHouseholdAccount(
-      context.var.db, householdId, session.user.id, headers, body,
+      context.var.db, householdId, actorId, headers, body,
     ), 201);
   });
 
   app.openapi(createAccountWithOpeningBalanceRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     return context.json(await createHouseholdAccount(
-      context.var.db, householdId, session.user.id, headers, body,
+      context.var.db, householdId, actorId, headers, body,
     ), 201);
   });
 
@@ -1808,12 +1808,12 @@ export function registerProjectApiRoutes(
     }, 413),
   }));
   app.openapi(importAccountHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { accountId, householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const operation = "account_history.import";
-    const result = await dependencies.importAccountHistory(context.var.db, householdId, session.user.id, {
+    const result = await dependencies.importAccountHistory(context.var.db, householdId, actorId, {
       ...body,
       accountId,
       ...await commandMetadata(operation, headers, { accountId, ...body }),
@@ -1822,7 +1822,7 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(updateAccountAssumptionsRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { accountId, householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
@@ -1830,7 +1830,7 @@ export function registerProjectApiRoutes(
     const result = await dependencies.updateAccountAssumptions(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         accountId,
@@ -1844,12 +1844,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(saveHouseholdRelationshipRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const operation = "household_relationship.set";
-    const result = await dependencies.saveHouseholdRelationship(context.var.db, householdId, session.user.id, {
+    const result = await dependencies.saveHouseholdRelationship(context.var.db, householdId, actorId, {
       ...body,
       ...await commandMetadata(operation, headers, body),
     });
@@ -1857,12 +1857,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(saveHouseholdPersonRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId, memberId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const { action, ...body } = context.req.valid("json");
     const operation = action === "create" ? "household_person.create" : "household_person.rename";
-    const result = await dependencies.saveHouseholdPerson(context.var.db, householdId, session.user.id, {
+    const result = await dependencies.saveHouseholdPerson(context.var.db, householdId, actorId, {
       ...body,
       memberId,
       ...await commandMetadata(operation, headers, { memberId, ...body }),
@@ -1871,14 +1871,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(closeAccountRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { accountId, householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.closeAccount(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         accountId,
@@ -1892,12 +1892,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(listBalancesRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.listBalances(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json(result, 200);
   });
@@ -1905,14 +1905,14 @@ export function registerProjectApiRoutes(
   for (const method of ["put", "patch"] as const) {
     const operation = method === "put" ? "balance_history.replace" : "balance_history.merge";
     app.openapi(balanceHistoryRoute(method), async (context) => {
-      const session = requireAuthenticatedSession(context);
+      const actorId = requireHouseholdActor(context);
       const { householdId } = context.req.valid("param");
       const headers = context.req.valid("header");
       const body = context.req.valid("json");
       const result = await dependencies.replaceBalanceHistory(
         context.var.db,
         householdId,
-        session.user.id,
+        actorId,
         {
           ...body,
           ...await commandMetadata(operation, headers, body),
@@ -1926,7 +1926,7 @@ export function registerProjectApiRoutes(
   }
 
   app.openapi(recordBalanceRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { accountId, date, householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
@@ -1934,7 +1934,7 @@ export function registerProjectApiRoutes(
     const result = await dependencies.recordBalance(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         accountId,
@@ -1949,7 +1949,7 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(voidBalanceRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { accountId, date, householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
@@ -1957,7 +1957,7 @@ export function registerProjectApiRoutes(
     const result = await dependencies.voidBalance(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         accountId,
@@ -1972,14 +1972,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(voidAccountBalanceHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { accountId, householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.voidAccountBalanceHistory(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         accountId,
@@ -1993,25 +1993,25 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(getHouseholdSettingsRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.loadSettings(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json(result, 200);
   });
 
   app.openapi(updateHouseholdSettingsRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.updateSettings(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         ...await commandMetadata("household_settings.update", headers, body),
@@ -2024,12 +2024,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(listTransfersRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.listTransfers(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json({
       ...result,
@@ -2039,12 +2039,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(materializeFlowRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const operation = "transfer.materialize";
-    const result = await dependencies.materializeFlow(context.var.db, householdId, session.user.id, {
+    const result = await dependencies.materializeFlow(context.var.db, householdId, actorId, {
       ...body,
       ...await commandMetadata(operation, headers, body),
     });
@@ -2052,14 +2052,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(recordTransferRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.recordTransfer(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         ...await commandMetadata("transfer.record", headers, body),
@@ -2072,12 +2072,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(getIncomeHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.loadIncomeHistory(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json({
       ...result,
@@ -2086,14 +2086,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(replaceIncomeHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.replaceIncomeHistory(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         ...await commandMetadata("income_history.replace", headers, body),
@@ -2106,12 +2106,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(getCapitalFlowHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.loadCapitalFlowHistory(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json({
       ...result,
@@ -2120,14 +2120,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(replaceCapitalFlowHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.replaceCapitalFlowHistory(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         ...await commandMetadata("capital_flow_history.replace", headers, body),
@@ -2140,12 +2140,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(getSalaryHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.loadSalaryHistory(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json({
       ...result,
@@ -2155,14 +2155,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(appendSalaryHistoryRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.appendSalaryHistory(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         ...await commandMetadata("salary_history.append", headers, body),
@@ -2175,14 +2175,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(voidSalaryHistoryRecordRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId, recordId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.voidSalaryHistoryRecord(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         recordId,
@@ -2196,12 +2196,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(getHmrcEmploymentRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.loadHmrcEmployment(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json({
       ...result,
@@ -2212,14 +2212,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(acceptHmrcImportRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.acceptHmrcImport(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...body,
         ...await commandMetadata("hmrc_import.accept", headers, body),
@@ -2232,12 +2232,12 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(listRecurringFlowsRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const result = await dependencies.listRecurringFlows(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
     );
     return context.json({
       ...result,
@@ -2247,7 +2247,7 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(createRecurringFlowRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
@@ -2255,7 +2255,7 @@ export function registerProjectApiRoutes(
     const result = await dependencies.createRecurringFlow(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         ...definition,
         ...(conversion == null
@@ -2281,14 +2281,14 @@ export function registerProjectApiRoutes(
   });
 
   app.openapi(deleteRecurringFlowRoute, async (context) => {
-    const session = requireAuthenticatedSession(context);
+    const actorId = requireHouseholdActor(context);
     const { flowId, householdId } = context.req.valid("param");
     const headers = context.req.valid("header");
     const body = context.req.valid("json");
     const result = await dependencies.deleteRecurringFlow(
       context.var.db,
       householdId,
-      session.user.id,
+      actorId,
       {
         expectedRevision: body.expectedRevision,
         flowId,

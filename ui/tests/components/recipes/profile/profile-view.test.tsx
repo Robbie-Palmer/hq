@@ -86,7 +86,7 @@ describe("ProfileView", () => {
   it("shows who the signed-in user follows and who follows them", async () => {
     render(<ProfileView />);
 
-    expect(await screen.findByText("1 Followers")).toBeInTheDocument();
+    expect(await screen.findByText("1 Follower")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Grace Baker/ })).toHaveAttribute(
       "href",
       "/recipes/cooks?cook=follower-1",
@@ -131,7 +131,7 @@ describe("ProfileView", () => {
     expect(
       screen.queryByRole("link", { name: /^settings$/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("1 Followers")).not.toBeInTheDocument();
+    expect(screen.queryByText("1 Follower")).not.toBeInTheDocument();
   });
 
   it("shows the signed-in user's profile without a household", async () => {

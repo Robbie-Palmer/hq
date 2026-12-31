@@ -6,6 +6,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, cast
 
+from data_artifacts.files import read_json_object, write_json
+
 from roi_segmentation_dataset.models import (
     Adapter,
     ImportManifest,
@@ -24,10 +26,7 @@ class ProductError(RuntimeError):
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ProductError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], payload)
+    return read_json_object(path, ProductError)
 
 
 def _read_native_records(path: Path) -> list[NativeROIRecord]:
@@ -167,8 +166,7 @@ def _partition_evidence(records: list[ROIRecord]) -> dict[str, object]:
 
 
 def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, value, ensure_ascii=True)
 
 
 def _validate_contract(root: Path, spec: ProductSpec) -> None:

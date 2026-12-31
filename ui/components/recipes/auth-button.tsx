@@ -284,12 +284,16 @@ function AccountMenuLinks({
 
 function AuthSessionLoading({
   intent,
-}: Readonly<{ intent: "signin" | "signup" }>) {
+  compact,
+}: Readonly<{ intent: "signin" | "signup"; compact: boolean }>) {
   return (
     <>
       <Skeleton
         aria-hidden="true"
-        className={intent === "signup" ? "h-9 w-20" : "h-9 w-16"}
+        className={cn(
+          intent === "signup" ? "h-8 w-20 rounded-full" : "h-8 w-16",
+          compact && "max-[480px]:size-9 max-[480px]:rounded-full",
+        )}
       />
       <output
         aria-label="Loading session"
@@ -384,7 +388,7 @@ export function AuthButton({
   }
 
   if (isPending) {
-    return <AuthSessionLoading intent={intent} />;
+    return <AuthSessionLoading intent={intent} compact={compactOnMobile} />;
   }
 
   if (session && intent === "signup") return null;

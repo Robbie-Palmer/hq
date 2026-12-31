@@ -68,7 +68,7 @@ export function projectPlanFromBlueprint(input: {
   const terraformRoots = blueprint.components.filter(
     ({ kind }) => kind === "terraform-root",
   );
-  if (terraformRoots.length > 1) {
+  if (terraformRoots.length > 1 && terraformRoots.some((root) => root.template_ownership !== "project")) {
     throw new Error(
       `The monorepo project template supports one terraform-root component, found ${terraformRoots.length}`,
     );

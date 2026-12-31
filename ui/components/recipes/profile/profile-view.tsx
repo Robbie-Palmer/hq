@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Home, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CookConnectionList } from "@/components/recipes/cook-connection-list";
+import { CookConnectionSummary } from "@/components/recipes/cook-connection-list";
 import { RecipeAvatar } from "@/components/recipes/recipe-avatar";
 import {
   getHouseholdMembers,
@@ -191,21 +191,21 @@ export function ProfileView({ userId }: Readonly<{ userId?: string | null }>) {
   const firstName = profile.name.trim().split(/\s+/)[0] || "Chef";
 
   return (
-    <div className="container mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:py-12">
-      <header className="flex flex-col gap-5 border-b border-dashed border-[var(--line-strong)] pb-8 sm:flex-row sm:items-center">
+    <div className="container mx-auto w-full max-w-5xl flex-1 px-4 py-5 md:py-12">
+      <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-5 border-b border-dashed border-[var(--line-strong)] pb-4 sm:pb-8 sm:flex">
         <RecipeAvatar
           name={profile.name}
           email={profile.email}
           image={profile.image}
           size={88}
-          className="shadow-[var(--paper-shadow)]"
+          className="shadow-[var(--paper-shadow)] max-sm:size-14! max-sm:text-3xl!"
         />
         <div className="min-w-0 flex-1">
           <p className="rt-mono text-[var(--terracotta)]">
             {isSelf ? "Your profile" : "Household profile"}
             {role ? ` · ${role}` : ""}
           </p>
-          <h1 className="rt-display mt-2 text-5xl sm:text-6xl">
+          <h1 className="rt-display mt-1 text-3xl [overflow-wrap:anywhere] sm:mt-2 sm:text-6xl">
             {firstName}&apos;s{" "}
             <span className="text-[var(--terracotta)]">kitchen.</span>
           </h1>
@@ -216,7 +216,11 @@ export function ProfileView({ userId }: Readonly<{ userId?: string | null }>) {
           </p>
         </div>
         {isSelf && (
-          <Button asChild variant="outline">
+          <Button
+            asChild
+            variant="outline"
+            className="max-sm:col-span-2 max-sm:justify-self-start"
+          >
             <Link href="/recipes/settings">
               <Settings /> Settings
             </Link>
@@ -225,20 +229,7 @@ export function ProfileView({ userId }: Readonly<{ userId?: string | null }>) {
       </header>
 
       {isSelf && ownConnections.data ? (
-        <section aria-label="Cook connections" className="mt-8">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <CookConnectionList
-              label="Followers"
-              cooks={ownConnections.data.followers}
-              count={ownConnections.data.followersCount}
-            />
-            <CookConnectionList
-              label="Following"
-              cooks={ownConnections.data.following}
-              count={ownConnections.data.followingCount}
-            />
-          </div>
-        </section>
+        <CookConnectionSummary cook={ownConnections.data} />
       ) : null}
 
       {isSelf && ownConnections.error ? (

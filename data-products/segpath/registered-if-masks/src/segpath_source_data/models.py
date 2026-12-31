@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
+from data_artifacts.models import StrictModel
+from pydantic import AnyHttpUrl, Field, model_validator
 
 SourceRole = Literal["train", "val", "test"]
 MaskDerivation = Literal[
@@ -10,10 +11,6 @@ MaskDerivation = Literal[
     "if_positive_and_he_red_signal",
     "if_positive_transferred_to_dapi_nucleus",
 ]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class Paper(StrictModel):

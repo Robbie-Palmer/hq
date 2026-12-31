@@ -107,6 +107,9 @@ describe("Personal Finance API proxy", () => {
     requestContext.request = new Request(requestContext.request, {
       headers: {
         cookie: "personal-finance.session_token=test",
+        "x-finance-demo": "selected-demo",
+        "x-finance-source": "untrusted",
+        "cf-connecting-ip": "192.0.2.15",
         "idempotency-key": "40000000-0000-4000-8000-000000000001",
       },
     });
@@ -116,6 +119,8 @@ describe("Personal Finance API proxy", () => {
     const forwarded = fetchMock.mock.calls[0]?.[0];
     if (!(forwarded instanceof Request)) throw new Error("Expected a Request");
     expect(forwarded.headers.get("cookie")).toContain("personal-finance");
+    expect(forwarded.headers.get("x-finance-demo")).toBe("selected-demo");
+    expect(forwarded.headers.get("x-finance-source")).toBe("192.0.2.15");
     expect(forwarded.headers.get("idempotency-key")).toBe(
       "40000000-0000-4000-8000-000000000001",
     );

@@ -503,3 +503,58 @@ describe("Personal Finance production profile", () => {
     );
   });
 });
+
+describe("Engineering platform adoption", () => {
+  it("rejects legacy directory names on generated components", async () => {
+    const profile = parseProjectProfile(
+      await readFile(new URL("project-profile.yaml", platformRoot), "utf8"),
+    );
+    const components = profile.components.map((item) =>
+      item.migration_name ? { ...item, template_ownership: "structure-only" } : item,
+    );
+    expect(() => projectProfileSchema.parse({ ...profile, components }))
+      .toThrow("Only project-owned components can adopt a legacy directory name");
+  });
+
+  it("keeps stable IDs, catalog annotations and project-owned roots across layouts", async () => {
+    const { contracts } = await productionBlueprint();
+    const profile = parseProjectProfile(
+      await readFile(new URL("project-profile.yaml", platformRoot), "utf8"),
+    );
+    const receipt = parse(await readFile(
+      new URL(".copier/projects/personal-engineering-platform.yml", repositoryRoot),
+      "utf8",
+    ));
+    receipt.blueprint.effective_at = new Date(receipt.blueprint.effective_at).toISOString().replace(".000Z", "Z");
+    const blueprint = resolveProjectProfile(profile, contracts, receipt.blueprint.effective_at);
+    expect(blueprint).toEqual(receipt.blueprint);
+    expect(blueprint.ownership.owned_paths).not.toContain("ui/content/projects/personal-engineering-platform");
+    expect(blueprint.catalog.system.source_paths).toContain(".mise.toml");
+    expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+      id: "component:personal-engineering-platform/project-generator",
+      decision_refs: expect.arrayContaining(["personal-engineering-platform:028-copier-monorepo-scaffolding"]),
+    }));
+    const final = resolveProjectProfile(profile, {
+      ...contracts, layout: { ...contracts.layout, enforcement: "final" },
+    }, receipt.blueprint.effective_at);
+    for (const [id, current, target] of [
+      ["bootstrap-infrastructure", "infra/bootstrap", "terraform/roots/bootstrap-infrastructure"],
+      ["project-infrastructure-modules", "infra/project-modules", "terraform/modules/project-infrastructure-modules"],
+      ["data-artifacts", "packages/data-artifacts", "python/packages/data-artifacts"],
+    ] as const) {
+      const stableId = `component:personal-engineering-platform/${id}`;
+      expect(blueprint.components).toContainEqual(expect.objectContaining({ stable_id: stableId, path: current }));
+      expect(final.components).toContainEqual(expect.objectContaining({ stable_id: stableId, path: target }));
+      expect(final.catalog.system.source_paths).not.toContain(current);
+    }
+    const selected = parseTemplateRegistry(
+      await readFile(new URL("project-template-sources.yaml", platformRoot), "utf8"),
+    ).templates.find(({ id }) => id === "monorepo-project");
+    if (!selected) throw new Error("Missing project template");
+    const template = requirePinnedTemplate(selected);
+    const plan = projectPlanFromBlueprint({ blueprint, contracts, template });
+    expect(plan.shared_manifest_edits).not.toContainEqual({
+      kind: "pnpm_workspace_package", value: "packages/data-artifacts",
+    });
+  });
+});

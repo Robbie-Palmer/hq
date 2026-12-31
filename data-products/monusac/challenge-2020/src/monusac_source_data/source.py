@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
@@ -17,6 +16,7 @@ from typing import IO, Literal, Protocol, TypedDict, cast, override
 from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element
 
+from data_artifacts.files import file_digest
 from defusedxml import ElementTree
 
 from monusac_source_data.models import (
@@ -88,22 +88,14 @@ def load_organ_roles(root: Path = PROJECT_DIR) -> OrganRoleContract:
     return OrganRoleContract.model_validate_json(path.read_text(encoding="utf-8"))
 
 
-def _digest(path: Path, algorithm: str) -> str:
-    digest = hashlib.new(algorithm)
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def verify_artifact(path: Path, artifact: SourceArtifact) -> None:
     if not path.is_file() or path.is_symlink():
         raise SourceDataError(f"missing regular source artifact: {path}")
     if path.stat().st_size != artifact.bytes:
         raise SourceDataError(f"artifact byte count differs for {artifact.name}")
-    if _digest(path, "md5") != artifact.md5:
+    if file_digest(path, "md5") != artifact.md5:
         raise SourceDataError(f"artifact MD5 differs for {artifact.name}")
-    if _digest(path, "sha256") != artifact.sha256:
+    if file_digest(path, "sha256") != artifact.sha256:
         raise SourceDataError(f"artifact SHA-256 differs for {artifact.name}")
 
 
@@ -294,8 +286,7 @@ def _parse_annotation_group(
     )
     if regions and cell_class is None:
         raise SourceDataError(
-            f"annotation group {group_id} has regions under unknown class "
-            f"{source_attribute_name!r}"
+            f"annotation group {group_id} has regions under unknown class {source_attribute_name!r}"
         )
     role: PublisherRole = (
         _publisher_role(cell_class) if cell_class is not None else "empty_annotation_group"
@@ -473,9 +464,7 @@ def _index_archive(
     with zipfile.ZipFile(path) as archive:
         members_by_stem = _archive_members_by_stem(archive)
         for (parent, image_id), image_members in sorted(members_by_stem.items()):
-            record = _image_record(
-                archive, artifact, split, roles, parent, image_id, image_members
-            )
+            record = _image_record(archive, artifact, split, roles, parent, image_id, image_members)
             format_counts.update((*image_members,))
             patients.add(record.patient_id)
             slides.add(record.slide_id)

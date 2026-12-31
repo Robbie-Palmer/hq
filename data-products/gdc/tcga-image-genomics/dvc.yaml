@@ -2,13 +2,15 @@ stages:
   verify_release_46_metadata:
     cmd: uv run --locked gdc-tcga-image-genomics verify
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts
       - fixtures/release-46.0
       - pyproject.toml
-      - ../../../packages/data-artifacts/src/data_artifacts/files.py
       - src/gdc_tcga_image_genomics
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/verification/artifacts.jsonl
       - outputs/verification/annotations.jsonl

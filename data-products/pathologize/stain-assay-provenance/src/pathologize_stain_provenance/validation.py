@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
+from data_artifacts.files import sha256_file
 from pydantic import BaseModel, ConfigDict
 
 from pathologize_stain_provenance.models import MigrationMap, ProvenanceContract
@@ -50,10 +50,6 @@ def write_schemas(root: Path = PROJECT_DIR, *, check: bool = False) -> None:
             path.write_text(expected, encoding="utf-8")
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def verify_metadata(root: Path = PROJECT_DIR) -> VerificationSummary:
     contracts = sorted((root / "examples").glob(JSON_GLOB))
     migrations = sorted((root / "migrations").glob(JSON_GLOB))
@@ -66,7 +62,7 @@ def verify_metadata(root: Path = PROJECT_DIR) -> VerificationSummary:
     write_schemas(root, check=True)
     paths = [*contracts, *migrations, *(root / "schemas").glob(JSON_GLOB)]
     checksums = {
-        str(path.relative_to(root)): _sha256(path) for path in sorted(paths) if path.is_file()
+        str(path.relative_to(root)): sha256_file(path) for path in sorted(paths) if path.is_file()
     }
     return VerificationSummary(
         contract_count=len(contracts),

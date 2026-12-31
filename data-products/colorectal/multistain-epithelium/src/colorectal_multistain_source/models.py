@@ -4,11 +4,8 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+from data_artifacts.models import StrictModel
+from pydantic import AnyHttpUrl, Field, model_validator
 
 
 class SourceVersion(StrictModel):

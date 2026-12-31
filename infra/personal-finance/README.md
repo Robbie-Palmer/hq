@@ -159,7 +159,10 @@ attempts use the same cooldown and preserve the previous observations.
 
 The production Worker checks for updates daily at 06:17 UTC. Opening a linked
 fund also checks for updates. Both paths use the same database reservations.
-Without the designated user ID or any provider key the scheduled handler exits before connecting to the database.
+The daily trigger also purges expired demo households and their temporary
+identities, even when market refresh is disabled. Access ends after 24 hours.
+Database backups follow their existing retention schedule. Each source can
+open up to 20 concurrent demos. Refreshing a valid demo reuses its household.
 Preview deployments have no scheduled trigger.
 
 ### Planned browser workflows

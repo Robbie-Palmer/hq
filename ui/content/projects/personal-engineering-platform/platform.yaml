@@ -2,28 +2,43 @@ schema_version: 1
 project: "personal-engineering-platform"
 catalog:
   records:
-    - id: "system:personal-engineering-platform/platform"
-      kind: "system"
-      name: "Personal Engineering Platform"
-      project: "project:personal-engineering-platform"
-      source_paths:
-        - ".mise.toml"
-        - "scripts/check-monorepo-layout.ts"
-        - "packages/browser-base"
-        - "packages/node-base"
-        - "packages/platform-contracts"
-        - "packages/project-economics-domain"
-        - "packages/project-generator"
-        - "packages/ts-base"
-        - "packages/ui"
-        - "infra/project-modules"
-        - "ui/content/projects/personal-engineering-platform"
-      relations:
-        - type: "part_of"
-          target: "project:personal-engineering-platform"
+    - id: system:personal-engineering-platform/platform
       decision_refs:
-        - "personal-engineering-platform:032-monorepo-project-package-layout"
-        - "personal-engineering-platform:047-deployment-maturity-contract"
+        - personal-engineering-platform:032-monorepo-project-package-layout
+        - personal-engineering-platform:047-deployment-maturity-contract
+      relations:
+        - type: part_of
+          target: project:personal-engineering-platform
+      kind: system
+      name: Personal Engineering Platform
+      project: project:personal-engineering-platform
+      source_paths:
+        - .mise.toml
+        - infra/bootstrap
+        - infra/cloudflare-access
+        - infra/oci-r2-artifact-spike
+        - infra/oci-registry-spike
+        - infra/project-modules
+        - infra/public-platform
+        - packages/browser-base
+        - packages/cedar-authorization
+        - packages/data-artifacts
+        - packages/drizzle-postgres
+        - packages/drizzle-tooling
+        - packages/iso-codes
+        - packages/mdx-rendering
+        - packages/ml-evaluation
+        - packages/node-base
+        - packages/object-storage
+        - packages/observability
+        - packages/openrouter-client
+        - packages/platform-contracts
+        - packages/project-economics-domain
+        - packages/project-generator
+        - packages/ts-base
+        - packages/ui
+        - scripts/check-monorepo-layout.ts
+        - ui/content/projects/personal-engineering-platform
     - id: "component:personal-engineering-platform/project-economics-domain"
       kind: "component"
       name: "Project economics domain"
@@ -874,6 +889,186 @@ catalog:
       relations:
         - type: part_of
           target: system:annotation-workbench/application
+    - id: component:personal-engineering-platform/bootstrap-infrastructure
+      kind: component
+      name: Bootstrap infrastructure
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/bootstrap
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/browser-base
+      kind: component
+      name: Browser base
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/browser-base
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/cedar-authorization
+      kind: component
+      name: Cedar authorization
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/cedar-authorization
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/cloudflare-access
+      kind: component
+      name: Cloudflare Access
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/cloudflare-access
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/data-artifacts
+      kind: component
+      name: Data artifacts
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/data-artifacts
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/drizzle-postgres
+      kind: component
+      name: Drizzle Postgres
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/drizzle-postgres
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/drizzle-tooling
+      kind: component
+      name: Drizzle tooling
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/drizzle-tooling
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/iso-codes
+      kind: component
+      name: ISO codes
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/iso-codes
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/mdx-rendering
+      kind: component
+      name: MDX rendering
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/mdx-rendering
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/ml-evaluation
+      kind: component
+      name: ML evaluation
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/ml-evaluation
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/node-base
+      kind: component
+      name: Node base
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/node-base
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/object-storage
+      kind: component
+      name: Object storage
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/object-storage
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/observability
+      kind: component
+      name: Observability
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/observability
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/oci-r2-artifact-spike
+      kind: component
+      name: OCI R2 artifact spike
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/oci-r2-artifact-spike
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/oci-registry-spike
+      kind: component
+      name: OCI registry spike
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/oci-registry-spike
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/openrouter-client
+      kind: component
+      name: OpenRouter client
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/openrouter-client
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/platform-contracts
+      kind: component
+      name: Platform contracts
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/platform-contracts
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/public-platform
+      kind: component
+      name: Public platform
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/public-platform
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/ts-base
+      kind: component
+      name: TypeScript base
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/ts-base
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/ui
+      kind: component
+      name: Shared UI
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/ui
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
 layers:
   - slug: "base"
     title: "Base"

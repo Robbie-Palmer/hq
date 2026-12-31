@@ -3,10 +3,22 @@ stages:
   verify_release_46_metadata:
     cmd: uv run --locked gdc-tcga-image-genomics verify
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
     - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
       hash: md5
-      md5: 73a3be9501c998640dc8b0f9ccb656ae
-      size: 3334
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -23,17 +35,13 @@ stages:
       nfiles: 4
     - path: pyproject.toml
       hash: md5
-      md5: e1c8ae7964b73ce8557c11bec37d772e
-      size: 1224
+      md5: 23039434de1eda5e90cb12acd889b828
+      size: 730
     - path: src/gdc_tcga_image_genomics
       hash: md5
-      md5: eb4c0936a1eb1c0b5e113ddde51099e3.dir
-      size: 40640
+      md5: 5401643ea6c339bb63fcc1e56555a89e.dir
+      size: 40318
       nfiles: 5
-    - path: uv.lock
-      hash: md5
-      md5: 46ed6cba080e9d311a96d9ca28643cb0
-      size: 38992
     outs:
     - path: outputs/verification/annotations.jsonl
       hash: md5

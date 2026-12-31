@@ -2,22 +2,28 @@ stages:
   acquire_publisher_metadata:
     cmd: uv run --locked segpath-source-data acquire-metadata
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - pyproject.toml
       - src/segpath_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/metadata
 
   index_native_records:
     cmd: uv run --locked segpath-source-data index
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - data/metadata
       - manifest.json
       - pyproject.toml
       - src/segpath_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/native-records.jsonl
     metrics:

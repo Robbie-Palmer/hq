@@ -3,6 +3,22 @@ stages:
   publish_native_contract:
     cmd: uv run --locked camelyon-roi-product publish
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -30,17 +46,13 @@ stages:
       size: 337341
     - path: pyproject.toml
       hash: md5
-      md5: 9d514e6ea239493face4a54db8a9871b
-      size: 1210
+      md5: e0c59715c98a5e4ba93b1ac8f10424bb
+      size: 716
     - path: src/camelyon_roi_product
       hash: md5
-      md5: bbbc560dc64e763f3814cce5936e3c0c.dir
-      size: 34527
+      md5: 1a1748ca338abcefed0b299b13649ff1.dir
+      size: 34134
       nfiles: 6
-    - path: uv.lock
-      hash: md5
-      md5: 17174f89a6e938e46a7a6efef762517c
-      size: 38989
     outs:
     - path: outputs/artifact-references.json
       hash: md5
@@ -57,6 +69,22 @@ stages:
   acquire_publisher_metadata:
     cmd: uv run --locked camelyon-roi-product acquire_metadata
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -67,28 +95,24 @@ stages:
       size: 5635
     - path: pyproject.toml
       hash: md5
-      md5: 9d514e6ea239493face4a54db8a9871b
-      size: 1210
+      md5: e0c59715c98a5e4ba93b1ac8f10424bb
+      size: 716
     - path: src/camelyon_roi_product/acquisition.py
       hash: md5
-      md5: 075c0b586a46bb0ec683be3d8e36bbb7
-      size: 10747
+      md5: f85004e24b9948e2d125b3e2aaa5de00
+      size: 10557
     - path: src/camelyon_roi_product/cli.py
       hash: md5
-      md5: 855971170383da3f908048c340b53678
-      size: 2612
+      md5: 36393cb7cf8a9a16311f1f7ed62d0f82
+      size: 2472
     - path: src/camelyon_roi_product/models.py
       hash: md5
-      md5: 84ddba4592c162fa23bdbcc59bfffcd8
-      size: 4442
+      md5: 464368bf6976fcb60659edc2ab9b32ae
+      size: 4374
     - path: src/camelyon_roi_product/product.py
       hash: md5
       md5: 91994ceb275f715f22aa4344d3092841
       size: 5907
-    - path: uv.lock
-      hash: md5
-      md5: 17174f89a6e938e46a7a6efef762517c
-      size: 38989
     outs:
     - path: data/metadata
       hash: md5
@@ -98,6 +122,22 @@ stages:
   acquire_annotation_archives:
     cmd: uv run --locked camelyon-roi-product acquire_annotation_archives
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -108,28 +148,24 @@ stages:
       size: 5635
     - path: pyproject.toml
       hash: md5
-      md5: 9d514e6ea239493face4a54db8a9871b
-      size: 1210
+      md5: e0c59715c98a5e4ba93b1ac8f10424bb
+      size: 716
     - path: src/camelyon_roi_product/acquisition.py
       hash: md5
-      md5: 075c0b586a46bb0ec683be3d8e36bbb7
-      size: 10747
+      md5: f85004e24b9948e2d125b3e2aaa5de00
+      size: 10557
     - path: src/camelyon_roi_product/cli.py
       hash: md5
-      md5: 855971170383da3f908048c340b53678
-      size: 2612
+      md5: 36393cb7cf8a9a16311f1f7ed62d0f82
+      size: 2472
     - path: src/camelyon_roi_product/models.py
       hash: md5
-      md5: 84ddba4592c162fa23bdbcc59bfffcd8
-      size: 4442
+      md5: 464368bf6976fcb60659edc2ab9b32ae
+      size: 4374
     - path: src/camelyon_roi_product/product.py
       hash: md5
       md5: 91994ceb275f715f22aa4344d3092841
       size: 5907
-    - path: uv.lock
-      hash: md5
-      md5: 17174f89a6e938e46a7a6efef762517c
-      size: 38989
     outs:
     - path: data/raw/CAMELYON16/testing/lesion_annotations.zip
       hash: md5
@@ -146,6 +182,22 @@ stages:
   index_native_annotations:
     cmd: uv run --locked camelyon-roi-product index_annotations
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -168,28 +220,24 @@ stages:
       size: 337341
     - path: pyproject.toml
       hash: md5
-      md5: 9d514e6ea239493face4a54db8a9871b
-      size: 1210
+      md5: e0c59715c98a5e4ba93b1ac8f10424bb
+      size: 716
     - path: src/camelyon_roi_product/acquisition.py
       hash: md5
-      md5: 075c0b586a46bb0ec683be3d8e36bbb7
-      size: 10747
+      md5: f85004e24b9948e2d125b3e2aaa5de00
+      size: 10557
     - path: src/camelyon_roi_product/cli.py
       hash: md5
-      md5: 855971170383da3f908048c340b53678
-      size: 2612
+      md5: 36393cb7cf8a9a16311f1f7ed62d0f82
+      size: 2472
     - path: src/camelyon_roi_product/models.py
       hash: md5
-      md5: 84ddba4592c162fa23bdbcc59bfffcd8
-      size: 4442
+      md5: 464368bf6976fcb60659edc2ab9b32ae
+      size: 4374
     - path: src/camelyon_roi_product/product.py
       hash: md5
       md5: 91994ceb275f715f22aa4344d3092841
       size: 5907
-    - path: uv.lock
-      hash: md5
-      md5: 17174f89a6e938e46a7a6efef762517c
-      size: 38989
     outs:
     - path: outputs/annotation-metrics.json
       hash: md5

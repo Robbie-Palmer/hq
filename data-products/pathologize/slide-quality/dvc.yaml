@@ -2,6 +2,9 @@ stages:
   reconcile_artifact_spatial:
     cmd: uv run --locked slide-quality-data build
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - adapters
       - imports.json
@@ -9,7 +12,7 @@ stages:
       - products
       - pyproject.toml
       - src/slide_quality_dataset
-      - uv.lock
+      - ../../../uv.lock
       - ../../grandqc/mpp20/dvc.lock
       - ../../grandqc/mpp20/manifest.json
       - ../../grandqc/mpp20/outputs/native-index.jsonl

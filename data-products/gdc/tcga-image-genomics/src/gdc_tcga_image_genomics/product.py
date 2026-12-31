@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import shutil
 import tempfile
 from collections import Counter, defaultdict
@@ -9,6 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from data_artifacts import files as artifact_files
+from data_artifacts.files import read_json_object
 
 from gdc_tcga_image_genomics.models import (
     ApiPage,
@@ -50,10 +50,7 @@ class PublishedGeneration:
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ProductError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], payload)
+    return read_json_object(path, ProductError)
 
 
 def _output_path(output_root: Path, filename: str) -> Path:

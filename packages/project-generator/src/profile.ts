@@ -39,6 +39,7 @@ import {
   normalizeSlug,
 } from "ts-base/strings";
 import { parse } from "yaml";
+import { SHARED_MANIFEST_PATHS } from "./manifests.js";
 import { z } from "zod";
 
 const SLOT_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -79,6 +80,8 @@ const componentKindSchema = z.enum([
   "worker",
   "typescript-package",
   "python-pipeline",
+  "python-package",
+  "terraform-module",
   "cpp-project",
   "terraform-root",
   "kubernetes-component",
@@ -268,6 +271,7 @@ const componentSchema = z
   .object({
     id: slugSchema,
     kind: componentKindSchema,
+    migration_name: slugSchema.optional(),
     name: z.string().min(1),
     mount_path: webMountPathSchema.optional(),
     task_namespace: slugSchema.optional(),
@@ -277,6 +281,13 @@ const componentSchema = z
   })
   .strict()
   .superRefine((component, context) => {
+    if (component.migration_name && component.template_ownership !== "project") {
+      context.addIssue({
+        code: "custom",
+        path: ["migration_name"],
+        message: "Only project-owned components can adopt a legacy directory name",
+      });
+    }
     if ((component.kind === "standalone-ui") !== (component.task_namespace !== undefined)) {
       context.addIssue({
         code: "custom",
@@ -463,6 +474,14 @@ const unsupportedCapabilitiesSchema = z
     }
   });
 
+const artifactsSchema = z.object({
+  registry: z.literal("ghcr"),
+  visibility: z.enum(["private", "public"]),
+  component: slugSchema,
+  signing: z.literal(true),
+  attestations: z.literal(true),
+}).strict();
+
 const projectProfileVersion1FieldsSchema = z
   .object({
     schema_version: z.literal(1),
@@ -474,6 +493,7 @@ const projectProfileVersion1FieldsSchema = z
         published: z.boolean().default(true),
       })
       .strict(),
+    artifacts: artifactsSchema.optional(),
     components: z.array(componentSchema).min(1),
     preview_links: z.array(previewLinkSchema).default([]),
     layers: z.array(layerUseSchema).min(1),
@@ -577,7 +597,7 @@ function validateProfile(profile: ProjectProfileInput, context: z.RefinementCtx)
   const compatibleKinds: Record<z.infer<typeof projectKindSchema>, readonly z.infer<typeof componentKindSchema>[]> = {
     application: ["ui", "project-ui", "standalone-ui", "project-content", "worker"],
     service: ["worker", "python-pipeline"],
-    library: ["typescript-package", "cpp-project"],
+    library: ["typescript-package", "python-package", "cpp-project"],
     "data-pipeline": ["python-pipeline"],
     "embedded-system": ["cpp-project"],
     infrastructure: ["terraform-root", "kubernetes-component", "homelab-system", "homelab-subsystem"],
@@ -672,6 +692,7 @@ export interface ResolvedFulfillmentCheckpoint {
 
 export interface ResolvedProjectBlueprint {
   readonly schema_version: 2 | 3 | 4;
+  readonly artifacts?: z.infer<typeof artifactsSchema> & { readonly path: string };
   readonly profile_schema_version: 1 | 2 | 3;
   readonly effective_at: string;
   readonly project: {
@@ -1140,6 +1161,23 @@ function validateAgainstContracts(profile: ProjectProfile, contracts: ProjectPro
   }
 }
 
+function resolveArtifacts(
+  profile: ProjectProfile,
+  components: ReturnType<typeof resolveComponents>,
+) {
+  const policy = profile.artifacts;
+  if (!policy) return undefined;
+  const roots = components.filter(({ kind }) => kind === "terraform-root");
+  if (roots.length !== 1 || roots[0]?.template_ownership === "project") {
+    throw new Error("Artifacts require one generated terraform-root");
+  }
+  const source = components.find(({ id }) => id === policy.component);
+  if (!source || !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(source.path)) {
+    throw new Error("Artifacts require a known component with a simple directory path");
+  }
+  return { ...policy, path: source.path };
+}
+
 function resolveComponents(profile: ProjectProfile, contracts: ProjectProfileContracts) {
   const componentKinds = new Map(
     contracts.layout.component_kinds.map((kind) => [kind.id, kind]),
@@ -1157,7 +1195,9 @@ function resolveComponents(profile: ProjectProfile, contracts: ProjectProfileCon
     const componentPath = substitutePath(
       activeComponentDirectory(contracts.layout, componentKind),
       {
-        component: component.id,
+        component: contracts.layout.enforcement === "migration"
+          ? component.migration_name ?? component.id
+          : component.id,
         project: profile.project.id,
       },
     );
@@ -1626,6 +1666,30 @@ function assertAuthenticatedWorkerStack(
   );
 }
 
+function resolveSystemRecord(
+  profile: ProjectProfile,
+  catalog: readonly Record<string, unknown>[],
+  components: ResolvedProjectBlueprint["components"],
+) {
+  const systemId = `system:${profile.project.id}/${profile.project.kind}`;
+  const existingSystem = catalog.find(({ id }) => id === systemId);
+  const componentPaths = new Set(catalog
+    .filter((item) => item.kind === "component" && item.project === existingSystem?.project)
+    .flatMap(recordSourcePaths));
+  const extraPaths = existingSystem
+    ? recordSourcePaths(existingSystem).filter((value) => !componentPaths.has(value))
+    : [];
+  return {
+    id: systemId,
+    ...(existingSystem?.decision_refs ? { decision_refs: existingSystem.decision_refs } : {}),
+    ...(existingSystem?.relations ? { relations: existingSystem.relations } : {}),
+    kind: "system",
+    name: profile.project.name,
+    project: `project:${profile.project.id}`,
+    source_paths: [...new Set([...extraPaths, ...components.map((item) => item.path)])].toSorted(compareStrings),
+  };
+}
+
 export function resolveProjectProfile(
   profile: ProjectProfile,
   contracts: ProjectProfileContracts,
@@ -1634,6 +1698,7 @@ export function resolveProjectProfile(
   const instant = utcInstantSchema.parse(effectiveAt);
   validateAgainstContracts(profile, contracts);
   const components = resolveComponents(profile, contracts);
+  const artifacts = resolveArtifacts(profile, components);
   const workloads = resolveProfileWorkloads(profile, contracts);
   const deliveryEvidence = resolveDeliveryEvidence(
     profile,
@@ -1646,7 +1711,13 @@ export function resolveProjectProfile(
   assertAuthenticatedWorkerStack(components, selections);
   const paths = activeKnowledgeGraph(contracts.layout);
   const substituteProject = (template: string) => substitutePath(template, { project: profile.project.id, sequence: "{sequence}", slug: "{slug}" });
+  const catalog = platformCatalogRecords(contracts);
+  const annotations = (id: string) => {
+    const record = catalog.find((item) => item.id === id);
+    return record?.decision_refs ? { decision_refs: record.decision_refs } : {};
+  };
   const componentRecords = components.map((component) => ({
+    ...annotations(component.stable_id),
     id: component.stable_id,
     kind: "component",
     name: component.name,
@@ -1678,11 +1749,14 @@ export function resolveProjectProfile(
         },
       ],
     })) ?? [];
+  const publication = `ui/content/projects/${profile.project.id}`;
+  const containsManifest = [...SHARED_MANIFEST_PATHS].some((file) => file.startsWith(`${publication}/`));
   const ownedPaths = [
     ...new Set([
       ...components.map(({ path: componentPath }) => componentPath),
-      ...(profile.project.published
-        ? [`ui/content/projects/${profile.project.id}`]
+      ...(artifacts ? [`.github/workflows/pep-artifacts-${profile.project.id}.yml`] : []),
+      ...(profile.project.published && !containsManifest
+        ? [publication]
         : []),
     ]),
   ].toSorted(compareStrings);
@@ -1693,6 +1767,7 @@ export function resolveProjectProfile(
   return {
     schema_version: resolvedBlueprintSchemaVersion(profile.schema_version),
     profile_schema_version: profile.schema_version,
+    ...(artifacts ? { artifacts } : {}),
     effective_at: instant,
     project: {
       id: profile.project.id,
@@ -1710,15 +1785,7 @@ export function resolveProjectProfile(
     },
     selections,
     catalog: {
-      system: {
-        id: `system:${profile.project.id}/${profile.project.kind}`,
-        kind: "system",
-        name: profile.project.name,
-        project: `project:${profile.project.id}`,
-        source_paths: components
-          .map(({ path: componentPath }) => componentPath)
-          .toSorted(compareStrings),
-      },
+      system: resolveSystemRecord(profile, catalog, components),
       components: componentRecords,
       ...(deliveryTargetRecords.length > 0
         ? { delivery_targets: deliveryTargetRecords }

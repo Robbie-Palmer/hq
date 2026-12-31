@@ -131,7 +131,7 @@ peerDependencyRules:
 # for those 3.x consumers without changing domutils behavior.
 overrides:
   '@cloudflare/workers-types': '5.20261217.1'
-  '@electric-sql/pglite': '^0.5.0'
+  '@electric-sql/pglite': '^0.6.0'
   '@esbuild-kit/core-utils>esbuild': '^0.28.0'
   '@vitest/mocker@>=2.1.0-beta.7 <4.1.12': '4.1.12'
   'compression@<1.8.2': '1.8.2'
@@ -139,7 +139,7 @@ overrides:
   'css-what@<8.1.0': '8.1.0'
   'csv-parse@<7.0.2': '7.0.3'
   'domutils@<4.1.0': '4.1.2'
-  'glob@>=9.0.0 <14.0.2': '14.0.9'
+  'glob@>=9.0.0 <14.0.2': '15.0.14'
   'katex@<0.18.2': '0.18.2'
   'lighthouse>@sentry/node': '^11.0.0'
   'lighthouse>ws': '7.5.16'
@@ -163,14 +163,16 @@ overrides:
   'ws@>=8.0.0 <8.23.2': '8.23.4'
   'zod@<4.6.6': '4.6.7'
 
+# Bound patches to compatible releases so Renovate can refresh the lockfile.
+# Keep patch failures fatal when the upstream implementation changes.
 patchedDependencies:
   # workerd may reject the pending read after a completed close removed all listeners.
-  postgres@3.4.9: patches/postgres@3.4.9.patch
-  '@cedar-policy/cedar-wasm@4.14.0': patches/@cedar-policy__cedar-wasm@4.14.0.patch
+  postgres@~3.4.9: patches/postgres.patch
+  '@cedar-policy/cedar-wasm@^4.14.0': patches/@cedar-policy__cedar-wasm.patch
   '@cooklang/cooklang': patches/@cooklang__cooklang.patch
-  domutils@4.1.2: patches/domutils@4.1.2.patch
-  gray-matter@4.0.3: patches/gray-matter@4.0.3.patch
-  next@15.5.29: patches/next@15.5.29.patch
+  domutils@~4.1.2: patches/domutils.patch
+  gray-matter@~4.0.3: patches/gray-matter.patch
+  next@~15.5.29: patches/next.patch
 
 minimumReleaseAgeExclude:
   # Exact ADR 065 bridge pin; reviewed as part of the adopting change.

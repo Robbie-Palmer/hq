@@ -1,0 +1,32 @@
+[sync]
+description = "Install the locked data product environment"
+run = "uv sync --all-packages --locked --python 3.12"
+
+[lock]
+description = "Update the shared workspace lockfile"
+run = "uv lock"
+
+[format]
+description = "Format data product code"
+depends = ["sync"]
+run = "uv run --locked ruff check --fix . && uv run --locked ruff format ."
+
+[lint]
+description = "Lint data product code"
+depends = ["sync"]
+run = "uv run --locked ruff check ."
+
+[typecheck]
+description = "Type-check data product code"
+depends = ["sync"]
+run = "uv run --locked ty check"
+
+[test]
+description = "Run data product tests"
+depends = ["sync"]
+run = "uv run --locked pytest"
+
+["test:coverage"]
+description = "Run data product tests with coverage"
+depends = ["sync"]
+run = "uv run --locked pytest --cov-report=xml"

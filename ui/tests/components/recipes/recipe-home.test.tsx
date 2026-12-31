@@ -11,15 +11,13 @@ vi.mock("@/lib/auth-client", () => ({
 }));
 
 vi.mock("@/components/recipes/logged-out-landing", () => ({
-  LoggedOutLanding: () => <div>Public landing</div>,
+  LoggedOutLanding: ({ recipes }: { recipes?: unknown[] }) => (
+    <div>{recipes ? "Public landing" : "Public landing loading"}</div>
+  ),
 }));
 
 vi.mock("@/components/recipes/recipe-box-view", () => ({
   RecipeBoxView: () => <div>Your recipe box</div>,
-}));
-
-vi.mock("@/components/recipes/recipe-home-skeleton", () => ({
-  RecipeHomeSkeleton: () => <div>Neutral recipe shell</div>,
 }));
 
 vi.mock("@/lib/api/saved-recipes", () => ({
@@ -48,6 +46,13 @@ describe("RecipeHome", () => {
     expect(screen.queryByText("Your recipe box")).not.toBeInTheDocument();
   });
 
+  it("keeps the public introduction mounted while recipes load", async () => {
+    mocks.useSession.mockReturnValue({ data: null, isPending: false });
+    render(<RecipeHome />);
+    const introduction = screen.getByText("Public landing loading");
+    expect(await screen.findByText("Public landing")).toBe(introduction);
+  });
+
   it("keeps the personal recipe box and title for signed-in users", () => {
     mocks.useSession.mockReturnValue({
       data: { user: { id: "user-1" } },
@@ -66,7 +71,9 @@ describe("RecipeHome", () => {
 
     render(<RecipeHome />);
 
-    expect(screen.getByText("Neutral recipe shell")).toBeInTheDocument();
+    expect(
+      screen.getByRole("status", { name: "Loading recipes" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Public landing")).not.toBeInTheDocument();
     expect(screen.queryByText("Your recipe box")).not.toBeInTheDocument();
     expect(document.title).toBe("");

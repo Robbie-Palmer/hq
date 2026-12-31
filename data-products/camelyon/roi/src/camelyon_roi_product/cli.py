@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import fire
-from pydantic import BaseModel, ConfigDict, DirectoryPath, Field, PositiveInt, ValidationError
+from data_artifacts.cli import run_application
+from pydantic import BaseModel, ConfigDict, DirectoryPath, Field, PositiveInt
 
 from camelyon_roi_product.acquisition import (
     acquire_annotation_archives,
@@ -65,12 +65,7 @@ class Application:
 
 
 def main(command: Sequence[str] | None = None) -> int:
-    try:
-        fire.Fire(Application, command=list(command) if command is not None else None)
-    except (OSError, ProductError, ValidationError, ValueError) as error:
-        print(error)
-        return 1
-    return 0
+    return run_application(Application, command, ProductError)
 
 
 if __name__ == "__main__":

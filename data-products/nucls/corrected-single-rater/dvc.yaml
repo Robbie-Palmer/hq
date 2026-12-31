@@ -2,22 +2,28 @@ stages:
   acquire_native:
     cmd: uv run --locked nucls-source-data acquire
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - pyproject.toml
       - src/nucls_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/native
 
   index_native:
     cmd: uv run --locked nucls-source-data index
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - data/native
       - manifest.json
       - pyproject.toml
       - src/nucls_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/native-index.jsonl
     metrics:

@@ -1,0 +1,84 @@
+name: Renovate patch recovery
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions: {}
+
+jobs:
+  validate:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.issue.user.login == 'renovate[bot]' &&
+      github.event.comment.user.login == 'renovate[bot]' &&
+      github.event.sender.id == 29139614 &&
+      github.event.comment.user.id == 29139614 &&
+      contains(github.event.comment.body, 'Artifact update problem') &&
+      contains(github.event.comment.body, 'pnpm-lock.yaml') &&
+      (contains(github.event.comment.body, 'ERR_PNPM_UNUSED_PATCH') ||
+       contains(github.event.comment.body, 'ERR_PNPM_PATCH'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      head: ${{ steps.prepare.outputs.head }}
+      digest: ${{ steps.prepare.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise x -- node scripts/renovate-repair.mjs prepare "$(mise which pnpm)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repair-${{ github.run_attempt }}
+          path: repair.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: repair-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/renovate-candidate
+      - name: Commit validated files only if the Renovate head is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_HEAD: ${{ needs.validate.outputs.head }}
+          EXPECTED_DIGEST: ${{ needs.validate.outputs.digest }}
+        run: mise x -- node scripts/renovate-repair.mjs publish
+
+  escalate:
+    needs: [validate, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Request manual patch review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh pr comment "$PR" --repo "$REPO"
+          --body "Manual pnpm patch review needed. [Recovery diagnostics]($RUN). Check the patch and regenerate the lockfile before merging."

@@ -5,6 +5,10 @@
 An admitted worker can open a dependency-fix PR without separate approval.
 Reuse a suitable Renovate PR or publish the smallest safe fix on a non-default
 branch. Document any rollout decision on the draft while review proceeds.
+Link the implementation early with
+`work-graph pr attach <incident> <url> --role implementation` so Work Graph
+can collect review, check, merge and deployment evidence automatically.
+If linking fails, keep working on the fix and include the URL at closeout.
 
 Trace the affected lockfile paths to their consumers. In the PR, record the
 fixed versions, owning mise checks, and rollout, verification, and recovery
@@ -31,11 +35,18 @@ Verify the production environment, deployed revision or artifact, successful
 deploy job, and normal health checks. Add a benign probe of the affected path
 or verify the fixed version in the deployed artifact.
 
-For GitHub Actions, inspect the terminal run for the squash commit, triggered
-by `push` or a documented `workflow_dispatch`. Check workflow path filters.
-If an affected target needs a manual dispatch, confirm it will deploy the
-intended revision. If the branch moved, use a supported exact-revision path or
-request attention. A cancelled, skipped, or superseded run does not prove deployment.
+For GitHub Actions, check path filters and the production run triggered by
+`push` or a documented `workflow_dispatch`. A cancelled, skipped, or superseded
+run does not prove deployment. Check the active deployment before dispatching
+another run. Never redeploy an older revision just to obtain a green run.
+
+Accept the squash commit or a verified descendant. For a descendant, confirm
+`git merge-base --is-ancestor <squash-sha> <deployed-sha>` succeeds and check
+that the affected dependency paths still resolve to fixed versions in the
+deployed revision or artifact. A later revert can preserve ancestry. Require
+the same successful rollout and health checks in either case. If proof is
+missing, deploy a verified fixed revision through the supported path or
+request attention.
 
 - **Personal site:** Use [UI CD](../../.github/workflows/ui-cd.yml) and its
   production smoke test. Use the
@@ -59,8 +70,11 @@ request attention. A cancelled, skipped, or superseded run does not prove deploy
 - **Shared T3 Code image:** Follow the
   [image delivery contract](agent-coordinator-t3-code-image-delivery.md).
 
-Recheck Dependabot after production verification. Record the PR, squash SHA,
-deployments, probe results, alert state, and UTC times in Work Graph. Release
+Recheck Dependabot after production verification. One Work Graph note with
+the PR, squash SHA, each target's deployed revision or artifact, proof links,
+health results and final alert state is sufficient. Use the merge and
+deployment evidence on `work-graph release`. Missing intermediate audit events
+or an incomplete evaluation report do not delay verified remediation. Release
 after every applicable target is proven and GitHub reports the alert fixed or
 the fixed dependency graph supports a documented propagation delay. For a
 build- or test-only fix, record the CI evidence and ask for a policy resolution

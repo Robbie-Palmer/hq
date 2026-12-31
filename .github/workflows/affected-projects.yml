@@ -35,6 +35,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: $/.github/actions/setup-mise
+      - name: Reject stale pnpm lockfiles before scheduling project jobs
+        if: github.event_name == 'pull_request'
+        run: mise x -- pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
       - id: plan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

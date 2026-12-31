@@ -297,24 +297,27 @@ describe("project profile contracts", () => {
     }));
   });
 
-  it("parses a versioned YAML profile and supplies collection defaults", () => {
-    const parsed = parseProjectProfile(stringify({
-      schema_version: 1,
-      project: { id: "library-one", name: "Library one", kind: "library" },
-      components: [{ id: "library-one", name: "Library one", kind: "typescript-package" }],
-      layers: [{ layer: "base" }],
-      nix: { boundary: "none" },
-      opentelemetry: { enabled: false },
-    }));
-    expect(parsed.components[0]?.task_exceptions).toEqual([]);
-    expect(parsed.preview_links).toEqual([]);
-    expect(parsed).toMatchObject({
-      requirements: [],
-      overrides: [],
-      checkpoint_fulfillment: [],
-      reconciliation: { mode: "tracking" },
-    });
-  });
+  it.each(["typescript-package", "python-package"])(
+    "parses a standalone %s library and supplies collection defaults",
+    (kind) => {
+      const parsed = parseProjectProfile(stringify({
+        schema_version: 1,
+        project: { id: "library-one", name: "Library one", kind: "library" },
+        components: [{ id: "library-one", name: "Library one", kind }],
+        layers: [{ layer: "base" }],
+        nix: { boundary: "none" },
+        opentelemetry: { enabled: false },
+      }));
+      expect(parsed.components[0]?.task_exceptions).toEqual([]);
+      expect(parsed.preview_links).toEqual([]);
+      expect(parsed).toMatchObject({
+        requirements: [],
+        overrides: [],
+        checkpoint_fulfillment: [],
+        reconciliation: { mode: "tracking" },
+      });
+    },
+  );
 
   it.each([
     [{ schema_version: 4 }, /schema_version/],
@@ -716,5 +719,27 @@ describe("project profile resolution", () => {
 
   it("requires an explicit valid resolution instant", () => {
     expect(() => resolveProjectProfile(profile(), contracts(), "today")).toThrow();
+  });
+});
+
+describe("GHCR component archives", () => {
+  const artifacts = {
+    registry: "ghcr", visibility: "private", signing: true, attestations: true, component: "api",
+  };
+  it("requires an explicit policy and a generated Terraform root", () => {
+    expect(() => profile({ artifacts: { ...artifacts, signing: false } })).toThrow();
+    expect(() => profile({ artifacts: { ...artifacts, visibility: undefined } })).toThrow();
+    expect(() => resolveProjectProfile(profile({ artifacts }), contracts(), effectiveAt))
+      .toThrow("generated terraform-root");
+  });
+
+  it("resolves the component path and owns only the project workflow", () => {
+    const components = [...profile().components, { id: "infra", name: "Infra", kind: "terraform-root" }];
+    const result = resolveProjectProfile(profile({ artifacts, components }), contracts(), effectiveAt);
+    expect(result.artifacts).toEqual({ ...artifacts, path: "workers/api" });
+    expect(result.ownership.owned_paths).toContain(".github/workflows/pep-artifacts-sample-app.yml");
+    expect(() => resolveProjectProfile(profile({
+      artifacts: { ...artifacts, component: "unknown" }, components,
+    }), contracts(), effectiveAt)).toThrow("known component");
   });
 });

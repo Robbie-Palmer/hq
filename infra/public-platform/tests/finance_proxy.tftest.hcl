@@ -80,7 +80,7 @@ run "bootstrap_omits_missing_tokens" {
   }
 }
 
-run "finance_site_is_static_and_separate" {
+run "finance_site_has_only_production_finance_bindings" {
   override_resource {
     target = cloudflare_zone.thelongsum
     values = { id = "2d194057d41d53817fe5cea848d7e12b" }
@@ -92,7 +92,16 @@ run "finance_site_is_static_and_separate" {
   assert {
     condition = (
       cloudflare_pages_project.thelongsum.name == "thelongsum" &&
-      length(cloudflare_pages_project.thelongsum.deployment_configs) == 0 &&
+      cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].compatibility_date == "2026-12-22" &&
+      cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].usage_model == "standard" &&
+      cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].environment_variables == tomap({
+        DEPLOYMENT_ENV           = "production"
+        PERSONAL_FINANCE_API_URL = var.personal_finance_api_url
+      }) &&
+      cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].secrets == tomap({
+        CF_ACCESS_CLIENT_ID     = "prod-id"
+        CF_ACCESS_CLIENT_SECRET = "prod-example"
+      }) &&
       length(cloudflare_pages_domain.thelongsum) == 2 &&
       alltrue([for host in ["@", "www"] :
         cloudflare_pages_domain.thelongsum[host].project_name == "thelongsum" &&
@@ -100,6 +109,6 @@ run "finance_site_is_static_and_separate" {
         cloudflare_record.thelongsum[host].type == "CNAME"
       ])
     )
-    error_message = "Finance must have a separate, unbound Pages project with both hostnames proxied."
+    error_message = "Finance must have a separate Pages project with production Finance bindings and both hostnames proxied."
   }
 }

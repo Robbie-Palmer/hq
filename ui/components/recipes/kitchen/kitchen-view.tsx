@@ -757,7 +757,7 @@ export function KitchenView({
     : undefined;
 
   return (
-    <div className="container mx-auto min-h-screen max-w-7xl px-4 pt-5 pb-16 md:pt-7">
+    <div className="container mx-auto w-full max-w-7xl px-4 pt-5 pb-6 md:pt-7 md:pb-16">
       <KitchenHeader householdName={householdName} />
       <KitchenStatus
         pantryError={Boolean(pantry.error)}

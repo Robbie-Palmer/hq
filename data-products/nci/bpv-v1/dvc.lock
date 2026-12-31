@@ -3,6 +3,22 @@ stages:
   build_public_metadata:
     cmd: uv run --locked nci-bpv-source build
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      hash: md5
+      md5: e33b8301ac351410293e51c91768fd89
+      size: 12387
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -19,17 +35,13 @@ stages:
       nfiles: 15
     - path: pyproject.toml
       hash: md5
-      md5: ec20d8d6b27375be86b1fcc01d575329
-      size: 1206
+      md5: 4f39b78e5391765968ef4c4608c51911
+      size: 712
     - path: src/nci_bpv_source
       hash: md5
-      md5: 69860ba9c144b2ed888977b08ab09228.dir
-      size: 28101
+      md5: fd1e16a625ac117df8aa6e6584827668.dir
+      size: 27846
       nfiles: 5
-    - path: uv.lock
-      hash: md5
-      md5: f95d344471a92578522ad52dc26754e8
-      size: 39771
     outs:
     - path: outputs/access-and-rights.json
       hash: md5
