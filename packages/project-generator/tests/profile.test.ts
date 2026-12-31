@@ -718,3 +718,25 @@ describe("project profile resolution", () => {
     expect(() => resolveProjectProfile(profile(), contracts(), "today")).toThrow();
   });
 });
+
+describe("GHCR component archives", () => {
+  const artifacts = {
+    registry: "ghcr", visibility: "private", signing: true, attestations: true, component: "api",
+  };
+  it("requires an explicit policy and a generated Terraform root", () => {
+    expect(() => profile({ artifacts: { ...artifacts, signing: false } })).toThrow();
+    expect(() => profile({ artifacts: { ...artifacts, visibility: undefined } })).toThrow();
+    expect(() => resolveProjectProfile(profile({ artifacts }), contracts(), effectiveAt))
+      .toThrow("generated terraform-root");
+  });
+
+  it("resolves the component path and owns only the project workflow", () => {
+    const components = [...profile().components, { id: "infra", name: "Infra", kind: "terraform-root" }];
+    const result = resolveProjectProfile(profile({ artifacts, components }), contracts(), effectiveAt);
+    expect(result.artifacts).toEqual({ ...artifacts, path: "workers/api" });
+    expect(result.ownership.owned_paths).toContain(".github/workflows/pep-artifacts-sample-app.yml");
+    expect(() => resolveProjectProfile(profile({
+      artifacts: { ...artifacts, component: "unknown" }, components,
+    }), contracts(), effectiveAt)).toThrow("known component");
+  });
+});

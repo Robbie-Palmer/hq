@@ -19,6 +19,12 @@ terraform {
   required_version = ">= 1.14, < 2.0"
 
   required_providers {
+{% if blueprint.artifacts is defined %}
+    github = {
+      source  = "integrations/github"
+      version = "~> 6.13"
+    }
+{% endif %}
 {% if cloudflare %}
     cloudflare = {
       source  = "cloudflare/cloudflare"
@@ -300,6 +306,28 @@ module "posthog_alerts" {
 
   project_id = var.posthog_alerting.project_id
   alerts     = var.posthog_alerting.alerts
+}
+
+{% endif %}
+{% if blueprint.artifacts is defined %}
+provider "github" {
+  owner = "Robbie-Palmer"
+}
+
+resource "github_repository_environment" "artifacts" {
+  repository  = "hq"
+  environment = "pep-artifacts-{{ project_id }}"
+
+  deployment_branch_policy {
+    protected_branches     = false
+    custom_branch_policies = true
+  }
+}
+
+resource "github_repository_environment_deployment_policy" "artifacts" {
+  repository     = "hq"
+  environment    = github_repository_environment.artifacts.environment
+  branch_pattern = "main"
 }
 
 {% endif %}

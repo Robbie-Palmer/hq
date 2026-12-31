@@ -463,6 +463,14 @@ const unsupportedCapabilitiesSchema = z
     }
   });
 
+const artifactsSchema = z.object({
+  registry: z.literal("ghcr"),
+  visibility: z.enum(["private", "public"]),
+  component: slugSchema,
+  signing: z.literal(true),
+  attestations: z.literal(true),
+}).strict();
+
 const projectProfileVersion1FieldsSchema = z
   .object({
     schema_version: z.literal(1),
@@ -474,6 +482,7 @@ const projectProfileVersion1FieldsSchema = z
         published: z.boolean().default(true),
       })
       .strict(),
+    artifacts: artifactsSchema.optional(),
     components: z.array(componentSchema).min(1),
     preview_links: z.array(previewLinkSchema).default([]),
     layers: z.array(layerUseSchema).min(1),
@@ -672,6 +681,7 @@ export interface ResolvedFulfillmentCheckpoint {
 
 export interface ResolvedProjectBlueprint {
   readonly schema_version: 2 | 3 | 4;
+  readonly artifacts?: z.infer<typeof artifactsSchema> & { readonly path: string };
   readonly profile_schema_version: 1 | 2 | 3;
   readonly effective_at: string;
   readonly project: {
@@ -1138,6 +1148,23 @@ function validateAgainstContracts(profile: ProjectProfile, contracts: ProjectPro
       if (!slots.has(slot)) throw new Error(`Unknown current slot '${slot}'`);
     }
   }
+}
+
+function resolveArtifacts(
+  profile: ProjectProfile,
+  components: ReturnType<typeof resolveComponents>,
+) {
+  const policy = profile.artifacts;
+  if (!policy) return undefined;
+  const roots = components.filter(({ kind }) => kind === "terraform-root");
+  if (roots.length !== 1 || roots[0]?.template_ownership === "project") {
+    throw new Error("Artifacts require one generated terraform-root");
+  }
+  const source = components.find(({ id }) => id === policy.component);
+  if (!source || !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(source.path)) {
+    throw new Error("Artifacts require a known component with a simple directory path");
+  }
+  return { ...policy, path: source.path };
 }
 
 function resolveComponents(profile: ProjectProfile, contracts: ProjectProfileContracts) {
@@ -1634,6 +1661,7 @@ export function resolveProjectProfile(
   const instant = utcInstantSchema.parse(effectiveAt);
   validateAgainstContracts(profile, contracts);
   const components = resolveComponents(profile, contracts);
+  const artifacts = resolveArtifacts(profile, components);
   const workloads = resolveProfileWorkloads(profile, contracts);
   const deliveryEvidence = resolveDeliveryEvidence(
     profile,
@@ -1681,6 +1709,7 @@ export function resolveProjectProfile(
   const ownedPaths = [
     ...new Set([
       ...components.map(({ path: componentPath }) => componentPath),
+      ...(artifacts ? [`.github/workflows/pep-artifacts-${profile.project.id}.yml`] : []),
       ...(profile.project.published
         ? [`ui/content/projects/${profile.project.id}`]
         : []),
@@ -1693,6 +1722,7 @@ export function resolveProjectProfile(
   return {
     schema_version: resolvedBlueprintSchemaVersion(profile.schema_version),
     profile_schema_version: profile.schema_version,
+    ...(artifacts ? { artifacts } : {}),
     effective_at: instant,
     project: {
       id: profile.project.id,
