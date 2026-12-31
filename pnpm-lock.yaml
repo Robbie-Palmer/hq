@@ -1628,8 +1628,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/ui
       '@posthog/brand':
-        specifier: 0.12.3
-        version: 0.12.3(react@19.3.1)
+        specifier: 0.17.11
+        version: 0.17.11(react@19.3.1)
       '@radix-ui/react-dialog':
         specifier: 'catalog:'
         version: 1.1.23(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5320,8 +5320,8 @@ packages:
   '@poppinss/exception@1.2.3':
     resolution: {integrity: sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw==}
 
-  '@posthog/brand@0.12.3':
-    resolution: {integrity: sha512-Vym1t9Cf4z1IGRH8Hd0ln1QiG8cyKva38ocZso6ROhltAawY6YLJ5kisvg/Y82dz1w28SfYB12Jw+bvUT9P4RQ==}
+  '@posthog/brand@0.17.11':
+    resolution: {integrity: sha512-e9f5yRm0frouDBZ8yIjnkV6TMSk/xA/VaGxPwKA9Qxbx97q40ZtSNLM89w0EWDI7kTrhI2b+/o7Dt0/a1yh/UQ==}
     engines: {node: '>=22.18'}
     peerDependencies:
       react: '>=18'
@@ -14557,7 +14557,7 @@ snapshots:
 
   '@poppinss/exception@1.2.3': {}
 
-  '@posthog/brand@0.12.3(react@19.3.1)':
+  '@posthog/brand@0.17.11(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 

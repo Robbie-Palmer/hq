@@ -33,7 +33,7 @@
     "@cooklang/cooklang": "catalog:",
     "@cosmos.gl/graph": "^3.4.1",
     "@hq/ui": "workspace:*",
-    "@posthog/brand": "0.12.3",
+    "@posthog/brand": "0.17.11",
     "@radix-ui/react-dialog": "catalog:",
     "@radix-ui/react-popover": "catalog:",
     "@reduxjs/toolkit": "^2.10.1",
