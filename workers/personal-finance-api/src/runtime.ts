@@ -19,6 +19,7 @@ import {
   approvedFinanceEmail,
   createAuth,
   financeAuthMethods,
+  financeAuthPath,
   type AuthenticatedSession,
   type AuthEnv,
   type RuntimeAuth,
@@ -179,7 +180,15 @@ export function createRuntimeApp(
 
   app.openapi(healthRoute, (context) => context.json({ status: "ok" }, 200));
 
-  app.get("/api/finance/auth/capabilities", (context) =>
+  const authRoutes = ["/api/auth/*", "/api/finance/auth/*"];
+  // The deployment probe must verify the same path as the Google callback.
+  app.on(["GET", "POST"], authRoutes, async (context, next) => {
+    const basePath = financeAuthPath(new URL(context.env.BETTER_AUTH_URL).origin);
+    if (!context.req.path.startsWith(basePath + "/")) return context.notFound();
+    await next();
+  });
+
+  app.on("GET", ["/api/auth/capabilities", "/api/finance/auth/capabilities"], (context) =>
     context.json({ methods: financeAuthMethods(context.env) }),
   );
 
@@ -201,9 +210,7 @@ export function createRuntimeApp(
     }
   });
 
-  app.on(["GET", "POST"], "/api/finance/auth/*", (context) =>
-    context.var.auth.handler(context.req.raw),
-  );
+  app.on(["GET", "POST"], authRoutes, (context) => context.var.auth.handler(context.req.raw));
 
   app.use("/api/*", async (context, next) => {
     const session = await context.var.auth.api.getSession({

@@ -451,3 +451,32 @@ it("isolates editable demos, private sessions and expired households", async () 
     await closeRuntimeDatabase(client);
   }
 });
+
+it.each([
+  ["https://thelongsum.com", "/api/auth", "/api/finance/auth"],
+  ["https://robbiepalmer.me", "/api/finance/auth", "/api/auth"],
+])("generates the Google callback for %s and rejects the other site's auth path", async (origin, path, other) => {
+  const bindings = {
+    ...env,
+    BETTER_AUTH_URL: origin,
+    BETTER_AUTH_SECRET: "integration-secret-that-is-at-least-thirty-two-characters",
+    GOOGLE_CLIENT_ID: "google-client-test",
+    GOOGLE_CLIENT_SECRET: "google-secret-test",
+    DEPLOYMENT_ENV: "production",
+  };
+  const read = (route: string) => app.fetch(new Request(origin + route), bindings);
+  expect((await read(other + "/get-session")).status).toBe(404);
+  expect((await read(other + "/capabilities")).status).toBe(404);
+  const session = await read(path + "/get-session");
+  expect(session.status).toBe(200);
+  expect(await session.json()).toBeNull();
+  expect(await (await read(path + "/capabilities")).json()).toEqual({ methods: ["google"] });
+  const response = await app.fetch(new Request(origin + path + "/sign-in/social", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", "cf-connecting-ip": "192.0.2.30" },
+    body: JSON.stringify({ provider: "google", callbackURL: origin + "/assettracker" }),
+  }), bindings);
+  expect(response.status).toBe(200);
+  const { url } = await response.json<{ url: string }>();
+  expect(new URL(url).searchParams.get("redirect_uri")).toBe(origin + path + "/callback/google");
+});

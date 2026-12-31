@@ -14,7 +14,10 @@ export type AuthEnv = {
   GOOGLE_CLIENT_SECRET?: string;
 };
 
-const FINANCE_AUTH_PATH = "/api/finance/auth";
+export function financeAuthPath(origin: string) {
+  return origin === "https://thelongsum.com" ? "/api/auth" : "/api/finance/auth";
+}
+
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 const SESSION_UPDATE_SECONDS = 24 * 60 * 60;
 
@@ -61,7 +64,7 @@ export function createAuth(db: RuntimeDatabase, env: AuthEnv) {
   }
   return betterAuth({
     baseURL,
-    basePath: FINANCE_AUTH_PATH,
+    basePath: financeAuthPath(baseURL),
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [baseURL],
     database: drizzleAdapter(db, { provider: "pg", schema }),
