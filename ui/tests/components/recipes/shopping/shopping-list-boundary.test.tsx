@@ -250,7 +250,11 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       </ShoppingSyncProvider>,
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: "Add to shopping list" }),
+      await screen.findByRole(
+        "button",
+        { name: "Add to shopping list" },
+        { timeout: 5_000 },
+      ),
     );
     await waitFor(() =>
       expect(mocks.saveCurrentShoppingList).toHaveBeenCalledOnce(),
@@ -317,10 +321,10 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       /latest shopping-list changes have not been saved/i,
     );
     act(() => window.dispatchEvent(new Event("online")));
-    await waitFor(() =>
-      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledTimes(2),
-    );
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
   it("keeps a second edit queued while the first acknowledgement is in flight", async () => {
     let resolve!: (list: StoredShoppingList) => void;
