@@ -164,11 +164,11 @@ network access, credentials or host mounts. A separate job verifies the artifact
 digest and commits only the validated files to the original branch using
 GitHub's expected head check.
 
-Before enabling publication, restrict the GitHub environment
-`renovate-repair` to `main`. Set its environment secret
-`RENOVATE_REPAIR_TOKEN` to a fine-grained token scoped to this repository with
-Contents read and write and Pull requests read. The dedicated token lets the
-repair commit trigger normal PR checks. Keep it out of repository-wide secrets.
-Missing credentials, stale branches and failed validation trigger a PR comment
-linking to the run. Review the diagnostics and patch before retrying. Renovate
-can pause rebases after a repair commit and a manual rebase can discard it.
+GitHub issues the publication job a short-lived repository token with Contents
+write and Pull requests read. No Doppler setup or personal token is required.
+After a repair, a maintainer with write access must select **Approve workflows
+to run** on the pull request to start the
+[checks triggered by the built-in token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+Stale branches and failed validation or publication trigger a PR comment linking
+to the run. Review the diagnostics and patch before retrying. Renovate can pause
+rebases after a repair commit and a manual rebase can discard it.

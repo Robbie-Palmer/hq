@@ -72,7 +72,7 @@ function prepare() {
 }
 
 function publish() {
-  const candidate = read("repair.json");
+  const candidate = read(`${process.env.RUNNER_TEMP}/renovate-candidate/repair.json`);
   if (!process.env.EXPECTED_HEAD || digest(candidate) !== process.env.EXPECTED_DIGEST) {
     throw new Error("Unverified repair");
   }
