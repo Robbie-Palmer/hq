@@ -758,6 +758,10 @@ cleanup
 exit "$STATUS"
 """
 
+[tasks."pnpm:test:patches"]
+description = "Verify pnpm patch compatibility across dependency updates"
+run = "pnpm exec vitest run scripts/pnpm-patches.test.ts"
+
 [tasks.install]
 description = "Install all dependencies (root and workspaces)"
 run = "pnpm install"
