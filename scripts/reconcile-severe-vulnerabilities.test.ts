@@ -345,6 +345,10 @@ describe("severe vulnerability reconciliation", () => {
     expect(prompt).toContain("Repair Renovate pull request #42");
     expect(prompt).toContain("agent-coordinator-hq-delivery.md");
     expect(prompt).toContain("merge, deployment, production proof");
+    expect(prompt).toContain("Attach the implementation PR early");
+    expect(prompt).toContain("ancestry, the retained fix, and production health");
+    expect(prompt).toContain("final alert recheck");
+    expect(prompt).toContain("without waiting for missing audit events");
     expect(prompt.length).toBeLessThan(1_000);
   });
 
