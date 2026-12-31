@@ -1,0 +1,49 @@
+schema: '2.0'
+stages:
+  build_source_inventory:
+    cmd: uv run --locked ega-matched-single-cell build
+    deps:
+    - path: ../../../packages/data-artifacts/pyproject.toml
+      hash: md5
+      md5: 46ffb461099f8a1fa39d761c481b6f5b
+      size: 1429
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: effdb56f070e9278eae6177d285ce4ad
+      size: 4105
+    - path: .python-version
+      hash: md5
+      md5: 61939823fbcc7e8de3b61ab105331baf
+      size: 5
+    - path: contracts
+      hash: md5
+      md5: 1595f494b92d1e3a3bd22332dc98cb66.dir
+      size: 8983
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: ca0ac81f815883602e9c4c5d624b24ad
+      size: 1243
+    - path: src/ega_matched_single_cell
+      hash: md5
+      md5: 5f53e23776f1efaf3392d6d80786e6a8.dir
+      size: 24127
+      nfiles: 4
+    - path: tests/fixtures/ega-public-metadata
+      hash: md5
+      md5: fc7b930a95c5aa65b56d1c0ae9678cea.dir
+      size: 117821
+      nfiles: 8
+    - path: uv.lock
+      hash: md5
+      md5: f15285b897b1992bf1bddcfa8e291a08
+      size: 38994
+    outs:
+    - path: outputs/metrics.json
+      hash: md5
+      md5: 8c54f5cb8780f8a9a781a89bf3eecc34
+      size: 508
+    - path: outputs/source-inventory.json
+      hash: md5
+      md5: eff2b3fbee0d949b51f8ef1bcab31dcd
+      size: 141795

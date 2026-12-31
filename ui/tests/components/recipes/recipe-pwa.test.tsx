@@ -93,7 +93,7 @@ describe("RecipePwa", () => {
     });
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Offline. Saved data is read-only until you reconnect.",
+      "Offline. Some features need a connection.",
     );
   });
 

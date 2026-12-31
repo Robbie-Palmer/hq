@@ -4,6 +4,7 @@ import { Skeleton } from "@hq/ui/skeleton";
 import { usePathname } from "next/navigation";
 import { RecipeMobileNav } from "@/components/recipes/recipe-mobile-nav";
 import { RecipeNavTabs } from "@/components/recipes/recipe-nav-tabs";
+import { RecipeSectionLink } from "@/components/recipes/recipe-section-link";
 import { useSelectedRecipeCount } from "@/hooks/use-shopping-list";
 import { authClient } from "@/lib/auth-client";
 
@@ -38,7 +39,7 @@ export function RecipeSiteNav() {
       className="flex max-w-full items-center gap-3 overflow-x-auto pb-1 sm:gap-4"
     >
       {publicTabs.map((tab) => (
-        <a
+        <RecipeSectionLink
           key={tab.label}
           href={tab.href}
           className="rt-tab whitespace-nowrap text-base lg:text-lg"
@@ -47,7 +48,7 @@ export function RecipeSiteNav() {
           }
         >
           {tab.label}
-        </a>
+        </RecipeSectionLink>
       ))}
     </nav>
   );

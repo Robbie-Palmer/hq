@@ -26,6 +26,8 @@ Current products:
   provider-specific masks, rights, checksums, and gated access contract.
 - `airaqc/tcga-public-pilot`: source-native AIRAQc annotations and referenced
   TCGA slides for the fixed 24-slide pilot.
+- `ega/matched-ffpe-frozen-single-cell`: controlled EGA identities and
+  publisher evidence for matched FFPE and frozen single-cell profiling.
 - `bcss/semantic-segmentation`: source-native Breast Cancer Semantic
   Segmentation regions, masks, annotations, and TCGA slide references.
 - `cptac/lscc-public`: source-native CPTAC-LSCC participant, specimen, TCIA
@@ -55,6 +57,9 @@ Current products:
   with frozen patient- and slide-disjoint roles.
 - `pathologize/roi-segmentation`: the multi-source slide-coordinate ROI
   composition contract, adapters, group-safe roles, and reconciliation reports.
+- `pathologize/stain-assay-provenance`: metadata-only contracts for stain,
+  assay, pairing, source artifact references, derived artifact lineage, and
+  annotation provenance.
 - `pathologize/tissue-segmentation`: the assay-aware, multi-source semantic
   tissue-segmentation product for BCSS, SegPath, and colorectal epithelium
   records.

@@ -790,6 +790,14 @@ components:
     receipt: null
     adoption: { state: "planned", batch: "02-project-code" }
 
+  - id: "component:pathologize/ega-matched-single-cell-data-product"
+    project: "project:pathologize"
+    paths: [ "data-products/ega/matched-ffpe-frozen-single-cell" ]
+    toolchains: [ "python" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "02-project-code" }
+
   - id: "component:pathologize/bcss-semantic-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/bcss/semantic-segmentation" ]
@@ -897,6 +905,14 @@ components:
   - id: "component:pathologize/roi-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/roi-segmentation" ]
+    toolchains: [ "python" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "02-project-code" }
+
+  - id: "component:pathologize/stain-assay-provenance-data-product"
+    project: "project:pathologize"
+    paths: [ "data-products/pathologize/stain-assay-provenance" ]
     toolchains: [ "python" ]
     profile: null
     receipt: null

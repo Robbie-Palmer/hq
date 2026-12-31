@@ -4409,7 +4409,17 @@ registerRoute("get", "/api/profile/bootstrap", async (c) => {
     async ({ db, session }) => {
       c.header("Cache-Control", "private, no-store");
       const userId = session.user.id;
-      const visibilityFilter = await readableRecipeFilter(db, userId);
+      const profile = recipeBoxResponse(db, userId);
+      const readable = Promise.all([profile, readableRecipeFilter(db, userId)]).then(
+        ([box, visibility]) => {
+          if (!box.completed) return listBootstrapRecipes(db, visibility);
+          if (!box.recipeSlugs.length) return [];
+          return listBootstrapRecipes(
+            db,
+            and(visibility, inArray(schema.recipe.slug, box.recipeSlugs))!,
+          );
+        },
+      );
 
       const [
         ownedRecipes,
@@ -4420,8 +4430,8 @@ registerRoute("get", "/api/profile/bootstrap", async (c) => {
         unreadNotificationCount,
       ] = await Promise.all([
         listBootstrapRecipes(db, eq(schema.recipe.userId, userId)),
-        listBootstrapRecipes(db, visibilityFilter),
-        recipeBoxResponse(db, userId),
+        readable,
+        profile,
         findDietProfile(db, userId),
         listDietOptions(db),
         countUnreadNotifications(db, userId),
