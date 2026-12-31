@@ -2,10 +2,10 @@
 
 **Use GHCR by default for container images.** GitHub currently includes
 image storage and transfer. The existing Actions identity can publish
-without a separate registry account. Qualify charts, ModelKits and signed
-bundles through a private export and recovery drill before adopting those
-classes. Native discovery failed on the public probe. Test digest-derived
-fallback tags against the same verification requirements.
+without a separate registry account. Publish public Helm charts,
+ModelKits and signed bundles there. Use digest-derived fallback tags for
+signatures and attestations. Verify restricted access before publishing
+any private content.
 
 Keep zot on R2 as the exit path if pricing changes or an artifact fails
 verification. Consider ECR where a regional availability commitment matters.
@@ -165,10 +165,27 @@ twice including at concurrency one. zot also rejected the Docker schema 2
 subject on import. Retest with a known-good OCI subject before attributing
 either failure to the provider.
 
+## GHCR fallback and restore
+
+The [branch probe](https://github.com/Robbie-Palmer/hq/actions/runs/52971663764/job/164008898510)
+passed the artifact checks. Its cleanup guard failed because the synthetic
+package was public. An anonymous client resolved the release digest.
+The [cleanup run](https://github.com/Robbie-Palmer/hq/actions/runs/52972351619/job/164011160418)
+matched that digest, deleted the package and confirmed HTTP 404.
+
+The [probe script](https://github.com/Robbie-Palmer/hq/blob/8c7beb593/infra/oci-registry-spike/scripts/ghcr-probe.sh)
+published a Helm chart, a 16 MiB KitOps model and an ORAS release.
+It signed the manifest and a digest-bound in-toto statement with an
+ephemeral Cosign key. ORAS discovered both attachments via the fallback
+tag. Export copied every tag and both referenced manifests explicitly
+into an OCI layout. A fresh zot registry preserved the tagged digests and
+both subject edges. Both signatures verified offline and the chart, model
+and release bytes matched. This covers the fixture graph only. Transparency
+log verification, issuer policy and provider metadata remain untested.
+
 ## Production gate
 
-No disposable managed namespace with verified write and cleanup authority
-was established. Keep the destructive Compose suite local. In isolated
+Keep the destructive Compose suite local. In isolated
 private repositories run the permitted conformance cases and publish the
 same multi-arch image, chart, ModelKit, bounded bundle, Cosign signature,
 SBOM and attestation. Measure CI push and cold pull latency, request counts

@@ -23,7 +23,7 @@
   },
   "scoreOrder": ["operations", "upgradesAndSecurity", "community", "incidentAndSupport", "portability", "migration", "failureContainment"],
   "providers": {
-    "ghcr": {"scores": [3,3,3,2,1,1,1], "serviceUsd": null, "imageOnlyUsd": 0, "gate": "verify-tag-fallback-and-private-restore"},
+    "ghcr": {"scores": [3,3,3,2,2,2,1], "serviceUsd": null, "imageOnlyUsd": 0, "gate": "verify-private-access-and-metadata"},
     "dockerHubPro": {"scores": [3,3,3,2,2,2,2], "serviceUsd": 11, "gate": "confirm-fair-use-and-signed-export"},
     "ecr": {"scores": [3,3,3,3,2,2,2], "serviceUsd": 26, "gate": "test-private-publish-and-signed-export"},
     "googleArtifactRegistry": {"scores": [3,3,3,2,2,1,2], "serviceUsd": 46, "gate": "repeat-with-valid-subject-descriptors"},
@@ -40,6 +40,7 @@
       {"source": "us-docker.pkg.dev/google-samples/containers/gke/hello-app@sha256:649188051906c9df7f87fb2ef04a21acbdb009c0877fa67b3132b83230411f6e", "nativeReferrers": 2, "amd64Blobs": 15, "orasSeconds": 5.063, "dockerSeconds": 3.337, "recursive": "failed-size-mismatch"}
     ],
     "alpine": {"digest": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab", "blobs": 56, "bytes": 28457998, "hubToZotImportSeconds": 0.386, "reexportIdentical": true},
-    "managedNotRun": ["private-auth", "publication", "conformance", "concurrent-writes", "helm", "kitops", "cosign", "signed-promotion", "retention", "outage-recovery"]
+    "ghcrPublic": {"run": "https://github.com/Robbie-Palmer/hq/actions/runs/52971663764", "passed": ["publication", "helm", "kitops", "cosign-blob", "signed-statement", "fallback-tag", "zot-restore"], "privateAccessVerified": false, "cleanupRun": "https://github.com/Robbie-Palmer/hq/actions/runs/52972351619", "postDeleteStatus": 404},
+    "managedNotRun": ["private-auth", "conformance", "concurrent-writes", "signed-promotion", "retention", "outage-recovery"]
   }
 }
