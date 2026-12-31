@@ -16,15 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup-mise
-      - run: mise //infra/oci-registry-spike:install
-      - id: probe
+      - name: Remove verified fixture from run 52971663764
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise //infra/oci-registry-spike:ghcr:probe
-      - name: Delete disposable package
-        if: always() && steps.probe.outputs.package != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PACKAGE: ${{ steps.probe.outputs.package }}
         run: bash infra/oci-registry-spike/scripts/remove-probe.sh
