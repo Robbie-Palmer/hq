@@ -194,6 +194,20 @@ workspace merely to express project ownership. Project and component catalog
 records become typed structural edits with compare-before-replace values taken
 from the checked-in contracts.
 
+## Adopt existing platform components
+
+Use `template_ownership: project` for existing components whose files the
+project maintains. A profile can include several Terraform roots when all of
+them use this policy. A generated Terraform root still requires a single
+root in the profile.
+
+When the current directory name differs from the stable component ID, set
+`migration_name` to the existing directory name. For example, the platform
+component `bootstrap-infrastructure` uses `bootstrap` to resolve to
+`infra/bootstrap` during migration. The final layout resolves the same ID to
+`terraform/roots/bootstrap-infrastructure`. The layout contract supplies the
+parent directory in both cases.
+
 ## Move an adopted component
 
 Run profile reconciliation after changing the layout for an existing component.
