@@ -90,7 +90,7 @@ export function RecipeNavTabs() {
   return (
     <nav
       aria-label="Recipe sections"
-      className="hidden max-w-full items-center gap-2 overflow-x-auto pb-1 md:flex md:gap-4"
+      className="order-2 hidden min-w-0 max-w-full flex-1 items-center gap-2 overflow-x-auto pb-1 md:flex md:gap-4"
     >
       {destinations.map(({ href, label, icon: Icon }) => {
         const active = activeDestinations[href];

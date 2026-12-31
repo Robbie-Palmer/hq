@@ -24,7 +24,7 @@ The `personal-finance-operations` project owns preview and alert credentials.
 | `personal-finance-operations/preview` | Isolated previews | Preview-scoped Cloudflare and Neon writes |
 | `personal-finance/drift` | Scheduled main-branch drift checks | Read and lock this HCP workspace |
 | `personal-finance/apply` | Reviewed main-branch applies | Read and write this HCP workspace |
-| `personal-finance/backup` | Database backup and restore | Direct database, R2, and public age-recipient access |
+| `personal-finance/backup` | Database backup and restore | Direct database connection, R2 bucket settings, and public age recipient |
 | `personal-finance-operations/alerts` | Alert evaluation and delivery | PostHog alert and project-owned delivery access |
 
 The `ops`, `drift`, and `apply` configs provide `TF_API_TOKEN`. The wrapper
@@ -79,6 +79,8 @@ OPERATIONS_SECRET_CONFIG_REF=doppler://personal-finance-operations/preview \
   mise run //infra/personal-finance:bootstrap:check:runtime
 ```
 
+The reviewed `r2-personal-finance-backup` bootstrap plan delivers the managed
+R2 bundle to `production-personal-finance-backup` as `CLOUDFLARE_R2_CREDENTIALS`.
 The backup config deliberately excludes the private age identity and scratch
 restore target. Supply `AGE_IDENTITY_FILE`, `RESTORE_DATABASE_URL`, and
 `RESTORE_OBJECT_KEY` only for an attended restore drill from the separate
@@ -157,7 +159,10 @@ attempts use the same cooldown and preserve the previous observations.
 
 The production Worker checks for updates daily at 06:17 UTC. Opening a linked
 fund also checks for updates. Both paths use the same database reservations.
-Without the designated user ID or any provider key the scheduled handler exits before connecting to the database.
+The daily trigger also purges expired demo households and their temporary
+identities, even when market refresh is disabled. Access ends after 24 hours.
+Database backups follow their existing retention schedule. Each source can
+open up to 20 concurrent demos. Refreshing a valid demo reuses its household.
 Preview deployments have no scheduled trigger.
 
 ### Planned browser workflows

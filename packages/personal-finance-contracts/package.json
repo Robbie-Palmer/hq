@@ -10,6 +10,7 @@
     "./future-cash-flow": "./src/futureCashFlow.ts",
     "./emergency-fund": "./src/emergencyFund.ts",
     "./forecast-inputs": "./src/forecastInputs.ts",
+    "./demo-household": "./src/demoHousehold.ts",
     "./currency": "./src/currency.ts",
     "./household-projection": "./src/householdProjection.ts",
     "./household-relationships": "./src/householdRelationships.ts",

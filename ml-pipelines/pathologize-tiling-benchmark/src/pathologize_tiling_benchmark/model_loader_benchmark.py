@@ -9,8 +9,8 @@ import socket
 import statistics
 import threading
 import time
-from collections.abc import Iterable
-from contextlib import suppress
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from importlib import import_module, metadata
 from itertools import product
@@ -18,7 +18,12 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from pathologize_tiler import DicomSlide, NvImageCodecDecoder, decode_dicom_frames_nvimagecodec
+from pathologize_tiler import (
+    DeviceDecodeBatch,
+    DicomSlide,
+    NvImageCodecDecoder,
+    decode_dicom_frames_nvimagecodec,
+)
 from pathologize_tiler.dicom import EncodedDicomFrame
 
 from .gpu_benchmark import complete_tile_coordinates
@@ -35,6 +40,7 @@ from .model_loader_contracts import (
     StageSummary,
     Workload,
 )
+from .model_loader_cuda_queue import CompletionEvent, ModelLoaderCudaQueue
 
 _PIPELINES: tuple[Pipeline, ...] = (
     "cpu_decode_pinned_h2d",
@@ -105,6 +111,19 @@ class _PreparedBatch:
     ready_ns: int
     compressed_bytes: int
     uncompressed_bytes: int
+
+
+@dataclass(slots=True)
+class _BatchBuffers:
+    prepared: _PreparedBatch
+    decoded: DeviceDecodeBatch | None = None
+    tile_views: tuple[object, ...] = ()
+    packed: Any = None
+    device_tensor: Any = None
+    model_input: Any = None
+    model_output: Any = None
+    targets: Any = None
+    loss: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,19 +321,25 @@ def _event(torch: Any) -> Any:
     return torch.cuda.Event(enable_timing=True)
 
 
+@contextmanager
 def _record_cuda_stage(
     torch: Any,
     stream: Any,
     name: str,
-    operation: Any,
-) -> tuple[Any, _CudaStage]:
+    stages: list[_CudaStage],
+) -> Generator[None]:
     start = _event(torch)
     end = _event(torch)
     with torch.cuda.stream(stream):
         start.record()
-        result = operation()
-        end.record()
-    return result, _CudaStage(name=name, start=start, end=end)
+        try:
+            yield
+        except BaseException as error:
+            error.add_note(f"CUDA stage {name!r} failed")
+            raise
+        else:
+            end.record()
+            stages.append(_CudaStage(name=name, start=start, end=end))
 
 
 def _preprocess(torch: Any, batch: Any, output_size: int) -> Any:
@@ -362,46 +387,65 @@ def _prepare_device_batch(
     *,
     torch: Any,
     cupy: Any,
-    prepared: _PreparedBatch,
+    buffers: _BatchBuffers,
     decoder: NvImageCodecDecoder,
     input_stream: Any,
     pipeline: Pipeline,
-) -> tuple[Any, tuple[_CudaStage, ...], int]:
+    stages: list[_CudaStage],
+) -> int:
+    prepared = buffers.prepared
     if pipeline == "cpu_decode_pinned_h2d":
         if prepared.pinned is None:
             raise RuntimeError("the CPU pipeline returned no pinned batch")
-        device_batch, transfer_stage = _record_cuda_stage(
-            torch,
-            input_stream,
-            "host_to_device",
-            lambda batch=prepared.pinned: batch.to("cuda", non_blocking=True),
-        )
-        return device_batch, (transfer_stage,), prepared.uncompressed_bytes
+        with _record_cuda_stage(torch, input_stream, "host_to_device", stages):
+            buffers.device_tensor = prepared.pinned.to("cuda", non_blocking=True)
+        return prepared.uncompressed_bytes
 
     with cupy.cuda.ExternalStream(int(input_stream.cuda_stream)):
-        decoded, decode_stage = _record_cuda_stage(
-            torch,
-            input_stream,
-            "device_decode",
-            lambda frames=prepared.frames: decode_dicom_frames_nvimagecodec(
-                frames,
+        with _record_cuda_stage(torch, input_stream, "device_decode", stages):
+            decoded = decode_dicom_frames_nvimagecodec(
+                prepared.frames,
                 decoder=decoder,
                 cuda_stream=int(input_stream.cuda_stream),
-            ),
-        )
+            )
+            buffers.decoded = decoded
+        with _record_cuda_stage(torch, input_stream, "device_batch_pack", stages):
+            buffers.tile_views = tuple(cupy.asarray(image) for image in decoded.images)
+            buffers.packed = cupy.stack(buffers.tile_views)
+            buffers.device_tensor = torch.utils.dlpack.from_dlpack(buffers.packed)
+    return prepared.compressed_bytes
 
-        def stack_decoded(decoded_batch: Any = decoded) -> Any:
-            arrays = tuple(cupy.asarray(image) for image in decoded_batch.images)
-            packed = cupy.stack(arrays)
-            return torch.utils.dlpack.from_dlpack(packed)
 
-        device_batch, pack_stage = _record_cuda_stage(
-            torch,
-            input_stream,
-            "device_batch_pack",
-            stack_decoded,
-        )
-    return device_batch, (decode_stage, pack_stage), prepared.compressed_bytes
+def _submit_device_batch(
+    *,
+    torch: Any,
+    buffers: _BatchBuffers,
+    input_stream: Any,
+    compute_stream: Any,
+    model: Any,
+    workload: Workload,
+    config: ModelLoaderBenchmarkConfig,
+    stages: list[_CudaStage],
+) -> None:
+    with _record_cuda_stage(torch, input_stream, "preprocess", stages):
+        buffers.model_input = _preprocess(torch, buffers.device_tensor, config.output_size)
+    ready = torch.cuda.Event()
+    ready.record(input_stream)
+    # The completion event on the compute stream also covers the input stream.
+    compute_stream.wait_event(ready)
+    with _record_cuda_stage(torch, compute_stream, "forward", stages):
+        buffers.model_output = model(buffers.model_input)
+    if workload == "training":
+        with torch.cuda.stream(compute_stream):
+            buffers.targets = torch.full(
+                (buffers.model_output.shape[0],),
+                buffers.prepared.index % config.model_classes,
+                dtype=torch.long,
+                device="cuda",
+            )
+        with _record_cuda_stage(torch, compute_stream, "backward", stages):
+            buffers.loss = torch.nn.functional.cross_entropy(buffers.model_output, buffers.targets)
+            buffers.loss.backward()
 
 
 def _run_window(
@@ -420,9 +464,14 @@ def _run_window(
 ) -> RuntimeMeasurement:
     input_stream = torch.cuda.Stream()
     compute_stream = torch.cuda.Stream()
+
+    def record_completion() -> CompletionEvent:
+        done = torch.cuda.Event()
+        done.record(compute_stream)
+        return cast(CompletionEvent, done)
+
     stages: list[_StageSample] = []
     cuda_stages: list[_CudaStage] = []
-    in_flight: list[tuple[Any, tuple[Any, ...]]] = []
     transfer_bytes = 0
     compressed_bytes = 0
     uncompressed_bytes = 0
@@ -432,7 +481,13 @@ def _run_window(
     torch.cuda.synchronize()
     process_start = time.process_time_ns()
     wall_start = time.perf_counter_ns()
-    with _GpuMemorySampler(pynvml, config.memory_sample_interval_milliseconds) as memory_sampler:
+    with (
+        _GpuMemorySampler(pynvml, config.memory_sample_interval_milliseconds) as memory_sampler,
+        ModelLoaderCudaQueue[_BatchBuffers](
+            record_completion=record_completion,
+            synchronize=torch.cuda.synchronize,
+        ) as in_flight,
+    ):
         loader.submit(requests)
         for _ in requests:
             prepared, consumer_wait = loader.next()
@@ -440,58 +495,28 @@ def _run_window(
             stages.extend(_queue_stage_samples(prepared, consumer_wait, dequeued_ns, pipeline))
             compressed_bytes += prepared.compressed_bytes
             uncompressed_bytes += prepared.uncompressed_bytes
-            device_batch, batch_cuda_stages, batch_transfer_bytes = _prepare_device_batch(
-                torch=torch,
-                cupy=cupy,
-                prepared=prepared,
-                decoder=decoder,
-                input_stream=input_stream,
-                pipeline=pipeline,
-            )
-            cuda_stages.extend(batch_cuda_stages)
-            transfer_bytes += batch_transfer_bytes
-            prepared_tensor, preprocess_stage = _record_cuda_stage(
-                torch,
-                input_stream,
-                "preprocess",
-                lambda batch=device_batch: _preprocess(torch, batch, config.output_size),
-            )
-            cuda_stages.append(preprocess_stage)
-            ready = torch.cuda.Event()
-            with torch.cuda.stream(input_stream):
-                ready.record()
-            with torch.cuda.stream(compute_stream):
-                compute_stream.wait_event(ready)
-            output, forward_stage = _record_cuda_stage(
-                torch, compute_stream, "forward", lambda tensor=prepared_tensor: model(tensor)
-            )
-            cuda_stages.append(forward_stage)
-            loss = None
-            if workload == "training":
-                targets = torch.full(
-                    (output.shape[0],),
-                    prepared.index % config.model_classes,
-                    dtype=torch.long,
-                    device="cuda",
+            buffers = _BatchBuffers(prepared=prepared)
+            with in_flight.submit(buffers):
+                transfer_bytes += _prepare_device_batch(
+                    torch=torch,
+                    cupy=cupy,
+                    buffers=buffers,
+                    decoder=decoder,
+                    input_stream=input_stream,
+                    pipeline=pipeline,
+                    stages=cuda_stages,
                 )
-                loss, backward_stage = _record_cuda_stage(
-                    torch,
-                    compute_stream,
-                    "backward",
-                    lambda prediction=output, labels=targets: torch.nn.functional.cross_entropy(
-                        prediction, labels
-                    ).backward(),
+                _submit_device_batch(
+                    torch=torch,
+                    buffers=buffers,
+                    input_stream=input_stream,
+                    compute_stream=compute_stream,
+                    model=model,
+                    workload=workload,
+                    config=config,
+                    stages=cuda_stages,
                 )
-                cuda_stages.append(backward_stage)
-            done = torch.cuda.Event()
-            with torch.cuda.stream(compute_stream):
-                done.record()
-            in_flight.append((done, (prepared, device_batch, prepared_tensor, output, loss)))
-            if len(in_flight) > 2:
-                in_flight[0][0].synchronize()
-                del in_flight[0]
             cupy_peak = max(cupy_peak, int(cupy.get_default_memory_pool().total_bytes()))
-        torch.cuda.synchronize()
     wall_milliseconds = (time.perf_counter_ns() - wall_start) / 1_000_000
     process_cpu_milliseconds = (time.process_time_ns() - process_start) / 1_000_000
     for stage in cuda_stages:

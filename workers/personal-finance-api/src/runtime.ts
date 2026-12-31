@@ -1,3 +1,4 @@
+import { registerDemo } from "./demo";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -18,6 +19,7 @@ import {
   approvedFinanceEmail,
   createAuth,
   financeAuthMethods,
+  financeAuthPath,
   type AuthenticatedSession,
   type AuthEnv,
   type RuntimeAuth,
@@ -44,6 +46,7 @@ type RuntimeVariables = {
   authorizationPolicy: AuthorizationPolicy;
   db: RuntimeDatabase;
   session: AuthenticatedSession | null;
+  demoActorId?: string;
 };
 
 type RuntimeEnv = {
@@ -177,7 +180,15 @@ export function createRuntimeApp(
 
   app.openapi(healthRoute, (context) => context.json({ status: "ok" }, 200));
 
-  app.get("/api/finance/auth/capabilities", (context) =>
+  const authRoutes = ["/api/auth/*", "/api/finance/auth/*"];
+  // The deployment probe must verify the same path as the Google callback.
+  app.on(["GET", "POST"], authRoutes, async (context, next) => {
+    const basePath = financeAuthPath(new URL(context.env.BETTER_AUTH_URL).origin);
+    if (!context.req.path.startsWith(basePath + "/")) return context.notFound();
+    await next();
+  });
+
+  app.on("GET", ["/api/auth/capabilities", "/api/finance/auth/capabilities"], (context) =>
     context.json({ methods: financeAuthMethods(context.env) }),
   );
 
@@ -199,9 +210,7 @@ export function createRuntimeApp(
     }
   });
 
-  app.on(["GET", "POST"], "/api/finance/auth/*", (context) =>
-    context.var.auth.handler(context.req.raw),
-  );
+  app.on(["GET", "POST"], authRoutes, (context) => context.var.auth.handler(context.req.raw));
 
   app.use("/api/*", async (context, next) => {
     const session = await context.var.auth.api.getSession({
@@ -216,6 +225,7 @@ export function createRuntimeApp(
     await next();
   });
 
+  registerDemo(app);
   dependencies.registerRoutes(app);
   return app;
 }
@@ -237,4 +247,9 @@ export function authorizeProjectRequest(
     requireAuthenticatedSession(context),
     request,
   );
+}
+
+
+export function requireHouseholdActor(context: Context<RuntimeEnv>): string {
+  return context.var.demoActorId ?? requireAuthenticatedSession(context).user.id;
 }

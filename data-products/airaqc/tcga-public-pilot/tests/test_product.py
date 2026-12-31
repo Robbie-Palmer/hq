@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from data_artifacts.files import read_json, write_json
 
 from airaqc_tcga_product import acquisition
 from airaqc_tcga_product.acquisition import _source_allowed, acquire_product
@@ -66,9 +67,28 @@ def _write_acquisition_contracts(
     return root / "data/raw/asset.bin"
 
 
+def _write_test_corpus(root: Path) -> None:
+    subset = read_json(PROJECT_DIR / "contracts/subset.json")
+    assets = read_json(PROJECT_DIR / "contracts/assets.json")["assets"]
+    slides = [
+        {
+            "slide_id": slide_id,
+            "patient_id": f"patient-{index}",
+            "source": assets[2 * index],
+            "annotation": assets[2 * index + 1],
+            "annotation_counts": {"air_bubble": 1, "fold": 2, "out_of_focus": 3, "penmark": 4},
+        }
+        for index, slide_id in enumerate(subset["slide_ids"])
+    ]
+    write_json(
+        root / "records/native-corpus.json",
+        {"corpus_id": subset["subset_id"], "slides": slides, "provenance": {"synthetic": True}},
+    )
+
+
 def test_publish_validates_and_preserves_native_contract(tmp_path: Path) -> None:
     (tmp_path / "contracts").symlink_to(PROJECT_DIR / "contracts", target_is_directory=True)
-    (tmp_path / "records").symlink_to(PROJECT_DIR / "records", target_is_directory=True)
+    _write_test_corpus(tmp_path)
 
     metrics = publish_product(tmp_path)
 
@@ -96,7 +116,7 @@ def test_publish_rejects_changed_subset_identity(tmp_path: Path) -> None:
     subset = json.loads((PROJECT_DIR / "contracts/subset.json").read_text(encoding="utf-8"))
     subset["slide_ids"] = subset["slide_ids"][:-1]
     (contracts / "subset.json").write_text(json.dumps(subset), encoding="utf-8")
-    (tmp_path / "records").symlink_to(PROJECT_DIR / "records", target_is_directory=True)
+    _write_test_corpus(tmp_path)
 
     with pytest.raises(ProductError, match="corpus slides differ"):
         publish_product(tmp_path)

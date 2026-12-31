@@ -7,10 +7,22 @@ stages:
       hash: md5
       md5: 46ffb461099f8a1fa39d761c481b6f5b
       size: 1429
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
     - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
       hash: md5
-      md5: effdb56f070e9278eae6177d285ce4ad
-      size: 4105
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -22,22 +34,18 @@ stages:
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: ca0ac81f815883602e9c4c5d624b24ad
-      size: 1243
+      md5: 41133da013d2f27fc06b097ccd02c733
+      size: 749
     - path: src/ega_matched_single_cell
       hash: md5
-      md5: 5f53e23776f1efaf3392d6d80786e6a8.dir
-      size: 24127
+      md5: 98fc86cafcb7ebf67732493191a7d84a.dir
+      size: 23919
       nfiles: 4
     - path: tests/fixtures/ega-public-metadata
       hash: md5
       md5: fc7b930a95c5aa65b56d1c0ae9678cea.dir
       size: 117821
       nfiles: 8
-    - path: uv.lock
-      hash: md5
-      md5: f15285b897b1992bf1bddcfa8e291a08
-      size: 38994
     outs:
     - path: outputs/metrics.json
       hash: md5

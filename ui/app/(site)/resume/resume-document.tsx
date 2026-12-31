@@ -70,7 +70,7 @@ function ProfessionalProjectEntry({
   return (
     <article className={styles.projectEntry}>
       <div className={styles.projectHeading}>
-        <Link href={`/projects/${project.slug}`}>{project.title}</Link>
+        <a href={project.url}>{project.title}</a>
       </div>
       <p className={styles.projectCompany}>{project.company}</p>
       <p>{project.description}</p>
@@ -108,12 +108,14 @@ function ProjectEntry({ project }: Readonly<{ project: ResumeProject }>) {
   return (
     <article className={styles.projectEntry}>
       <div className={styles.projectHeading}>
-        <Link href={`/projects/${project.slug}`}>{project.title}</Link>
-        {project.repositoryUrl && (
+        <a href={project.url}>{project.title}</a>
+        {project.action && (
           <a
-            href={project.repositoryUrl}
-            aria-label={`${project.title} source code`}
+            className={styles.projectAction}
+            href={project.action.url}
+            aria-label={`${project.title} ${project.action.label.toLowerCase()}`}
           >
+            {project.action.label}
             <ExternalLink aria-hidden="true" />
           </a>
         )}
@@ -175,7 +177,7 @@ function EvidenceColumn({ data }: Readonly<{ data: ResumeData }>) {
           <ProfessionalProjectEntry key={project.slug} project={project} />
         ))}
       </div>
-      <SectionTitle>Independent builds</SectionTitle>
+      <SectionTitle>Independent projects</SectionTitle>
       <div className={styles.projectList}>
         {data.independentProjects.map((project) => (
           <ProjectEntry key={project.slug} project={project} />
@@ -195,7 +197,7 @@ function ResumePage({ data }: Readonly<{ data: ResumeData }>) {
       <div className={styles.profileSummary}>
         <p>{data.summary}</p>
         <p className={styles.skills}>
-          <strong>Core:</strong> {data.skills.slice(0, 10).join(" · ")}
+          <strong>Core skills:</strong> {data.skills.slice(0, 10).join(" · ")}
         </p>
       </div>
       <div className={styles.contentGrid}>
@@ -214,10 +216,6 @@ function ResumePage({ data }: Readonly<{ data: ResumeData }>) {
         </div>
         <EvidenceColumn data={data} />
       </div>
-      <footer className={styles.pageFooter}>
-        <span>robbiepalmer.me/resume</span>
-        <span>Experience & selected projects</span>
-      </footer>
     </section>
   );
 }

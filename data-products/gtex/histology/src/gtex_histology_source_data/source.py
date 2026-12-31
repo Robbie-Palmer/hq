@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -11,6 +10,8 @@ from http.client import HTTPMessage
 from pathlib import Path
 from typing import IO, Any, override
 from urllib.parse import urlencode, urlsplit
+
+from data_artifacts.files import file_digest
 
 from gtex_histology_source_data.models import (
     AcquisitionEvidence,
@@ -93,14 +94,6 @@ def _validate_idc_versions(idc_version: object, index_version: object) -> None:
         raise SourceDataError(f"IDC version predates pinned v{MINIMUM_IDC_MAJOR_VERSION} metadata")
 
 
-def _digest(path: Path, algorithm: str = "sha256") -> str:
-    result = hashlib.new(algorithm)
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            result.update(chunk)
-    return result.hexdigest()
-
-
 def _download(artifact: Artifact, destination: Path) -> None:
     _require_https(str(artifact.url))
     request = urllib.request.Request(  # noqa: S310 - Pydantic requires HTTPS.
@@ -124,9 +117,9 @@ def _download(artifact: Artifact, destination: Path) -> None:
 def _verify_download(path: Path, artifact: Artifact) -> None:
     if path.stat().st_size != artifact.bytes:
         raise SourceDataError(f"downloaded byte count differs for {artifact.name}")
-    if _digest(path, "md5") != artifact.md5:
+    if file_digest(path, "md5") != artifact.md5:
         raise SourceDataError(f"downloaded MD5 differs for {artifact.name}")
-    if _digest(path) != artifact.sha256:
+    if file_digest(path) != artifact.sha256:
         raise SourceDataError(f"downloaded SHA-256 differs for {artifact.name}")
 
 
@@ -148,7 +141,7 @@ def _write_snapshot(
         raise SourceDataError(
             f"{snapshot.name} returned {count} records, expected {snapshot.expected_records}"
         )
-    digest = _digest(destination)
+    digest = file_digest(destination)
     if digest != snapshot.canonical_sha256:
         raise SourceDataError(
             f"{snapshot.name} canonical SHA-256 changed: {digest}; "
@@ -306,7 +299,7 @@ def _file_evidence(path: Path, records: int | None = None) -> AcquisitionFile:
         name=path.name,
         records=records,
         bytes=path.stat().st_size,
-        sha256=_digest(path),
+        sha256=file_digest(path),
     )
 
 
@@ -336,7 +329,7 @@ def _validate_existing(root: Path, evidence: AcquisitionEvidence, manifest: Sour
             raise SourceDataError(f"existing acquisition does not match manifest hash: {name}")
         candidates = [root / item.name, root / "static" / item.name]
         path = next((candidate for candidate in candidates if candidate.is_file()), None)
-        if path is None or path.is_symlink() or _digest(path) != sha256:
+        if path is None or path.is_symlink() or file_digest(path) != sha256:
             raise SourceDataError(f"existing acquisition is incomplete or changed: {item.name}")
 
 

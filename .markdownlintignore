@@ -11,3 +11,5 @@ ui/.next
 ui/out
 ml-pipelines/writing-editor-evaluation/data
 ml-pipelines/writing-editor-evaluation/outputs
+data-products/*/*/data
+data-products/*/*/outputs

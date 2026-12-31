@@ -194,6 +194,24 @@ workspace merely to express project ownership. Project and component catalog
 records become typed structural edits with compare-before-replace values taken
 from the checked-in contracts.
 
+## Move an adopted component
+
+Run profile reconciliation after changing the layout for an existing component.
+The receipt, catalog and managed source inventory must agree on the old root
+and stable component identity. Keep the destination absent. Use a clean
+checkout because ignored files below the old root stop planning.
+
+Review each entry in `candidate.moves`. It lists files preserved byte for byte,
+files managed by the previous template, and remaining literal path references
+that need manual review. Check CI filters, deployment inputs and relative
+imports as well. The scan cannot infer computed paths. Resolve local edits to
+template files before moving the component.
+
+The candidate updates the receipt, catalog, inventory, mise roots and pnpm
+workspace registrations. Apply through `project:profile:reconcile:apply` with
+the reviewed plan. Repeat reconciliation at the same instant and verify an
+empty patch before starting another batch.
+
 ## Plan contract
 
 ```yaml
@@ -251,3 +269,41 @@ copy edits remain untouched.
 Answer keys that look like passwords, tokens, credentials, private keys, API
 keys, or secrets are rejected unless the key ends in `_ref` or `_reference`.
 The reference is safe to record; the secret value is not.
+
+## Signed GHCR component archives
+
+Opt in at the top level of a profile with one generated Terraform root.
+The archive contains every tracked file under the selected component at the
+dispatched main commit. Review that directory before enabling publication.
+
+```yaml
+artifacts:
+  registry: ghcr
+  component: api
+  visibility: private
+  signing: true
+  attestations: true
+```
+
+1. Generate the project and apply its Terraform root with GitHub environment
+   administration access. This creates `pep-artifacts-<project-id>` for
+   `main`. Configure its `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` secrets
+   outside Terraform. Distribute the trusted public key independently.
+2. On a trusted machine, inject an owner classic PAT with package read/write
+   as `GH_TOKEN`. Run `PROJECT_ID=example PACKAGE_VISIBILITY=private mise //:project:artifacts:bootstrap`
+   with the actual project ID. This publishes only a synthetic bootstrap marker.
+   The public repo's Actions token created a public marker in the
+   [canary](https://github.com/Robbie-Palmer/hq/actions/runs/52982091639).
+3. In [package settings](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility),
+   keep independent permissions and grant `hq` Actions write access only if
+   every workflow with package access may use the package. Check fork access.
+   For explicitly public profiles, make the marker package public and rerun
+   bootstrap with `PACKAGE_VISIBILITY=public`. This change is irreversible.
+4. Dispatch the generated publish workflow on main. It checks API visibility
+   and anonymous marker access before archiving and again before uploading.
+   Preserve the bootstrap tag. Consume the resulting OCI digest and verify
+   both Cosign bundles against the trusted key and the statement's archive hash.
+
+The GitHub provider manages the environment. Package visibility and Actions
+grants remain GitHub settings. Restrict package administrators because the
+visibility checks and upload are separate requests.

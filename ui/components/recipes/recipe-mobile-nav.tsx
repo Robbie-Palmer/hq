@@ -141,7 +141,8 @@ export function RecipeMobileNav({
   return (
     <nav
       aria-label="Primary recipe sections"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--line-strong)] bg-[var(--card)] px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
+      data-recipe-nav=""
+      className="peer fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--line-strong)] bg-[var(--card)] px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {primary.map(({ href, label, icon: Icon }) => {
         const active = isActive(pathname, href);

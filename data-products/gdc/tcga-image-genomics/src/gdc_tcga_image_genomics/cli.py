@@ -4,8 +4,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-import fire
-from pydantic import ValidationError
+from data_artifacts.cli import run_application
 
 from gdc_tcga_image_genomics.acquisition import refresh_product
 from gdc_tcga_image_genomics.models import (
@@ -55,12 +54,7 @@ class Application:
 
 
 def main(command: Sequence[str] | None = None) -> int:
-    try:
-        fire.Fire(Application, command=list(command) if command is not None else None)
-    except (OSError, ProductError, ValidationError, ValueError) as error:
-        print(error)
-        return 1
-    return 0
+    return run_application(Application, command, ProductError)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,11 @@ component_root="$render_root/ml-pipelines/research-template-fixture"
 mkdir -p "$template_root" "$render_root/ml-pipelines"
 cp "$repository_root/copier.yml" "$template_root/copier.yml"
 cp -R "$repository_root/copier-templates" "$template_root/copier-templates"
+# The DVC wrapper resolves uv from its parent mise project.
+cp "$repository_root/ml-pipelines/mise.toml" "$render_root/ml-pipelines/mise.toml"
+# Exercise each changed stage even when the operator uses a shared run cache.
+export DVC_GLOBAL_CONFIG_DIR="$scratch_root/dvc-config"
+mkdir -p "$DVC_GLOBAL_CONFIG_DIR"
 cp -R "$repository_root/ml-pipelines/dvc-tool" "$render_root/ml-pipelines/dvc-tool"
 cp -R "$repository_root/ml-pipelines/scripts" "$render_root/ml-pipelines/scripts"
 git -C "$render_root" init --quiet --initial-branch=main

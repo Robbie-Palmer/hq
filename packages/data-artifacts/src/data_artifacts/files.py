@@ -21,10 +21,10 @@ def canonical_bytes(value: Any) -> bytes:
     ).encode()
 
 
-def pretty_bytes(value: Any) -> bytes:
+def pretty_bytes(value: Any, *, ensure_ascii: bool = False) -> bytes:
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json")
-    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+    return (json.dumps(value, ensure_ascii=ensure_ascii, sort_keys=True, indent=2) + "\n").encode()
 
 
 class ReadableStream(Protocol):
@@ -57,8 +57,8 @@ def write_bytes(path: Path, content: bytes) -> None:
     write_stream(path, BytesIO(content))
 
 
-def write_json(path: Path, value: Any) -> None:
-    write_bytes(path, pretty_bytes(value))
+def write_json(path: Path, value: Any, *, ensure_ascii: bool = False) -> None:
+    write_bytes(path, pretty_bytes(value, ensure_ascii=ensure_ascii))
 
 
 def write_jsonl(path: Path, values: Iterable[Any]) -> int:
@@ -69,6 +69,13 @@ def write_jsonl(path: Path, values: Iterable[Any]) -> int:
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_json_object(path: Path, error: type[Exception] = ValueError) -> dict[str, Any]:
+    value = read_json(path)
+    if not isinstance(value, dict):
+        raise error(f"{path} must contain a JSON object")
+    return value
 
 
 def read_yaml(path: Path) -> Any:
@@ -87,20 +94,18 @@ def sha256_bytes(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def md5_file(path: Path) -> str:
-    digest = hashlib.md5(usedforsecurity=False)
+def file_digest(path: Path, algorithm: str = "sha256") -> str:
     with path.open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+        digest = hashlib.file_digest(source, lambda: hashlib.new(algorithm, usedforsecurity=False))
+        return digest.hexdigest()
+
+
+def md5_file(path: Path) -> str:
+    return file_digest(path, "md5")
 
 
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return file_digest(path)
 
 
 def content_address(prefix: str, value: Any) -> str:

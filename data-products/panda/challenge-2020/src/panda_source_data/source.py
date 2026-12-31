@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 from collections import Counter
 from pathlib import Path
 from typing import Any, cast
+
+from data_artifacts.files import sha256_file, write_json
 
 from panda_source_data.models import (
     ArtifactReference,
@@ -32,16 +33,7 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    write_json(path, value, ensure_ascii=True)
 
 
 def load_manifest(root: Path = PROJECT_DIR) -> SourceManifest:
@@ -62,7 +54,7 @@ def _resolve_file(root: Path, relative: str) -> Path:
 def _verify_evidence(root: Path, manifest: SourceManifest) -> None:
     for record in manifest.source_records:
         path = _resolve_file(root, record.snapshot_path)
-        if _sha256(path) != record.snapshot_sha256:
+        if sha256_file(path) != record.snapshot_sha256:
             raise SourceDataError(f"official record snapshot changed: {record.record_id}")
 
 
@@ -121,7 +113,7 @@ def _artifact(
             ),
             "local_path": relative,
             "bytes": path.stat().st_size,
-            "sha256": _sha256(path),
+            "sha256": sha256_file(path),
             "format": manifest.distribution.format,
         }
     )
@@ -235,7 +227,7 @@ def index_native_release(
             raise SourceDataError("provider counts differ from the published development release")
         if mask_count != manifest.distribution.development_masks:
             raise SourceDataError("mask count differs from the 10,516-mask release")
-    train_csv_sha256 = _sha256(train_csv)
+    train_csv_sha256 = sha256_file(train_csv)
     metrics = PrivateMetrics(
         dataset_id=manifest.dataset_id,
         artifact_count=len(artifacts),

@@ -7,7 +7,8 @@ import zipfile
 from pathlib import Path
 from typing import Any, cast
 
-from camelyon_roi_product.acquisition import _digest
+from data_artifacts.files import file_digest
+
 from camelyon_roi_product.models import ArtifactManifest, NativeRecord, SourceContract
 from camelyon_roi_product.product import PROJECT_DIR, ProductError, _read_json
 
@@ -24,15 +25,15 @@ def _verify_snapshot_inputs(root: Path, contract: SourceContract) -> None:
     metadata = root / "data/metadata"
     for source in contract.metadata_sources:
         path = metadata / source.source_id
-        if not path.is_file() or _digest(path, "sha256") != source.sha256:
+        if not path.is_file() or file_digest(path, "sha256") != source.sha256:
             raise ProductError(f"publisher metadata differs from pinned source: {source.source_id}")
     for archive in contract.annotation_archives:
         path = root / "data/raw" / archive.path
         if (
             not path.is_file()
             or path.stat().st_size != archive.bytes
-            or _digest(path, "md5") != archive.md5
-            or _digest(path, "sha256") != archive.sha256
+            or file_digest(path, "md5") != archive.md5
+            or file_digest(path, "sha256") != archive.sha256
         ):
             raise ProductError(
                 f"publisher archive differs from pinned source: {archive.artifact_id}"

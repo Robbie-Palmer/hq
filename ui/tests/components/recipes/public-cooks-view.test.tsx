@@ -137,7 +137,7 @@ describe("PublicCooksView", () => {
       "cook-1",
       expect.any(AbortSignal),
     );
-    expect(screen.getByText("1 Followers")).toBeInTheDocument();
+    expect(screen.getByText("1 Follower")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Grace Baker/ })).toHaveAttribute(
       "href",
       "/recipes/cooks?cook=follower-1",

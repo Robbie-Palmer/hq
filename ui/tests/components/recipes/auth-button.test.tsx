@@ -126,6 +126,14 @@ describe("AuthButton", () => {
     expect(container.querySelector('[data-slot="skeleton"]')).toBeTruthy();
   });
 
+  it("reserves icon-sized header actions while the mobile session loads", () => {
+    mocks.useSession.mockReturnValue({ data: null, isPending: true });
+    const { container } = render(<AuthButton compactOnMobile />);
+    expect(container.querySelector('[data-slot="skeleton"]')).toHaveClass(
+      "max-[480px]:size-9",
+    );
+  });
+
   it("offers Access-protected test scenarios on PR previews", async () => {
     const user = userEvent.setup();
     mocks.isPreviewDeployment.mockReturnValue(true);

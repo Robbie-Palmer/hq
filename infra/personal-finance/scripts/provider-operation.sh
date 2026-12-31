@@ -515,6 +515,10 @@ EOF
 }
 
 production_smoke() {
+  local auth_path=/api/finance/auth
+  if [[ "${PERSONAL_FINANCE_SITE_URL:-}" =~ ^https://thelongsum\.com/?$ ]]; then
+    auth_path=/api/auth
+  fi
   require_values CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET PERSONAL_FINANCE_PRODUCTION_URL
   [[ "$PERSONAL_FINANCE_PRODUCTION_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || fail "production URL must be an HTTPS origin"
   finish_check production-smoke && return
@@ -540,7 +544,7 @@ production_smoke() {
   fi
   curl --disable --proto "=https" --connect-timeout 10 --fail --max-time 30 --silent --show-error \
     --output "$work_dir/auth.json" "${common_headers[@]}" \
-    --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/api/finance/auth/capabilities"
+    --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}$auth_path/capabilities"
   jq -e '.methods == ["google"]' "$work_dir/auth.json" >/dev/null || fail "production sign-in capabilities were invalid"
   status="$(curl --disable --proto "=https" --connect-timeout 10 --max-time 30 --silent --show-error \
     --output "$work_dir/v1-unauthenticated.json" --write-out '%{http_code}' "${common_headers[@]}" \

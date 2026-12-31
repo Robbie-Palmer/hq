@@ -1,0 +1,16 @@
+[tool.uv.workspace]
+members = ["data-products/*/*", "packages/data-artifacts", "packages/pathologize-data-products"]
+exclude = ["ml-pipelines/*", "data-pipelines/*", "packages/platform-contracts/python", "packages/ml-evaluation", "packages/pathologize-tiler", "packages/ultralytics-extensions"]
+
+[tool.uv.sources]
+data-artifacts = { workspace = true }
+nucls-source-data = { workspace = true }
+segpath-source-data = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "pytest>=9.0.3,<10",
+  "pytest-cov>=7,<8",
+  "ruff>=0.17,<0.18",
+  "ty>=0.0.75,<0.1",
+]
