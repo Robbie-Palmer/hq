@@ -15,7 +15,7 @@ import { getRoleBlogs } from "@/lib/domain/blog/blogQueries";
 import { getRoleProjects } from "@/lib/domain/project/projectQueries";
 
 const pageDescription =
-  "Professional experience and career history of Robbie Palmer, a Principal Software Engineer and Engineering Manager specializing in machine learning, computer vision, and data engineering.";
+  "Professional experience and career history of Robbie Palmer, a Principal Architect specializing in machine learning, computer vision, data, and cloud systems.";
 
 function getExperienceDateLabel(experience: Experience): string {
   return formatExperienceDateLabel(experience.startDate, experience.endDate);

@@ -81,12 +81,20 @@ const profile = {
 };
 
 describe("buildResumeData", () => {
-  it("derives résumé copy and skills from canonical experience", () => {
+  it("uses the current title with a focused résumé summary and skills", () => {
     const data = buildResumeData(experiences, [], profile);
 
     expect(data.headline).toBe("Principal Engineer");
-    expect(data.summary).toBe("Builds canonical products.");
-    expect(data.skills.slice(0, 2)).toEqual(["Python", "TypeScript"]);
+    expect(data.summary).toContain("hands-on engineer");
+    expect(data.summary).toContain("10 years");
+    expect(data.summary).toContain(
+      "nearly five years building software for health-tech research and computational pathology",
+    );
+    expect(data.skills.slice(0, 3)).toEqual([
+      "System architecture",
+      "Python",
+      "TypeScript",
+    ]);
     expect(data.experiences).toBe(experiences);
     expect(data.professionalProjects).toEqual([]);
   });
@@ -110,6 +118,34 @@ describe("buildResumeData", () => {
       "five",
     ]);
     expect(data.independentProjects[0]?.technologies).toEqual(["TypeScript"]);
+  });
+
+  it("prefers selected projects even without external links", () => {
+    const codeReview = project("agentic-code-review", "2024-01-01");
+    codeReview.repoUrl = undefined;
+    const personalFinance = project("personal-finance-app", "2024-02-01");
+    personalFinance.repoUrl = undefined;
+
+    const data = buildResumeData(
+      experiences,
+      [project("newer", "2025-01-01"), personalFinance, codeReview],
+      profile,
+    );
+
+    expect(data.independentProjects.map(({ slug }) => slug)).toEqual([
+      "agentic-code-review",
+      "personal-finance-app",
+    ]);
+    expect(data.independentProjects[0]?.description).toContain(
+      "Live GitHub App",
+    );
+    expect(data.independentProjects[1]?.technologies).toEqual([
+      "React",
+      "TypeScript",
+      "Next.js",
+      "Redux Toolkit",
+      "XState",
+    ]);
   });
 
   it("selects career projects through canonical employment relationships", () => {
@@ -145,5 +181,25 @@ describe("buildResumeData", () => {
     expect(() => buildResumeData([], [], profile)).toThrow(
       "at least one canonical experience",
     );
+  });
+
+  it("links titles to project pages and prefers a live demo over source", () => {
+    const demo = {
+      ...project("demo", "2024-01-01"),
+      demoUrl: "https://demo.example",
+    };
+    const source = project("source", "2023-01-01");
+    const data = buildResumeData(experiences, [demo, source], profile);
+
+    expect(data.independentProjects).toMatchObject([
+      {
+        url: "https://example.com/projects/demo",
+        action: { label: "Live", url: demo.demoUrl },
+      },
+      {
+        url: "https://example.com/projects/source",
+        action: { label: "Source", url: source.repoUrl },
+      },
+    ]);
   });
 });

@@ -6,7 +6,7 @@ import { buildResumeData } from "./resume-data";
 import { ResumeDocument } from "./resume-document";
 
 const pageDescription =
-  "A print-ready résumé generated in the browser from Robbie Palmer's canonical experience and project content.";
+  "The résumé of Robbie Palmer, a hands-on Principal Architect specializing in production machine-learning, computer-vision, data, and cloud systems.";
 
 export const metadata: Metadata = {
   title: "Résumé",
