@@ -1097,7 +1097,7 @@ components:
 
   - id: "component:homelab/ansible"
     project: "project:homelab"
-    paths: [ "homelab/ansible" ]
+    paths: [ "homelab/ansible", "homelab/vector-development-update-paths.txt" ]
     toolchains: [ "ansible" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "ansible" }
     receipt: null
@@ -1132,6 +1132,22 @@ components:
     paths: [ "homelab/remote-development-backup" ]
     toolchains: [ "shell" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "remote-development-backup" }
+    receipt: null
+    adoption: { state: "planned", batch: "05-homelab" }
+
+  - id: "component:homelab/shelfbridge"
+    project: "project:homelab"
+    paths: [ "homelab/images/shelfbridge" ]
+    toolchains: [ "docker" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "05-homelab" }
+
+  - id: "component:homelab/virgin-tv-remote"
+    project: "project:homelab"
+    paths: [ "homelab/services/virgin-tv-remote" ]
+    toolchains: [ "docker", "javascript", "python", "shell" ]
+    profile: null
     receipt: null
     adoption: { state: "planned", batch: "05-homelab" }
 

@@ -51,7 +51,7 @@ const repositoryPathSchema = z.string().min(1).superRefine((value, context) => {
   }
 });
 
-const ownedPathSchema = repositoryPathSchema.superRefine((value, context) => {
+export const ownedPathSchema = repositoryPathSchema.superRefine((value, context) => {
   if (value.split("/").length < 2 || value.startsWith(".copier/")) {
     context.addIssue({
       code: "custom",

@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, readlink, symlink, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
+import { componentMoves } from "../src/component-moves.js";
 import {
   parseProjectPlan,
   parseTemplateRegistry,
@@ -1649,4 +1650,99 @@ describe("CLI", () => {
       "not present in the trusted registry",
     );
   });
+});
+
+describe("stable component moves", () => {
+  it("moves project files, updates registrations and converges after review", async () => {
+    const repository = await createGitRepositoryFixture();
+    const fixture = await createTemplate({ profile: true });
+    const template = templateSource(fixture.source);
+    const from = "packages/alpha";
+    const to = "typescript/packages/alpha";
+    const record = (root: string) => ({
+      id: "component:alpha/alpha",
+      kind: "component",
+      project: "project:alpha",
+      source_paths: [root],
+    });
+    function planAt(root: string, revision: string) {
+      const blueprint = adoptionBlueprint();
+      return projectPlanSchema.parse({
+        ...makePlan(revision),
+        answers: {
+          project_id: "alpha",
+          blueprint: {
+            ...blueprint,
+            components: blueprint.components.map((item) => ({ ...item, path: root })),
+            ownership: { owned_paths: [root], structural_edits: [] },
+          },
+        },
+        owned_paths: [root],
+        shared_manifest_edits: [
+          { kind: "mise_config_root", value: root },
+          { kind: "pnpm_workspace_package", value: root },
+          { kind: "catalog_record", value: record(root), expected: root === from ? null : record(from) },
+        ],
+      });
+    }
+    await executeProjectPlan({ repository, template, mode: "create", plan: planAt(from, fixture.revision) });
+    const binary = Buffer.from([0, 1, 255, 10]);
+    await writeFile(path.join(repository, from, "binary"), binary);
+    await chmod(path.join(repository, from, "binary"), 0o755);
+    await symlink("binary", path.join(repository, from, "link"));
+    const inventoryPath = "ui/content/projects/personal-engineering-platform/source-inventory.yaml";
+    await write(repository, inventoryPath, stringify({
+      schema_version: 1, additional_roots: [], exclusions: [],
+      components: [{
+        id: record(from).id, project: "project:alpha", paths: [from], toolchains: ["typescript"],
+        profile: { path: "profiles/alpha.yaml", component_id: "alpha" },
+        receipt: { path: ".copier/projects/alpha.yml" }, adoption: { state: "managed", batch: null },
+      }],
+    }));
+    await commit(repository, "Adopt alpha");
+    await git(fixture.root, "mv", "packages", "typescript-packages");
+    await mkdir(path.join(fixture.root, "typescript"));
+    await git(fixture.root, "mv", "typescript-packages", "typescript/packages");
+    const revision = await commitTemplate(fixture.root, "Relocate generated file");
+    const input = { repository, template, plan: planAt(to, revision) };
+    await expect(executeProjectPlan({ ...input, mode: "update" })).rejects.toThrow(/reviewed/);
+    await write(repository, `${to}/collision`, "occupied");
+    await expect(executeProjectPlan({ ...input, mode: "plan" })).rejects.toThrow(/Occupied/);
+    await rm(path.join(repository, to), { recursive: true });
+    const preview = await executeProjectPlan({ ...input, mode: "plan" });
+    expect(preview.moves).toMatchObject([{
+      from, to, stableId: "component:alpha/alpha", preserved: ["binary", "link"], regenerated: ["generated.txt"], manualReferences: [".mise.toml"],
+    }]);
+    await expect(executeProjectPlan({ ...input, mode: "update", expectedDiff: "" })).rejects.toThrow(/reviewed candidate/);
+    await executeProjectPlan({ ...input, mode: "update", expectedDiff: preview.diff });
+    await expect(lstat(path.join(repository, from))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(path.join(repository, to, "binary"))).toEqual(binary);
+    expect((await lstat(path.join(repository, to, "binary"))).mode & 0o111).toBe(0o111);
+    expect(await readlink(path.join(repository, to, "link"))).toBe("binary");
+    for (const file of [".mise.toml", "pnpm-workspace.yaml", inventoryPath]) {
+      const source = await readFile(path.join(repository, file), "utf8");
+      expect(source).toContain(to);
+      expect(source).not.toContain(JSON.stringify(from));
+    }
+    expect((await executeProjectPlan({ ...input, mode: "plan" })).diff).toBe("");
+  });
+});
+
+it("rejects inconsistent move identities and overlapping roots before rendering", async () => {
+  const repository = await createGitRepositoryFixture();
+  const { blueprint, plan } = adoptionPlan("a".repeat(40));
+  const old = blueprint.components[0];
+  if (!old) throw new Error("Missing alpha fixture");
+  const previous = { ...blueprint, components: [{ ...old, path: "legacy/alpha" }],
+    ownership: { owned_paths: ["legacy/alpha"] } };
+  await expect(componentMoves(repository, {
+    ...previous, components: [{ ...old, stable_id: "component:beta/alpha" }],
+  }, plan)).rejects.toThrow(/Changed stable identity/);
+  await expect(componentMoves(repository, {
+    ...previous, components: [old, old],
+  }, plan)).rejects.toThrow(/Duplicate stable/);
+  await expect(componentMoves(repository, {
+    ...previous, components: [...previous.components, { id: "nested", stable_id: "component:alpha/nested", path: "legacy/alpha/nested" }],
+  }, plan)).rejects.toThrow(/Overlapping/);
+  await expect(componentMoves(repository, previous, plan)).rejects.toThrow(/Catalog ownership/);
 });

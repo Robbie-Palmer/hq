@@ -223,6 +223,7 @@ export interface ReconciliationAction {
     | "fulfillment_checkpoint"
     | "operational_check"
     | "migration_checkpoint"
+    | "component_move"
     | "template_update"
     | "repository_edit";
   readonly summary: string;
@@ -235,6 +236,7 @@ export interface ReconciliationPlanResult {
   readonly projectId: string;
   readonly status: "ready" | "frozen" | "deferred";
   readonly baseRevision: string;
+  readonly inputDigest: string;
   readonly recordedEffectiveAt: string;
   readonly targetEffectiveAt: string;
   readonly recordedTemplateSource: string;
@@ -256,6 +258,7 @@ export interface ReconciliationPlanResult {
     readonly reason: string;
   };
   readonly candidate: {
+    readonly moves: GenerationResult["moves"];
     readonly changedPaths: readonly string[];
     readonly checks: readonly CheckResult[];
     readonly diff: string;
@@ -665,6 +668,7 @@ function buildActions(input: {
   readonly recordedTemplateRevision: string;
   readonly targetTemplateRevision: string;
   readonly changedPaths: readonly string[];
+  readonly moves: GenerationResult["moves"];
   readonly receiptPath: string;
   readonly sharedManifestEdits: readonly SharedManifestEdit[];
 }): ReconciliationPlanResult["actions"] {
@@ -699,7 +703,31 @@ function buildActions(input: {
       summary: `Update template revision from '${input.recordedTemplateRevision}' to '${input.targetTemplateRevision}'.`,
     });
   }
+  appendRepositoryActions(input, migrations, automaticEdits, manualDecisions);
+  return { automaticEdits, migrations, manualDecisions };
+}
+
+function appendRepositoryActions(
+  input: Parameters<typeof buildActions>[0],
+  migrations: ReconciliationAction[],
+  automaticEdits: ReconciliationAction[],
+  manualDecisions: ReconciliationAction[],
+) {
+  for (const move of input.moves) {
+    for (const file of move.manualReferences) {
+      manualDecisions.push({
+        kind: "repository_edit", path: file,
+        summary: `Review remaining reference to ${move.from} in ${file}.`,
+      });
+    }
+    migrations.push({
+      kind: "component_move",
+      summary: `Move ${move.stableId} from ${move.from} to ${move.to}.`,
+    });
+  }
   for (const changedPath of input.changedPaths) {
+    if (input.moves.some(({ from, to }) =>
+      changedPath.startsWith(`${from}/`) || changedPath.startsWith(`${to}/`))) continue;
     const action = {
       kind: "repository_edit" as const,
       summary: `Apply the reviewed change to '${changedPath}'.`,
@@ -720,7 +748,6 @@ function buildActions(input: {
       migrations.push(action);
     }
   }
-  return { automaticEdits, migrations, manualDecisions };
 }
 
 function reconciliationDigest(
@@ -745,10 +772,10 @@ export async function planProjectReconciliation(
     compareUtcInstants(
       recorded.blueprint.effective_at,
       input.blueprint.effective_at,
-    ) >= 0
+    ) > 0
   ) {
     throw new Error(
-      `Reconciliation target '${input.blueprint.effective_at}' must be later than recorded blueprint '${recorded.blueprint.effective_at}'`,
+      `Reconciliation target '${input.blueprint.effective_at}' cannot precede recorded blueprint '${recorded.blueprint.effective_at}'`,
     );
   }
 
@@ -851,7 +878,7 @@ export async function planProjectReconciliation(
     : (
         await runCommand("git", ["-C", root, "rev-parse", "HEAD"])
       ).stdout.trim();
-  const changedPaths = generation?.changedPaths ?? [];
+  const { changedPaths = [], moves = [] } = generation ?? {};
   const actions = buildActions({
     policies,
     defaults,
@@ -862,6 +889,7 @@ export async function planProjectReconciliation(
     recordedTemplateRevision: recorded.commit,
     targetTemplateRevision: input.template.revision,
     changedPaths,
+    moves,
     receiptPath: answersPath(input.blueprint.project.id),
     sharedManifestEdits: input.plan.shared_manifest_edits,
   });
@@ -871,6 +899,9 @@ export async function planProjectReconciliation(
     projectId: input.blueprint.project.id,
     status,
     baseRevision,
+    inputDigest: createHash("sha256")
+      .update(JSON.stringify([input.profile, input.contracts, input.plan, input.template]))
+      .digest("hex"),
     recordedEffectiveAt: recorded.blueprint.effective_at,
     targetEffectiveAt: input.blueprint.effective_at,
     recordedTemplateSource: recorded.source,
@@ -893,6 +924,7 @@ export async function planProjectReconciliation(
       : {}),
     candidate: generation
       ? {
+          moves: generation.moves,
           changedPaths: generation.changedPaths,
           checks: generation.checks,
           diff: generation.diff,

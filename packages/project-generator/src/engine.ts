@@ -23,9 +23,13 @@ import {
 } from "./contracts.js";
 import {
   applySharedManifestEdits,
+  replaceRegisteredRoots,
+  replaceInventoryRoot,
+  SOURCE_INVENTORY_PATH,
   manifestPathForEdit,
   SHARED_MANIFEST_PATHS,
 } from "./manifests.js";
+import { checkDirectory, componentMoves, finishMove, inventoryMove, type ComponentMove } from "./component-moves.js";
 import { runCommand } from "./process.js";
 import type { ResolvedProjectBlueprint } from "./profile.js";
 
@@ -57,6 +61,7 @@ export interface GenerationResult {
   readonly templateRevision: string;
   readonly baseRevision: string;
   readonly applied: boolean;
+  readonly moves: readonly ComponentMove[];
   readonly changedPaths: readonly string[];
   readonly checks: readonly CheckResult[];
   readonly diff: string;
@@ -128,7 +133,7 @@ async function fileDigest(filePath: string): Promise<string> {
   const hash = createHash("sha256");
   hash.update(String(details.mode));
   if (details.isSymbolicLink()) {
-    hash.update(await realpath(filePath));
+    hash.update(await readlink(filePath));
   } else {
     hash.update(await readFile(filePath));
   }
@@ -244,6 +249,7 @@ async function copyUntrackedFiles(
     await cp(source, destination, {
       force: false,
       preserveTimestamps: true,
+      verbatimSymlinks: true,
       recursive: false,
       errorOnExist: true,
     });
@@ -909,13 +915,77 @@ export async function planProjectAdoption(input: {
   }
 }
 
-export async function executeProjectPlan(input: {
+interface GenerationInput {
   readonly repository: string;
   readonly mode: GenerationMode;
   readonly plan: ProjectPlan;
   readonly template: TemplateSource;
   readonly expectedDiff?: string;
-}): Promise<GenerationResult> {
+}
+
+async function prepareMoves(input: GenerationInput, worktreeRoot: string, temporaryRoot: string, repositoryRoot: string) {
+  const moves: ComponentMove[] = [];
+
+  const receipt = await readReceipt(path.join(worktreeRoot, answersPath(input.plan.project_id)));
+  const roots = await componentMoves(worktreeRoot, receipt.blueprint, input.plan);
+  if (!roots.length) return moves;
+  if (input.mode === "update" && input.expectedDiff === undefined) {
+    throw new Error("Component moves require a reviewed reconciliation plan");
+  }
+  if (!isImmutableRevision(receipt._commit) || !sourceMatches(receipt._src_path, input.template.source)) {
+    throw new Error("Unverified migration template");
+  }
+  const rendered = path.join(temporaryRoot, "previous");
+  await mkdir(rendered);
+  await runCopier(rendered, temporaryRoot, "create", {
+    ...input.plan,
+    template_revision: receipt._commit,
+    answers: { project_id: input.plan.project_id, blueprint: receipt.blueprint as ProjectPlan["answers"][string] },
+  }, input.template);
+  for (const move of roots) {
+    const original = await inventoryMove(repositoryRoot, rendered, move, inventoryFiles);
+    const candidate = await inventoryMove(worktreeRoot, rendered, move, inventoryFiles);
+    if (!isDeepStrictEqual(original, candidate)) {
+      throw new Error(`Source contains ignored or untracked differences: ${move.from}`);
+    }
+    moves.push(candidate);
+  }
+
+  return moves;
+}
+
+async function finishMoves(moves: ComponentMove[], worktreeRoot: string, repositoryRoot: string) {
+  for (const move of moves) {
+    const files = await finishMove(worktreeRoot, move, inventoryFiles);
+    const original = await inventoryFiles(path.join(repositoryRoot, move.from));
+    if (move.preserved.some((name) => original.get(name) !== files.get(name))) {
+      throw new Error(`Preserved files changed in ${move.from}`);
+    }
+    await checkDirectory(worktreeRoot, move.from, true);
+  }
+}
+
+function validateCandidatePaths(candidatePaths: string[], plan: ProjectPlan, moves: ComponentMove[]) {
+  assertAuthorizedChanges(candidatePaths.filter((file) => !moves.length || file !== SOURCE_INVENTORY_PATH), {
+    ...plan,
+    owned_paths: [...plan.owned_paths, ...moves.map((move) => move.from)],
+  });
+  for (const move of moves) {
+    if (move.preserved.some((name) => !candidatePaths.includes(`${move.to}/${name}`))) {
+      throw new Error("Moved file excluded from candidate patch");
+    }
+  }
+}
+
+async function applyCandidate(repositoryRoot: string, patch: string, moves: ComponentMove[]) {
+  for (const move of moves) {
+    await checkDirectory(repositoryRoot, move.to, true);
+  }
+  await applyPatch(repositoryRoot, patch);
+  for (const move of moves) await checkDirectory(repositoryRoot, move.from, true);
+}
+
+export async function executeProjectPlan(input: GenerationInput): Promise<GenerationResult> {
   validateOwnedPaths(input.plan);
   if (input.template.id !== input.plan.template_id) {
     throw new Error(
@@ -939,6 +1009,9 @@ export async function executeProjectPlan(input: {
       path.join(worktreeRoot, answersPath(input.plan.project_id)),
     );
     const operation = resolveOperation(input.mode, receiptExists);
+    const moves = operation === "update"
+      ? await prepareMoves(input, worktreeRoot, temporaryRoot, repositoryRoot)
+      : [];
     await runCopier(
       worktreeRoot,
       temporaryRoot,
@@ -947,6 +1020,7 @@ export async function executeProjectPlan(input: {
       input.template,
     );
 
+    await finishMoves(moves, worktreeRoot, repositoryRoot);
     const copierPaths = await changedPaths(worktreeRoot, prepared.baseline);
     const sharedManifestChanges = copierPaths.filter((relativePath) =>
       SHARED_MANIFEST_PATHS.has(relativePath),
@@ -957,12 +1031,14 @@ export async function executeProjectPlan(input: {
       );
     }
 
+    for (const move of moves) await replaceInventoryRoot(worktreeRoot, input.plan.project_id, move);
+    await replaceRegisteredRoots(worktreeRoot, moves, input.plan.shared_manifest_edits);
     await applySharedManifestEdits(
       worktreeRoot,
       input.plan.shared_manifest_edits,
     );
     const candidatePaths = await changedPaths(worktreeRoot, prepared.baseline);
-    assertAuthorizedChanges(candidatePaths, input.plan);
+    validateCandidatePaths(candidatePaths, input.plan, moves);
     await assertNoConflicts(
       worktreeRoot,
       prepared.baseline,
@@ -972,7 +1048,7 @@ export async function executeProjectPlan(input: {
       worktreeRoot,
       prepared.baseline,
     );
-    const checks = await runChecks(worktreeRoot, input.template);
+    const checks = await checkMoveReferences(worktreeRoot, moves, input.template);
     const patch = await createPatch(worktreeRoot, prepared.baseline);
     if (patch !== patchBeforeChecks) {
       throw new Error("A generated-project check modified the candidate changes");
@@ -991,7 +1067,7 @@ export async function executeProjectPlan(input: {
           "Repository changed while the project plan was running; retry against the new state",
         );
       }
-      await applyPatch(repositoryRoot, patch);
+      await applyCandidate(repositoryRoot, patch, moves);
     }
     return {
       schemaVersion: 1,
@@ -1001,6 +1077,7 @@ export async function executeProjectPlan(input: {
       templateRevision: input.plan.template_revision,
       baseRevision: snapshot.head,
       applied: apply,
+      moves,
       changedPaths: candidatePaths,
       checks,
       diff: patch,
@@ -1014,5 +1091,34 @@ export async function executeProjectPlan(input: {
       );
     }
     await rm(temporaryRoot, { force: true, recursive: true });
+  }
+}
+
+async function checkMoveReferences(root: string, moves: ComponentMove[], template: TemplateSource) {
+  const checks = new Set(template.checks);
+  for (const move of moves) {
+    await collectManualReferences(root, move);
+    const config = path.join(root, move.to, "mise.toml");
+    if (await pathExists(config) && (await lstat(config)).isFile()) {
+      const source = await readFile(config, "utf8");
+      if (/^\[tasks\.check\]/m.test(source)) checks.add(`//${move.to}:check`);
+    }
+  }
+  if (moves.length && template.checks.includes("//:layout:check")) {
+    checks.add("//:source-inventory:check");
+  }
+  return runChecks(root, { ...template, checks: [...checks] });
+}
+
+async function collectManualReferences(root: string, move: ComponentMove) {
+  const matches = await runCommand("git", [
+    "-C", root, "grep", "-IlzF", "-e", move.from, "--",
+  ], { allowFailure: true });
+  if (matches.exitCode !== 0 && matches.exitCode !== 1) throw new Error(matches.stderr);
+  for (const file of splitNullTerminated(matches.stdout)) {
+    const contents = await readFile(path.join(root, file), "utf8");
+    if (contents.replaceAll(move.to, "").includes(move.from)) {
+      move.manualReferences.push(file);
+    }
   }
 }
