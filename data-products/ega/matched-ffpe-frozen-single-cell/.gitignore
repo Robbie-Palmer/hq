@@ -1,0 +1,6 @@
+/outputs
+/.venv
+/.coverage
+/coverage.xml
+/test-results/
+**/__pycache__/

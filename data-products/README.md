@@ -26,6 +26,8 @@ Current products:
   provider-specific masks, rights, checksums, and gated access contract.
 - `airaqc/tcga-public-pilot`: source-native AIRAQc annotations and referenced
   TCGA slides for the fixed 24-slide pilot.
+- `ega/matched-ffpe-frozen-single-cell`: controlled EGA identities and
+  publisher evidence for matched FFPE and frozen single-cell profiling.
 - `bcss/semantic-segmentation`: source-native Breast Cancer Semantic
   Segmentation regions, masks, annotations, and TCGA slide references.
 - `cptac/lscc-public`: source-native CPTAC-LSCC participant, specimen, TCIA
