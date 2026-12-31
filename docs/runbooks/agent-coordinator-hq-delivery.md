@@ -1,174 +1,82 @@
 # Agent Coordinator `hq` delivery contract
 
-This delivery contract governs the first Agent Coordinator pilot. It covers
-dependency vulnerability fixes in `Robbie-Palmer/hq` whose production effect is
-the personal-site UI deployed by [UI CD](../../.github/workflows/ui-cd.yml).
-The production target is the Cloudflare Pages project `personal-site`, production
-branch `main`, served at `https://robbiepalmer.me`.
+## Prepare and review
 
-An incident is outside this pilot if its fix changes a different deployed
-service, requires a data migration, or cannot be validated through the UI CD
-path and the incident-specific smoke test. Request attention instead of applying
-this contract to another target.
+An admitted worker can open a dependency-fix PR without separate approval.
+Reuse a suitable Renovate PR or publish the smallest safe fix on a non-default
+branch. Document any rollout decision on the draft while review proceeds.
 
-A fix to the shared T3 Code image follows the
-[T3 Code image delivery contract](agent-coordinator-t3-code-image-delivery.md).
-Do not use the Pages rollout or production smoke test as evidence for an image
-change.
+Trace the affected lockfile paths to their consumers. In the PR, record the
+fixed versions, owning mise checks, and rollout, verification, and recovery
+paths for each affected production target. Use dependency or bundle evidence
+to identify paths confined to build or test tooling. Verify the fix with a
+frozen install and run the owning checks, Actions lint, and Markdown lint for
+this runbook and [AGENTS.md](../../AGENTS.md). For the personal-site UI or its
+tooling, also run `//ui:check`, `//ui:build` with
+`NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH=placeholder`, `//ui:delivery:test`, and
+`//ui:delivery:test:coverage`. Record each result in the PR.
 
-## Delivery gates
+Follow the [PR review loop](../../.agents/skills/complete-pr-review-loop/references/review-loop.md).
+Verify the live `main` ruleset
+(`9014555`) and repository merge settings. An admitted worker can squash-merge
+once all triggered checks pass, actionable findings are resolved, and rollout
+and recovery are agreed for each target. Request attention if the ruleset ID
+changes, rules conflict, or a check or required permission is unavailable.
+Record the PR's actual squash commit SHA.
 
-### Local checks
+## Deploy and verify
 
-Run these commands from a clean worktree before publishing or updating the pull
-request:
+Use each target's checked-in production workflow or operator procedure.
+Verify the production environment, deployed revision or artifact, successful
+deploy job, and normal health checks. Add a benign probe of the affected path
+or verify the fixed version in the deployed artifact.
 
-```bash
-mise //ui:check
-NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH=placeholder mise //ui:build
-mise //ui:delivery:test
-mise //ui:delivery:test:coverage
-mise //:lint:actions
-mise //:lint:markdown:check -- AGENTS.md docs/runbooks/agent-coordinator-hq-delivery.md
-```
+For GitHub Actions, inspect the terminal run for the squash commit, triggered
+by `push` or a documented `workflow_dispatch`. Check workflow path filters.
+If an affected target needs a manual dispatch, confirm it will deploy the
+intended revision. If the branch moved, use a supported exact-revision path or
+request attention. A cancelled, skipped, or superseded run does not prove deployment.
 
-Also run the owning package's `mise //<project>:check` task when the fix changes
-a workspace package consumed by the UI. Record every command and result in the
-pull request. Do not replace a failed check with an exclusion, generated-file
-edit, or weaker command.
+- **Personal site:** Use [UI CD](../../.github/workflows/ui-cd.yml) and its
+  production smoke test. Use the
+  [Pages rollback workflow](../../.github/workflows/ui-production-rollback.yml)
+  for recovery.
+- **Workers:** Use the [owning CD workflow](../../.github/workflows).
+  Record the Worker version and service probe. Check for pending migrations
+  and establish recovery before running a workflow that would apply them.
+- **Vector controller checkout:** Work from a host outside the target pod
+  and [verify the Vector context](../../homelab/scripts/require-kube-context.sh).
+  Use the
+  [T3 idle check](../../homelab/scripts/check-t3-idle.mjs) or obtain operator
+  clearance to interrupt active work. Restart the `t3-code` deployment in the
+  `t3-code` namespace to rerun the checkout init container. Check the new
+  sidecar's `/workspace/controller-hq` SHA and resolved fixed version because
+  the init container can retain the old checkout. Run `//homelab:vector-health`
+  and `//homelab:vector-agent-auth-health`. Check two successful reconciliations
+  for duplicate incidents or workers. See the
+  [deployment manifest](../../homelab/k3s/overlays/vector-development/workspaces/operator/deployment-patch.yaml)
+  for the checkout and container configuration.
+- **Shared T3 Code image:** Follow the
+  [image delivery contract](agent-coordinator-t3-code-image-delivery.md).
 
-### Branch and review policy
+Recheck Dependabot after production verification. Record the PR, squash SHA,
+deployments, probe results, alert state, and UTC times in Work Graph. Release
+after every applicable target is proven and GitHub reports the alert fixed or
+the fixed dependency graph supports a documented propagation delay. For a
+build- or test-only fix, record the CI evidence and ask for a policy resolution
+if Work Graph requires a deployment.
 
-The active `main` ruleset requires a pull request, blocks deletion and
-non-fast-forward updates, allows only squash merges, and requires zero approving
-reviews. Repository settings disable merge commits and rebase merges. The
-personal-project policy permits an agent to merge without routine
-human approval, but only after all triggered checks finish successfully and all
-actionable review findings are resolved.
+## Recover or request attention
 
-Read the live rules before each merge:
+Prefer a bounded repair while the service is usable. Otherwise verify the
+failed version is still active, use the target's recovery procedure to restore
+the last verified healthy release, and rerun its probes. Revert the failed
+source change through the same PR gates when recovery rolls production back.
+For a checkout-only Vector failure, refresh from the verified source revert.
+Record recovery and remaining exposure in Work Graph.
 
-```bash
-gh api repos/Robbie-Palmer/hq/rulesets
-gh api repos/Robbie-Palmer/hq/rulesets/9014555
-gh repo view Robbie-Palmer/hq \
-  --json defaultBranchRef,mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed
-```
-
-Live policy wins if it becomes stricter. Stop and request attention if the
-ruleset ID changes, the rules conflict, a required check cannot run, or the
-agent lacks merge authority. Never use an administrator bypass, change the
-ruleset, dismiss a review, or mark a check successful.
-
-Use the repository's review loop until the head revision is stable. Then merge
-with the only allowed method:
-
-```bash
-gh pr merge <pr-number> --repo Robbie-Palmer/hq --squash --delete-branch
-```
-
-Read the pull request again and record its `mergeCommit.oid` as
-`<merged-revision>`. Do not infer the merged revision from the former branch
-head.
-
-## Deployment and production proof
-
-A push to `main` that matches the path filters in UI CD builds and deploys the
-site. If GitHub does not create that run for the merged revision, dispatch the
-same checked-in workflow on `main`:
-
-```bash
-gh workflow run ui-cd.yml --repo Robbie-Palmer/hq --ref main
-```
-
-Do not deploy a local checkout or a pull-request branch to production. Subscribe
-to the workflow through the agent runtime, then inspect the terminal run. The
-run must have `headSha == <merged-revision>`, event `push` or an explicitly
-recorded `workflow_dispatch`, and conclusion `success`. A superseded or cancelled
-run is not evidence.
-
-UI CD runs `mise //ui:smoke:production` after the Pages upload. The smoke test
-uses unauthenticated `GET` requests only. It checks the HTML home page,
-`/llms.txt`, and `/projects/agent-coordinator.md` on the fixed production origin.
-The incident owner must add and run one vulnerability-specific production check
-when the generic probes do not exercise the affected dependency. State that
-check in the pull request before merge so its expected result is reviewable.
-
-Success requires this evidence:
-
-1. The pull request is squash-merged and identifies `<merged-revision>`.
-2. UI CD succeeds with that exact revision and deploys the `main` branch to the
-   `personal-site` Pages project.
-3. The generic production smoke test and the incident-specific check pass after
-   that deployment.
-4. The Dependabot alert is closed by GitHub, or GitHub still reports it open for
-   a documented propagation delay. Never dismiss it as a substitute for a fix.
-
-Record the PR URL, merged revision, UI CD run URL, production target, smoke
-results, alert state, and UTC timestamps in the incident's durable Work Graph
-note. Release a Work Graph ticket only after the merged and deployed evidence
-exists.
-
-## Failed rollout and rollback
-
-Prefer a bounded repair when the cause is clear, the site remains usable, and
-the repair can pass the same gates promptly. Otherwise contain the rollout with
-the [UI production rollback](../../.github/workflows/ui-production-rollback.yml)
-workflow. Choose the most recent UI CD revision that passed production
-validation before the failed revision:
-
-```bash
-gh workflow run ui-production-rollback.yml \
-  --repo Robbie-Palmer/hq \
-  --ref main \
-  -f failed_revision=<failed-40-character-revision> \
-  -f target_revision=<known-good-40-character-revision> \
-  -f incident=<work-graph-ticket-or-pr-url>
-```
-
-The workflow refuses to roll back if production no longer serves the failed
-revision, if the target is not a successful production deployment from `main`,
-or if either revision is malformed. It uses the Cloudflare Pages rollback API,
-reruns the production smoke test, and records both outcomes in the workflow
-summary. These guards prevent a delayed incident from replacing a newer
-deployment.
-
-A Pages rollback contains the incident but does not change `main`. Make the
-source state durable immediately. Start from current `origin/main`, revert the
-failed squash commit with `git revert <merged-revision>`, and open a pull request.
-Run the same local checks, review loop, squash merge, deployment proof, and
-production validation on that revert. Do not force-push `main` or delete a
-migration to simulate a rollback.
-
-Record the rollback run URL, selected target revision, smoke result, source
-revert PR, and remaining risk in a Work Graph note. A failed rollback smoke test
-is still an active incident. Try no second target unless the evidence makes the
-choice unambiguous.
-
-## Authority and attention
-
-For this personal-project pilot, an admitted worker may edit code, push its
-branch, open and update a pull request, respond to review, squash-merge after the
-gates pass, let UI CD deploy, inspect public production responses, invoke the
-guarded rollback workflow, and revert its own merged change.
-
-It may not bypass branch protection, alter required checks or environment
-protections, expose or rotate credentials, dismiss the alert, deploy another
-service under this contract, perform destructive data work, or choose among
-ambiguous rollback targets. It also may not call a failed rollout healthy merely
-because the Pages upload completed.
-
-Missing access, a policy conflict, an unsafe fix, an ambiguous validation result,
-or one failed recovery attempt requires a blocking attention request. Name the
-single decision or permission needed and preserve the evidence already gathered:
-
-```bash
-work-graph attention request <ticket> \
-  --kind authority \
-  --question "May this worker run UI production rollback for failed revision <sha> to verified revision <sha>?" \
-  --note "PR <url>; failed UI CD <url>; failed smoke <result>; no newer production revision was present at <UTC time>."
-```
-
-Use `product_decision` instead of `authority` when two fixes or rollback targets
-remain plausibly safe. Do not use `--non-blocking`, weaken a control, or dismiss
-the alert to keep the incident moving.
+Keep branch and environment protections in force. For missing access or
+authority, ambiguous recovery, or one failed recovery attempt, use a blocking
+`work-graph attention request`. Name the target, the one decision or permission
+needed, and the evidence already available. Complete authorized PR work before
+requesting a rollout decision. Leave Dependabot alert disposition to GitHub.
