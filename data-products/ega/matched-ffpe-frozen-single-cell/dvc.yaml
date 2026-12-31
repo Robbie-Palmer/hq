@@ -1,0 +1,16 @@
+stages:
+  build_source_inventory:
+    cmd: uv run --locked ega-matched-single-cell build
+    deps:
+      - .python-version
+      - contracts
+      - ../../../packages/data-artifacts/pyproject.toml
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - pyproject.toml
+      - src/ega_matched_single_cell
+      - tests/fixtures/ega-public-metadata
+      - uv.lock
+    outs:
+      - outputs/source-inventory.json
+    metrics:
+      - outputs/metrics.json

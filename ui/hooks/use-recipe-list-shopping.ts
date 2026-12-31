@@ -9,6 +9,7 @@ import {
 import { CircleMinus, CirclePlus } from "lucide-react";
 import { createElement, useMemo } from "react";
 import { toast } from "sonner";
+import { useShoppingSession } from "@/hooks/use-shopping-session";
 import { captureRecipeProductActivity } from "@/lib/analytics/recipe-product";
 import { isApiError } from "@/lib/api/http";
 import {
@@ -17,7 +18,11 @@ import {
 } from "@/lib/api/shopping-lists";
 import { recipeQueryKeys } from "@/lib/query/recipe-query-keys";
 import { shoppingListQuery } from "@/lib/query/shopping-list-queries";
-import { installShoppingListSnapshot } from "@/lib/shopping/shoppingListStore";
+import {
+  getShoppingListSnapshot,
+  installShoppingListSnapshot,
+  setSelectedRecipes,
+} from "@/lib/shopping/shoppingListStore";
 
 export type RecipeListShoppingRecipe = {
   slug: string;
@@ -173,18 +178,46 @@ function handleRecipeUpdateError(
 export function useRecipeListShopping(userId: string) {
   const queryClient = useQueryClient();
   const queryKey = recipeQueryKeys.shoppingList(userId);
-  const current = useQuery(shoppingListQuery(userId));
+  const session = useShoppingSession();
+  const current = useQuery({ ...shoppingListQuery(userId), enabled: !session });
+  const loading = session
+    ? !session.scope && !session.error
+    : current.isPending;
+  const unavailable = session
+    ? session.error
+    : current.isError && !current.data;
   const mutation = useMutation({
-    mutationFn: (request: RecipeListShoppingRequest) =>
-      updateShoppingListRecipes(queryClient, userId, request),
-    onSuccess: (result) =>
-      handleRecipeUpdateSuccess(queryClient, queryKey, result),
+    networkMode: session ? "always" : "online",
+    mutationFn: async (request: RecipeListShoppingRequest) => {
+      if (!session)
+        return updateShoppingListRecipes(queryClient, userId, request);
+      const server = queryClient.getQueryData<StoredShoppingList>(queryKey);
+      if (!server || !session.scope)
+        throw new Error("Shopping list unavailable");
+      const local = { ...server, snapshot: getShoppingListSnapshot() };
+      const changed = changedRecipes(request, local);
+      const recipes = nextRecipeEntries(request, local, changed);
+      if (changed.length) setSelectedRecipes(recipes);
+      return {
+        request,
+        changed,
+        updated: { ...local, snapshot: { ...local.snapshot, recipes } },
+      };
+    },
+    onSuccess: (result) => {
+      if (!session)
+        return handleRecipeUpdateSuccess(queryClient, queryKey, result);
+      recordAddedRecipes(result);
+      if (result.changed.length > 1) notifyRecipeUpdate(result);
+    },
     onError: (error, request) =>
       handleRecipeUpdateError(queryClient, queryKey, error, request),
   });
   const recipesOnList = useMemo(() => {
     const slugs = new Set(
-      current.data?.snapshot.recipes.map((recipe) => recipe.slug) ?? [],
+      (session?.recipes ?? current.data?.snapshot.recipes)?.map(
+        (recipe) => recipe.slug,
+      ) ?? [],
     );
     if (mutation.isPending && mutation.variables) {
       for (const recipe of mutation.variables.recipes) {
@@ -193,12 +226,17 @@ export function useRecipeListShopping(userId: string) {
       }
     }
     return slugs;
-  }, [current.data?.snapshot.recipes, mutation.isPending, mutation.variables]);
+  }, [
+    session?.recipes,
+    current.data?.snapshot.recipes,
+    mutation.isPending,
+    mutation.variables,
+  ]);
 
   return {
     recipesOnList,
-    isLoading: current.isPending,
-    isError: current.isError,
+    isLoading: loading,
+    isError: unavailable,
     pendingRecipeSlug:
       mutation.isPending && mutation.variables?.recipes.length === 1
         ? mutation.variables.recipes[0]?.slug

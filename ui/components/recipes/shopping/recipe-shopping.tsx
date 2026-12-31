@@ -55,8 +55,6 @@ export function RecipeShopping() {
       <RecipeQueryStatus
         error={recipeBox.error}
         hasData
-        isFetching={recipeBox.isFetching}
-        isStale={recipeBox.isStale}
         subject="your shopping recipes"
       />
       <ShoppingView

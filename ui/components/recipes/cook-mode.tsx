@@ -3,6 +3,8 @@
 import { Button } from "@hq/ui/button";
 import {
   ArrowLeft,
+  Box,
+  Check,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -74,43 +76,39 @@ function timerStatusLabel(state: CookingTimer["state"] | "idle"): string {
   }
 }
 
-function CookCompletionControls({
+function LeftoverPrompt({
   recipeTitle,
   servings,
   onComplete,
 }: Readonly<{
   recipeTitle: string;
   servings: number;
-  onComplete: (outcome: CookingOutcome | null) => void;
+  onComplete: (outcome: CookingOutcome) => void;
 }>) {
   const [showOutcome, setShowOutcome] = useState(false);
-  const completionReportedRef = useRef(false);
-  const complete = (outcome: CookingOutcome | null) => {
-    if (completionReportedRef.current) return;
-    completionReportedRef.current = true;
-    onComplete(outcome);
-  };
   return (
     <>
       <Button
         variant="outline"
+        aria-label="Track leftovers"
         onClick={() => setShowOutcome(true)}
-        className="h-12 flex-1 text-base md:max-w-44"
+        className="mt-8 h-auto w-full max-w-md justify-start gap-3 whitespace-normal bg-[var(--paper-warm)] py-3 text-left"
       >
-        Track leftovers
-      </Button>
-      <Button
-        onClick={() => complete(null)}
-        className="h-12 flex-1 bg-[var(--terracotta)] text-base text-white hover:bg-[var(--terracotta-deep)] md:max-w-44"
-      >
-        Finish ✓
+        <Box className="size-5 text-[var(--terracotta)]" />
+        <span className="flex-1">
+          <span className="rt-display block text-xl">Track leftovers</span>
+          <span className="rt-body block text-sm text-[var(--ink-3)]">
+            Save portions to your kitchen and finish cooking
+          </span>
+        </span>
+        <ChevronRight className="size-5" />
       </Button>
       {showOutcome && (
         <CookingOutcomeDialog
           recipeTitle={recipeTitle}
           servings={servings}
           onBack={() => setShowOutcome(false)}
-          onSave={complete}
+          onSave={onComplete}
         />
       )}
     </>
@@ -213,6 +211,13 @@ export function CookMode({
     }
     return names;
   }, [current]);
+
+  const completionReportedRef = useRef(false);
+  const complete = (outcome: CookingOutcome | null) => {
+    if (completionReportedRef.current) return;
+    completionReportedRef.current = true;
+    onComplete(outcome);
+  };
 
   if (!current) return null;
 
@@ -389,6 +394,13 @@ export function CookMode({
                 )}
               </div>
             )}
+            {isLastStep && (
+              <LeftoverPrompt
+                recipeTitle={recipeTitle}
+                servings={servings}
+                onComplete={complete}
+              />
+            )}
           </div>
 
           {/* persistent muted preview of the next step; tap to advance */}
@@ -462,20 +474,22 @@ export function CookMode({
                 <ChevronLeft className="size-5" />
                 Prev
               </Button>
-              {isLastStep ? (
-                <CookCompletionControls
-                  recipeTitle={recipeTitle}
-                  servings={servings}
-                  onComplete={onComplete}
-                />
-              ) : (
-                <Button
-                  onClick={() => goTo(clampedStep + 1)}
-                  className="h-12 flex-1 bg-[var(--terracotta)] text-base text-white hover:bg-[var(--terracotta-deep)] md:max-w-44"
-                >
-                  Next <ChevronRight className="size-5" />
-                </Button>
-              )}
+              <Button
+                onClick={() =>
+                  isLastStep ? complete(null) : goTo(clampedStep + 1)
+                }
+                className="h-12 flex-1 bg-[var(--terracotta)] text-base text-white hover:bg-[var(--terracotta-deep)] md:max-w-44"
+              >
+                {isLastStep ? (
+                  <>
+                    Finish <Check className="size-5" />
+                  </>
+                ) : (
+                  <>
+                    Next <ChevronRight className="size-5" />
+                  </>
+                )}
+              </Button>
             </div>
           </div>
         </main>

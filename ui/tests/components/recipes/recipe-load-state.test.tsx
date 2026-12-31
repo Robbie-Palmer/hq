@@ -1,8 +1,13 @@
+import { fireEvent } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   RecipeLoadError,
   RecipeQueryStatus,
 } from "@/components/recipes/recipe-load-state";
+import {
+  RecipeNotices,
+  RecipeSyncButton,
+} from "@/components/recipes/recipe-notices";
 import { render, screen } from "@/tests/test-utils";
 
 describe("RecipeLoadError", () => {
@@ -21,8 +26,6 @@ describe("RecipeQueryStatus", () => {
       <RecipeQueryStatus
         error={new Error("offline")}
         hasData={false}
-        isFetching={false}
-        isStale
         subject="public recipes"
       />,
     );
@@ -37,60 +40,41 @@ describe("RecipeQueryStatus", () => {
       <RecipeQueryStatus
         error={new Error("offline")}
         hasData
-        isFetching={false}
-        isStale
         subject="your recipe box"
       />,
     );
 
     expect(
-      screen.getByText(
-        "The latest refresh failed; cached data for your recipe box is still shown.",
-      ),
+      screen.getByText("Couldn’t refresh your recipe box. Showing saved data."),
     ).toBeInTheDocument();
   });
 
-  it("announces background refreshes", () => {
+  it("keeps refresh errors outside the page content and collapsed", () => {
     render(
-      <RecipeQueryStatus
-        error={null}
-        hasData
-        isFetching
-        isStale
-        subject="your kitchen"
-      />,
+      <RecipeNotices>
+        <RecipeSyncButton />
+        <main>
+          <RecipeQueryStatus
+            error={new Error("offline")}
+            hasData
+            subject="your kitchen"
+          />
+        </main>
+      </RecipeNotices>,
     );
-
-    expect(screen.getByText("Refreshing your kitchen…")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeEmptyDOMElement();
+    const notice = screen.getByText(/Couldn’t refresh your kitchen/);
+    const button = screen.getByRole("button", { name: "Sync status" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(notice.closest("[data-sync-panel]")).toHaveClass("sr-only");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(notice.closest("[data-sync-panel]")).not.toHaveClass("sr-only");
   });
 
-  it("identifies stale data between refreshes", () => {
-    render(
-      <RecipeQueryStatus
-        error={null}
-        hasData
-        isFetching={false}
-        isStale
-        subject="this recipe"
-      />,
-    );
-
-    expect(
-      screen.getByText(
-        "Cached data for this recipe is shown; updates will refresh in the background.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("stays quiet while current data is idle", () => {
+  it("stays quiet whenever cached data is available without an error", () => {
     const view = render(
-      <RecipeQueryStatus
-        error={null}
-        hasData
-        isFetching={false}
-        isStale={false}
-        subject="this recipe"
-      />,
+      <RecipeQueryStatus error={null} hasData subject="this recipe" />,
     );
 
     expect(view.container).toBeEmptyDOMElement();
