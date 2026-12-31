@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import IO, Literal, Protocol, cast, override
 from urllib.parse import urlsplit
 
-from data_artifacts.files import read_json, write_json
+from data_artifacts.files import canonical_bytes, read_json, write_json
 
 from ega_matched_single_cell.models import (
     Dac,
@@ -27,7 +27,8 @@ from ega_matched_single_cell.models import (
 )
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-PUBLIC_API_ORIGIN = "https://metadata.ega-archive.org"
+PUBLIC_API_HOST = "metadata.ega-archive.org"
+PUBLIC_API_ORIGIN = f"https://{PUBLIC_API_HOST}"
 FIXTURE_ENDPOINTS = {
     "dataset.json": "/datasets/EGAD00001015781",
     "studies.json": "/datasets/EGAD00001015781/studies",
@@ -263,6 +264,11 @@ def _normalize(value: object) -> object:
     return value
 
 
+def _is_public_api_origin(url: str) -> bool:
+    target = urlsplit(url)
+    return target.scheme == "https" and target.netloc == PUBLIC_API_HOST
+
+
 class _PublicMetadataRedirectHandler(urllib.request.HTTPRedirectHandler):
     @override
     def redirect_request(
@@ -274,8 +280,7 @@ class _PublicMetadataRedirectHandler(urllib.request.HTTPRedirectHandler):
         headers: HTTPMessage,
         newurl: str,
     ) -> urllib.request.Request | None:
-        target = urlsplit(newurl)
-        if target.scheme != "https" or target.netloc != "metadata.ega-archive.org":
+        if not _is_public_api_origin(newurl):
             raise ProductError("public metadata redirect left the allowlisted EGA origin")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -290,8 +295,8 @@ def _fetch_public_json(endpoint: str) -> object:
     )
     opener = urllib.request.build_opener(_PublicMetadataRedirectHandler())
     with opener.open(request, timeout=30) as response:
-        if response.geturl() != url:
-            raise ProductError("public metadata response URL changed")
+        if not _is_public_api_origin(response.geturl()):
+            raise ProductError("public metadata response left the allowlisted EGA origin")
         return json.load(response)
 
 
@@ -301,7 +306,7 @@ def check_public_drift(root: Path = PROJECT_DIR) -> dict[str, str]:
     for fixture_name, endpoint in FIXTURE_ENDPOINTS.items():
         expected = _normalize(read_json(fixtures / fixture_name))
         observed = _normalize(_fetch_public_json(endpoint))
-        if observed != expected:
+        if canonical_bytes(observed) != canonical_bytes(expected):
             drift[fixture_name] = endpoint
     if drift:
         names = ", ".join(sorted(drift))

@@ -4,7 +4,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import fire
-from pydantic import ValidationError
+from fire.decorators import SetParseFn
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ega_matched_single_cell.product import (
     PROJECT_DIR,
@@ -14,9 +15,17 @@ from ega_matched_single_cell.product import (
 )
 
 
+class ApplicationArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    root: Path | None = None
+
+
+@SetParseFn(str, "root")
 class Application:
     def __init__(self, root: str | None = None) -> None:
-        self.root = Path(root).resolve() if root is not None else PROJECT_DIR
+        arguments = ApplicationArguments.model_validate({"root": root})
+        self.root = arguments.root.resolve() if arguments.root is not None else PROJECT_DIR
 
     def build(self) -> None:
         metrics = build_product(self.root)

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from ega_matched_single_cell import product
+from ega_matched_single_cell.cli import main as cli_main
 from ega_matched_single_cell.models import SourceContract
 from ega_matched_single_cell.product import (
     ProductError,
@@ -178,8 +179,9 @@ def test_public_drift_check_uses_local_fixtures_without_rewriting(
     assert not (tmp_path / "outputs").exists()
 
 
+@pytest.mark.parametrize(("field", "value"), [("num_samples", 5), ("is_released", 1)])
 def test_public_drift_check_reports_changed_endpoint(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: int
 ) -> None:
     _linked_product(tmp_path)
     fixtures = PROJECT_DIR / "tests/fixtures/ega-public-metadata"
@@ -187,7 +189,7 @@ def test_public_drift_check_reports_changed_endpoint(
         endpoint: json.loads((fixtures / name).read_text(encoding="utf-8"))
         for name, endpoint in product.FIXTURE_ENDPOINTS.items()
     }
-    responses["/datasets/EGAD00001015781"]["num_samples"] = 5
+    responses["/datasets/EGAD00001015781"][field] = value
     monkeypatch.setattr(product, "_fetch_public_json", responses.__getitem__)
 
     with pytest.raises(ProductError, match=r"dataset\.json"):
@@ -199,12 +201,16 @@ def test_public_fetch_rejects_parameters() -> None:
         _fetch_public_json("/datasets/EGAD00001015781?token=forbidden")
 
 
-def test_public_fetch_sends_no_authorization_header(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("redirect", [False, True])
+def test_public_fetch_sends_no_authorization_header(
+    monkeypatch: pytest.MonkeyPatch, redirect: bool
+) -> None:
     url = "https://metadata.ega-archive.org/datasets/EGAD00001015781"
+    handler = _PublicMetadataRedirectHandler()
 
     class FakeResponse(io.BytesIO):
         def geturl(self) -> str:
-            return url
+            return f"{url}/" if redirect else url
 
     class FakeOpener:
         def open(self, request: urllib.request.Request, timeout: int) -> FakeResponse:
@@ -213,6 +219,13 @@ def test_public_fetch_sends_no_authorization_header(monkeypatch: pytest.MonkeyPa
             headers = dict(request.header_items())
             assert set(headers) == {"Accept", "User-agent"}
             assert "Authorization" not in headers
+            if redirect:
+                redirected = handler.redirect_request(
+                    request, io.BytesIO(), 302, "Found", HTTPMessage(), f"{url}/"
+                )
+                assert redirected is not None
+                assert redirected.full_url == f"{url}/"
+                assert not redirected.has_header("Authorization")
             return FakeResponse(b'{"accession_id":"EGAD00001015781"}')
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_handlers: FakeOpener())
@@ -232,3 +245,13 @@ def test_redirect_handler_rejects_a_different_origin() -> None:
             HTTPMessage(),
             "https://example.test/datasets/id",
         )
+
+
+def test_cli_preserves_numeric_root_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "123"
+    root.mkdir()
+    _linked_product(root)
+    monkeypatch.chdir(tmp_path)
+
+    assert cli_main(["build", "--root=123"]) == 0
+    assert (root / "outputs/source-inventory.json").is_file()

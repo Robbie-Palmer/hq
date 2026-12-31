@@ -26,8 +26,8 @@ stages:
       size: 1243
     - path: src/ega_matched_single_cell
       hash: md5
-      md5: 3b9aa9d3d752cfe38f6e148c101b8c8e.dir
-      size: 23619
+      md5: 5f53e23776f1efaf3392d6d80786e6a8.dir
+      size: 24127
       nfiles: 4
     - path: tests/fixtures/ega-public-metadata
       hash: md5
