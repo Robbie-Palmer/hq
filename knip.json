@@ -17,6 +17,7 @@
         "homelab/tests/**/*.test.ts",
         "infra/project-modules/examples/minimal-bootstrap/scripts/*.ts",
         "scripts/launch-work-graph-agent.ts",
+        "scripts/renovate-repair.mjs",
         "scripts/prose-lint.ts"
       ],
       "ignore": [
