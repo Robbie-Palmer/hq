@@ -10,6 +10,7 @@ symetry = "symetry" # SymetryML, streaming ML product
 vertica = "vertica" # Vertica analytics database
 sie = "sie" # split from the SIEM(s) acronym
 ome = "ome" # Open Microscopy Environment
+cna = "cna" # copy-number alteration
 rin = "rin" # RNA integrity number used by GTEx and NCI BPV metadata
 nd = "nd" # NoDerivatives token in the CC BY-NC-ND SPDX identifier
 sav = "sav" # common emulator save-file extension
@@ -31,7 +32,6 @@ extend-exclude = [
     "ml-pipelines/pathologize-slide-quality-benchmark/public-pilot/source-index.json",
     "data-products/airaqc/tcga-public-pilot/contracts/assets.json",
     "data-products/airaqc/tcga-public-pilot/contracts/source-index.json",
-    "data-products/airaqc/tcga-public-pilot/records/native-corpus.json",
     # Publisher-native metadata retains biomedical names, workflow identifiers,
     # file names, and opaque UUIDs from TCIA, PDC, and GDC.
     "data-products/cptac/lscc-public/snapshots/",

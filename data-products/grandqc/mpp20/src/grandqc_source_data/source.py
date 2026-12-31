@@ -10,6 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from data_artifacts.files import file_digest
 from PIL import Image
 
 from grandqc_source_data.models import NativePatchRecord, SourceManifest
@@ -25,22 +26,14 @@ def load_manifest(root: Path = PROJECT_DIR) -> SourceManifest:
     return SourceManifest.model_validate_json((root / "manifest.json").read_text(encoding="utf-8"))
 
 
-def _digest(path: Path, algorithm: str) -> str:
-    digest = hashlib.new(algorithm)
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def verify_archive(path: Path, manifest: SourceManifest) -> None:
     if not path.is_file() or path.is_symlink():
         raise SourceDataError(f"missing regular archive: {path}")
     if path.stat().st_size != manifest.archive.bytes:
         raise SourceDataError(f"archive byte count differs: {path}")
-    if _digest(path, "md5") != manifest.archive.md5:
+    if file_digest(path, "md5") != manifest.archive.md5:
         raise SourceDataError(f"archive MD5 differs: {path}")
-    if _digest(path, "sha256") != manifest.archive.sha256:
+    if file_digest(path, "sha256") != manifest.archive.sha256:
         raise SourceDataError(f"archive SHA-256 differs: {path}")
 
 

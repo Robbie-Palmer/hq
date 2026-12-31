@@ -169,7 +169,7 @@ describe("CookMode timer", () => {
     const onComplete = vi.fn();
     renderCookMode(onComplete);
 
-    await user.click(screen.getByRole("button", { name: "Finish ✓" }));
+    await user.click(screen.getByRole("button", { name: "Finish" }));
 
     expect(onComplete).toHaveBeenCalledWith(null);
     expect(
@@ -195,6 +195,13 @@ describe("CookMode navigation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseCookingTimer.mockReturnValue(undefined);
+  });
+
+  it("keeps leftover tracking off earlier steps", () => {
+    renderNavigableCookMode();
+    expect(
+      screen.queryByRole("button", { name: "Track leftovers" }),
+    ).toBeNull();
   });
 
   it("moves between steps with arrow keys and horizontal swipes", async () => {

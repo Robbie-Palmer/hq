@@ -18,7 +18,12 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from pathologize_tiler import DicomSlide, NvImageCodecDecoder, decode_dicom_frames_nvimagecodec
+from pathologize_tiler import (
+    DeviceDecodeBatch,
+    DicomSlide,
+    NvImageCodecDecoder,
+    decode_dicom_frames_nvimagecodec,
+)
 from pathologize_tiler.dicom import EncodedDicomFrame
 
 from .gpu_benchmark import complete_tile_coordinates
@@ -366,7 +371,7 @@ def _prepare_device_batch(
     decoder: NvImageCodecDecoder,
     input_stream: Any,
     pipeline: Pipeline,
-) -> tuple[Any, tuple[_CudaStage, ...], int]:
+) -> tuple[Any, tuple[_CudaStage, ...], int, DeviceDecodeBatch | None]:
     if pipeline == "cpu_decode_pinned_h2d":
         if prepared.pinned is None:
             raise RuntimeError("the CPU pipeline returned no pinned batch")
@@ -376,7 +381,7 @@ def _prepare_device_batch(
             "host_to_device",
             lambda batch=prepared.pinned: batch.to("cuda", non_blocking=True),
         )
-        return device_batch, (transfer_stage,), prepared.uncompressed_bytes
+        return device_batch, (transfer_stage,), prepared.uncompressed_bytes, None
 
     with cupy.cuda.ExternalStream(int(input_stream.cuda_stream)):
         decoded, decode_stage = _record_cuda_stage(
@@ -401,7 +406,7 @@ def _prepare_device_batch(
             "device_batch_pack",
             stack_decoded,
         )
-    return device_batch, (decode_stage, pack_stage), prepared.compressed_bytes
+    return device_batch, (decode_stage, pack_stage), prepared.compressed_bytes, decoded
 
 
 def _run_window(
@@ -440,7 +445,7 @@ def _run_window(
             stages.extend(_queue_stage_samples(prepared, consumer_wait, dequeued_ns, pipeline))
             compressed_bytes += prepared.compressed_bytes
             uncompressed_bytes += prepared.uncompressed_bytes
-            device_batch, batch_cuda_stages, batch_transfer_bytes = _prepare_device_batch(
+            device_batch, batch_cuda_stages, batch_transfer_bytes, decoded = _prepare_device_batch(
                 torch=torch,
                 cupy=cupy,
                 prepared=prepared,
@@ -486,7 +491,11 @@ def _run_window(
             done = torch.cuda.Event()
             with torch.cuda.stream(compute_stream):
                 done.record()
-            in_flight.append((done, (prepared, device_batch, prepared_tensor, output, loss)))
+            # The decoder owns the input views used by the asynchronous CuPy stack.
+            # The compute completion event also fences the input stream via ready.
+            in_flight.append(
+                (done, (prepared, decoded, device_batch, prepared_tensor, output, loss))
+            )
             if len(in_flight) > 2:
                 in_flight[0][0].synchronize()
                 del in_flight[0]

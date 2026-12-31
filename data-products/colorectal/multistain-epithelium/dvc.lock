@@ -7,11 +7,26 @@ stages:
       hash: md5
       md5: 46ffb461099f8a1fa39d761c481b6f5b
       size: 1429
-    - path: ../../../packages/data-artifacts/src/data_artifacts
+    - path: ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
       hash: md5
-      md5: 50d3c3c25365ef4da37fd6adeec17c16.dir
-      size: 27204
-      nfiles: 8
+      md5: e33b8301ac351410293e51c91768fd89
+      size: 12387
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -22,17 +37,13 @@ stages:
       size: 13856
     - path: pyproject.toml
       hash: md5
-      md5: 22beeb3a6626d42e2b353094b2964011
-      size: 1297
+      md5: d67ed7178a6d652f62dbbf2b4ba55b3c
+      size: 803
     - path: src/colorectal_multistain_source
       hash: md5
-      md5: a81326c20b4fb346c42c6bd93b571066.dir
-      size: 27482
+      md5: 06c7b7abc280ad250b7719e285be59c2.dir
+      size: 27227
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 4cf6c1c476028280a48a607f2fb934d1
-      size: 54245
     outs:
     - path: outputs/metadata-verification.json
       hash: md5
@@ -45,11 +56,26 @@ stages:
       hash: md5
       md5: 46ffb461099f8a1fa39d761c481b6f5b
       size: 1429
-    - path: ../../../packages/data-artifacts/src/data_artifacts
+    - path: ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
       hash: md5
-      md5: 50d3c3c25365ef4da37fd6adeec17c16.dir
-      size: 27204
-      nfiles: 8
+      md5: e33b8301ac351410293e51c91768fd89
+      size: 12387
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: manifest.json
       hash: md5
       md5: fb3d9ccbde4734cb35fac4a80954af02
@@ -60,17 +86,13 @@ stages:
       size: 731
     - path: pyproject.toml
       hash: md5
-      md5: 22beeb3a6626d42e2b353094b2964011
-      size: 1297
+      md5: d67ed7178a6d652f62dbbf2b4ba55b3c
+      size: 803
     - path: src/colorectal_multistain_source
       hash: md5
-      md5: a81326c20b4fb346c42c6bd93b571066.dir
-      size: 27482
+      md5: 06c7b7abc280ad250b7719e285be59c2.dir
+      size: 27227
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 4cf6c1c476028280a48a607f2fb934d1
-      size: 54245
     outs:
     - path: outputs/native-index.jsonl
       hash: md5

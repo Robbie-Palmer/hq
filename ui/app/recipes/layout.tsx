@@ -7,14 +7,20 @@ import { DietProvider } from "@/components/recipes/diet-provider";
 import { EquipmentReadinessProvider } from "@/components/recipes/equipment-readiness-provider";
 import { NotificationBell } from "@/components/recipes/notifications/notification-bell";
 import { RecipeAnalyticsIdentity } from "@/components/recipes/recipe-analytics-identity";
+import {
+  RecipeNotices,
+  RecipeSyncButton,
+} from "@/components/recipes/recipe-notices";
 import { RecipeNavigationProvider } from "@/components/recipes/recipe-page-link";
 import { RecipePwa } from "@/components/recipes/recipe-pwa";
 import { RecipeQueryProvider } from "@/components/recipes/recipe-query-provider";
+import { RecipeSectionLink } from "@/components/recipes/recipe-section-link";
 import {
   RecipeMobileSiteNav,
   RecipeSiteNav,
 } from "@/components/recipes/recipe-site-nav";
 import { RecipeThemeBody } from "@/components/recipes/recipe-theme-body";
+import { ShoppingSyncProvider } from "@/components/recipes/shopping/shopping-list-boundary";
 import { TimerDock } from "@/components/recipes/timer-dock";
 import { CookModeProvider } from "@/contexts/cook-mode-context";
 import { siteConfig } from "@/lib/config/site-config";
@@ -64,8 +70,8 @@ export const viewport: Viewport = {
 
 function RecipeFooter() {
   return (
-    <footer className="border-t border-[var(--line)] mt-auto">
-      <div className="container mx-auto px-4 py-8">
+    <footer className="border-t border-[var(--line)] mt-auto max-md:peer-data-recipe-nav:pb-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))]">
+      <div className="container mx-auto px-4 py-4 md:py-8">
         <div className="flex flex-col items-center gap-4">
           <PageSourceLinks
             className="rt-mono text-[var(--ink-3)]"
@@ -83,21 +89,20 @@ function RecipeFooter() {
 function RecipeHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--line)] bg-[var(--paper)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--paper)]/75">
-      <nav className="container mx-auto px-4 py-3 max-w-7xl flex flex-wrap items-center gap-x-4 gap-y-2">
-        <a
+      <nav className="container mx-auto px-4 py-2 max-w-7xl flex flex-wrap items-center gap-2 md:gap-x-4 md:py-3">
+        <RecipeSectionLink
           href="/recipes"
           className="order-1 min-w-0 shrink whitespace-nowrap rt-display text-2xl leading-none text-foreground min-[360px]:text-3xl"
         >
           <span>Robbie's</span> <span className="rt-logo-accent">recipes</span>
-        </a>
+        </RecipeSectionLink>
         <div className="order-2 ms-auto flex shrink-0 items-center gap-2 sm:order-3">
+          <RecipeSyncButton />
           <NotificationBell />
           <AuthButton intent="signup" compactOnMobile />
           <AuthButton compactOnMobile />
         </div>
-        <div className="order-3 min-w-0 w-full sm:order-2 sm:flex-1">
-          <RecipeSiteNav />
-        </div>
+        <RecipeSiteNav />
       </nav>
     </header>
   );
@@ -120,23 +125,27 @@ export default function RecipesLayout({
           drawer, popovers) inherits the warm palette instead of the dark base. */}
           <RecipeThemeBody classNames={`recipe-theme ${fontVars}`} />
           <div
-            className={`recipe-theme recipe-surface ${fontVars} antialiased flex flex-col min-h-screen`}
+            className={`recipe-theme recipe-surface ${fontVars} antialiased flex flex-col min-h-dvh`}
           >
-            <RecipeHeader />
+            <RecipeNotices>
+              <RecipeHeader />
 
-            {/* A filtered ancestor becomes the containing block for fixed
+              {/* A filtered ancestor becomes the containing block for fixed
             positioning. Keep the bottom navigation outside the blurred header. */}
-            <RecipeMobileSiteNav />
+              <RecipeMobileSiteNav />
 
-            <RecipePwa />
+              <RecipePwa />
 
-            <DietProvider>
-              <EquipmentReadinessProvider>
-                <main className="relative z-0 flex-1 flex flex-col pb-20 md:pb-0">
-                  {children}
-                </main>
-              </EquipmentReadinessProvider>
-            </DietProvider>
+              <ShoppingSyncProvider>
+                <DietProvider>
+                  <EquipmentReadinessProvider>
+                    <main className="relative z-0 flex-1 flex flex-col">
+                      {children}
+                    </main>
+                  </EquipmentReadinessProvider>
+                </DietProvider>
+              </ShoppingSyncProvider>
+            </RecipeNotices>
 
             <RecipeFooter />
           </div>

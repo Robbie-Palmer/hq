@@ -93,6 +93,11 @@ description = "Install or update only the Mac T3 worktree cleanup job"
 dir = "ansible"
 run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_worktree_cleanup"
 
+[tasks.ansible-configure-t3-vector-reconnect]
+description = "Install or update the Reconnect to Vector launcher on the Mac"
+dir = "ansible"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_vector_reconnect"
+
 [tasks.ansible-configure-media-download-health]
 description = "Install or update only the Mac media download health job"
 dir = "ansible"

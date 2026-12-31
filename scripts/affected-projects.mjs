@@ -32,6 +32,8 @@ const sharedUI = [
   "ui/tests/integration/wrangler-test-utils.ts",
 ];
 const globalInputs = [
+  "pyproject.toml", "uv.lock", "data-products/mise.toml", "data-products/ruff.toml",
+  "data-products/tasks.toml", "data-products/dvc-tasks.toml", "data-products/r2-tasks.toml",
   ".mise.toml", "mise.lock", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
   "patches/", ".github/actions/setup-mise/", "scripts/affected-projects.mjs",
   ".github/workflows/affected-projects.yml",
@@ -109,9 +111,20 @@ function workspaceConsumers(project, name) {
 }
 
 function linkPythonProjects(link) {
-  for (const path of globSync(["{packages,ml-pipelines,data-pipelines}/*/pyproject.toml", "data-products/*/*/pyproject.toml"])) {
-    const project = dirname(path);
-    for (const [, dependency] of readFileSync(path, "utf8").matchAll(/\bpath\s*=\s*"(\.\.\/[^"]+)"/g)) {
+  const manifests = globSync(["{packages,ml-pipelines,data-pipelines}/*/pyproject.toml", "data-products/*/*/pyproject.toml"])
+    .map((path) => [dirname(path), readFileSync(path, "utf8")]);
+  const members = new Map();
+  for (const [project, manifest] of manifests) {
+    const name = /^name\s*=\s*"([^"]+)"/m.exec(manifest)?.[1];
+    if (name) members.set(name, project);
+  }
+  for (const [project, manifest] of manifests) {
+    const dependencies = /^dependencies\s*=\s*\[([^\]]*)\]/m.exec(manifest)?.[1] ?? "";
+    for (const [, name] of dependencies.matchAll(/"([a-zA-Z0-9_.-]+)/g)) {
+      const dependency = members.get(name);
+      if (dependency) link(dependency, project);
+    }
+    for (const [, dependency] of manifest.matchAll(/\bpath\s*=\s*"(\.\.\/[^"]+)"/g)) {
       link(join(project, dependency), project);
     }
   }

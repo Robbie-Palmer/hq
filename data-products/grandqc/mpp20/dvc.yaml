@@ -2,22 +2,28 @@ stages:
   acquire_mpp20:
     cmd: uv run --locked grandqc-source-data acquire
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - pyproject.toml
       - src/grandqc_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/raw/MPP20.tar
 
   index_mpp20:
     cmd: uv run --locked grandqc-source-data index
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - data/raw/MPP20.tar
       - manifest.json
       - pyproject.toml
       - src/grandqc_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/native/mpp20
       - outputs/native-index.jsonl

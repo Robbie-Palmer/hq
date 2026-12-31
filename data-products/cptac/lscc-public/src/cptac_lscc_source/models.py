@@ -2,14 +2,11 @@ from __future__ import annotations
 
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from data_artifacts.models import StrictModel
+from pydantic import Field, HttpUrl, model_validator
 
 Repository = Literal["TCIA", "PDC", "GDC"]
 AccessTier = Literal["public", "open", "controlled", "mixed"]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class CohortContract(StrictModel):

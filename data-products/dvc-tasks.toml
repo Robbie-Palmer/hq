@@ -1,0 +1,7 @@
+[dvc]
+description = "Run DVC in this data product"
+run = "bash ../../../ml-pipelines/scripts/dvc.sh"
+
+[repro]
+description = "Reproduce this product through DVC"
+run = "bash ../../../ml-pipelines/scripts/dvc.sh repro"

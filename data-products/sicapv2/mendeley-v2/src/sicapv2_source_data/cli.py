@@ -4,9 +4,9 @@ import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 
-import fire
+from data_artifacts.cli import run_application
 from fire.decorators import SetParseFn
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict
 
 from sicapv2_source_data.source import (
     PROJECT_DIR,
@@ -49,12 +49,7 @@ class Application:
 
 
 def main(command: Sequence[str] | None = None) -> int:
-    try:
-        fire.Fire(Application, command=list(command) if command is not None else None)
-    except (OSError, SourceDataError, ValidationError, ValueError, zipfile.BadZipFile) as error:
-        print(error)
-        return 1
-    return 0
+    return run_application(Application, command, SourceDataError, zipfile.BadZipFile)
 
 
 if __name__ == "__main__":

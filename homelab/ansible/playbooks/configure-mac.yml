@@ -16,6 +16,9 @@
     - role: t3_worktree_cleanup
       tags:
         - t3_worktree_cleanup
+    - role: t3_vector_reconnect
+      tags:
+        - t3_vector_reconnect
     - role: launchd_log_rotation
       tags:
         - launchd_log_rotation

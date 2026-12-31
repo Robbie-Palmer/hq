@@ -2,12 +2,15 @@ stages:
   publish_native_contract:
     cmd: uv run --locked airaqc-tcga-product publish
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts
       - pyproject.toml
-      - records
+      - records/native-corpus.json
       - src/airaqc_tcga_product
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/native-corpus.json
     metrics:

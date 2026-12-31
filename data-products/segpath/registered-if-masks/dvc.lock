@@ -3,6 +3,22 @@ stages:
   acquire_publisher_metadata:
     cmd: uv run --locked segpath-source-data acquire-metadata
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -13,17 +29,13 @@ stages:
       size: 11902
     - path: pyproject.toml
       hash: md5
-      md5: 81aa1878026e26935e16fcd4a814926c
-      size: 1131
+      md5: 8ea9b5a473876a546dfdd3948ecabaf0
+      size: 756
     - path: src/segpath_source_data
       hash: md5
-      md5: db480b1301a2aba9b0394f4d61a58a29.dir
-      size: 25710
+      md5: 738f2cc92a6a28f91e52a3fd83a03424.dir
+      size: 25265
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 2a9daf5f73e0a4a79bfc46297f7e27c1
-      size: 35401
     outs:
     - path: data/metadata
       hash: md5
@@ -33,6 +45,22 @@ stages:
   index_native_records:
     cmd: uv run --locked segpath-source-data index
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: data/metadata
       hash: md5
       md5: 712c6bf3ea1cf5a49f2e293340409a08.dir
@@ -44,17 +72,13 @@ stages:
       size: 11902
     - path: pyproject.toml
       hash: md5
-      md5: 81aa1878026e26935e16fcd4a814926c
-      size: 1131
+      md5: 8ea9b5a473876a546dfdd3948ecabaf0
+      size: 756
     - path: src/segpath_source_data
       hash: md5
-      md5: db480b1301a2aba9b0394f4d61a58a29.dir
-      size: 25710
+      md5: 738f2cc92a6a28f91e52a3fd83a03424.dir
+      size: 25265
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 2a9daf5f73e0a4a79bfc46297f7e27c1
-      size: 35401
     outs:
     - path: outputs/native-records.jsonl
       hash: md5

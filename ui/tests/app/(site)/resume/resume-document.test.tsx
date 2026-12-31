@@ -17,9 +17,9 @@ vi.mock("@/app/(site)/resume/resume.module.css", () => ({
     experienceEntry: "experienceEntry",
     experienceList: "experienceList",
     headline: "headline",
-    pageFooter: "pageFooter",
     printActions: "printActions",
     profileSummary: "profileSummary",
+    projectAction: "projectAction",
     projectEntry: "projectEntry",
     projectHeading: "projectHeading",
     projectList: "projectList",
@@ -69,6 +69,7 @@ const data: ResumeData = {
       slug: "career-project",
       technologies: ["TypeScript", "React"],
       title: "Career Project",
+      url: "https://robbiepalmer.me/projects/career-project",
     },
   ],
   independentProjects: [
@@ -77,13 +78,18 @@ const data: ResumeData = {
       title: "Example Project",
       description: "A canonical project description.",
       technologies: ["TypeScript", "React"],
-      repositoryUrl: "https://github.com/example/project",
+      action: {
+        label: "Source",
+        url: "https://github.com/example/project",
+      },
+      url: "https://robbiepalmer.me/projects/example-project",
     },
     {
       slug: "website-only-project",
       title: "Website-only Project",
       description: "A project without a separate source repository.",
       technologies: ["React"],
+      url: "https://robbiepalmer.me/projects/website-only-project",
     },
   ],
   skills: ["TypeScript", "React", "Python"],
@@ -102,22 +108,25 @@ describe("ResumeDocument", () => {
       screen.getByRole("heading", { name: "Career projects" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Independent builds" }),
+      screen.getByRole("heading", { name: "Independent projects" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Career Project")).toHaveAttribute(
       "href",
-      "/projects/career-project",
+      "https://robbiepalmer.me/projects/career-project",
     );
     expect(screen.getByText("Example Project")).toHaveAttribute(
       "href",
-      "/projects/example-project",
+      "https://robbiepalmer.me/projects/example-project",
     );
     expect(
-      screen.getByLabelText("Example Project source code"),
+      screen.getByRole("link", { name: "Example Project source" }),
     ).toHaveAttribute("href", "https://github.com/example/project");
     expect(
       screen.getByRole("link", { name: "Back to experience" }),
     ).toHaveAttribute("href", "/experience");
+    expect(
+      screen.queryByText("Experience & selected projects"),
+    ).not.toBeInTheDocument();
   });
 
   it("opens the native print dialog", async () => {

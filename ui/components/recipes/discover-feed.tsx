@@ -291,11 +291,9 @@ export function DiscoverFeed() {
       <RecipeQueryStatus
         error={error}
         hasData={items.length > 0}
-        isFetching={feed.isFetching && !feed.isFetchingNextPage}
-        isStale={feed.isStale}
         subject={`${scope} recipes`}
       />
-      <div className="container mx-auto w-full max-w-3xl px-4 py-7 sm:py-10">
+      <div className="container mx-auto w-full max-w-3xl px-4 py-5 sm:py-10">
         <div className="mb-7 sm:mb-9">
           <p className="rt-mono text-[var(--terracotta)]">
             Discover{" "}

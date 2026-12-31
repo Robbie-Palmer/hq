@@ -59,7 +59,7 @@ describe("NotificationBell", () => {
     ).toBeInTheDocument();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(61_000);
     });
 
     expect(
@@ -79,7 +79,7 @@ describe("NotificationBell", () => {
     expect(mocks.getUnreadNotificationCount).not.toHaveBeenCalled();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.advanceTimersByTimeAsync(120_000);
     });
 
     expect(mocks.getUnreadNotificationCount).not.toHaveBeenCalled();

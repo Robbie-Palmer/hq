@@ -61,13 +61,7 @@ export function EditRecipeView() {
   }
   return (
     <>
-      <RecipeQueryStatus
-        error={result.error}
-        hasData
-        isFetching={result.isFetching}
-        isStale={result.isStale}
-        subject="this recipe"
-      />
+      <RecipeQueryStatus error={result.error} hasData subject="this recipe" />
       <AddRecipeView initialRecipe={result.data} />
     </>
   );

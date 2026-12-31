@@ -9,6 +9,7 @@ import {
   ShoppingBasket,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { RecipeSectionLink } from "@/components/recipes/recipe-section-link";
 import { useSelectedRecipeCount } from "@/hooks/use-shopping-list";
 
 const destinations = [
@@ -89,12 +90,12 @@ export function RecipeNavTabs() {
   return (
     <nav
       aria-label="Recipe sections"
-      className="hidden max-w-full items-center gap-2 overflow-x-auto pb-1 md:flex md:gap-4"
+      className="order-2 hidden min-w-0 max-w-full flex-1 items-center gap-2 overflow-x-auto pb-1 md:flex md:gap-4"
     >
       {destinations.map(({ href, label, icon: Icon }) => {
         const active = activeDestinations[href];
         return (
-          <a
+          <RecipeSectionLink
             key={href}
             href={href}
             aria-label={
@@ -117,7 +118,7 @@ export function RecipeNavTabs() {
                 {count}
               </span>
             )}
-          </a>
+          </RecipeSectionLink>
         );
       })}
     </nav>

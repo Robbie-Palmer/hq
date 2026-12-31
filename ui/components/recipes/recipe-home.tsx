@@ -23,7 +23,7 @@ export function RecipeHome() {
       : "Recipes for real life | Robbie's Recipes";
   }, [isPending, session]);
 
-  if (isPending || (!session && publicRecipes.isPending)) {
+  if (isPending) {
     return <RecipeHomeSkeleton />;
   }
   if (session) return <RecipeBoxView />;
@@ -32,13 +32,11 @@ export function RecipeHome() {
     <RecipeQueryStatus
       error={publicRecipes.error}
       hasData={hasPublicRecipes}
-      isFetching={publicRecipes.isFetching}
-      isStale={publicRecipes.isStale}
       subject="public recipes"
     />
   );
 
-  if (!hasPublicRecipes) return queryStatus;
+  if (!hasPublicRecipes && !publicRecipes.isPending) return queryStatus;
 
   return (
     <>

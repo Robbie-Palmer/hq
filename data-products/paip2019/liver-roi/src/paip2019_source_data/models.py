@@ -3,14 +3,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, model_validator
+from data_artifacts.models import StrictModel
+from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
 SOURCE_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class SourceReference(StrictModel):

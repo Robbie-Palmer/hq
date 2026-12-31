@@ -21,7 +21,7 @@ RUN git apply --check /tmp/english-only.patch \
     && go test ./internal/config ./internal/download ./internal/search ./internal/sources/libgen ./internal/torznab \
     && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /shelfbridge ./cmd/shelfbridge
 
-FROM alpine:3.22
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates
 USER 65532:65532
 COPY --from=build /shelfbridge /usr/local/bin/shelfbridge

@@ -1,0 +1,40 @@
+[project]
+name = "pathologize-stain-provenance"
+version = "0.1.0"
+description = "Pathologize stain, assay, pairing, and annotation provenance contracts"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "data-artifacts",
+  "fire>=0.7,<0.8",
+  "pydantic>=2.12,<3",
+]
+
+[project.scripts]
+pathologize-stain-provenance = "pathologize_stain_provenance.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers --cov=pathologize_stain_provenance --cov-report=term-missing --cov-fail-under=90"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+omit = ["*/cli.py"]
+
+[tool.ruff]
+extend = "../../ruff.toml"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN401", "S101"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src", "tests"]

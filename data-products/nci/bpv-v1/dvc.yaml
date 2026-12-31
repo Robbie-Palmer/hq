@@ -2,12 +2,15 @@ stages:
   build_public_metadata:
     cmd: uv run --locked nci-bpv-source build
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts
       - fixtures/public-metadata
       - pyproject.toml
       - src/nci_bpv_source
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/access-and-rights.json
       - outputs/identity-contract.json

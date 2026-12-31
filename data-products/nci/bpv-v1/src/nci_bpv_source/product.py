@@ -3,8 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
+from data_artifacts.files import read_json_object, write_json
 from defusedxml import ElementTree
 from pydantic import ValidationError
 
@@ -24,15 +25,11 @@ class ProductError(RuntimeError):
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    value = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(value, dict):
-        raise ProductError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], value)
+    return read_json_object(path, ProductError)
 
 
 def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, value, ensure_ascii=True)
 
 
 def _write_jsonl(path: Path, values: list[dict[str, Any]]) -> None:

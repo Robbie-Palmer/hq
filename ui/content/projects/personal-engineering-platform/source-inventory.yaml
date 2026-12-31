@@ -720,7 +720,13 @@ components:
 
   - id: "component:pathologize/data-product-operations"
     project: "project:pathologize"
-    paths: [ "data-products/README.md", "data-products/mise.toml" ]
+    paths:
+      - "data-products/README.md"
+      - "data-products/mise.toml"
+      - "data-products/tasks.toml"
+      - "data-products/dvc-tasks.toml"
+      - "data-products/r2-tasks.toml"
+      - "data-products/ruff.toml"
     toolchains: [ "content", "python" ]
     profile: null
     receipt: null
@@ -785,6 +791,14 @@ components:
   - id: "component:pathologize/airaqc-tcga-data-product"
     project: "project:pathologize"
     paths: [ "data-products/airaqc/tcga-public-pilot" ]
+    toolchains: [ "python" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "02-project-code" }
+
+  - id: "component:pathologize/ega-matched-single-cell-data-product"
+    project: "project:pathologize"
+    paths: [ "data-products/ega/matched-ffpe-frozen-single-cell" ]
     toolchains: [ "python" ]
     profile: null
     receipt: null
@@ -897,6 +911,14 @@ components:
   - id: "component:pathologize/roi-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/roi-segmentation" ]
+    toolchains: [ "python" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "02-project-code" }
+
+  - id: "component:pathologize/stain-assay-provenance-data-product"
+    project: "project:pathologize"
+    paths: [ "data-products/pathologize/stain-assay-provenance" ]
     toolchains: [ "python" ]
     profile: null
     receipt: null

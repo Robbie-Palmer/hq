@@ -2,33 +2,42 @@ stages:
   verify_publisher_metadata:
     cmd: uv run --locked pannuke-source-data verify-metadata
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - pyproject.toml
       - src/pannuke_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/publisher-metadata.json
 
   acquire_native:
     cmd: uv run --locked pannuke-source-data acquire
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - pyproject.toml
       - src/pannuke_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/raw
 
   index_native:
     cmd: uv run --locked pannuke-source-data index
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - data/raw
       - manifest.json
       - pyproject.toml
       - src/pannuke_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/native-index.jsonl
     metrics:
