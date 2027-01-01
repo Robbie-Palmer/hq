@@ -1,3 +1,4 @@
+import { exchangeRateObservations } from "personal-finance-contracts/demo-household";
 import { getCookie, setCookie } from "hono/cookie";
 import { createDemo, findDemo } from "personal-finance-data";
 import type { RuntimeApp } from "./runtime";
@@ -16,7 +17,7 @@ export function registerDemo(app: RuntimeApp) {
     }
     const existing = getCookie(context, cookie);
     const current = existing && (await findDemo(context.var.db, await digest(existing)));
-    if (current) return context.json({ householdId: current.householdId, expiresAt: current.expiresAt });
+    if (current) return context.json({ householdId: current.householdId, expiresAt: current.expiresAt, exchangeRateObservations });
     const token = crypto.randomUUID() + crypto.randomUUID();
     const ip = context.req.header("x-finance-source") ?? context.req.header("cf-connecting-ip") ?? "unknown";
     const source = await digest(context.env.BETTER_AUTH_SECRET + ":demo:" + ip);
@@ -29,7 +30,7 @@ export function registerDemo(app: RuntimeApp) {
       path: "/",
       expires: demo.expiresAt,
     });
-    return context.json({ householdId: demo.householdId, expiresAt: demo.expiresAt });
+    return context.json({ householdId: demo.householdId, expiresAt: demo.expiresAt, exchangeRateObservations });
   });
 
   // Opt in on every request. Never reinterpret a stale demo tab as a private edit.

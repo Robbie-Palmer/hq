@@ -1,3 +1,4 @@
+import { exchangeRateObservations } from "personal-finance-contracts/demo-household";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { describe, expect, it, vi } from "vitest";
 import { registerDemo } from "../src/demo";
@@ -38,7 +39,9 @@ describe("temporary finance sessions", () => {
     expect(token).toMatch(/^__Host-finance-demo=.+/);
     findDemo.mockResolvedValueOnce(demo);
     const reused = await start({ origin, cookie: token });
-    expect(await reused.json()).toEqual({ householdId: "sample", expiresAt: demo.expiresAt.toISOString() });
+    const expected = { householdId: "sample", expiresAt: demo.expiresAt.toISOString(), exchangeRateObservations };
+    expect(await response.json()).toEqual(expected);
+    expect(await reused.json()).toEqual(expected);
     expect(findDemo).toHaveBeenCalledWith(undefined, createDemo.mock.calls[0]![1]);
     expect(createDemo).toHaveBeenCalledTimes(1);
   });

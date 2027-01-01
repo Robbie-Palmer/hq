@@ -1,7 +1,10 @@
+import { exchangeRateObservations } from "personal-finance-contracts/demo-household";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createDurableAssetTrackerApi } from "../../api/durable-assettracker";
 import { balanceReviewKey } from "../../domain/assetTrackerCommands";
+import { buildRepository } from "../../domain/assetTrackerRepository";
 import { linkFundTaxes } from "../../domain/equityFunds";
+import { valuePortfolioAtDate } from "../../domain/portfolioValuation";
 import { withdrawalComparison } from "../../domain/withdrawalComparison";
 import { plan } from "../fixtures/retirementRisk";
 
@@ -1196,6 +1199,32 @@ describe("createDurableAssetTrackerApi", () => {
 });
 
 describe("demo household commands", () => {
+  it("values the demo USD balance in GBP without supplying fictional rates to private accounts", async () => {
+    const service = durableService();
+    service.fetcher.mockResolvedValueOnce(
+      jsonResponse({ householdId, exchangeRateObservations }),
+    );
+    const api = createDurableAssetTrackerApi("demo", service.fetcher);
+    const date = "2024-12-01";
+    await api.createAccount({
+      ...account,
+      currency: "USD",
+      openingDate: date,
+      openingBalance: 11000,
+    });
+    const demo = await api.load();
+    expect(valuePortfolioAtDate(buildRepository(demo.data), date).total).toBe(
+      8593.75,
+    );
+    const personal = await createDurableAssetTrackerApi(
+      "private",
+      service.fetcher,
+    ).load();
+    expect(
+      valuePortfolioAtDate(buildRepository(personal.data), date).total,
+    ).toBeNull();
+  });
+
   function demoClient() {
     const service = durableService();
     service.fetcher.mockResolvedValueOnce(jsonResponse({ householdId }));
