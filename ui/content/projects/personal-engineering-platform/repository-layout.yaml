@@ -67,6 +67,42 @@ projects:
   - id: pathologize
     kind: data-pipeline
     catalog_record: system:pathologize/data-pipeline
+  - id: ai-assisted-macrodissection
+    kind: platform
+    catalog_record: system:ai-assisted-macrodissection/platform
+  - id: automated-macrodissection
+    kind: application
+    catalog_record: system:automated-macrodissection/application
+  - id: bioinformatics-platform
+    kind: platform
+    catalog_record: system:bioinformatics-platform/platform
+  - id: chatbot
+    kind: application
+    catalog_record: system:chatbot/application
+  - id: commercial-knowledge-graph
+    kind: application
+    catalog_record: system:commercial-knowledge-graph/application
+  - id: confluent-python-udfs
+    kind: platform
+    catalog_record: system:confluent-python-udfs/platform
+  - id: customer-health-forecasting
+    kind: application
+    catalog_record: system:customer-health-forecasting/application
+  - id: genomic-prediction
+    kind: application
+    catalog_record: system:genomic-prediction/application
+  - id: multi-modal-product-search
+    kind: application
+    catalog_record: system:multi-modal-product-search/application
+  - id: open-collective-development
+    kind: platform
+    catalog_record: system:open-collective-development/platform
+  - id: pathology-viewer
+    kind: application
+    catalog_record: system:pathology-viewer/application
+  - id: pii-detection
+    kind: application
+    catalog_record: system:pii-detection/application
 
 component_kinds:
   - id: "ui"

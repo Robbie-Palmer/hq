@@ -1,0 +1,102 @@
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
+_src_path: https://github.com/Robbie-Palmer/hq.git
+blueprint:
+  catalog:
+    components:
+      - id: component:pii-detection/publication
+        kind: component
+        name: Automated PII Detection publication
+        project: project:pii-detection
+        relations:
+          - target: system:pii-detection/application
+            type: part_of
+        source_paths:
+          - ui/content/projects/pii-detection
+    system:
+      id: system:pii-detection/application
+      kind: system
+      name: Automated PII Detection
+      project: project:pii-detection
+      source_paths:
+        - ui/content/projects/pii-detection
+  components:
+    - id: publication
+      kind: project-content
+      name: Automated PII Detection publication
+      path: ui/content/projects/pii-detection
+      stable_id: component:pii-detection/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
+  effective_at: 2027-01-01 12:00:00+00:00
+  fulfillment_checkpoints: []
+  nix:
+    enabled: false
+  opentelemetry:
+    enabled: false
+  ownership:
+    owned_paths:
+      - ui/content/projects/pii-detection
+    structural_edits:
+      - .mise.toml#monorepo.config_roots
+      - pnpm-workspace.yaml#packages
+      - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
+      - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
+  profile_schema_version: 1
+  project:
+    id: pii-detection
+    kind: application
+    name: Automated PII Detection
+    published: true
+    stable_id: project:pii-detection
+  repository_paths:
+    architecture_decisions: ui/content/projects/pii-detection/adrs/{sequence}-{slug}.mdx
+    copier_answers: .copier/projects/pii-detection.yml
+    product_decisions: ui/content/projects/pii-detection/pdrs/{sequence}-{slug}.mdx
+    project_index: ui/content/projects/pii-detection/index.mdx
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
+  selections:
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-license-agpl-3-0-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.license
+      source: default
+      value: AGPL-3.0
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-repository-visibility-public-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.repository-visibility
+      source: default
+      value: Public source
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-source-boundary-shared-monorepo-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.source-boundary
+      source: default
+      value: Shared personal-project monorepo
+project_id: pii-detection

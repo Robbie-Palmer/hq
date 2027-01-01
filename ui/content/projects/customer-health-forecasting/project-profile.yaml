@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "customer-health-forecasting"
+  name: "Customer Health Forecasting"
+  kind: "application"
+
+components:
+  - id: "publication"
+    name: "Customer Health Forecasting publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

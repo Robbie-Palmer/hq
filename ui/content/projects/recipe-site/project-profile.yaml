@@ -6,6 +6,14 @@ project:
   kind: "application"
 
 components:
+  - id: "publication"
+    name: "Recipe Site publication"
+    kind: "project-content"
+  - id: "recipe-parsing-pipeline"
+    name: "Recipe parsing pipeline"
+    kind: "python-pipeline"
+    migration_name: "recipe-parsing"
+    template_ownership: "project"
   - id: "recipe-api"
     name: "Recipe API"
     kind: "worker"

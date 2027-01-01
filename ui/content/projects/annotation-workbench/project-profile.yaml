@@ -6,6 +6,9 @@ project:
   kind: "application"
 
 components:
+  - id: "publication"
+    name: "Annotation Workbench publication"
+    kind: "project-content"
   - id: "web"
     name: "Annotation Workbench"
     kind: "project-ui"
@@ -13,7 +16,7 @@ components:
   - id: "annotation-workbench-service"
     name: "Annotation Workbench local service"
     kind: "python-pipeline"
-    template_ownership: "structure-only"
+    template_ownership: "project"
 
 layers:
   - layer: "governance"

@@ -666,3 +666,50 @@ describe("Pathologize adoption", () => {
     }
   });
 });
+
+describe("Project publication adoption", () => {
+  it.each([
+    "agent-first-writing",
+    "agentic-code-review",
+    "ai-assisted-macrodissection",
+    "annotation-workbench",
+    "automated-macrodissection",
+    "bioinformatics-platform",
+    "chatbot",
+    "commercial-knowledge-graph",
+    "confluent-python-udfs",
+    "customer-health-forecasting",
+    "genomic-prediction",
+    "multi-modal-product-search",
+    "open-collective-development",
+    "pathology-viewer",
+    "pii-detection",
+    "recipe-site",
+    "work-graph",
+  ])("keeps the %s publication in its current directory", async (project) => {
+    const { blueprint, publication } = await verifyAdoptionReceipt(project);
+    const stableId = `component:${project}/publication`;
+    expect(blueprint.components).toContainEqual(expect.objectContaining({
+      stable_id: stableId,
+      kind: "project-content",
+      path: publication,
+    }));
+    expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+      id: stableId,
+      source_paths: [publication],
+    }));
+  });
+
+  it.each([
+    ["annotation-workbench", "annotation-workbench-service", "ml-pipelines/annotation-workbench-service"],
+    ["recipe-site", "recipe-parsing-pipeline", "ml-pipelines/recipe-parsing"],
+    ["work-graph", "work-graph", "infra/work-graph"],
+  ])("retains project ownership of %s code", async (project, id, path) => {
+    const { blueprint } = await verifyAdoptionReceipt(project);
+    expect(blueprint.components).toContainEqual(expect.objectContaining({
+      stable_id: `component:${project}/${id}`,
+      template_ownership: "project",
+      path,
+    }));
+  });
+});
