@@ -41,6 +41,7 @@ read_token() {
 }
 
 save_token() {
+  local agent_name=$1
   # Restrict the alphabet before feeding the macOS security command interpreter.
   [[ $token =~ ^pst_[A-Za-z0-9+/=_-]+::[A-Za-z0-9+/=_-]+$ ]] || return 1
   if [[ ${PROTON_AGENT_STORE:-desktop} == systemd ]]; then
@@ -50,7 +51,7 @@ save_token() {
     printf 'add-generic-password -U -s %s -a "%s" -w "%s"\n' "$service" "$account" "$token" |
       security -i >/dev/null 2>&1 || return 1
   else
-    printf %s "$token" | secret-tool store --label="Proton Pass agent ($1)" application "$service" user "$account" || return 1
+    printf %s "$token" | secret-tool store --label="Proton Pass agent ($agent_name)" application "$service" user "$account" || return 1
   fi
   [[ $(read_token) == "$token" ]]
 }
