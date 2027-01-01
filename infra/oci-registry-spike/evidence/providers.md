@@ -194,8 +194,14 @@ release round trip into zot passed. A separate [publisher test](https://github.c
 verified the archive hash and both offline signatures with an ephemeral
 key. Both private packages returned HTTP 404 after cleanup.
 
-Bootstrap private packages with the owner identity. Verify the repository's
-Actions grant and fork isolation separately before enabling private releases.
+On 1 January 2027 the [private Actions canary](https://github.com/Robbie-Palmer/hq/actions/runs/53179903940)
+used the repository token after the owner granted write access. It checked
+private visibility, pulled the expected marker bytes and added the
+`actions-verified` tag to the same digest. Anonymous reads failed before
+and after the write. The owner-bootstrapped package remains private.
+
+Verify fork isolation before granting access to sensitive releases. The
+marker test did not publish a signed archive with the workflow identity.
 
 ## Production gate
 

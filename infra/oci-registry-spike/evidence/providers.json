@@ -23,7 +23,7 @@
   },
   "scoreOrder": ["operations", "upgradesAndSecurity", "community", "incidentAndSupport", "portability", "migration", "failureContainment"],
   "providers": {
-    "ghcr": {"scores": [3,3,3,2,2,2,1], "serviceUsd": null, "imageOnlyUsd": 0, "gate": "verify-actions-grant-and-metadata"},
+    "ghcr": {"scores": [3,3,3,2,2,2,1], "serviceUsd": null, "imageOnlyUsd": 0, "gate": "verify-fork-isolation-and-metadata"},
     "dockerHubPro": {"scores": [3,3,3,2,2,2,2], "serviceUsd": 11, "gate": "confirm-fair-use-and-signed-export"},
     "ecr": {"scores": [3,3,3,3,2,2,2], "serviceUsd": 26, "gate": "test-private-publish-and-signed-export"},
     "googleArtifactRegistry": {"scores": [3,3,3,2,2,1,2], "serviceUsd": 46, "gate": "repeat-with-valid-subject-descriptors"},
@@ -42,6 +42,7 @@
     "alpine": {"digest": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab", "blobs": 56, "bytes": 28457998, "hubToZotImportSeconds": 0.386, "reexportIdentical": true},
     "ghcrPublic": {"run": "https://github.com/Robbie-Palmer/hq/actions/runs/52971663764", "passed": ["publication", "helm", "kitops", "cosign-blob", "signed-statement", "fallback-tag", "zot-restore"], "privateAccessVerified": false, "cleanupRun": "https://github.com/Robbie-Palmer/hq/actions/runs/52972351619", "postDeleteStatus": 404},
     "ghcrPrivate": {"publisher": "owner-classic-token", "anonymousDenied": true, "secondCredentialStatus": 403, "zotRestore": true, "archiveSignaturesVerified": true, "postDeleteStatuses": [404, 404]},
-    "managedNotRun": ["private-actions-grant", "conformance", "concurrent-writes", "signed-promotion", "retention", "outage-recovery"]
+    "ghcrActions": {"run": "https://github.com/Robbie-Palmer/hq/actions/runs/53179903940", "date": "2027-01-01", "visibility": "private", "passed": ["marker-read", "tag-write", "anonymous-denial-before-and-after"]},
+    "managedNotRun": ["fork-isolation", "private-actions-signed-release", "conformance", "concurrent-writes", "signed-promotion", "retention", "outage-recovery"]
   }
 }
