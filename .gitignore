@@ -31,6 +31,7 @@ packages/finance-portfolio/reports/
 lighthouse-reports/
 playwright-report/
 test-results/
+/python/apps/virgin-tv-remote/coverage.xml
 .shared-task-cache-*/
 .pnpm-approved-builds.json
 trivy-rendered-kubernetes/

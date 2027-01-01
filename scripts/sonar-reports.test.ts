@@ -334,6 +334,15 @@ it.each([
   expect(plan([file], "pull_request").homelab).toBe(true);
 });
 
+it("collects Virgin TV coverage on controller-only changes", () => {
+  const project = "python/apps/virgin-tv-remote";
+  expect(plan([`${project}/schedule.py`], "pull_request")).toMatchObject({
+    shards: ["native-python"],
+    tasks: [`//${project}:test`],
+  });
+  expect(inventory().get("native-python")).toContain(`${project}/coverage.xml`);
+});
+
 it("skips unrelated suites on PRs and retains full baseline and fallback runs", () => {
   expect(plan(["README.md"], "pull_request")).toMatchObject({
     site: false, finance: false, shards: [], tasks: [], homelab: false,
