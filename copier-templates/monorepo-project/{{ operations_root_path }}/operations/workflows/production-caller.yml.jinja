@@ -28,7 +28,7 @@ jobs:
     with:
       action: production-plan
       operations_root: {{ operations_root_path | tojson }}
-      github_environment: {{ blueprint.rollout.stateful_operations.production.github_environment | tojson }}
+      github_environment: {{ blueprint.rollout.stateful_operations.production.plan_github_environment | default(blueprint.rollout.stateful_operations.production.github_environment) | tojson }}
       secret_config_ref: {{ blueprint.rollout.stateful_operations.production.plan_secret_config_ref | tojson }}
       checkout_ref: {% raw %}${{ github.sha }}{% endraw %}
       plan_artifact: {{ blueprint.project.id }}-production-plan

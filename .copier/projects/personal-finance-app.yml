@@ -928,6 +928,7 @@ blueprint:
         deploy: mise //infra/personal-finance:deploy:production
         github_environment: production-personal-finance
         migrate: mise //infra/personal-finance:db:migrate:production
+        plan_github_environment: production-personal-finance-plan
         plan_secret_config_ref: doppler://personal-finance/ops
         rollback: mise //infra/personal-finance:rollback:production
         smoke: mise //infra/personal-finance:smoke:production
