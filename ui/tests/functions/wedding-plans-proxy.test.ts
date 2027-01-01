@@ -21,6 +21,75 @@ afterEach(() => {
 });
 
 describe("wedding plan proxy", () => {
+  it("keeps owner cookies out of guest voting and derives the source from Pages", async () => {
+    const send = vi.fn(async (_req: Request) => new Response("ok"));
+    vi.stubGlobal("fetch", send);
+    const guestId = crypto.randomUUID();
+    const vote = new Request(
+      "https://example.test/api/wedding-plans/v1/guest-playlists/party/votes",
+      {
+        method: "POST",
+        headers: {
+          cookie: "__Secure-wedding-planner.session_token=private",
+          authorization: "Bearer synthetic-invite-token",
+          "x-wedding-guest-id": guestId,
+          "cf-connecting-ip": "192.0.2.20",
+          "x-wedding-source": "spoofed",
+        },
+      },
+    );
+    await onRequest({ request: vote, env });
+    const headers = send.mock.calls[0]?.[0].headers;
+    expect(headers?.has("cookie")).toBe(false);
+    expect(headers?.get("authorization")).toBe("Bearer synthetic-invite-token");
+    expect(headers?.get("x-wedding-guest-id")).toBe(guestId);
+    expect(headers?.get("x-wedding-source")).toBe("192.0.2.20");
+  });
+
+  it.each(["playlists/party", "guest-playlists/party"])(
+    "rejects query strings on %s before contacting the Worker",
+    async (path) => {
+      const send = vi.fn();
+      vi.stubGlobal("fetch", send);
+      const req = new Request(
+        `https://example.test/api/wedding-plans/v1/${path}?invite=private`,
+      );
+      expect((await onRequest({ request: req, env })).status).toBe(400);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([403, 404, 502])(
+    "hides edge error pages (%i) during rollout",
+    async (status) => {
+      vi.stubGlobal(
+        "fetch",
+        async () =>
+          new Response("<html>Access denied</html>", {
+            status,
+            headers: { "content-type": "text/html" },
+          }),
+      );
+      const result = await onRequest({ request, env });
+      expect(result.status).toBe(503);
+      expect(result.headers.get("cache-control")).toBe("no-store");
+      expect(await result.json()).toEqual({
+        error: { code: "service_unavailable" },
+      });
+    },
+  );
+
+  it("preserves an authenticated owner's missing-plan response", async () => {
+    const body = {
+      error: { code: "plan_missing" },
+      ownerEmail: "host@example.test",
+    };
+    vi.stubGlobal("fetch", async () => Response.json(body, { status: 404 }));
+    const result = await onRequest({ request, env });
+    expect(result.status).toBe(404);
+    expect(await result.json()).toEqual(body);
+  });
+
   it("forwards only the wedding cookie and redacts the trace path", async () => {
     const send = vi.fn(async (_req: Request) => new Response("ok"));
     vi.stubGlobal("fetch", send);
