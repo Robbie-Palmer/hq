@@ -972,33 +972,33 @@ components:
     project: "project:personal-digital-infrastructure"
     paths: [ "infra/account-foundation" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "account-foundation" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/backups"
     project: "project:personal-digital-infrastructure"
     paths: [ "backups" ]
     toolchains: [ "shell" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "backups" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/personal-archive"
     project: "project:personal-digital-infrastructure"
     paths: [ "infra/personal-archive" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "personal-archive" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/tailnet"
     project: "project:personal-digital-infrastructure"
     paths: [ "infra/tailnet" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "tailnet" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-finance-app/finance-tax-monitor"
     project: "project:personal-finance-app"

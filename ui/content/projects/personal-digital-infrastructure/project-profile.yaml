@@ -9,6 +9,23 @@ components:
   - id: "publication"
     name: "Personal Digital Infrastructure publication"
     kind: "project-content"
+  - id: "account-foundation"
+    name: "Account foundation"
+    kind: "terraform-root"
+    template_ownership: "project"
+  - id: "personal-archive"
+    name: "Personal archive"
+    kind: "terraform-root"
+    template_ownership: "project"
+  - id: "tailnet"
+    name: "Tailnet"
+    kind: "terraform-root"
+    template_ownership: "project"
+
+source_groups:
+  - id: "backups"
+    name: "Backup operations"
+    paths: [ "backups" ]
 
 layers:
   - layer: "governance"
