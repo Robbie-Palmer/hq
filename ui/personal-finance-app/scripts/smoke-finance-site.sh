@@ -21,6 +21,10 @@ check "$origin/assettracker" 200
 grep -Fq '<title>Asset Tracker</title>' "$body"
 check "$origin/assettracker/accounts" 200
 grep -Fq '<title>Accounts | Asset Tracker</title>' "$body"
+check "$origin/api/auth/capabilities" 200
+grep -Fq '"google"' "$body"
+check "$origin/api/auth/get-session" 200
+grep -qx 'null' "$body"
 for route in recipes projects api/recipes api/finance/auth/get-session; do
   check "$origin/$route" 404
 done

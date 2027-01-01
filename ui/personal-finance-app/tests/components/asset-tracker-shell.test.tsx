@@ -242,6 +242,9 @@ describe("AssetTrackerLayoutClient", () => {
       await screen.findByRole("complementary", { name: "Demo data" }),
     ).toHaveTextContent("These example balances and names are fictional");
 
+    expect(screen.getByRole("banner")).toHaveTextContent("Demo mode");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "About" })).toBeNull();
     await user.click(
       screen.getByRole("button", { name: "Personalise household" }),
     );
@@ -251,6 +254,8 @@ describe("AssetTrackerLayoutClient", () => {
         screen.queryByRole("complementary", { name: "Demo data" }),
       ).toBeNull();
     });
+    expect(screen.getByRole("banner")).toHaveTextContent("Demo mode");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeVisible();
   });
 
   it("reports a browser storage failure and can retry", async () => {

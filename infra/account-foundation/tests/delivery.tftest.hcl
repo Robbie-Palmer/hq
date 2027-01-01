@@ -357,8 +357,10 @@ run "wedding_planner_production_boundary" {
 
   assert {
     condition = (
-      doppler_project.managed["wedding-planner"].name == "wedding-planner" &&
-      !doppler_environment.managed["wedding-planner/prd"].personal_configs &&
+      !contains(keys(doppler_project.managed), "wedding-planner") &&
+      doppler_config.managed["personal-site/ops/ops_wedding_planner_prd"].name == "ops_wedding_planner_prd" &&
+      !doppler_environment.managed["personal-site/ops"].personal_configs &&
+      !contains(local.unimported_doppler_config_ids, "personal-site/ops/ops_wedding_planner_prd") &&
       github_repository_environment.managed["hq/production-wedding-planner"].reviewers[0].users == toset([8760191]) &&
       github_repository_environment_deployment_policy.managed["hq/production-wedding-planner/main"].branch_pattern == "main"
     )

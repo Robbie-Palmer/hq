@@ -52,6 +52,7 @@ Configs are split by environment and runtime/control boundary:
 | `stg_pages_env` | Shared PR preview runtime env vars | `preview-site-ui`, `preview-recipe-api` |
 | `stg_site_ui` | PR preview UI deploy credentials | `preview-site-ui` |
 | `stg_recipe_api` | PR preview Worker/API automation config | `preview-recipe-api` |
+| `ops_wedding_planner_prd` | Isolated Wedding Planner deployment and migration credentials | `production-wedding-planner` via a read-only config token |
 | `ops_preview_agent_access` | Access credential rotation and preview Playwright QA | `preview-agent-access` |
 | `cloudflare-token-bootstrap/ops_provisioner` | Separate account-token provisioning and Worker-secret handoff credentials | `production-cloudflare-token-bootstrap` |
 | `prd_pages_env` | Shared production runtime env vars | `production-site-ui`, `production-recipe-api`, `production-recipe-ingest` |
@@ -225,13 +226,14 @@ deploy credentials or privileged GCP credentials:
 ## GitHub environments
 
 The account-foundation registry owns these environment names and protection
-rules. Doppler remains the source for the values synchronized into them.
+rules. Doppler is the source of deployment credentials for these workflows.
 
 | GitHub environment | Doppler configs | Used by |
 | --- | --- | --- |
 | `preview-recipe-api` | `stg_recipe_api`, `stg_pages_env` | PR preview Worker/database jobs and preview cleanup |
 | `preview-site-ui` | `stg_site_ui`, `stg_pages_env` | PR preview Pages build/deploy and preview comment |
 | `preview-agent-access` | `ops_preview_agent_access` | Coding-agent credential rotation and one-run preview Playwright credentials |
+| `production-wedding-planner` | `ops_wedding_planner_prd` | Wedding Planner Worker deployment and migration via [direct Doppler access](../workers/wedding-planner-api/README.md#production-release) |
 | `production-recipe-api` | `prd_recipe_api`, `prd_site_ui`, `prd_pages_env` | Production recipe API deploy |
 | `production-recipe-ingest` | `prd_recipe_ingest`, `prd_site_ui`, `prd_pages_env` | Production recipe ingest Worker deploy |
 | `production-site-ui` | `prd_site_ui`, `prd_pages_env` | Production UI CI/CD and Cloudflare Images health check |
@@ -259,11 +261,16 @@ and `TF_API_TOKEN` masked. Mark `SSH_PUBLIC_KEY`,
 `BOOTSTRAP_SSH_CIDRS`, and `BOOTSTRAP_MODE_ENABLED` unmasked so the sync
 publishes them as GitHub environment variables.
 
-Run `scripts/sync-doppler-github-envs.sh` after any Doppler change that should
-reach GitHub Actions. The script reads Doppler visibility metadata: unmasked
-values become GitHub environment variables, while masked/restricted values
-become GitHub environment secrets. Pass one or more GitHub environment names to
-sync only those environments; omit them to sync every mapped environment.
+For `production-wedding-planner`, set only `DOPPLER_TOKEN` in the GitHub
+environment. Scope the read-only token to
+`personal-site/ops_wedding_planner_prd`. The workflow reads the config at
+deploy time. Keep its values in Doppler and skip the sync script.
+
+For environments mapped by `scripts/sync-doppler-github-envs.sh`, run the
+script after changing values in Doppler. It publishes unmasked values as
+GitHub environment variables and masked or restricted values as secrets.
+Pass one or more environment names to limit the sync, or omit them to sync
+every mapped environment.
 
 Restrict `preview-agent-access` deployments to the default branch. Its source
 config, `ops_preview_agent_access`, should contain:
