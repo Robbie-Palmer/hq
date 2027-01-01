@@ -813,8 +813,8 @@ importers:
   packages/finance-tax-rules:
     dependencies:
       '@saving-tool/hmrc-income-tax':
-        specifier: 3.0.1
-        version: 3.0.1
+        specifier: 3.4.0
+        version: 3.4.0
       finance-money:
         specifier: workspace:*
         version: link:../finance-money
@@ -5888,8 +5888,8 @@ packages:
     peerDependencies:
       rollup: ^1.20.0||^2.0.0
 
-  '@saving-tool/hmrc-income-tax@3.0.1':
-    resolution: {integrity: sha512-haX3XaGeHJMICztx0MbuXTGxfn4f9vf/RNcnXvcmy+VVhKBRhLgzJTbuGDY5NwLICj1Wp9c2E/OxqnCKxpLMvA==}
+  '@saving-tool/hmrc-income-tax@3.4.0':
+    resolution: {integrity: sha512-evg9ZTy4+t3wz+Ug2DKN3BH1OQQ/v1zmg23Cv8lbpDXwTu34eTNoGUmGcoY/2lN9GF/vzMJNQZxZ2A7Ux+/Jaw==}
 
   '@scarf/scarf@1.4.0':
     resolution: {integrity: sha512-xxeapPiUXdZAE3che6f3xogoJPeZgig6omHEy1rIY5WVsB3H2BHNnZH+gHG6x91SCWyQCzWGsuL2Hh3ClO5/qQ==}
@@ -15030,7 +15030,7 @@ snapshots:
       picomatch: 2.3.2
       rollup: 2.80.0
 
-  '@saving-tool/hmrc-income-tax@3.0.1': {}
+  '@saving-tool/hmrc-income-tax@3.4.0': {}
 
   '@scarf/scarf@1.4.0': {}
 

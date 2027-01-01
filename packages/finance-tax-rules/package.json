@@ -32,7 +32,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@saving-tool/hmrc-income-tax": "3.0.1",
+    "@saving-tool/hmrc-income-tax": "3.4.0",
     "finance-money": "workspace:*",
     "html-to-text": "^10.0.1",
     "microdiff": "^1.6.0",

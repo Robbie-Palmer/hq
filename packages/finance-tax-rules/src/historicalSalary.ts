@@ -7,6 +7,7 @@ import {
   type TaxYear,
 } from "@saving-tool/hmrc-income-tax";
 import { z } from "zod";
+import packageManifest from "../package.json" with { type: "json" };
 import { ruleDataset } from "./data";
 import {
   isoDateSchema,
@@ -220,7 +221,7 @@ const availableResultSchema = z.object({
   lineage: z.object({
     calculationVersion: z.literal("historical-salary-v2"),
     engineId: z.literal("saving-tool-annual-with-pay-period-ni-v2"),
-    engineVersion: z.literal("3.0.1"),
+    engineVersion: z.string().min(1),
     ruleDatasetVersion: z.string().min(1),
     taxYear: taxYearSchema,
     jurisdiction: jurisdictionSchema,
@@ -611,7 +612,7 @@ export function calculateHistoricalSalary(
     lineage: {
       calculationVersion: "historical-salary-v2",
       engineId: "saving-tool-annual-with-pay-period-ni-v2",
-      engineVersion: "3.0.1",
+      engineVersion: packageManifest.dependencies["@saving-tool/hmrc-income-tax"],
       ruleDatasetVersion: ruleDataset.datasetVersion,
       taxYear: request.taxYear,
       jurisdiction: request.jurisdiction,
