@@ -5,6 +5,7 @@ on:
     paths:
       - "infra/public-platform/**"
       - ".github/workflows/infra-ci.yml"
+      - ".github/workflows/infra-cd.yml"
 
 permissions: {}
 
@@ -34,6 +35,9 @@ jobs:
 
       - name: Check Terraform formatting
         run: mise run //infra/public-platform:format:check
+
+      - name: Test automatic deployment safeguards
+        run: mise run //infra/public-platform:test:automatic-plan
 
       - name: Validate Terraform
         run: mise run //infra/public-platform:lint

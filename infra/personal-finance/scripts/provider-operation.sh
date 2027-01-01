@@ -377,7 +377,7 @@ preview_smoke() {
     --output "$work_dir/v1-unauthenticated.json" --write-out '%{http_code}' "${common_headers[@]}" \
     --url "$preview_url/api/v1/households")"
   [[ "$v1_status" == "401" ]] || fail "preview v1 route did not reject an unauthenticated request"
-  correlation_id="$(git -C "$repository_root" rev-parse --short=12 HEAD)-$preview_slug"
+  correlation_id="$(git -C "$repository_root" rev-parse --short=12 HEAD)-$preview_slug-${GITHUB_RUN_ID:-$BASHPID}-${GITHUB_RUN_ATTEMPT:-1}"
   posthog_capture "personal_finance_preview_canary" "$correlation_id"
   jq --arg correlation_id "$correlation_id" '. + {telemetry_correlation_id: $correlation_id}' \
     "$context_path" >"$work_dir/context.json"
@@ -396,10 +396,14 @@ preview_telemetry() {
   make_work_dir
   correlation_id="$(jq -er '.telemetry_correlation_id' "$context_path")"
   write_bearer_config "$work_dir/posthog.curl" "$POSTHOG_PERSONAL_API_KEY"
-  for _ in {1..18}; do
+  local filters attempt
+  filters="$(jq -cn --arg id "$correlation_id" '[{key:"correlation_id",type:"event",operator:"exact",value:$id}]')"
+  # Ingestion can take several minutes. Filter before pagination on busy PR days.
+  for attempt in {1..31}; do
     request_json "$work_dir/posthog.curl" "$work_dir/events.json" --get \
       --url "${POSTHOG_HOST%/}/api/projects/$POSTHOG_PROJECT_ID/events/" \
       --data-urlencode "event=personal_finance_preview_canary" \
+      --data-urlencode "properties=$filters" \
       --data-urlencode "limit=20"
     if jq -e --arg correlation_id "$correlation_id" \
       'any(.results[]?; .properties.correlation_id == $correlation_id and .properties.classification == "synthetic-only")' \
@@ -407,7 +411,9 @@ preview_telemetry() {
       echo "Verified redacted preview telemetry for correlation $correlation_id."
       return
     fi
-    sleep 5
+    if ((attempt < 31)); then
+      sleep 10
+    fi
   done
   fail "PostHog did not return the preview telemetry correlation"
 }

@@ -61,6 +61,11 @@ jobs:
           working-directory: ./infra/public-platform
           skip-comment: true
 
+      - name: Block deletions and replacements in the deployment plan
+        run: mise run //infra/public-platform:check:automatic-plan
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+
       - name: Terraform Apply
         run: mise run //infra/public-platform:apply
         env:
