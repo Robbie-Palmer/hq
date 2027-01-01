@@ -29,7 +29,7 @@ for tag in image chart model worker release; do
   digest=$(oras resolve --oci-layout "source:$tag")
   target="$OCI_CANARY_REPOSITORY:fixture-$tag-${digest:7:16}"
   oras cp -r --from-oci-layout --to-distribution-spec v1.1-referrers-tag "${upload[@]}" "source:$tag" "$target"
-  oras cp -r --to-oci-layout --from-distribution-spec v1.1-referrers-tag "${download[@]}" "$target" "restored:$tag"
+  oras cp -r --to-oci-layout --from-distribution-spec v1.1-referrers-tag "${download[@]}" "$OCI_CANARY_REPOSITORY@$digest" "restored:$tag"
   test "$(oras resolve --oci-layout "restored:$tag")" = "$digest"
 done
 node "$OLDPWD/scripts/contract-fixtures.mjs" "$work" verify
