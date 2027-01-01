@@ -287,6 +287,20 @@ describe("multi-currency portfolio queries", () => {
   });
 });
 
+it("excludes recorded deposits and withdrawals from annual growth", () => {
+  const data = homeData();
+  data.snapshots.push({
+    accountId: "home",
+    date: "2025-01-01",
+    balance: 310000,
+  });
+  data.capitalFlows = [
+    { accountId: "home", date: "2024-02-01", amount: 12000, kind: "external" },
+    { accountId: "home", date: "2024-09-01", amount: -2000, kind: "external" },
+  ];
+  expect(getPortfolioAnnualReturn(buildRepository(data))).toBeCloseTo(0, 6);
+});
+
 describe("getPortfolioPositionSummary", () => {
   it("keeps gross property value and linked debt separate", () => {
     expect(getPortfolioPositionSummary(buildRepository(homeData()))).toEqual({

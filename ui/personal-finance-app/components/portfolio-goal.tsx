@@ -168,7 +168,11 @@ function usePortfolioGoal() {
 
 export function PortfolioGoal({
   showIncomeTools = true,
-}: Readonly<{ showIncomeTools?: boolean }>) {
+  section = "all",
+}: Readonly<{
+  showIncomeTools?: boolean;
+  section?: "all" | "target" | "spending" | "runway";
+}>) {
   const {
     accounts,
     netWorthData,
@@ -242,9 +246,8 @@ export function PortfolioGoal({
     }
   }
 
-  return (
-    <PortfolioGoalFrame showIncomeTools={showIncomeTools}>
-      <SpendingBaselineManager />
+  const renderTarget = () => (
+    <>
       <div
         id="fi-results"
         className="grid scroll-mt-4 gap-3 sm:grid-cols-2 lg:grid-cols-3"
@@ -422,20 +425,6 @@ export function PortfolioGoal({
         plannedRetirementDate={retirementDraft?.plannedRetirementDate}
         currency={baseCurrency}
       />
-      <FinancialRunwayChart runway={runway} currency={baseCurrency} />
-
-      <EmergencyFundPlanner />
-
-      <RunwayForecast />
-
-      {showIncomeTools && (
-        <IncomeExpenditureChart
-          incomeHistory={incomeHistory}
-          periods={periods}
-          currency={baseCurrency}
-        />
-      )}
-
       {target != null &&
         fiAnnualSavings != null &&
         expectedRealReturn != null && (
@@ -447,7 +436,18 @@ export function PortfolioGoal({
             currency={baseCurrency}
           />
         )}
-
+    </>
+  );
+  const renderSpending = () => (
+    <>
+      <SpendingBaselineManager />
+      {showIncomeTools && (
+        <IncomeExpenditureChart
+          incomeHistory={incomeHistory}
+          periods={periods}
+          currency={baseCurrency}
+        />
+      )}
       {periods.length > 0 ? (
         <div className="min-w-0 space-y-2">
           <div>
@@ -538,6 +538,31 @@ export function PortfolioGoal({
         </div>
       ) : (
         <EmptyReconciliation hasIncome={incomeHistory.length > 0} />
+      )}
+    </>
+  );
+  const renderRunway = () => (
+    <>
+      <FinancialRunwayChart runway={runway} currency={baseCurrency} />
+      {section === "all" && <EmergencyFundPlanner />}
+      <RunwayForecast />
+    </>
+  );
+  const panels = {
+    target: renderTarget,
+    spending: renderSpending,
+    runway: renderRunway,
+  };
+  return (
+    <PortfolioGoalFrame showIncomeTools={showIncomeTools}>
+      {section === "all" ? (
+        <>
+          {renderTarget()}
+          {renderSpending()}
+          {renderRunway()}
+        </>
+      ) : (
+        panels[section]()
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </PortfolioGoalFrame>

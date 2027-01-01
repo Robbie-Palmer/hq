@@ -556,6 +556,17 @@ export function DataControls({
               onFile={handleBackupFile}
             />
           )}
+          {showSettings && workspace === "demo" && (
+            <Button
+              type="button"
+              variant={confirming === "reset" ? "destructive" : "outline"}
+              onClick={handleReset}
+            >
+              {confirming === "reset"
+                ? "Discard demo edits and restart?"
+                : "Start fresh demo"}
+            </Button>
+          )}
           {showSettings && workspace === "local" && (
             <DestructiveDataActions
               hasLocalChanges={hasLocalChanges}

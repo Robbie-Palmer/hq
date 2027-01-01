@@ -106,6 +106,55 @@ export function getDemoAssetTrackerData(): AssetTrackerData {
     ],
     transfers,
     capitalFlows: [
+      // Opening capital, later deposits and withdrawals from outside the household.
+      {
+        accountId: "vanguard-global-all-cap",
+        date: "2020-06-01",
+        amount: 5000,
+        kind: "external",
+      },
+      {
+        accountId: "old-mutual-pension",
+        date: "2020-06-01",
+        amount: 12000,
+        kind: "external",
+      },
+      {
+        accountId: "nationwide-current",
+        date: "2020-06-01",
+        amount: 3200,
+        kind: "external",
+      },
+      {
+        accountId: "marcus-savings",
+        date: "2021-06-01",
+        amount: 2000,
+        kind: "external",
+      },
+      {
+        accountId: "trading-212-isa",
+        date: "2022-06-01",
+        amount: 3000,
+        kind: "external",
+      },
+      {
+        accountId: "nationwide-current",
+        date: "2022-12-01",
+        amount: -500,
+        kind: "external",
+      },
+      {
+        accountId: "home",
+        date: "2023-03-01",
+        amount: 57000,
+        kind: "external",
+      },
+      {
+        accountId: "cardiff-property",
+        date: "2024-06-01",
+        amount: 300000,
+        kind: "external",
+      },
       {
         accountId: "nationwide-current",
         date: "2024-12-01",
@@ -131,6 +180,26 @@ export function getDemoAssetTrackerData(): AssetTrackerData {
           "Compare committed preparation work with two possible ways to add space.",
         labels: ["home", "2027"],
         targetDate: "2027-09-01",
+        checklistItems: [
+          {
+            id: "compare-builder-quotes",
+            title: "Compare builder quotes",
+            category: "suppliers",
+            owner: "Alex",
+            priority: "high",
+            status: "in_progress",
+            dependencyIds: [],
+            financialLinks: [],
+            schedule: { kind: "due_date", dueDate: "2027-04-01" },
+            statusHistory: [
+              {
+                status: "in_progress",
+                changedAt: "2027-01-01T12:00:00Z",
+                changedBy: "Alex",
+              },
+            ],
+          },
+        ],
       },
     ],
     futureCashFlows: [
@@ -552,7 +621,6 @@ export function getDemoAssetTrackerData(): AssetTrackerData {
           propertyAccountId: "home",
           snapshotDate: "2024-12-01",
         },
-        decisionRecordId: "five-year-fix-decision",
       },
     ],
     decisionRecords: [

@@ -62,7 +62,7 @@ const destinationGroups: readonly DestinationGroup[] = [
       },
       {
         href: "/assettracker/history",
-        label: "History",
+        label: "Portfolio history",
         icon: FileClockIcon,
       },
       {
