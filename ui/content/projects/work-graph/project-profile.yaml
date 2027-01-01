@@ -6,6 +6,9 @@ project:
   kind: "service"
 
 components:
+  - id: "publication"
+    name: "Work Graph publication"
+    kind: "project-content"
   - id: "work-graph-api"
     name: "Work Graph API"
     kind: "worker"
@@ -24,6 +27,7 @@ components:
   - id: "work-graph"
     name: "Work Graph infrastructure"
     kind: "terraform-root"
+    template_ownership: "project"
 
 layers:
   - layer: "governance"

@@ -6,6 +6,9 @@ project:
   kind: "service"
 
 components:
+  - id: "publication"
+    name: "Agentic Code Review publication"
+    kind: "project-content"
   - id: "ai-review-domain"
     name: "AI review domain"
     kind: "typescript-package"

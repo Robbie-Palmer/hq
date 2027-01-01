@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "commercial-knowledge-graph"
+  name: "Commercial Knowledge Graph"
+  kind: "application"
+
+components:
+  - id: "publication"
+    name: "Commercial Knowledge Graph publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

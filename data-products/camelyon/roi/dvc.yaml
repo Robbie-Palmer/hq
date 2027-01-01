@@ -2,6 +2,9 @@ stages:
   acquire_publisher_metadata:
     cmd: uv run --locked camelyon-roi-product acquire_metadata
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts/source.json
       - pyproject.toml
@@ -9,12 +12,15 @@ stages:
       - src/camelyon_roi_product/cli.py
       - src/camelyon_roi_product/models.py
       - src/camelyon_roi_product/product.py
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/metadata
   acquire_annotation_archives:
     cmd: uv run --locked camelyon-roi-product acquire_annotation_archives
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts/source.json
       - pyproject.toml
@@ -22,7 +28,7 @@ stages:
       - src/camelyon_roi_product/cli.py
       - src/camelyon_roi_product/models.py
       - src/camelyon_roi_product/product.py
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/raw/CAMELYON16/training/lesion_annotations.zip
       - data/raw/CAMELYON16/testing/lesion_annotations.zip
@@ -30,6 +36,9 @@ stages:
   publish_native_contract:
     cmd: uv run --locked camelyon-roi-product publish
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts/source.json
       - data/metadata
@@ -38,7 +47,7 @@ stages:
       - data/raw/CAMELYON17/training/lesion_annotations.zip
       - pyproject.toml
       - src/camelyon_roi_product
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/native-records.jsonl
       - outputs/artifact-references.json
@@ -47,6 +56,9 @@ stages:
   index_native_annotations:
     cmd: uv run --locked camelyon-roi-product index_annotations
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts/source.json
       - data/raw/CAMELYON16/training/lesion_annotations.zip
@@ -57,7 +69,7 @@ stages:
       - src/camelyon_roi_product/cli.py
       - src/camelyon_roi_product/models.py
       - src/camelyon_roi_product/product.py
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/lesion-annotations.jsonl
     metrics:

@@ -121,18 +121,9 @@ function residualLabel(
 }
 
 export type ExposureScope =
-  | "all"
-  | "financial"
-  | "investments"
-  | "cash"
-  | "fund";
+  "all" | "financial" | "investments" | "cash" | "fund";
 export type ExposureDimension =
-  | "allocation"
-  | "holding"
-  | "country"
-  | "region"
-  | "currency"
-  | "sector";
+  "allocation" | "holding" | "country" | "region" | "currency" | "sector";
 export type SourceWeights = {
   ids: Set<string>;
   fractions?: Map<string, number>;

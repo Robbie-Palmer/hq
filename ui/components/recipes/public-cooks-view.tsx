@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AuthButton } from "@/components/recipes/auth-button";
-import { CookConnectionList } from "@/components/recipes/cook-connection-list";
+import { CookConnectionSummary } from "@/components/recipes/cook-connection-list";
 import { RecipeAvatar } from "@/components/recipes/recipe-avatar";
 import { RecipeThumb } from "@/components/recipes/recipe-card";
 import { RecipeQueryStatus } from "@/components/recipes/recipe-load-state";
@@ -156,43 +156,36 @@ function CookProfile({
   const firstName = cook.name.trim().split(/\s+/)[0] || "This cook";
   return (
     <div>
-      <Button asChild variant="ghost" className="-ml-3 mb-6">
-        <Link href="/recipes/cooks">
-          <ArrowLeft /> All cooks
-        </Link>
-      </Button>
-      <header className="flex flex-col gap-5 border-b border-dashed border-[var(--line-strong)] pb-8 sm:flex-row sm:items-center">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
+        <Button asChild variant="ghost" className="-ml-3">
+          <Link href="/recipes/cooks">
+            <ArrowLeft /> All cooks
+          </Link>
+        </Button>
+        <FollowCookAction cook={cook} currentUserId={currentUserId} />
+      </div>
+      <header className="flex items-center gap-3 sm:gap-5 border-b border-dashed border-[var(--line-strong)] pb-4 sm:pb-8">
         <RecipeAvatar
           name={cook.name}
           image={cook.image}
           size={88}
-          className="shadow-[var(--paper-shadow)]"
+          className="shadow-[var(--paper-shadow)] max-sm:size-14! max-sm:text-3xl!"
         />
         <div className="min-w-0 flex-1">
-          <p className="rt-mono text-[var(--terracotta)]">Cook profile</p>
-          <h1 className="rt-display mt-2 text-5xl sm:text-6xl">
+          <p className="rt-mono hidden sm:block text-[var(--terracotta)]">
+            Cook profile
+          </p>
+          <h1 className="rt-display mt-1 text-3xl [overflow-wrap:anywhere] sm:mt-2 sm:text-6xl">
             {firstName}’s{" "}
             <span className="text-[var(--terracotta)]">recipe activity.</span>
           </h1>
-          <p className="rt-body mt-2 text-[var(--ink-2)]">
+          <p className="rt-body hidden sm:block mt-2 text-[var(--ink-2)]">
             Public recipes this cook has recently added.
           </p>
         </div>
-        <FollowCookAction cook={cook} currentUserId={currentUserId} />
       </header>
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <CookConnectionList
-          label="Followers"
-          cooks={cook.followers}
-          count={cook.followersCount}
-        />
-        <CookConnectionList
-          label="Following"
-          cooks={cook.following}
-          count={cook.followingCount}
-        />
-      </div>
-      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+      <CookConnectionSummary cook={cook} />
+      <div className="mt-5 grid gap-4 sm:mt-8 sm:grid-cols-2">
         {cook.activity.map((item) => {
           const recipe = savedRecipeCard(item.recipe);
           return (
@@ -252,7 +245,7 @@ function CookDirectoryResults({
   }
 
   return (
-    <div className="mt-10 grid gap-4 md:grid-cols-2">
+    <div className="mt-5 sm:mt-10 grid gap-4 md:grid-cols-2">
       {cooks.map((cook) => (
         <CookCard key={cook.id} cook={cook} />
       ))}
@@ -265,7 +258,7 @@ function CookDirectory({ cooks }: Readonly<{ cooks: PublicCookSummary[] }>) {
     <>
       <header className="max-w-3xl">
         <p className="rt-mono text-[var(--terracotta)]">Cooks</p>
-        <h1 className="rt-display mt-3 text-6xl sm:text-7xl">
+        <h1 className="rt-display mt-3 text-4xl sm:text-7xl">
           Meet the people{" "}
           <span className="text-[var(--terracotta)]">behind the recipes.</span>
         </h1>
@@ -352,7 +345,7 @@ export function PublicCooksView() {
         hasData={result.data !== undefined}
         subject={subject.toLowerCase()}
       />
-      <div className="container mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:py-14">
+      <div className="container mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:py-14">
         <CooksContent
           cooks={directory.data ?? []}
           error={fatalCooksError(result.data, result.error, subject)}

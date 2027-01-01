@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import os
 import urllib.request
 import zipfile
@@ -13,6 +12,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 from data_artifacts import files as artifact_files
+from data_artifacts.files import file_digest
 
 from camelyon_roi_product.models import (
     AnnotationArchive,
@@ -27,14 +27,6 @@ from camelyon_roi_product.product import PROJECT_DIR, ProductError, _read_json
 
 EXPECTED_XML_SLIDES = 209
 EXPECTED_LESION_ANNOTATIONS = 4865
-
-
-def _digest(path: Path, algorithm: str) -> str:
-    value = hashlib.new(algorithm)
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            value.update(chunk)
-    return value.hexdigest()
 
 
 class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -85,7 +77,7 @@ def _temporary_download_path(destination: Path) -> Path:
 
 def _verify_metadata_file(source: MetadataSource, destination: Path) -> None:
     _download(str(source.url), destination)
-    if _digest(destination, "sha256") != source.sha256:
+    if file_digest(destination, "sha256") != source.sha256:
         raise ProductError(f"official metadata changed: {source.source_id}")
 
 
@@ -105,7 +97,7 @@ def acquire_metadata(root: Path = PROJECT_DIR) -> int:
     for source in contract.metadata_sources:
         destination = directory / source.source_id
         if destination.is_file():
-            if _digest(destination, "sha256") == source.sha256:
+            if file_digest(destination, "sha256") == source.sha256:
                 continue
             raise ProductError(f"existing publisher metadata differs: {source.source_id}")
         temporary = _temporary_download_path(destination)
@@ -135,8 +127,8 @@ def _acquire_archive(archive: AnnotationArchive, root: Path) -> Path:
     if destination.is_file():
         if (
             destination.stat().st_size == archive.bytes
-            and _digest(destination, "md5") == archive.md5
-            and _digest(destination, "sha256") == archive.sha256
+            and file_digest(destination, "md5") == archive.md5
+            and file_digest(destination, "sha256") == archive.sha256
         ):
             return destination
         raise ProductError(f"existing annotation archive differs: {archive.path}")
@@ -155,9 +147,9 @@ def _acquire_archive(archive: AnnotationArchive, root: Path) -> Path:
 def _require_archive_matches(path: Path, archive: AnnotationArchive) -> None:
     if path.stat().st_size != archive.bytes:
         raise ProductError(f"annotation archive byte count differs: {archive.path}")
-    if _digest(path, "md5") != archive.md5:
+    if file_digest(path, "md5") != archive.md5:
         raise ProductError(f"annotation archive MD5 differs: {archive.path}")
-    if _digest(path, "sha256") != archive.sha256:
+    if file_digest(path, "sha256") != archive.sha256:
         raise ProductError(f"annotation archive SHA-256 differs: {archive.path}")
 
 
@@ -173,7 +165,7 @@ def _artifact_matches(path: Path, artifact: ArtifactReference) -> bool:
         path.is_file()
         and not path.is_symlink()
         and path.stat().st_size == artifact.bytes
-        and _digest(path, "md5") == artifact.md5
+        and file_digest(path, "md5") == artifact.md5
     )
 
 

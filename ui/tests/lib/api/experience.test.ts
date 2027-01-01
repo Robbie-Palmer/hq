@@ -13,7 +13,7 @@ describe("getAllExperience", () => {
     );
 
     expect(terminalIndustries).toMatchObject({
-      title: "Principal Software Engineer & Engineering Manager",
+      title: "Principal Architect",
       startDate: "2024-05",
       previousTitles: [
         {
@@ -21,9 +21,26 @@ describe("getAllExperience", () => {
           startDate: "2024-05",
           endDate: "2026-03",
         },
+        {
+          title: "Principal Software Engineer & Engineering Manager",
+          startDate: "2026-03",
+          endDate: "2026-11",
+        },
       ],
     });
     expect(terminalIndustries?.endDate).toBeUndefined();
+    expect(terminalIndustries?.technologies).toEqual(
+      expect.arrayContaining([
+        "FastAPI",
+        "React",
+        "TanStack Query",
+        "Kafka",
+        "Quix Streams",
+        "Strimzi",
+        "Amazon S3",
+        "dbt",
+      ]),
+    );
   });
 });
 

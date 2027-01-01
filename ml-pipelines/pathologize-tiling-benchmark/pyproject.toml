@@ -104,6 +104,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["A", "ANN", "ARG", "B", "C4", "C90", "E", "F", "I", "N", "PERF", "PTH", "RUF", "S", "SIM", "T20", "TRY", "UP"]
+extend-select = ["TID251"]
 ignore = [
     "T201",   # stdout is the CLI interface.
     "TRY003", # Experiment failures name the violated case contract.
@@ -112,10 +113,16 @@ ignore = [
 [tool.ruff.lint.mccabe]
 max-complexity = 12
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"pathologize_tiler.decode_dicom_frames_nvimagecodec".msg = "Use a CUDA path that retains decoded buffers through GPU completion."
+"pathologize_tiler.cuda.decode_dicom_frames_nvimagecodec".msg = "Use a CUDA path that retains decoded buffers through GPU completion."
+"cupy.cuda.UnownedMemory".msg = "Keep raw CUDA pointer wrapping inside a reviewed lifetime-managed adapter."
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 "src/pathologize_tiling_benchmark/gpu_benchmark.py" = [
     "ANN401", # CuPy and nvImageCodec expose dynamic CUDA array types.
+    "TID251", # Synchronizes the stream before releasing decoded buffers.
 ]
 "src/pathologize_tiling_benchmark/tiff_gpu_benchmark.py" = [
     "ANN401", # cuCIM, CuPy, and tifffile expose dynamic runtime types.
@@ -123,4 +130,5 @@ max-complexity = 12
 "src/pathologize_tiling_benchmark/model_loader_benchmark.py" = [
     "ANN401", # PyTorch, CuPy, nvImageCodec, and NVML are optional dynamic runtimes.
     "PERF401", # The explicit experiment matrix keeps case construction readable.
+    "TID251", # The in-flight queue owns decoded buffers until GPU completion.
 ]

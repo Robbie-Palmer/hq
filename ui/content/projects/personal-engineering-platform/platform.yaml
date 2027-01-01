@@ -2,28 +2,96 @@ schema_version: 1
 project: "personal-engineering-platform"
 catalog:
   records:
-    - id: "system:personal-engineering-platform/platform"
-      kind: "system"
-      name: "Personal Engineering Platform"
-      project: "project:personal-engineering-platform"
-      source_paths:
-        - ".mise.toml"
-        - "scripts/check-monorepo-layout.ts"
-        - "packages/browser-base"
-        - "packages/node-base"
-        - "packages/platform-contracts"
-        - "packages/project-economics-domain"
-        - "packages/project-generator"
-        - "packages/ts-base"
-        - "packages/ui"
-        - "infra/project-modules"
-        - "ui/content/projects/personal-engineering-platform"
-      relations:
-        - type: "part_of"
-          target: "project:personal-engineering-platform"
+    - id: system:personal-engineering-platform/platform
       decision_refs:
-        - "personal-engineering-platform:032-monorepo-project-package-layout"
-        - "personal-engineering-platform:047-deployment-maturity-contract"
+        - personal-engineering-platform:032-monorepo-project-package-layout
+        - personal-engineering-platform:047-deployment-maturity-contract
+      relations:
+        - type: part_of
+          target: project:personal-engineering-platform
+      kind: system
+      name: Personal Engineering Platform
+      project: project:personal-engineering-platform
+      source_paths:
+        - .agents
+        - .claude
+        - .coderabbit.yaml
+        - .config
+        - .copier
+        - .gitattributes
+        - .github
+        - .gitignore
+        - .husky
+        - .markdownlint.json
+        - .markdownlintignore
+        - .mise.toml
+        - .remarkignore
+        - .remarkrc.js
+        - .trivyignore.yaml
+        - .vale
+        - .vale.audit.ini
+        - .vale.ini
+        - .yamllint
+        - AGENTS.md
+        - CLAUDE.md
+        - CONTRIBUTING.md
+        - LICENSE
+        - README.md
+        - SECURITY.md
+        - _typos.toml
+        - api-governance
+        - biome.json
+        - codecov.yml
+        - cpp/.clang-format
+        - cpp/.clang-tidy
+        - cpp/.editorconfig
+        - cpp/README.md
+        - cpp/mise.toml
+        - data-pipelines/README.md
+        - docs
+        - infra/README.md
+        - infra/bootstrap
+        - infra/cloudflare-access
+        - infra/oci-r2-artifact-spike
+        - infra/oci-registry-spike
+        - infra/project-modules
+        - infra/public-platform
+        - knip.json
+        - mise.lock
+        - ml-pipelines/.env.example
+        - ml-pipelines/README.md
+        - ml-pipelines/dvc-tool
+        - ml-pipelines/mise.toml
+        - ml-pipelines/scripts
+        - package.json
+        - packages/browser-base
+        - packages/cedar-authorization
+        - packages/data-artifacts
+        - packages/drizzle-postgres
+        - packages/drizzle-tooling
+        - packages/iso-codes
+        - packages/mdx-rendering
+        - packages/ml-evaluation
+        - packages/node-base
+        - packages/object-storage
+        - packages/observability
+        - packages/openrouter-client
+        - packages/platform-contracts
+        - packages/project-economics-domain
+        - packages/project-generator
+        - packages/ts-base
+        - packages/ui
+        - patches
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - pyproject.toml
+        - renovate.json
+        - scripts
+        - scripts/check-monorepo-layout.ts
+        - sonar-project.properties
+        - t3.json
+        - ui/content/projects/personal-engineering-platform
+        - uv.lock
     - id: "component:personal-engineering-platform/project-economics-domain"
       kind: "component"
       name: "Project economics domain"
@@ -151,9 +219,11 @@ catalog:
       project: project:recipe-site
       source_paths:
         - ml-pipelines/recipe-dataset
+        - ml-pipelines/recipe-parsing
         - packages/recipe-db
         - packages/recipe-domain
         - packages/recipe-parsing
+        - ui/content/projects/recipe-site
         - workers/recipe-api
         - workers/recipe-ingest
     - id: "component:recipe-site/web"
@@ -301,6 +371,7 @@ catalog:
       source_paths:
         - ml-pipelines/writing-editor-evaluation
         - packages/writing-editor-domain
+        - ui/content/projects/agent-first-writing
     - id: component:agent-first-writing/writing-editor-domain
       kind: component
       name: Writing editor domain
@@ -326,6 +397,7 @@ catalog:
       source_paths:
         - ml-pipelines/ai-review-evaluation
         - packages/ai-review-domain
+        - ui/content/projects/agentic-code-review
     - id: component:agentic-code-review/ai-review-domain
       kind: component
       name: AI review domain
@@ -422,6 +494,7 @@ catalog:
         - packages/work-graph-cli
         - packages/work-graph-db
         - packages/work-graph-domain
+        - ui/content/projects/work-graph
         - workers/work-graph-api
         - workers/work-graph-observer
     - id: component:work-graph/work-graph
@@ -483,6 +556,10 @@ catalog:
       name: Personal Digital Infrastructure
       project: project:personal-digital-infrastructure
       source_paths:
+        - backups
+        - infra/account-foundation
+        - infra/personal-archive
+        - infra/tailnet
         - ui/content/projects/personal-digital-infrastructure
     - id: component:personal-digital-infrastructure/publication
       kind: component
@@ -855,6 +932,7 @@ catalog:
       source_paths:
         - ml-pipelines/annotation-workbench-service
         - ui/app/_projects/annotation-workbench
+        - ui/content/projects/annotation-workbench
     - id: component:annotation-workbench/annotation-workbench-service
       kind: component
       name: Annotation Workbench local service
@@ -874,6 +952,979 @@ catalog:
       relations:
         - type: part_of
           target: system:annotation-workbench/application
+    - id: component:personal-engineering-platform/bootstrap-infrastructure
+      kind: component
+      name: Bootstrap infrastructure
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/bootstrap
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/browser-base
+      kind: component
+      name: Browser base
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/browser-base
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/cedar-authorization
+      kind: component
+      name: Cedar authorization
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/cedar-authorization
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/cloudflare-access
+      kind: component
+      name: Cloudflare Access
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/cloudflare-access
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/data-artifacts
+      kind: component
+      name: Data artifacts
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/data-artifacts
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/drizzle-postgres
+      kind: component
+      name: Drizzle Postgres
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/drizzle-postgres
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/drizzle-tooling
+      kind: component
+      name: Drizzle tooling
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/drizzle-tooling
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/iso-codes
+      kind: component
+      name: ISO codes
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/iso-codes
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/mdx-rendering
+      kind: component
+      name: MDX rendering
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/mdx-rendering
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/ml-evaluation
+      kind: component
+      name: ML evaluation
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/ml-evaluation
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/node-base
+      kind: component
+      name: Node base
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/node-base
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/object-storage
+      kind: component
+      name: Object storage
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/object-storage
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/observability
+      kind: component
+      name: Observability
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/observability
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/oci-r2-artifact-spike
+      kind: component
+      name: OCI R2 artifact spike
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/oci-r2-artifact-spike
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/oci-registry-spike
+      kind: component
+      name: OCI registry spike
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/oci-registry-spike
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/openrouter-client
+      kind: component
+      name: OpenRouter client
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/openrouter-client
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/platform-contracts
+      kind: component
+      name: Platform contracts
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/platform-contracts
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/public-platform
+      kind: component
+      name: Public platform
+      project: project:personal-engineering-platform
+      source_paths:
+        - infra/public-platform
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/ts-base
+      kind: component
+      name: TypeScript base
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/ts-base
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/ui
+      kind: component
+      name: Shared UI
+      project: project:personal-engineering-platform
+      source_paths:
+        - packages/ui
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/repository-governance
+      kind: component
+      name: Repository governance
+      project: project:personal-engineering-platform
+      source_paths:
+        - .agents
+        - .claude
+        - .coderabbit.yaml
+        - .config
+        - .copier
+        - .gitattributes
+        - .github
+        - .gitignore
+        - .husky
+        - .markdownlint.json
+        - .markdownlintignore
+        - .mise.toml
+        - .remarkignore
+        - .remarkrc.js
+        - .trivyignore.yaml
+        - .vale
+        - .vale.audit.ini
+        - .vale.ini
+        - .yamllint
+        - AGENTS.md
+        - CLAUDE.md
+        - CONTRIBUTING.md
+        - LICENSE
+        - README.md
+        - SECURITY.md
+        - _typos.toml
+        - api-governance
+        - biome.json
+        - codecov.yml
+        - data-pipelines/README.md
+        - docs
+        - infra/README.md
+        - knip.json
+        - mise.lock
+        - package.json
+        - patches
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - renovate.json
+        - scripts
+        - sonar-project.properties
+        - t3.json
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/cpp-workspace
+      kind: component
+      name: C++ workspace
+      project: project:personal-engineering-platform
+      source_paths:
+        - cpp/.clang-format
+        - cpp/.clang-tidy
+        - cpp/.editorconfig
+        - cpp/README.md
+        - cpp/mise.toml
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: component:personal-engineering-platform/python-pipeline-workspace
+      kind: component
+      name: Python pipeline workspace
+      project: project:personal-engineering-platform
+      source_paths:
+        - ml-pipelines/.env.example
+        - ml-pipelines/README.md
+        - ml-pipelines/dvc-tool
+        - ml-pipelines/mise.toml
+        - ml-pipelines/scripts
+        - pyproject.toml
+        - uv.lock
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
+    - id: system:agent-coordinator/platform
+      kind: system
+      name: Agent Coordinator
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-auth
+        - packages/agent-auth-mcp
+        - packages/agent-coordinator-domain
+        - packages/github-client
+        - ui/content/projects/agent-coordinator
+    - id: component:agent-coordinator/agent-auth
+      kind: component
+      name: Agent authentication
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-auth
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/agent-auth-mcp
+      kind: component
+      name: Agent authentication MCP server
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-auth-mcp
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/agent-coordinator-domain
+      kind: component
+      name: Agent Coordinator domain
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-coordinator-domain
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/github-client
+      kind: component
+      name: GitHub client
+      project: project:agent-coordinator
+      source_paths:
+        - packages/github-client
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/publication
+      kind: component
+      name: Agent Coordinator publication
+      project: project:agent-coordinator
+      source_paths:
+        - ui/content/projects/agent-coordinator
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: system:inbox-signal/application
+      kind: system
+      name: Inbox Signal
+      project: project:inbox-signal
+      source_paths:
+        - packages/inbox-signal-data
+        - ui/content/projects/inbox-signal
+    - id: component:inbox-signal/data
+      kind: component
+      name: Inbox Signal data
+      project: project:inbox-signal
+      source_paths:
+        - packages/inbox-signal-data
+      relations:
+        - type: part_of
+          target: system:inbox-signal/application
+    - id: component:inbox-signal/publication
+      kind: component
+      name: Inbox Signal publication
+      project: project:inbox-signal
+      source_paths:
+        - ui/content/projects/inbox-signal
+      relations:
+        - type: part_of
+          target: system:inbox-signal/application
+    - id: component:personal-digital-infrastructure/account-foundation
+      kind: component
+      name: Account foundation
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - infra/account-foundation
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
+    - id: component:personal-digital-infrastructure/personal-archive
+      kind: component
+      name: Personal archive
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - infra/personal-archive
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
+    - id: component:personal-digital-infrastructure/tailnet
+      kind: component
+      name: Tailnet
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - infra/tailnet
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
+    - id: component:personal-digital-infrastructure/backups
+      kind: component
+      name: Backup operations
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - backups
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
+    - id: system:pathologize/data-pipeline
+      kind: system
+      name: Pathologize
+      project: project:pathologize
+      source_paths:
+        - data-products/README.md
+        - data-products/airaqc/tcga-public-pilot
+        - data-products/bcss/semantic-segmentation
+        - data-products/camelyon/roi
+        - data-products/colorectal/multistain-epithelium
+        - data-products/cptac/lscc-public
+        - data-products/cryonuseg/frozen-he
+        - data-products/dvc-tasks.toml
+        - data-products/ega/matched-ffpe-frozen-single-cell
+        - data-products/gdc/tcga-image-genomics
+        - data-products/grandqc/mpp20
+        - data-products/gtex/histology
+        - data-products/mise.toml
+        - data-products/monusac/challenge-2020
+        - data-products/nci/bpv-v1
+        - data-products/nucls/corrected-single-rater
+        - data-products/paip2019/liver-roi
+        - data-products/panda/challenge-2020
+        - data-products/pannuke/published-folds
+        - data-products/pathologize/nucleus-analysis
+        - data-products/pathologize/roi-segmentation
+        - data-products/pathologize/slide-quality
+        - data-products/pathologize/stain-assay-provenance
+        - data-products/pathologize/tissue-segmentation
+        - data-products/proteomexchange/pxd064700
+        - data-products/r2-tasks.toml
+        - data-products/ruff.toml
+        - data-products/segpath/registered-if-masks
+        - data-products/sicapv2/mendeley-v2
+        - data-products/tasks.toml
+        - ml-pipelines/pathologize-benchmark-contracts
+        - ml-pipelines/pathologize-cell-analysis-benchmark
+        - ml-pipelines/pathologize-data-registry
+        - ml-pipelines/pathologize-slide-quality-benchmark
+        - ml-pipelines/pathologize-tiling-benchmark
+        - ml-pipelines/wsi-analysis
+        - packages/pathologize-data-products
+        - packages/pathologize-tiler
+        - packages/ultralytics-extensions
+        - ui/content/projects/pathologize
+    - id: component:pathologize/benchmark-contracts
+      kind: component
+      name: Benchmark contracts
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-benchmark-contracts
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/cell-analysis-benchmark
+      kind: component
+      name: Cell analysis benchmark
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-cell-analysis-benchmark
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/data-product-contracts
+      kind: component
+      name: Data product contracts
+      project: project:pathologize
+      source_paths:
+        - packages/pathologize-data-products
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/data-registry
+      kind: component
+      name: Data registry
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-data-registry
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/publication
+      kind: component
+      name: Pathologize publication
+      project: project:pathologize
+      source_paths:
+        - ui/content/projects/pathologize
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/slide-quality-benchmark
+      kind: component
+      name: Slide quality benchmark
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-slide-quality-benchmark
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/tiler
+      kind: component
+      name: Whole-slide image tiler
+      project: project:pathologize
+      source_paths:
+        - packages/pathologize-tiler
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/tiling-benchmark
+      kind: component
+      name: Tiling benchmark
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-tiling-benchmark
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/ultralytics-extensions
+      kind: component
+      name: Ultralytics extensions
+      project: project:pathologize
+      source_paths:
+        - packages/ultralytics-extensions
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/wsi-analysis
+      kind: component
+      name: Whole-slide image analysis
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/wsi-analysis
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/data-product-operations
+      kind: component
+      name: Data product operations
+      project: project:pathologize
+      source_paths:
+        - data-products/README.md
+        - data-products/dvc-tasks.toml
+        - data-products/mise.toml
+        - data-products/r2-tasks.toml
+        - data-products/ruff.toml
+        - data-products/tasks.toml
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/airaqc-tcga-data-product
+      kind: component
+      name: AIRAQc TCGA public-pilot data product
+      project: project:pathologize
+      source_paths:
+        - data-products/airaqc/tcga-public-pilot
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/bcss-semantic-segmentation-data-product
+      kind: component
+      name: BCSS semantic-segmentation source data
+      project: project:pathologize
+      source_paths:
+        - data-products/bcss/semantic-segmentation
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/camelyon-roi-data-product
+      kind: component
+      name: CAMELYON whole-slide ROI source data
+      project: project:pathologize
+      source_paths:
+        - data-products/camelyon/roi
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/colorectal-multistain-epithelium-data-product
+      kind: component
+      name: Colorectal multistain epithelium source data
+      project: project:pathologize
+      source_paths:
+        - data-products/colorectal/multistain-epithelium
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/cptac-lscc-data-product
+      kind: component
+      name: CPTAC-LSCC source data
+      project: project:pathologize
+      source_paths:
+        - data-products/cptac/lscc-public
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/cryonuseg-frozen-he-data-product
+      kind: component
+      name: CryoNuSeg frozen H&E source data
+      project: project:pathologize
+      source_paths:
+        - data-products/cryonuseg/frozen-he
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/ega-matched-single-cell-data-product
+      kind: component
+      name: EGA matched FFPE and frozen single-cell source product
+      project: project:pathologize
+      source_paths:
+        - data-products/ega/matched-ffpe-frozen-single-cell
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/gdc-tcga-image-genomics-data-product
+      kind: component
+      name: GDC TCGA image-genomics data product
+      project: project:pathologize
+      source_paths:
+        - data-products/gdc/tcga-image-genomics
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/grandqc-mpp20-data-product
+      kind: component
+      name: GrandQC source data
+      project: project:pathologize
+      source_paths:
+        - data-products/grandqc/mpp20
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/gtex-histology-data-product
+      kind: component
+      name: GTEx histology source data
+      project: project:pathologize
+      source_paths:
+        - data-products/gtex/histology
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/monusac-challenge-2020-data-product
+      kind: component
+      name: MoNuSAC 2020 source data
+      project: project:pathologize
+      source_paths:
+        - data-products/monusac/challenge-2020
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/nci-bpv-v1-data-product
+      kind: component
+      name: NCI BPV source metadata product
+      project: project:pathologize
+      source_paths:
+        - data-products/nci/bpv-v1
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/nucleus-analysis-data-product
+      kind: component
+      name: Pathologize nucleus-analysis data
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/nucleus-analysis
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/nucls-corrected-single-rater-data-product
+      kind: component
+      name: NuCLS corrected single-rater source data
+      project: project:pathologize
+      source_paths:
+        - data-products/nucls/corrected-single-rater
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/paip2019-liver-roi-data-product
+      kind: component
+      name: PAIP 2019 liver ROI source data
+      project: project:pathologize
+      source_paths:
+        - data-products/paip2019/liver-roi
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/panda-challenge-data-product
+      kind: component
+      name: PANDA challenge source data
+      project: project:pathologize
+      source_paths:
+        - data-products/panda/challenge-2020
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/pannuke-published-folds-data-product
+      kind: component
+      name: PanNuke published-fold source data
+      project: project:pathologize
+      source_paths:
+        - data-products/pannuke/published-folds
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/pxd064700-data-product
+      kind: component
+      name: ProteomeXchange PXD064700 source data
+      project: project:pathologize
+      source_paths:
+        - data-products/proteomexchange/pxd064700
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/roi-segmentation-data-product
+      kind: component
+      name: Pathologize ROI-segmentation data
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/roi-segmentation
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/segpath-registered-if-masks-data-product
+      kind: component
+      name: SegPath registered IF-derived mask source data
+      project: project:pathologize
+      source_paths:
+        - data-products/segpath/registered-if-masks
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/sicapv2-mendeley-v2-data-product
+      kind: component
+      name: SICAPv2 Mendeley version 2 source data
+      project: project:pathologize
+      source_paths:
+        - data-products/sicapv2/mendeley-v2
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/slide-quality-data-product
+      kind: component
+      name: Pathologize slide-quality datasets
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/slide-quality
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/stain-assay-provenance-data-product
+      kind: component
+      name: Pathologize stain and assay provenance
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/stain-assay-provenance
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/tissue-segmentation-data-product
+      kind: component
+      name: Pathologize tissue segmentation
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/tissue-segmentation
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: system:ai-assisted-macrodissection/platform
+      kind: system
+      name: AI-Assisted Macrodissection Runtime
+      project: project:ai-assisted-macrodissection
+      source_paths:
+        - ui/content/projects/ai-assisted-macrodissection
+    - id: component:ai-assisted-macrodissection/publication
+      kind: component
+      name: AI-Assisted Macrodissection Runtime publication
+      project: project:ai-assisted-macrodissection
+      source_paths:
+        - ui/content/projects/ai-assisted-macrodissection
+      relations:
+        - type: part_of
+          target: system:ai-assisted-macrodissection/platform
+    - id: system:automated-macrodissection/application
+      kind: system
+      name: Automated Tumor Macrodissection
+      project: project:automated-macrodissection
+      source_paths:
+        - ui/content/projects/automated-macrodissection
+    - id: component:automated-macrodissection/publication
+      kind: component
+      name: Automated Tumor Macrodissection publication
+      project: project:automated-macrodissection
+      source_paths:
+        - ui/content/projects/automated-macrodissection
+      relations:
+        - type: part_of
+          target: system:automated-macrodissection/application
+    - id: system:bioinformatics-platform/platform
+      kind: system
+      name: Bioinformatics Research Platform
+      project: project:bioinformatics-platform
+      source_paths:
+        - ui/content/projects/bioinformatics-platform
+    - id: component:bioinformatics-platform/publication
+      kind: component
+      name: Bioinformatics Research Platform publication
+      project: project:bioinformatics-platform
+      source_paths:
+        - ui/content/projects/bioinformatics-platform
+      relations:
+        - type: part_of
+          target: system:bioinformatics-platform/platform
+    - id: system:chatbot/application
+      kind: system
+      name: AI Shopping Assistant
+      project: project:chatbot
+      source_paths:
+        - ui/content/projects/chatbot
+    - id: component:chatbot/publication
+      kind: component
+      name: AI Shopping Assistant publication
+      project: project:chatbot
+      source_paths:
+        - ui/content/projects/chatbot
+      relations:
+        - type: part_of
+          target: system:chatbot/application
+    - id: system:commercial-knowledge-graph/application
+      kind: system
+      name: Commercial Knowledge Graph
+      project: project:commercial-knowledge-graph
+      source_paths:
+        - ui/content/projects/commercial-knowledge-graph
+    - id: component:commercial-knowledge-graph/publication
+      kind: component
+      name: Commercial Knowledge Graph publication
+      project: project:commercial-knowledge-graph
+      source_paths:
+        - ui/content/projects/commercial-knowledge-graph
+      relations:
+        - type: part_of
+          target: system:commercial-knowledge-graph/application
+    - id: system:confluent-python-udfs/platform
+      kind: system
+      name: Python UDFs for Confluent Platform
+      project: project:confluent-python-udfs
+      source_paths:
+        - ui/content/projects/confluent-python-udfs
+    - id: component:confluent-python-udfs/publication
+      kind: component
+      name: Python UDFs for Confluent Platform publication
+      project: project:confluent-python-udfs
+      source_paths:
+        - ui/content/projects/confluent-python-udfs
+      relations:
+        - type: part_of
+          target: system:confluent-python-udfs/platform
+    - id: system:customer-health-forecasting/application
+      kind: system
+      name: Customer Health Forecasting
+      project: project:customer-health-forecasting
+      source_paths:
+        - ui/content/projects/customer-health-forecasting
+    - id: component:customer-health-forecasting/publication
+      kind: component
+      name: Customer Health Forecasting publication
+      project: project:customer-health-forecasting
+      source_paths:
+        - ui/content/projects/customer-health-forecasting
+      relations:
+        - type: part_of
+          target: system:customer-health-forecasting/application
+    - id: system:genomic-prediction/application
+      kind: system
+      name: Genomic Prediction from Histology
+      project: project:genomic-prediction
+      source_paths:
+        - ui/content/projects/genomic-prediction
+    - id: component:genomic-prediction/publication
+      kind: component
+      name: Genomic Prediction from Histology publication
+      project: project:genomic-prediction
+      source_paths:
+        - ui/content/projects/genomic-prediction
+      relations:
+        - type: part_of
+          target: system:genomic-prediction/application
+    - id: system:multi-modal-product-search/application
+      kind: system
+      name: Multi-Modal Product Search
+      project: project:multi-modal-product-search
+      source_paths:
+        - ui/content/projects/multi-modal-product-search
+    - id: component:multi-modal-product-search/publication
+      kind: component
+      name: Multi-Modal Product Search publication
+      project: project:multi-modal-product-search
+      source_paths:
+        - ui/content/projects/multi-modal-product-search
+      relations:
+        - type: part_of
+          target: system:multi-modal-product-search/application
+    - id: system:open-collective-development/platform
+      kind: system
+      name: Open Collective Development
+      project: project:open-collective-development
+      source_paths:
+        - ui/content/projects/open-collective-development
+    - id: component:open-collective-development/publication
+      kind: component
+      name: Open Collective Development publication
+      project: project:open-collective-development
+      source_paths:
+        - ui/content/projects/open-collective-development
+      relations:
+        - type: part_of
+          target: system:open-collective-development/platform
+    - id: system:pathology-viewer/application
+      kind: system
+      name: Pathology Viewer
+      project: project:pathology-viewer
+      source_paths:
+        - ui/content/projects/pathology-viewer
+    - id: component:pathology-viewer/publication
+      kind: component
+      name: Pathology Viewer publication
+      project: project:pathology-viewer
+      source_paths:
+        - ui/content/projects/pathology-viewer
+      relations:
+        - type: part_of
+          target: system:pathology-viewer/application
+    - id: system:pii-detection/application
+      kind: system
+      name: Automated PII Detection
+      project: project:pii-detection
+      source_paths:
+        - ui/content/projects/pii-detection
+    - id: component:pii-detection/publication
+      kind: component
+      name: Automated PII Detection publication
+      project: project:pii-detection
+      source_paths:
+        - ui/content/projects/pii-detection
+      relations:
+        - type: part_of
+          target: system:pii-detection/application
+    - id: component:agent-first-writing/publication
+      kind: component
+      name: Agent-first Writing Editor publication
+      project: project:agent-first-writing
+      source_paths:
+        - ui/content/projects/agent-first-writing
+      relations:
+        - type: part_of
+          target: system:agent-first-writing/data-pipeline
+    - id: component:agentic-code-review/publication
+      kind: component
+      name: Agentic Code Review publication
+      project: project:agentic-code-review
+      source_paths:
+        - ui/content/projects/agentic-code-review
+      relations:
+        - type: part_of
+          target: system:agentic-code-review/service
+    - id: component:annotation-workbench/publication
+      kind: component
+      name: Annotation Workbench publication
+      project: project:annotation-workbench
+      source_paths:
+        - ui/content/projects/annotation-workbench
+      relations:
+        - type: part_of
+          target: system:annotation-workbench/application
+    - id: component:recipe-site/publication
+      kind: component
+      name: Recipe Site publication
+      project: project:recipe-site
+      source_paths:
+        - ui/content/projects/recipe-site
+      relations:
+        - type: part_of
+          target: system:recipe-site/application
+    - id: component:recipe-site/recipe-parsing-pipeline
+      kind: component
+      name: Recipe parsing pipeline
+      project: project:recipe-site
+      source_paths:
+        - ml-pipelines/recipe-parsing
+      relations:
+        - type: part_of
+          target: system:recipe-site/application
+    - id: component:work-graph/publication
+      kind: component
+      name: Work Graph publication
+      project: project:work-graph
+      source_paths:
+        - ui/content/projects/work-graph
+      relations:
+        - type: part_of
+          target: system:work-graph/service
 layers:
   - slug: "base"
     title: "Base"

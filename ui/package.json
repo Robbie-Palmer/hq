@@ -33,7 +33,7 @@
     "@cooklang/cooklang": "catalog:",
     "@cosmos.gl/graph": "^3.4.1",
     "@hq/ui": "workspace:*",
-    "@posthog/brand": "0.12.3",
+    "@posthog/brand": "0.17.11",
     "@radix-ui/react-dialog": "catalog:",
     "@radix-ui/react-popover": "catalog:",
     "@reduxjs/toolkit": "^2.10.1",
@@ -101,7 +101,7 @@
     "zod": "^4.2.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
+    "@biomejs/biome": "2.6.12",
     "@codecov/nextjs-webpack-plugin": "2.0.1",
     "@playwright/test": "^1.62.1",
     "@shadcn/lint": "0.2.5",

@@ -386,7 +386,7 @@ export function NotificationsView() {
   }));
 
   return (
-    <div className="container mx-auto w-full max-w-3xl px-4 py-8 md:py-12">
+    <div className="container mx-auto w-full max-w-3xl px-4 py-5 md:py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="rt-mono text-[var(--terracotta)]">

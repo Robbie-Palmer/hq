@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from data_artifacts.files import read_json, read_jsonl, write_json, write_jsonl
+from data_artifacts.files import read_json, read_json_object, read_jsonl, write_json, write_jsonl
 from pydantic import BaseModel
+
 from segpath_source_data.models import NativeRecord as SegPathRecord
 from segpath_source_data.models import SourceManifest as SegPathSourceManifest
-
 from tissue_segmentation_dataset.models import (
     Adapter,
     AnnotationProvenance,
@@ -87,10 +87,7 @@ class RecordAssets:
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    payload = read_json(path)
-    if not isinstance(payload, dict):
-        raise ProductError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], payload)
+    return read_json_object(path, ProductError)
 
 
 def _read_records(path: Path, model: type[BaseModel]) -> list[BaseModel]:
@@ -169,9 +166,7 @@ def _segpath_organ(published_tumour_type: str) -> str:
     try:
         return SEGPATH_TUMOUR_TYPE_TO_ORGAN[published_tumour_type]
     except KeyError as error:
-        raise ProductError(
-            f"unmapped SegPath tumour type: {published_tumour_type!r}"
-        ) from error
+        raise ProductError(f"unmapped SegPath tumour type: {published_tumour_type!r}") from error
 
 
 def _artifact(
@@ -606,10 +601,10 @@ def _production_blockers(
     input_paths: dict[str, Path] | None = None,
 ) -> list[str]:
     blockers: list[str] = []
-    has_fixture_records = any(record.fixture_record for record in records)
-    if has_fixture_records:
-        blockers.append("product contains synthetic contract records")
-    if input_paths is not None and not has_fixture_records:
+    if any(record.fixture_record for record in records):
+        # Local DVC checkouts must not affect a synthetic publication.
+        return ["product contains synthetic contract records"]
+    if input_paths is not None:
         blockers.extend(_input_path_blockers(root, imports, input_paths))
     for item in imports["imports"]:
         blockers.extend(_source_product_blockers(root, item))

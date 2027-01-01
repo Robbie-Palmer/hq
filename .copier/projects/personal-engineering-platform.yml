@@ -1,0 +1,1082 @@
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
+_src_path: https://github.com/Robbie-Palmer/hq.git
+blueprint:
+  catalog:
+    components:
+      - id: component:personal-engineering-platform/bootstrap-infrastructure
+        kind: component
+        name: Bootstrap infrastructure
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - infra/bootstrap
+      - id: component:personal-engineering-platform/browser-base
+        kind: component
+        name: Browser base
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/browser-base
+      - id: component:personal-engineering-platform/cedar-authorization
+        kind: component
+        name: Cedar authorization
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/cedar-authorization
+      - id: component:personal-engineering-platform/cloudflare-access
+        kind: component
+        name: Cloudflare Access
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - infra/cloudflare-access
+      - id: component:personal-engineering-platform/data-artifacts
+        kind: component
+        name: Data artifacts
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/data-artifacts
+      - id: component:personal-engineering-platform/drizzle-postgres
+        kind: component
+        name: Drizzle Postgres
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/drizzle-postgres
+      - id: component:personal-engineering-platform/drizzle-tooling
+        kind: component
+        name: Drizzle tooling
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/drizzle-tooling
+      - id: component:personal-engineering-platform/iso-codes
+        kind: component
+        name: ISO codes
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/iso-codes
+      - id: component:personal-engineering-platform/mdx-rendering
+        kind: component
+        name: MDX rendering
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/mdx-rendering
+      - id: component:personal-engineering-platform/ml-evaluation
+        kind: component
+        name: ML evaluation
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/ml-evaluation
+      - id: component:personal-engineering-platform/node-base
+        kind: component
+        name: Node base
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/node-base
+      - id: component:personal-engineering-platform/object-storage
+        kind: component
+        name: Object storage
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/object-storage
+      - id: component:personal-engineering-platform/observability
+        kind: component
+        name: Observability
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/observability
+      - id: component:personal-engineering-platform/oci-r2-artifact-spike
+        kind: component
+        name: OCI R2 artifact spike
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - infra/oci-r2-artifact-spike
+      - id: component:personal-engineering-platform/oci-registry-spike
+        kind: component
+        name: OCI registry spike
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - infra/oci-registry-spike
+      - id: component:personal-engineering-platform/openrouter-client
+        kind: component
+        name: OpenRouter client
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/openrouter-client
+      - id: component:personal-engineering-platform/platform-contracts
+        kind: component
+        name: Platform contracts
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/platform-contracts
+      - decision_refs:
+          - personal-engineering-platform:032-monorepo-project-package-layout
+        id: component:personal-engineering-platform/project-economics-domain
+        kind: component
+        name: Project economics domain
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/project-economics-domain
+      - decision_refs:
+          - personal-engineering-platform:028-copier-monorepo-scaffolding
+          - personal-engineering-platform:032-monorepo-project-package-layout
+        id: component:personal-engineering-platform/project-generator
+        kind: component
+        name: Copier project generator
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/project-generator
+      - decision_refs:
+          - personal-engineering-platform:003-terraform
+          - personal-engineering-platform:009-infrastructure-operations
+          - personal-engineering-platform:040-executable-project-profile
+        id: component:personal-engineering-platform/project-infrastructure-modules
+        kind: component
+        name: Project infrastructure modules
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - infra/project-modules
+      - id: component:personal-engineering-platform/public-platform
+        kind: component
+        name: Public platform
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - infra/public-platform
+      - id: component:personal-engineering-platform/ts-base
+        kind: component
+        name: TypeScript base
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/ts-base
+      - id: component:personal-engineering-platform/ui
+        kind: component
+        name: Shared UI
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - packages/ui
+      - id: component:personal-engineering-platform/cpp-workspace
+        kind: component
+        name: C++ workspace
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - cpp/.clang-format
+          - cpp/.clang-tidy
+          - cpp/.editorconfig
+          - cpp/README.md
+          - cpp/mise.toml
+      - id: component:personal-engineering-platform/python-pipeline-workspace
+        kind: component
+        name: Python pipeline workspace
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - ml-pipelines/.env.example
+          - ml-pipelines/README.md
+          - ml-pipelines/dvc-tool
+          - ml-pipelines/mise.toml
+          - ml-pipelines/scripts
+          - pyproject.toml
+          - uv.lock
+      - id: component:personal-engineering-platform/repository-governance
+        kind: component
+        name: Repository governance
+        project: project:personal-engineering-platform
+        relations:
+          - target: system:personal-engineering-platform/platform
+            type: part_of
+        source_paths:
+          - .agents
+          - .claude
+          - .coderabbit.yaml
+          - .config
+          - .copier
+          - .gitattributes
+          - .github
+          - .gitignore
+          - .husky
+          - .markdownlint.json
+          - .markdownlintignore
+          - .mise.toml
+          - .remarkignore
+          - .remarkrc.js
+          - .trivyignore.yaml
+          - .vale
+          - .vale.audit.ini
+          - .vale.ini
+          - .yamllint
+          - AGENTS.md
+          - CLAUDE.md
+          - CONTRIBUTING.md
+          - LICENSE
+          - README.md
+          - SECURITY.md
+          - _typos.toml
+          - api-governance
+          - biome.json
+          - codecov.yml
+          - data-pipelines/README.md
+          - docs
+          - infra/README.md
+          - knip.json
+          - mise.lock
+          - package.json
+          - patches
+          - pnpm-lock.yaml
+          - pnpm-workspace.yaml
+          - renovate.json
+          - scripts
+          - sonar-project.properties
+          - t3.json
+    system:
+      decision_refs:
+        - personal-engineering-platform:032-monorepo-project-package-layout
+        - personal-engineering-platform:047-deployment-maturity-contract
+      id: system:personal-engineering-platform/platform
+      kind: system
+      name: Personal Engineering Platform
+      project: project:personal-engineering-platform
+      relations:
+        - target: project:personal-engineering-platform
+          type: part_of
+      source_paths:
+        - .agents
+        - .claude
+        - .coderabbit.yaml
+        - .config
+        - .copier
+        - .gitattributes
+        - .github
+        - .gitignore
+        - .husky
+        - .markdownlint.json
+        - .markdownlintignore
+        - .mise.toml
+        - .remarkignore
+        - .remarkrc.js
+        - .trivyignore.yaml
+        - .vale
+        - .vale.audit.ini
+        - .vale.ini
+        - .yamllint
+        - AGENTS.md
+        - CLAUDE.md
+        - CONTRIBUTING.md
+        - LICENSE
+        - README.md
+        - SECURITY.md
+        - _typos.toml
+        - api-governance
+        - biome.json
+        - codecov.yml
+        - cpp/.clang-format
+        - cpp/.clang-tidy
+        - cpp/.editorconfig
+        - cpp/README.md
+        - cpp/mise.toml
+        - data-pipelines/README.md
+        - docs
+        - infra/README.md
+        - infra/bootstrap
+        - infra/cloudflare-access
+        - infra/oci-r2-artifact-spike
+        - infra/oci-registry-spike
+        - infra/project-modules
+        - infra/public-platform
+        - knip.json
+        - mise.lock
+        - ml-pipelines/.env.example
+        - ml-pipelines/README.md
+        - ml-pipelines/dvc-tool
+        - ml-pipelines/mise.toml
+        - ml-pipelines/scripts
+        - package.json
+        - packages/browser-base
+        - packages/cedar-authorization
+        - packages/data-artifacts
+        - packages/drizzle-postgres
+        - packages/drizzle-tooling
+        - packages/iso-codes
+        - packages/mdx-rendering
+        - packages/ml-evaluation
+        - packages/node-base
+        - packages/object-storage
+        - packages/observability
+        - packages/openrouter-client
+        - packages/platform-contracts
+        - packages/project-economics-domain
+        - packages/project-generator
+        - packages/ts-base
+        - packages/ui
+        - patches
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - pyproject.toml
+        - renovate.json
+        - scripts
+        - scripts/check-monorepo-layout.ts
+        - sonar-project.properties
+        - t3.json
+        - ui/content/projects/personal-engineering-platform
+        - uv.lock
+  components:
+    - id: bootstrap-infrastructure
+      kind: terraform-root
+      name: Bootstrap infrastructure
+      path: infra/bootstrap
+      stable_id: component:personal-engineering-platform/bootstrap-infrastructure
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: browser-base
+      kind: typescript-package
+      name: Browser base
+      path: packages/browser-base
+      stable_id: component:personal-engineering-platform/browser-base
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: cedar-authorization
+      kind: typescript-package
+      name: Cedar authorization
+      path: packages/cedar-authorization
+      stable_id: component:personal-engineering-platform/cedar-authorization
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: cloudflare-access
+      kind: terraform-root
+      name: Cloudflare Access
+      path: infra/cloudflare-access
+      stable_id: component:personal-engineering-platform/cloudflare-access
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: data-artifacts
+      kind: python-package
+      name: Data artifacts
+      path: packages/data-artifacts
+      stable_id: component:personal-engineering-platform/data-artifacts
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: drizzle-postgres
+      kind: typescript-package
+      name: Drizzle Postgres
+      path: packages/drizzle-postgres
+      stable_id: component:personal-engineering-platform/drizzle-postgres
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: drizzle-tooling
+      kind: typescript-package
+      name: Drizzle tooling
+      path: packages/drizzle-tooling
+      stable_id: component:personal-engineering-platform/drizzle-tooling
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: iso-codes
+      kind: typescript-package
+      name: ISO codes
+      path: packages/iso-codes
+      stable_id: component:personal-engineering-platform/iso-codes
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: mdx-rendering
+      kind: typescript-package
+      name: MDX rendering
+      path: packages/mdx-rendering
+      stable_id: component:personal-engineering-platform/mdx-rendering
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: ml-evaluation
+      kind: python-package
+      name: ML evaluation
+      path: packages/ml-evaluation
+      stable_id: component:personal-engineering-platform/ml-evaluation
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: node-base
+      kind: typescript-package
+      name: Node base
+      path: packages/node-base
+      stable_id: component:personal-engineering-platform/node-base
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: object-storage
+      kind: typescript-package
+      name: Object storage
+      path: packages/object-storage
+      stable_id: component:personal-engineering-platform/object-storage
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: observability
+      kind: typescript-package
+      name: Observability
+      path: packages/observability
+      stable_id: component:personal-engineering-platform/observability
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: oci-r2-artifact-spike
+      kind: terraform-root
+      name: OCI R2 artifact spike
+      path: infra/oci-r2-artifact-spike
+      stable_id: component:personal-engineering-platform/oci-r2-artifact-spike
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: oci-registry-spike
+      kind: terraform-root
+      name: OCI registry spike
+      path: infra/oci-registry-spike
+      stable_id: component:personal-engineering-platform/oci-registry-spike
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: openrouter-client
+      kind: typescript-package
+      name: OpenRouter client
+      path: packages/openrouter-client
+      stable_id: component:personal-engineering-platform/openrouter-client
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: platform-contracts
+      kind: typescript-package
+      name: Platform contracts
+      path: packages/platform-contracts
+      stable_id: component:personal-engineering-platform/platform-contracts
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: project-economics-domain
+      kind: typescript-package
+      name: Project economics domain
+      path: packages/project-economics-domain
+      stable_id: component:personal-engineering-platform/project-economics-domain
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: project-generator
+      kind: typescript-package
+      name: Copier project generator
+      path: packages/project-generator
+      stable_id: component:personal-engineering-platform/project-generator
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: project-infrastructure-modules
+      kind: terraform-module
+      name: Project infrastructure modules
+      path: infra/project-modules
+      stable_id: component:personal-engineering-platform/project-infrastructure-modules
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: public-platform
+      kind: terraform-root
+      name: Public platform
+      path: infra/public-platform
+      stable_id: component:personal-engineering-platform/public-platform
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: ts-base
+      kind: typescript-package
+      name: TypeScript base
+      path: packages/ts-base
+      stable_id: component:personal-engineering-platform/ts-base
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: ui
+      kind: typescript-package
+      name: Shared UI
+      path: packages/ui
+      stable_id: component:personal-engineering-platform/ui
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+  effective_at: 2026-12-31 17:00:00+00:00
+  fulfillment_checkpoints: []
+  nix:
+    enabled: false
+  opentelemetry:
+    enabled: false
+  ownership:
+    owned_paths:
+      - infra/bootstrap
+      - infra/cloudflare-access
+      - infra/oci-r2-artifact-spike
+      - infra/oci-registry-spike
+      - infra/project-modules
+      - infra/public-platform
+      - packages/browser-base
+      - packages/cedar-authorization
+      - packages/data-artifacts
+      - packages/drizzle-postgres
+      - packages/drizzle-tooling
+      - packages/iso-codes
+      - packages/mdx-rendering
+      - packages/ml-evaluation
+      - packages/node-base
+      - packages/object-storage
+      - packages/observability
+      - packages/openrouter-client
+      - packages/platform-contracts
+      - packages/project-economics-domain
+      - packages/project-generator
+      - packages/ts-base
+      - packages/ui
+    structural_edits:
+      - .mise.toml#monorepo.config_roots
+      - pnpm-workspace.yaml#packages
+      - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
+      - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
+  profile_schema_version: 1
+  project:
+    id: personal-engineering-platform
+    kind: platform
+    name: Personal Engineering Platform
+    published: true
+    stable_id: project:personal-engineering-platform
+  repository_paths:
+    architecture_decisions: ui/content/projects/personal-engineering-platform/adrs/{sequence}-{slug}.mdx
+    copier_answers: .copier/projects/personal-engineering-platform.yml
+    product_decisions: ui/content/projects/personal-engineering-platform/pdrs/{sequence}-{slug}.mdx
+    project_index: ui/content/projects/personal-engineering-platform/index.mdx
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
+  selections:
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: content-spell-check-typos-2026-09-15
+      kind: technology
+      layer: base
+      slot: content.spell-check
+      source: default
+      value: typos
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-ci-github-actions-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.ci
+      source: default
+      value: github-actions
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-dependency-updates-renovate-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.dependency-updates
+      source: default
+      value: renovate
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-workflow-linter-actionlint-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.workflow-linter
+      source: default
+      value: actionlint
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: development-coding-agents-claude-code-2026-09-15
+      kind: technology
+      layer: base
+      slot: development.coding-agents
+      source: default
+      value: claude-code
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: development-coding-agents-codex-2026-09-15
+      kind: technology
+      layer: base
+      slot: development.coding-agents
+      source: default
+      value: codex
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-license-agpl-3-0-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.license
+      source: default
+      value: AGPL-3.0
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-repository-visibility-public-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.repository-visibility
+      source: default
+      value: Public source
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-source-boundary-shared-monorepo-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.source-boundary
+      source: default
+      value: Shared personal-project monorepo
+    - decision: personal-engineering-platform:001-language-defaults
+      id: project-primary-language-typescript-2026-09-12
+      kind: technology
+      layer: base
+      slot: project.primary-language
+      source: default
+      value: typescript
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: project-repository-host-github-2026-09-15
+      kind: technology
+      layer: base
+      slot: project.repository-host
+      source: default
+      value: github
+    - decision: personal-engineering-platform:028-copier-monorepo-scaffolding
+      id: project-scaffolding-engine-copier-2026-10-08
+      kind: technology
+      layer: base
+      slot: project.scaffolding-engine
+      source: default
+      value: copier
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: project-task-runner-mise-2026-09-15
+      kind: technology
+      layer: base
+      slot: project.task-runner
+      source: default
+      value: mise
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-agentic-code-review-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: agentic-code-review
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-coderabbit-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: coderabbit
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-codex-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: codex
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-greptile-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: greptile
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: quality-code-analysis-sonarqube-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.code-analysis
+      source: default
+      value: sonarqube
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-dependency-and-iac-scan-trivy-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.dependency-and-iac-scan
+      source: default
+      value: trivy
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-repository-posture-openssf-scorecard-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.repository-posture
+      source: default
+      value: openssf-scorecard
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-secret-scan-gitleaks-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.secret-scan
+      source: default
+      value: gitleaks
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-workflow-analysis-zizmor-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.workflow-analysis
+      source: default
+      value: zizmor
+project_id: personal-engineering-platform

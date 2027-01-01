@@ -10,3 +10,4 @@ export {savePosition} from "./position-repository";
 export { loadFundMarket } from "./fund-market-repository";
 export { readPersonalDisclosure, replacePersonalDisclosure } from "./personal-disclosure";
 export * from "./personal-catalogue";
+export * from "./demo-session";

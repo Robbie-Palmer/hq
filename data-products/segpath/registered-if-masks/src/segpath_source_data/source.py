@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 import os
 import re
@@ -15,6 +14,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from zipfile import BadZipFile, ZipFile
 
+from data_artifacts.files import file_digest
 from defusedxml import ElementTree
 
 from segpath_source_data.models import (
@@ -52,14 +52,6 @@ def load_manifest(root: Path = PROJECT_DIR) -> SourceManifest:
     return SourceManifest.model_validate_json((root / "manifest.json").read_text(encoding="utf-8"))
 
 
-def _digest(path: Path, algorithm: str) -> str:
-    digest = hashlib.new(algorithm)
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _source_allowed(source_url: str, expected_host: str) -> bool:
     source = urlsplit(source_url)
     return source.scheme == "https" and source.hostname == expected_host and source.port is None
@@ -68,7 +60,7 @@ def _source_allowed(source_url: str, expected_host: str) -> bool:
 def _require_file(path: Path, *, bytes_count: int, algorithm: str, checksum: str) -> None:
     if path.is_symlink() or not path.is_file():
         raise SourceDataError(f"source artifact is not a regular file: {path}")
-    if path.stat().st_size != bytes_count or _digest(path, algorithm) != checksum:
+    if path.stat().st_size != bytes_count or file_digest(path, algorithm) != checksum:
         raise SourceDataError(f"source artifact differs from its pinned checksum: {path.name}")
 
 

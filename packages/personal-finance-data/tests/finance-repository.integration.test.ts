@@ -17,6 +17,10 @@ import {
   closeAccount,
   closeRuntimeDatabase,
   createAccount,
+  createDemo,
+  demoSession,
+  findDemo,
+  purgeExpiredDemos,
   createFounderHousehold,
   createFounderHouseholdCommand,
   createRecurringFlow,
@@ -83,6 +87,7 @@ const digestA = "a".repeat(64);
 const digestB = "b".repeat(64);
 
 beforeEach(async () => {
+  await db.delete(demoSession);
   await db.delete(household);
   await db.delete(user);
   await db.insert(user).values([
@@ -3234,4 +3239,22 @@ it("prevents expired refreshes from overwriting a newer quote or status", async 
     }, day);
     expect(await read(fresh, day + 1)).toMatchObject({ priceStatus: "available", prices: await fresh() });
   }
+});
+
+it("seeds a demo household, expires access and purges only its data", async () => {
+  const privateHome = await createFounderHousehold(db, ownerId, "Private");
+  const demo = await createDemo(db, digestA, digestB);
+  if (!demo) throw new Error("Expected a demo allocation");
+  expect(await findDemo(db, digestA)).toEqual(demo);
+  const projection = await loadHouseholdProjection(db, demo.householdId, demo.actorId);
+  expect(projection.accounts.accounts.length).toBeGreaterThan(0);
+  expect(projection.balances.balances.length).toBeGreaterThan(0);
+  expect(projection.income.income.length).toBeGreaterThan(0);
+  expect(await purgeExpiredDemos(db)).toBe(0);
+
+  await db.update(demoSession).set({ expiresAt: new Date(0) }).where(eq(demoSession.tokenHash, digestA));
+  expect(await findDemo(db, digestA)).toBeUndefined();
+  expect(await purgeExpiredDemos(db)).toBe(1);
+  expect(await db.select().from(user).where(eq(user.id, demo.actorId))).toEqual([]);
+  expect(await db.select({ id: household.id }).from(household)).toEqual([{ id: privateHome.householdId }]);
 });

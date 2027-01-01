@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "multi-modal-product-search"
+  name: "Multi-Modal Product Search"
+  kind: "application"
+
+components:
+  - id: "publication"
+    name: "Multi-Modal Product Search publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

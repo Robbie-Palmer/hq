@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "chatbot"
+  name: "AI Shopping Assistant"
+  kind: "application"
+
+components:
+  - id: "publication"
+    name: "AI Shopping Assistant publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

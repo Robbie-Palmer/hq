@@ -141,3 +141,34 @@ The coordinator sends these events to a private OTLP destination. Access,
 retention, and deletion are destination policies rather than an application
 ledger. Free text is redacted before export, and `toPublicWorkEvidence` omits
 session, account, route, provider, model, quota, cost, and free-text fields.
+
+## Renovate patch recovery
+
+The Renovate patch recovery workflow listens for Renovate's pnpm artifact
+failure comments on pull requests. It runs the domain policy independently of
+Dependabot admission. It has no merge or deployment authority.
+
+The policy accepts one exact, stable dependency upgrade within a major release
+across existing workspace manifests. The branch must contain one commit on
+current main. The policy matches the reported failure to one patch, preserves a
+matching caret or tilde range, and advances an unused selector without changing
+its operator. It can trim obsolete generated export names from the historical
+Cedar WASM patch. Other patch conflicts, changes to the dependency graph and
+ambiguous updates require manual review.
+
+The read-only job reads Git blobs from the proposed commit and applies only
+verified version changes to a trusted checkout. It regenerates the lockfile,
+checks the patched resolution and performs a frozen install with scripts
+disabled. A disposable container runs Vitest for each changed project without
+network access, credentials or host mounts. A separate job verifies the artifact
+digest and commits only the validated files to the original branch using
+GitHub's expected head check.
+
+GitHub issues the publication job a short-lived repository token with Contents
+write and Pull requests read. No Doppler setup or personal token is required.
+After a repair, a maintainer with write access must select **Approve workflows
+to run** on the pull request to start the
+[checks triggered by the built-in token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+Stale branches and failed validation or publication trigger a PR comment linking
+to the run. Review the diagnostics and patch before retrying. Renovate can pause
+rebases after a repair commit and a manual rebase can discard it.

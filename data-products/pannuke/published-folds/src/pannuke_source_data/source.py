@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import stat
@@ -13,6 +12,7 @@ from typing import IO, Literal, Protocol, cast, override
 from urllib.parse import urlsplit
 
 import numpy as np
+from data_artifacts.files import file_digest
 
 from pannuke_source_data.models import (
     NativeArrayReference,
@@ -42,14 +42,6 @@ class Response(Protocol):
 
 def load_manifest(root: Path = PROJECT_DIR) -> SourceManifest:
     return SourceManifest.model_validate_json((root / "manifest.json").read_text(encoding="utf-8"))
-
-
-def _digest(path: Path, algorithm: str) -> str:
-    digest = hashlib.new(algorithm)
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -130,9 +122,9 @@ def verify_archive(path: Path, archive: SourceArchive) -> None:
         raise SourceDataError(f"missing regular archive: {path}")
     if path.stat().st_size != archive.bytes:
         raise SourceDataError(f"archive byte count differs: {path}")
-    if _digest(path, "sha1") != archive.sha1:
+    if file_digest(path, "sha1") != archive.sha1:
         raise SourceDataError(f"archive SHA-1 differs: {path}")
-    if _digest(path, "sha256") != archive.sha256:
+    if file_digest(path, "sha256") != archive.sha256:
         raise SourceDataError(f"archive SHA-256 differs: {path}")
 
 

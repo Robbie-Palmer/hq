@@ -29,6 +29,7 @@ additional_roots:
   - "_typos.toml"
   - "api-governance"
   - "biome.json"
+  - "codecov.yml"
   - "copier-templates"
   - "copier.yml"
   - "data-pipelines/README.md"
@@ -41,10 +42,12 @@ additional_roots:
   - "patches"
   - "pnpm-lock.yaml"
   - "pnpm-workspace.yaml"
+  - "pyproject.toml"
   - "renovate.json"
   - "scripts"
   - "sonar-project.properties"
   - "t3.json"
+  - "uv.lock"
 
 components:
   # Components already represented by project profiles and Copier receipts.
@@ -392,6 +395,7 @@ components:
       - "_typos.toml"
       - "api-governance"
       - "biome.json"
+      - "codecov.yml"
       - "data-pipelines/README.md"
       - "docs"
       - "infra/README.md"
@@ -406,242 +410,242 @@ components:
       - "sonar-project.properties"
       - "t3.json"
     toolchains: [ "content", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "repository-governance" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/project-generator"
     project: "project:personal-engineering-platform"
     paths: [ "packages/project-generator", "copier-templates", "copier.yml" ]
     toolchains: [ "copier", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "project-generator" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/bootstrap-infrastructure"
     project: "project:personal-engineering-platform"
     paths: [ "infra/bootstrap" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "bootstrap-infrastructure" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/cloudflare-access"
     project: "project:personal-engineering-platform"
     paths: [ "infra/cloudflare-access" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "cloudflare-access" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/oci-registry-spike"
     project: "project:personal-engineering-platform"
     paths: [ "infra/oci-registry-spike" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "oci-registry-spike" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/oci-r2-artifact-spike"
     project: "project:personal-engineering-platform"
     paths: [ "infra/oci-r2-artifact-spike" ]
     toolchains: [ "shell" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "oci-r2-artifact-spike" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/project-infrastructure-modules"
     project: "project:personal-engineering-platform"
     paths: [ "infra/project-modules" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "project-infrastructure-modules" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/public-platform"
     project: "project:personal-engineering-platform"
     paths: [ "infra/public-platform" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "public-platform" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/browser-base"
     project: "project:personal-engineering-platform"
     paths: [ "packages/browser-base" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "browser-base" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/cedar-authorization"
     project: "project:personal-engineering-platform"
     paths: [ "packages/cedar-authorization" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "cedar-authorization" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/data-artifacts"
     project: "project:personal-engineering-platform"
     paths: [ "packages/data-artifacts" ]
-    toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    toolchains: [ "python" ]
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "data-artifacts" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/drizzle-postgres"
     project: "project:personal-engineering-platform"
     paths: [ "packages/drizzle-postgres" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "drizzle-postgres" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/drizzle-tooling"
     project: "project:personal-engineering-platform"
     paths: [ "packages/drizzle-tooling" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "drizzle-tooling" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/iso-codes"
     project: "project:personal-engineering-platform"
     paths: [ "packages/iso-codes" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "iso-codes" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/mdx-rendering"
     project: "project:personal-engineering-platform"
     paths: [ "packages/mdx-rendering" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "mdx-rendering" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/ml-evaluation"
     project: "project:personal-engineering-platform"
     paths: [ "packages/ml-evaluation" ]
-    toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    toolchains: [ "python" ]
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "ml-evaluation" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/node-base"
     project: "project:personal-engineering-platform"
     paths: [ "packages/node-base" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "node-base" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/object-storage"
     project: "project:personal-engineering-platform"
     paths: [ "packages/object-storage" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "object-storage" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/observability"
     project: "project:personal-engineering-platform"
     paths: [ "packages/observability" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "observability" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/openrouter-client"
     project: "project:personal-engineering-platform"
     paths: [ "packages/openrouter-client" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "openrouter-client" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/platform-contracts"
     project: "project:personal-engineering-platform"
     paths: [ "packages/platform-contracts" ]
     toolchains: [ "python", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "platform-contracts" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/project-economics-domain"
     project: "project:personal-engineering-platform"
     paths: [ "packages/project-economics-domain" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "project-economics-domain" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/ts-base"
     project: "project:personal-engineering-platform"
     paths: [ "packages/ts-base" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "ts-base" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/ui"
     project: "project:personal-engineering-platform"
     paths: [ "packages/ui" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "ui" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/cpp-workspace"
     project: "project:personal-engineering-platform"
     paths: [ "cpp/.clang-format", "cpp/.clang-tidy", "cpp/.editorconfig", "cpp/README.md", "cpp/mise.toml" ]
     toolchains: [ "cpp" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "cpp-workspace" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/python-pipeline-workspace"
     project: "project:personal-engineering-platform"
-    paths: [ "ml-pipelines/.env.example", "ml-pipelines/README.md", "ml-pipelines/dvc-tool", "ml-pipelines/mise.toml", "ml-pipelines/scripts" ]
+    paths: [ "ml-pipelines/.env.example", "ml-pipelines/README.md", "ml-pipelines/dvc-tool", "ml-pipelines/mise.toml", "ml-pipelines/scripts", "pyproject.toml", "uv.lock" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "01-platform" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "python-pipeline-workspace" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   # Project code that has not yet been adopted into a Copier receipt.
   - id: "component:agent-coordinator/agent-auth"
     project: "project:agent-coordinator"
     paths: [ "packages/agent-auth" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "agent-auth" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-coordinator/agent-auth-mcp"
     project: "project:agent-coordinator"
     paths: [ "packages/agent-auth-mcp" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "agent-auth-mcp" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-coordinator/agent-coordinator-domain"
     project: "project:agent-coordinator"
     paths: [ "packages/agent-coordinator-domain" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "agent-coordinator-domain" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-coordinator/github-client"
     project: "project:agent-coordinator"
     paths: [ "packages/github-client" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "github-client" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-friendly-remote-development/remote-development"
     project: "project:agent-friendly-remote-development"
@@ -671,9 +675,9 @@ components:
     project: "project:inbox-signal"
     paths: [ "packages/inbox-signal-data" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/inbox-signal/project-profile.yaml", component_id: "data" }
+    receipt: { path: ".copier/projects/inbox-signal.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:intelligent-document-processing/evaluation"
     project: "project:intelligent-document-processing"
@@ -690,305 +694,311 @@ components:
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-benchmark-contracts" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "benchmark-contracts" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/cell-analysis-benchmark"
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-cell-analysis-benchmark" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "cell-analysis-benchmark" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/ultralytics-extensions"
     project: "project:pathologize"
     paths: [ "packages/ultralytics-extensions" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "ultralytics-extensions" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/data-registry"
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-data-registry" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "data-registry" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/data-product-operations"
     project: "project:pathologize"
-    paths: [ "data-products/README.md", "data-products/mise.toml" ]
+    paths:
+      - "data-products/README.md"
+      - "data-products/mise.toml"
+      - "data-products/tasks.toml"
+      - "data-products/dvc-tasks.toml"
+      - "data-products/r2-tasks.toml"
+      - "data-products/ruff.toml"
     toolchains: [ "content", "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "data-product-operations" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/data-product-contracts"
     project: "project:pathologize"
     paths: [ "packages/pathologize-data-products" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "data-product-contracts" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/grandqc-mpp20-data-product"
     project: "project:pathologize"
     paths: [ "data-products/grandqc/mpp20" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "grandqc-mpp20-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/gtex-histology-data-product"
     project: "project:pathologize"
     paths: [ "data-products/gtex/histology" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "gtex-histology-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/nucls-corrected-single-rater-data-product"
     project: "project:pathologize"
     paths: [ "data-products/nucls/corrected-single-rater" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "nucls-corrected-single-rater-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/monusac-challenge-2020-data-product"
     project: "project:pathologize"
     paths: [ "data-products/monusac/challenge-2020" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "monusac-challenge-2020-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/cryonuseg-frozen-he-data-product"
     project: "project:pathologize"
     paths: [ "data-products/cryonuseg/frozen-he" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "cryonuseg-frozen-he-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/pannuke-published-folds-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pannuke/published-folds" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "pannuke-published-folds-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/airaqc-tcga-data-product"
     project: "project:pathologize"
     paths: [ "data-products/airaqc/tcga-public-pilot" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "airaqc-tcga-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/ega-matched-single-cell-data-product"
     project: "project:pathologize"
     paths: [ "data-products/ega/matched-ffpe-frozen-single-cell" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "ega-matched-single-cell-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/bcss-semantic-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/bcss/semantic-segmentation" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "bcss-semantic-segmentation-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/cptac-lscc-data-product"
     project: "project:pathologize"
     paths: [ "data-products/cptac/lscc-public" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "cptac-lscc-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/nci-bpv-v1-data-product"
     project: "project:pathologize"
     paths: [ "data-products/nci/bpv-v1" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "nci-bpv-v1-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/camelyon-roi-data-product"
     project: "project:pathologize"
     paths: [ "data-products/camelyon/roi" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "camelyon-roi-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/colorectal-multistain-epithelium-data-product"
     project: "project:pathologize"
     paths: [ "data-products/colorectal/multistain-epithelium" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "colorectal-multistain-epithelium-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/sicapv2-mendeley-v2-data-product"
     project: "project:pathologize"
     paths: [ "data-products/sicapv2/mendeley-v2" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "sicapv2-mendeley-v2-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/gdc-tcga-image-genomics-data-product"
     project: "project:pathologize"
     paths: [ "data-products/gdc/tcga-image-genomics" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "gdc-tcga-image-genomics-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/paip2019-liver-roi-data-product"
     project: "project:pathologize"
     paths: [ "data-products/paip2019/liver-roi" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "paip2019-liver-roi-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/panda-challenge-data-product"
     project: "project:pathologize"
     paths: [ "data-products/panda/challenge-2020" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "panda-challenge-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/segpath-registered-if-masks-data-product"
     project: "project:pathologize"
     paths: [ "data-products/segpath/registered-if-masks" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "segpath-registered-if-masks-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/slide-quality-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/slide-quality" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "slide-quality-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/nucleus-analysis-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/nucleus-analysis" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "nucleus-analysis-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/pxd064700-data-product"
     project: "project:pathologize"
     paths: [ "data-products/proteomexchange/pxd064700" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "pxd064700-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/roi-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/roi-segmentation" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "roi-segmentation-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/stain-assay-provenance-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/stain-assay-provenance" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "stain-assay-provenance-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/tissue-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/tissue-segmentation" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "tissue-segmentation-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/slide-quality-benchmark"
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-slide-quality-benchmark" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "slide-quality-benchmark" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/tiling-benchmark"
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-tiling-benchmark" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "tiling-benchmark" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/tiler"
     project: "project:pathologize"
     paths: [ "packages/pathologize-tiler" ]
-    toolchains: [ "python", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    toolchains: [ "python" ]
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "tiler" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/wsi-analysis"
     project: "project:pathologize"
     paths: [ "ml-pipelines/wsi-analysis" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "wsi-analysis" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/account-foundation"
     project: "project:personal-digital-infrastructure"
     paths: [ "infra/account-foundation" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "account-foundation" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/backups"
     project: "project:personal-digital-infrastructure"
     paths: [ "backups" ]
     toolchains: [ "shell" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "backups" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/personal-archive"
     project: "project:personal-digital-infrastructure"
     paths: [ "infra/personal-archive" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "personal-archive" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/tailnet"
     project: "project:personal-digital-infrastructure"
     paths: [ "infra/tailnet" ]
     toolchains: [ "terraform" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-digital-infrastructure/project-profile.yaml", component_id: "tailnet" }
+    receipt: { path: ".copier/projects/personal-digital-infrastructure.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-finance-app/finance-tax-monitor"
     project: "project:personal-finance-app"
@@ -1002,9 +1012,9 @@ components:
     project: "project:recipe-site"
     paths: [ "ml-pipelines/recipe-parsing" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/recipe-site/project-profile.yaml", component_id: "recipe-parsing-pipeline" }
+    receipt: { path: ".copier/projects/recipe-site.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:work-graph/analytics"
     project: "project:work-graph"
@@ -1091,7 +1101,7 @@ components:
 
   - id: "component:homelab/ansible"
     project: "project:homelab"
-    paths: [ "homelab/ansible" ]
+    paths: [ "homelab/ansible", "homelab/vector-development-update-paths.txt" ]
     toolchains: [ "ansible" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "ansible" }
     receipt: null
@@ -1129,6 +1139,22 @@ components:
     receipt: null
     adoption: { state: "planned", batch: "05-homelab" }
 
+  - id: "component:homelab/shelfbridge"
+    project: "project:homelab"
+    paths: [ "homelab/images/shelfbridge" ]
+    toolchains: [ "docker" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "05-homelab" }
+
+  - id: "component:homelab/virgin-tv-remote"
+    project: "project:homelab"
+    paths: [ "homelab/services/virgin-tv-remote" ]
+    toolchains: [ "docker", "javascript", "python", "shell" ]
+    profile: null
+    receipt: null
+    adoption: { state: "planned", batch: "05-homelab" }
+
   - id: "component:homelab/operations"
     project: "project:homelab"
     paths: [ "homelab/.fluxschema.yml", "homelab/.gitignore", "homelab/README.md", "homelab/docs", "homelab/finance-signoff", "homelab/mise.toml", "homelab/scripts", "homelab/tests", "homelab/tsconfig.json" ]
@@ -1141,17 +1167,17 @@ components:
     project: "project:agent-coordinator"
     paths: [ "ui/content/projects/agent-coordinator" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/agent-coordinator/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/agent-coordinator.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-first-writing/publication"
     project: "project:agent-first-writing"
     paths: [ "ui/content/projects/agent-first-writing" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/agent-first-writing/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/agent-first-writing.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-friendly-remote-development/publication"
     project: "project:agent-friendly-remote-development"
@@ -1165,25 +1191,25 @@ components:
     project: "project:agentic-code-review"
     paths: [ "ui/content/projects/agentic-code-review" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/agentic-code-review/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/agentic-code-review.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:ai-assisted-macrodissection/publication"
     project: "project:ai-assisted-macrodissection"
     paths: [ "ui/content/projects/ai-assisted-macrodissection" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/ai-assisted-macrodissection/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/ai-assisted-macrodissection.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:automated-macrodissection/publication"
     project: "project:automated-macrodissection"
     paths: [ "ui/content/projects/automated-macrodissection" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/automated-macrodissection/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/automated-macrodissection.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:autonomic-satellite-swarm/publication"
     project: "project:autonomic-satellite-swarm"
@@ -1197,49 +1223,49 @@ components:
     project: "project:bioinformatics-platform"
     paths: [ "ui/content/projects/bioinformatics-platform" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/bioinformatics-platform/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/bioinformatics-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:chatbot/publication"
     project: "project:chatbot"
     paths: [ "ui/content/projects/chatbot" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/chatbot/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/chatbot.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:commercial-knowledge-graph/publication"
     project: "project:commercial-knowledge-graph"
     paths: [ "ui/content/projects/commercial-knowledge-graph" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/commercial-knowledge-graph/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/commercial-knowledge-graph.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:confluent-python-udfs/publication"
     project: "project:confluent-python-udfs"
     paths: [ "ui/content/projects/confluent-python-udfs" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/confluent-python-udfs/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/confluent-python-udfs.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:customer-health-forecasting/publication"
     project: "project:customer-health-forecasting"
     paths: [ "ui/content/projects/customer-health-forecasting" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/customer-health-forecasting/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/customer-health-forecasting.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:genomic-prediction/publication"
     project: "project:genomic-prediction"
     paths: [ "ui/content/projects/genomic-prediction" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/genomic-prediction/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/genomic-prediction.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/publication"
     project: "project:homelab"
@@ -1253,9 +1279,9 @@ components:
     project: "project:inbox-signal"
     paths: [ "ui/content/projects/inbox-signal" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/inbox-signal/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/inbox-signal.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:intelligent-document-processing/publication"
     project: "project:intelligent-document-processing"
@@ -1283,41 +1309,41 @@ components:
     project: "project:multi-modal-product-search"
     paths: [ "ui/content/projects/multi-modal-product-search" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/multi-modal-product-search/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/multi-modal-product-search.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:open-collective-development/publication"
     project: "project:open-collective-development"
     paths: [ "ui/content/projects/open-collective-development" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/open-collective-development/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/open-collective-development.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/publication"
     project: "project:pathologize"
     paths: [ "ui/content/projects/pathologize" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:annotation-workbench/publication"
     project: "project:annotation-workbench"
     paths: [ "ui/content/projects/annotation-workbench" ]
     toolchains: [ "mdx", "yaml" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/annotation-workbench/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/annotation-workbench.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathology-viewer/publication"
     project: "project:pathology-viewer"
     paths: [ "ui/content/projects/pathology-viewer" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/pathology-viewer/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/pathology-viewer.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-engineering-platform/publication"
     project: "project:personal-engineering-platform"
@@ -1339,9 +1365,9 @@ components:
     project: "project:pii-detection"
     paths: [ "ui/content/projects/pii-detection" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/pii-detection/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/pii-detection.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:real-time-multi-camera-video-analytics/publication"
     project: "project:real-time-multi-camera-video-analytics"
@@ -1358,17 +1384,17 @@ components:
     project: "project:recipe-site"
     paths: [ "ui/content/projects/recipe-site" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/recipe-site/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/recipe-site.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:work-graph/publication"
     project: "project:work-graph"
     paths: [ "ui/content/projects/work-graph" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/work-graph/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/work-graph.yml" }
+    adoption: { state: "managed", batch: null }
 
 exclusions:
   - path: "ui/app/_projects/platform-bootstrap-canary"

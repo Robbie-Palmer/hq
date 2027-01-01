@@ -1,0 +1,33 @@
+schema_version: 1
+
+project:
+  id: "inbox-signal"
+  name: "Inbox Signal"
+  kind: "application"
+
+components:
+  - id: "publication"
+    name: "Inbox Signal publication"
+    kind: "project-content"
+  - id: "data"
+    name: "Inbox Signal data"
+    kind: "typescript-package"
+    template_ownership: "project"
+    migration_name: "inbox-signal-data"
+
+layers:
+  - layer: "governance"
+  - layer: "base"
+  - layer: "typescript"
+
+requirements:
+  - "git-repository"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

@@ -1,0 +1,102 @@
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
+_src_path: https://github.com/Robbie-Palmer/hq.git
+blueprint:
+  catalog:
+    components:
+      - id: component:commercial-knowledge-graph/publication
+        kind: component
+        name: Commercial Knowledge Graph publication
+        project: project:commercial-knowledge-graph
+        relations:
+          - target: system:commercial-knowledge-graph/application
+            type: part_of
+        source_paths:
+          - ui/content/projects/commercial-knowledge-graph
+    system:
+      id: system:commercial-knowledge-graph/application
+      kind: system
+      name: Commercial Knowledge Graph
+      project: project:commercial-knowledge-graph
+      source_paths:
+        - ui/content/projects/commercial-knowledge-graph
+  components:
+    - id: publication
+      kind: project-content
+      name: Commercial Knowledge Graph publication
+      path: ui/content/projects/commercial-knowledge-graph
+      stable_id: component:commercial-knowledge-graph/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
+  effective_at: 2027-01-01 12:00:00+00:00
+  fulfillment_checkpoints: []
+  nix:
+    enabled: false
+  opentelemetry:
+    enabled: false
+  ownership:
+    owned_paths:
+      - ui/content/projects/commercial-knowledge-graph
+    structural_edits:
+      - .mise.toml#monorepo.config_roots
+      - pnpm-workspace.yaml#packages
+      - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
+      - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
+  profile_schema_version: 1
+  project:
+    id: commercial-knowledge-graph
+    kind: application
+    name: Commercial Knowledge Graph
+    published: true
+    stable_id: project:commercial-knowledge-graph
+  repository_paths:
+    architecture_decisions: ui/content/projects/commercial-knowledge-graph/adrs/{sequence}-{slug}.mdx
+    copier_answers: .copier/projects/commercial-knowledge-graph.yml
+    product_decisions: ui/content/projects/commercial-knowledge-graph/pdrs/{sequence}-{slug}.mdx
+    project_index: ui/content/projects/commercial-knowledge-graph/index.mdx
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
+  selections:
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-license-agpl-3-0-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.license
+      source: default
+      value: AGPL-3.0
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-repository-visibility-public-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.repository-visibility
+      source: default
+      value: Public source
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-source-boundary-shared-monorepo-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.source-boundary
+      source: default
+      value: Shared personal-project monorepo
+project_id: commercial-knowledge-graph

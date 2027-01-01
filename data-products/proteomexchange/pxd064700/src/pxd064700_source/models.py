@@ -2,15 +2,12 @@ from __future__ import annotations
 
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from data_artifacts.models import StrictModel
+from pydantic import Field, HttpUrl, model_validator
 
 PreparationToken = Literal["Fresh", "Form", "FFPE", "FFPE-Kit"]
 RegionToken = Literal["Cx", "HC"]
 RegionName = Literal["prefrontal cortex", "hippocampus"]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class DatasetContract(StrictModel):

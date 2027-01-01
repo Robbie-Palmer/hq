@@ -2,11 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Literal, Self
 
+from data_artifacts.models import StrictModel
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class SourceModel(BaseModel):

@@ -379,6 +379,13 @@
       "when": 1798311792997,
       "tag": "0053_add_household_scenario_monthly_rent",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798698692285,
+      "tag": "0054_add_finance_demo_sessions",
+      "breakpoints": true
     }
   ]
 }

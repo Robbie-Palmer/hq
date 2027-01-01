@@ -2,33 +2,42 @@ stages:
   verify_publisher_metadata:
     cmd: uv run --locked sicapv2-source-data verify-metadata
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - pyproject.toml
       - records/publisher-metadata.json
       - src/sicapv2_source_data
-      - uv.lock
+      - ../../../uv.lock
 
   acquire_native:
     cmd: uv run --locked sicapv2-source-data acquire
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - records/publisher-metadata.json
       - pyproject.toml
       - src/sicapv2_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - data/raw/SICAPv2.zip
 
   index_native:
     cmd: uv run --locked sicapv2-source-data index
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - data/raw/SICAPv2.zip
       - manifest.json
       - pyproject.toml
       - src/sicapv2_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/catalog.json
       - outputs/patches.jsonl

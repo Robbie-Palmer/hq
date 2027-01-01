@@ -462,7 +462,7 @@ async function insertInitialHouseholdOwner(db: FinanceCommandDatabase, household
 }
 
 export async function createFounderHousehold(
-  db: RuntimeDatabase,
+  db: RuntimeWriter,
   userId: string,
   name: string,
 ): Promise<{ householdId: string; revision: number }> {

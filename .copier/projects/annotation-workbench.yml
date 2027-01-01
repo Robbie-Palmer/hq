@@ -1,4 +1,4 @@
-_commit: 4b70db2d7edb71fb71041e5e9253c6757f84e8ff
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
@@ -12,6 +12,15 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/annotation-workbench-service
+      - id: component:annotation-workbench/publication
+        kind: component
+        name: Annotation Workbench publication
+        project: project:annotation-workbench
+        relations:
+          - target: system:annotation-workbench/application
+            type: part_of
+        source_paths:
+          - ui/content/projects/annotation-workbench
       - id: component:annotation-workbench/web
         kind: component
         mount_path: /annotation-workbench
@@ -30,6 +39,7 @@ blueprint:
       source_paths:
         - ml-pipelines/annotation-workbench-service
         - ui/app/_projects/annotation-workbench
+        - ui/content/projects/annotation-workbench
   components:
     - id: annotation-workbench-service
       kind: python-pipeline
@@ -51,7 +61,34 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
-      template_ownership: structure-only
+      template_ownership: project
+    - id: publication
+      kind: project-content
+      name: Annotation Workbench publication
+      path: ui/content/projects/annotation-workbench
+      stable_id: component:annotation-workbench/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
     - id: web
       kind: project-ui
       mount_path: /annotation-workbench
@@ -80,7 +117,7 @@ blueprint:
         - disposition: delegated
           name: typecheck-or-compile
           target: //ui:typecheck
-  effective_at: 2026-11-10 00:00:00+00:00
+  effective_at: 2027-01-01 12:00:00+00:00
   fulfillment_checkpoints: []
   nix:
     enabled: false

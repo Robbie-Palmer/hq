@@ -6,6 +6,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, cast
 
+from data_artifacts.files import read_json_object, write_json
+
 from slide_quality_dataset.models import (
     Adapter,
     HarmonizedRecord,
@@ -21,10 +23,7 @@ class MeshError(RuntimeError):
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise MeshError(f"{path} must contain a JSON object")
-    return cast(dict[str, Any], payload)
+    return read_json_object(path, MeshError)
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -259,8 +258,7 @@ def _reconciliation(records: list[HarmonizedRecord], adapters: list[Adapter]) ->
 
 
 def _write_json(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_json(path, value, ensure_ascii=True)
 
 
 def build_product(

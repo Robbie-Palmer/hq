@@ -1,7 +1,8 @@
+import { parseSourceInventory } from "platform-contracts/source-inventory";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { isSeq, parseDocument, type Document, type YAMLSeq } from "yaml";
+import { isScalar, isSeq, parseDocument, type Document, type YAMLSeq } from "yaml";
 import type { JsonValue, SharedManifestEdit } from "./contracts.js";
 import { runCommand } from "./process.js";
 
@@ -9,12 +10,15 @@ export const REPOSITORY_LAYOUT_PATH =
   "ui/content/projects/personal-engineering-platform/repository-layout.yaml";
 export const PLATFORM_MANIFEST_PATH =
   "ui/content/projects/personal-engineering-platform/platform.yaml";
+export const SOURCE_INVENTORY_PATH =
+  "ui/content/projects/personal-engineering-platform/source-inventory.yaml";
 export const SHARED_MANIFEST_PATHS = new Set([
   ".mise.toml",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   REPOSITORY_LAYOUT_PATH,
   PLATFORM_MANIFEST_PATH,
+  SOURCE_INVENTORY_PATH,
 ]);
 
 function parseYaml(source: string, manifestPath: string): Document {
@@ -247,4 +251,68 @@ export async function applySharedManifestEdits(
     if (changed) changedPaths.push(manifestPath);
   }
   return changedPaths;
+}
+
+async function replaceMiseRoot(root: string, from: string, to: string) {
+  const file = path.join(root, ".mise.toml");
+  const source = await readFile(file, "utf8");
+  const updated = source.replace(/\[monorepo\][^[]*?config_roots\s*=\s*\[[^\]]*\]/, (list) => {
+    const literal = JSON.stringify(from);
+    if (list.split(literal).length !== 2 || list.includes(JSON.stringify(to))) {
+      throw new Error(`Unexpected mise registration for ${from}`);
+    }
+    return list.replace(literal, JSON.stringify(to));
+  });
+  if (updated === source) throw new Error(`Missing mise registration for ${from}`);
+  await writeFile(file, updated);
+}
+
+export async function replaceRegisteredRoots(
+  root: string,
+  moves: readonly { from: string; to: string }[],
+  edits: readonly SharedManifestEdit[],
+) {
+  for (const { from, to } of moves) {
+    if (edits.some((edit) => edit.kind === "mise_config_root" && edit.value === to)) {
+      await replaceMiseRoot(root, from, to);
+    }
+    if (edits.some((edit) => edit.kind === "pnpm_workspace_package" && edit.value === to)) {
+      const file = path.join(root, "pnpm-workspace.yaml");
+      const doc = parseYaml(await readFile(file, "utf8"), file);
+      const packages = sequenceAt(doc, ["packages"], file);
+      const values = sequenceValues(packages);
+      if (!workspaceIncludes(values, from)) throw new Error(`Missing workspace registration for ${from}`);
+      const index = values.indexOf(from);
+      if (index >= 0) packages.items.splice(index, 1);
+      if (upsertWorkspacePath(packages, to) || index >= 0) await writeFile(file, String(doc));
+    }
+  }
+}
+
+export async function replaceInventoryRoot(
+  root: string,
+  projectId: string,
+  move: { stableId: string; from: string; to: string },
+) {
+  const file = path.join(root, SOURCE_INVENTORY_PATH);
+  const source = await readFile(file, "utf8");
+  const doc = parseYaml(source, file);
+  const { components } = parseSourceInventory(doc.toJS());
+  const index = components.findIndex(({ id }) => id === move.stableId);
+  const owner = components[index];
+  if (
+    owner?.project !== `project:${projectId}` ||
+    owner.adoption.state !== "managed" ||
+    owner.receipt?.path !== `.copier/projects/${projectId}.yml` ||
+    !owner.paths.includes(move.from) ||
+    components.some(({ paths }) => paths.includes(move.to))
+  ) {
+    throw new Error(`Unexpected source inventory ownership for ${move.stableId}`);
+  }
+  const node = doc.getIn(["components", index, "paths", owner.paths.indexOf(move.from)], true);
+  if (!isScalar(node) || !node.range) throw new Error("Missing inventory path range");
+  const [start, end] = node.range;
+  const updated = source.slice(0, start) + JSON.stringify(move.to) + source.slice(end);
+  parseSourceInventory(parseYaml(updated, file).toJS());
+  await writeFile(file, updated);
 }

@@ -1,5 +1,9 @@
+import savingToolPackage from "@saving-tool/hmrc-income-tax/package.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
-import { calculateHistoricalSalary } from "../src/historicalSalary";
+import {
+  calculateHistoricalSalary,
+  historicalSalaryResultSchema,
+} from "../src/historicalSalary";
 
 type PensionMethod = "salary-sacrifice" | "net-pay" | "relief-at-source";
 
@@ -404,6 +408,28 @@ describe("historical salary calculation", () => {
   });
 
   it.each([
+    ["2024-06-30", "2024-25", 902_831],
+    ["2025-06-30", "2025-26", 901_380],
+    ["2026-06-30", "2026-27", 898_205],
+  ])(
+    "matches the reviewed Scottish Income Tax bands for %s",
+    (effectiveDate, taxYear, incomeTaxPence) => {
+      const result = calculateHistoricalSalary({
+        ...request,
+        effectiveDate,
+        taxYear,
+        jurisdiction: "scotland",
+        contractualGrossPayPence: 5_000_000,
+        pension: null,
+      });
+
+      expect(result.available && result.components.incomeTaxPence).toBe(
+        incomeTaxPence,
+      );
+    },
+  );
+
+  it.each([
     ["2015-07-31", "2015-16", 940_300, 427_068],
     ["2016-07-31", "2016-17", 920_000, 433_188],
     ["2017-07-31", "2017-18", 870_000, 452_076],
@@ -477,7 +503,7 @@ describe("historical salary calculation", () => {
     if (!result.available) return;
     expect(result.lineage).toMatchObject({
       calculationVersion: "historical-salary-v2",
-      engineVersion: "3.0.1",
+      engineVersion: savingToolPackage.version,
       ruleDatasetVersion: "2026.10.4",
       taxYear: "2025-26",
       effectiveDate: "2025-06-30",
@@ -490,5 +516,20 @@ describe("historical salary calculation", () => {
       pension: null,
       assumptions: request.assumptions,
     });
+  });
+
+  it("accepts historical salary results from the previous engine version", () => {
+    const result = calculateHistoricalSalary({ ...request, pension: null });
+
+    expect(result.available).toBe(true);
+    if (!result.available) return;
+    const previousResult = {
+      ...result,
+      lineage: { ...result.lineage, engineVersion: "3.0.1" },
+    };
+
+    expect(historicalSalaryResultSchema.parse(previousResult)).toEqual(
+      previousResult,
+    );
   });
 });

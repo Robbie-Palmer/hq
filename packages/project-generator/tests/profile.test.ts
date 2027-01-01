@@ -261,6 +261,23 @@ function contracts(overrides: {
 }
 
 describe("project profile contracts", () => {
+  it("requires a safe pair of slugs exclusively for project-owned data products", () => {
+    const parseProduct = (overrides: Record<string, unknown>) => profile({
+      project: { id: "sample", name: "Sample", kind: "data-pipeline" },
+      components: [{
+        id: "sample-product", name: "Sample product", kind: "python-data-product",
+        template_ownership: "project", product_key: ["sample", "data"], ...overrides,
+      }],
+    });
+    expect(parseProduct({}).components[0]?.product_key).toEqual(["sample", "data"]);
+    for (const product_key of [undefined, ["single"], ["..", "data"], ["a/b", "data"], ["a", "b", "c"]]) {
+      expect(() => parseProduct({ product_key })).toThrow();
+    }
+    expect(() => parseProduct({ migration_name: "other" })).toThrow("Data products require");
+    expect(() => parseProduct({ template_ownership: "structure-only" })).toThrow("Data products require");
+    expect(() => parseProduct({ kind: "python-pipeline" })).toThrow("Only Python data products");
+  });
+
   it("parses the repository's current platform contracts", async () => {
     const contentRoot = new URL(
       "../../../ui/content/projects/personal-engineering-platform/",
@@ -297,24 +314,27 @@ describe("project profile contracts", () => {
     }));
   });
 
-  it("parses a versioned YAML profile and supplies collection defaults", () => {
-    const parsed = parseProjectProfile(stringify({
-      schema_version: 1,
-      project: { id: "library-one", name: "Library one", kind: "library" },
-      components: [{ id: "library-one", name: "Library one", kind: "typescript-package" }],
-      layers: [{ layer: "base" }],
-      nix: { boundary: "none" },
-      opentelemetry: { enabled: false },
-    }));
-    expect(parsed.components[0]?.task_exceptions).toEqual([]);
-    expect(parsed.preview_links).toEqual([]);
-    expect(parsed).toMatchObject({
-      requirements: [],
-      overrides: [],
-      checkpoint_fulfillment: [],
-      reconciliation: { mode: "tracking" },
-    });
-  });
+  it.each(["typescript-package", "python-package"])(
+    "parses a standalone %s library and supplies collection defaults",
+    (kind) => {
+      const parsed = parseProjectProfile(stringify({
+        schema_version: 1,
+        project: { id: "library-one", name: "Library one", kind: "library" },
+        components: [{ id: "library-one", name: "Library one", kind }],
+        layers: [{ layer: "base" }],
+        nix: { boundary: "none" },
+        opentelemetry: { enabled: false },
+      }));
+      expect(parsed.components[0]?.task_exceptions).toEqual([]);
+      expect(parsed.preview_links).toEqual([]);
+      expect(parsed).toMatchObject({
+        requirements: [],
+        overrides: [],
+        checkpoint_fulfillment: [],
+        reconciliation: { mode: "tracking" },
+      });
+    },
+  );
 
   it.each([
     [{ schema_version: 4 }, /schema_version/],
@@ -387,6 +407,18 @@ describe("project profile contracts", () => {
 });
 
 describe("project profile resolution", () => {
+  it("rejects unsafe or ambiguous source groups", () => {
+    const group = (paths: string[], id = "shared") => profile({
+      source_groups: [{ id, name: "Shared sources", paths }],
+    });
+    expect(() => group(["../outside"])).toThrow();
+    expect(() => group(["scripts"], "api")).toThrow("component ids");
+    expect(() => group(["scripts", "scripts"])).toThrow("source group paths");
+    for (const paths of [["scripts", "scripts/test.ts"], ["workers/api/index.ts"]]) {
+      expect(() => resolveProjectProfile(group(paths), contracts(), effectiveAt)).toThrow("overlaps");
+    }
+  });
+
   it("resolves stable repository, task, catalog, Nix, and telemetry declarations", () => {
     const blueprint = resolveProjectProfile(profile(), contracts(), effectiveAt);
     expect(blueprint.project.stable_id).toBe("project:sample-app");
@@ -498,9 +530,15 @@ describe("project profile resolution", () => {
   });
 
   it("serializes equivalent profiles byte-for-byte regardless of source ordering", () => {
-    const first = profile();
+    const first = profile({
+      source_groups: [
+        { id: "tools", name: "Tools", paths: ["scripts"] },
+        { id: "config", name: "Config", paths: [".mise.toml"] },
+      ],
+    });
     const second = projectProfileSchema.parse({
       ...first,
+      source_groups: first.source_groups.toReversed(),
       components: [...first.components].reverse(),
       layers: [...first.layers].reverse(),
       requirements: [...first.requirements].reverse(),
@@ -716,5 +754,27 @@ describe("project profile resolution", () => {
 
   it("requires an explicit valid resolution instant", () => {
     expect(() => resolveProjectProfile(profile(), contracts(), "today")).toThrow();
+  });
+});
+
+describe("GHCR component archives", () => {
+  const artifacts = {
+    registry: "ghcr", visibility: "private", signing: true, attestations: true, component: "api",
+  };
+  it("requires an explicit policy and a generated Terraform root", () => {
+    expect(() => profile({ artifacts: { ...artifacts, signing: false } })).toThrow();
+    expect(() => profile({ artifacts: { ...artifacts, visibility: undefined } })).toThrow();
+    expect(() => resolveProjectProfile(profile({ artifacts }), contracts(), effectiveAt))
+      .toThrow("generated terraform-root");
+  });
+
+  it("resolves the component path and owns only the project workflow", () => {
+    const components = [...profile().components, { id: "infra", name: "Infra", kind: "terraform-root" }];
+    const result = resolveProjectProfile(profile({ artifacts, components }), contracts(), effectiveAt);
+    expect(result.artifacts).toEqual({ ...artifacts, path: "workers/api" });
+    expect(result.ownership.owned_paths).toContain(".github/workflows/pep-artifacts-sample-app.yml");
+    expect(() => resolveProjectProfile(profile({
+      artifacts: { ...artifacts, component: "unknown" }, components,
+    }), contracts(), effectiveAt)).toThrow("known component");
   });
 });

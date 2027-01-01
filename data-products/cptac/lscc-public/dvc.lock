@@ -3,6 +3,26 @@ stages:
   publish_native_linkage:
     cmd: uv run --locked cptac-lscc-source publish
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      hash: md5
+      md5: e33b8301ac351410293e51c91768fd89
+      size: 12387
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -14,8 +34,8 @@ stages:
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 52683a4adbd74ff407866007bc3a82ea
-      size: 1276
+      md5: 1cac541fd3551e4628db6767bec3137b
+      size: 782
     - path: snapshots
       hash: md5
       md5: e9985495819ee85693ce17904775a1ce.dir
@@ -23,13 +43,9 @@ stages:
       nfiles: 17
     - path: src/cptac_lscc_source
       hash: md5
-      md5: 7af8c3c9a85a4310cd5e3d06405764fb.dir
-      size: 41488
+      md5: d0cfa81f27e074ec9f3415e286996203.dir
+      size: 41260
       nfiles: 5
-    - path: uv.lock
-      hash: md5
-      md5: 1343dbcddb146d2bc18227578dd0df9d
-      size: 38993
     outs:
     - path: outputs/artifact-index.jsonl
       hash: md5

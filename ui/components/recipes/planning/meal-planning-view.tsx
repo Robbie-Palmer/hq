@@ -133,7 +133,7 @@ function MealPlanningContent({
       editor.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }, [controller.editing]);
   return (
-    <div className="container mx-auto max-w-6xl px-4 pt-5 pb-24 md:pt-7">
+    <div className="container mx-auto max-w-6xl px-4 pt-5 pb-6 md:pt-7 md:pb-24">
       <PlanningHeader onAdd={() => controller.setEditing()} />
       {controller.editing && (
         <div ref={editor} className="mb-8 scroll-mt-24">

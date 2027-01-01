@@ -686,6 +686,7 @@ name = "nucleus-analysis-dataset"
 version = "0.1.0"
 source = { editable = "../../data-products/pathologize/nucleus-analysis" }
 dependencies = [
+    { name = "data-artifacts" },
     { name = "fire" },
     { name = "nucls-source-data" },
     { name = "pydantic" },
@@ -693,17 +694,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "data-artifacts", editable = "../../packages/data-artifacts" },
     { name = "fire", specifier = ">=0.7,<0.8" },
     { name = "nucls-source-data", editable = "../../data-products/nucls/corrected-single-rater" },
     { name = "pydantic", specifier = ">=2.12,<3" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9,<10" },
-    { name = "pytest-cov", specifier = ">=7,<8" },
-    { name = "ruff", specifier = ">=0.17,<1" },
-    { name = "ty", specifier = ">=0.0.75,<0.1" },
 ]
 
 [[package]]
@@ -711,22 +705,16 @@ name = "nucls-source-data"
 version = "0.1.0"
 source = { editable = "../../data-products/nucls/corrected-single-rater" }
 dependencies = [
+    { name = "data-artifacts" },
     { name = "fire" },
     { name = "pydantic" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "data-artifacts", editable = "../../packages/data-artifacts" },
     { name = "fire", specifier = ">=0.7,<0.8" },
     { name = "pydantic", specifier = ">=2.12,<3" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9,<10" },
-    { name = "pytest-cov", specifier = ">=7,<8" },
-    { name = "ruff", specifier = ">=0.17,<1" },
-    { name = "ty", specifier = ">=0.0.75,<0.1" },
 ]
 
 [[package]]
@@ -1025,7 +1013,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.6.0,<1.9" },
     { name = "scipy", specifier = ">=1.15.0,<2" },
     { name = "transformers", specifier = "==5.25.0" },
-    { name = "ultralytics", specifier = "==8.4.254" },
+    { name = "ultralytics", specifier = "==8.4.255" },
     { name = "ultralytics-extensions", editable = "../../packages/ultralytics-extensions" },
 ]
 
@@ -1684,7 +1672,7 @@ wheels = [
 
 [[package]]
 name = "ultralytics"
-version = "8.4.254"
+version = "8.4.255"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -1698,9 +1686,9 @@ dependencies = [
     { name = "ultralytics-platform" },
     { name = "ultralytics-thop" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/69/d6/f0db673157a9fe3b14dc315db087f9790d07b2122266f15fd8bd61204a11/ultralytics-8.4.254.tar.gz", hash = "sha256:999e93e2a34fc456a66980ee6572502541b4e472a7c5c1a79016ca2a2af6a974", size = 1395774, upload-time = "2026-12-22T19:22:31.316Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/84/209d86d352b01fb6a381cf2e7cce15aa72bbff7f295205a4e1c586a6642e/ultralytics-8.4.255.tar.gz", hash = "sha256:8f584becf3416b9706988566c806f28f749f44bd67fd4992c668dcbcaf3466e4", size = 1400163, upload-time = "2026-12-24T15:32:54.821Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/c9/0f0248256cc67721269080a060d80491525610e352af46368e79d1731c07/ultralytics-8.4.254-py3-none-any.whl", hash = "sha256:2de9917503b29038bb76d4e6fc4071baa2f7798bd421f33416fdb28d8aebb71b", size = 1537281, upload-time = "2026-12-22T19:22:26.89Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/3c/0cf9d7ecaee0571419d12c010e130b08b419612e3ffda2261a217a118340/ultralytics-8.4.255-py3-none-any.whl", hash = "sha256:ac58859347c7722cd6431fcaa10e7dd8302e984ea947c515a6b6d0c101680ac5", size = 1541259, upload-time = "2026-12-24T15:32:51.442Z" },
 ]
 
 [[package]]
@@ -1712,7 +1700,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "ultralytics", specifier = "==8.4.254" }]
+requires-dist = [{ name = "ultralytics", specifier = "==8.4.255" }]
 
 [package.metadata.requires-dev]
 dev = [

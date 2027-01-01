@@ -3,19 +3,10 @@ import { z } from "zod";
 import { apiRequest } from "@/lib/api/http";
 
 export type AgentStatus =
-  | "active"
-  | "pending"
-  | "expired"
-  | "revoked"
-  | "rejected"
-  | "claimed";
+  "active" | "pending" | "expired" | "revoked" | "rejected" | "claimed";
 
 export type AgentCapabilityGrantStatus =
-  | "active"
-  | "pending"
-  | "denied"
-  | "revoked"
-  | "consumed";
+  "active" | "pending" | "denied" | "revoked" | "consumed";
 
 export type AgentCapabilityGrant = {
   capability: string;

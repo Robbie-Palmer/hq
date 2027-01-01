@@ -78,6 +78,12 @@ if grep -Fq "sentinel-secret" "$temp_dir/stdout" "$temp_dir/stderr"; then
   fail "successful bootstrap check printed a supplied value"
 fi
 
+assert_succeeds env -u R2_ACCESS_KEY_ID -u R2_SECRET_ACCESS_KEY -u CLOUDFLARE_R2_CREDENTIALS \
+  OPERATIONS_SECRET_CONFIG_REF=doppler://personal-finance/backup \
+  AGE_RECIPIENT=sentinel-recipient CLOUDFLARE_ACCOUNT_ID=sentinel-id \
+  NEON_DATABASE_URL_UNPOOLED=sentinel-secret R2_DATABASE_BACKUPS_BUCKET_NAME=example-backups \
+  bash "$bootstrap" runtime
+
 common_preview=(
   PERSONAL_FINANCE_OPERATION_CHECK_ONLY=1
   PR_NUMBER=42
@@ -461,7 +467,8 @@ while [[ "$1" != --output ]]; do shift; done
 case "${!#}" in
   */health) printf '%s\n' '{"status":"ok"}' >"$2" ;;
   */api/canary/household) printf '401' ;;
-  */api/finance/auth/capabilities) printf '%s' '{"methods":["google"]}' >"$2" ;;
+  */api/finance/auth/capabilities) [[ "$PERSONAL_FINANCE_SITE_URL" != https://thelongsum.com ]] && printf '%s' '{"methods":["google"]}' >"$2" ;;
+  */api/auth/capabilities) [[ "$PERSONAL_FINANCE_SITE_URL" == https://thelongsum.com ]] && printf '%s' '{"methods":["google"]}' >"$2" ;;
   */api/v1/households) printf '%s' "${V1_STATUS:-404}" ;;
   *) exit 1 ;;
 esac
@@ -481,6 +488,7 @@ assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior bash "$release_provide
 assert_fails env "${rollback[@]}" ACTIVE_VERSION=prior bash "$release_provider" production-smoke
 grep -Fq 'v1 route' "$temp_dir/stderr"
 assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior V1_STATUS=401 bash "$release_provider" production-smoke
+assert_succeeds env "${live[@]}" PERSONAL_FINANCE_SITE_URL=https://thelongsum.com V1_STATUS=401 bash "$release_provider" production-smoke
 assert_succeeds env "${rollback[@]}" ACTIVE_VERSION=prior PERSONAL_FINANCE_PAGES_CLIENT_WITHDRAWN=1 bash "$release_provider" production-smoke
 assert_fails env "${rollback[@]}" ACTIVE_VERSION=published bash "$release_provider" production-rollback
 
