@@ -9,7 +9,11 @@ export function WeddingPlannerLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const pathname = usePathname();
-  if (pathname === "/wedding-planner/playlist") return children;
+  if (
+    pathname === "/wedding-planner/playlist" ||
+    pathname === "/wedding-planner/playlist/"
+  )
+    return children;
   return (
     <PlanSession>
       <PlannerShell>{children}</PlannerShell>

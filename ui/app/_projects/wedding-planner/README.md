@@ -12,8 +12,8 @@ canonical `WeddingPlan` model belong to `packages/wedding-planner-domain`.
 
 `application/plan-codec.ts` is the boundary for saved plan text. It parses the
 current versioned backup into `WeddingPlan`, while `WeddingPlanDraft` remains an
-editor-only projection. The browser repository stores that format under the
-`wedding-planner:plan:v2` key.
+editor-only projection. PostgreSQL stores the versioned plan for each authenticated
+owner. No private plan is loaded from or written to browser storage.
 
 Private workflow URLs are `/wedding-planner/readiness`, `/guests`,
 `/accommodation`, `/seating`, `/music`, and `/exports`. Accommodation has
@@ -26,8 +26,8 @@ browser history restore the selected record.
 Start with two partner names, a fictional sample, or a version 2 JSON backup.
 A blank plan starts with ten places at the top table and one table of eight.
 Both capacities can be changed in Seating. Exports offers a confirmed restart
-for a sample. If a saved plan fails validation, download its original contents
-before importing a corrected file. Loading a broken plan never seeds a sample.
+for a sample. Importing a backup validates the file before replacing an
+existing plan. A URL alone cannot create a sample.
 
 The private layout mounts a single `PlanSession`. Routes edit the same draft.
 `usePlanState` serializes writes, combines pending edits and keeps a failed
@@ -36,13 +36,16 @@ acknowledged data. **Retry save** resends the latest draft after a temporary
 failure. A conflict leaves the draft in memory. Choose **Download unsaved
 draft** before reloading, then compare it with the current server plan.
 
-Users choose **Check server** in Exports. Where sign-in is configured, they
-can open an existing plan or confirm an initial copy to the displayed account.
-The server copy includes private notes. Opening it leaves the browser copy
-unchanged. Only the selected plan ID goes in session storage. Reloading the
-tab checks the session and ID again. **Return to browser copy** selects the
-original local version. **Sign out** also revokes the session. The guest
-playlist route bypasses the private layout and uses its own API.
+The layout always loads the current owner's plan through the authenticated
+API. A signed-out visitor must sign in with an approved Google account. Only
+a validated `plan_missing` response enables creation. The first save posts
+the account email from that response. Later saves include the plan ID and
+revision. Session loss locks the editor. Signing out revokes the cookie and
+signals other open planner tabs to close their editors.
+
+The guest playlist uses a separate invite token. Only an anonymous voter ID
+is kept in a session cookie scoped to the playlist page. Suggestions and
+votes are stored in PostgreSQL. Guest requests omit owner credentials.
 
 ## Extending the planner
 
@@ -59,7 +62,7 @@ playlist route bypasses the private layout and uses its own API.
 
 Run `mise //ui:test:wedding`
 and `NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH=placeholder mise //ui:test:e2e:wedding`.
-The static Chromium suite uses fictional data and a simulated transfer endpoint.
+The static Chromium suite uses fictional data and a simulated owner API.
 It saves mobile and desktop screenshots in `ui/test-results/wedding-planner`.
 
 With Docker available, run `mise //:wedding:check` for the combined domain, UI,

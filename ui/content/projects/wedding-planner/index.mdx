@@ -25,9 +25,9 @@ Start with a blank plan, explore a fictional wedding or import a JSON backup. Re
 
 [Open the planner](/wedding-planner)
 
-Plans save in this browser by default. Download a JSON backup from Exports before changing browsers or replacing a plan. Where server storage is configured, Exports lets you sign in, confirm the destination account and copy the plan once. You can return to the original browser copy at any time. The two copies change independently. Music sharing also requires a configured server. Sign in from Exports to create a guest link or moderate an existing one. Guests can suggest songs and vote without signing in.
+Sign in with an approved Google account to open your plan. Changes save automatically to PostgreSQL, so you can pick up where you left off on another device. Exports lets you download a private JSON backup or restore one. Guests with a playlist invitation can suggest songs and vote. Only the signed-in owner can moderate the playlist or see the rest of the plan.
 
-The shared guest model records attendance, invitations, couples and wedding roles independently of sleeping arrangements. Both planners use a domain package, with a repository for saving plans and adapters for browser storage and optimisation. Current versioned backups load through the same domain parser used by browser storage. Guests can be bridesmaids, groomsmen, parents of the bride or groom, and other wedding-party members. Their roles are separate from top-table placement and accommodation payments.
+The shared guest model records attendance, invitations, couples and wedding roles independently of sleeping arrangements. Both planners use a domain package, with adapters for persistence and optimisation. Backup imports and server responses use the same plan validation rules. Guests can be bridesmaids, groomsmen, parents of the bride or groom, and other wedding-party members. Their roles are separate from top-table placement and accommodation payments.
 
 The accommodation planner records shared bed groups and allows individual sharing choices at bed, room and cottage level. Couples can choose separate beds while remaining a couple for table seating. It allocates higher priority guests to the included Riverside suites before cottages. The room plan separates rent already paid, rent still due, guest reimbursements and the couple's final cost.
 
@@ -45,7 +45,7 @@ The music planner groups songs by moments such as arrivals, dinner, first dance 
 | `/wedding-planner/accommodation/*`                          | Keep     | Stable steps for beds, sharing, inventory, room costs and the calculated room plan.                               |
 | `/wedding-planner/seating`                                  | Keep     | Seating inputs, calculation, manual adjustments and handoff exports.                                              |
 | `/wedding-planner/music`                                    | Keep     | Private moderation and DJ brief workflow.                                                                         |
-| `/wedding-planner/exports`                                  | Keep     | JSON backups, imports and optional transfer to an authenticated server plan.                                      |
+| `/wedding-planner/exports`                                  | Keep     | JSON backups and confirmed imports for the signed-in owner.                                                       |
 | Guest directory, attendance, couples and wedding roles      | Keep     | One guest record feeds accommodation and seating.                                                                 |
 | Accommodation preferences, inventory and room allocation    | Keep     | Includes prices, payer choices, amounts paid, guest contributions, cancellations and refunds for accommodation.   |
 | Seating calculation, saved plans and room layout            | Keep     | Supports manual locks and venue layout changes.                                                                   |

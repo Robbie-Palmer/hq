@@ -48,7 +48,7 @@ function connect(env: Bindings) {
 }
 
 function googleCallback(response: Response, site: string) {
-  const destination = new URL("/wedding-planner/exports", site);
+  const destination = new URL("/wedding-planner/readiness", site);
   const success =
     response.status === 302 &&
     response.headers.get("location") === destination.href;

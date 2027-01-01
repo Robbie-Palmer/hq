@@ -5,7 +5,6 @@ import {
 } from "wedding-planner-domain";
 import type { SolvePayload } from "wedding-planner-domain/accommodation";
 import type { TableAllocation } from "wedding-planner-domain/seating";
-import { browserWeddingPlanRepository } from "./browser-repository";
 import { editorStateToPlan, toEditorState } from "./editor-projection";
 import { type AccommodationSetup, weddingAccommodationSetup } from "./setup";
 import type { WeddingPlanDraft } from "./types";
@@ -56,7 +55,3 @@ export function createPlannerApplication(
     ),
   );
 }
-
-export const browserPlannerApplication = createPlannerApplication(
-  browserWeddingPlanRepository,
-);

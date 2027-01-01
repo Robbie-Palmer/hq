@@ -8,11 +8,9 @@ import type { PlannerApplication } from "../application/application";
 import type { TableAllocation, WeddingPlanDraft } from "../application/types";
 import { DataControls } from "../components/data-controls";
 import { MilestoneSettings } from "../components/milestone-settings";
-import { usePlanSession } from "../components/plan-session";
 import { PlanStatus, StartPlan } from "../components/plan-status";
 import { PlaylistEditor } from "../components/playlist-editor";
 import { ReadinessDashboard } from "../components/readiness-dashboard";
-import { ServerTransfer } from "../components/server-transfer";
 import { TableEditor } from "../components/table-editor";
 import { useWeddingPlan } from "../components/use-wedding-plan";
 import {
@@ -186,8 +184,6 @@ export function SeatingWorkflow({
 function ReplaceSample({
   startPlan,
 }: Readonly<{ startPlan(hosts: string[]): Promise<void> }>) {
-  const session = usePlanSession();
-  if (session?.server) return null;
   return (
     <details className="my-4">
       <summary className="cursor-pointer">
@@ -200,7 +196,7 @@ function ReplaceSample({
         onStart={async (hosts) => {
           if (
             window.confirm(
-              "Replace the sample and all its changes with a new browser plan?",
+              "Replace the sample and all its changes with a new plan?",
             )
           )
             await startPlan(hosts);
@@ -217,9 +213,8 @@ export function ExportsWorkflow() {
       <PlanStatus {...plan} onImport={plan.importPlan} />
       <WorkflowPage
         title="Exports"
-        description="Move the private plan between browsers or prepare a handoff from the workflow that owns it."
+        description="Download a private backup or restore a plan from a file."
       >
-        <ServerTransfer plan={plan} />
         {plan.state && (
           <>
             <WorkflowFormSection

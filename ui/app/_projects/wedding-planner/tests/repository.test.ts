@@ -4,7 +4,6 @@ import {
   setCouple,
   type WeddingPlan,
 } from "wedding-planner-domain";
-import { createBrowserWeddingPlanRepository } from "@/app/_projects/wedding-planner/application/browser-repository";
 import {
   editorStateToPlan,
   toEditorState,
@@ -22,6 +21,7 @@ import {
   buildTableInput,
   setTablePairDecision,
 } from "@/app/_projects/wedding-planner/application/table-state";
+import { testPlanRepository } from "./test-plan-repository";
 
 function currentPlan(): WeddingPlan {
   return parseWeddingPlan({
@@ -42,40 +42,17 @@ function currentPlan(): WeddingPlan {
   });
 }
 
-function storage(initial: Record<string, string>) {
-  const entries = new Map(Object.entries(initial));
-  return {
-    getItem: (key: string) => entries.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      entries.set(key, value);
-    },
-  };
-}
-
 describe("wedding plan persistence", () => {
   it("captures a save before the caller changes the supplied plan", async () => {
-    const repository = createBrowserWeddingPlanRepository(storage({}));
+    const repository = testPlanRepository();
     const wedding = currentPlan();
     const saved = repository.save(wedding);
     wedding.guests[0]!.name = "Changed after saving";
     await saved;
     expect((await repository.load())?.guests[0]?.name).toBe("a");
   });
-  it("rejects storage failures through the asynchronous repository contract", async () => {
-    const error = new Error("Storage unavailable");
-    const repository = createBrowserWeddingPlanRepository({
-      getItem: () => {
-        throw error;
-      },
-      setItem: () => {
-        throw error;
-      },
-    });
-    await expect(repository.load()).rejects.toBe(error);
-    await expect(repository.save(currentPlan())).rejects.toBe(error);
-  });
-  it("keeps dismissed sharing suggestions through the editor and browser repository", async () => {
-    const repository = createBrowserWeddingPlanRepository(storage({}));
+  it("keeps dismissed sharing suggestions through the editor and backup codec", async () => {
+    const repository = testPlanRepository();
     const state = toEditorState(currentPlan());
     state.couples = [];
     state.guests[0]!.may_share_cottage_with = ["b"];
@@ -90,8 +67,7 @@ describe("wedding plan persistence", () => {
     );
   });
   it("keeps the relationship after removing a bed pairing and reloading", async () => {
-    const saved = storage({});
-    const repository = createBrowserWeddingPlanRepository(saved);
+    const repository = testPlanRepository();
     const state = toEditorState(currentPlan());
     setPartner(state, "a", "");
     expect(state.guests.map((guest) => guest.fixed_bed_group_id)).toEqual([
@@ -144,13 +120,6 @@ describe("wedding plan persistence", () => {
     expect(() => decodeWeddingPlan("{")).toThrow(
       "This file is not valid JSON.",
     );
-  });
-
-  it("reports an invalid stored plan", async () => {
-    const repository = createBrowserWeddingPlanRepository(
-      storage({ "wedding-planner:plan:v2": "{" }),
-    );
-    await expect(repository.load()).rejects.toThrow();
   });
 
   it("rejects unknown future backup versions", () => {

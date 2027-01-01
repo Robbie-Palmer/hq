@@ -198,12 +198,23 @@ describe("wedding planner dependency boundaries", () => {
     expect(violations).toEqual([]);
   });
 
+  it("never reads or writes wedding data in browser storage", () => {
+    for (const path of [
+      ...productionRoots,
+      join(projectRoot, "routes"),
+    ].flatMap(sourceFiles)) {
+      expect(readFileSync(path, "utf8"), projectPath(path)).not.toMatch(
+        /\b(?:localStorage|sessionStorage)\b/,
+      );
+    }
+  });
+
   it("keeps persistence and saved-plan parsing out of React components", () => {
     const componentRoot = join(projectRoot, "components");
     const violations = sourceFiles(componentRoot).flatMap((path) => {
       const source = readFileSync(path, "utf8");
       const forbiddenImports = importReferences(path).filter(({ localPath }) =>
-        /ui\/app\/_projects\/wedding-planner\/application\/(?:browser-repository|state|editor-projection)$/.test(
+        /ui\/app\/_projects\/wedding-planner\/application\/(?:state|editor-projection)$/.test(
           localPath ?? "",
         ),
       );

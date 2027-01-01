@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("public wedding playlist", () => {
-  it("loads the guest link, remembers the guest, suggests songs, and votes", async () => {
+  it("loads the guest link, uses a guest ID, suggests songs, and votes", async () => {
     const playlist = playlistSource();
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -95,11 +95,8 @@ describe("public wedding playlist", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add suggestion" }));
     await screen.findByRole("heading", { name: "New song" });
-    expect(
-      window.localStorage.getItem(
-        "wedding-playlist:playlist-public-id:guest-name",
-      ),
-    ).toBe("Taylor");
+    expect(window.localStorage.length).toBe(0);
+    expect(screen.getByLabelText("Your name")).toHaveValue("Taylor");
     expect(screen.getByLabelText("Song title")).toHaveValue("");
 
     const guestSong = closest(

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@hq/ui/button";
+import { Heart } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -8,34 +9,41 @@ import {
   useEffect,
   useState,
 } from "react";
-import type { PlanSnapshot } from "wedding-planner-contracts";
 import {
-  browserPlannerApplication,
   createPlannerApplication,
   type PlannerApplication,
 } from "../application/application";
 import {
-  rememberServerPlan,
-  resumeServerPlan,
+  checkServerPlan,
+  PlanServiceError,
   serverRepository,
+  signIn,
+  signOut,
 } from "../application/server-plan";
 import { PlanContext, usePlanState } from "./use-wedding-plan";
 import { WorkflowErrorState, WorkflowLoadingState } from "./workflow-patterns";
 
-type Session = {
-  server: boolean;
-  open(snapshot: PlanSnapshot | null): void;
-};
+const LogoutContext = createContext<(() => void) | null>(null);
 
-const SessionContext = createContext<Session | null>(null);
-export function usePlanSession() {
-  return useContext(SessionContext);
-}
-
-function applicationFor(snapshot: PlanSnapshot | null) {
-  return snapshot
-    ? createPlannerApplication(serverRepository(snapshot))
-    : browserPlannerApplication;
+export function SignOutButton() {
+  const logout = useContext(LogoutContext);
+  const plan = useContext(PlanContext);
+  if (!logout || !plan) return null;
+  return (
+    <Button
+      variant="outline"
+      disabled={plan.saving}
+      onClick={() => {
+        if (
+          !plan.failedSave ||
+          window.confirm("Discard unsaved changes and sign out?")
+        )
+          logout();
+      }}
+    >
+      Sign out
+    </Button>
+  );
 }
 
 function ActivePlan({
@@ -46,57 +54,150 @@ function ActivePlan({
   return <PlanContext.Provider value={plan}>{children}</PlanContext.Provider>;
 }
 
-export function PlanSession({ children }: Readonly<{ children: ReactNode }>) {
-  const [application, setApplication] = useState<PlannerApplication | null>(
-    null,
+type Session =
+  | { status: "loading" }
+  | { status: "signed-out"; message?: string }
+  | { status: "unavailable" }
+  | { status: "ready"; application: PlannerApplication };
+
+function consumeSignInResult() {
+  const url = new URL(window.location.href);
+  const result = url.searchParams.get("signIn");
+  if (result) {
+    url.searchParams.delete("signIn");
+    window.history.replaceState(window.history.state, "", url);
+  }
+  return result;
+}
+
+function SignInPanel({ message }: Readonly<{ message?: string }>) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <section className="workflow-state wedding-sign-in">
+      <span className="brand-mark">
+        <Heart aria-hidden="true" size={18} />
+      </span>
+      <h1 className="text-2xl font-semibold">Wedding planner</h1>
+      <p>Sign in with an approved Google account to open your private plan.</p>
+      {message && <p role="alert">{message}</p>}
+      {failed && <p role="alert">Could not start Google sign-in. Try again.</p>}
+      <Button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await signIn();
+          } catch {
+            setFailed(true);
+            setBusy(false);
+          }
+        }}
+      >
+        Sign in with Google
+      </Button>
+    </section>
   );
-  const [failure, setFailure] = useState("");
+}
+
+const channelName = "wedding-planner:sign-out";
+const denied = "Choose a verified Google account approved for this planner.";
+
+function sessionFailure(cause: unknown, result: string | null): Session {
+  if (
+    !(cause instanceof PlanServiceError) ||
+    ![401, 403].includes(cause.status)
+  )
+    return { status: "unavailable" };
+  if (result === "denied" || cause.status === 403)
+    return { status: "signed-out", message: denied };
+  if (result)
+    return {
+      status: "signed-out",
+      message: "Google sign-in didn’t finish. Sign in again to continue.",
+    };
+  return { status: "signed-out" };
+}
+
+export function PlanSession({ children }: Readonly<{ children: ReactNode }>) {
+  const [session, setSession] = useState<Session>({ status: "loading" });
+  const [logoutError, setLogoutError] = useState(false);
   useEffect(() => {
     let active = true;
-    resumeServerPlan()
+    const channel =
+      typeof BroadcastChannel === "function"
+        ? new BroadcastChannel(channelName)
+        : null;
+    function lock() {
+      active = false;
+      setSession({ status: "signed-out" });
+    }
+    if (channel) channel.onmessage = lock;
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload();
+    }
+    window.addEventListener("pageshow", restore);
+    // The callback result is informational. Only the authenticated plan API
+    // can authorize an editor, including the empty state for a new owner.
+    checkServerPlan()
       .then((snapshot) => {
-        if (active) setApplication(applicationFor(snapshot));
+        if (!active) return;
+        consumeSignInResult();
+        setSession({
+          status: "ready",
+          application: createPlannerApplication(
+            serverRepository(snapshot, lock),
+          ),
+        });
       })
-      .catch((cause: Error) => {
-        if (active) setFailure(cause.message);
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setSession(sessionFailure(cause, consumeSignInResult()));
       });
     return () => {
       active = false;
+      window.removeEventListener("pageshow", restore);
+      channel?.close();
     };
   }, []);
-  if (!application)
+
+  async function logout() {
+    setLogoutError(false);
+    try {
+      await signOut();
+    } catch {
+      setLogoutError(true);
+      return;
+    }
+    setSession({ status: "signed-out" });
+    if (typeof BroadcastChannel === "function") {
+      const channel = new BroadcastChannel(channelName);
+      channel.postMessage("logout");
+      channel.close();
+    }
+  }
+
+  if (session.status === "ready")
     return (
-      <main className="editor-main">
-        {failure ? (
-          <>
-            <WorkflowErrorState
-              message={failure}
-              onRetry={() => window.location.reload()}
-            />
-            <Button
-              onClick={() => {
-                rememberServerPlan(null);
-                setApplication(browserPlannerApplication);
-              }}
-            >
-              Return to browser copy
-            </Button>
-          </>
-        ) : (
-          <WorkflowLoadingState />
+      <LogoutContext.Provider value={logout}>
+        {logoutError && <p role="alert">Could not sign out. Try again.</p>}
+        <ActivePlan application={session.application}>{children}</ActivePlan>
+      </LogoutContext.Provider>
+    );
+  return (
+    <div className="editor-app">
+      <main className="editor-main mx-auto max-w-xl">
+        {session.status === "loading" && <WorkflowLoadingState />}
+        {session.status === "signed-out" && (
+          <SignInPanel message={session.message} />
+        )}
+        {session.status === "unavailable" && (
+          <WorkflowErrorState
+            message="The wedding planner is unavailable. Try again to load your plan."
+            onRetry={() => window.location.reload()}
+          />
         )}
       </main>
-    );
-  const server = application !== browserPlannerApplication;
-  function open(snapshot: PlanSnapshot | null) {
-    rememberServerPlan(snapshot?.id ?? null);
-    setApplication(applicationFor(snapshot));
-  }
-  return (
-    <SessionContext.Provider value={{ server, open }}>
-      <ActivePlan key={server ? "server" : "browser"} application={application}>
-        {children}
-      </ActivePlan>
-    </SessionContext.Provider>
+    </div>
   );
 }

@@ -10,7 +10,7 @@ import contract from "../../openapi.json";
 
 const origin = "https://site.example.test";
 const worker = "https://worker.example.test";
-const exportsPage = origin + "/wedding-planner/exports";
+const readinessPage = origin + "/wedding-planner/readiness";
 const owner = "owner@example.test";
 const runtime = createRuntime();
 const settings = {
@@ -41,7 +41,7 @@ function send(path: string, cookie = "", body?: object, config = settings) {
 async function startLogin() {
   const response = await send(authPath + "/sign-in/social", "", {
     provider: "google",
-    callbackURL: exportsPage,
+    callbackURL: readinessPage,
     disableRedirect: true,
   });
   expect(response.status).toBe(200);
@@ -163,7 +163,7 @@ describe("production authentication", () => {
     const response = await send(callback, cookies);
     expect(exchange).toHaveBeenCalledOnce();
     expect(response.headers.get("location")).toBe(
-      exportsPage + "?signIn=complete",
+      readinessPage + "?signIn=complete",
     );
     const header = sessionHeader(response);
     expect(header).toMatch(/HttpOnly/i);
@@ -201,7 +201,7 @@ describe("production authentication", () => {
     expect(exchange).not.toHaveBeenCalled();
     expect(sessionHeader(response)).toBeUndefined();
     expect(response.headers.get("location")).toBe(
-      exportsPage + "?signIn=retry",
+      readinessPage + "?signIn=retry",
     );
   });
 
@@ -216,7 +216,7 @@ describe("production authentication", () => {
     expect(sessionHeader(response)).toBeUndefined();
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(
-      exportsPage + "?signIn=denied",
+      readinessPage + "?signIn=denied",
     );
   });
 
@@ -227,7 +227,7 @@ describe("production authentication", () => {
     expect(exchange).not.toHaveBeenCalled();
     expect(sessionHeader(response)).toBeUndefined();
     expect(response.headers.get("location")).toBe(
-      exportsPage + "?signIn=retry",
+      readinessPage + "?signIn=retry",
     );
   });
 });

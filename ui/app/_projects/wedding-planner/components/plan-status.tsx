@@ -3,7 +3,6 @@
 import { Button } from "@hq/ui/button";
 import { Input } from "@hq/ui/input";
 import { useState } from "react";
-import { recoverBrowserBackup } from "../application/download";
 import { DataControls } from "./data-controls";
 import type { WeddingPlanRouteState } from "./use-wedding-plan";
 import {
@@ -36,14 +35,15 @@ export function PlanStatus({
   onImport,
 }: Readonly<StatusProps>) {
   if (loading) return <WorkflowLoadingState />;
-  if (!state && error) return <Recovery error={error} onImport={onImport} />;
+
   if (!state)
     return (
       <WorkflowEmptyState
         title="No plan loaded"
-        description="Start a plan in this browser, explore a fictional wedding or import a JSON backup."
+        description="Start a plan, try a fictional wedding or import a JSON backup. Changes save to your account."
         action={
           <>
+            {error && <WorkflowErrorState message={error} />}
             <StartPlan onStart={startPlan} />
             <Button
               className="mb-4"
@@ -107,37 +107,6 @@ function SaveFailure({
   );
 }
 
-function Recovery({
-  error,
-  onImport,
-}: Readonly<{ error: string; onImport(file: File): Promise<void> }>) {
-  const [recoveryError, setRecoveryError] = useState("");
-  return (
-    <div className="grid gap-3">
-      <WorkflowErrorState
-        message={error}
-        onRetry={() => window.location.reload()}
-      />
-      <p>Keep a copy of the original file before importing a replacement.</p>
-      <Button
-        variant="outline"
-        onClick={() => {
-          try {
-            recoverBrowserBackup();
-            setRecoveryError("");
-          } catch {
-            setRecoveryError("The browser copy could not be downloaded.");
-          }
-        }}
-      >
-        Download original browser copy
-      </Button>
-      {recoveryError && <p role="alert">{recoveryError}</p>}
-      <DataControls hasData={false} onImport={onImport} onExport={() => {}} />
-    </div>
-  );
-}
-
 export function StartPlan({
   onStart,
 }: Readonly<{ onStart(hosts: string[]): Promise<void> }>) {
@@ -155,9 +124,11 @@ export function StartPlan({
         }
         try {
           await onStart(hosts);
-        } catch {
+        } catch (cause) {
           setError(
-            "Could not create a browser plan. Check browser storage and try again.",
+            cause instanceof Error
+              ? cause.message
+              : "Could not create your plan. Try again.",
           );
         }
       }}

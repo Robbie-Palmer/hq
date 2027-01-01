@@ -22,8 +22,8 @@ export const missingPlanSchema = z.strictObject({
   error: z.strictObject({ code: z.literal("plan_missing") }),
   ownerEmail: z.email(),
 });
-// The owner always comes from the session. Bind initial copy consent to the
-// address shown to the user, even if a different tab changes the session.
+// Bind creation to the account that loaded the empty state. The session
+// supplies the owner and may have changed in another tab since that read.
 export const createPlanSchema = planBody.extend({ expectedEmail: z.email() });
 export const replacePlanSchema = planBody.extend({
   id: z.uuid(),

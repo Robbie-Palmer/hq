@@ -30,7 +30,7 @@ import {
   guestPlaylistSchema,
   type PlaylistMoment,
 } from "wedding-planner-domain";
-import { browserGuestPlaylistSession } from "@/app/_projects/wedding-planner/application/guest-session";
+import { guestVoterId } from "@/app/_projects/wedding-planner/application/guest-session";
 
 interface GuestAccess {
   id: string;
@@ -122,13 +122,9 @@ function useGuestPlaylist() {
       return;
     }
     setAccess(guestAccess);
-    const session = browserGuestPlaylistSession.load(guestAccess.id);
-    setGuestId(session.guestId);
-    setForm((current) => ({
-      ...current,
-      name: session.name,
-    }));
-    void load(guestAccess, session.guestId);
+    const id = guestVoterId(guestAccess.id);
+    setGuestId(id);
+    void load(guestAccess, id);
   }, [load]);
 
   function changeForm(field: keyof GuestForm, value: string): void {
@@ -163,7 +159,7 @@ function useGuestPlaylist() {
       );
       if (!response.ok) throw new Error(await responseError(response));
       setPlaylist(guestPlaylistSchema.parse(await response.json()));
-      browserGuestPlaylistSession.saveName(access.id, form.name);
+
       setForm((current) => ({
         ...current,
         artist: "",

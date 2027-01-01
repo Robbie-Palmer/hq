@@ -120,12 +120,12 @@ describe("production plan requests", () => {
   });
 
   it.each([
-    [302, "/wedding-planner/exports", "complete"],
+    [302, "/wedding-planner/readiness", "complete"],
     [302, "/error?error_description=private", "retry"],
     [403, "", "denied"],
     [500, "", "retry"],
   ] as const)(
-    "returns the owner to Exports after a %i callback to %s",
+    "returns the owner to Readiness after a %i callback to %s",
     async (status, path, result) => {
       store.handler.mockResolvedValueOnce(
         new Response("private", {
@@ -139,7 +139,7 @@ describe("production plan requests", () => {
       const response = await send(`${authPath}/callback/google`);
       expect(response.status).toBe(303);
       expect(response.headers.get("location")).toBe(
-        `${origin}/wedding-planner/exports?signIn=${result}`,
+        `${origin}/wedding-planner/readiness?signIn=${result}`,
       );
       expect(response.headers.get("cache-control")).toContain("no-store");
       expect(response.headers.get("referrer-policy")).toBe("no-referrer");

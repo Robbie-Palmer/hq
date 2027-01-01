@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@/tests/test-utils";
 
 const mocks = vi.hoisted(() => ({
@@ -67,12 +67,24 @@ import WeddingReadinessPage from "@/app/wedding-planner/readiness/page";
 import WeddingSeatingPage from "@/app/wedding-planner/seating/page";
 
 describe("Wedding Planner route entries", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
   beforeEach(() => {
     mocks.pathname = "/wedding-planner/readiness";
     vi.clearAllMocks();
   });
 
   it("redirects the planner root and renders the shared route shell", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { error: { code: "plan_missing" }, ownerEmail: "owner@example.test" },
+          { status: 404 },
+        ),
+      ),
+    );
     WeddingPlannerPage();
     expect(mocks.redirect).toHaveBeenCalledWith("/wedding-planner/readiness");
 

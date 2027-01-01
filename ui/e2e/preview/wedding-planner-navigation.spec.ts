@@ -1,9 +1,11 @@
+import { mockOwnerApi } from "../wedding-planner/owner-api";
 import { expect, previewSiteURL, test } from "./preview-test-helpers";
 
 test("keeps wedding workflows addressable through refresh and history", async ({
   createPreviewSession,
 }) => {
   const { page } = await createPreviewSession();
+  await mockOwnerApi(page);
   await page.goto("/wedding-planner");
   await expect(page).toHaveURL(
     `${previewSiteURL.origin}/wedding-planner/readiness`,
@@ -50,8 +52,10 @@ test("keeps primary navigation keyboard-usable on a narrow screen", async ({
   createPreviewSession,
 }) => {
   const { page } = await createPreviewSession();
+  await mockOwnerApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/wedding-planner/readiness?demo=1");
+  await page.goto("/wedding-planner/readiness");
+  await page.getByRole("button", { name: "Use sample plan" }).click();
   await expect
     .poll(() =>
       page.evaluate(

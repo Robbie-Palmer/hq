@@ -15,7 +15,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useRef } from "react";
-import { usePlanSession } from "./plan-session";
+import { SignOutButton } from "./plan-session";
 
 const destinations = [
   {
@@ -123,7 +123,6 @@ function MobileNavigation() {
 }
 
 export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
-  const session = usePlanSession();
   return (
     <div className="editor-app">
       <a href="#wedding-planner-content" className="wedding-skip-link">
@@ -134,14 +133,14 @@ export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
           <span className="brand-mark">
             <Heart aria-hidden="true" size={18} fill="currentColor" />
           </span>
-          <span>
-            Wedding planner{" "}
-            <small>{session?.server ? "Server plan" : "Browser plan"}</small>
-          </span>
+          <span>Wedding planner</span>
         </Link>
-        <Link href="/projects/wedding-planner" className="wedding-about-link">
-          About
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/projects/wedding-planner" className="wedding-about-link">
+            About
+          </Link>
+          <SignOutButton />
+        </div>
       </header>
       <MobileNavigation />
       <AccommodationNavigation />
@@ -152,9 +151,7 @@ export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
         {children}
       </div>
       <footer className="wedding-footer">
-        {session?.server
-          ? "Editing the server plan. Return to the browser copy in Exports."
-          : "Edits stay in this browser unless you copy the plan to the server."}
+        Changes save automatically to your account.
       </footer>
     </div>
   );

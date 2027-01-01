@@ -1,11 +1,3 @@
-import { originalBrowserBackup } from "./browser-repository";
-
-export function recoverBrowserBackup() {
-  const original = originalBrowserBackup();
-  if (original === null) throw new Error("No browser plan");
-  downloadBackup(original);
-}
-
 export function downloadBackup(serialized: string): void {
   const file = new Blob([serialized], { type: "application/json" });
   const url = URL.createObjectURL(file);

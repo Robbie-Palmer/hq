@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
-const key = "wedding-planner:plan:v2";
+import { mockOwnerApi } from "./owner-api";
+
 const overview = "/wedding-planner/readiness";
 
 test("opens a minimal v2 plan, preserves a seat lock and exports the saved allocation after refresh", async ({
@@ -12,28 +13,21 @@ test("opens a minimal v2 plan, preserves a seat lock and exports the saved alloc
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
+  const api = await mockOwnerApi(page, {
+    version: 2,
+    hosts: ["Sam", "Robin"],
+    guests: [
+      { id: "jo", name: "Jo Guest", attendance: "yes" },
+      { id: "kim", name: "Kim Guest", attendance: "yes" },
+    ],
+    seating: {
+      top_table_capacity: 2,
+      table_capacities: [4],
+      locked_assignments: { jo: { table_id: "table-1", seat_index: 2 } },
+    },
+  });
   await page.goto(overview);
-  await page.evaluate(
-    (key) =>
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          version: 2,
-          hosts: ["Sam", "Robin"],
-          guests: [
-            { id: "jo", name: "Jo Guest", attendance: "yes" },
-            { id: "kim", name: "Kim Guest", attendance: "yes" },
-          ],
-          seating: {
-            top_table_capacity: 2,
-            table_capacities: [4],
-            locked_assignments: { jo: { table_id: "table-1", seat_index: 2 } },
-          },
-        }),
-      ),
-    key,
-  );
-  await page.reload();
+
   await page
     .getByRole("link", { name: "Seating", exact: true })
     .first()
@@ -61,12 +55,10 @@ test("opens a minimal v2 plan, preserves a seat lock and exports the saved alloc
   expect(csv).toContain("3,Jo Guest");
   expect(csv).toContain("Kim Guest");
   // The current room may have more tables than an earlier saved arrangement.
-  await page.evaluate((key) => {
-    const plan = JSON.parse(localStorage.getItem(key) ?? "{}");
-    plan.seating.table_capacities.push(4);
-    plan.seating.locked_assignments.jo = { table_id: "table-2" };
-    localStorage.setItem(key, JSON.stringify(plan));
-  }, key);
+  const plan = api.plan;
+  plan.seating.table_capacities.push(4);
+  plan.seating.locked_assignments.jo = { table_id: "table-2" };
+  api.replace(plan);
   await page.reload();
   await page.getByRole("button", { name: "Open saved plan · Dinner" }).click();
   await page.getByText("Move or lock guests", { exact: true }).click();
