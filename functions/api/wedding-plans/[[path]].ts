@@ -12,7 +12,14 @@ export type WeddingContext = RecipeApiProxyContext & {
   };
 };
 
-export function onRequest(context: WeddingContext) {
+function unavailable() {
+  return Response.json(
+    { error: { code: "service_unavailable" } },
+    { status: 503, headers: { "cache-control": "no-store" } },
+  );
+}
+
+export async function onRequest(context: WeddingContext) {
   const { env, request } = context;
   const url = new URL(request.url);
   const destination = url.pathname;
@@ -33,18 +40,14 @@ export function onRequest(context: WeddingContext) {
   const production = env.DEPLOYMENT_ENV === "production";
   const clientId = env.WEDDING_ACCESS_CLIENT_ID;
   const secret = env.WEDDING_ACCESS_CLIENT_SECRET;
-  if ((!preview && !production) || !clientId || !secret)
-    return Response.json(
-      { error: { code: "service_unavailable" } },
-      { status: 503 },
-    );
+  if ((!preview && !production) || !clientId || !secret) return unavailable();
 
   const upstream = new Headers({
     "CF-Access-Client-Id": clientId,
     "CF-Access-Client-Secret": secret,
   });
   if (guest || owner) forwardPlaylistHeaders(request, upstream, guest);
-  return proxyRecipeApiRequest(
+  const response = await proxyRecipeApiRequest(
     {
       ...context,
       env: {
@@ -67,6 +70,17 @@ export function onRequest(context: WeddingContext) {
     "Wedding Planner",
     upstream,
   );
+  // Access and the edge can serve HTML while the Worker is unavailable.
+  // A missing plan is an explicit JSON response from the Worker.
+  if (
+    destination.startsWith("/api/wedding-plans/v1/") &&
+    response.status >= 400 &&
+    !response.headers.get("content-type")?.includes("application/json")
+  ) {
+    await response.body?.cancel();
+    return unavailable();
+  }
+  return response;
 }
 
 function forwardPlaylistHeaders(

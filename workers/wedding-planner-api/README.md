@@ -90,19 +90,40 @@ in the environment's `DOPPLER_TOKEN` secret. Populate the config with these valu
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for a web application with
   `https://robbiepalmer.me/api/wedding-plans/auth/callback/google` registered
 
-Protect the Worker hostname with Access before releasing it. Set the
-production proxy secret on `production-infra` and apply the public platform
-configuration. Deploy the site so Pages picks up those bindings. The R2
-playlist buckets are unbound. A fresh database needs only the committed
-schema migrations.
+Run `mise //workers/wedding-planner-api:deploy:preflight` from a trusted
+operator session. It checks the dedicated config without publishing a Worker
+or connecting to the database. It reports missing names without values.
+
+The `wedding-planner` Neon project uses PostgreSQL 17 on its `main` branch
+in `aws-us-east-1`. Keep the project ID in `WEDDING_NEON_PROJECT_ID`.
+Use the direct endpoint for both the migration URL and the `wedding-planner-db`
+Hyperdrive origin. Both use the `wedding_planner` database and `wedding_owner`
+role. Disable Hyperdrive caching and limit origin connections to five.
+Keep the password outside Terraform. The R2 playlist buckets are unbound.
+A fresh database needs only the committed schema migrations.
+
+The [Worker token plan](worker-token.yaml) grants Workers Scripts Write to
+the account-owned `hq-wedding-planner-deploy` token. Follow the
+[bootstrap runbook](../../docs/runbooks/project-secret-bootstrap.md#cloudflare-token-checks)
+using a short-lived `WEDDING_DOPPLER_WRITER` scoped to the dedicated config.
+Revoke that writer after the handoff. The Worker deployment reads the new
+value from Doppler.
+
+Apply [Cloudflare Access](../../infra/cloudflare-access/README.md) before
+publishing the Worker. Keep the `wedding-planner-production-pages` service
+token in `personal-site/prd_infra` as part of `WEDDING_PLANNER_PRODUCTION_PROXY`.
+Use `https://wedding-planner-api.robbiepalmer95.workers.dev` as its origin.
+Sync that secret to `production-infra`, apply the public platform configuration
+and deploy Pages. Renew the service token before its one-year expiry.
+If its resource UUID changes, update the Access policy too.
 
 Set the repository variable `WEDDING_PLANNER_PRODUCTION_READY=true` after
 those steps. Run **Wedding Planner production** on main and review the
 environment approval. The job checks the bundle, applies migrations, publishes
-the Worker and verifies the serving version. It checks anonymous denial and
-Google sign-in initiation through Pages. Complete a sign-in with an approved
-account to verify the provider callback. Confirm that another account cannot
-access that plan.
+the Worker and verifies the serving version. It checks direct Worker denial,
+anonymous plan denial and Google sign-in initiation through Pages. Complete a
+sign-in with an approved account to verify the provider callback. Confirm
+that another account cannot access that plan.
 
 ## Checks and rollback
 

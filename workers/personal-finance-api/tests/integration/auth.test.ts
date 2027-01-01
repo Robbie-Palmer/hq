@@ -415,12 +415,15 @@ it("isolates editable demos, private sessions and expired households", async () 
     const result = await request("/api/v1/demo-session", undefined, {method:"POST"});
     expect(result.status).toBe(200);
     const cookie = result.headers.get("set-cookie")!.split(";")[0]!;
-    const {householdId} = await result.json<{householdId:string}>();
-    return {cookie,householdId};
+    const {householdId, exchangeRateObservations} = await result.json<{householdId:string; exchangeRateObservations:unknown[]}>();
+    expect(exchangeRateObservations).toContainEqual(expect.objectContaining({
+      fromCurrency: "GBP", toCurrency: "USD", validAt: "2024-12-01", rate: 1.28,
+    }));
+    return {cookie,householdId,exchangeRateObservations};
   };
   const demo = await start();
   const resumed = await request("/api/v1/demo-session",undefined,{method:"POST",headers:{cookie:demo.cookie}});
-  expect(await resumed.json()).toMatchObject({householdId:demo.householdId});
+  expect(await resumed.json()).toMatchObject({householdId:demo.householdId, exchangeRateObservations:demo.exchangeRateObservations});
   const other = await start();
   expect(other.householdId).not.toBe(demo.householdId);
   const base = "/api/v1/households/" + demo.householdId;

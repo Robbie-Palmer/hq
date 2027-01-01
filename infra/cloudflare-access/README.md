@@ -13,6 +13,7 @@ This root owns:
 - the reusable `Cloudflare account members` policy;
 - the Cloudflare Pages preview application and its two existing inline
   policies;
+- the Wedding Planner production Worker application and its service policy;
 - the `personal-site-preview-qa-agents` and
   `personal-site-preview-qa-workflow` service identities.
 
@@ -20,6 +21,13 @@ This root owns:
 policy, and `work-graph-agents` service identity. It has no shared human
 identity. No Access resource remains in `infra/public-platform` after the
 migration.
+
+The Wedding Planner application protects
+`wedding-planner-api.robbiepalmer95.workers.dev`. Only the dedicated
+`wedding-planner-production-pages` service identity can reach it. The policy
+uses its resource UUID. Keep the client credentials outside this root.
+See the [Worker release guide](../../workers/wedding-planner-api/README.md#production-release)
+for credential ownership and verification.
 
 Cloudflare provider v5 manages application-scoped policies inside the
 application resource. The Pages declaration keeps both existing policy UUIDs,

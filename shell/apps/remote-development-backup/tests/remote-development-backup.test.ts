@@ -14,30 +14,30 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-const homelabDirectory = fileURLToPath(new URL("..", import.meta.url));
+const applicationDirectory = fileURLToPath(new URL("..", import.meta.url));
 const backupScript = join(
-  homelabDirectory,
+  applicationDirectory,
   "scripts/remote-development-workspace-backup.sh",
 );
 const restoreScript = join(
-  homelabDirectory,
+  applicationDirectory,
   "scripts/remote-development-workspace-restore.sh",
 );
 const exportScript = join(
-  homelabDirectory,
+  applicationDirectory,
   "scripts/remote-development-workspace-export.sh",
 );
 const stateExportScript = join(
-  homelabDirectory,
+  applicationDirectory,
   "scripts/remote-development-workspace-state-export.sh",
 );
 const committedBackupExcludes = join(
-  homelabDirectory,
-  "remote-development-backup/backup-excludes.txt",
+  applicationDirectory,
+  "backup-excludes.txt",
 );
 const committedExportExcludes = join(
-  homelabDirectory,
-  "remote-development-backup/export-excludes.txt",
+  applicationDirectory,
+  "export-excludes.txt",
 );
 
 interface Fixture {
@@ -183,7 +183,7 @@ function run(
   environment: NodeJS.ProcessEnv,
 ) {
   return spawnSync("bash", [script, ...args], {
-    cwd: homelabDirectory,
+    cwd: applicationDirectory,
     encoding: "utf8",
     env: environment,
     timeout: 30_000,

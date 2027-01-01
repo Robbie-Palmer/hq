@@ -40,12 +40,12 @@ Revoke them when that job ends. Do not store a delete-capable key in the laptop
 backup configuration.
 
 The independent
-[`infra/personal-archive`](../../infra/personal-archive/README.md) Terraform
+[`infra/personal-archive`](../../../infra/personal-archive/README.md) Terraform
 root owns the private B2 bucket, its Object Lock capability, and its lifecycle
 policy. Application keys stay outside Terraform because their secret values
 would enter Terraform state.
 
-The [Object Lock runbook](../../docs/runbooks/personal-archive-object-lock.md)
+The [Object Lock runbook](../../../docs/runbooks/personal-archive-object-lock.md)
 records the completed one-day proof and the gates for a later production
 retention policy. The current bucket has no default retention. Do not infer
 immutability from Object Lock capability alone.
@@ -67,7 +67,7 @@ Install the profile and credentials, then start the migration explicitly:
 
 ```bash
 mise run //homelab:personal-archive-install -- \
-  personal-archive-backup/inventories/robbie-vector-gp68hx-13vh.json
+  ../shell/apps/personal-archive-backup/inventories/robbie-vector-gp68hx-13vh.json
 mise run //homelab:personal-archive-credentials
 mise run //homelab:personal-archive-backup
 mise run //homelab:personal-archive-status
@@ -101,7 +101,7 @@ chmod 0600 "${recovery_directory}/home-migration.config"
 PERSONAL_ARCHIVE_CONFIG="${recovery_directory}/home-migration.config" \
 PERSONAL_ARCHIVE_RECOVERY_CREDENTIALS="${recovery_directory}/recovery.env" \
 PERSONAL_ARCHIVE_RECOVERY_PASSWORD="${recovery_directory}/restic-password" \
-  bash personal-archive-backup/scripts/restore.sh \
+  bash shell/apps/personal-archive-backup/scripts/restore.sh \
   "/Volumes/<10TB drive>/Laptop Offload/robbie-vector-gp68hx-13vh"
 ```
 

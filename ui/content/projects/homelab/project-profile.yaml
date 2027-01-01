@@ -16,11 +16,11 @@ components:
   - id: "personal-archive-backup"
     template_ownership: "project"
     name: "Personal archive backup"
-    kind: "homelab-subsystem"
+    kind: "shell-app"
   - id: "remote-development-backup"
     template_ownership: "project"
     name: "Remote development backup"
-    kind: "homelab-subsystem"
+    kind: "shell-app"
 
 source_groups:
   - id: "ansible"

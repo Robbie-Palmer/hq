@@ -640,7 +640,7 @@ volume replication are also not backups.
 
 The operator workspace now uses restic to send encrypted snapshots to the
 private `remote-development-workspace-backups` Cloudflare R2 bucket. The versioned
-inventory in `remote-development-backup/inventory.json` fixes the workspace,
+inventory in `../shell/apps/remote-development-backup/inventory.json` fixes the workspace,
 destination, six-hour schedule, eight-hour freshness limit, and retention policy.
 The repository holds paths and policy only. The R2 access key and independent
 restic password stay in Doppler config

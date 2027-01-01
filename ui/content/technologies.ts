@@ -185,6 +185,14 @@ export const technologies: TechnologyContent[] = [
     type: "platform",
   },
   {
+    name: "GitHub Container Registry",
+    added: "2027-01-01",
+    description: "Managed registry for OCI images and release artifacts",
+    website:
+      "https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry",
+    type: "platform",
+  },
+  {
     name: "GitHub Actions",
     added: "2026-01-04",
     description:

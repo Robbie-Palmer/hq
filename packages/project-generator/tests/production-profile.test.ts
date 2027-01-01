@@ -714,6 +714,8 @@ describe("Project publication adoption", () => {
 
   it.each([
     ["annotation-workbench", "annotation-workbench-service", "ml-pipelines/annotation-workbench-service"],
+    ["homelab", "personal-archive-backup", "shell/apps/personal-archive-backup"],
+    ["homelab", "remote-development-backup", "shell/apps/remote-development-backup"],
     ["recipe-site", "recipe-parsing-pipeline", "ml-pipelines/recipe-parsing"],
     ["work-graph", "work-graph", "infra/work-graph"],
   ])("retains project ownership of %s code", async (project, id, path) => {

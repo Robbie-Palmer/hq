@@ -17,22 +17,32 @@ case "${1:-}" in
     export WEDDING_ALLOWED_EMAILS='["owner@example.test"]'
     WEDDING_HYPERDRIVE_ID="00000000000000000000000000000000"
     ;;
-  deploy)
-    [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/main &&
-       "${DOPPLER_PROJECT:-}" == personal-site && "${DOPPLER_CONFIG:-}" == ops_wedding_planner_prd ]] ||
-      fail "Use the protected Wedding Planner production workflow."
+  preflight|deploy)
+    [[ "${DOPPLER_PROJECT:-}" == personal-site && "${DOPPLER_CONFIG:-}" == ops_wedding_planner_prd ]] ||
+      fail "Use the dedicated Wedding Planner production config."
+    if [[ "$1" == deploy ]]; then
+      [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/main ]] ||
+        fail "Use the protected Wedding Planner production workflow."
+    fi
+    missing=()
     for name in BETTER_AUTH_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET WEDDING_ALLOWED_EMAILS WEDDING_HYPERDRIVE_ID CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN DATABASE_URL; do
-      [[ -n "${!name:-}" ]] || fail "Missing production setting: $name"
+      [[ -n "${!name:-}" ]] || missing+=("$name")
     done
+    [[ "${#missing[@]}" == 0 ]] || fail "Missing production settings: ${missing[*]}"
     [[ "$DATABASE_URL" =~ ^postgres(ql)?:// && "${#BETTER_AUTH_SECRET}" -ge 32 &&
        "$GOOGLE_CLIENT_ID" == *.apps.googleusercontent.com ]] || fail "Invalid database or sign-in settings."
     ;;
-  *) fail "Use check or deploy." ;;
+  *) fail "Use check, preflight or deploy." ;;
 esac
 
 [[ "$WEDDING_HYPERDRIVE_ID" =~ ^[0-9a-f]{32}$ ]] || fail "Invalid Hyperdrive ID."
 jq -en 'env.WEDDING_ALLOWED_EMAILS | fromjson | type == "array" and length > 0 and all(.[]; type == "string" and test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$"))' >/dev/null 2>&1 ||
   fail "Configure at least one approved Google account."
+
+if [[ "$1" == preflight ]]; then
+  echo "Wedding Planner production settings passed validation."
+  exit 0
+fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
@@ -60,6 +70,12 @@ version="$(jq -ers '[.[] | select(.type == "deploy" and .worker_name == "wedding
   jq -e --arg id "$version" '(.versions | length) == 1 and .versions[0].version_id == $id and .versions[0].percentage == 100' >/dev/null ||
   fail "Unable to verify the active Worker version."
 echo "Verified Wedding Planner production version $version."
+
+# A direct request must reach Access, never the Worker's public health handler.
+direct_status="$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' \
+  https://wedding-planner-api.robbiepalmer95.workers.dev/health)"
+[[ "$direct_status" == 401 || "$direct_status" == 403 ]] ||
+  fail "Cloudflare Access did not deny the direct Worker request."
 
 # Verify the public ingress without a session or private planning records.
 base=https://robbiepalmer.me/api/wedding-plans
