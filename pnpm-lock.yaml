@@ -233,7 +233,7 @@ overrides:
 
 patchedDependencies:
   '@cedar-policy/cedar-wasm@^4.14.0': 5a2d7a52e4456dc6a045462f431b0429dc9fe7eafe7bd22939a64a3f101ad228
-  '@cooklang/cooklang': 85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7
+  '@cooklang/cooklang': e92200e2c03077d03297bb88724ceeecfba19aec7c598d3191c23dddccd712d7
   domutils@~4.1.2: 18b1590389c77eca08d44310e5896be60f6a1d5ce8be46d5693a536086374218
   gray-matter@~4.0.3: 7576f693c6e2d9a2125de73ab4d3d3a0dfc183d54c672602b06578229d88aee4
   next@~15.5.29: f4d7c2278e11aad194929b3384b08326755ffd50029be609be8abe27bda79c11
@@ -401,7 +401,7 @@ importers:
     dependencies:
       '@cooklang/cooklang':
         specifier: 'catalog:'
-        version: 0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
+        version: 0.24.1(patch_hash=e92200e2c03077d03297bb88724ceeecfba19aec7c598d3191c23dddccd712d7)
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
@@ -1306,7 +1306,7 @@ importers:
     dependencies:
       '@cooklang/cooklang':
         specifier: 'catalog:'
-        version: 0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
+        version: 0.24.1(patch_hash=e92200e2c03077d03297bb88724ceeecfba19aec7c598d3191c23dddccd712d7)
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
@@ -1620,7 +1620,7 @@ importers:
         version: 1.4.1
       '@cooklang/cooklang':
         specifier: 'catalog:'
-        version: 0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)
+        version: 0.24.1(patch_hash=e92200e2c03077d03297bb88724ceeecfba19aec7c598d3191c23dddccd712d7)
       '@cosmos.gl/graph':
         specifier: ^3.4.1
         version: 3.6.2(@luma.gl/core@9.3.6)(@luma.gl/engine@9.3.6(@luma.gl/core@9.3.6)(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6)))(@luma.gl/shadertools@9.3.6(@luma.gl/core@9.3.6))(@luma.gl/webgl@9.3.6(@luma.gl/core@9.3.6))
@@ -12722,7 +12722,7 @@ snapshots:
       unplugin: 1.16.1
       webpack: 5.112.2(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.28)(sharp@0.35.6(@types/node@24.19.1))
 
-  '@cooklang/cooklang@0.24.1(patch_hash=85b684e1c0e18dedb7ebd9e043c0c937dc04446f8417852c7f5af27b4b423ec7)': {}
+  '@cooklang/cooklang@0.24.1(patch_hash=e92200e2c03077d03297bb88724ceeecfba19aec7c598d3191c23dddccd712d7)': {}
 
   '@corvu/utils@0.4.2(solid-js@1.9.17)':
     dependencies:
