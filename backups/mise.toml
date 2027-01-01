@@ -1,6 +1,6 @@
 [tools]
 age = "1.4.0"
-awscli = "2.37.8"
+awscli = "2.44.10"
 jq = "1.8.2"
 
 [tasks.backup]
