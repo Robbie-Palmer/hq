@@ -119,7 +119,7 @@ function sessionFailure(cause: unknown, result: string | null): Session {
   return { status: "signed-out" };
 }
 
-export function PlanSession({ children }: Readonly<{ children: ReactNode }>) {
+function useOwnerSession() {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [logoutError, setLogoutError] = useState(false);
   useEffect(() => {
@@ -177,6 +177,11 @@ export function PlanSession({ children }: Readonly<{ children: ReactNode }>) {
     }
   }
 
+  return { session, logout, logoutError };
+}
+
+export function PlanSession({ children }: Readonly<{ children: ReactNode }>) {
+  const { session, logout, logoutError } = useOwnerSession();
   if (session.status === "ready")
     return (
       <LogoutContext.Provider value={logout}>
