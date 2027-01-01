@@ -95,6 +95,7 @@
     "simple-icons": "^16.0.0",
     "sonner": "catalog:",
     "ts-base": "workspace:*",
+    "wedding-planner-contracts": "workspace:*",
     "wedding-planner-domain": "workspace:*",
     "xstate": "^5.33.3",
     "yaml": "2.9.1",

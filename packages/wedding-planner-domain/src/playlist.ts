@@ -45,6 +45,10 @@ export const playlistSharingSchema = z.object({
   guest_token: trimmedText,
   admin_token: trimmedText,
   synced_song_ids: z.array(trimmedText).default([]),
+  revision: z.int().positive(),
+  merges: z
+    .array(z.object({ source: trimmedText, target: trimmedText }))
+    .optional(),
 });
 export type PlaylistSharing = z.infer<typeof playlistSharingSchema>;
 
@@ -225,6 +229,16 @@ export function mergeSongs(
   if (targetId === duplicateId) throw new Error("Choose two different songs");
   const target = requireSong(playlist, targetId);
   const duplicate = requireSong(playlist, duplicateId);
+  if (playlist.sharing) {
+    const sharing = playlist.sharing;
+    const merges = sharing.merges ?? [];
+    for (const merge of merges) {
+      if (merge.target === duplicateId) merge.target = targetId;
+    }
+    if (sharing.synced_song_ids.includes(duplicateId))
+      merges.push({ source: duplicateId, target: targetId });
+    sharing.merges = merges;
+  }
   target.contributors = uniqueById([
     ...target.contributors,
     ...duplicate.contributors,
@@ -369,4 +383,40 @@ function normalizeSongOrder(playlist: CollaborativePlaylist): void {
 
 function uniqueById<T extends { id: string }>(items: T[]): T[] {
   return [...new Map(items.map((item) => [item.id, item])).values()];
+}
+
+// The editor owns moderation and order. The locked, current publication owns
+// votes and contributor identities, including activity since the last refresh.
+export function applyPlaylistChanges(
+  current: CollaborativePlaylist,
+  draft: CollaborativePlaylist,
+  merges: readonly { source: string; target: string }[],
+): CollaborativePlaylist {
+  const published = structuredClone(draft);
+  published.sharing = null;
+  const byId = new Map(published.songs.map((song) => [song.id, song]));
+  const originals = new Map(current.songs.map((song) => [song.id, song]));
+  const removed = new Set<string>();
+  for (const song of published.songs) {
+    const original = originals.get(song.id);
+    song.voter_ids = original?.voter_ids ?? [];
+    song.contributors = original?.contributors ?? [
+      { id: "couple", name: "The couple" },
+    ];
+    if (original?.note && !song.note) song.note = original.note;
+  }
+  for (const { source, target } of merges) {
+    const from = originals.get(source);
+    const to = byId.get(target);
+    if (!from || !to || byId.has(source) || removed.has(source))
+      throw new Error("Invalid playlist merge");
+    removed.add(source);
+    to.contributors = uniqueById([...to.contributors, ...from.contributors]);
+    to.voter_ids = [...new Set([...to.voter_ids, ...from.voter_ids])];
+  }
+  for (const song of current.songs) {
+    if (!byId.has(song.id) && !removed.has(song.id))
+      published.songs.push({ ...song, order: published.songs.length });
+  }
+  return published;
 }

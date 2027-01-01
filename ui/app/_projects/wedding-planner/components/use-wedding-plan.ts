@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   browserPlannerApplication,
   type PlannerApplication,
@@ -8,44 +8,72 @@ import {
 import {
   createSampleEditorPlan,
   loadEditorPlan,
+  newEditorPlan,
 } from "../application/bootstrap";
+import { downloadBackup } from "../application/download";
 import {
   decodeWeddingPlanDraft,
   encodeWeddingPlanDraft,
 } from "../application/plan-codec";
+import { PlanServiceError } from "../application/server-plan";
 import type { WeddingPlanDraft } from "../application/types";
 
 export interface WeddingPlanRouteState {
   state: WeddingPlanDraft | null;
   loading: boolean;
+  saving: boolean;
+  failedSave?: { message: string; retry?: () => void };
   error: string;
   update(change: (draft: WeddingPlanDraft) => void): void;
   loadSample(): Promise<void>;
+  startPlan(hosts: string[]): Promise<void>;
   importPlan(file: File): Promise<void>;
   exportPlan(): void;
   flush(): Promise<void>;
   application: PlannerApplication;
 }
 
-export function useWeddingPlan(
-  application: PlannerApplication = browserPlannerApplication,
+export const PlanContext = createContext<WeddingPlanRouteState | null>(null);
+
+export function useWeddingPlan(application?: PlannerApplication) {
+  const shared = useContext(PlanContext);
+  const standalone = usePlanState(
+    application ?? browserPlannerApplication,
+    !shared || !!application,
+  );
+  return application ? standalone : (shared ?? standalone);
+}
+
+export function usePlanState(
+  application: PlannerApplication,
+  enabled = true,
 ): WeddingPlanRouteState {
   const [state, setState] = useState<WeddingPlanDraft | null>(null);
+  const replacing = useRef(false);
+  const latest = useRef<WeddingPlanDraft | null>(null);
   const [loading, setLoading] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | Error>(
+    "idle",
+  );
   const [error, setError] = useState("");
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveError = useRef<Error | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     setLoading(true);
     setError("");
+    latest.current = null;
+    setState(null);
     loadEditorPlan(
       application,
       new URLSearchParams(window.location.search).get("demo") === "1",
     )
       .then((plan) => {
-        if (active) setState(plan);
+        if (!active) return;
+        latest.current = plan;
+        setState(plan);
       })
       .catch((cause: unknown) => {
         if (active)
@@ -59,44 +87,84 @@ export function useWeddingPlan(
     return () => {
       active = false;
     };
-  }, [application]);
+  }, [application, enabled]);
 
-  function queueSave(plan: WeddingPlanDraft): void {
-    saveQueue.current = saveQueue.current
-      .then(() => application.save(plan))
-      .then(() => {
-        saveError.current = null;
-        setError("");
-      })
-      .catch((cause: unknown) => {
-        saveError.current =
-          cause instanceof Error ? cause : new Error("Could not save the plan");
+  useEffect(() => {
+    if (saveStatus === "idle") return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saveStatus]);
+
+  async function save(draft: WeddingPlanDraft) {
+    if (latest.current !== draft) return;
+    try {
+      await application.save(draft);
+      saveError.current = null;
+      if (latest.current === draft) setSaveStatus("idle");
+    } catch (cause) {
+      saveError.current =
+        cause instanceof Error ? cause : new Error("Could not save the plan");
+      if (latest.current === draft) {
         setError(saveError.current.message);
-      });
+        setSaveStatus(saveError.current);
+      }
+    }
   }
 
   function update(change: (draft: WeddingPlanDraft) => void): void {
-    setState((previous) => {
-      if (!previous) return previous;
-      const draft = structuredClone(previous);
-      try {
-        change(draft);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-        return previous;
-      }
-      queueSave(draft);
-      return draft;
+    if (!latest.current || replacing.current) return;
+    const draft = structuredClone(latest.current);
+    try {
+      change(draft);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      return;
+    }
+    // Update the editable projection immediately. Only send the newest queued
+    // snapshot once the preceding write has obtained its next revision.
+    latest.current = draft;
+    setState(draft);
+    enqueue(draft);
+  }
+
+  function enqueue(draft: WeddingPlanDraft) {
+    setSaveStatus("saving");
+    setError("");
+    saveQueue.current = saveQueue.current.then(() => save(draft));
+  }
+
+  function retrySave() {
+    if (replacing.current || !saveError.current || !latest.current) return;
+    enqueue(latest.current);
+  }
+
+  async function replace(plan: WeddingPlanDraft) {
+    if (replacing.current) throw new Error("A plan is already being imported.");
+    replacing.current = true;
+    const pending = saveQueue.current.then(async () => {
+      setSaveStatus("saving");
+      await application.save(plan);
+      saveError.current = null;
+      latest.current = plan;
+      setState(plan);
+      setError("");
     });
+    saveQueue.current = pending.catch(() => {});
+    try {
+      await pending;
+    } finally {
+      replacing.current = false;
+      setSaveStatus(saveError.current ?? "idle");
+    }
   }
 
   async function loadSample(): Promise<void> {
     try {
-      const sample = createSampleEditorPlan();
-      await application.save(sample);
-      saveError.current = null;
-      setState(sample);
-      setError("");
+      await replace(createSampleEditorPlan());
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not save the plan",
@@ -105,34 +173,31 @@ export function useWeddingPlan(
   }
 
   async function importPlan(file: File): Promise<void> {
-    const imported = decodeWeddingPlanDraft(await file.text());
-    await saveQueue.current;
-    await application.save(imported);
-    setState(imported);
-    setError("");
-  }
-
-  function exportPlan(): void {
-    if (!state) return;
-    const file = new Blob([encodeWeddingPlanDraft(state)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `wedding-planner-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    await replace(decodeWeddingPlanDraft(await file.text()));
   }
 
   return {
     state,
     loading,
+    saving: saveStatus === "saving",
+    failedSave:
+      saveStatus instanceof Error
+        ? {
+            message: saveStatus.message,
+            retry:
+              saveStatus instanceof PlanServiceError && saveStatus.status < 500
+                ? undefined
+                : retrySave,
+          }
+        : undefined,
     error,
     update,
     loadSample,
+    startPlan: (hosts) => replace(newEditorPlan(hosts)),
     importPlan,
-    exportPlan,
+    exportPlan: () => {
+      if (state) downloadBackup(encodeWeddingPlanDraft(state));
+    },
     flush: async () => {
       await saveQueue.current;
       if (saveError.current) throw saveError.current;

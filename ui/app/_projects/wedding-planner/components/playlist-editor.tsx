@@ -28,7 +28,6 @@ import { useMemo, useState } from "react";
 import {
   addSongSuggestion,
   type CollaborativePlaylist,
-  collaborativePlaylistSchema,
   createCollaborativePlaylist,
   mergeSongs,
   moderateSong,
@@ -36,10 +35,14 @@ import {
   type PlaylistMoment,
   playlistDjBriefCsv,
   playlistDjBriefMarkdown,
-  playlistSharingSchema,
   type SongSuggestion,
 } from "wedding-planner-domain";
 import type { WeddingPlanDraft } from "@/app/_projects/wedding-planner/application/types";
+import {
+  fetchPublication,
+  publishPlaylist,
+  refreshPlaylist,
+} from "../application/playlist-api";
 
 type UpdatePlan = (change: (draft: WeddingPlanDraft) => void) => void;
 
@@ -72,6 +75,28 @@ function publicLink(sharing: NonNullable<CollaborativePlaylist["sharing"]>) {
     token: sharing.guest_token,
   });
   return `${window.location.origin}/wedding-planner/playlist/#${values}`;
+}
+
+async function getGuestChanges(playlist: CollaborativePlaylist) {
+  const { sharing } = playlist;
+  if (!sharing) return;
+  const remote = await fetchPublication(sharing);
+  if (
+    sharing.revision !== remote.revision &&
+    !window.confirm(
+      "This draft may be out of date. Replace your music edits with the published playlist? Export a backup first to keep your draft.",
+    )
+  )
+    return;
+  return refreshPlaylist(playlist, remote);
+}
+
+function syncMessage(
+  action: "refresh" | "publish",
+  playlist: CollaborativePlaylist,
+) {
+  if (action === "refresh") return "Guest suggestions and votes loaded";
+  return playlist.sharing ? "Guest playlist updated" : "Guest link created";
 }
 
 function usePlaylistEditor(
@@ -137,86 +162,24 @@ function usePlaylistEditor(
     });
   }
 
-  async function publish(): Promise<void> {
-    if (!playlist) return;
+  async function sync(action: "refresh" | "publish") {
+    if (!playlist || remoteBusy) return;
     setRemoteBusy(true);
     setRemoteStatus("");
     try {
-      if (!playlist.sharing) {
-        const response = await fetch("/api/wedding-playlists", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(playlist),
-        });
-        if (!response.ok) throw new Error("Could not create the guest link");
-        const sharing = playlistSharingSchema.parse(await response.json());
-        onUpdate((draft) => {
-          if (draft.playlist) draft.playlist.sharing = sharing;
-        });
-        setRemoteStatus("Guest link created");
-        return;
-      }
-      const sharing = playlist.sharing;
-      const response = await fetch(`/api/wedding-playlists/${sharing.id}`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${sharing.admin_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          playlist: { ...playlist, sharing: null },
-          removed_song_ids: sharing.synced_song_ids.filter(
-            (songId) => !playlist.songs.some(({ id }) => id === songId),
-          ),
-        }),
-      });
-      if (!response.ok) throw new Error("Could not publish playlist changes");
-      const published = collaborativePlaylistSchema.parse(
-        await response.json(),
-      );
+      const next =
+        action === "refresh"
+          ? await getGuestChanges(playlist)
+          : await publishPlaylist(playlist);
+      if (!next) return;
       onUpdate((draft) => {
-        draft.playlist = {
-          ...published,
-          sharing: {
-            ...sharing,
-            synced_song_ids: published.songs.map(({ id }) => id),
-          },
-        };
+        draft.playlist = next;
       });
-      setRemoteStatus("Guest playlist updated");
+      setRemoteStatus(syncMessage(action, playlist));
     } catch (cause) {
-      setRemoteStatus(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setRemoteBusy(false);
-    }
-  }
-
-  async function refresh(): Promise<void> {
-    if (!playlist?.sharing) return;
-    const sharing = playlist.sharing;
-    setRemoteBusy(true);
-    setRemoteStatus("");
-    try {
-      const response = await fetch(
-        `/api/wedding-playlists/${sharing.id}?admin=1`,
-        {
-          headers: { Authorization: `Bearer ${sharing.admin_token}` },
-        },
+      setRemoteStatus(
+        cause instanceof Error ? cause.message : "Could not sync the playlist.",
       );
-      if (!response.ok) throw new Error("Could not fetch guest changes");
-      const remote = collaborativePlaylistSchema.parse(await response.json());
-      onUpdate((draft) => {
-        draft.playlist = {
-          ...remote,
-          sharing: {
-            ...sharing,
-            synced_song_ids: remote.songs.map(({ id }) => id),
-          },
-        };
-      });
-      setRemoteStatus("Guest suggestions and votes loaded");
-    } catch (cause) {
-      setRemoteStatus(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setRemoteBusy(false);
     }
@@ -226,7 +189,8 @@ function usePlaylistEditor(
     if (!playlist?.sharing) return;
     void navigator.clipboard
       .writeText(publicLink(playlist.sharing))
-      .then(() => setRemoteStatus("Guest link copied"));
+      .then(() => setRemoteStatus("Guest link copied"))
+      .catch(() => setRemoteStatus("Allow clipboard access to copy the link."));
   }
 
   return {
@@ -237,8 +201,8 @@ function usePlaylistEditor(
     copyGuestLink,
     momentName,
     pending,
-    publish,
-    refresh,
+    publish: () => sync("publish"),
+    refresh: () => sync("refresh"),
     rejected,
     remoteBusy,
     remoteStatus,
@@ -964,22 +928,24 @@ export function PlaylistEditor({
         approved={editor.approved.length}
         votes={votes}
       />
-      <PlaylistSetup playlist={playlist} editor={editor} />
-      <ReviewSection
-        songs={editor.pending}
-        playlist={playlist}
-        onUpdate={onUpdate}
-      />
-      <DjBrief
-        songs={editor.approved}
-        playlist={playlist}
-        onUpdate={onUpdate}
-      />
-      <RejectedSongs
-        songs={editor.rejected}
-        playlist={playlist}
-        onUpdate={onUpdate}
-      />
+      <div inert={editor.remoteBusy}>
+        <PlaylistSetup playlist={playlist} editor={editor} />
+        <ReviewSection
+          songs={editor.pending}
+          playlist={playlist}
+          onUpdate={onUpdate}
+        />
+        <DjBrief
+          songs={editor.approved}
+          playlist={playlist}
+          onUpdate={onUpdate}
+        />
+        <RejectedSongs
+          songs={editor.rejected}
+          playlist={playlist}
+          onUpdate={onUpdate}
+        />
+      </div>
     </>
   );
 }

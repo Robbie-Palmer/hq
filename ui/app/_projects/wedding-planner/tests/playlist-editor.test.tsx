@@ -155,21 +155,25 @@ describe("playlist editor", () => {
     const playlist = playlistWithStatuses();
     const sharing = {
       id: "playlist-public-id",
+      revision: 1,
       guest_token: "guest-token-value-1234",
       admin_token: "admin-token-value-1234",
       synced_song_ids: playlist.songs.map(({ id }) => id),
     };
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
+        expect(String(input)).toContain("/api/wedding-plans/v1/playlists");
         if (init?.method === "POST")
           return Response.json(sharing, { status: 201 });
-        if (url.includes("?admin=1")) {
+        if (init?.method === "GET") {
           const remote = structuredClone(playlist);
           remote.title = "Refreshed playlist";
-          return Response.json(remote);
+          return Response.json({ playlist: remote, revision: 2 });
         }
-        return Response.json(playlist);
+        return Response.json({
+          playlist: JSON.parse(String(init?.body)).playlist,
+          revision: 2,
+        });
       },
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -244,8 +248,15 @@ describe("playlist editor", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const publishBody = JSON.parse(
       String(fetchMock.mock.calls[1]?.[1]?.body),
-    ) as { playlist: CollaborativePlaylist; removed_song_ids: string[] };
-    expect(publishBody.removed_song_ids).toEqual(["approved-song"]);
+    ) as {
+      playlist: CollaborativePlaylist;
+      merges: { source: string; target: string }[];
+      expectedRevision: number;
+    };
+    expect(publishBody.merges).toEqual([
+      { source: "approved-song", target: "pending-song" },
+    ]);
+    expect(publishBody.expectedRevision).toBe(1);
     expect(publishBody.playlist.sharing).toBeNull();
   });
 

@@ -26,3 +26,7 @@ export const browserWeddingPlanRepository: WeddingPlanRepository = {
   save: (plan) =>
     createBrowserWeddingPlanRepository(window.localStorage).save(plan),
 };
+
+export function originalBrowserBackup() {
+  return window.localStorage.getItem(STORAGE_KEY);
+}

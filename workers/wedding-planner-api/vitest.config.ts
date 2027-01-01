@@ -6,6 +6,7 @@ const packageDirectory = path.dirname(fileURLToPath(import.meta.url));
 export default {
   test: {
     globals: true,
+    include: ["tests/*.test.ts"],
     coverage: {
       provider: "v8",
       reporter: [

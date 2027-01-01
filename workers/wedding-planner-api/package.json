@@ -7,16 +7,31 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "openapi:check": "tsx scripts/generate-openapi.ts --check",
+    "lint:api": "pnpm openapi:check && spectral lint openapi.json --ruleset .spectral.yaml --fail-severity error"
   },
   "dependencies": {
+    "@hono/zod-openapi": "1.7.0",
+    "better-auth": "^1.6.19",
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.13.26",
+    "wedding-planner-contracts": "workspace:*",
     "wedding-planner-data": "workspace:*",
-    "wedding-planner-domain": "workspace:*"
+    "wedding-planner-domain": "workspace:*",
+    "zod": "^4.2.1"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.0.0",
+    "@stoplight/spectral-cli": "6.17.1",
+    "@stoplight/spectral-owasp-ruleset": "2.0.1",
     "@types/node": "^24",
     "@vitest/coverage-v8": "^5.0.0",
+    "tsx": "^4.21.0",
     "typescript": "^6.0.0",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "wrangler": "^4"
   }
 }

@@ -21,8 +21,41 @@ run = "pnpm test:coverage"
 [tasks.format]
 description = "Format Wedding Planner API source and tests"
 depends = ["install"]
-run = "pnpm exec biome check --write --formatter-enabled=true --indent-style=space --linter-enabled=false --assist-enabled=false src tests vitest.config.ts"
+run = "pnpm exec biome check --write --formatter-enabled=true --indent-style=space --linter-enabled=false --assist-enabled=false src tests scripts vitest.config.ts vitest.integration.config.ts"
 
 [tasks.check]
 description = "Check the Wedding Planner API authorization boundary"
-depends = ["typecheck", "test"]
+depends = ["typecheck", "test", "lint:api"]
+
+[tasks."openapi:generate"]
+description = "Generate the committed Wedding Planner API OpenAPI contract"
+depends = ["install"]
+run = "pnpm openapi:generate"
+
+[tasks."lint:api"]
+description = "Check and lint the committed Wedding Planner API OpenAPI contract"
+depends = ["install"]
+run = "pnpm lint:api"
+
+[tasks."openapi:breaking"]
+description = "Fail when the Wedding Planner API contract breaks at a Git revision"
+depends = ["lint:api"]
+run = "bash scripts/check-openapi-breaking.sh"
+
+[tasks."test:integration"]
+description = "Exercise Wedding Planner sessions and persistence in workerd with disposable PostgreSQL"
+depends = ["install"]
+run = "bash ../../packages/wedding-planner-data/scripts/test-integration.sh --worker"
+
+[tasks."test:browser:worker"]
+description = "Serve the disposable Wedding Worker for the local Chromium tests"
+run = "pnpm exec wrangler dev --config wrangler.browser.toml --local --ip 127.0.0.1 --port 8797 --log-level error"
+
+[tasks."deploy:check"]
+description = "Bundle production Worker settings with fictional secrets and no remote writes"
+depends = ["install"]
+run = "bash scripts/production.sh check"
+
+[tasks."deploy:production"]
+description = "Migrate PostgreSQL and release the production Worker from the reviewed main workflow"
+run = "bash scripts/production.sh deploy"

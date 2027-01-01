@@ -69,6 +69,13 @@ resource "cloudflare_pages_project" "personal_site" {
     ignore_changes = [source[0].config[0].repo_name]
 
     precondition {
+      condition = (
+        length(local.proxy_ids) == length(distinct(local.proxy_ids)) &&
+        length(local.proxy_secrets) == length(distinct(local.proxy_secrets))
+      )
+      error_message = "Use separate Access service tokens per application and environment."
+    }
+    precondition {
       condition = alltrue([for pair in values(local.finance_access) :
         (trimspace(pair.CF_ACCESS_CLIENT_ID) == "") == (trimspace(pair.CF_ACCESS_CLIENT_SECRET) == "")
       ])
@@ -85,25 +92,19 @@ resource "cloudflare_pages_project" "personal_site" {
 
   deployment_configs {
     production {
-      environment_variables = local.pages_production_environment_variables
-      secrets = merge(local.pages_secrets, {
+      environment_variables = merge(local.pages_production_environment_variables, local.wedding_production_env)
+      secrets = merge(local.pages_secrets, local.wedding_secrets.production, {
         for key, value in local.finance_access.production : key => value if trimspace(value) != ""
       })
-      r2_buckets = {
-        WEDDING_PLAYLISTS = cloudflare_r2_bucket.wedding_playlists.name
-      }
       compatibility_date  = "2026-05-28"
       compatibility_flags = ["nodejs_compat"]
     }
 
     preview {
-      environment_variables = local.pages_preview_environment_variables
-      secrets = merge(local.pages_secrets, {
+      environment_variables = merge(local.pages_preview_environment_variables, local.wedding_preview_env)
+      secrets = merge(local.pages_secrets, local.wedding_secrets.preview, {
         for key, value in local.finance_access.preview : key => value if trimspace(value) != ""
       })
-      r2_buckets = {
-        WEDDING_PLAYLISTS = cloudflare_r2_bucket.wedding_playlists_preview.name
-      }
       compatibility_date  = "2026-05-28"
       compatibility_flags = ["nodejs_compat"]
     }
