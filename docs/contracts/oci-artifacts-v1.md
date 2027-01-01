@@ -66,7 +66,7 @@ directly. Recheck surviving pulls and evidence after collection.
 ## Transport test
 
 Run `mise //infra/oci-registry-spike:install` then
-`mise //infra/oci-registry-spike:contract:test` on Linux x86-64 with Docker.
+`mise //infra/oci-registry-spike:contract:test` on Linux x86-64 with Docker, OpenSSL and GNU tar at `/usr/bin/tar`.
 The default starts disposable zot. Set `OCI_CANARY_REPOSITORY` to an authenticated
 test repository to write synthetic versions there. Remote versions remain for
 inspection. No production key or data is required.

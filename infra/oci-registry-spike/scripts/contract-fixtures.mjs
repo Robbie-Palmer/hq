@@ -48,10 +48,14 @@ function manifest(layers, artifactType, subject, config = blob(oci + "empty.v1+j
   });
 }
 
+function archive(file, flags) {
+  return execFileSync("/usr/bin/tar", [flags, "-", file], { env: { PATH: "/usr/bin:/bin" } });
+}
+
 function imageIndex() {
   const mediaType = oci + "index.v1+json";
   writeFileSync("marker", "fixture");
-  const layer = blob(oci + "layer.v1.tar", execFileSync("tar", ["-cf", "-", "marker"]));
+  const layer = blob(oci + "layer.v1.tar", archive("marker", "-cf"));
   const manifests = ["amd64", "arm64"].map((architecture) => {
     const platform = { os: "linux", architecture };
     const config = blob(oci + "config.v1+json", {
@@ -98,7 +102,7 @@ function build() {
       "worker.json": blob("application/json", { main: "index.js", runtime: "workerd", assets: [] }),
     }),
     release: bundle("release", {
-      "release.tar.gz": blob("application/gzip", execFileSync("tar", ["-czf", "-", "oci-registry-spike-0.1.0.tgz"])),
+      "release.tar.gz": blob("application/gzip", archive("oci-registry-spike-0.1.0.tgz", "-czf")),
       "checksums.json": blob("application/json", {
         target: "any",
         files: { "oci-registry-spike-0.1.0.tgz": sha(chart) },
