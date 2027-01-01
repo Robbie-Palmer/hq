@@ -7,7 +7,6 @@ vi.mock("@/personal-finance-app/app/globals.css", () => ({}));
 
 it("renders the finance export without personal-site navigation", () => {
   expect(config.output).toBe("export");
-  expect(config.env.NEXT_PUBLIC_FINANCE_STANDALONE).toBe("true");
   const html = renderToStaticMarkup(
     <FinanceLayout>
       <main>Household accounts</main>

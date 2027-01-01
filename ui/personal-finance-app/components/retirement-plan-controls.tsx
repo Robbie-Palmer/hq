@@ -6,6 +6,7 @@ import {
   RetirementPlanSchema,
 } from "../domain/retirementPlan";
 import type { AssetTrackerContextValue } from "./asset-tracker-provider";
+import { useWorkspaceMode } from "./demo-session";
 import type { useStoredRetirementStressDraft } from "./retirement-stress-planner-model";
 
 type Tracker = Pick<
@@ -84,6 +85,23 @@ function usePlanSave({ tracker, editor }: Controls) {
   };
 }
 
+function PlanSaveStatus({ saved }: Readonly<{ saved: boolean }>) {
+  const mode = useWorkspaceMode();
+  const message = {
+    local:
+      "This plan is saved in this browser and will be included in your next backup.",
+    demo: "This plan is saved for this demo session.",
+    private: "This plan is saved to your household.",
+  };
+  return (
+    <output className="block">
+      {saved
+        ? message[mode]
+        : "Edits stay in this browser. Save one household plan to include it in future backups."}
+    </output>
+  );
+}
+
 function HouseholdPlan(props: Controls) {
   const {
     saved,
@@ -98,11 +116,7 @@ function HouseholdPlan(props: Controls) {
   } = usePlanSave(props);
   return (
     <>
-      <output className="block">
-        {saved
-          ? "This plan is saved in this browser and will be included in your next backup."
-          : "Edits stay in this browser. Save one household plan to include it in future backups."}
-      </output>
+      <PlanSaveStatus saved={Boolean(saved)} />
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" disabled={!onSave} onClick={onSave}>
           {saving ? "Saving…" : label}
