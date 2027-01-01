@@ -24,8 +24,14 @@ let
   agentCoordinatorEnabled = false;
   observabilitySecretsDirectory = "/var/lib/remote-development-observability";
   operatorKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIj4+tNshoonWcOZFnSV0YcXgKuGqfcmn5HyIvLCfdQe robbiepalmer@live.co.uk";
+  # Docker runs the flake from an isolated mount. Native Nix uses the Git tree.
+  backupApp =
+    if builtins.pathExists ../../backup-app/inventory.json then
+      ../../backup-app
+    else
+      ../../../shell/apps/remote-development-backup;
   workspaceBackupInventory = builtins.fromJSON (
-    builtins.readFile ../../remote-development-backup/inventory.json
+    builtins.readFile (backupApp + "/inventory.json")
   );
   workspaceBackupConfig = pkgs.writeText "remote-development-workspace-backup-config" ''
     WORKSPACE_ID=${workspaceBackupInventory.workspace.id}
@@ -42,19 +48,19 @@ let
     KEEP_LAST=${toString workspaceBackupInventory.retention.minimumSnapshots}
   '';
   workspaceBackup = pkgs.writeShellScriptBin "remote-development-workspace-backup" (
-    builtins.readFile ../../scripts/remote-development-workspace-backup.sh
+    builtins.readFile (backupApp + "/scripts/remote-development-workspace-backup.sh")
   );
   workspaceBackupStatus = pkgs.writeShellScriptBin "remote-development-workspace-backup-status" (
-    builtins.readFile ../../scripts/remote-development-workspace-backup-status.sh
+    builtins.readFile (backupApp + "/scripts/remote-development-workspace-backup-status.sh")
   );
   workspaceStateExport = pkgs.writeShellScriptBin "remote-development-workspace-state-export" (
-    builtins.readFile ../../scripts/remote-development-workspace-state-export.sh
+    builtins.readFile (backupApp + "/scripts/remote-development-workspace-state-export.sh")
   );
   workspaceRestore = pkgs.writeShellScriptBin "remote-development-workspace-restore" (
-    builtins.readFile ../../scripts/remote-development-workspace-restore.sh
+    builtins.readFile (backupApp + "/scripts/remote-development-workspace-restore.sh")
   );
   workspaceExport = pkgs.writeShellScriptBin "remote-development-workspace-export" (
-    builtins.readFile ../../scripts/remote-development-workspace-export.sh
+    builtins.readFile (backupApp + "/scripts/remote-development-workspace-export.sh")
   );
   observabilityMetricsConfig = pkgs.writeText "remote-development-observability-metrics.env" ''
     WORKSPACE_ID=${workspaceBackupInventory.workspace.id}
@@ -211,9 +217,9 @@ in
     '';
     "remote-development-workspace-backup/config".source = workspaceBackupConfig;
     "remote-development-workspace-backup/backup-excludes.txt".source =
-      ../../remote-development-backup/backup-excludes.txt;
+      (backupApp + "/backup-excludes.txt");
     "remote-development-workspace-backup/export-excludes.txt".source =
-      ../../remote-development-backup/export-excludes.txt;
+      (backupApp + "/export-excludes.txt");
     "remote-development-observability/metrics.env".source = observabilityMetricsConfig;
     "opentelemetry-collector/config.yaml".source = ./opentelemetry-collector.yaml;
   };

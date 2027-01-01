@@ -280,10 +280,16 @@ while (($# > 0)); do
       write_out="$2"
       shift 2
       ;;
-    --connect-timeout | --max-time | --header | --data | --data-binary)
+    --data-urlencode)
+      if [[ "$2" == properties=* ]]; then
+        filters="${2#properties=}"
+      fi
       shift 2
       ;;
-    --fail | --silent | --show-error)
+    --config | --connect-timeout | --max-time | --header | --data | --data-binary)
+      shift 2
+      ;;
+    --disable | --get | --fail | --silent | --show-error)
       shift
       ;;
     *)
@@ -327,6 +333,15 @@ case "$url" in
     [[ "$request" == "POST" ]]
     printf '%s\n' '{}' >"$output"
     ;;
+  */api/projects/1/events/)
+    jq -e --arg id "$EXPECTED_ID" \
+      '. == [{key:"correlation_id",type:"event",operator:"exact",value:$id}]' <<<"$filters" >/dev/null
+    id="$EXPECTED_ID"
+    if [[ $(wc -l <"$FAKE_SLEEP_LOG") -lt "$VISIBLE_AFTER" ]]; then
+      id="${EXPECTED_ID%-*}-1"
+    fi
+    jq -n --arg id "$id" '{results:[{properties:{classification:"synthetic-only",correlation_id:$id}}]}' >"$output"
+    ;;
   *)
     echo "Unexpected fake curl request: $request $url" >&2
     exit 2
@@ -337,7 +352,7 @@ chmod 700 "$fake_api_bin/curl"
 cat >"$fake_api_bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$1" == "5" ]]
+[[ "$1" == "${EXPECTED_SLEEP:-5}" ]]
 printf '%s\n' "$1" >>"$FAKE_SLEEP_LOG"
 EOF
 chmod 700 "$fake_api_bin/sleep"
@@ -387,9 +402,21 @@ printf '0\n' >"$fake_health_attempts"
 assert_succeeds env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0 \
   PATH="$fake_api_bin:$PATH" FAKE_HEALTH_ATTEMPTS="$fake_health_attempts" \
   FAKE_HEALTH_RESPONSES=404,404,200 FAKE_SLEEP_LOG="$fake_sleep_log" \
+  GITHUB_RUN_ID=123 GITHUB_RUN_ATTEMPT=2 \
   bash "$provider" preview-smoke
 grep -Fqx 3 "$fake_health_attempts"
 [[ "$(wc -l <"$fake_sleep_log")" == "2" ]] || fail "preview smoke used an unexpected retry delay count"
+
+expected_id="$(git -C "$repository_root" rev-parse --short=12 HEAD)-pr-42-123-2"
+telemetry_env=("${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0
+  PATH="$fake_api_bin:$PATH" FAKE_SLEEP_LOG="$fake_sleep_log" EXPECTED_SLEEP=10 EXPECTED_ID="$expected_id")
+: >"$fake_sleep_log"
+assert_succeeds env "${telemetry_env[@]}" VISIBLE_AFTER=19 bash "$provider" preview-telemetry
+[[ "$(wc -l <"$fake_sleep_log")" == "19" ]] || fail "accepted a previous attempt's event"
+: >"$fake_sleep_log"
+assert_fails env "${telemetry_env[@]}" VISIBLE_AFTER=31 bash "$provider" preview-telemetry
+grep -Fq 'PostHog did not return' "$temp_dir/stderr"
+[[ "$(wc -l <"$fake_sleep_log")" == "30" ]] || fail "unexpected telemetry retry bound"
 unlink "$fake_api_bin/sleep"
 unlink "$preview_context"
 

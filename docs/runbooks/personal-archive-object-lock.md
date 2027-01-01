@@ -118,4 +118,4 @@ normal backup or recovery credentials.
 - [Backblaze lifecycle rules](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules)
 - [Backblaze Native API retention updates](https://www.backblaze.com/docs/cloud-storage-enable-object-lock-with-the-native-api)
 - [ADR 023](../../ui/content/projects/homelab/adrs/023-restic-backblaze-personal-archive.mdx)
-- [Personal archive operator notes](../../homelab/personal-archive-backup/README.md)
+- [Personal archive operator notes](../../shell/apps/personal-archive-backup/README.md)

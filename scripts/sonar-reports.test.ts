@@ -325,6 +325,10 @@ it("runs only the finance projects that use a changed test helper", () => {
   ]);
 });
 
+it("checks Home Lab when a backup application changes", () => {
+  expect(plan(["shell/apps/remote-development-backup/inventory.json"], "pull_request").homelab).toBe(true);
+});
+
 it("skips unrelated suites on PRs and retains full baseline and fallback runs", () => {
   expect(plan(["README.md"], "pull_request")).toMatchObject({
     site: false, finance: false, shards: [], tasks: [], homelab: false,
