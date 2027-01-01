@@ -10,6 +10,21 @@ components:
     name: "Personal Knowledge Graph publication"
     kind: "project-content"
 
+source_groups:
+  - id: "site-content"
+    name: "Shared site content"
+    paths:
+      - "ui/content/adr-aliases.ts"
+      - "ui/content/blog"
+      - "ui/content/experience.ts"
+      - "ui/content/ideas"
+      - "ui/content/initiatives"
+      - "ui/content/posthog.ts"
+      - "ui/content/projects/README.md"
+      - "ui/content/projects/building-philosophy.mdx"
+      - "ui/content/recipes"
+      - "ui/content/technologies.ts"
+
 layers:
   - layer: "governance"
   - layer: "base"

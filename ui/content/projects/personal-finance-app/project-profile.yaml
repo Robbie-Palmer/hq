@@ -6,6 +6,13 @@ project:
   kind: "application"
 
 components:
+  - id: "finance-tax-monitor"
+    name: "Finance tax monitor"
+    kind: "worker"
+    template_ownership: "project"
+  - id: "publication"
+    name: "Personal Finance App publication"
+    kind: "project-content"
   - id: "web"
     name: "Asset Tracker"
     kind: "standalone-ui"

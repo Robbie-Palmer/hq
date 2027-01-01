@@ -134,16 +134,17 @@ describe("production project delivery evidence", () => {
     const currentContracts = await contracts();
     const profile = parseProjectProfile(profileSource);
     const before = resolveProjectProfile(profile, currentContracts, effectiveAt);
-    const movedContracts = structuredClone(currentContracts);
-    const catalog = movedContracts.platform.catalog as {
-      records: Array<Record<string, unknown>>;
-    };
-    const web = catalog.records.find(
-      ({ id }) => id === "component:recipe-site/web",
-    );
-    if (!web) throw new Error("Recipe Site web catalog record is missing");
-    web.source_paths = ["ui/app/_projects/recipe-site"];
-    const after = resolveProjectProfile(profile, movedContracts, effectiveAt);
+    const web = profile.source_groups.find(({ id }) => id === "web");
+    if (!web) throw new Error("Recipe Site web source group is missing");
+    web.paths = ["ui/app/_projects/recipe-site"];
+    const after = resolveProjectProfile(profile, currentContracts, effectiveAt);
+    expect(before.catalog.components).toContainEqual(expect.objectContaining({
+      id: "component:recipe-site/web",
+      relations: expect.arrayContaining([
+        { type: "deployed_as", target: "workload:recipe-site/web" },
+        { type: "uses", target: "package:recipe-site/zod" },
+      ]),
+    }));
     const beforeTarget = before.delivery_evidence?.targets.find(
       ({ id }) => id === "delivery-target:recipe-site/site-ui",
     );

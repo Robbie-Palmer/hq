@@ -30,12 +30,22 @@ blueprint:
             type: part_of
         source_paths:
           - ui/content/projects/agentic-code-review
+      - id: component:agentic-code-review/service
+        kind: component
+        name: AI review service
+        project: project:agentic-code-review
+        relations:
+          - target: system:agentic-code-review/service
+            type: part_of
+        source_paths:
+          - ai-review
     system:
       id: system:agentic-code-review/service
       kind: system
       name: Agentic Code Review
       project: project:agentic-code-review
       source_paths:
+        - ai-review
         - ml-pipelines/ai-review-evaluation
         - packages/ai-review-domain
         - ui/content/projects/agentic-code-review
@@ -107,7 +117,7 @@ blueprint:
         - disposition: delegated
           name: typecheck-or-compile
           target: //ui:typecheck
-  effective_at: 2027-01-01 12:00:00+00:00
+  effective_at: 2027-01-01 13:30:00+00:00
   fulfillment_checkpoints:
     - action: "Verify Declared bucket plan: //infra/public-platform:check"
       evidence: []

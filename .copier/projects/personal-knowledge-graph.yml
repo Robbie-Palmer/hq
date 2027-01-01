@@ -1,4 +1,4 @@
-_commit: 6d9f9044e7d74e50270f61eccc19001b54cd317a
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
@@ -12,13 +12,41 @@ blueprint:
             type: part_of
         source_paths:
           - ui/content/projects/personal-knowledge-graph
+      - id: component:personal-knowledge-graph/site-content
+        kind: component
+        name: Shared site content
+        project: project:personal-knowledge-graph
+        relations:
+          - target: system:personal-knowledge-graph/application
+            type: part_of
+        source_paths:
+          - ui/content/adr-aliases.ts
+          - ui/content/blog
+          - ui/content/experience.ts
+          - ui/content/ideas
+          - ui/content/initiatives
+          - ui/content/posthog.ts
+          - ui/content/projects/README.md
+          - ui/content/projects/building-philosophy.mdx
+          - ui/content/recipes
+          - ui/content/technologies.ts
     system:
       id: system:personal-knowledge-graph/application
       kind: system
       name: Personal Knowledge Graph
       project: project:personal-knowledge-graph
       source_paths:
+        - ui/content/adr-aliases.ts
+        - ui/content/blog
+        - ui/content/experience.ts
+        - ui/content/ideas
+        - ui/content/initiatives
+        - ui/content/posthog.ts
+        - ui/content/projects/README.md
+        - ui/content/projects/building-philosophy.mdx
         - ui/content/projects/personal-knowledge-graph
+        - ui/content/recipes
+        - ui/content/technologies.ts
   components:
     - id: publication
       kind: project-content
@@ -47,19 +75,43 @@ blueprint:
         - disposition: delegated
           name: typecheck-or-compile
           target: //ui:typecheck
-  effective_at: 2026-10-23 14:00:00+00:00
-  manual_checkpoints:
-    - Provision Bucket configuration and object contents for
-      storage-object-store-cloudflare-r2-2026-09-29
-    - Provision Pull-request deployment resources for
-      delivery-preview-environment-isolated-2026-09-29
-    - "Verify Authenticated preview smoke test:
-      //workers/recipe-api:preview:smoke"
-    - "Verify Declared bucket plan: //infra/public-platform:check"
-    - "Verify Preview workflow: .github/workflows/preview-environment.yml"
-    - "Verify Use-case access and lifecycle check:
-      /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-sto\
-      rage"
+  effective_at: 2027-01-01 13:30:00+00:00
+  fulfillment_checkpoints:
+    - action: "Verify Authenticated preview smoke test:
+        //workers/recipe-api:preview:smoke"
+      evidence: []
+      fulfillment: manual
+      id: delivery-preview-environment-isolated-2026-09-29-operational-check-authenticated-preview-smoke-test
+      status: pending
+    - action: "Verify Preview workflow: .github/workflows/preview-environment.yml"
+      evidence: []
+      fulfillment: manual
+      id: delivery-preview-environment-isolated-2026-09-29-operational-check-preview-workflow
+      status: pending
+    - action: Provision Pull-request deployment resources for
+        delivery-preview-environment-isolated-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: delivery-preview-environment-isolated-2026-09-29-state-pull-request-deployment-resources
+      status: pending
+    - action: "Verify Declared bucket plan: //infra/public-platform:check"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-declared-bucket-plan
+      status: pending
+    - action: "Verify Use-case access and lifecycle check:
+        /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-s\
+        torage"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-use-case-access-and-lifecycle-check
+      status: pending
+    - action: Provision Bucket configuration and object contents for
+        storage-object-store-cloudflare-r2-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-state-bucket-configuration-and-object-contents
+      status: pending
   nix:
     enabled: false
   opentelemetry:
@@ -77,13 +129,17 @@ blueprint:
     id: personal-knowledge-graph
     kind: application
     name: Personal Knowledge Graph
+    published: true
     stable_id: project:personal-knowledge-graph
   repository_paths:
     architecture_decisions: ui/content/projects/personal-knowledge-graph/adrs/{sequence}-{slug}.mdx
     copier_answers: .copier/projects/personal-knowledge-graph.yml
     product_decisions: ui/content/projects/personal-knowledge-graph/pdrs/{sequence}-{slug}.mdx
     project_index: ui/content/projects/personal-knowledge-graph/index.mdx
-  schema_version: 1
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
   selections:
     - decision: personal-engineering-platform:006-repository-delivery-baseline
       id: content-spell-check-typos-2026-09-15

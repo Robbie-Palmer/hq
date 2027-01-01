@@ -29,6 +29,12 @@ components:
     kind: "terraform-root"
     template_ownership: "project"
 
+source_groups:
+  - id: "analytics"
+    name: "Work Graph analytics"
+    paths:
+      - "data-pipelines/work-graph-analytics"
+
 layers:
   - layer: "governance"
   - layer: "base"

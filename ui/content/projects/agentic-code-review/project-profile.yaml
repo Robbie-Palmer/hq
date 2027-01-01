@@ -16,6 +16,12 @@ components:
     name: "AI review evaluation"
     kind: "python-pipeline"
 
+source_groups:
+  - id: "service"
+    name: "AI review service"
+    paths:
+      - "ai-review"
+
 layers:
   - layer: "governance"
   - layer: "base"

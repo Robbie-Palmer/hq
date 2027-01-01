@@ -614,7 +614,7 @@ components:
     receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
     adoption: { state: "managed", batch: null }
 
-  # Project code that has not yet been adopted into a Copier receipt.
+  # Project code, shared sources, publications and explicit deferrals.
   - id: "component:agent-coordinator/agent-auth"
     project: "project:agent-coordinator"
     paths: [ "packages/agent-auth" ]
@@ -649,27 +649,35 @@ components:
 
   - id: "component:agent-friendly-remote-development/remote-development"
     project: "project:agent-friendly-remote-development"
-    paths: [ "infra/remote-development", "homelab/images/t3-code" ]
-    toolchains: [ "container", "nix", "terraform", "typescript" ]
+    paths: [ "infra/remote-development" ]
+    toolchains: [ "shell", "terraform" ]
     profile: { path: "ui/content/projects/agent-friendly-remote-development/project-profile.yaml", component_id: "remote-development" }
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    receipt: { path: ".copier/projects/agent-friendly-remote-development.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:agent-friendly-remote-development/t3-code-image"
+    project: "project:agent-friendly-remote-development"
+    paths: [ "homelab/images/t3-code" ]
+    toolchains: [ "container", "javascript" ]
+    profile: { path: "ui/content/projects/agent-friendly-remote-development/project-profile.yaml", component_id: "t3-code-image" }
+    receipt: { path: ".copier/projects/agent-friendly-remote-development.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agentic-code-review/service"
     project: "project:agentic-code-review"
     paths: [ "ai-review" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/agentic-code-review/project-profile.yaml", component_id: "service" }
+    receipt: { path: ".copier/projects/agentic-code-review.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:autonomic-satellite-swarm/system"
     project: "project:autonomic-satellite-swarm"
     paths: [ "cpp/autonomic-satellite-swarm" ]
     toolchains: [ "cpp" ]
-    profile: { path: "ui/content/projects/autonomic-satellite-swarm/project-profile.yaml", component_id: "autonomic-satellite-swarm" }
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/autonomic-satellite-swarm/project-profile.yaml", component_id: "system" }
+    receipt: { path: ".copier/projects/autonomic-satellite-swarm.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:inbox-signal/data"
     project: "project:inbox-signal"
@@ -1004,9 +1012,9 @@ components:
     project: "project:personal-finance-app"
     paths: [ "workers/finance-tax-monitor" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "finance-tax-monitor" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:recipe-site/recipe-parsing-pipeline"
     project: "project:recipe-site"
@@ -1019,18 +1027,18 @@ components:
   - id: "component:work-graph/analytics"
     project: "project:work-graph"
     paths: [ "data-pipelines/work-graph-analytics" ]
-    toolchains: [ "sql", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    toolchains: [ "python", "sql" ]
+    profile: { path: "ui/content/projects/work-graph/project-profile.yaml", component_id: "analytics" }
+    receipt: { path: ".copier/projects/work-graph.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:autonomic-satellite-swarm/web"
     project: "project:autonomic-satellite-swarm"
     paths: [ "ui/app/satellite-swarm" ]
     toolchains: [ "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "04-ui-boundaries" }
+    profile: { path: "ui/content/projects/autonomic-satellite-swarm/project-profile.yaml", component_id: "web" }
+    receipt: { path: ".copier/projects/autonomic-satellite-swarm.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:recipe-site/web"
     project: "project:recipe-site"
@@ -1078,9 +1086,9 @@ components:
       - "ui/tsmetrics.yaml"
       - "ui/vitest.config.ts"
     toolchains: [ "cloudflare-workers", "nextjs", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "04-ui-boundaries" }
+    profile: { path: "ui/content/projects/recipe-site/project-profile.yaml", component_id: "web" }
+    receipt: { path: ".copier/projects/recipe-site.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-knowledge-graph/site-content"
     project: "project:personal-knowledge-graph"
@@ -1096,73 +1104,73 @@ components:
       - "ui/content/recipes"
       - "ui/content/technologies.ts"
     toolchains: [ "mdx", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "04-ui-boundaries" }
+    profile: { path: "ui/content/projects/personal-knowledge-graph/project-profile.yaml", component_id: "site-content" }
+    receipt: { path: ".copier/projects/personal-knowledge-graph.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/ansible"
     project: "project:homelab"
     paths: [ "homelab/ansible", "homelab/vector-development-update-paths.txt" ]
     toolchains: [ "ansible" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "ansible" }
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/hosts"
     project: "project:homelab"
     paths: [ "homelab/flake.lock", "homelab/flake.nix", "homelab/hosts", "homelab/modules", "homelab/packages" ]
     toolchains: [ "nix" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "hosts" }
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/k3s"
     project: "project:homelab"
     paths: [ "homelab/k3s" ]
     toolchains: [ "kubernetes" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "k3s" }
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/personal-archive-backup"
     project: "project:homelab"
     paths: [ "homelab/personal-archive-backup" ]
     toolchains: [ "shell" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "personal-archive-backup" }
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/remote-development-backup"
     project: "project:homelab"
     paths: [ "homelab/remote-development-backup" ]
     toolchains: [ "shell" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "remote-development-backup" }
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/shelfbridge"
     project: "project:homelab"
     paths: [ "homelab/images/shelfbridge" ]
     toolchains: [ "docker" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "shelfbridge" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/virgin-tv-remote"
     project: "project:homelab"
     paths: [ "homelab/services/virgin-tv-remote" ]
     toolchains: [ "docker", "javascript", "python", "shell" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "virgin-tv-remote" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:homelab/operations"
     project: "project:homelab"
     paths: [ "homelab/.fluxschema.yml", "homelab/.gitignore", "homelab/README.md", "homelab/docs", "homelab/finance-signoff", "homelab/mise.toml", "homelab/scripts", "homelab/tests", "homelab/tsconfig.json" ]
     toolchains: [ "content", "nix", "shell", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "05-homelab" }
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "operations" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agent-coordinator/publication"
     project: "project:agent-coordinator"
@@ -1184,9 +1192,9 @@ components:
     project: "project:agent-friendly-remote-development"
     paths: [ "ui/content/projects/agent-friendly-remote-development" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/agent-friendly-remote-development/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/agent-friendly-remote-development.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:agentic-code-review/publication"
     project: "project:agentic-code-review"
@@ -1216,9 +1224,9 @@ components:
     project: "project:autonomic-satellite-swarm"
     paths: [ "ui/content/projects/autonomic-satellite-swarm" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/autonomic-satellite-swarm/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/autonomic-satellite-swarm.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:bioinformatics-platform/publication"
     project: "project:bioinformatics-platform"
@@ -1272,9 +1280,9 @@ components:
     project: "project:homelab"
     paths: [ "ui/content/projects/homelab" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:inbox-signal/publication"
     project: "project:inbox-signal"
@@ -1350,17 +1358,17 @@ components:
     project: "project:personal-engineering-platform"
     paths: [ "ui/content/projects/personal-engineering-platform" ]
     toolchains: [ "mdx", "yaml" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/personal-engineering-platform/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/personal-engineering-platform.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-finance-app/publication"
     project: "project:personal-finance-app"
     paths: [ "ui/content/projects/personal-finance-app" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/personal-finance-app/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/personal-finance-app.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pii-detection/publication"
     project: "project:pii-detection"
