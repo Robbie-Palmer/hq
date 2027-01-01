@@ -75,6 +75,61 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/recipe-parsing
+      - decision_refs:
+          - personal-engineering-platform:030-repository-owned-component-identities
+        id: component:recipe-site/web
+        kind: component
+        name: Recipe Site web application
+        project: project:recipe-site
+        relations:
+          - target: system:recipe-site/application
+            type: part_of
+          - target: workload:recipe-site/web
+            type: deployed_as
+          - target: package:recipe-site/zod
+            type: uses
+        source_paths:
+          - functions
+          - ui/.oxlintrc.json
+          - ui/app/(deck)
+          - ui/app/(site)
+          - ui/app/_projects/README.md
+          - ui/app/apple-icon.svg
+          - ui/app/catalog.json
+          - ui/app/globals.css
+          - ui/app/icon.svg
+          - ui/app/knowledge-graph.json
+          - ui/app/layout.tsx
+          - ui/app/not-found.tsx
+          - ui/app/posthog.md
+          - ui/app/recipes
+          - ui/app/robots.ts
+          - ui/app/sitemap.ts
+          - ui/biome.json
+          - ui/components
+          - ui/components.json
+          - ui/contexts
+          - ui/doctor.config.json
+          - ui/e2e
+          - ui/global.d.ts
+          - ui/hooks
+          - ui/instrumentation-client.ts
+          - ui/leaflet-fullscreen.d.ts
+          - ui/lib
+          - ui/mise.toml
+          - ui/next.config.ts
+          - ui/package.json
+          - ui/playwright.mermaid.config.ts
+          - ui/playwright.preview.config.ts
+          - ui/playwright.resume.config.ts
+          - ui/postcss.config.mjs
+          - ui/public
+          - ui/scripts
+          - ui/tests
+          - ui/tsconfig.e2e.json
+          - ui/tsconfig.json
+          - ui/tsmetrics.yaml
+          - ui/vitest.config.ts
     delivery_targets:
       - github: &a1
           production_environments:
@@ -188,13 +243,217 @@ blueprint:
             path: .github/workflows/ui-ci.yml
             subjects: []
           - mode: shared
+            path: functions
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
             path: ui
+            subjects: []
+          - mode: shared
+            path: ui/.oxlintrc.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/(deck)
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/(site)
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/_projects/README.md
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/apple-icon.svg
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/catalog.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/globals.css
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/icon.svg
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/knowledge-graph.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/layout.tsx
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/not-found.tsx
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/posthog.md
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/recipes
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/robots.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/sitemap.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/biome.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/components
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/components.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/contexts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/doctor.config.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/e2e
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/global.d.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/hooks
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/instrumentation-client.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/leaflet-fullscreen.d.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/lib
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/mise.toml
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/next.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/package.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/playwright.mermaid.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/playwright.preview.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/playwright.resume.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/postcss.config.mjs
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/public
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/scripts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tests
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tsconfig.e2e.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tsconfig.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tsmetrics.yaml
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/vitest.config.ts
             subjects:
               - component:recipe-site/web
         source_paths:
           - .github/workflows/ui-cd.yml
           - .github/workflows/ui-ci.yml
+          - functions
           - ui
+          - ui/.oxlintrc.json
+          - ui/app/(deck)
+          - ui/app/(site)
+          - ui/app/_projects/README.md
+          - ui/app/apple-icon.svg
+          - ui/app/catalog.json
+          - ui/app/globals.css
+          - ui/app/icon.svg
+          - ui/app/knowledge-graph.json
+          - ui/app/layout.tsx
+          - ui/app/not-found.tsx
+          - ui/app/posthog.md
+          - ui/app/recipes
+          - ui/app/robots.ts
+          - ui/app/sitemap.ts
+          - ui/biome.json
+          - ui/components
+          - ui/components.json
+          - ui/contexts
+          - ui/doctor.config.json
+          - ui/e2e
+          - ui/global.d.ts
+          - ui/hooks
+          - ui/instrumentation-client.ts
+          - ui/leaflet-fullscreen.d.ts
+          - ui/lib
+          - ui/mise.toml
+          - ui/next.config.ts
+          - ui/package.json
+          - ui/playwright.mermaid.config.ts
+          - ui/playwright.preview.config.ts
+          - ui/playwright.resume.config.ts
+          - ui/postcss.config.mjs
+          - ui/public
+          - ui/scripts
+          - ui/tests
+          - ui/tsconfig.e2e.json
+          - ui/tsconfig.json
+          - ui/tsmetrics.yaml
+          - ui/vitest.config.ts
         subjects: &a9
           - component:recipe-site/web
     system:
@@ -203,12 +462,53 @@ blueprint:
       name: Recipe Site
       project: project:recipe-site
       source_paths:
+        - functions
         - ml-pipelines/recipe-dataset
         - ml-pipelines/recipe-parsing
         - packages/recipe-db
         - packages/recipe-domain
         - packages/recipe-parsing
+        - ui/.oxlintrc.json
+        - ui/app/(deck)
+        - ui/app/(site)
+        - ui/app/_projects/README.md
+        - ui/app/apple-icon.svg
+        - ui/app/catalog.json
+        - ui/app/globals.css
+        - ui/app/icon.svg
+        - ui/app/knowledge-graph.json
+        - ui/app/layout.tsx
+        - ui/app/not-found.tsx
+        - ui/app/posthog.md
+        - ui/app/recipes
+        - ui/app/robots.ts
+        - ui/app/sitemap.ts
+        - ui/biome.json
+        - ui/components
+        - ui/components.json
         - ui/content/projects/recipe-site
+        - ui/contexts
+        - ui/doctor.config.json
+        - ui/e2e
+        - ui/global.d.ts
+        - ui/hooks
+        - ui/instrumentation-client.ts
+        - ui/leaflet-fullscreen.d.ts
+        - ui/lib
+        - ui/mise.toml
+        - ui/next.config.ts
+        - ui/package.json
+        - ui/playwright.mermaid.config.ts
+        - ui/playwright.preview.config.ts
+        - ui/playwright.resume.config.ts
+        - ui/postcss.config.mjs
+        - ui/public
+        - ui/scripts
+        - ui/tests
+        - ui/tsconfig.e2e.json
+        - ui/tsconfig.json
+        - ui/tsmetrics.yaml
+        - ui/vitest.config.ts
         - workers/recipe-api
         - workers/recipe-ingest
   components:
@@ -401,7 +701,7 @@ blueprint:
         shared_host_id: shared-host:site-ui
         source_paths: *a8
         subjects: *a9
-  effective_at: 2027-01-01 12:00:00+00:00
+  effective_at: 2027-01-01 13:30:00+00:00
   fulfillment_checkpoints:
     - action: Configure AGE_RECIPIENT for
         database-backup-restore-encrypted-archives-2026-09-29

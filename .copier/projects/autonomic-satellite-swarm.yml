@@ -1,0 +1,277 @@
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
+_src_path: https://github.com/Robbie-Palmer/hq.git
+blueprint:
+  catalog:
+    components:
+      - id: component:autonomic-satellite-swarm/publication
+        kind: component
+        name: Autonomic Satellite Swarm publication
+        project: project:autonomic-satellite-swarm
+        relations:
+          - target: system:autonomic-satellite-swarm/embedded-system
+            type: part_of
+        source_paths:
+          - ui/content/projects/autonomic-satellite-swarm
+      - id: component:autonomic-satellite-swarm/system
+        kind: component
+        name: Autonomic Satellite Swarm
+        project: project:autonomic-satellite-swarm
+        relations:
+          - target: system:autonomic-satellite-swarm/embedded-system
+            type: part_of
+        source_paths:
+          - cpp/autonomic-satellite-swarm
+      - id: component:autonomic-satellite-swarm/web
+        kind: component
+        name: Satellite swarm web application
+        project: project:autonomic-satellite-swarm
+        relations:
+          - target: system:autonomic-satellite-swarm/embedded-system
+            type: part_of
+        source_paths:
+          - ui/app/satellite-swarm
+    system:
+      id: system:autonomic-satellite-swarm/embedded-system
+      kind: system
+      name: Autonomic Satellite Swarm
+      project: project:autonomic-satellite-swarm
+      source_paths:
+        - cpp/autonomic-satellite-swarm
+        - ui/app/satellite-swarm
+        - ui/content/projects/autonomic-satellite-swarm
+  components:
+    - id: publication
+      kind: project-content
+      name: Autonomic Satellite Swarm publication
+      path: ui/content/projects/autonomic-satellite-swarm
+      stable_id: component:autonomic-satellite-swarm/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
+    - id: system
+      kind: cpp-project
+      name: Autonomic Satellite Swarm
+      path: cpp/autonomic-satellite-swarm
+      stable_id: component:autonomic-satellite-swarm/system
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+  effective_at: 2027-01-01 13:30:00+00:00
+  fulfillment_checkpoints: []
+  nix:
+    enabled: false
+  opentelemetry:
+    enabled: false
+  ownership:
+    owned_paths:
+      - cpp/autonomic-satellite-swarm
+      - ui/content/projects/autonomic-satellite-swarm
+    structural_edits:
+      - .mise.toml#monorepo.config_roots
+      - pnpm-workspace.yaml#packages
+      - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
+      - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
+  profile_schema_version: 1
+  project:
+    id: autonomic-satellite-swarm
+    kind: embedded-system
+    name: Autonomic Satellite Swarm
+    published: true
+    stable_id: project:autonomic-satellite-swarm
+  repository_paths:
+    architecture_decisions: ui/content/projects/autonomic-satellite-swarm/adrs/{sequence}-{slug}.mdx
+    copier_answers: .copier/projects/autonomic-satellite-swarm.yml
+    product_decisions: ui/content/projects/autonomic-satellite-swarm/pdrs/{sequence}-{slug}.mdx
+    project_index: ui/content/projects/autonomic-satellite-swarm/index.mdx
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
+  selections:
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: content-spell-check-typos-2026-09-15
+      kind: technology
+      layer: base
+      slot: content.spell-check
+      source: default
+      value: typos
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-ci-github-actions-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.ci
+      source: default
+      value: github-actions
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-dependency-updates-renovate-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.dependency-updates
+      source: default
+      value: renovate
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-workflow-linter-actionlint-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.workflow-linter
+      source: default
+      value: actionlint
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: development-coding-agents-claude-code-2026-09-15
+      kind: technology
+      layer: base
+      slot: development.coding-agents
+      source: default
+      value: claude-code
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: development-coding-agents-codex-2026-09-15
+      kind: technology
+      layer: base
+      slot: development.coding-agents
+      source: default
+      value: codex
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-license-agpl-3-0-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.license
+      source: default
+      value: AGPL-3.0
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-repository-visibility-public-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.repository-visibility
+      source: default
+      value: Public source
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-source-boundary-shared-monorepo-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.source-boundary
+      source: default
+      value: Shared personal-project monorepo
+    - decision: autonomic-satellite-swarm:001-c-plus-plus
+      id: override-autonomic-satellite-swarm-project-primary-language
+      kind: technology
+      layer: base
+      slot: project.primary-language
+      source: override
+      value: c-plus-plus
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: project-repository-host-github-2026-09-15
+      kind: technology
+      layer: base
+      slot: project.repository-host
+      source: default
+      value: github
+    - decision: personal-engineering-platform:028-copier-monorepo-scaffolding
+      id: project-scaffolding-engine-copier-2026-10-08
+      kind: technology
+      layer: base
+      slot: project.scaffolding-engine
+      source: default
+      value: copier
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: project-task-runner-mise-2026-09-15
+      kind: technology
+      layer: base
+      slot: project.task-runner
+      source: default
+      value: mise
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-agentic-code-review-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: agentic-code-review
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-coderabbit-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: coderabbit
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-codex-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: codex
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-greptile-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: greptile
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: quality-code-analysis-sonarqube-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.code-analysis
+      source: default
+      value: sonarqube
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-dependency-and-iac-scan-trivy-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.dependency-and-iac-scan
+      source: default
+      value: trivy
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-repository-posture-openssf-scorecard-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.repository-posture
+      source: default
+      value: openssf-scorecard
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-secret-scan-gitleaks-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.secret-scan
+      source: default
+      value: gitleaks
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-workflow-analysis-zizmor-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.workflow-analysis
+      source: default
+      value: zizmor
+project_id: autonomic-satellite-swarm

@@ -1,0 +1,6 @@
+# Managed by Copier; record evidence in the project profile, not in this file.
+schema_version: 1
+project: "project:agent-friendly-remote-development"
+
+operational_checks: []
+migration_checkpoints: []

@@ -139,7 +139,9 @@ catalog:
         - packages/personal-finance-contracts
         - packages/personal-finance-data
         - packages/planning-case-domain
+        - ui/content/projects/personal-finance-app
         - ui/personal-finance-app
+        - workers/finance-tax-monitor
         - workers/personal-finance-api
     - id: "component:personal-finance-app/finance-housing-indices"
       kind: "component"
@@ -218,31 +220,110 @@ catalog:
       name: Recipe Site
       project: project:recipe-site
       source_paths:
+        - functions
         - ml-pipelines/recipe-dataset
         - ml-pipelines/recipe-parsing
         - packages/recipe-db
         - packages/recipe-domain
         - packages/recipe-parsing
+        - ui/.oxlintrc.json
+        - ui/app/(deck)
+        - ui/app/(site)
+        - ui/app/_projects/README.md
+        - ui/app/apple-icon.svg
+        - ui/app/catalog.json
+        - ui/app/globals.css
+        - ui/app/icon.svg
+        - ui/app/knowledge-graph.json
+        - ui/app/layout.tsx
+        - ui/app/not-found.tsx
+        - ui/app/posthog.md
+        - ui/app/recipes
+        - ui/app/robots.ts
+        - ui/app/sitemap.ts
+        - ui/biome.json
+        - ui/components
+        - ui/components.json
         - ui/content/projects/recipe-site
+        - ui/contexts
+        - ui/doctor.config.json
+        - ui/e2e
+        - ui/global.d.ts
+        - ui/hooks
+        - ui/instrumentation-client.ts
+        - ui/leaflet-fullscreen.d.ts
+        - ui/lib
+        - ui/mise.toml
+        - ui/next.config.ts
+        - ui/package.json
+        - ui/playwright.mermaid.config.ts
+        - ui/playwright.preview.config.ts
+        - ui/playwright.resume.config.ts
+        - ui/postcss.config.mjs
+        - ui/public
+        - ui/scripts
+        - ui/tests
+        - ui/tsconfig.e2e.json
+        - ui/tsconfig.json
+        - ui/tsmetrics.yaml
+        - ui/vitest.config.ts
         - workers/recipe-api
         - workers/recipe-ingest
-    - id: "component:recipe-site/web"
-      kind: "component"
-      name: "Recipe Site web application"
-      project: "project:recipe-site"
-      source_paths: [ "ui" ]
+    - decision_refs:
+        - personal-engineering-platform:030-repository-owned-component-identities
+      id: component:recipe-site/web
+      kind: component
+      name: Recipe Site web application
+      project: project:recipe-site
+      source_paths:
+        - functions
+        - ui/.oxlintrc.json
+        - ui/app/(deck)
+        - ui/app/(site)
+        - ui/app/_projects/README.md
+        - ui/app/apple-icon.svg
+        - ui/app/catalog.json
+        - ui/app/globals.css
+        - ui/app/icon.svg
+        - ui/app/knowledge-graph.json
+        - ui/app/layout.tsx
+        - ui/app/not-found.tsx
+        - ui/app/posthog.md
+        - ui/app/recipes
+        - ui/app/robots.ts
+        - ui/app/sitemap.ts
+        - ui/biome.json
+        - ui/components
+        - ui/components.json
+        - ui/contexts
+        - ui/doctor.config.json
+        - ui/e2e
+        - ui/global.d.ts
+        - ui/hooks
+        - ui/instrumentation-client.ts
+        - ui/leaflet-fullscreen.d.ts
+        - ui/lib
+        - ui/mise.toml
+        - ui/next.config.ts
+        - ui/package.json
+        - ui/playwright.mermaid.config.ts
+        - ui/playwright.preview.config.ts
+        - ui/playwright.resume.config.ts
+        - ui/postcss.config.mjs
+        - ui/public
+        - ui/scripts
+        - ui/tests
+        - ui/tsconfig.e2e.json
+        - ui/tsconfig.json
+        - ui/tsmetrics.yaml
+        - ui/vitest.config.ts
       relations:
-        - type: "part_of"
-          target: "system:recipe-site/application"
-        - type: "deployed_as"
-          target: "workload:recipe-site/web"
-        - type: "uses"
-          target: "package:recipe-site/zod"
-      decision_refs:
-        [
-          "personal-engineering-platform:030-repository-owned-component-ident\
-            ities"
-        ]
+        - type: part_of
+          target: system:recipe-site/application
+        - type: deployed_as
+          target: workload:recipe-site/web
+        - type: uses
+          target: package:recipe-site/zod
     - id: "component:recipe-site/api"
       kind: "component"
       name: "Recipe Site API"
@@ -395,6 +476,7 @@ catalog:
       name: Agentic Code Review
       project: project:agentic-code-review
       source_paths:
+        - ai-review
         - ml-pipelines/ai-review-evaluation
         - packages/ai-review-domain
         - ui/content/projects/agentic-code-review
@@ -421,7 +503,17 @@ catalog:
       name: Personal Knowledge Graph
       project: project:personal-knowledge-graph
       source_paths:
+        - ui/content/adr-aliases.ts
+        - ui/content/blog
+        - ui/content/experience.ts
+        - ui/content/ideas
+        - ui/content/initiatives
+        - ui/content/posthog.ts
+        - ui/content/projects/README.md
+        - ui/content/projects/building-philosophy.mdx
         - ui/content/projects/personal-knowledge-graph
+        - ui/content/recipes
+        - ui/content/technologies.ts
     - id: component:personal-knowledge-graph/publication
       kind: component
       name: Personal Knowledge Graph publication
@@ -490,6 +582,7 @@ catalog:
       name: Work Graph
       project: project:work-graph
       source_paths:
+        - data-pipelines/work-graph-analytics
         - infra/work-graph
         - packages/work-graph-cli
         - packages/work-graph-db
@@ -902,7 +995,48 @@ catalog:
       source_paths:
         - .github/workflows/ui-cd.yml
         - .github/workflows/ui-ci.yml
+        - functions
         - ui
+        - ui/.oxlintrc.json
+        - ui/app/(deck)
+        - ui/app/(site)
+        - ui/app/_projects/README.md
+        - ui/app/apple-icon.svg
+        - ui/app/catalog.json
+        - ui/app/globals.css
+        - ui/app/icon.svg
+        - ui/app/knowledge-graph.json
+        - ui/app/layout.tsx
+        - ui/app/not-found.tsx
+        - ui/app/posthog.md
+        - ui/app/recipes
+        - ui/app/robots.ts
+        - ui/app/sitemap.ts
+        - ui/biome.json
+        - ui/components
+        - ui/components.json
+        - ui/contexts
+        - ui/doctor.config.json
+        - ui/e2e
+        - ui/global.d.ts
+        - ui/hooks
+        - ui/instrumentation-client.ts
+        - ui/leaflet-fullscreen.d.ts
+        - ui/lib
+        - ui/mise.toml
+        - ui/next.config.ts
+        - ui/package.json
+        - ui/playwright.mermaid.config.ts
+        - ui/playwright.preview.config.ts
+        - ui/playwright.resume.config.ts
+        - ui/postcss.config.mjs
+        - ui/public
+        - ui/scripts
+        - ui/tests
+        - ui/tsconfig.e2e.json
+        - ui/tsconfig.json
+        - ui/tsmetrics.yaml
+        - ui/vitest.config.ts
       source_path_bindings:
         - path: .github/workflows/ui-cd.yml
           mode: shared
@@ -910,7 +1044,170 @@ catalog:
         - path: .github/workflows/ui-ci.yml
           mode: shared
           subjects: []
+        - path: functions
+          mode: shared
+          subjects:
+            - component:recipe-site/web
         - path: ui
+          mode: shared
+          subjects: []
+        - path: ui/.oxlintrc.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/(deck)
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/(site)
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/_projects/README.md
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/apple-icon.svg
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/catalog.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/globals.css
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/icon.svg
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/knowledge-graph.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/layout.tsx
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/not-found.tsx
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/posthog.md
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/recipes
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/robots.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/app/sitemap.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/biome.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/components
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/components.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/contexts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/doctor.config.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/e2e
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/global.d.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/hooks
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/instrumentation-client.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/leaflet-fullscreen.d.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/lib
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/mise.toml
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/next.config.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/package.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/playwright.mermaid.config.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/playwright.preview.config.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/playwright.resume.config.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/postcss.config.mjs
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/public
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/scripts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/tests
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/tsconfig.e2e.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/tsconfig.json
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/tsmetrics.yaml
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/vitest.config.ts
           mode: shared
           subjects:
             - component:recipe-site/web
@@ -1925,6 +2222,260 @@ catalog:
       relations:
         - type: part_of
           target: system:work-graph/service
+    - id: system:agent-friendly-remote-development/infrastructure
+      kind: system
+      name: Agent-friendly Remote Development
+      project: project:agent-friendly-remote-development
+      source_paths:
+        - homelab/images/t3-code
+        - infra/remote-development
+        - ui/content/projects/agent-friendly-remote-development
+    - id: component:agent-friendly-remote-development/publication
+      kind: component
+      name: Agent-friendly Remote Development publication
+      project: project:agent-friendly-remote-development
+      source_paths:
+        - ui/content/projects/agent-friendly-remote-development
+      relations:
+        - type: part_of
+          target: system:agent-friendly-remote-development/infrastructure
+    - id: component:agent-friendly-remote-development/remote-development
+      kind: component
+      name: Remote development infrastructure
+      project: project:agent-friendly-remote-development
+      source_paths:
+        - infra/remote-development
+      relations:
+        - type: part_of
+          target: system:agent-friendly-remote-development/infrastructure
+    - id: component:agent-friendly-remote-development/t3-code-image
+      kind: component
+      name: T3 Code workspace image
+      project: project:agent-friendly-remote-development
+      source_paths:
+        - homelab/images/t3-code
+      relations:
+        - type: part_of
+          target: system:agent-friendly-remote-development/infrastructure
+    - id: component:agentic-code-review/service
+      kind: component
+      name: AI review service
+      project: project:agentic-code-review
+      source_paths:
+        - ai-review
+      relations:
+        - type: part_of
+          target: system:agentic-code-review/service
+    - id: system:autonomic-satellite-swarm/embedded-system
+      kind: system
+      name: Autonomic Satellite Swarm
+      project: project:autonomic-satellite-swarm
+      source_paths:
+        - cpp/autonomic-satellite-swarm
+        - ui/app/satellite-swarm
+        - ui/content/projects/autonomic-satellite-swarm
+    - id: component:autonomic-satellite-swarm/publication
+      kind: component
+      name: Autonomic Satellite Swarm publication
+      project: project:autonomic-satellite-swarm
+      source_paths:
+        - ui/content/projects/autonomic-satellite-swarm
+      relations:
+        - type: part_of
+          target: system:autonomic-satellite-swarm/embedded-system
+    - id: component:autonomic-satellite-swarm/system
+      kind: component
+      name: Autonomic Satellite Swarm
+      project: project:autonomic-satellite-swarm
+      source_paths:
+        - cpp/autonomic-satellite-swarm
+      relations:
+        - type: part_of
+          target: system:autonomic-satellite-swarm/embedded-system
+    - id: component:autonomic-satellite-swarm/web
+      kind: component
+      name: Satellite swarm web application
+      project: project:autonomic-satellite-swarm
+      source_paths:
+        - ui/app/satellite-swarm
+      relations:
+        - type: part_of
+          target: system:autonomic-satellite-swarm/embedded-system
+    - id: component:personal-finance-app/finance-tax-monitor
+      kind: component
+      name: Finance tax monitor
+      project: project:personal-finance-app
+      source_paths:
+        - workers/finance-tax-monitor
+      relations:
+        - type: part_of
+          target: system:personal-finance-app/application
+    - id: component:personal-finance-app/publication
+      kind: component
+      name: Personal Finance App publication
+      project: project:personal-finance-app
+      source_paths:
+        - ui/content/projects/personal-finance-app
+      relations:
+        - type: part_of
+          target: system:personal-finance-app/application
+    - id: component:work-graph/analytics
+      kind: component
+      name: Work Graph analytics
+      project: project:work-graph
+      source_paths:
+        - data-pipelines/work-graph-analytics
+      relations:
+        - type: part_of
+          target: system:work-graph/service
+    - id: component:personal-knowledge-graph/site-content
+      kind: component
+      name: Shared site content
+      project: project:personal-knowledge-graph
+      source_paths:
+        - ui/content/adr-aliases.ts
+        - ui/content/blog
+        - ui/content/experience.ts
+        - ui/content/ideas
+        - ui/content/initiatives
+        - ui/content/posthog.ts
+        - ui/content/projects/README.md
+        - ui/content/projects/building-philosophy.mdx
+        - ui/content/recipes
+        - ui/content/technologies.ts
+      relations:
+        - type: part_of
+          target: system:personal-knowledge-graph/application
+    - id: system:homelab/infrastructure
+      kind: system
+      name: Home Lab
+      project: project:homelab
+      source_paths:
+        - homelab/.fluxschema.yml
+        - homelab/.gitignore
+        - homelab/README.md
+        - homelab/ansible
+        - homelab/docs
+        - homelab/finance-signoff
+        - homelab/flake.lock
+        - homelab/flake.nix
+        - homelab/hosts
+        - homelab/images/shelfbridge
+        - homelab/k3s
+        - homelab/mise.toml
+        - homelab/modules
+        - homelab/packages
+        - homelab/personal-archive-backup
+        - homelab/remote-development-backup
+        - homelab/scripts
+        - homelab/services/virgin-tv-remote
+        - homelab/tests
+        - homelab/tsconfig.json
+        - homelab/vector-development-update-paths.txt
+        - ui/content/projects/homelab
+    - id: component:homelab/k3s
+      kind: component
+      name: Home Lab K3s workloads
+      project: project:homelab
+      source_paths:
+        - homelab/k3s
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/personal-archive-backup
+      kind: component
+      name: Personal archive backup
+      project: project:homelab
+      source_paths:
+        - homelab/personal-archive-backup
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/publication
+      kind: component
+      name: Home Lab publication
+      project: project:homelab
+      source_paths:
+        - ui/content/projects/homelab
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/remote-development-backup
+      kind: component
+      name: Remote development backup
+      project: project:homelab
+      source_paths:
+        - homelab/remote-development-backup
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/ansible
+      kind: component
+      name: Home Lab Ansible automation
+      project: project:homelab
+      source_paths:
+        - homelab/ansible
+        - homelab/vector-development-update-paths.txt
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/hosts
+      kind: component
+      name: Home Lab host configurations
+      project: project:homelab
+      source_paths:
+        - homelab/flake.lock
+        - homelab/flake.nix
+        - homelab/hosts
+        - homelab/modules
+        - homelab/packages
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/operations
+      kind: component
+      name: Home Lab operations
+      project: project:homelab
+      source_paths:
+        - homelab/.fluxschema.yml
+        - homelab/.gitignore
+        - homelab/README.md
+        - homelab/docs
+        - homelab/finance-signoff
+        - homelab/mise.toml
+        - homelab/scripts
+        - homelab/tests
+        - homelab/tsconfig.json
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/shelfbridge
+      kind: component
+      name: Shelfbridge image
+      project: project:homelab
+      source_paths:
+        - homelab/images/shelfbridge
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:homelab/virgin-tv-remote
+      kind: component
+      name: Virgin TV remote
+      project: project:homelab
+      source_paths:
+        - homelab/services/virgin-tv-remote
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
+    - id: component:personal-engineering-platform/publication
+      kind: component
+      name: Personal Engineering Platform publication
+      project: project:personal-engineering-platform
+      source_paths:
+        - ui/content/projects/personal-engineering-platform
+      relations:
+        - type: part_of
+          target: system:personal-engineering-platform/platform
 layers:
   - slug: "base"
     title: "Base"

@@ -1778,6 +1778,7 @@ export function resolveProjectProfile(
   const orderedGroups = profile.source_groups.toSorted((left, right) => compareStrings(left.id, right.id));
   const groupRecords = orderedGroups.map((group) => {
     const id = `component:${profile.project.id}/${group.id}`;
+    const existing = catalog.find((record) => record.id === id);
     return {
       ...annotations(id),
       id,
@@ -1785,10 +1786,10 @@ export function resolveProjectProfile(
       name: group.name,
       project: `project:${profile.project.id}`,
       source_paths: group.paths.toSorted(compareStrings),
-      relations: [{ type: "part_of", target: `system:${profile.project.id}/${profile.project.kind}` }],
+      relations: existing?.relations ?? [{ type: "part_of", target: `system:${profile.project.id}/${profile.project.kind}` }],
     };
   });
-  componentRecords.push(...groupRecords);
+  const catalogComponents = [...componentRecords, ...groupRecords];
   const deliveryTargetRecords =
     deliveryEvidence?.targets.map((target) => ({
       id: target.id,
@@ -1848,7 +1849,7 @@ export function resolveProjectProfile(
     selections,
     catalog: {
       system: resolveSystemRecord(profile, catalog, components),
-      components: componentRecords,
+      components: catalogComponents,
       ...(deliveryTargetRecords.length > 0
         ? { delivery_targets: deliveryTargetRecords }
         : {}),

@@ -103,6 +103,15 @@ projects:
   - id: pii-detection
     kind: application
     catalog_record: system:pii-detection/application
+  - id: agent-friendly-remote-development
+    kind: infrastructure
+    catalog_record: system:agent-friendly-remote-development/infrastructure
+  - id: autonomic-satellite-swarm
+    kind: embedded-system
+    catalog_record: system:autonomic-satellite-swarm/embedded-system
+  - id: homelab
+    kind: infrastructure
+    catalog_record: system:homelab/infrastructure
 
 component_kinds:
   - id: "ui"

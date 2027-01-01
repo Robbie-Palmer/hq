@@ -6,13 +6,24 @@ project:
   kind: "embedded-system"
 
 components:
-  - id: "autonomic-satellite-swarm"
+  - id: "publication"
+    name: "Autonomic Satellite Swarm publication"
+    kind: "project-content"
+  - id: "system"
     name: "Autonomic Satellite Swarm"
     kind: "cpp-project"
+    template_ownership: "project"
+    migration_name: "autonomic-satellite-swarm"
 
 preview_links:
   - name: "Satellite swarm"
     mount_path: "/satellite-swarm"
+
+source_groups:
+  - id: "web"
+    name: "Satellite swarm web application"
+    paths:
+      - "ui/app/satellite-swarm"
 
 layers:
   - layer: "governance"
@@ -26,9 +37,6 @@ overrides:
 
 reconciliation:
   mode: "tracking"
-  defer:
-    effective_at: "2026-10-23T00:00:00Z"
-    reason: "Keep the research prototype on its reviewed CMake, Arduino, and WebAssembly contracts until the platform defines an embedded C++ layer."
 
 nix:
   boundary: "none"

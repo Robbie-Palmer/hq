@@ -66,6 +66,15 @@ blueprint:
             type: part_of
         source_paths:
           - workers/work-graph-observer
+      - id: component:work-graph/analytics
+        kind: component
+        name: Work Graph analytics
+        project: project:work-graph
+        relations:
+          - target: system:work-graph/service
+            type: part_of
+        source_paths:
+          - data-pipelines/work-graph-analytics
     delivery_targets:
       - github: &a1
           production_environments:
@@ -204,6 +213,7 @@ blueprint:
       name: Work Graph
       project: project:work-graph
       source_paths:
+        - data-pipelines/work-graph-analytics
         - infra/work-graph
         - packages/work-graph-cli
         - packages/work-graph-db
@@ -386,7 +396,7 @@ blueprint:
         shared_host_id: shared-host:site-ui
         source_paths: *a11
         subjects: *a12
-  effective_at: 2027-01-01 12:00:00+00:00
+  effective_at: 2027-01-01 13:30:00+00:00
   fulfillment_checkpoints:
     - action: Configure AGE_RECIPIENT for
         database-backup-restore-encrypted-archives-2026-09-29
