@@ -333,7 +333,7 @@ describe.concurrent("The Long Sum browser rendering", () => {
     const page = await context.newPage();
     try {
       await page.setViewport({ width: 390, height: 844 });
-      await page.goto(`${BASE_URL}/assettracker/planning`, {
+      await page.goto(`${BASE_URL}/assettracker/planning#reserves`, {
         waitUntil: "networkidle0",
       });
       const planner = 'section[aria-label="Emergency reserve plan"]';
@@ -530,7 +530,7 @@ describe.concurrent("The Long Sum browser rendering", () => {
           }),
         );
       });
-      await page.goto(`${BASE_URL}/assettracker/planning`, {
+      await page.goto(`${BASE_URL}/assettracker/planning#monthly-saving`, {
         waitUntil: "networkidle0",
       });
       const text = await page.evaluate(() => document.body.innerText);

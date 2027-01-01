@@ -264,6 +264,8 @@ describe("Asset Tracker project routes", () => {
 
   it("keeps contracting out of the default Income history view", async () => {
     const { rerender } = render(<IncomeRoute />);
+    expect(screen.getByText("Real gross salary history")).toBeVisible();
+    expect(screen.getByText("Real income history")).toBeVisible();
     expect(
       screen.queryByRole("heading", { name: "Outside-IR35 day rate" }),
     ).not.toBeInTheDocument();
@@ -338,18 +340,18 @@ describe("Asset Tracker project routes", () => {
   it("composes the history route", () => {
     render(<HistoryRoute />);
 
-    const incomeHeading = screen.getByRole("heading", {
-      name: "Income history",
-    });
-    const portfolioHeading = screen.getByRole("heading", {
-      name: "Portfolio history",
-    });
-    expect(incomeHeading).toAppearBefore(portfolioHeading);
+    expect(
+      screen.getByRole("heading", { name: "Portfolio history" }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Income" })).toHaveAttribute(
+      "href",
+      "/assettracker/income",
+    );
+    expect(screen.queryByText("Real gross salary history")).toBeNull();
+    expect(screen.queryByText("Real income history")).toBeNull();
     expect(screen.getByText("Account history import")).toBeVisible();
     expect(screen.getByText("Net worth history")).toBeVisible();
     expect(screen.getByText("Contribution history")).toBeVisible();
-    expect(screen.getByText("Real income history")).toBeVisible();
-    expect(screen.getByText("Real gross salary history")).toBeVisible();
     expect(screen.getByText("Allocation history")).toBeVisible();
     const currencySelect = screen.getByRole("combobox", {
       name: "Historical target currency",
@@ -406,6 +408,17 @@ describe("Asset Tracker project routes", () => {
       screen.getByText("Planning tools without income: true"),
     ).toBeVisible();
     expect(screen.queryByText("Mortgage calculator")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "FI target" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Checklists" }), {
+      key: "Enter",
+    });
+    expect(
+      screen.getByText("Planning tools without income: true"),
+    ).not.toBeVisible();
+    expect(screen.getByText(/Create a planning case/)).toBeVisible();
   });
 
   it("links checklist anchors to tasks that can be updated", async () => {
@@ -446,6 +459,9 @@ describe("Asset Tracker project routes", () => {
 
     render(<PlanningRoute />);
 
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Checklists" }), {
+      key: "Enter",
+    });
     expect(document.querySelector("#task-book-band")).toHaveTextContent(
       "Book the band",
     );

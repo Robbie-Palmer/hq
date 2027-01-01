@@ -71,6 +71,7 @@ import {
   ImportIncomeHistoryInputSchema,
   type Ownership,
 } from "../domain";
+import { DemoReferenceSchema } from "../domain/assetTrackerData";
 import { applyBalanceImport } from "../domain/balanceImport";
 import { saveFundScenarios } from "../domain/fundScenario";
 import { applyCashAccount } from "../domain/householdCash";
@@ -189,6 +190,7 @@ export function createDurableAssetTrackerApi(
 ): AssetTrackerApi {
   let householdId: string | null = null;
   let projection: AssetTrackerData | null = null;
+  let demoReference: z.infer<typeof DemoReferenceSchema> | undefined;
   let demoRates: AssetTrackerData["exchangeRateObservations"];
   let revision = 0;
 
@@ -224,20 +226,31 @@ export function createDurableAssetTrackerApi(
     });
   }
 
+  async function startDemo(restart = false) {
+    const session = z
+      .object({
+        householdId: uuidSchema,
+        demoReference: DemoReferenceSchema.optional(),
+        exchangeRateObservations: z
+          .array(ExchangeRateObservationSchema)
+          .optional(),
+      })
+      .parse(
+        await request(restart ? "/demo-session?restart=1" : "/demo-session", {
+          method: "POST",
+        }),
+      );
+    householdId = session.householdId;
+    demoRates = session.exchangeRateObservations;
+    demoReference = session.demoReference;
+    projection = null;
+    return session.householdId;
+  }
+
   async function ensureHousehold(): Promise<string> {
     if (householdId) return householdId;
     if (mode === "demo") {
-      const session = z
-        .object({
-          householdId: uuidSchema,
-          exchangeRateObservations: z
-            .array(ExchangeRateObservationSchema)
-            .optional(),
-        })
-        .parse(await request("/demo-session", { method: "POST" }));
-      householdId = session.householdId;
-      demoRates = session.exchangeRateObservations;
-      return householdId;
+      return startDemo();
     }
     const { households } = parseResponse(
       householdListSchema,
@@ -265,7 +278,8 @@ export function createDurableAssetTrackerApi(
       householdProjectionSchema,
       await request(householdPath("/projection")),
     );
-    const overlay = createdData ?? projection ?? getEmptyData();
+    const overlay = createdData ??
+      projection ?? { ...getEmptyData(), ...demoReference };
     const priorAccounts = new Map(
       overlay.accounts.map((account) => [account.id, account]),
     );
@@ -588,7 +602,11 @@ export function createDurableAssetTrackerApi(
       saveJobMoveChange((data) =>
         applySaveConsultancyComparison(data, input, new Date().toISOString()),
       ),
-    reset: rejectReplacement,
+    async reset() {
+      if (mode !== "demo" || !householdId) return rejectReplacement();
+      await startDemo(true);
+      return (await loadDurableProjection()).data;
+    },
     async saveTaxSetup(input) {
       const { taxPosition } = applySaveTaxSetup(
         await currentProjection(),

@@ -109,109 +109,112 @@ export const AssetTrackerSettingsSchema = z.object({
 });
 export type AssetTrackerSettings = z.infer<typeof AssetTrackerSettingsSchema>;
 
-const WorkspaceSchema = z
-  .object({
-    /** Local storage generation, replaced on restore and excluded from backups. */
-    localDatasetId: z.uuid().optional(),
-    accounts: z.array(AccountContentSchema),
-    snapshots: z.array(BalanceSnapshotSchema),
-    positions: z.array(PositionSchema).optional(),
-    capitalFlows: z.array(CapitalFlowSchema).default([]),
-    incomeHistory: z.array(IncomeRecordSchema).default([]),
-    salaryHistory: z.array(SalaryHistoryRecordSchema).default([]),
-    hmrcEmploymentObservations: z
-      .array(HmrcEmploymentObservationSchema)
-      .optional(),
-    hmrcEmploymentLabels: z.array(HmrcEmploymentLabelSchema).optional(),
-    jobMoveScenarios: z.array(JobMoveScenarioSchema).optional(),
-    householdScenarios: z.array(HouseholdScenarioSchema).max(100).optional(),
-    savingScenarios: z.array(SavingScenarioSchema).max(100).optional(),
-    fundScenarios: z.array(FundScenarioSchema).max(100).optional(),
-    retirementDraft: RetirementPlanSchema.optional(),
-    transfers: z.array(TransferSchema).default([]),
-    recurringFlows: z.array(StoredRecurringFlowSchema).default([]),
-    plannedExpenditures: z.array(PlannedExpenditureSchema).default([]),
-    planningCases: z.array(PlanningCaseSchema).default([]),
-    futureCashFlows: z.array(FutureCashFlowSchema).default([]),
-    forecastAssumptionSets: z
-      .array(StoredForecastAssumptionSetSchema)
-      .default([]),
-    spendingBaselines: z.array(StoredSpendingBaselineSchema).optional(),
-    emergencyFundPlans: z.array(EmergencyFundPlanSchema).optional(),
-    mortgageScenarios: z.array(MortgageScenarioSchema).optional(),
-    decisionRecords: z.array(FinancialDecisionRecordSchema).optional(),
-    instruments: z.array(InstrumentSchema).optional(),
-    holdingObservations: z.array(HoldingObservationSchema).optional(),
-    priceObservations: z.array(PriceObservationSchema).optional(),
-    exchangeRateObservations: z.array(ExchangeRateObservationSchema).optional(),
-    propertyIndexHistories: z
-      .array(PropertyIndexHistoryDefinitionSchema)
-      .optional(),
-    propertyComparableSearches: z
-      .array(PropertyComparableSearchDefinitionSchema)
-      .optional(),
-    household: HouseholdSchema.default(
-      () => defaultHouseholdFields().household,
-    ),
-    ownership: HouseholdOwnershipIndexSchema.default(
-      () => defaultHouseholdFields().ownership,
-    ),
-    financialEntities: z.array(FinancialEntityRecordSchema).default([]),
-    accountOwnerships: z.array(AccountOwnershipRecordSchema).default([]),
-    shareOwnershipInterests: z.array(ShareOwnershipInterestSchema).default([]),
-    entityObligations: z.array(EntityObligationSchema).default([]),
-    entityTransfers: z.array(EntityTransferSchema).default([]),
-    companyEquityValuations: z.array(CompanyEquityValuationSchema).default([]),
-    taxPosition: TaxPositionDataSchema.optional(),
-    soleTraderScenarios: z.array(HouseholdSoleTraderScenarioSchema).optional(),
-    settings: AssetTrackerSettingsSchema.default({
-      expectedAnnualInflation: DEFAULT_EXPECTED_INFLATION,
-      withdrawalRate: DEFAULT_WITHDRAWAL_RATE,
-      baseCurrency: DEFAULT_BASE_CURRENCY,
-      valuationMaxAgeDays: DEFAULT_VALUATION_MAX_AGE_DAYS,
-    }),
-  })
-  .transform((data) => {
-    const accountCurrencies = new Map(
-      data.accounts.map((account) => [account.id, account.currency]),
-    );
-    const recurringFlows = data.recurringFlows.map((flow) => {
-      const sourceCurrency =
-        flow.fromAccountId == null
-          ? undefined
-          : accountCurrencies.get(flow.fromAccountId);
-      const destinationCurrency =
-        flow.toAccountId == null
-          ? undefined
-          : accountCurrencies.get(flow.toAccountId);
-      const currency =
-        sourceCurrency ??
-        (flow.conversion == null ? destinationCurrency : undefined) ??
-        flow.currency;
-      return currency === flow.currency ? flow : { ...flow, currency };
-    });
-    const futureCashFlowIds = new Set(
-      data.futureCashFlows.map((record) => record.id),
-    );
-    const migratedPlannedExpenditures = data.plannedExpenditures.flatMap(
-      (expenditure) => {
-        if (futureCashFlowIds.has(expenditure.id)) return [];
-        const currency =
-          accountCurrencies.get(expenditure.fromAccountId) ??
-          data.settings.baseCurrency;
-        return [legacyPlannedExpenditureToCommitment(expenditure, currency)];
-      },
-    );
-    const householdData = migrateHouseholdOwnership({
-      ...data,
-      recurringFlows,
-      futureCashFlows: [
-        ...data.futureCashFlows,
-        ...migratedPlannedExpenditures,
-      ],
-    });
-    return migrateLegacyBusinessWealth(householdData);
+const workspaceFields = z.object({
+  /** Local storage generation, replaced on restore and excluded from backups. */
+  localDatasetId: z.uuid().optional(),
+  accounts: z.array(AccountContentSchema),
+  snapshots: z.array(BalanceSnapshotSchema),
+  positions: z.array(PositionSchema).optional(),
+  capitalFlows: z.array(CapitalFlowSchema).default([]),
+  incomeHistory: z.array(IncomeRecordSchema).default([]),
+  salaryHistory: z.array(SalaryHistoryRecordSchema).default([]),
+  hmrcEmploymentObservations: z
+    .array(HmrcEmploymentObservationSchema)
+    .optional(),
+  hmrcEmploymentLabels: z.array(HmrcEmploymentLabelSchema).optional(),
+  jobMoveScenarios: z.array(JobMoveScenarioSchema).optional(),
+  householdScenarios: z.array(HouseholdScenarioSchema).max(100).optional(),
+  savingScenarios: z.array(SavingScenarioSchema).max(100).optional(),
+  fundScenarios: z.array(FundScenarioSchema).max(100).optional(),
+  retirementDraft: RetirementPlanSchema.optional(),
+  transfers: z.array(TransferSchema).default([]),
+  recurringFlows: z.array(StoredRecurringFlowSchema).default([]),
+  plannedExpenditures: z.array(PlannedExpenditureSchema).default([]),
+  planningCases: z.array(PlanningCaseSchema).default([]),
+  futureCashFlows: z.array(FutureCashFlowSchema).default([]),
+  forecastAssumptionSets: z
+    .array(StoredForecastAssumptionSetSchema)
+    .default([]),
+  spendingBaselines: z.array(StoredSpendingBaselineSchema).optional(),
+  emergencyFundPlans: z.array(EmergencyFundPlanSchema).optional(),
+  mortgageScenarios: z.array(MortgageScenarioSchema).optional(),
+  decisionRecords: z.array(FinancialDecisionRecordSchema).optional(),
+  instruments: z.array(InstrumentSchema).optional(),
+  holdingObservations: z.array(HoldingObservationSchema).optional(),
+  priceObservations: z.array(PriceObservationSchema).optional(),
+  exchangeRateObservations: z.array(ExchangeRateObservationSchema).optional(),
+  propertyIndexHistories: z
+    .array(PropertyIndexHistoryDefinitionSchema)
+    .optional(),
+  propertyComparableSearches: z
+    .array(PropertyComparableSearchDefinitionSchema)
+    .optional(),
+  household: HouseholdSchema.default(() => defaultHouseholdFields().household),
+  ownership: HouseholdOwnershipIndexSchema.default(
+    () => defaultHouseholdFields().ownership,
+  ),
+  financialEntities: z.array(FinancialEntityRecordSchema).default([]),
+  accountOwnerships: z.array(AccountOwnershipRecordSchema).default([]),
+  shareOwnershipInterests: z.array(ShareOwnershipInterestSchema).default([]),
+  entityObligations: z.array(EntityObligationSchema).default([]),
+  entityTransfers: z.array(EntityTransferSchema).default([]),
+  companyEquityValuations: z.array(CompanyEquityValuationSchema).default([]),
+  taxPosition: TaxPositionDataSchema.optional(),
+  soleTraderScenarios: z.array(HouseholdSoleTraderScenarioSchema).optional(),
+  settings: AssetTrackerSettingsSchema.default({
+    expectedAnnualInflation: DEFAULT_EXPECTED_INFLATION,
+    withdrawalRate: DEFAULT_WITHDRAWAL_RATE,
+    baseCurrency: DEFAULT_BASE_CURRENCY,
+    valuationMaxAgeDays: DEFAULT_VALUATION_MAX_AGE_DAYS,
+  }),
+});
+
+export const DemoReferenceSchema = workspaceFields.pick({
+  instruments: true,
+  holdingObservations: true,
+  priceObservations: true,
+  propertyComparableSearches: true,
+  soleTraderScenarios: true,
+});
+
+const WorkspaceSchema = workspaceFields.transform((data) => {
+  const accountCurrencies = new Map(
+    data.accounts.map((account) => [account.id, account.currency]),
+  );
+  const recurringFlows = data.recurringFlows.map((flow) => {
+    const sourceCurrency =
+      flow.fromAccountId == null
+        ? undefined
+        : accountCurrencies.get(flow.fromAccountId);
+    const destinationCurrency =
+      flow.toAccountId == null
+        ? undefined
+        : accountCurrencies.get(flow.toAccountId);
+    const currency =
+      sourceCurrency ??
+      (flow.conversion == null ? destinationCurrency : undefined) ??
+      flow.currency;
+    return currency === flow.currency ? flow : { ...flow, currency };
   });
+  const futureCashFlowIds = new Set(
+    data.futureCashFlows.map((record) => record.id),
+  );
+  const migratedPlannedExpenditures = data.plannedExpenditures.flatMap(
+    (expenditure) => {
+      if (futureCashFlowIds.has(expenditure.id)) return [];
+      const currency =
+        accountCurrencies.get(expenditure.fromAccountId) ??
+        data.settings.baseCurrency;
+      return [legacyPlannedExpenditureToCommitment(expenditure, currency)];
+    },
+  );
+  const householdData = migrateHouseholdOwnership({
+    ...data,
+    recurringFlows,
+    futureCashFlows: [...data.futureCashFlows, ...migratedPlannedExpenditures],
+  });
+  return migrateLegacyBusinessWealth(householdData);
+});
 
 export type AssetTrackerData = z.infer<typeof WorkspaceSchema>;
 

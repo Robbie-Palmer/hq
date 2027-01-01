@@ -1,64 +1,11 @@
 import { and, eq, gt, lte, sql } from "drizzle-orm";
-import { accounts, incomeHistory, snapshots } from "personal-finance-contracts/demo-household";
-import type { RuntimeDatabase, RuntimeTransaction } from "./connection";
-import {
-  createAccount,
-  createFounderHousehold,
-  replaceBalanceHistory,
-  replaceIncomeHistory,
-  saveHouseholdPerson,
-  type CreateAccountCommand,
-} from "./finance-repository";
+import type { RuntimeDatabase } from "./connection";
+import { demoSeed } from "./demo-seed.generated";
+import { createFounderHousehold } from "./finance-repository";
+import { populateHousehold } from "./household-restore-repository";
 import { demoSession, household, user } from "./schema";
 
-async function seed(tx: RuntimeTransaction, householdId: string, actorId: string, requestSha256: string) {
-  let revision = 0;
-  const command = () => ({ requestSha256, expectedRevision: revision, idempotencyKey: crypto.randomUUID() });
-  for (const [memberId, displayName] of [
-    ["primary", "Alex"],
-    ["sam", "Sam"],
-  ] as const) {
-    ({ revision } = await saveHouseholdPerson(tx, householdId, actorId, {
-      ...command(),
-      memberId,
-      displayName,
-      operation: memberId === "primary" ? "household_person.rename" : "household_person.create",
-    }));
-  }
-  const open = accounts.filter((account) => !("closedAt" in account));
-  for (const { id, createdAt, ...account } of open) {
-    const ownership = ["home", "home-mortgage"].includes(id)
-      ? [
-          { memberId: "primary", share: 0.6 },
-          { memberId: "sam", share: 0.4 },
-        ]
-      : [{ memberId: ["trading-212-isa", "cardiff-property"].includes(id) ? "sam" : "primary", share: 1 }];
-    const input: CreateAccountCommand = {
-      ...account,
-      ...command(),
-      operation: "account.create",
-      accountId: id,
-      openedOn: createdAt,
-      ownership,
-    };
-    ({ revision } = await createAccount(tx, householdId, actorId, input));
-  }
-  const balances = snapshots
-    .filter((row) => open.some((account) => account.id === row.accountId))
-    .map((row) => ({ ...row, recordId: crypto.randomUUID() }));
-  ({ revision } = await replaceBalanceHistory(tx, householdId, actorId, {
-    ...command(),
-    operation: "balance_history.replace",
-    importId: crypto.randomUUID(),
-    balances,
-  }));
-  await replaceIncomeHistory(tx, householdId, actorId, {
-    ...command(),
-    operation: "income_history.replace",
-    importId: crypto.randomUUID(),
-    income: incomeHistory.map((row) => ({ ...row, recordId: crypto.randomUUID() })),
-  });
-}
+export { demoReference } from "./demo-seed.generated";
 
 export async function findDemo(db: RuntimeDatabase, tokenHash: string) {
   const [demo] = await db
@@ -83,7 +30,7 @@ export async function createDemo(db: RuntimeDatabase, tokenHash: string, sourceH
       .insert(user)
       .values({ id: actorId, name: "Demo", email: actorId + "@example.invalid", emailVerified: false });
     const { householdId } = await createFounderHousehold(tx, actorId, "Demo household");
-    await seed(tx, householdId, actorId, tokenHash);
+    await populateHousehold(tx, householdId, actorId, tokenHash, demoSeed);
     const [demo] = await tx
       .insert(demoSession)
       .values({

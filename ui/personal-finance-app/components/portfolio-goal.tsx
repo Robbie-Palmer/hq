@@ -19,6 +19,7 @@ import {
   computeTotalBalance,
   formatCurrency,
 } from "@/personal-finance-app/lib";
+import type { PortfolioReconciliationPeriod } from "../domain/portfolioReconciliation";
 import { agesAtFi } from "../domain/profileAge";
 import { currentCashRequirement } from "../domain/retirementDefaults";
 import { useAssetTracker } from "./asset-tracker-provider";
@@ -168,7 +169,11 @@ function usePortfolioGoal() {
 
 export function PortfolioGoal({
   showIncomeTools = true,
-}: Readonly<{ showIncomeTools?: boolean }>) {
+  section = "all",
+}: Readonly<{
+  showIncomeTools?: boolean;
+  section?: "all" | "target" | "spending" | "runway";
+}>) {
   const {
     accounts,
     netWorthData,
@@ -242,9 +247,8 @@ export function PortfolioGoal({
     }
   }
 
-  return (
-    <PortfolioGoalFrame showIncomeTools={showIncomeTools}>
-      <SpendingBaselineManager />
+  const renderTarget = () => (
+    <>
       <div
         id="fi-results"
         className="grid scroll-mt-4 gap-3 sm:grid-cols-2 lg:grid-cols-3"
@@ -422,20 +426,6 @@ export function PortfolioGoal({
         plannedRetirementDate={retirementDraft?.plannedRetirementDate}
         currency={baseCurrency}
       />
-      <FinancialRunwayChart runway={runway} currency={baseCurrency} />
-
-      <EmergencyFundPlanner />
-
-      <RunwayForecast />
-
-      {showIncomeTools && (
-        <IncomeExpenditureChart
-          incomeHistory={incomeHistory}
-          periods={periods}
-          currency={baseCurrency}
-        />
-      )}
-
       {target != null &&
         fiAnnualSavings != null &&
         expectedRealReturn != null && (
@@ -447,7 +437,18 @@ export function PortfolioGoal({
             currency={baseCurrency}
           />
         )}
-
+    </>
+  );
+  const renderSpending = () => (
+    <>
+      <SpendingBaselineManager />
+      {showIncomeTools && (
+        <IncomeExpenditureChart
+          incomeHistory={incomeHistory}
+          periods={periods}
+          currency={baseCurrency}
+        />
+      )}
       {periods.length > 0 ? (
         <div className="min-w-0 space-y-2">
           <div>
@@ -460,86 +461,131 @@ export function PortfolioGoal({
             </p>
           </div>
           <div className="overflow-x-auto rounded-md border">
-            <table className="w-full min-w-[1180px] text-sm">
-              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Period</th>
-                  <th className="px-3 py-2 text-right font-medium">Opening</th>
-                  <th className="px-3 py-2 text-right font-medium">Income</th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    Retained from income
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    External capital
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    Debt principal
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    Valuation gain
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    Long-term spending
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    Current spending
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">Closing</th>
-                </tr>
-              </thead>
-              <tbody>
-                {periods.map((period) => (
-                  <tr key={period.endDate} className="border-t">
-                    <td className="whitespace-nowrap px-3 py-2">
-                      {period.startDate} – {period.endDate}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {formatCurrency(period.openingNetWorth, baseCurrency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {formatCurrency(period.income, baseCurrency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      <span className="block">
-                        {signedCurrency(
-                          period.personalCapitalFlow,
-                          baseCurrency,
-                        )}
-                      </span>
-                      {period.retainedIncomeSource === "balance-change" && (
-                        <span className="block text-[11px] text-muted-foreground">
-                          Estimated from balances
-                        </span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {signedCurrency(period.externalCapitalFlow, baseCurrency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {signedCurrency(period.debtPrincipalFlow, baseCurrency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {signedCurrency(period.valuationGain, baseCurrency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {formatCurrency(period.expenditure, baseCurrency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {formatCurrency(period.currentExpenditure, baseCurrency)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {formatCurrency(period.closingNetWorth, baseCurrency)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ReconciliationTable
+              periods={periods}
+              baseCurrency={baseCurrency}
+            />
           </div>
         </div>
       ) : (
         <EmptyReconciliation hasIncome={incomeHistory.length > 0} />
       )}
+    </>
+  );
+  const renderRunway = () => (
+    <>
+      <FinancialRunwayChart runway={runway} currency={baseCurrency} />
+      {section === "all" && <EmergencyFundPlanner />}
+      <RunwayForecast />
+    </>
+  );
+  const panels = {
+    target: renderTarget,
+    spending: renderSpending,
+    runway: renderRunway,
+  };
+  return (
+    <PortfolioGoalFrame showIncomeTools={showIncomeTools}>
+      {section === "all" ? (
+        <>
+          {renderTarget()}
+          {renderSpending()}
+          {renderRunway()}
+        </>
+      ) : (
+        panels[section]()
+      )}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </PortfolioGoalFrame>
+  );
+}
+
+function ReconciliationTable({
+  periods,
+  baseCurrency,
+}: Readonly<{
+  periods: readonly PortfolioReconciliationPeriod[];
+  baseCurrency: Currency;
+}>) {
+  return (
+    <table className="w-full min-w-[1180px] text-sm">
+      <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+        <tr>
+          <th className="px-3 py-2 font-medium">Period</th>
+          <th className="px-3 py-2 text-right font-medium">Opening</th>
+          <th className="px-3 py-2 text-right font-medium">Income</th>
+          <th className="px-3 py-2 text-right font-medium">
+            Retained from income
+          </th>
+          <th className="px-3 py-2 text-right font-medium">External capital</th>
+          <th className="px-3 py-2 text-right font-medium">Debt principal</th>
+          <th className="px-3 py-2 text-right font-medium">Valuation gain</th>
+          <th className="px-3 py-2 text-right font-medium">
+            Long-term spending
+          </th>
+          <th className="px-3 py-2 text-right font-medium">Current spending</th>
+          <th className="px-3 py-2 text-right font-medium">Closing</th>
+        </tr>
+      </thead>
+      <tbody>
+        {periods.map((period) => (
+          <ReconciliationRow
+            key={period.endDate}
+            period={period}
+            baseCurrency={baseCurrency}
+          />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function ReconciliationRow({
+  period,
+  baseCurrency,
+}: Readonly<{
+  period: PortfolioReconciliationPeriod;
+  baseCurrency: Currency;
+}>) {
+  return (
+    <tr className="border-t">
+      <td className="whitespace-nowrap px-3 py-2">
+        {period.startDate} – {period.endDate}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {formatCurrency(period.openingNetWorth, baseCurrency)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {formatCurrency(period.income, baseCurrency)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        <span className="block">
+          {signedCurrency(period.personalCapitalFlow, baseCurrency)}
+        </span>
+        {period.retainedIncomeSource === "balance-change" && (
+          <span className="block text-[11px] text-muted-foreground">
+            Estimated from balances
+          </span>
+        )}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {signedCurrency(period.externalCapitalFlow, baseCurrency)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {signedCurrency(period.debtPrincipalFlow, baseCurrency)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {signedCurrency(period.valuationGain, baseCurrency)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {formatCurrency(period.expenditure, baseCurrency)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {formatCurrency(period.currentExpenditure, baseCurrency)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-2 text-right">
+        {formatCurrency(period.closingNetWorth, baseCurrency)}
+      </td>
+    </tr>
   );
 }

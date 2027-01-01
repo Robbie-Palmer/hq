@@ -364,7 +364,8 @@ function convertExternalTransfer(
 function getExternalFlowsInBaseCurrency(
   repository: AssetTrackerRepository,
 ): BaseCurrencyFlow[] | null {
-  const flows: BaseCurrencyFlow[] = [];
+  const flows = convertCapitalFlows(repository);
+  if (flows == null) return null;
   for (const transfer of repository.transfers) {
     const converted = convertExternalTransfer(repository, transfer);
     if (converted == null) return null;
@@ -380,10 +381,8 @@ function getExternalFlowsInBaseCurrency(
 export function getPortfolioContributionTimeSeries(
   repository: AssetTrackerRepository,
 ): PortfolioContributionDataPoint[] {
-  const capitalFlows = convertCapitalFlows(repository);
-  const externalTransfers = getExternalFlowsInBaseCurrency(repository);
-  if (capitalFlows == null || externalTransfers == null) return [];
-  const flows = [...capitalFlows, ...externalTransfers];
+  const flows = getExternalFlowsInBaseCurrency(repository);
+  if (flows == null) return [];
   flows.sort((a, b) => a.date.localeCompare(b.date));
 
   const points: PortfolioContributionDataPoint[] = [];
@@ -659,7 +658,7 @@ export function getAssetAllocationTimeSeries(
 
 /**
  * Annualised growth of the whole portfolio, excluding external money in/out
- * (recorded transfers with an external side). Internal transfers between
+ * (capital flows and transfers with an external side). Internal transfers between
  * accounts cancel out of the net worth total, so they need no adjustment.
  */
 export function getPortfolioAnnualReturn(

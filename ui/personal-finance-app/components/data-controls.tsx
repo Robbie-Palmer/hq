@@ -499,6 +499,35 @@ function DestructiveDataActions({
   );
 }
 
+function WorkspaceResetActions({
+  actions,
+}: Readonly<{ actions: ReturnType<typeof useDataControlActions> }>) {
+  const workspace = useWorkspaceMode();
+  const { confirming, handleReset, handleClear, hasLocalChanges } = actions;
+  if (workspace === "private") return null;
+  if (workspace === "demo")
+    return (
+      <Button
+        type="button"
+        variant={confirming === "reset" ? "destructive" : "outline"}
+        onClick={handleReset}
+      >
+        {confirming === "reset"
+          ? "Discard demo edits and restart?"
+          : "Start fresh demo"}
+      </Button>
+    );
+  return (
+    <DestructiveDataActions
+      hasLocalChanges={hasLocalChanges}
+      confirming={confirming}
+      clearLabel={clearButtonText(hasLocalChanges, confirming)}
+      onClear={handleClear}
+      onReset={handleReset}
+    />
+  );
+}
+
 export function DataControls({
   mode = "all",
 }: Readonly<{ mode?: DataControlsMode }>) {
@@ -516,16 +545,13 @@ export function DataControls({
     notice,
     restorePreview,
     confirmingRestore,
-    confirming,
     handleInflationChange,
     handleBaseCurrencyChange,
     handleBackupFile,
     handleRestore,
-    handleReset,
-    handleClear,
     cancelRestore,
   } = actions;
-  const clearButtonLabel = clearButtonText(hasLocalChanges, confirming);
+
   const showData = showsMode(mode, "data");
   const showSettings = showsMode(mode, "settings");
 
@@ -556,15 +582,7 @@ export function DataControls({
               onFile={handleBackupFile}
             />
           )}
-          {showSettings && workspace === "local" && (
-            <DestructiveDataActions
-              hasLocalChanges={hasLocalChanges}
-              confirming={confirming}
-              clearLabel={clearButtonLabel}
-              onClear={handleClear}
-              onReset={handleReset}
-            />
-          )}
+          {showSettings && <WorkspaceResetActions actions={actions} />}
         </div>
       </div>
       {showData && workspace === "local" && (

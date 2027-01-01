@@ -3247,7 +3247,12 @@ it("seeds a demo household, expires access and purges only its data", async () =
   if (!demo) throw new Error("Expected a demo allocation");
   expect(await findDemo(db, digestA)).toEqual(demo);
   const projection = await loadHouseholdProjection(db, demo.householdId, demo.actorId);
-  expect(projection.accounts.accounts.length).toBeGreaterThan(0);
+  expect(projection.capitalFlows.flows.reduce((sum,row)=>sum+row.amount,0)).toBe(382300);
+  expect(projection.accounts.accounts).toHaveLength(12);
+  expect(projection.salary.records).toHaveLength(9);
+  expect(projection.recurringFlows.recurringFlows).toHaveLength(8);
+  expect(projection.planning.taxPosition?.profiles).toHaveLength(2);
+  expect(projection.planning.decisionRecords).toHaveLength(2);
   expect(projection.balances.balances.length).toBeGreaterThan(0);
   expect(projection.income.income.length).toBeGreaterThan(0);
   expect(await purgeExpiredDemos(db)).toBe(0);
