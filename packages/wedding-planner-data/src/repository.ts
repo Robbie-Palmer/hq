@@ -1,8 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import {
-  parseWeddingPlan,
-  type WeddingPlan,
-} from "wedding-planner-domain";
+import { parseWeddingPlan, type WeddingPlan } from "wedding-planner-domain";
 import type { WeddingPlannerDb } from "./connection";
 import { weddingPlan } from "./schema";
 
@@ -39,7 +36,11 @@ export class WeddingPlanConflictError extends Error {
   readonly expectedRevision: number;
   readonly ownerId: string;
 
-  constructor(ownerId: string, expectedRevision: number, actualRevision: number) {
+  constructor(
+    ownerId: string,
+    expectedRevision: number,
+    actualRevision: number,
+  ) {
     super("The wedding plan changed since it was loaded");
     this.name = "WeddingPlanConflictError";
     this.ownerId = ownerId;
@@ -79,7 +80,10 @@ export function createWeddingPlanRepository(db: WeddingPlannerDb) {
       return row ? storedPlan(row) : null;
     },
 
-    async create(ownerId: string, plan: WeddingPlan): Promise<StoredWeddingPlan> {
+    async create(
+      ownerId: string,
+      plan: WeddingPlan,
+    ): Promise<StoredWeddingPlan> {
       assertOwnerId(ownerId);
       const validated = parseWeddingPlan(plan);
       const [created] = await db
@@ -95,6 +99,7 @@ export function createWeddingPlanRepository(db: WeddingPlannerDb) {
       ownerId: string,
       expectedRevision: number,
       plan: WeddingPlan,
+      expectedId?: string,
     ): Promise<StoredWeddingPlan> {
       assertOwnerId(ownerId);
       assertRevision(expectedRevision);
@@ -110,6 +115,9 @@ export function createWeddingPlanRepository(db: WeddingPlannerDb) {
           and(
             eq(weddingPlan.ownerId, ownerId),
             eq(weddingPlan.revision, expectedRevision),
+            expectedId === undefined
+              ? undefined
+              : eq(weddingPlan.id, expectedId),
           ),
         )
         .returning();

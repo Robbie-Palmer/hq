@@ -1,3 +1,5 @@
 [tasks.check]
 description = "Validate the generated Wedding Planner API contracts structural boundary"
-run = "test -f generated-component.yaml"
+run = [
+  "test -f generated-component.yaml",
+]

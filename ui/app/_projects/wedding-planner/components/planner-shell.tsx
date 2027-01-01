@@ -15,6 +15,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useRef } from "react";
+import { usePlanSession } from "./plan-session";
 
 const destinations = [
   {
@@ -42,7 +43,10 @@ const accommodationSteps = [
 ] as const;
 
 function isCurrent(pathname: string, href: string): boolean {
-  if (href === "/wedding-planner/accommodation") {
+  if (
+    href === "/wedding-planner/accommodation" ||
+    href === "/wedding-planner/readiness"
+  ) {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
   return pathname === href;
@@ -119,6 +123,7 @@ function MobileNavigation() {
 }
 
 export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
+  const session = usePlanSession();
   return (
     <div className="editor-app">
       <a href="#wedding-planner-content" className="wedding-skip-link">
@@ -130,7 +135,8 @@ export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
             <Heart aria-hidden="true" size={18} fill="currentColor" />
           </span>
           <span>
-            Wedding planner <small>Rooms, tables &amp; music</small>
+            Wedding planner{" "}
+            <small>{session?.server ? "Server plan" : "Browser plan"}</small>
           </span>
         </Link>
         <Link href="/projects/wedding-planner" className="wedding-about-link">
@@ -146,7 +152,9 @@ export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
         {children}
       </div>
       <footer className="wedding-footer">
-        Private planning data stays in this browser.
+        {session?.server
+          ? "Editing the server plan. Return to the browser copy in Exports."
+          : "Edits stay in this browser unless you copy the plan to the server."}
       </footer>
     </div>
   );

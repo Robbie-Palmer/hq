@@ -1,0 +1,16 @@
+# Local Chromium integration only. No remote resources or production OAuth.
+name = "wedding-planner-browser-test"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[vars]
+DEPLOYMENT_ENV = "preview"
+CF_PAGES_HOST = "wedding.example.test"
+BETTER_AUTH_URL = "https://pr-42.wedding.example.test"
+BETTER_AUTH_SECRET = "synthetic-session-secret-for-disposable-browser-tests"
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "00000000000000000000000000000000"

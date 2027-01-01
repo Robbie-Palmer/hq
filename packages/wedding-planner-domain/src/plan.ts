@@ -15,7 +15,7 @@ import { seatingPlanSchema } from "./seating/preferences";
 import { collaborativePlaylistSchema } from "./playlist";
 import { weddingReadinessPreferencesSchema } from "./readiness";
 
-const weddingPlanSchema = z.object({
+export const weddingPlanSchema = z.object({
   version: z.literal(2),
   guests: z.array(weddingGuestSchema),
   guest_directory: guestDirectoryMetadataSchema.prefault({}),

@@ -1572,14 +1572,6 @@
     "reason": "One card edits event, invitation-party, relationship-group, and role seating rules; the exact ceilings prevent further growth."
   },
   {
-    "component": "SeatingLocks",
-    "maximums": {
-      "lines": 113
-    },
-    "path": "app/_projects/wedding-planner/components/table-editor.tsx",
-    "reason": "One card edits table, guest, and seat locks against a calculated allocation; the exact ceiling prevents further growth."
-  },
-  {
     "component": "SavedPlansAndExports",
     "maximums": {
       "lines": 148

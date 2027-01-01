@@ -148,4 +148,18 @@ describe("wedding readiness", () => {
     ]);
   });
 
+  it("raises an outstanding booking on the due day and keeps it visible past the milestone", () => {
+    const wedding = plan();
+    const property = wedding.accommodation.inventory.properties[0];
+    if (!property) throw new Error("Missing hotel fixture");
+    property.booking.status = "held";
+    const booking = (day: string) =>
+      buildWeddingReadiness(wedding, day).issues.find(
+        (issue) => issue.id === "accommodation-deadline:hotel",
+      );
+    expect(booking("2027-02-28")?.severity).toBe("attention");
+    expect(booking("2027-03-01")?.severity).toBe("warning");
+    property.booking_deadline = "2027-05-01";
+    expect(booking("2027-05-02")?.severity).toBe("warning");
+  });
 });

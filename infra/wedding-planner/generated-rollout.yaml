@@ -1,6 +1,7 @@
 # Managed by Copier; record evidence in the project profile, not in this file.
 schema_version: 1
 project: "project:wedding-planner"
+
 operational_checks:
   - id: "api-contract-conformance"
     command: "mise //workers/wedding-planner-api:lint:api"

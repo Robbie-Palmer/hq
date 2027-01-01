@@ -10,7 +10,7 @@ import {
 } from "@hq/ui/card";
 import { Input } from "@hq/ui/input";
 import { downloadTextFile } from "browser-base/downloads";
-import { ArrowRight, Download, Lock, Save, Trash2 } from "lucide-react";
+import { ArrowRight, Download, Save, Trash2 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
   defaultWeddingReadinessPreferences,
@@ -30,16 +30,13 @@ import {
   accommodationSeatingSuggestions,
   chooseSeatingAlternative,
   getTablePlan,
-  lockGuestSeat,
   removeSeatingAlternative,
   saveSeatingAlternative,
   seatAttendingWeddingParty,
   setAttendance,
-  setTableLock,
   setTablePairDecision,
   setTopTableGuest,
   tablePairDecision,
-  unlockGuestSeat,
 } from "@/app/_projects/wedding-planner/application/table-state";
 import type {
   Guest,
@@ -48,6 +45,7 @@ import type {
   WeddingPlanDraft,
 } from "@/app/_projects/wedding-planner/application/types";
 
+import { SeatingLocks } from "./seating-locks";
 import { TableRoomMap } from "./table-room-map";
 
 function SeatInput({
@@ -641,120 +639,6 @@ function ConstraintSetup({
             </select>
           </div>
         ))}
-      </CardContent>
-    </Card>
-  );
-}
-
-function SeatingLocks({
-  state,
-  allocation,
-  plan,
-  onUpdate,
-}: Readonly<{
-  state: WeddingPlanDraft;
-  allocation: TableAllocation;
-  plan: TablePlan;
-  onUpdate: (change: (draft: WeddingPlanDraft) => void) => void;
-}>) {
-  const currentTable = new Map(
-    allocation.tables.flatMap((table) =>
-      table.guest_ids.map((guestId) => [guestId, table.id] as const),
-    ),
-  );
-  const names = new Map(state.guests.map((guest) => [guest.id, guest.name]));
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Manual assignments &amp; locks</CardTitle>
-        <CardDescription>
-          Move or lock guests, then recalculate. The optimizer changes only the
-          remaining assignments.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {allocation.tables.map((table) => (
-          <div className="table-guest-row" key={table.id}>
-            <strong>{table.name}</strong>
-            <Button
-              size="sm"
-              variant={table.locked ? "secondary" : "outline"}
-              aria-pressed={table.locked}
-              onClick={() =>
-                onUpdate((draft) =>
-                  setTableLock(draft, allocation, table.id, !table.locked),
-                )
-              }
-            >
-              <Lock size={14} /> {table.locked ? "Unlock table" : "Lock table"}
-            </Button>
-          </div>
-        ))}
-        <div className="table-guest-list">
-          {[...currentTable].map(([guestId, assignedTable]) => {
-            const lock = plan.locked_assignments?.[guestId];
-            const tableId = lock?.table_id ?? assignedTable;
-            const table = allocation.tables.find(
-              (item) => item.id === tableId,
-            )!;
-            return (
-              <div className="table-guest-row" key={guestId}>
-                <strong>{names.get(guestId) ?? guestId}</strong>
-                <select
-                  className="editor-select"
-                  aria-label={`${names.get(guestId) ?? guestId} assigned table`}
-                  value={tableId}
-                  onChange={(event) =>
-                    onUpdate((draft) =>
-                      lockGuestSeat(draft, guestId, event.target.value),
-                    )
-                  }
-                >
-                  {allocation.tables.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="editor-select"
-                  aria-label={`${names.get(guestId) ?? guestId} assigned seat`}
-                  value={lock?.seat_index ?? ""}
-                  onChange={(event) =>
-                    onUpdate((draft) =>
-                      lockGuestSeat(
-                        draft,
-                        guestId,
-                        tableId,
-                        event.target.value === ""
-                          ? undefined
-                          : Number(event.target.value),
-                      ),
-                    )
-                  }
-                >
-                  <option value="">Any seat</option>
-                  {Array.from({ length: table.capacity }, (_, index) => (
-                    <option key={index} value={index}>
-                      Seat {index + 1}
-                    </option>
-                  ))}
-                </select>
-                {lock && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      onUpdate((draft) => unlockGuestSeat(draft, guestId))
-                    }
-                  >
-                    Unlock
-                  </Button>
-                )}
-              </div>
-            );
-          })}
-        </div>
       </CardContent>
     </Card>
   );

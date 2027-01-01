@@ -20,7 +20,9 @@ export type RecipeApiProxyEnv = AuthProxyRoutingEnv &
 
 export function proxyTraceTarget(path: string, destination = path) {
   // Pages shares one telemetry provider per isolate. Keep the service name
-  // used by existing alerts and distinguish Finance by its redacted route.
+  // used by existing alerts and distinguish private APIs by redacted route.
+  if (path.startsWith("/api/wedding-plans/"))
+    return { serviceName: "recipe-pages", path: "/api/wedding-plans/*" };
   return {
     serviceName: "recipe-pages",
     path: path.startsWith("/api/finance/") ? "/api/finance/*" : destination,
@@ -220,7 +222,24 @@ function forwardFinanceHeaders(request: Request, headers: Headers) {
   if (source) headers.set("x-finance-source", source);
 }
 
-function forwardedHeaders(request: Request): Headers {
+function forwardWeddingHeaders(request: Request, headers: Headers) {
+  const cookies = (headers.get("cookie") ?? "")
+    .split(";")
+    .map((value) => value.trim())
+    .filter((value) =>
+      value.startsWith("__Secure-wedding-planner.") ||
+      value.startsWith("__Host-wedding-planner."),
+    );
+  headers.delete("authorization");
+  headers.delete("cf-access-jwt-assertion");
+  headers.delete("cookie");
+  headers.delete("referer");
+  const path = new URL(request.url).pathname;
+  if (cookies.length && !path.startsWith("/api/wedding-plans/v1/guest-playlists/"))
+    headers.set("cookie", cookies.join("; "));
+}
+
+function forwardedHeaders(request: Request, apiLabel: string): Headers {
   const headers = new Headers();
   const isWebSocketUpgrade =
     request.method === "GET" && hasWebSocketUpgrade(request.headers);
@@ -231,6 +250,8 @@ function forwardedHeaders(request: Request): Headers {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  if (apiLabel === "Wedding Planner") forwardWeddingHeaders(request, headers);
+  if (apiLabel === "Personal Finance") forwardFinanceHeaders(request, headers);
   return headers;
 }
 
@@ -250,6 +271,7 @@ async function fetchUpstream(apiLabel: string, request: Request) {
   } catch (error) {
     // The telemetry wrapper records exceptions, including URLs in network errors.
     if (apiLabel === "Personal Finance") throw new Error("Finance upstream request failed");
+    if (apiLabel === "Wedding Planner") throw new Error("Wedding upstream request failed");
     throw error;
   }
 }
@@ -257,11 +279,12 @@ async function fetchUpstream(apiLabel: string, request: Request) {
 // Cloudflare's ingress limit depends on the zone plan (100 MB on Free/Pro).
 // https://developers.cloudflare.com/workers/platform/limits/#request-limits
 // Count the actual bytes before forwarding, including chunked requests.
-async function financeRequestBody(request: Request, path: string) {
-  const bulk = path.endsWith("/balance-history") || path.endsWith("/capital-flow-history");
+async function boundedRequestBody(request: Request, path: string, label: string) {
+  const bulk = label === "Personal Finance" &&
+    (path.endsWith("/balance-history") || path.endsWith("/capital-flow-history"));
   const limit = (bulk ? 20 : 4) * 1024 * 1024;
   const tooLarge = () => Response.json({
-    error: { code: "REQUEST_TOO_LARGE", message: "The Finance request is too large." },
+    error: { code: "REQUEST_TOO_LARGE", message: `The ${label === "Personal Finance" ? "Finance" : label} request is too large.` },
   }, { status: 413 });
   if (Number(request.headers.get("content-length")) > limit) return tooLarge();
   if (!request.body) return undefined;
@@ -292,7 +315,8 @@ async function financeRequestBody(request: Request, path: string) {
 
 async function proxyRequestBody(request: Request, label: string, path: string) {
   if (["GET", "HEAD"].includes(request.method)) return undefined;
-  if (label === "Personal Finance") return financeRequestBody(request, path);
+  if (label === "Personal Finance" || label === "Wedding Planner")
+    return boundedRequestBody(request, path, label);
   return request.arrayBuffer();
 }
 
@@ -341,8 +365,7 @@ export async function proxyRecipeApiRequest(
   destinationUrl.pathname = destinationPath;
   destinationUrl.search = url.search;
   const destination = destinationUrl.toString();
-  const headers = forwardedHeaders(context.request);
-  if (apiLabel === "Personal Finance") forwardFinanceHeaders(context.request, headers);
+  const headers = forwardedHeaders(context.request, apiLabel);
   for (const [name, value] of new Headers(upstreamHeaders)) {
     headers.set(name, value);
   }

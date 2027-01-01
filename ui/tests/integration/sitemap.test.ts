@@ -41,17 +41,6 @@ const NOINDEX_PAGES = new Set([
   "recipes/settings/agents/approve",
   "recipes/shopping",
   "wedding-planner",
-  "wedding-planner/accommodation",
-  "wedding-planner/accommodation/inventory",
-  "wedding-planner/accommodation/result",
-  "wedding-planner/accommodation/rooms",
-  "wedding-planner/accommodation/sharing",
-  "wedding-planner/exports",
-  "wedding-planner/guests",
-  "wedding-planner/music",
-  "wedding-planner/playlist",
-  "wedding-planner/readiness",
-  "wedding-planner/seating",
 ]);
 
 function expectedUrlForFile(
@@ -63,6 +52,7 @@ function expectedUrlForFile(
   const fileNameWithoutExt = relativePath.replace(/\.html$/, "");
   const excluded =
     (topLevelSegment && STATIC_ASSET_SEGMENTS.has(topLevelSegment)) ||
+    topLevelSegment === "wedding-planner" ||
     NOINDEX_PAGES.has(fileNameWithoutExt) ||
     LEGACY_ADR_ALIAS_PATHS.has(fileNameWithoutExt) ||
     projectAliasPaths.some(
@@ -84,6 +74,23 @@ describe("Sitemap Integration Test", () => {
   it.each(["assettracker", "finance"])("does not export /%s", (route) => {
     for (const suffix of ["", ".html", ".txt"]) {
       expect(fs.existsSync(path.join(OUT_DIR, route + suffix))).toBe(false);
+    }
+  });
+
+  it("keeps every private wedding route out of the sitemap and marked noindex", () => {
+    const sitemap = fs.readFileSync(SITEMAP_PATH, "utf8");
+    const files = findAllHtmlFiles(path.join(OUT_DIR, "wedding-planner"));
+    expect(files.length).toBeGreaterThan(0);
+    files.push(path.join(OUT_DIR, "wedding-planner.html"));
+    for (const file of files) {
+      const route = path
+        .relative(OUT_DIR, file)
+        .replace(/\\/g, "/")
+        .replace(/\.html$/, "");
+      expect(sitemap).not.toContain(`<loc>${SITE_URL}/${route}</loc>`);
+      expect(fs.readFileSync(file, "utf8"), route).toMatch(
+        /<meta name="robots" content="noindex, nofollow"/,
+      );
     }
   });
 
