@@ -167,6 +167,14 @@ component_kinds:
     mise_config_root: true
     pnpm_workspace_package: true
     task_ownership: inherited
+  - id: "python-service"
+    description: "Project-owned Python service with a container build and pinned runtime requirements."
+    technology: "python"
+    directory: "homelab/services/{component}"
+    migration_only: true
+    mise_config_root: true
+    pnpm_workspace_package: false
+    task_ownership: inherited
   - id: "python-pipeline"
     description: "A Python application, pipeline, training job, or evaluation."
     technology: "python"
@@ -294,7 +302,8 @@ component_kinds:
   - id: "container-image"
     technology: "containers"
     directory: "containers/images/{component}"
-    mise_config_root: true
+    migration_directories: [ "homelab/images/{component}" ]
+    mise_config_root: false
     pnpm_workspace_package: false
     task_ownership: inherited
 

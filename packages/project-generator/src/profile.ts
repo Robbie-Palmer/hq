@@ -90,6 +90,8 @@ const componentKindSchema = z.enum([
   "homelab-system",
   "homelab-subsystem",
   "shell-app",
+  "container-image",
+  "python-service",
 ]);
 
 const taskNameSchema = z.enum([

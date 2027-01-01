@@ -39,6 +39,24 @@ blueprint:
             type: part_of
         source_paths:
           - shell/apps/remote-development-backup
+      - id: component:homelab/shelfbridge
+        kind: component
+        name: Shelfbridge image
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - homelab/images/shelfbridge
+      - id: component:homelab/virgin-tv-remote
+        kind: component
+        name: Virgin TV remote
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - homelab/services/virgin-tv-remote
       - id: component:homelab/ansible
         kind: component
         name: Home Lab Ansible automation
@@ -79,24 +97,6 @@ blueprint:
           - homelab/scripts
           - homelab/tests
           - homelab/tsconfig.json
-      - id: component:homelab/shelfbridge
-        kind: component
-        name: Shelfbridge image
-        project: project:homelab
-        relations:
-          - target: system:homelab/infrastructure
-            type: part_of
-        source_paths:
-          - homelab/images/shelfbridge
-      - id: component:homelab/virgin-tv-remote
-        kind: component
-        name: Virgin TV remote
-        project: project:homelab
-        relations:
-          - target: system:homelab/infrastructure
-            type: part_of
-        source_paths:
-          - homelab/services/virgin-tv-remote
     system:
       id: system:homelab/infrastructure
       kind: system
@@ -216,6 +216,48 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
+    - id: shelfbridge
+      kind: container-image
+      name: Shelfbridge image
+      path: homelab/images/shelfbridge
+      stable_id: component:homelab/shelfbridge
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: virgin-tv-remote
+      kind: python-service
+      name: Virgin TV remote
+      path: homelab/services/virgin-tv-remote
+      stable_id: component:homelab/virgin-tv-remote
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
   effective_at: 2027-01-01 13:30:00+00:00
   fulfillment_checkpoints: []
   nix:
@@ -254,7 +296,9 @@ blueprint:
     enabled: false
   ownership:
     owned_paths:
+      - homelab/images/shelfbridge
       - homelab/k3s
+      - homelab/services/virgin-tv-remote
       - shell/apps/personal-archive-backup
       - shell/apps/remote-development-backup
       - ui/content/projects/homelab

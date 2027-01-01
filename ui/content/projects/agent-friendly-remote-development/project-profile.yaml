@@ -14,11 +14,11 @@ components:
     kind: "terraform-root"
     template_ownership: "project"
 
-source_groups:
   - id: "t3-code-image"
     name: "T3 Code workspace image"
-    paths:
-      - "homelab/images/t3-code"
+    kind: "container-image"
+    template_ownership: "project"
+    migration_name: "t3-code"
 
 layers:
   - layer: "governance"
