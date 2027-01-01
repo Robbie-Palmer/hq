@@ -52,6 +52,126 @@ components:
     name: "Whole-slide image analysis"
     kind: "python-pipeline"
     template_ownership: "project"
+  - id: "grandqc-mpp20-data-product"
+    name: "GrandQC source data"
+    kind: "python-data-product"
+    product_key: [ "grandqc", "mpp20" ]
+    template_ownership: "project"
+  - id: "gtex-histology-data-product"
+    name: "GTEx histology source data"
+    kind: "python-data-product"
+    product_key: [ "gtex", "histology" ]
+    template_ownership: "project"
+  - id: "nucls-corrected-single-rater-data-product"
+    name: "NuCLS corrected single-rater source data"
+    kind: "python-data-product"
+    product_key: [ "nucls", "corrected-single-rater" ]
+    template_ownership: "project"
+  - id: "monusac-challenge-2020-data-product"
+    name: "MoNuSAC 2020 source data"
+    kind: "python-data-product"
+    product_key: [ "monusac", "challenge-2020" ]
+    template_ownership: "project"
+  - id: "cryonuseg-frozen-he-data-product"
+    name: "CryoNuSeg frozen H&E source data"
+    kind: "python-data-product"
+    product_key: [ "cryonuseg", "frozen-he" ]
+    template_ownership: "project"
+  - id: "pannuke-published-folds-data-product"
+    name: "PanNuke published-fold source data"
+    kind: "python-data-product"
+    product_key: [ "pannuke", "published-folds" ]
+    template_ownership: "project"
+  - id: "airaqc-tcga-data-product"
+    name: "AIRAQc TCGA public-pilot data product"
+    kind: "python-data-product"
+    product_key: [ "airaqc", "tcga-public-pilot" ]
+    template_ownership: "project"
+  - id: "ega-matched-single-cell-data-product"
+    name: "EGA matched FFPE and frozen single-cell source product"
+    kind: "python-data-product"
+    product_key: [ "ega", "matched-ffpe-frozen-single-cell" ]
+    template_ownership: "project"
+  - id: "bcss-semantic-segmentation-data-product"
+    name: "BCSS semantic-segmentation source data"
+    kind: "python-data-product"
+    product_key: [ "bcss", "semantic-segmentation" ]
+    template_ownership: "project"
+  - id: "cptac-lscc-data-product"
+    name: "CPTAC-LSCC source data"
+    kind: "python-data-product"
+    product_key: [ "cptac", "lscc-public" ]
+    template_ownership: "project"
+  - id: "nci-bpv-v1-data-product"
+    name: "NCI BPV source metadata product"
+    kind: "python-data-product"
+    product_key: [ "nci", "bpv-v1" ]
+    template_ownership: "project"
+  - id: "camelyon-roi-data-product"
+    name: "CAMELYON whole-slide ROI source data"
+    kind: "python-data-product"
+    product_key: [ "camelyon", "roi" ]
+    template_ownership: "project"
+  - id: "colorectal-multistain-epithelium-data-product"
+    name: "Colorectal multistain epithelium source data"
+    kind: "python-data-product"
+    product_key: [ "colorectal", "multistain-epithelium" ]
+    template_ownership: "project"
+  - id: "sicapv2-mendeley-v2-data-product"
+    name: "SICAPv2 Mendeley version 2 source data"
+    kind: "python-data-product"
+    product_key: [ "sicapv2", "mendeley-v2" ]
+    template_ownership: "project"
+  - id: "gdc-tcga-image-genomics-data-product"
+    name: "GDC TCGA image-genomics data product"
+    kind: "python-data-product"
+    product_key: [ "gdc", "tcga-image-genomics" ]
+    template_ownership: "project"
+  - id: "paip2019-liver-roi-data-product"
+    name: "PAIP 2019 liver ROI source data"
+    kind: "python-data-product"
+    product_key: [ "paip2019", "liver-roi" ]
+    template_ownership: "project"
+  - id: "panda-challenge-data-product"
+    name: "PANDA challenge source data"
+    kind: "python-data-product"
+    product_key: [ "panda", "challenge-2020" ]
+    template_ownership: "project"
+  - id: "segpath-registered-if-masks-data-product"
+    name: "SegPath registered IF-derived mask source data"
+    kind: "python-data-product"
+    product_key: [ "segpath", "registered-if-masks" ]
+    template_ownership: "project"
+  - id: "slide-quality-data-product"
+    name: "Pathologize slide-quality datasets"
+    kind: "python-data-product"
+    product_key: [ "pathologize", "slide-quality" ]
+    template_ownership: "project"
+  - id: "nucleus-analysis-data-product"
+    name: "Pathologize nucleus-analysis data"
+    kind: "python-data-product"
+    product_key: [ "pathologize", "nucleus-analysis" ]
+    template_ownership: "project"
+  - id: "pxd064700-data-product"
+    name: "ProteomeXchange PXD064700 source data"
+    kind: "python-data-product"
+    product_key: [ "proteomexchange", "pxd064700" ]
+    template_ownership: "project"
+  - id: "roi-segmentation-data-product"
+    name: "Pathologize ROI-segmentation data"
+    kind: "python-data-product"
+    product_key: [ "pathologize", "roi-segmentation" ]
+    template_ownership: "project"
+  - id: "stain-assay-provenance-data-product"
+    name: "Pathologize stain and assay provenance"
+    kind: "python-data-product"
+    product_key: [ "pathologize", "stain-assay-provenance" ]
+    template_ownership: "project"
+  - id: "tissue-segmentation-data-product"
+    name: "Pathologize tissue segmentation"
+    kind: "python-data-product"
+    product_key: [ "pathologize", "tissue-segmentation" ]
+    template_ownership: "project"
 
 source_groups:
   - id: "data-product-operations"

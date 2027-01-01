@@ -130,6 +130,14 @@ component_kinds:
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited
+  - id: "python-data-product"
+    description: "A project-owned uv workspace member identified by namespace and product."
+    technology: "python"
+    directory: "python/data-products/{component}"
+    migration_directories: [ "data-products/{component}" ]
+    mise_config_root: true
+    pnpm_workspace_package: false
+    task_ownership: inherited
   - id: "python-package"
     technology: "python"
     directory: "python/packages/{component}"

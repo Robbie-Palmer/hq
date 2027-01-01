@@ -3,6 +3,24 @@ _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
     components:
+      - id: component:pathologize/airaqc-tcga-data-product
+        kind: component
+        name: AIRAQc TCGA public-pilot data product
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/airaqc/tcga-public-pilot
+      - id: component:pathologize/bcss-semantic-segmentation-data-product
+        kind: component
+        name: BCSS semantic-segmentation source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/bcss/semantic-segmentation
       - id: component:pathologize/benchmark-contracts
         kind: component
         name: Benchmark contracts
@@ -12,6 +30,15 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/pathologize-benchmark-contracts
+      - id: component:pathologize/camelyon-roi-data-product
+        kind: component
+        name: CAMELYON whole-slide ROI source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/camelyon/roi
       - id: component:pathologize/cell-analysis-benchmark
         kind: component
         name: Cell analysis benchmark
@@ -21,6 +48,33 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/pathologize-cell-analysis-benchmark
+      - id: component:pathologize/colorectal-multistain-epithelium-data-product
+        kind: component
+        name: Colorectal multistain epithelium source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/colorectal/multistain-epithelium
+      - id: component:pathologize/cptac-lscc-data-product
+        kind: component
+        name: CPTAC-LSCC source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/cptac/lscc-public
+      - id: component:pathologize/cryonuseg-frozen-he-data-product
+        kind: component
+        name: CryoNuSeg frozen H&E source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/cryonuseg/frozen-he
       - id: component:pathologize/data-product-contracts
         kind: component
         name: Data product contracts
@@ -39,6 +93,105 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/pathologize-data-registry
+      - id: component:pathologize/ega-matched-single-cell-data-product
+        kind: component
+        name: EGA matched FFPE and frozen single-cell source product
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/ega/matched-ffpe-frozen-single-cell
+      - id: component:pathologize/gdc-tcga-image-genomics-data-product
+        kind: component
+        name: GDC TCGA image-genomics data product
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/gdc/tcga-image-genomics
+      - id: component:pathologize/grandqc-mpp20-data-product
+        kind: component
+        name: GrandQC source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/grandqc/mpp20
+      - id: component:pathologize/gtex-histology-data-product
+        kind: component
+        name: GTEx histology source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/gtex/histology
+      - id: component:pathologize/monusac-challenge-2020-data-product
+        kind: component
+        name: MoNuSAC 2020 source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/monusac/challenge-2020
+      - id: component:pathologize/nci-bpv-v1-data-product
+        kind: component
+        name: NCI BPV source metadata product
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/nci/bpv-v1
+      - id: component:pathologize/nucleus-analysis-data-product
+        kind: component
+        name: Pathologize nucleus-analysis data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/pathologize/nucleus-analysis
+      - id: component:pathologize/nucls-corrected-single-rater-data-product
+        kind: component
+        name: NuCLS corrected single-rater source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/nucls/corrected-single-rater
+      - id: component:pathologize/paip2019-liver-roi-data-product
+        kind: component
+        name: PAIP 2019 liver ROI source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/paip2019/liver-roi
+      - id: component:pathologize/panda-challenge-data-product
+        kind: component
+        name: PANDA challenge source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/panda/challenge-2020
+      - id: component:pathologize/pannuke-published-folds-data-product
+        kind: component
+        name: PanNuke published-fold source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/pannuke/published-folds
       - id: component:pathologize/publication
         kind: component
         name: Pathologize publication
@@ -48,6 +201,42 @@ blueprint:
             type: part_of
         source_paths:
           - ui/content/projects/pathologize
+      - id: component:pathologize/pxd064700-data-product
+        kind: component
+        name: ProteomeXchange PXD064700 source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/proteomexchange/pxd064700
+      - id: component:pathologize/roi-segmentation-data-product
+        kind: component
+        name: Pathologize ROI-segmentation data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/pathologize/roi-segmentation
+      - id: component:pathologize/segpath-registered-if-masks-data-product
+        kind: component
+        name: SegPath registered IF-derived mask source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/segpath/registered-if-masks
+      - id: component:pathologize/sicapv2-mendeley-v2-data-product
+        kind: component
+        name: SICAPv2 Mendeley version 2 source data
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/sicapv2/mendeley-v2
       - id: component:pathologize/slide-quality-benchmark
         kind: component
         name: Slide quality benchmark
@@ -57,6 +246,24 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/pathologize-slide-quality-benchmark
+      - id: component:pathologize/slide-quality-data-product
+        kind: component
+        name: Pathologize slide-quality datasets
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/pathologize/slide-quality
+      - id: component:pathologize/stain-assay-provenance-data-product
+        kind: component
+        name: Pathologize stain and assay provenance
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/pathologize/stain-assay-provenance
       - id: component:pathologize/tiler
         kind: component
         name: Whole-slide image tiler
@@ -75,6 +282,15 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/pathologize-tiling-benchmark
+      - id: component:pathologize/tissue-segmentation-data-product
+        kind: component
+        name: Pathologize tissue segmentation
+        project: project:pathologize
+        relations:
+          - target: system:pathologize/data-pipeline
+            type: part_of
+        source_paths:
+          - data-products/pathologize/tissue-segmentation
       - id: component:pathologize/ultralytics-extensions
         kind: component
         name: Ultralytics extensions
@@ -114,10 +330,34 @@ blueprint:
       project: project:pathologize
       source_paths:
         - data-products/README.md
+        - data-products/airaqc/tcga-public-pilot
+        - data-products/bcss/semantic-segmentation
+        - data-products/camelyon/roi
+        - data-products/colorectal/multistain-epithelium
+        - data-products/cptac/lscc-public
+        - data-products/cryonuseg/frozen-he
         - data-products/dvc-tasks.toml
+        - data-products/ega/matched-ffpe-frozen-single-cell
+        - data-products/gdc/tcga-image-genomics
+        - data-products/grandqc/mpp20
+        - data-products/gtex/histology
         - data-products/mise.toml
+        - data-products/monusac/challenge-2020
+        - data-products/nci/bpv-v1
+        - data-products/nucls/corrected-single-rater
+        - data-products/paip2019/liver-roi
+        - data-products/panda/challenge-2020
+        - data-products/pannuke/published-folds
+        - data-products/pathologize/nucleus-analysis
+        - data-products/pathologize/roi-segmentation
+        - data-products/pathologize/slide-quality
+        - data-products/pathologize/stain-assay-provenance
+        - data-products/pathologize/tissue-segmentation
+        - data-products/proteomexchange/pxd064700
         - data-products/r2-tasks.toml
         - data-products/ruff.toml
+        - data-products/segpath/registered-if-masks
+        - data-products/sicapv2/mendeley-v2
         - data-products/tasks.toml
         - ml-pipelines/pathologize-benchmark-contracts
         - ml-pipelines/pathologize-cell-analysis-benchmark
@@ -130,6 +370,48 @@ blueprint:
         - packages/ultralytics-extensions
         - ui/content/projects/pathologize
   components:
+    - id: airaqc-tcga-data-product
+      kind: python-data-product
+      name: AIRAQc TCGA public-pilot data product
+      path: data-products/airaqc/tcga-public-pilot
+      stable_id: component:pathologize/airaqc-tcga-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: bcss-semantic-segmentation-data-product
+      kind: python-data-product
+      name: BCSS semantic-segmentation source data
+      path: data-products/bcss/semantic-segmentation
+      stable_id: component:pathologize/bcss-semantic-segmentation-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
     - id: benchmark-contracts
       kind: python-pipeline
       name: Benchmark contracts
@@ -151,11 +433,95 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
+    - id: camelyon-roi-data-product
+      kind: python-data-product
+      name: CAMELYON whole-slide ROI source data
+      path: data-products/camelyon/roi
+      stable_id: component:pathologize/camelyon-roi-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
     - id: cell-analysis-benchmark
       kind: python-pipeline
       name: Cell analysis benchmark
       path: ml-pipelines/pathologize-cell-analysis-benchmark
       stable_id: component:pathologize/cell-analysis-benchmark
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: colorectal-multistain-epithelium-data-product
+      kind: python-data-product
+      name: Colorectal multistain epithelium source data
+      path: data-products/colorectal/multistain-epithelium
+      stable_id: component:pathologize/colorectal-multistain-epithelium-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: cptac-lscc-data-product
+      kind: python-data-product
+      name: CPTAC-LSCC source data
+      path: data-products/cptac/lscc-public
+      stable_id: component:pathologize/cptac-lscc-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: cryonuseg-frozen-he-data-product
+      kind: python-data-product
+      name: CryoNuSeg frozen H&E source data
+      path: data-products/cryonuseg/frozen-he
+      stable_id: component:pathologize/cryonuseg-frozen-he-data-product
       tasks:
         - disposition: inherited
           name: build
@@ -214,6 +580,237 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
+    - id: ega-matched-single-cell-data-product
+      kind: python-data-product
+      name: EGA matched FFPE and frozen single-cell source product
+      path: data-products/ega/matched-ffpe-frozen-single-cell
+      stable_id: component:pathologize/ega-matched-single-cell-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: gdc-tcga-image-genomics-data-product
+      kind: python-data-product
+      name: GDC TCGA image-genomics data product
+      path: data-products/gdc/tcga-image-genomics
+      stable_id: component:pathologize/gdc-tcga-image-genomics-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: grandqc-mpp20-data-product
+      kind: python-data-product
+      name: GrandQC source data
+      path: data-products/grandqc/mpp20
+      stable_id: component:pathologize/grandqc-mpp20-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: gtex-histology-data-product
+      kind: python-data-product
+      name: GTEx histology source data
+      path: data-products/gtex/histology
+      stable_id: component:pathologize/gtex-histology-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: monusac-challenge-2020-data-product
+      kind: python-data-product
+      name: MoNuSAC 2020 source data
+      path: data-products/monusac/challenge-2020
+      stable_id: component:pathologize/monusac-challenge-2020-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: nci-bpv-v1-data-product
+      kind: python-data-product
+      name: NCI BPV source metadata product
+      path: data-products/nci/bpv-v1
+      stable_id: component:pathologize/nci-bpv-v1-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: nucleus-analysis-data-product
+      kind: python-data-product
+      name: Pathologize nucleus-analysis data
+      path: data-products/pathologize/nucleus-analysis
+      stable_id: component:pathologize/nucleus-analysis-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: nucls-corrected-single-rater-data-product
+      kind: python-data-product
+      name: NuCLS corrected single-rater source data
+      path: data-products/nucls/corrected-single-rater
+      stable_id: component:pathologize/nucls-corrected-single-rater-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: paip2019-liver-roi-data-product
+      kind: python-data-product
+      name: PAIP 2019 liver ROI source data
+      path: data-products/paip2019/liver-roi
+      stable_id: component:pathologize/paip2019-liver-roi-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: panda-challenge-data-product
+      kind: python-data-product
+      name: PANDA challenge source data
+      path: data-products/panda/challenge-2020
+      stable_id: component:pathologize/panda-challenge-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: pannuke-published-folds-data-product
+      kind: python-data-product
+      name: PanNuke published-fold source data
+      path: data-products/pannuke/published-folds
+      stable_id: component:pathologize/pannuke-published-folds-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
     - id: publication
       kind: project-content
       name: Pathologize publication
@@ -241,11 +838,137 @@ blueprint:
         - disposition: delegated
           name: typecheck-or-compile
           target: //ui:typecheck
+    - id: pxd064700-data-product
+      kind: python-data-product
+      name: ProteomeXchange PXD064700 source data
+      path: data-products/proteomexchange/pxd064700
+      stable_id: component:pathologize/pxd064700-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: roi-segmentation-data-product
+      kind: python-data-product
+      name: Pathologize ROI-segmentation data
+      path: data-products/pathologize/roi-segmentation
+      stable_id: component:pathologize/roi-segmentation-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: segpath-registered-if-masks-data-product
+      kind: python-data-product
+      name: SegPath registered IF-derived mask source data
+      path: data-products/segpath/registered-if-masks
+      stable_id: component:pathologize/segpath-registered-if-masks-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: sicapv2-mendeley-v2-data-product
+      kind: python-data-product
+      name: SICAPv2 Mendeley version 2 source data
+      path: data-products/sicapv2/mendeley-v2
+      stable_id: component:pathologize/sicapv2-mendeley-v2-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
     - id: slide-quality-benchmark
       kind: python-pipeline
       name: Slide quality benchmark
       path: ml-pipelines/pathologize-slide-quality-benchmark
       stable_id: component:pathologize/slide-quality-benchmark
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: slide-quality-data-product
+      kind: python-data-product
+      name: Pathologize slide-quality datasets
+      path: data-products/pathologize/slide-quality
+      stable_id: component:pathologize/slide-quality-data-product
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: stain-assay-provenance-data-product
+      kind: python-data-product
+      name: Pathologize stain and assay provenance
+      path: data-products/pathologize/stain-assay-provenance
+      stable_id: component:pathologize/stain-assay-provenance-data-product
       tasks:
         - disposition: inherited
           name: build
@@ -288,6 +1011,27 @@ blueprint:
       name: Tiling benchmark
       path: ml-pipelines/pathologize-tiling-benchmark
       stable_id: component:pathologize/tiling-benchmark
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: tissue-segmentation-data-product
+      kind: python-data-product
+      name: Pathologize tissue segmentation
+      path: data-products/pathologize/tissue-segmentation
+      stable_id: component:pathologize/tissue-segmentation-data-product
       tasks:
         - disposition: inherited
           name: build
@@ -354,6 +1098,30 @@ blueprint:
     enabled: false
   ownership:
     owned_paths:
+      - data-products/airaqc/tcga-public-pilot
+      - data-products/bcss/semantic-segmentation
+      - data-products/camelyon/roi
+      - data-products/colorectal/multistain-epithelium
+      - data-products/cptac/lscc-public
+      - data-products/cryonuseg/frozen-he
+      - data-products/ega/matched-ffpe-frozen-single-cell
+      - data-products/gdc/tcga-image-genomics
+      - data-products/grandqc/mpp20
+      - data-products/gtex/histology
+      - data-products/monusac/challenge-2020
+      - data-products/nci/bpv-v1
+      - data-products/nucls/corrected-single-rater
+      - data-products/paip2019/liver-roi
+      - data-products/panda/challenge-2020
+      - data-products/pannuke/published-folds
+      - data-products/pathologize/nucleus-analysis
+      - data-products/pathologize/roi-segmentation
+      - data-products/pathologize/slide-quality
+      - data-products/pathologize/stain-assay-provenance
+      - data-products/pathologize/tissue-segmentation
+      - data-products/proteomexchange/pxd064700
+      - data-products/segpath/registered-if-masks
+      - data-products/sicapv2/mendeley-v2
       - ml-pipelines/pathologize-benchmark-contracts
       - ml-pipelines/pathologize-cell-analysis-benchmark
       - ml-pipelines/pathologize-data-registry

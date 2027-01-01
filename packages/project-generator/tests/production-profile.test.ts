@@ -626,6 +626,27 @@ describe("Personal Digital Infrastructure adoption", () => {
 });
 
 describe("Pathologize adoption", () => {
+  it("preserves nested product identities across repository layouts", async () => {
+    const { contracts } = await productionBlueprint();
+    const profile = parseProjectProfile(await readFile(
+      new URL("../pathologize/project-profile.yaml", platformRoot), "utf8",
+    ));
+    const final = resolveProjectProfile(profile, {
+      ...contracts, layout: { ...contracts.layout, enforcement: "final" },
+    }, effectiveAt);
+    const { blueprint } = await verifyAdoptionReceipt("pathologize");
+    const products = blueprint.components.filter(({ kind }) => kind === "python-data-product");
+    expect(products).toHaveLength(24);
+    for (const product of products) {
+      expect(product.path).toMatch(/^data-products\/[^/]+\/[^/]+$/);
+      expect(product.template_ownership).toBe("project");
+      expect(final.components).toContainEqual(expect.objectContaining({
+        stable_id: product.stable_id,
+        path: `python/${product.path}`,
+      }));
+    }
+  });
+
   it("preserves Python roots and keeps shared product tasks outside template ownership", async () => {
     const { blueprint } = await verifyAdoptionReceipt("pathologize");
     const python = blueprint.components.filter(({ kind }) =>

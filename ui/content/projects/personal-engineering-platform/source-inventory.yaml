@@ -748,193 +748,193 @@ components:
     project: "project:pathologize"
     paths: [ "data-products/grandqc/mpp20" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "grandqc-mpp20-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/gtex-histology-data-product"
     project: "project:pathologize"
     paths: [ "data-products/gtex/histology" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "gtex-histology-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/nucls-corrected-single-rater-data-product"
     project: "project:pathologize"
     paths: [ "data-products/nucls/corrected-single-rater" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "nucls-corrected-single-rater-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/monusac-challenge-2020-data-product"
     project: "project:pathologize"
     paths: [ "data-products/monusac/challenge-2020" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "monusac-challenge-2020-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/cryonuseg-frozen-he-data-product"
     project: "project:pathologize"
     paths: [ "data-products/cryonuseg/frozen-he" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "cryonuseg-frozen-he-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/pannuke-published-folds-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pannuke/published-folds" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "pannuke-published-folds-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/airaqc-tcga-data-product"
     project: "project:pathologize"
     paths: [ "data-products/airaqc/tcga-public-pilot" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "airaqc-tcga-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/ega-matched-single-cell-data-product"
     project: "project:pathologize"
     paths: [ "data-products/ega/matched-ffpe-frozen-single-cell" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "ega-matched-single-cell-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/bcss-semantic-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/bcss/semantic-segmentation" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "bcss-semantic-segmentation-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/cptac-lscc-data-product"
     project: "project:pathologize"
     paths: [ "data-products/cptac/lscc-public" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "cptac-lscc-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/nci-bpv-v1-data-product"
     project: "project:pathologize"
     paths: [ "data-products/nci/bpv-v1" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "nci-bpv-v1-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/camelyon-roi-data-product"
     project: "project:pathologize"
     paths: [ "data-products/camelyon/roi" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "camelyon-roi-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/colorectal-multistain-epithelium-data-product"
     project: "project:pathologize"
     paths: [ "data-products/colorectal/multistain-epithelium" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "colorectal-multistain-epithelium-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/sicapv2-mendeley-v2-data-product"
     project: "project:pathologize"
     paths: [ "data-products/sicapv2/mendeley-v2" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "sicapv2-mendeley-v2-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/gdc-tcga-image-genomics-data-product"
     project: "project:pathologize"
     paths: [ "data-products/gdc/tcga-image-genomics" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "gdc-tcga-image-genomics-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/paip2019-liver-roi-data-product"
     project: "project:pathologize"
     paths: [ "data-products/paip2019/liver-roi" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "paip2019-liver-roi-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/panda-challenge-data-product"
     project: "project:pathologize"
     paths: [ "data-products/panda/challenge-2020" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "panda-challenge-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/segpath-registered-if-masks-data-product"
     project: "project:pathologize"
     paths: [ "data-products/segpath/registered-if-masks" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "segpath-registered-if-masks-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/slide-quality-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/slide-quality" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "slide-quality-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/nucleus-analysis-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/nucleus-analysis" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "nucleus-analysis-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/pxd064700-data-product"
     project: "project:pathologize"
     paths: [ "data-products/proteomexchange/pxd064700" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "pxd064700-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/roi-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/roi-segmentation" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "roi-segmentation-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/stain-assay-provenance-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/stain-assay-provenance" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "stain-assay-provenance-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/tissue-segmentation-data-product"
     project: "project:pathologize"
     paths: [ "data-products/pathologize/tissue-segmentation" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "tissue-segmentation-data-product" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/slide-quality-benchmark"
     project: "project:pathologize"

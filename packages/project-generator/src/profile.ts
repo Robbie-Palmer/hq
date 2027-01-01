@@ -82,6 +82,7 @@ const componentKindSchema = z.enum([
   "typescript-package",
   "python-pipeline",
   "python-package",
+  "python-data-product",
   "terraform-module",
   "cpp-project",
   "terraform-root",
@@ -273,6 +274,7 @@ const componentSchema = z
     id: slugSchema,
     kind: componentKindSchema,
     migration_name: slugSchema.optional(),
+    product_key: z.tuple([slugSchema, slugSchema]).optional(),
     name: z.string().min(1),
     mount_path: webMountPathSchema.optional(),
     task_namespace: slugSchema.optional(),
@@ -281,6 +283,23 @@ const componentSchema = z
     task_exceptions: z.array(taskExceptionSchema).default([]),
   })
   .strict()
+  .superRefine((component, context) => {
+    if (component.kind === "python-data-product") {
+      if (!component.product_key || component.template_ownership !== "project" || component.migration_name) {
+        context.addIssue({
+          code: "custom",
+          path: ["product_key"],
+          message: "Data products require a namespace and product key, project ownership and no migration name",
+        });
+      }
+    } else if (component.product_key) {
+      context.addIssue({
+        code: "custom",
+        path: ["product_key"],
+        message: "Only Python data products accept a product key",
+      });
+    }
+  })
   .superRefine((component, context) => {
     if (component.migration_name && component.template_ownership !== "project") {
       context.addIssue({
@@ -609,7 +628,7 @@ function validateProfile(profile: ProjectProfileInput, context: z.RefinementCtx)
     application: ["ui", "project-ui", "standalone-ui", "project-content", "worker"],
     service: ["worker", "python-pipeline"],
     library: ["typescript-package", "python-package", "cpp-project"],
-    "data-pipeline": ["python-pipeline"],
+    "data-pipeline": ["python-pipeline", "python-data-product"],
     "embedded-system": ["cpp-project"],
     infrastructure: ["terraform-root", "kubernetes-component", "homelab-system", "homelab-subsystem"],
     platform: componentKindSchema.options,
@@ -1209,9 +1228,9 @@ function resolveComponents(profile: ProjectProfile, contracts: ProjectProfileCon
     const componentPath = substitutePath(
       activeComponentDirectory(contracts.layout, componentKind),
       {
-        component: contracts.layout.enforcement === "migration"
+        component: component.product_key?.join("/") ?? (contracts.layout.enforcement === "migration"
           ? component.migration_name ?? component.id
-          : component.id,
+          : component.id),
         project: profile.project.id,
       },
     );

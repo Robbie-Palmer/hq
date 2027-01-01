@@ -261,6 +261,23 @@ function contracts(overrides: {
 }
 
 describe("project profile contracts", () => {
+  it("requires a safe pair of slugs exclusively for project-owned data products", () => {
+    const parseProduct = (overrides: Record<string, unknown>) => profile({
+      project: { id: "sample", name: "Sample", kind: "data-pipeline" },
+      components: [{
+        id: "sample-product", name: "Sample product", kind: "python-data-product",
+        template_ownership: "project", product_key: ["sample", "data"], ...overrides,
+      }],
+    });
+    expect(parseProduct({}).components[0]?.product_key).toEqual(["sample", "data"]);
+    for (const product_key of [undefined, ["single"], ["..", "data"], ["a/b", "data"], ["a", "b", "c"]]) {
+      expect(() => parseProduct({ product_key })).toThrow();
+    }
+    expect(() => parseProduct({ migration_name: "other" })).toThrow("Data products require");
+    expect(() => parseProduct({ template_ownership: "structure-only" })).toThrow("Data products require");
+    expect(() => parseProduct({ kind: "python-pipeline" })).toThrow("Only Python data products");
+  });
+
   it("parses the repository's current platform contracts", async () => {
     const contentRoot = new URL(
       "../../../ui/content/projects/personal-engineering-platform/",

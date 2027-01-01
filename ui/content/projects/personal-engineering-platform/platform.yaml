@@ -1326,10 +1326,34 @@ catalog:
       project: project:pathologize
       source_paths:
         - data-products/README.md
+        - data-products/airaqc/tcga-public-pilot
+        - data-products/bcss/semantic-segmentation
+        - data-products/camelyon/roi
+        - data-products/colorectal/multistain-epithelium
+        - data-products/cptac/lscc-public
+        - data-products/cryonuseg/frozen-he
         - data-products/dvc-tasks.toml
+        - data-products/ega/matched-ffpe-frozen-single-cell
+        - data-products/gdc/tcga-image-genomics
+        - data-products/grandqc/mpp20
+        - data-products/gtex/histology
         - data-products/mise.toml
+        - data-products/monusac/challenge-2020
+        - data-products/nci/bpv-v1
+        - data-products/nucls/corrected-single-rater
+        - data-products/paip2019/liver-roi
+        - data-products/panda/challenge-2020
+        - data-products/pannuke/published-folds
+        - data-products/pathologize/nucleus-analysis
+        - data-products/pathologize/roi-segmentation
+        - data-products/pathologize/slide-quality
+        - data-products/pathologize/stain-assay-provenance
+        - data-products/pathologize/tissue-segmentation
+        - data-products/proteomexchange/pxd064700
         - data-products/r2-tasks.toml
         - data-products/ruff.toml
+        - data-products/segpath/registered-if-masks
+        - data-products/sicapv2/mendeley-v2
         - data-products/tasks.toml
         - ml-pipelines/pathologize-benchmark-contracts
         - ml-pipelines/pathologize-cell-analysis-benchmark
@@ -1442,6 +1466,222 @@ catalog:
         - data-products/r2-tasks.toml
         - data-products/ruff.toml
         - data-products/tasks.toml
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/airaqc-tcga-data-product
+      kind: component
+      name: AIRAQc TCGA public-pilot data product
+      project: project:pathologize
+      source_paths:
+        - data-products/airaqc/tcga-public-pilot
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/bcss-semantic-segmentation-data-product
+      kind: component
+      name: BCSS semantic-segmentation source data
+      project: project:pathologize
+      source_paths:
+        - data-products/bcss/semantic-segmentation
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/camelyon-roi-data-product
+      kind: component
+      name: CAMELYON whole-slide ROI source data
+      project: project:pathologize
+      source_paths:
+        - data-products/camelyon/roi
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/colorectal-multistain-epithelium-data-product
+      kind: component
+      name: Colorectal multistain epithelium source data
+      project: project:pathologize
+      source_paths:
+        - data-products/colorectal/multistain-epithelium
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/cptac-lscc-data-product
+      kind: component
+      name: CPTAC-LSCC source data
+      project: project:pathologize
+      source_paths:
+        - data-products/cptac/lscc-public
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/cryonuseg-frozen-he-data-product
+      kind: component
+      name: CryoNuSeg frozen H&E source data
+      project: project:pathologize
+      source_paths:
+        - data-products/cryonuseg/frozen-he
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/ega-matched-single-cell-data-product
+      kind: component
+      name: EGA matched FFPE and frozen single-cell source product
+      project: project:pathologize
+      source_paths:
+        - data-products/ega/matched-ffpe-frozen-single-cell
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/gdc-tcga-image-genomics-data-product
+      kind: component
+      name: GDC TCGA image-genomics data product
+      project: project:pathologize
+      source_paths:
+        - data-products/gdc/tcga-image-genomics
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/grandqc-mpp20-data-product
+      kind: component
+      name: GrandQC source data
+      project: project:pathologize
+      source_paths:
+        - data-products/grandqc/mpp20
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/gtex-histology-data-product
+      kind: component
+      name: GTEx histology source data
+      project: project:pathologize
+      source_paths:
+        - data-products/gtex/histology
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/monusac-challenge-2020-data-product
+      kind: component
+      name: MoNuSAC 2020 source data
+      project: project:pathologize
+      source_paths:
+        - data-products/monusac/challenge-2020
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/nci-bpv-v1-data-product
+      kind: component
+      name: NCI BPV source metadata product
+      project: project:pathologize
+      source_paths:
+        - data-products/nci/bpv-v1
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/nucleus-analysis-data-product
+      kind: component
+      name: Pathologize nucleus-analysis data
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/nucleus-analysis
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/nucls-corrected-single-rater-data-product
+      kind: component
+      name: NuCLS corrected single-rater source data
+      project: project:pathologize
+      source_paths:
+        - data-products/nucls/corrected-single-rater
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/paip2019-liver-roi-data-product
+      kind: component
+      name: PAIP 2019 liver ROI source data
+      project: project:pathologize
+      source_paths:
+        - data-products/paip2019/liver-roi
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/panda-challenge-data-product
+      kind: component
+      name: PANDA challenge source data
+      project: project:pathologize
+      source_paths:
+        - data-products/panda/challenge-2020
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/pannuke-published-folds-data-product
+      kind: component
+      name: PanNuke published-fold source data
+      project: project:pathologize
+      source_paths:
+        - data-products/pannuke/published-folds
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/pxd064700-data-product
+      kind: component
+      name: ProteomeXchange PXD064700 source data
+      project: project:pathologize
+      source_paths:
+        - data-products/proteomexchange/pxd064700
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/roi-segmentation-data-product
+      kind: component
+      name: Pathologize ROI-segmentation data
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/roi-segmentation
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/segpath-registered-if-masks-data-product
+      kind: component
+      name: SegPath registered IF-derived mask source data
+      project: project:pathologize
+      source_paths:
+        - data-products/segpath/registered-if-masks
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/sicapv2-mendeley-v2-data-product
+      kind: component
+      name: SICAPv2 Mendeley version 2 source data
+      project: project:pathologize
+      source_paths:
+        - data-products/sicapv2/mendeley-v2
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/slide-quality-data-product
+      kind: component
+      name: Pathologize slide-quality datasets
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/slide-quality
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/stain-assay-provenance-data-product
+      kind: component
+      name: Pathologize stain and assay provenance
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/stain-assay-provenance
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/tissue-segmentation-data-product
+      kind: component
+      name: Pathologize tissue segmentation
+      project: project:pathologize
+      source_paths:
+        - data-products/pathologize/tissue-segmentation
       relations:
         - type: part_of
           target: system:pathologize/data-pipeline
