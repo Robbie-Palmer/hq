@@ -76,10 +76,12 @@ Browser plans and offline DJ exports continue working.
 
 ## Production release
 
-Account Foundation creates the `wedding-planner/prd` Doppler config and
-the reviewed, main-only `production-wedding-planner` GitHub environment.
-After that apply, put a read-only service token scoped to this config in the
-environment's `DOPPLER_TOKEN` secret. Populate the config with these values.
+Account Foundation manages the `personal-site/ops_wedding_planner_prd`
+Doppler config and the reviewed, main-only `production-wedding-planner`
+GitHub environment. The dedicated config lives under Operations because the
+workspace and the site's Production environment are both at capacity.
+Keep inheritance disabled. Put a read-only service token scoped to this config
+in the environment's `DOPPLER_TOKEN` secret. Populate the config with these values.
 
 - `CLOUDFLARE_ACCOUNT_ID` and a Worker deployment `CLOUDFLARE_API_TOKEN`
 - `DATABASE_URL` for migrations and `WEDDING_HYPERDRIVE_ID` for the same database

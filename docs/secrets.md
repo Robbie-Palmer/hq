@@ -52,6 +52,7 @@ Configs are split by environment and runtime/control boundary:
 | `stg_pages_env` | Shared PR preview runtime env vars | `preview-site-ui`, `preview-recipe-api` |
 | `stg_site_ui` | PR preview UI deploy credentials | `preview-site-ui` |
 | `stg_recipe_api` | PR preview Worker/API automation config | `preview-recipe-api` |
+| `ops_wedding_planner_prd` | Isolated Wedding Planner deployment and migration credentials | `production-wedding-planner` via a read-only config token |
 | `ops_preview_agent_access` | Access credential rotation and preview Playwright QA | `preview-agent-access` |
 | `cloudflare-token-bootstrap/ops_provisioner` | Separate account-token provisioning and Worker-secret handoff credentials | `production-cloudflare-token-bootstrap` |
 | `prd_pages_env` | Shared production runtime env vars | `production-site-ui`, `production-recipe-api`, `production-recipe-ingest` |
@@ -232,6 +233,7 @@ rules. Doppler remains the source for the values synchronized into them.
 | `preview-recipe-api` | `stg_recipe_api`, `stg_pages_env` | PR preview Worker/database jobs and preview cleanup |
 | `preview-site-ui` | `stg_site_ui`, `stg_pages_env` | PR preview Pages build/deploy and preview comment |
 | `preview-agent-access` | `ops_preview_agent_access` | Coding-agent credential rotation and one-run preview Playwright credentials |
+| `production-wedding-planner` | `ops_wedding_planner_prd` | Wedding Planner Worker deployment and migration |
 | `production-recipe-api` | `prd_recipe_api`, `prd_site_ui`, `prd_pages_env` | Production recipe API deploy |
 | `production-recipe-ingest` | `prd_recipe_ingest`, `prd_site_ui`, `prd_pages_env` | Production recipe ingest Worker deploy |
 | `production-site-ui` | `prd_site_ui`, `prd_pages_env` | Production UI CI/CD and Cloudflare Images health check |
