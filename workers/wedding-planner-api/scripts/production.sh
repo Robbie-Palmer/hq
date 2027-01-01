@@ -19,7 +19,7 @@ case "${1:-}" in
     ;;
   deploy)
     [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/main &&
-       "${DOPPLER_PROJECT:-}" == wedding-planner && "${DOPPLER_CONFIG:-}" == prd ]] ||
+       "${DOPPLER_PROJECT:-}" == personal-site && "${DOPPLER_CONFIG:-}" == ops_wedding_planner_prd ]] ||
       fail "Use the protected Wedding Planner production workflow."
     for name in BETTER_AUTH_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET WEDDING_ALLOWED_EMAILS WEDDING_HYPERDRIVE_ID CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN DATABASE_URL; do
       [[ -n "${!name:-}" ]] || fail "Missing production setting: $name"
