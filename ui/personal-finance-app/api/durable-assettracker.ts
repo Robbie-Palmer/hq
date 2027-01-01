@@ -6,7 +6,7 @@ import {
   revisionResultSchema,
   uuidSchema,
 } from "personal-finance-contracts/household-projection";
-import type { ZodType } from "zod";
+import { type ZodType, z } from "zod";
 import {
   type AssetTrackerData,
   AssetTrackerDataSchema,
@@ -80,6 +80,7 @@ import { applyPositionEdit } from "../domain/positionEdits";
 import { savePropertyProfile } from "../domain/recordedProperties";
 import { saveRetirementPlan } from "../domain/retirementPlan";
 import { saveSavingScenario } from "../domain/savingScenario";
+import { ExchangeRateObservationSchema } from "../domain/valuation";
 import { todayIsoDate } from "../lib/date";
 import type { AssetTrackerApi, AssetTrackerLoadResult } from "./assettracker";
 
@@ -188,6 +189,7 @@ export function createDurableAssetTrackerApi(
 ): AssetTrackerApi {
   let householdId: string | null = null;
   let projection: AssetTrackerData | null = null;
+  let demoRates: AssetTrackerData["exchangeRateObservations"];
   let revision = 0;
 
   async function request(path: string, init?: RequestInit): Promise<unknown> {
@@ -225,12 +227,16 @@ export function createDurableAssetTrackerApi(
   async function ensureHousehold(): Promise<string> {
     if (householdId) return householdId;
     if (mode === "demo") {
-      const session = await request("/demo-session", { method: "POST" });
-      householdId = uuidSchema.parse(
-        session && typeof session === "object" && "householdId" in session
-          ? session.householdId
-          : null,
-      );
+      const session = z
+        .object({
+          householdId: uuidSchema,
+          exchangeRateObservations: z
+            .array(ExchangeRateObservationSchema)
+            .optional(),
+        })
+        .parse(await request("/demo-session", { method: "POST" }));
+      householdId = session.householdId;
+      demoRates = session.exchangeRateObservations;
       return householdId;
     }
     const { households } = parseResponse(
@@ -274,6 +280,7 @@ export function createDurableAssetTrackerApi(
         : scope;
     const data = AssetTrackerDataSchema.parse({
       ...overlay,
+      ...(demoRates && { exchangeRateObservations: demoRates }),
       localDatasetId: activeHousehold,
       accounts: responses.accounts.accounts.map((account) => {
         const {
