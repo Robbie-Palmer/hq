@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 import {
   operationInvocation,
   recordPlanDigest,
@@ -24,6 +26,19 @@ function request(
 }
 
 describe("project stateful operation workflow driver", () => {
+  it("installs Wrangler before running Worker operations with provider credentials", () => {
+    const { jobs } = parse(readFileSync(".github/workflows/project-stateful-operations.yml", "utf8"));
+    const steps: { run?: string; if?: string; env?: Record<string, string> }[] = jobs.operate.steps;
+    const install = steps.findIndex(({ run }) => run === "mise run //:install");
+    const operate = steps.findIndex(({ env }) => env?.DOPPLER_TOKEN);
+    expect(install).toBeGreaterThanOrEqual(0);
+    expect(install).toBeLessThan(operate);
+    expect(steps[install]?.env).toBeUndefined();
+    expect(steps[install]?.if?.match(/'[^']+'/g)).toEqual([
+      "'preview-up'", "'production-apply'", "'production-rollback'",
+    ]);
+  });
+
   it.each([
     request("preview-up", { subject: "42" }),
     request("preview-cleanup", { subject: "42" }),
