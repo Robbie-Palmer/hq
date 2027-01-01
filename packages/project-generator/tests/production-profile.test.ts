@@ -233,6 +233,7 @@ describe("Personal Finance production profile", () => {
         },
         production: {
           github_environment: "production-personal-finance",
+          plan_github_environment: "production-personal-finance-plan",
           plan_secret_config_ref: "doppler://personal-finance/ops",
           apply_secret_config_ref: "doppler://personal-finance/apply",
         },
