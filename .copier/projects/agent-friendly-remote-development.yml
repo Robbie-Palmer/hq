@@ -29,14 +29,14 @@ blueprint:
           - target: system:agent-friendly-remote-development/infrastructure
             type: part_of
         source_paths:
-          - homelab/images/t3-code
+          - containers/images/t3-code-image
     system:
       id: system:agent-friendly-remote-development/infrastructure
       kind: system
       name: Agent-friendly Remote Development
       project: project:agent-friendly-remote-development
       source_paths:
-        - homelab/images/t3-code
+        - containers/images/t3-code-image
         - infra/remote-development
         - ui/content/projects/agent-friendly-remote-development
   components:
@@ -91,7 +91,7 @@ blueprint:
     - id: t3-code-image
       kind: container-image
       name: T3 Code workspace image
-      path: homelab/images/t3-code
+      path: containers/images/t3-code-image
       stable_id: component:agent-friendly-remote-development/t3-code-image
       tasks:
         - disposition: inherited
@@ -117,7 +117,7 @@ blueprint:
     enabled: false
   ownership:
     owned_paths:
-      - homelab/images/t3-code
+      - containers/images/t3-code-image
       - infra/remote-development
       - ui/content/projects/agent-friendly-remote-development
     structural_edits:

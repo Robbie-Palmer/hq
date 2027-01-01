@@ -5,7 +5,7 @@ on:
     paths:
       - ".config/mise/**"
       - ".github/actions/setup-mise/**"
-      - "homelab/images/t3-code/**"
+      - "containers/images/t3-code-image/**"
       - "packages/agent-auth-mcp/**"
       - "homelab/scripts/build-and-check-t3-image.sh"
       - "homelab/scripts/check-t3-image.sh"
@@ -19,7 +19,7 @@ on:
     paths:
       - ".config/mise/**"
       - ".github/actions/setup-mise/**"
-      - "homelab/images/t3-code/**"
+      - "containers/images/t3-code-image/**"
       - "packages/agent-auth-mcp/**"
       - "homelab/scripts/build-and-check-t3-image.sh"
       - "homelab/scripts/check-t3-image.sh"

@@ -28,7 +28,8 @@ components:
     template_ownership: "project"
   - id: "virgin-tv-remote"
     name: "Virgin TV remote"
-    kind: "python-service"
+    kind: "python-pipeline"
+    use_target_path: true
     template_ownership: "project"
 
 source_groups:

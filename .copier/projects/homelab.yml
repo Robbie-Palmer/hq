@@ -47,7 +47,7 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/images/shelfbridge
+          - containers/images/shelfbridge
       - id: component:homelab/virgin-tv-remote
         kind: component
         name: Virgin TV remote
@@ -56,7 +56,7 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/services/virgin-tv-remote
+          - python/apps/virgin-tv-remote
       - id: component:homelab/ansible
         kind: component
         name: Home Lab Ansible automation
@@ -103,6 +103,7 @@ blueprint:
       name: Home Lab
       project: project:homelab
       source_paths:
+        - containers/images/shelfbridge
         - homelab/.fluxschema.yml
         - homelab/.gitignore
         - homelab/README.md
@@ -112,16 +113,15 @@ blueprint:
         - homelab/flake.lock
         - homelab/flake.nix
         - homelab/hosts
-        - homelab/images/shelfbridge
         - homelab/k3s
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
         - homelab/scripts
-        - homelab/services/virgin-tv-remote
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
+        - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
         - ui/content/projects/homelab
@@ -219,7 +219,7 @@ blueprint:
     - id: shelfbridge
       kind: container-image
       name: Shelfbridge image
-      path: homelab/images/shelfbridge
+      path: containers/images/shelfbridge
       stable_id: component:homelab/shelfbridge
       tasks:
         - disposition: inherited
@@ -238,9 +238,9 @@ blueprint:
           name: typecheck-or-compile
       template_ownership: project
     - id: virgin-tv-remote
-      kind: python-service
+      kind: python-pipeline
       name: Virgin TV remote
-      path: homelab/services/virgin-tv-remote
+      path: python/apps/virgin-tv-remote
       stable_id: component:homelab/virgin-tv-remote
       tasks:
         - disposition: inherited
@@ -296,9 +296,9 @@ blueprint:
     enabled: false
   ownership:
     owned_paths:
-      - homelab/images/shelfbridge
+      - containers/images/shelfbridge
       - homelab/k3s
-      - homelab/services/virgin-tv-remote
+      - python/apps/virgin-tv-remote
       - shell/apps/personal-archive-backup
       - shell/apps/remote-development-backup
       - ui/content/projects/homelab

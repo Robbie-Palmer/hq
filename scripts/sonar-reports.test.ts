@@ -325,8 +325,13 @@ it("runs only the finance projects that use a changed test helper", () => {
   ]);
 });
 
-it("checks Home Lab when a backup application changes", () => {
-  expect(plan(["shell/apps/remote-development-backup/inventory.json"], "pull_request").homelab).toBe(true);
+it.each([
+  "shell/apps/remote-development-backup/inventory.json",
+  "containers/images/t3-code-image/Dockerfile",
+  "containers/images/shelfbridge/reliability.patch",
+  "python/apps/virgin-tv-remote/app.py",
+])("checks Home Lab for changes to %s", (file) => {
+  expect(plan([file], "pull_request").homelab).toBe(true);
 });
 
 it("skips unrelated suites on PRs and retains full baseline and fallback runs", () => {

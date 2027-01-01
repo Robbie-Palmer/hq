@@ -18,7 +18,6 @@ components:
     name: "T3 Code workspace image"
     kind: "container-image"
     template_ownership: "project"
-    migration_name: "t3-code"
 
 layers:
   - layer: "governance"

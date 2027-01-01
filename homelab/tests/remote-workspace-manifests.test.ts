@@ -843,7 +843,7 @@ test("the t3 bootstrap defaults every Codex home to Sol with high reasoning", ()
       T3CODE_HOME: t3Home,
     };
     const scriptPath = fileURLToPath(
-      new URL("../images/t3-code/bootstrap-settings.mjs", import.meta.url),
+      new URL("../../containers/images/t3-code-image/bootstrap-settings.mjs", import.meta.url),
     );
     run(process.execPath, [scriptPath], undefined, environment);
     const firstConfig = readFileSync(configPath, "utf8");
@@ -1582,7 +1582,7 @@ printf '%s\\n' \\
 
 test("the T3 Code collector is host-bound and default-deny before PostHog export", () => {
   const imagePackage = JSON.parse(
-    readFileSync(new URL("../images/t3-code/package.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../containers/images/t3-code-image/package.json", import.meta.url), "utf8"),
   ) as { dependencies: Record<string, string> };
   const collectorPath = new URL(
     "../hosts/remote-development/opentelemetry-collector.yaml",
@@ -3132,7 +3132,7 @@ test("the Vector Pathologize image loader verifies its digest-qualified alias", 
 
 test("the Vector workspace image provides the required glibc version", () => {
   const dockerfile = readFileSync(
-    new URL("../images/t3-code/Dockerfile", import.meta.url),
+    new URL("../../containers/images/t3-code-image/Dockerfile", import.meta.url),
     "utf8",
   );
   const imageCheck = readFileSync(
@@ -3140,7 +3140,7 @@ test("the Vector workspace image provides the required glibc version", () => {
     "utf8",
   );
   const packagePins = readFileSync(
-    new URL("../images/t3-code/bindep.txt", import.meta.url),
+    new URL("../../containers/images/t3-code-image/bindep.txt", import.meta.url),
     "utf8",
   );
   const renovateConfig = readFileSync(
@@ -4463,7 +4463,7 @@ test("the remote overlay isolates durable data from rebuildable caches", () => {
     "t3-code",
   );
   const imageManifest = JSON.parse(
-    readFileSync(new URL("../images/t3-code/package.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../containers/images/t3-code-image/package.json", import.meta.url), "utf8"),
   ) as { dependencies: { t3: string } };
   const expectedT3Image = new RegExp(
     `^ghcr\\.io/robbie-palmer/t3-code:${imageManifest.dependencies.t3.replaceAll(".", "\\.")}-agent-tools-\\d+$`,

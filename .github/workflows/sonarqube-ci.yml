@@ -166,6 +166,9 @@ jobs:
       - name: Test backup applications
         run: "mise run //homelab:remote-backup-test ::: //homelab:personal-archive-test"
 
+      - name: Test the Virgin TV controller and browser
+        run: mise run //python/apps/virgin-tv-remote:test
+
       - name: Evaluate NixOS definitions
         run: mise run //homelab:nix-flake-check
 

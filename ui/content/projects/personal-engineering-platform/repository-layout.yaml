@@ -167,14 +167,6 @@ component_kinds:
     mise_config_root: true
     pnpm_workspace_package: true
     task_ownership: inherited
-  - id: "python-service"
-    description: "Project-owned Python service with a container build and pinned runtime requirements."
-    technology: "python"
-    directory: "homelab/services/{component}"
-    migration_only: true
-    mise_config_root: true
-    pnpm_workspace_package: false
-    task_ownership: inherited
   - id: "python-pipeline"
     description: "A Python application, pipeline, training job, or evaluation."
     technology: "python"
@@ -302,7 +294,6 @@ component_kinds:
   - id: "container-image"
     technology: "containers"
     directory: "containers/images/{component}"
-    migration_directories: [ "homelab/images/{component}" ]
     mise_config_root: false
     pnpm_workspace_package: false
     task_ownership: inherited
@@ -341,11 +332,11 @@ shared_manifests:
 workspace_policy:
   node_workspace: "pnpm-workspace.yaml"
   node_lockfile: "pnpm-lock.yaml"
-  standalone_node_roots: [ "homelab/images/t3-code" ]
+  standalone_node_roots: [ "containers/images/t3-code-image" ]
   approved_npm_lockfiles:
-    - "homelab/images/t3-code/package-lock.json"
+    - "containers/images/t3-code-image/package-lock.json"
     - "packages/agent-auth-mcp/package-lock.json"
-  local_mise_roots: [ "homelab/images/t3-code" ]
+  local_mise_roots: [ "containers/images/t3-code-image" ]
   technology_roots:
     - { id: "typescript", directory: "typescript", workspace: "pnpm" }
     - { id: "python", directory: "python", workspace: "uv" }

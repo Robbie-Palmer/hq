@@ -14,7 +14,7 @@ docker --context "colima-$profile" build \
   --platform linux/arm64 \
   --pull=false \
   --tag "$image" \
-  "$repository_root/homelab/images/shelfbridge"
+  "$repository_root/containers/images/shelfbridge"
 
 docker --context "colima-$profile" image inspect "$image" >/dev/null
 echo "$image"
