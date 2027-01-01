@@ -1,0 +1,56 @@
+---
+title: "ADR 053: Publish JavaScript and Python packages through native registries"
+date: "2027-01-01"
+status: "Proposed"
+implements_product_decisions:
+  - "personal-engineering-platform:002-manage-project-artifacts-through-portable-contracts"
+---
+
+## Decision
+
+Use an npm-compatible registry for JavaScript and a Python
+[Simple Repository API](https://packaging.python.org/en/latest/specifications/simple-repository-api/)
+index for Python. Each is authoritative for its package names, versions,
+files and release state. Neither package type has a second canonical
+identity in OCI. This decision leaves public and private hosts open.
+
+## Context
+
+A consumer asking for a compatible version has yet to choose bytes.
+npm and pnpm use registry metadata, distribution tags and
+[dependency ranges](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/)
+to resolve a graph. A publisher can [deprecate a version](https://docs.npmjs.com/cli/v11/commands/npm-deprecate/)
+while an existing lockfile still installs it with a warning.
+
+pip and uv need the available distributions, Python constraints and
+dependency metadata. A single release can have several wheels for different
+interpreters, ABIs and platforms. Resolvers normally skip yanked files
+during fresh resolution, while exact pins may still select them. Configure
+[uv sources](https://docs.astral.sh/uv/concepts/indexes/) explicitly and give
+[pip](https://pip.pypa.io/en/stable/cli/pip_install/) one trusted index or
+curated mirror for private names. Mixing indexes can select an unintended
+public package with the same name.
+
+## Consequences
+
+Keep normal install commands and native discovery. Commit the consuming
+application's lockfile or hashed requirements. In CI use frozen installs
+such as [pnpm install --frozen-lockfile](https://pnpm.io/cli/install) or
+uv sync --locked. Check registry integrity values and file hashes. Verify
+the signing identity and build provenance separately and retain an SBOM
+bound to each released digest.
+
+An OCI bundle can carry an immutable snapshot for offline transfer.
+Include the locked dependency closure for each target, original files,
+hashes, release state at capture and verification material. Pull by digest
+with ORAS, verify before extraction and populate a local npm mirror or
+Python wheelhouse. Test installation with the network disabled. A warm
+cache alone gives no guarantee that every target's files are present.
+Refresh revocations and withdrawal metadata before reusing a snapshot.
+
+An OCI-backed adapter would have to serve both native protocols, keep
+search and version metadata current and propagate withdrawals. None of
+the four clients resolves that graph directly through ORAS. Operating
+that translation adds a second place for release state to drift. Revisit
+if supported clients gain those semantics or a deployment requires a
+disconnected mirror that native tooling cannot supply.
