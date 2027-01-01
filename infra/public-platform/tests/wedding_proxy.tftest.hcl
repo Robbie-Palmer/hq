@@ -27,14 +27,14 @@ run "dedicated_wedding_origins_and_tokens" {
     target = [cloudflare_pages_project.personal_site]
   }
   variables {
-    wedding_planner_production_proxy = { origin = "https://wedding.example.test", client_id = "host", client_secret = "host-test" }
+    wedding_planner_production_proxy = { origin = "https://wedding-planner-api.robbiepalmer95.workers.dev", client_id = "host", client_secret = "host-test" }
     wedding_planner_preview_proxy    = { origin = "https://wedding-pr-{pr}.example.test", client_id = "preview", client_secret = "preview-test" }
   }
   assert {
     condition = (
       cloudflare_pages_project.personal_site.deployment_configs[0].production[0].secrets["WEDDING_ACCESS_CLIENT_ID"] == "host" &&
       cloudflare_pages_project.personal_site.deployment_configs[0].preview[0].secrets["WEDDING_ACCESS_CLIENT_SECRET"] == "preview-test" &&
-      cloudflare_pages_project.personal_site.deployment_configs[0].production[0].environment_variables["WEDDING_PLANNER_API_URL"] == "https://wedding.example.test" &&
+      cloudflare_pages_project.personal_site.deployment_configs[0].production[0].environment_variables["WEDDING_PLANNER_API_URL"] == "https://wedding-planner-api.robbiepalmer95.workers.dev" &&
       cloudflare_pages_project.personal_site.deployment_configs[0].preview[0].environment_variables["WEDDING_PLANNER_API_PREVIEW_ORIGIN_TEMPLATE"] == "https://wedding-pr-{pr}.example.test" &&
       !contains(keys(cloudflare_pages_project.personal_site.deployment_configs[0].preview[0].environment_variables), "WEDDING_PLANNER_API_URL")
     )
@@ -48,7 +48,7 @@ run "reject_finance_token_reuse" {
     target = [cloudflare_pages_project.personal_site]
   }
   variables {
-    wedding_planner_production_proxy = { origin = "https://wedding.example.test", client_id = "prod-id", client_secret = "prod-example" }
+    wedding_planner_production_proxy = { origin = "https://wedding-planner-api.robbiepalmer95.workers.dev", client_id = "prod-id", client_secret = "prod-example" }
   }
   expect_failures = [cloudflare_pages_project.personal_site]
 }
@@ -62,4 +62,15 @@ run "reject_fixed_preview_origin" {
     wedding_planner_preview_proxy = { origin = "https://wedding.example.test", client_id = "host", client_secret = "host-test" }
   }
   expect_failures = [var.wedding_planner_preview_proxy]
+}
+
+run "reject_unprotected_production_origin" {
+  command = plan
+  plan_options {
+    target = [cloudflare_pages_project.personal_site]
+  }
+  variables {
+    wedding_planner_production_proxy = { origin = "https://other.example.test", client_id = "host", client_secret = "host-test" }
+  }
+  expect_failures = [var.wedding_planner_production_proxy]
 }

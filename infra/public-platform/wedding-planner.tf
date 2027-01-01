@@ -7,11 +7,11 @@ variable "wedding_planner_production_proxy" {
 
   validation {
     condition = var.wedding_planner_production_proxy == null ? true : (
-      can(regex("^https://[A-Za-z0-9.-]+$", var.wedding_planner_production_proxy.origin)) &&
+      var.wedding_planner_production_proxy.origin == "https://wedding-planner-api.robbiepalmer95.workers.dev" &&
       trimspace(var.wedding_planner_production_proxy.client_id) != "" &&
       trimspace(var.wedding_planner_production_proxy.client_secret) != ""
     )
-    error_message = "Provide an HTTPS origin without a path and both production Wedding Planner Access credentials."
+    error_message = "Use the protected production Wedding Planner Worker origin and both Access credentials."
   }
 }
 

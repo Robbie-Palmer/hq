@@ -53,7 +53,11 @@ run = "pnpm exec wrangler dev --config wrangler.browser.toml --local --ip 127.0.
 [tasks."deploy:check"]
 description = "Bundle production Worker settings with fictional secrets and no remote writes"
 depends = ["install"]
-run = "bash scripts/production.sh check"
+run = ["bash scripts/production.test.sh", "bash scripts/production.sh check"]
+
+[tasks."deploy:preflight"]
+description = "Validate production settings without migrating or deploying"
+run = "doppler run --project personal-site --config ops_wedding_planner_prd --no-fallback -- bash scripts/production.sh preflight"
 
 [tasks."deploy:production"]
 description = "Migrate PostgreSQL and release the production Worker from the reviewed main workflow"
