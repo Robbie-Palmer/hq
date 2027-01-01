@@ -26,6 +26,7 @@ capabilities:
     cleanup: {{ operations.preview.cleanup | tojson }}
 production:
   github_environment: {{ operations.production.github_environment | tojson }}
+  plan_github_environment: {{ operations.production.plan_github_environment | default(operations.production.github_environment) | tojson }}
   plan_secret_config_ref: {{ operations.production.plan_secret_config_ref | tojson }}
   apply_secret_config_ref: {{ operations.production.apply_secret_config_ref | tojson }}
   terraform:

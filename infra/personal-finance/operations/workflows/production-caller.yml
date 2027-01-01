@@ -28,7 +28,7 @@ jobs:
     with:
       action: production-plan
       operations_root: "infra/personal-finance"
-      github_environment: "production-personal-finance"
+      github_environment: "production-personal-finance-plan"
       secret_config_ref: "doppler://personal-finance/ops"
       checkout_ref: ${{ github.sha }}
       plan_artifact: personal-finance-app-production-plan

@@ -45,6 +45,13 @@ assert_succeeds env PATH="$check_only_bin" PERSONAL_FINANCE_TOKEN_HANDOFF_CHECK_
 [[ "$(grep -c '^Would install a scoped token' "$temp_dir/stdout")" == "6" ]] \
   || fail "service-token handoff did not cover all six configs"
 
+# Stop before Terraform runs and verify the plan cannot use the apply environment.
+plan_driver=(env -u TERRAFORM_PLAN_AGE_RECIPIENT OPERATIONS_SECRET_CONFIG_REF=doppler://personal-finance/ops)
+assert_fails "${plan_driver[@]}" OPERATIONS_GITHUB_ENVIRONMENT=production-personal-finance-plan bash "$operations_driver" production-plan
+grep -Fq "Missing required environment variable: TERRAFORM_PLAN_AGE_RECIPIENT" "$temp_dir/stderr"
+assert_fails "${plan_driver[@]}" OPERATIONS_GITHUB_ENVIRONMENT=production-personal-finance bash "$operations_driver" production-plan
+grep -Fq "Expected GitHub environment 'production-personal-finance-plan'" "$temp_dir/stderr"
+
 workflow_root="$repository_root/.github/workflows"
 grep -Fq "production-personal-finance-plan" "$workflow_root/personal-finance-operations-production.yml"
 grep -Fq 'secrets.PROJECT_PRODUCTION_PLAN_DOPPLER_TOKEN' "$workflow_root/personal-finance-operations-production.yml"

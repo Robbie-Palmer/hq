@@ -5,6 +5,7 @@ project_id="personal-finance-app"
 preview_environment="preview-personal-finance"
 preview_secret_ref="doppler://personal-finance-operations/preview"
 production_environment="production-personal-finance"
+production_plan_environment="production-personal-finance-plan"
 production_plan_secret_ref="doppler://personal-finance/ops"
 production_apply_secret_ref="doppler://personal-finance/apply"
 operations_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -289,7 +290,7 @@ case "$command_name" in
     run_with_evidence "preview-cleanup" "pr-$PR_NUMBER" preview_cleanup
     ;;
   production-plan)
-    require_context "$production_environment" "$production_plan_secret_ref"
+    require_context "$production_plan_environment" "$production_plan_secret_ref"
     run_with_evidence "production-plan" "production" production_plan
     ;;
   production-apply)
