@@ -54,6 +54,14 @@ depends = ["//infra/public-platform:init"]
 run = "bash scripts/doppler-terraform-env.sh terraform plan -out .planfile"
 outputs = [".planfile"]
 
+[tasks."check:automatic-plan"]
+description = "Reject unsafe changes in the saved Public Platform deployment plan"
+run = "bash scripts/check-automatic-plan.sh"
+
+[tasks."test:automatic-plan"]
+description = "Test the automatic deployment guard without provider credentials"
+run = "bash scripts/test-automatic-plan.sh"
+
 [tasks.apply]
 description = "Apply Terraform changes"
 depends = ["//infra/public-platform:init"]
