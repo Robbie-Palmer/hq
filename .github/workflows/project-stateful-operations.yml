@@ -86,6 +86,10 @@ jobs:
           name: ${{ inputs.plan_artifact }}
           path: ${{ inputs.operations_root }}/operations/evidence
 
+      - name: Install finance Worker tooling before loading deployment credentials
+        if: inputs.operations_root == 'infra/personal-finance' && (inputs.action == 'production-apply' || inputs.action == 'production-rollback' || inputs.action == 'preview-up' || inputs.action == 'preview-cleanup')
+        run: mise run //workers/personal-finance-api:install
+
       - name: Run generated operation
         env:
           ACTION: ${{ inputs.action }}
