@@ -22,7 +22,7 @@ export function useFundMarket(
     const request = new AbortController();
     async function load() {
       try {
-        const response = await fetch(`/api/finance/v1/funds/${isin}`, {
+        const response = await fetch(`/api/v1/funds/${isin}`, {
           signal: request.signal,
           credentials: "same-origin",
         });

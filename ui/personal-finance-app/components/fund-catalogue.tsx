@@ -13,7 +13,7 @@ import {
 } from "../domain/fundCatalogue";
 import { useDemoSession } from "./demo-session";
 
-const path = "/api/finance/v1/fund-catalogue";
+const path = "/api/v1/fund-catalogue";
 const empty: PersonalCatalogue = { revision: 0, entries: [], allocations: [] };
 export function useCatalogue() {
   const demo = useDemoSession();

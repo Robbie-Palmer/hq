@@ -45,6 +45,7 @@ additional_roots:
   - "pyproject.toml"
   - "renovate.json"
   - "scripts"
+  - "shell"
   - "sonar-project.properties"
   - "t3.json"
   - "uv.lock"

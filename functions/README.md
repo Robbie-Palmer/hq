@@ -26,7 +26,8 @@ the browser can use the same session cookies and CSRF origin checks as auth.
 
 **File:** `api/finance/[[path]].ts`
 
-Proxies Personal Finance authentication and versioned data requests through
+The Long Sum forwards `/api/auth/*` and `/api/v1/*` unchanged.
+This shared-site proxy forwards authentication and versioned data requests through
 the site origin. `/api/finance/auth/*` retains its path for Better Auth;
 `/api/finance/v1/*` maps to the Worker's `/api/v1/*` contract. Production and
 canonical PR aliases use separate Worker origins configured by

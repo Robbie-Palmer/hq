@@ -189,6 +189,7 @@ const statefulPreviewOperationsSchema = z
 const statefulProductionOperationsSchema = z
   .object({
     github_environment: z.string().min(1),
+    plan_github_environment: z.string().min(1).optional(),
     plan_secret_config_ref: dopplerReferenceSchema,
     apply_secret_config_ref: dopplerReferenceSchema,
     migrate: statefulHookCommandSchema,

@@ -36,4 +36,4 @@ jobs:
       - name: Apply migrations, publish the Worker and verify the active version
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
-        run: doppler run --project wedding-planner --config prd --no-fallback -- mise run //workers/wedding-planner-api:deploy:production
+        run: doppler run --project personal-site --config ops_wedding_planner_prd --no-fallback -- mise run //workers/wedding-planner-api:deploy:production

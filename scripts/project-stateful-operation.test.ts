@@ -29,14 +29,16 @@ describe("project stateful operation workflow driver", () => {
   it("installs Wrangler before running Worker operations with provider credentials", () => {
     const { jobs } = parse(readFileSync(".github/workflows/project-stateful-operations.yml", "utf8"));
     const steps: { run?: string; if?: string; env?: Record<string, string> }[] = jobs.operate.steps;
-    const install = steps.findIndex(({ run }) => run === "mise run //:install");
+    const install = steps.findIndex(({ run }) => run === "mise run //workers/personal-finance-api:install");
     const operate = steps.findIndex(({ env }) => env?.DOPPLER_TOKEN);
     expect(install).toBeGreaterThanOrEqual(0);
     expect(install).toBeLessThan(operate);
     expect(steps[install]?.env).toBeUndefined();
-    expect(steps[install]?.if?.match(/'[^']+'/g)).toEqual([
-      "'preview-up'", "'production-apply'", "'production-rollback'",
-    ]);
+    expect(steps[install]?.if).toBe(
+      "inputs.operations_root == 'infra/personal-finance' && " +
+        "(inputs.action == 'production-apply' || inputs.action == 'production-rollback' || " +
+        "inputs.action == 'preview-up' || inputs.action == 'preview-cleanup')",
+    );
   });
 
   it.each([

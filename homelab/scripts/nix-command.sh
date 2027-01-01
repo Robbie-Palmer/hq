@@ -18,7 +18,12 @@ nix_image="nixos/nix@sha256:c7cc6c8cb5d81bed19997247629604708fda95c99c43ac362daa
 if [[ ${1:-} == flake && ${2:-} == check ]]; then
   cd "${homelab_dir}/.."
   git ls-files -z -- homelab shell/apps/remote-development-backup |
-    COPYFILE_DISABLE=1 tar --null -T - -cf - |
+    while IFS= read -r -d '' file; do
+      if [[ -f "$file" || -L "$file" ]]; then
+        printf '%s\0' "$file"
+      fi
+    done |
+    COPYFILE_DISABLE=1 tar --no-recursion --null -T - -cf - |
     docker run --rm -i \
       -e "NIX_CONFIG=experimental-features = nix-command flakes" \
       -v personal-site-nix-store:/nix \
@@ -27,7 +32,6 @@ if [[ ${1:-} == flake && ${2:-} == check ]]; then
       bash -ec 'tar -xf - && mv shell/apps/remote-development-backup homelab/backup-app && cd homelab && exec nix "$@"' bash "$@"
   exit 0
 fi
-
 
 docker run --rm \
   -e "NIX_CONFIG=experimental-features = nix-command flakes" \

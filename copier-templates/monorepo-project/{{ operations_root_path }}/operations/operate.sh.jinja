@@ -5,6 +5,7 @@ project_id={{ blueprint.project.id | tojson }}
 preview_environment={{ blueprint.rollout.stateful_operations.preview.github_environment | tojson }}
 preview_secret_ref={{ blueprint.rollout.stateful_operations.preview.secret_config_ref | tojson }}
 production_environment={{ blueprint.rollout.stateful_operations.production.github_environment | tojson }}
+production_plan_environment={{ blueprint.rollout.stateful_operations.production.plan_github_environment | default(blueprint.rollout.stateful_operations.production.github_environment) | tojson }}
 production_plan_secret_ref={{ blueprint.rollout.stateful_operations.production.plan_secret_config_ref | tojson }}
 production_apply_secret_ref={{ blueprint.rollout.stateful_operations.production.apply_secret_config_ref | tojson }}
 operations_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -274,7 +275,7 @@ case "$command_name" in
     run_with_evidence "preview-cleanup" "pr-$PR_NUMBER" preview_cleanup
     ;;
   production-plan)
-    require_context "$production_environment" "$production_plan_secret_ref"
+    require_context "$production_plan_environment" "$production_plan_secret_ref"
     run_with_evidence "production-plan" "production" production_plan
     ;;
   production-apply)
