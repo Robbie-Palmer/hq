@@ -10,9 +10,11 @@ remote=(ssh "${VECTOR_DEVELOPMENT_SSH_OPTIONS[@]}" "$target")
 [[ -t 0 ]] || { echo "Start this task in a private terminal." >&2; exit 1; }
 [[ $("${remote[@]}" hostname) == vector-development ]]
 case ${1:-} in
-  pass)
+  pass|renew)
+    command='proton-agent enrol t3-vector && proton-agent check'
+    if [[ $1 == renew ]]; then command='proton-agent renew'; fi
     read -r -p "Press Enter when ready to approve Vector's Proton Pass sign-in (10 minutes). "
-    "${remote[@]}" "su - robbie -c 'proton-agent enrol t3-vector && proton-agent check'" 2>&1 |
+    "${remote[@]}" "su - robbie -c '$command'" 2>&1 |
       while IFS= read -r line || [[ -n $line ]]; do
         case $line in
           https://account.proton.me/*)
@@ -30,7 +32,7 @@ case ${1:-} in
     exit 0
     ;;
   bridge) ;;
-  *) echo "Expected pass or bridge." >&2; exit 2 ;;
+  *) echo "Expected pass, renew or bridge." >&2; exit 2 ;;
 esac
 
 "${remote[@]}" test -x /etc/profiles/per-user/robbie/bin/proton-bridge-session

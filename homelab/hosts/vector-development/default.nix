@@ -535,6 +535,7 @@ in
           protonPassCli
           pkgs.systemd
           pkgs.gnugrep
+          pkgs.gnused
           pkgs.coreutils
         ];
         text = builtins.readFile ../../scripts/proton-agent.sh;

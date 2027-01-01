@@ -347,6 +347,10 @@ run = "bash scripts/rebuild-vector-development.sh"
 description = "Enrol and check Vector's Pass agent over a private SSH terminal"
 run = "bash scripts/vector-proton-login.sh pass"
 
+[tasks.vector-proton-agent-renew]
+description = "Renew and verify Vector's current Pass agent before it expires"
+run = "bash scripts/vector-proton-login.sh renew"
+
 [tasks.vector-proton-bridge-login]
 description = "Sign into Vector's local Mail Bridge over a private SSH terminal"
 run = "bash scripts/vector-proton-login.sh bridge"
@@ -802,7 +806,7 @@ run = "kubectl kustomize k3s/overlays/remote-development"
 
 [tasks.k3s-test-remote]
 description = "Test rendered workspace structure, isolation controls, and Kubernetes schemas"
-depends = ["//:install", "vector-image-import-test"]
+depends = ["//:install", "vector-image-import-test", "proton-agent-test"]
 run = '''
 pnpm exec tsc --project tsconfig.json
 pnpm exec tsx --test tests/remote-workspace-manifests.test.ts

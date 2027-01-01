@@ -5,13 +5,13 @@ set -euo pipefail
 umask 077
 
 usage() {
-  echo 'Usage: proton-agent enrol NAME | check | run "audit reason" COMMAND [ARG ...]' >&2
+  echo 'Usage: proton-agent enrol NAME | renew | check | run "audit reason" COMMAND [ARG ...]' >&2
   exit 2
 }
 
 case ${1:-} in
   enrol) [[ $# == 2 && $2 =~ ^[a-zA-Z0-9_-]+$ ]] || usage ;;
-  check) [[ $# == 1 ]] || usage ;;
+  check|renew) [[ $# == 1 ]] || usage ;;
   run) [[ $# -ge 3 && -n $2 ]] || usage ;;
   *) usage ;;
 esac
@@ -81,9 +81,28 @@ fi
 
 token=$(read_token) || { echo 'Check local credential access or enrol this host.' >&2; exit 1; }
 [[ -n $token ]] || exit 1
-PROTON_PASS_PERSONAL_ACCESS_TOKEN="$token" pass-cli login >/dev/null
-unset token
-if [[ $1 == check ]]; then
+login_agent() {
+  PROTON_PASS_PERSONAL_ACCESS_TOKEN="$token" pass-cli login >/dev/null
+  unset token
+}
+login_agent
+if [[ $1 == renew ]]; then
+  # Bind rotation to the agent this machine actually authenticated as.
+  name=$(pass-cli info --output json |
+    sed -nE 's/.*"personal_access_token_name"[[:space:]]*:[[:space:]]*"\[Agent\] ([a-zA-Z0-9_-]+)".*/\1/p')
+  [[ $name =~ ^[a-zA-Z0-9_-]+$ ]] || { echo 'Could not identify the local agent.' >&2; exit 1; }
+  pass-cli logout --force >/dev/null
+  echo "Approve the owner sign-in to renew $name for one month."
+  pass-cli login
+  token=$(pass-cli agent renew "$name" --expiration 1m --output human)
+  if ! save_token "$name"; then
+    echo "Could not save the rotated token. Revoke $name in Pass and enrol again." >&2
+    exit 1
+  fi
+  pass-cli logout --force >/dev/null
+  login_agent
+fi
+if [[ $1 == check || $1 == renew ]]; then
   export PROTON_PASS_AGENT_REASON='Verify the synthetic login in the agent vault'
   export CANARY="pass://$vault/Canary/password"
   # The child shell checks the resolved value without printing it.

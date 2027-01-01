@@ -55,6 +55,21 @@ that the agent can resolve the dummy password without printing it.
 On Linux outside NixOS the launcher also needs `secret-tool` and a running
 Secret Service. Never put a token in Nix, Ansible facts or shell history.
 
+### Renew before expiry
+
+Check the expiry dates in Pass under **Settings → Access tokens**.
+Allow a few days before each one-month token expires. Run
+`proton-agent renew` on the Mac and Ubuntu desktop. For Vector, run
+`mise //homelab:vector-proton-agent-renew` from the operator laptop.
+Approve each owner sign-in separately. The launcher identifies the agent
+from the current token, replaces the stored credential, signs out of
+the owner session and checks the new token against `Canary`.
+
+[Proton invalidates the old token immediately](https://developer.proton.me/pass-cli/reference/agent)
+and keeps the agent's grants. If the token already expired or saving
+the replacement failed, revoke any remaining entry in Pass and repeat
+enrolment on the affected host. Mail Bridge has its own session.
+
 ### Run a trusted command
 
 Pass a reason for the audit log and supply only the required references.
