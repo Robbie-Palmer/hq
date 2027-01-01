@@ -214,6 +214,12 @@ and receipt record the group as a component. Its paths must match the source
 inventory and cannot overlap another group or a component directory.
 Copier does not gain permission to rewrite or move these paths.
 
+For a project-owned uv member under `data-products/<namespace>/<product>`,
+use `kind: python-data-product` with `product_key: [namespace, product]` and
+`template_ownership: project`. Both key parts must be lowercase slugs. The
+component ID stays independent of the path. The final layout preserves both
+parts under `python/data-products/`.
+
 ## Move an adopted component
 
 Run profile reconciliation after changing the layout for an existing component.

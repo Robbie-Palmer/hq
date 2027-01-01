@@ -64,6 +64,9 @@ projects:
   - id: inbox-signal
     kind: application
     catalog_record: system:inbox-signal/application
+  - id: pathologize
+    kind: data-pipeline
+    catalog_record: system:pathologize/data-pipeline
 
 component_kinds:
   - id: "ui"
@@ -124,6 +127,14 @@ component_kinds:
     technology: "python"
     directory: "python/apps/{component}"
     migration_directories: [ "ml-pipelines/{component}" ]
+    mise_config_root: true
+    pnpm_workspace_package: false
+    task_ownership: inherited
+  - id: "python-data-product"
+    description: "A project-owned uv workspace member identified by namespace and product."
+    technology: "python"
+    directory: "python/data-products/{component}"
+    migration_directories: [ "data-products/{component}" ]
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited
