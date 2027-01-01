@@ -56,6 +56,27 @@ let
     text = builtins.readFile ./scripts/vector-power-control.bash;
   };
   t3CodeDesktop = pkgs.callPackage ../../packages/t3-code-desktop.nix { };
+  # The 26.05 package predates the agent commands. Keep its Linux patching
+  # and version check while using Proton's published x86_64 release.
+  protonPassCli = pkgs.proton-pass-cli.overrideAttrs (final: _: {
+    version = "2.8.2";
+    src = pkgs.fetchurl {
+      url = "https://proton.me/download/pass-cli/${final.version}/pass-cli-linux-x86_64";
+      hash = "sha256-wj3VrLWsvGamoZdBwuPzYIDpScLnU+I+z0ztlbjL5VU=";
+    };
+  });
+  protonBridgeSession = pkgs.writeShellApplication {
+    name = "proton-bridge-session";
+    runtimeInputs = with pkgs; [
+      bash
+      coreutils
+      dbus
+      gnome-keyring
+      protonmail-bridge
+      systemd
+    ];
+    text = builtins.readFile ./scripts/proton-bridge-session.bash;
+  };
   msiEc = config.boot.kernelPackages.callPackage ../../packages/msi-ec.nix { };
   nvidiaContainerTools = lib.getOutput "tools" config.hardware.nvidia-container-toolkit.package;
   tomlFormat = pkgs.formats.toml { };
@@ -488,7 +509,40 @@ in
     rtkit.enable = true;
   };
 
+  systemd.services.vector-proton-bridge = {
+    description = "Operator's loopback Proton Mail Bridge";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    unitConfig.ConditionPathExists = "/home/${config.homelab.hostLifecycle.operator.name}/.local/share/homelab/mail-bridge/enabled";
+    serviceConfig = {
+      User = config.homelab.hostLifecycle.operator.name;
+      ExecStart = "${protonBridgeSession}/bin/proton-bridge-session serve";
+      Restart = "on-failure";
+      RestartSec = 30;
+      PrivateTmp = true;
+      UMask = "0077";
+    };
+  };
+
   users = {
+    users.${config.homelab.hostLifecycle.operator.name}.packages = [
+      protonPassCli
+      (pkgs.writeShellApplication {
+        name = "proton-agent";
+        runtimeEnv.PROTON_AGENT_STORE = "systemd";
+        runtimeInputs = [
+          protonPassCli
+          pkgs.systemd
+          pkgs.gnugrep
+          pkgs.coreutils
+        ];
+        text = builtins.readFile ../../scripts/proton-agent.sh;
+      })
+      pkgs.protonmail-bridge
+      protonBridgeSession
+      pkgs.protonmail-bridge-gui
+    ];
     groups.atticd.gid = 2001;
     groups.t3code.gid = 2000;
     users.atticd = {

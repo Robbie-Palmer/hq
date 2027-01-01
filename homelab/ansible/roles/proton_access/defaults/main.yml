@@ -1,0 +1,2 @@
+---
+proton_access_brew_prefix: "{{ '/opt/homebrew' if ansible_facts.architecture == 'arm64' else '/usr/local' }}"

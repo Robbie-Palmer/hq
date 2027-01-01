@@ -1,0 +1,45 @@
+---
+- name: Confirm Proton access tools are being installed on macOS
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == "Darwin"
+    fail_msg: Proton access tools require macOS.
+
+- name: Install Proton Pass CLI
+  ansible.builtin.command:
+    argv:
+      - "{{ proton_access_brew_prefix }}/bin/brew"
+      - install
+      - --formula
+      - proton-pass-cli
+    creates: "{{ proton_access_brew_prefix }}/bin/pass-cli"
+
+- name: Install Proton Mail Bridge
+  ansible.builtin.command:
+    argv:
+      - "{{ proton_access_brew_prefix }}/bin/brew"
+      - install
+      - --cask
+      - proton-mail-bridge
+    creates: /Applications/Proton Mail Bridge.app
+
+- name: Install the restricted Proton agent launcher
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../scripts/proton-agent.sh"
+    dest: "{{ proton_access_brew_prefix }}/bin/proton-agent"
+    mode: "0755"
+    validate: /bin/bash -n %s
+
+- name: Ensure the operator LaunchAgents directory exists
+  ansible.builtin.file:
+    path: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents"
+    state: directory
+    mode: "0755"
+
+- name: Open Proton Mail Bridge at graphical login
+  ansible.builtin.copy:
+    src: homelab.proton-mail-bridge.plist
+    dest: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents/homelab.proton-mail-bridge.plist"
+    mode: "0644"
+    validate: /usr/bin/plutil -lint %s
+  notify: Open Proton Mail Bridge for first sign-in

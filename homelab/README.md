@@ -18,6 +18,89 @@ development plane. [ADR 025](/projects/homelab/adrs/025-graphical-nixos-developm
 records its architecture, and its installation and commissioning runbook is in
 [`docs/vector-development.md`](docs/vector-development.md).
 
+## Proton Pass and Mail Bridge
+
+Run `mise //homelab:ansible-configure-proton` locally on the Mac mini.
+Vector installs the same tools for the operator with
+`mise //homelab:vector-rebuild`. The gaming account and K3s workloads get
+no Proton session. Run `mise //homelab:proton-agent-test` for offline tests.
+
+### Enrol a Pass agent
+
+In Proton Pass, keep a dedicated vault named `Agent access`. Create one
+synthetic login called `Canary` with a generated password and no real
+account. Each enrolled agent can read **every item** placed in that vault.
+Leave private and household logins in their existing vaults. Keep scoped
+service tokens and deployment secrets in Doppler.
+
+On the Mac, use a terminal in the operator's unlocked desktop session.
+
+```bash
+proton-agent enrol t3-mac-mini
+proton-agent check
+```
+
+For Vector, run `mise //homelab:vector-proton-agent-enrol` in a private
+terminal on the operator laptop. This runs enrolment and the check over
+SSH as `robbie` without a graphical session on Vector.
+Press Enter when ready. Approve the CLI login in the browser within
+ten minutes. If the browser does not open, follow the link printed in
+the terminal. Keep the link out of logs and chat.
+
+The launcher creates a one-month viewer token and signs out of the
+temporary owner session. The Mac stores the token in the login keychain.
+Vector uses `systemd-creds` to encrypt it for the operator on this host
+in `~/.local/share/homelab/proton-agent.cred`. A successful check confirms
+that the agent can resolve the dummy password without printing it.
+On Linux outside NixOS the launcher also needs `secret-tool` and a running
+Secret Service. Never put a token in Nix, Ansible facts or shell history.
+
+### Run a trusted command
+
+Pass a reason for the audit log and supply only the required references.
+For example, this checks that a script can receive the dummy username.
+
+```bash
+LOGIN='pass://Agent access/Canary/username' \
+  proton-agent run 'Check login injection' sh -c 'test -n "$LOGIN"'
+```
+
+The child can read the resolved values. Output masking cannot prevent it
+from saving them. Only run trusted code in a trusted directory. Any program
+running as the operator can potentially use the token. On Vector, the
+host administrator can also access the operator's credentials.
+Review activity and revoke the old token in Pass web under **Settings →
+Access tokens** before enrolling a replacement. Removing an entry from the
+local keychain alone leaves the remote token active.
+
+### Mail
+
+Sign in directly to Proton Mail Bridge once on each machine that needs
+mail. Choose **Set up later** when asked about a client. Bridge saves
+its session locally and may need a fresh login if the session is revoked.
+Use the local IMAP and SMTP credentials shown by that instance of Bridge
+and keep both listeners on loopback. A Pass token grants no mailbox access.
+
+The Mac role opens Bridge and adds a LaunchAgent for future graphical
+logins. Confirm the macOS first-launch prompt and leave Bridge's own
+automatic startup setting off to avoid a second login item. The Mac
+requires an unlocked login keychain after a restart.
+
+For headless Vector, run `mise //homelab:vector-proton-bridge-login`
+from a private terminal on the operator laptop. At the Bridge prompt,
+enter `login`, follow Proton's prompts, then enter `exit`. Answer `y`
+only after successful sign-in to start `vector-proton-bridge` now and
+at boot. Do not start the desktop Bridge alongside this service.
+
+The service runs as `robbie` with its own data, cache and keyring under
+`~/.local/share/homelab/mail-bridge`. A host-encrypted credential unlocks
+the keyring. Anyone with operator or root access on Vector can potentially
+access the session. Keep the Proton account password and second factor
+out of configuration, vaults shared with agents and deployment secrets.
+To disable startup, remove the `enabled` file in that directory and stop
+`vector-proton-bridge` with systemctl on Vector. Stopping the service
+preserves the session. Use Bridge's `logout` command to sign out.
+
 ## DVD import worker
 
 The ASUS desktop imports authorised, unprotected DVD-Video discs. Its NixOS
