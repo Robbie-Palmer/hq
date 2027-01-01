@@ -124,6 +124,7 @@ function Recovery({
         onClick={() => {
           try {
             recoverBrowserBackup();
+            setRecoveryError("");
           } catch {
             setRecoveryError("The browser copy could not be downloaded.");
           }
