@@ -1320,6 +1320,131 @@ catalog:
       relations:
         - type: part_of
           target: system:personal-digital-infrastructure/platform
+    - id: system:pathologize/data-pipeline
+      kind: system
+      name: Pathologize
+      project: project:pathologize
+      source_paths:
+        - data-products/README.md
+        - data-products/dvc-tasks.toml
+        - data-products/mise.toml
+        - data-products/r2-tasks.toml
+        - data-products/ruff.toml
+        - data-products/tasks.toml
+        - ml-pipelines/pathologize-benchmark-contracts
+        - ml-pipelines/pathologize-cell-analysis-benchmark
+        - ml-pipelines/pathologize-data-registry
+        - ml-pipelines/pathologize-slide-quality-benchmark
+        - ml-pipelines/pathologize-tiling-benchmark
+        - ml-pipelines/wsi-analysis
+        - packages/pathologize-data-products
+        - packages/pathologize-tiler
+        - packages/ultralytics-extensions
+        - ui/content/projects/pathologize
+    - id: component:pathologize/benchmark-contracts
+      kind: component
+      name: Benchmark contracts
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-benchmark-contracts
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/cell-analysis-benchmark
+      kind: component
+      name: Cell analysis benchmark
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-cell-analysis-benchmark
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/data-product-contracts
+      kind: component
+      name: Data product contracts
+      project: project:pathologize
+      source_paths:
+        - packages/pathologize-data-products
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/data-registry
+      kind: component
+      name: Data registry
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-data-registry
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/publication
+      kind: component
+      name: Pathologize publication
+      project: project:pathologize
+      source_paths:
+        - ui/content/projects/pathologize
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/slide-quality-benchmark
+      kind: component
+      name: Slide quality benchmark
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-slide-quality-benchmark
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/tiler
+      kind: component
+      name: Whole-slide image tiler
+      project: project:pathologize
+      source_paths:
+        - packages/pathologize-tiler
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/tiling-benchmark
+      kind: component
+      name: Tiling benchmark
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/pathologize-tiling-benchmark
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/ultralytics-extensions
+      kind: component
+      name: Ultralytics extensions
+      project: project:pathologize
+      source_paths:
+        - packages/ultralytics-extensions
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/wsi-analysis
+      kind: component
+      name: Whole-slide image analysis
+      project: project:pathologize
+      source_paths:
+        - ml-pipelines/wsi-analysis
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
+    - id: component:pathologize/data-product-operations
+      kind: component
+      name: Data product operations
+      project: project:pathologize
+      source_paths:
+        - data-products/README.md
+        - data-products/dvc-tasks.toml
+        - data-products/mise.toml
+        - data-products/r2-tasks.toml
+        - data-products/ruff.toml
+        - data-products/tasks.toml
+      relations:
+        - type: part_of
+          target: system:pathologize/data-pipeline
 layers:
   - slug: "base"
     title: "Base"

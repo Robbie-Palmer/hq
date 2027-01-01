@@ -694,33 +694,33 @@ components:
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-benchmark-contracts" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "benchmark-contracts" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/cell-analysis-benchmark"
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-cell-analysis-benchmark" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "cell-analysis-benchmark" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/ultralytics-extensions"
     project: "project:pathologize"
     paths: [ "packages/ultralytics-extensions" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "ultralytics-extensions" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/data-registry"
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-data-registry" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "data-registry" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/data-product-operations"
     project: "project:pathologize"
@@ -732,17 +732,17 @@ components:
       - "data-products/r2-tasks.toml"
       - "data-products/ruff.toml"
     toolchains: [ "content", "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "data-product-operations" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/data-product-contracts"
     project: "project:pathologize"
     paths: [ "packages/pathologize-data-products" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "data-product-contracts" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/grandqc-mpp20-data-product"
     project: "project:pathologize"
@@ -940,33 +940,33 @@ components:
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-slide-quality-benchmark" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "slide-quality-benchmark" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/tiling-benchmark"
     project: "project:pathologize"
     paths: [ "ml-pipelines/pathologize-tiling-benchmark" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "tiling-benchmark" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/tiler"
     project: "project:pathologize"
     paths: [ "packages/pathologize-tiler" ]
-    toolchains: [ "python", "typescript" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    toolchains: [ "python" ]
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "tiler" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:pathologize/wsi-analysis"
     project: "project:pathologize"
     paths: [ "ml-pipelines/wsi-analysis" ]
     toolchains: [ "python" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "02-project-code" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "wsi-analysis" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:personal-digital-infrastructure/account-foundation"
     project: "project:personal-digital-infrastructure"
@@ -1325,9 +1325,9 @@ components:
     project: "project:pathologize"
     paths: [ "ui/content/projects/pathologize" ]
     toolchains: [ "mdx" ]
-    profile: null
-    receipt: null
-    adoption: { state: "planned", batch: "03-project-content" }
+    profile: { path: "ui/content/projects/pathologize/project-profile.yaml", component_id: "publication" }
+    receipt: { path: ".copier/projects/pathologize.yml" }
+    adoption: { state: "managed", batch: null }
 
   - id: "component:annotation-workbench/publication"
     project: "project:annotation-workbench"

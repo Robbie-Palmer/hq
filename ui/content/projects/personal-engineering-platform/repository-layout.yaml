@@ -64,6 +64,9 @@ projects:
   - id: inbox-signal
     kind: application
     catalog_record: system:inbox-signal/application
+  - id: pathologize
+    kind: data-pipeline
+    catalog_record: system:pathologize/data-pipeline
 
 component_kinds:
   - id: "ui"

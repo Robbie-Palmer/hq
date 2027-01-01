@@ -1,0 +1,92 @@
+schema_version: 1
+
+project:
+  id: "pathologize"
+  name: "Pathologize"
+  kind: "data-pipeline"
+
+components:
+  - id: "publication"
+    name: "Pathologize publication"
+    kind: "project-content"
+  - id: "benchmark-contracts"
+    name: "Benchmark contracts"
+    kind: "python-pipeline"
+    template_ownership: "project"
+    migration_name: "pathologize-benchmark-contracts"
+  - id: "cell-analysis-benchmark"
+    name: "Cell analysis benchmark"
+    kind: "python-pipeline"
+    template_ownership: "project"
+    migration_name: "pathologize-cell-analysis-benchmark"
+  - id: "ultralytics-extensions"
+    name: "Ultralytics extensions"
+    kind: "python-package"
+    template_ownership: "project"
+  - id: "data-registry"
+    name: "Data registry"
+    kind: "python-pipeline"
+    template_ownership: "project"
+    migration_name: "pathologize-data-registry"
+  - id: "data-product-contracts"
+    name: "Data product contracts"
+    kind: "python-package"
+    template_ownership: "project"
+    migration_name: "pathologize-data-products"
+  - id: "slide-quality-benchmark"
+    name: "Slide quality benchmark"
+    kind: "python-pipeline"
+    template_ownership: "project"
+    migration_name: "pathologize-slide-quality-benchmark"
+  - id: "tiling-benchmark"
+    name: "Tiling benchmark"
+    kind: "python-pipeline"
+    template_ownership: "project"
+    migration_name: "pathologize-tiling-benchmark"
+  - id: "tiler"
+    name: "Whole-slide image tiler"
+    kind: "python-package"
+    template_ownership: "project"
+    migration_name: "pathologize-tiler"
+  - id: "wsi-analysis"
+    name: "Whole-slide image analysis"
+    kind: "python-pipeline"
+    template_ownership: "project"
+
+source_groups:
+  - id: "data-product-operations"
+    name: "Data product operations"
+    paths:
+      - "data-products/README.md"
+      - "data-products/mise.toml"
+      - "data-products/tasks.toml"
+      - "data-products/dvc-tasks.toml"
+      - "data-products/r2-tasks.toml"
+      - "data-products/ruff.toml"
+
+layers:
+  - layer: "governance"
+  - layer: "base"
+  - layer: "python"
+  - layer: "data"
+    slots:
+      - "data.artifact-versioning"
+
+requirements:
+  - "git-repository"
+  - "external-blob-remote"
+
+overrides:
+  - slot: "project.primary-language"
+    kind: "technology"
+    value: "python"
+    decision: "pathologize:002-shared-python-package-boundaries"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

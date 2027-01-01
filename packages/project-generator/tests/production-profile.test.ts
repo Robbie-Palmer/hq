@@ -624,3 +624,24 @@ describe("Personal Digital Infrastructure adoption", () => {
     expect(blueprint.ownership.owned_paths).not.toContain("backups");
   });
 });
+
+describe("Pathologize adoption", () => {
+  it("preserves Python roots and keeps shared product tasks outside template ownership", async () => {
+    const { blueprint } = await verifyAdoptionReceipt("pathologize");
+    const python = blueprint.components.filter(({ kind }) =>
+      kind === "python-pipeline" || kind === "python-package",
+    );
+    expect(python).toHaveLength(9);
+    for (const component of python) {
+      expect(component.template_ownership).toBe("project");
+      expect(component.path).toMatch(component.kind === "python-package" ? /^packages\// : /^ml-pipelines\//);
+    }
+    expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+      id: "component:pathologize/data-product-operations",
+      source_paths: expect.arrayContaining(["data-products/tasks.toml", "data-products/mise.toml"]),
+    }));
+    for (const path of ["data-products", "data-products/tasks.toml", "data-products/mise.toml"]) {
+      expect(blueprint.ownership.owned_paths).not.toContain(path);
+    }
+  });
+});
