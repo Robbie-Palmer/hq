@@ -5,7 +5,7 @@
 python = "3.12.14"
 uv = "0.12.22"
 "aqua:abiosoft/colima" = "0.10.3"
-"aqua:lima-vm/lima" = "2.2.1"
+"aqua:lima-vm/lima" = "2.3.2"
 "pipx:ansible-core" = "2.21.4"
 "pipx:ansible-lint" = "26.9.0"
 "aqua:kubernetes/kubernetes/kubectl" = "1.38.0"
