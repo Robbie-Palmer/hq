@@ -248,6 +248,13 @@ component_kinds:
     mise_config_root: false
     pnpm_workspace_package: false
     task_ownership: inherited
+  - id: "shell-app"
+    description: "Shell application with operator tasks and isolated behavioral tests."
+    technology: "shell"
+    directory: "shell/apps/{component}"
+    mise_config_root: false
+    pnpm_workspace_package: false
+    task_ownership: inherited
   - id: "nix-host"
     technology: "nix"
     directory: "nix/hosts/{component}"
@@ -340,3 +347,4 @@ workspace_policy:
     - { id: "ansible", directory: "ansible", workspace: "ansible" }
     - { id: "containers", directory: "containers", workspace: "container" }
     - { id: "content", directory: "content", workspace: "content" }
+    - { id: "shell", directory: "shell", workspace: "shell" }

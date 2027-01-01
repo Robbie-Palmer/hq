@@ -89,6 +89,7 @@ const componentKindSchema = z.enum([
   "kubernetes-component",
   "homelab-system",
   "homelab-subsystem",
+  "shell-app",
 ]);
 
 const taskNameSchema = z.enum([

@@ -2372,13 +2372,13 @@ catalog:
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
-        - homelab/personal-archive-backup
-        - homelab/remote-development-backup
         - homelab/scripts
         - homelab/services/virgin-tv-remote
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
+        - shell/apps/personal-archive-backup
+        - shell/apps/remote-development-backup
         - ui/content/projects/homelab
     - id: component:homelab/k3s
       kind: component
@@ -2394,7 +2394,7 @@ catalog:
       name: Personal archive backup
       project: project:homelab
       source_paths:
-        - homelab/personal-archive-backup
+        - shell/apps/personal-archive-backup
       relations:
         - type: part_of
           target: system:homelab/infrastructure
@@ -2412,7 +2412,7 @@ catalog:
       name: Remote development backup
       project: project:homelab
       source_paths:
-        - homelab/remote-development-backup
+        - shell/apps/remote-development-backup
       relations:
         - type: part_of
           target: system:homelab/infrastructure

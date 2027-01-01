@@ -21,6 +21,7 @@ docker run --rm \
   -e "NIX_SSHOPTS=-i /run/remote-development-identity -o UserKnownHostsFile=/run/remote-development-known-hosts -o StrictHostKeyChecking=accept-new" \
   -v personal-site-nix-store:/nix \
   -v "${homelab_dir}:/workspace" \
+  --mount "type=bind,src=${homelab_dir}/../shell/apps/remote-development-backup,dst=/workspace/backup-app,readonly" \
   -v "${identity_file}:/run/remote-development-identity:ro" \
   -v "${REMOTE_DEVELOPMENT_KNOWN_HOSTS_FILE}:/run/remote-development-known-hosts" \
   -w /workspace \

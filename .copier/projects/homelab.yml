@@ -20,7 +20,7 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/personal-archive-backup
+          - shell/apps/personal-archive-backup
       - id: component:homelab/publication
         kind: component
         name: Home Lab publication
@@ -38,7 +38,7 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/remote-development-backup
+          - shell/apps/remote-development-backup
       - id: component:homelab/ansible
         kind: component
         name: Home Lab Ansible automation
@@ -117,13 +117,13 @@ blueprint:
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
-        - homelab/personal-archive-backup
-        - homelab/remote-development-backup
         - homelab/scripts
         - homelab/services/virgin-tv-remote
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
+        - shell/apps/personal-archive-backup
+        - shell/apps/remote-development-backup
         - ui/content/projects/homelab
   components:
     - id: k3s
@@ -148,9 +148,9 @@ blueprint:
           name: typecheck-or-compile
       template_ownership: project
     - id: personal-archive-backup
-      kind: homelab-subsystem
+      kind: shell-app
       name: Personal archive backup
-      path: homelab/personal-archive-backup
+      path: shell/apps/personal-archive-backup
       stable_id: component:homelab/personal-archive-backup
       tasks:
         - disposition: inherited
@@ -196,9 +196,9 @@ blueprint:
           name: typecheck-or-compile
           target: //ui:typecheck
     - id: remote-development-backup
-      kind: homelab-subsystem
+      kind: shell-app
       name: Remote development backup
-      path: homelab/remote-development-backup
+      path: shell/apps/remote-development-backup
       stable_id: component:homelab/remote-development-backup
       tasks:
         - disposition: inherited
@@ -255,8 +255,8 @@ blueprint:
   ownership:
     owned_paths:
       - homelab/k3s
-      - homelab/personal-archive-backup
-      - homelab/remote-development-backup
+      - shell/apps/personal-archive-backup
+      - shell/apps/remote-development-backup
       - ui/content/projects/homelab
     structural_edits:
       - .mise.toml#monorepo.config_roots
