@@ -1,6 +1,6 @@
 [tasks.install]
 description = "Install Wedding Planner data dependencies"
-run = "pnpm install --frozen-lockfile --filter wedding-planner-data..."
+depends = ["//:install"]
 
 [tasks.typecheck]
 description = "Typecheck Wedding Planner data contracts"

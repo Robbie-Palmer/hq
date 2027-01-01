@@ -11,6 +11,8 @@ ownership:
   template_files:
     - "generated-component.yaml"
     - "mise.toml"
+  project_extensions: []
+
   product_logic: "project"
   secrets: "external"
 rollout:

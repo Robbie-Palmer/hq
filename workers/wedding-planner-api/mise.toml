@@ -1,7 +1,6 @@
 [tasks.install]
 description = "Install Wedding Planner API dependencies"
 depends = ["//:install"]
-run = "pnpm install --frozen-lockfile --filter wedding-planner-api..."
 
 [tasks.typecheck]
 description = "Typecheck the Wedding Planner API"
