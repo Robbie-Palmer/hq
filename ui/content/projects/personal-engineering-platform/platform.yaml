@@ -551,6 +551,10 @@ catalog:
       name: Personal Digital Infrastructure
       project: project:personal-digital-infrastructure
       source_paths:
+        - backups
+        - infra/account-foundation
+        - infra/personal-archive
+        - infra/tailnet
         - ui/content/projects/personal-digital-infrastructure
     - id: component:personal-digital-infrastructure/publication
       kind: component
@@ -1280,6 +1284,42 @@ catalog:
       relations:
         - type: part_of
           target: system:inbox-signal/application
+    - id: component:personal-digital-infrastructure/account-foundation
+      kind: component
+      name: Account foundation
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - infra/account-foundation
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
+    - id: component:personal-digital-infrastructure/personal-archive
+      kind: component
+      name: Personal archive
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - infra/personal-archive
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
+    - id: component:personal-digital-infrastructure/tailnet
+      kind: component
+      name: Tailnet
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - infra/tailnet
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
+    - id: component:personal-digital-infrastructure/backups
+      kind: component
+      name: Backup operations
+      project: project:personal-digital-infrastructure
+      source_paths:
+        - backups
+      relations:
+        - type: part_of
+          target: system:personal-digital-infrastructure/platform
 layers:
   - slug: "base"
     title: "Base"
