@@ -36,7 +36,9 @@ async function contracts(): Promise<ProjectProfileContracts> {
   });
 }
 
-async function blueprint(projectId: "recipe-site" | "work-graph") {
+const deliveryProjects = ["work-graph", "recipe-site", "wedding-planner"] as const;
+
+async function blueprint(projectId: (typeof deliveryProjects)[number]) {
   const [profileSource, currentContracts] = await Promise.all([
     readFile(
       new URL(`ui/content/projects/${projectId}/project-profile.yaml`, repositoryRoot),
@@ -47,7 +49,7 @@ async function blueprint(projectId: "recipe-site" | "work-graph") {
   return resolveProjectProfile(
     parseProjectProfile(profileSource),
     currentContracts,
-    effectiveAt,
+    projectId === "wedding-planner" ? "2027-01-01T00:00:00Z" : effectiveAt,
   );
 }
 
@@ -59,7 +61,7 @@ describe("production project delivery evidence", () => {
         records: Array<Record<string, unknown>>;
       }
     ).records;
-    for (const projectId of ["work-graph", "recipe-site"] as const) {
+    for (const projectId of deliveryProjects) {
       const resolved = await blueprint(projectId);
       expect(
         records.filter(
@@ -166,14 +168,8 @@ describe("production project delivery evidence", () => {
   });
 
   it("accepts explicit shared paths and rejects an exclusive overlap", async () => {
-    const [workGraph, recipeSite] = await Promise.all([
-      blueprint("work-graph"),
-      blueprint("recipe-site"),
-    ]);
-    const evidence = [
-      workGraph.delivery_evidence,
-      recipeSite.delivery_evidence,
-    ].filter(
+    const projects = await Promise.all(deliveryProjects.map(blueprint));
+    const evidence = projects.map((project) => project.delivery_evidence).filter(
       (item): item is ResolvedDeliveryEvidence => item !== undefined,
     );
 

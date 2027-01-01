@@ -4,28 +4,12 @@ import type { WeddingPlanRouteState } from "@/app/_projects/wedding-planner/comp
 import { fireEvent, render, screen, waitFor } from "@/tests/test-utils";
 
 const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
   useWeddingPlan: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/app/_projects/wedding-planner/components/use-wedding-plan", () => ({
   useWeddingPlan: mocks.useWeddingPlan,
 }));
-vi.mock(
-  "@/app/_projects/wedding-planner/components/readiness-dashboard",
-  () => ({
-    ReadinessDashboard: ({
-      onNavigate,
-    }: {
-      onNavigate(view: string, id: string): void;
-    }) => (
-      <button type="button" onClick={() => onNavigate("guests", "casey")}>
-        Open guest
-      </button>
-    ),
-  }),
-);
 vi.mock("@/app/_projects/wedding-planner/components/playlist-editor", () => ({
   PlaylistEditor: () => <h2>Music editor</h2>,
 }));
@@ -49,9 +33,11 @@ function routeState(): WeddingPlanRouteState {
   return {
     state,
     loading: false,
+    saving: false,
     error: "",
     update: vi.fn(),
     loadSample: vi.fn(),
+    startPlan: vi.fn(),
     importPlan: vi.fn(),
     exportPlan: vi.fn(),
     flush: vi.fn().mockResolvedValue(undefined),
@@ -66,16 +52,15 @@ function routeState(): WeddingPlanRouteState {
 
 describe("route-owned wedding workflows", () => {
   beforeEach(() => {
-    mocks.push.mockReset();
     mocks.useWeddingPlan.mockReturnValue(routeState());
   });
 
   it("navigates from readiness with a guest deep link", () => {
     render(<ReadinessWorkflow />);
-    fireEvent.click(screen.getByRole("button", { name: "Open guest" }));
-    expect(mocks.push).toHaveBeenCalledWith(
-      "/wedding-planner/guests?guest=casey",
-    );
+    fireEvent.click(screen.getByText("Guest responses"));
+    expect(
+      screen.getByRole("link", { name: /Uma Hart.*Invitation/ }),
+    ).toHaveAttribute("href", "/wedding-planner/guests?guest=uma");
   });
 
   it("keeps music and exports in independent route modules", () => {

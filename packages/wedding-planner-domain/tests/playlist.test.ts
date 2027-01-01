@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addSongSuggestion,
+  applyPlaylistChanges,
   createCollaborativePlaylist,
   guestPlaylist,
   likelyDuplicateSongs,
@@ -179,5 +180,64 @@ describe("collaborative playlist", () => {
     expect(playlistDjBriefCsv(playlist)).toContain(
       `"'=HYPERLINK(""bad"")",'+1`,
     );
+  });
+});
+
+describe("publishing moderation changes", () => {
+  it("keeps each vote once across chained merges and concurrent guest activity", () => {
+    const current = createCollaborativePlaylist();
+    const ids = ["a", "b", "c"];
+    for (const id of ids) addSong(current, id, id, "Artist", id);
+    const draft = structuredClone(current);
+    draft.sharing = {
+      id: "party",
+      admin_token: "private",
+      guest_token: "invite",
+      synced_song_ids: ids,
+      revision: 1,
+    };
+    mergeSongs(draft, "b", "a");
+    mergeSongs(draft, "c", "b");
+    expect(draft.sharing.merges).toEqual([
+      { source: "a", target: "c" },
+      { source: "b", target: "c" },
+    ]);
+    voteForSong(current, "a", "first", true);
+    voteForSong(current, "b", "first", true);
+    voteForSong(current, "c", "second", true);
+    voteForSong(draft, "c", "invented", true);
+    addSong(current, "new", "New", "Artist", "late");
+    const published = applyPlaylistChanges(
+      current,
+      draft,
+      draft.sharing.merges ?? [],
+    );
+    expect(published.sharing).toBeNull();
+    expect(published.songs.map(({ id }) => id)).toEqual(["c", "new"]);
+    expect(published.songs[0]?.voter_ids.sort()).toEqual(["first", "second"]);
+    expect(published.songs[0]?.contributors.map(({ id }) => id).sort()).toEqual(
+      ids,
+    );
+    expect(current.songs).toHaveLength(4);
+    expect(draft.songs[0]?.voter_ids).toEqual(["invented"]);
+  });
+
+  it("rejects missing, repeated and ambiguous merge sources", () => {
+    const current = createCollaborativePlaylist();
+    addSong(current, "a", "A", "Artist");
+    addSong(current, "b", "B", "Artist");
+    const draft = structuredClone(current);
+    mergeSongs(draft, "a", "b");
+    const merge = { source: "b", target: "a" };
+    for (const merges of [
+      [{ source: "unknown", target: "a" }],
+      [{ source: "b", target: "unknown" }],
+      [{ source: "a", target: "a" }],
+      [merge, merge],
+    ]) {
+      expect(() => applyPlaylistChanges(current, draft, merges)).toThrow(
+        /Invalid playlist merge/,
+      );
+    }
   });
 });

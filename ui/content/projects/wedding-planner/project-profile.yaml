@@ -1,4 +1,4 @@
-schema_version: 1
+schema_version: 3
 
 project:
   id: "wedding-planner"
@@ -113,6 +113,42 @@ requirements:
   - "data-classification"
   - "object-lifecycle-policy"
   - "scoped-storage-credentials"
+
+capabilities:
+  delivery_evidence:
+    contract: "project-delivery-evidence"
+    contract_version: 1
+    repository: "Robbie-Palmer/hq"
+    targets:
+      - id: "api"
+        subjects:
+          - "component:wedding-planner/wedding-planner-api"
+          - "component:wedding-planner/wedding-planner-contracts"
+          - "component:wedding-planner/wedding-planner-data"
+          - "component:wedding-planner/wedding-planner-domain"
+        source_paths:
+          - path: ".github/workflows/wedding-planner-ci.yml"
+            mode: "exclusive"
+          - path: ".github/workflows/wedding-planner-production.yml"
+            mode: "exclusive"
+        github:
+          required_ci_names: ["Wedding Planner CI"]
+          production_environments: ["production-wedding-planner"]
+      - id: "site-ui"
+        subjects:
+          - "component:wedding-planner/web"
+          - "component:wedding-planner/publication"
+          - "component:wedding-planner/wedding-planner-contracts"
+          - "component:wedding-planner/wedding-planner-domain"
+        shared_host: "site-ui"
+        source_paths:
+          - path: "ui/app/wedding-planner"
+            mode: "shared"
+          - path: "functions/api/wedding-plans"
+            mode: "shared"
+        github:
+          required_ci_names: ["UI CI"]
+          production_environments: ["production-site-ui"]
 
 reconciliation:
   mode: "tracking"

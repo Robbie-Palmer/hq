@@ -348,6 +348,34 @@ locals {
         }
       }
     }
+    wedding-planner = {
+      deletion_protected = true
+      imported           = false
+      doppler = {
+        project = {
+          name        = "wedding-planner"
+          description = "Wedding Planner production Worker and database deployment"
+        }
+        environments = {
+          prd = {
+            name             = "Production"
+            personal_configs = false
+            configs          = []
+          }
+        }
+      }
+      github = {
+        repository = "hq"
+        environments = {
+          production = {
+            name                 = "production-wedding-planner"
+            reviewer_usernames   = ["Robbie-Palmer"]
+            custom_branch_policy = true
+            branch_patterns      = { main = null }
+          }
+        }
+      }
+    }
     personal-finance = {
       deletion_protected = true
       imported           = false

@@ -1288,6 +1288,7 @@ function buildRoutesJson(): string {
         "/api/recipes/*",
         "/api/recipe-imports",
         "/api/recipe-imports/*",
+        "/api/wedding-plans/*",
         "/ingest/*",
         "/llms.txt",
         "/llms-full.txt",

@@ -791,7 +791,8 @@ describe("accommodation editor", () => {
   });
 
   it("flushes a pending edit before calculating", async () => {
-    const save = vi.fn<PlannerApplication["save"]>().mockResolvedValue();
+    const pending = Promise.withResolvers<void>();
+    const save = vi.fn<PlannerApplication["save"]>(() => pending.promise);
     const solve = vi
       .fn<PlannerApplication["calculateRooms"]>()
       .mockImplementation(async (state) => {
@@ -812,12 +813,14 @@ describe("accommodation editor", () => {
     );
     editor.navigate("result");
 
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(solve).not.toHaveBeenCalled();
+    expect(save.mock.lastCall?.[0].guest_charge_cap_gbp).toBe("19.99");
+    await act(async () => pending.resolve());
     expect(
-      await screen.findByText("Guests expected to pay"),
+      await screen.findByText("Guests expected to pay", {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(solve).toHaveBeenCalledTimes(1);
-    expect(save.mock.lastCall?.[0].guest_charge_cap_gbp).toBe("19.99");
-    await new Promise((resolve) => setTimeout(resolve, 550));
     expect(save).toHaveBeenCalledTimes(1);
   });
 });

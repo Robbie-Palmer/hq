@@ -1076,6 +1076,7 @@ components:
       - "ui/playwright.mermaid.config.ts"
       - "ui/playwright.preview.config.ts"
       - "ui/playwright.resume.config.ts"
+      - "ui/playwright.wedding-planner.config.ts"
       - "ui/postcss.config.mjs"
       - "ui/public"
       - "ui/scripts"

@@ -351,3 +351,17 @@ run "cloudflare_token_bootstrap_is_restricted" {
     error_message = "Cloudflare token provisioning must be restricted to reviewed main and pull-request runs."
   }
 }
+
+run "wedding_planner_production_boundary" {
+  command = plan
+
+  assert {
+    condition = (
+      doppler_project.managed["wedding-planner"].name == "wedding-planner" &&
+      !doppler_environment.managed["wedding-planner/prd"].personal_configs &&
+      github_repository_environment.managed["hq/production-wedding-planner"].reviewers[0].users == toset([8760191]) &&
+      github_repository_environment_deployment_policy.managed["hq/production-wedding-planner/main"].branch_pattern == "main"
+    )
+    error_message = "Wedding Planner needs its own production credentials and a reviewed main-only deployment."
+  }
+}

@@ -122,6 +122,7 @@ blueprint:
           - ui/playwright.mermaid.config.ts
           - ui/playwright.preview.config.ts
           - ui/playwright.resume.config.ts
+          - ui/playwright.wedding-planner.config.ts
           - ui/postcss.config.mjs
           - ui/public
           - ui/scripts
@@ -378,6 +379,10 @@ blueprint:
             subjects:
               - component:recipe-site/web
           - mode: shared
+            path: ui/playwright.wedding-planner.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
             path: ui/postcss.config.mjs
             subjects:
               - component:recipe-site/web
@@ -446,6 +451,7 @@ blueprint:
           - ui/playwright.mermaid.config.ts
           - ui/playwright.preview.config.ts
           - ui/playwright.resume.config.ts
+          - ui/playwright.wedding-planner.config.ts
           - ui/postcss.config.mjs
           - ui/public
           - ui/scripts
@@ -501,6 +507,7 @@ blueprint:
         - ui/playwright.mermaid.config.ts
         - ui/playwright.preview.config.ts
         - ui/playwright.resume.config.ts
+        - ui/playwright.wedding-planner.config.ts
         - ui/postcss.config.mjs
         - ui/public
         - ui/scripts

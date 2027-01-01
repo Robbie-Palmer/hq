@@ -259,6 +259,7 @@ catalog:
         - ui/playwright.mermaid.config.ts
         - ui/playwright.preview.config.ts
         - ui/playwright.resume.config.ts
+        - ui/playwright.wedding-planner.config.ts
         - ui/postcss.config.mjs
         - ui/public
         - ui/scripts
@@ -309,6 +310,7 @@ catalog:
         - ui/playwright.mermaid.config.ts
         - ui/playwright.preview.config.ts
         - ui/playwright.resume.config.ts
+        - ui/playwright.wedding-planner.config.ts
         - ui/postcss.config.mjs
         - ui/public
         - ui/scripts
@@ -1029,6 +1031,7 @@ catalog:
         - ui/playwright.mermaid.config.ts
         - ui/playwright.preview.config.ts
         - ui/playwright.resume.config.ts
+        - ui/playwright.wedding-planner.config.ts
         - ui/postcss.config.mjs
         - ui/public
         - ui/scripts
@@ -1176,6 +1179,10 @@ catalog:
           subjects:
             - component:recipe-site/web
         - path: ui/playwright.resume.config.ts
+          mode: shared
+          subjects:
+            - component:recipe-site/web
+        - path: ui/playwright.wedding-planner.config.ts
           mode: shared
           subjects:
             - component:recipe-site/web
@@ -2476,6 +2483,103 @@ catalog:
       relations:
         - type: part_of
           target: system:personal-engineering-platform/platform
+    - id: delivery-target:wedding-planner/api
+      kind: delivery-target
+      name: Wedding planner api delivery target
+      project: project:wedding-planner
+      repository: Robbie-Palmer/hq
+      source_paths:
+        - .github/workflows/wedding-planner-ci.yml
+        - .github/workflows/wedding-planner-production.yml
+        - packages/wedding-planner-contracts
+        - packages/wedding-planner-data
+        - packages/wedding-planner-domain
+        - workers/wedding-planner-api
+      source_path_bindings:
+        - path: .github/workflows/wedding-planner-ci.yml
+          mode: exclusive
+          subjects: []
+        - path: .github/workflows/wedding-planner-production.yml
+          mode: exclusive
+          subjects: []
+        - path: packages/wedding-planner-contracts
+          mode: exclusive
+          subjects:
+            - component:wedding-planner/wedding-planner-contracts
+        - path: packages/wedding-planner-data
+          mode: exclusive
+          subjects:
+            - component:wedding-planner/wedding-planner-data
+        - path: packages/wedding-planner-domain
+          mode: exclusive
+          subjects:
+            - component:wedding-planner/wedding-planner-domain
+        - path: workers/wedding-planner-api
+          mode: exclusive
+          subjects:
+            - component:wedding-planner/wedding-planner-api
+      subjects:
+        - component:wedding-planner/wedding-planner-api
+        - component:wedding-planner/wedding-planner-contracts
+        - component:wedding-planner/wedding-planner-data
+        - component:wedding-planner/wedding-planner-domain
+      github:
+        required_ci_names:
+          - Wedding Planner CI
+        production_environments:
+          - production-wedding-planner
+      relations:
+        - type: part_of
+          target: system:wedding-planner/application
+    - id: delivery-target:wedding-planner/site-ui
+      kind: delivery-target
+      name: Wedding planner site-ui delivery target
+      project: project:wedding-planner
+      repository: Robbie-Palmer/hq
+      source_paths:
+        - functions/api/wedding-plans
+        - packages/wedding-planner-contracts
+        - packages/wedding-planner-domain
+        - ui/app/_projects/wedding-planner
+        - ui/app/wedding-planner
+        - ui/content/projects/wedding-planner
+      source_path_bindings:
+        - path: functions/api/wedding-plans
+          mode: shared
+          subjects: []
+        - path: packages/wedding-planner-contracts
+          mode: shared
+          subjects:
+            - component:wedding-planner/wedding-planner-contracts
+        - path: packages/wedding-planner-domain
+          mode: shared
+          subjects:
+            - component:wedding-planner/wedding-planner-domain
+        - path: ui/app/_projects/wedding-planner
+          mode: shared
+          subjects:
+            - component:wedding-planner/web
+        - path: ui/app/wedding-planner
+          mode: shared
+          subjects: []
+        - path: ui/content/projects/wedding-planner
+          mode: shared
+          subjects:
+            - component:wedding-planner/publication
+      subjects:
+        - component:wedding-planner/publication
+        - component:wedding-planner/web
+        - component:wedding-planner/wedding-planner-contracts
+        - component:wedding-planner/wedding-planner-domain
+      shared_host_id: shared-host:site-ui
+      github:
+        required_ci_names:
+          - UI CI
+        production_environments:
+          - production-site-ui
+      relations:
+        - type: part_of
+          target: system:wedding-planner/application
 layers:
   - slug: "base"
     title: "Base"
@@ -2775,10 +2879,10 @@ slots:
       in query lifecycle, mutation coordination, and invalidation support."
   - slug: "web-app.client-workflow-orchestrator"
     title: "Client-side workflow orchestrator"
-    description: "A declared event graph and actor lifecycle for complex browser
-      workflows."
+    description: "A declared event graph and actor lifecycle for complex browser workflows."
     rationale: "XState, smaller state-machine libraries, reducer conventions, and
-      effect middleware differ in graph inspection, cancellation, and trace support."
+      effect middleware differ in graph inspection, cancellation, and trace
+      support."
   - slug: "web-app.client-state-store"
     title: "Client-side shared-state store"
     description: "Project-scoped mutable client state with selector subscriptions
@@ -4499,8 +4603,7 @@ selections:
     effective_from: "2026-12-28T00:00:00Z"
     decision: "personal-engineering-platform:048-xstate-for-complex-client-workflows"
     origin_projects: [ "personal-engineering-platform" ]
-    evidence_adrs:
-      [ "personal-engineering-platform:048-xstate-for-complex-client-workflows" ]
+    evidence_adrs: [ "personal-engineering-platform:048-xstate-for-complex-client-workflows" ]
   - id: "web-app-client-state-store-redux-toolkit-2026-12-27"
     slot: "web-app.client-state-store"
     technology: "Redux Toolkit"
@@ -4508,8 +4611,7 @@ selections:
     effective_from: "2026-12-27T00:00:00Z"
     decision: "personal-engineering-platform:049-project-scoped-redux-toolkit-stores"
     origin_projects: [ "personal-engineering-platform" ]
-    evidence_adrs:
-      [ "personal-engineering-platform:049-project-scoped-redux-toolkit-stores" ]
+    evidence_adrs: [ "personal-engineering-platform:049-project-scoped-redux-toolkit-stores" ]
   - id: "web-app-host-cloudflare-pages-2026-09-15"
     slot: "web-app.host"
     technology: "Cloudflare Pages"

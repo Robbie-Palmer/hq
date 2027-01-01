@@ -72,7 +72,7 @@ describe("Wedding Planner route entries", () => {
     vi.clearAllMocks();
   });
 
-  it("redirects the planner root and renders the shared route shell", () => {
+  it("redirects the planner root and renders the shared route shell", async () => {
     WeddingPlannerPage();
     expect(mocks.redirect).toHaveBeenCalledWith("/wedding-planner/readiness");
 
@@ -81,7 +81,7 @@ describe("Wedding Planner route entries", () => {
         <main id="wedding-planner-content">Route content</main>
       </ProjectLayout>,
     );
-    expect(screen.getByText("Route content")).toBeVisible();
+    expect(await screen.findByText("Route content")).toBeVisible();
     expect(
       screen.getAllByRole("link", { name: "Readiness", current: "page" }),
     ).toHaveLength(2);

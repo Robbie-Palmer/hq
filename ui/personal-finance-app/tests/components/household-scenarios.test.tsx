@@ -17,6 +17,7 @@ import {
   type ScenarioTracker,
 } from "../../components/scenario-plan";
 import { AssetTrackerDataError } from "../../domain/assetTrackerError";
+import type { Comparison } from "../../domain/comparisonTasks";
 import * as comparisons from "../../workers/runComparison";
 import { stopInput } from "../fixtures/retirementStop";
 
@@ -747,13 +748,14 @@ it("compares milestone dates and distinguishes missing tax from zero tax", async
 
 it("cancels pending searches and simulations without restarting them", async () => {
   mockResizeObserver();
-  const terminate = vi.fn();
-  const send = vi.fn();
+  const jobs: { key: Comparison; terminate: () => void }[] = [];
   vi.stubGlobal(
     "Worker",
     class {
-      terminate = terminate;
-      postMessage = send;
+      terminate = vi.fn();
+      postMessage({ key }: { key: Comparison }) {
+        jobs.push({ key, terminate: this.terminate });
+      }
     },
   );
   await show();
@@ -764,8 +766,12 @@ it("cancels pending searches and simulations without restarting them", async () 
   change("UK stocks (%)", "60");
   click("Run 2,000 paired simulations");
   click("Cancel simulation");
-  await waitFor(() => expect(terminate).toHaveBeenCalledTimes(2));
-  expect(send).toHaveBeenCalledTimes(2);
+  // The decision report can also start a fundingOptions worker while we interact.
+  await waitFor(() => {
+    const manual = jobs.filter(({ key }) => key !== "fundingOptions");
+    expect(manual.map(({ key }) => key)).toEqual(["timelines", "pairedRisk"]);
+    for (const job of manual) expect(job.terminate).toHaveBeenCalledOnce();
+  });
   expect(screen.getByLabelText("Simulation status")).toBeEmptyDOMElement();
 });
 

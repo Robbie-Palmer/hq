@@ -415,7 +415,7 @@ pnpm exec biome lint --config-path biome.json --no-errors-on-unmatched "$@"
 
 [tasks."lint:api"]
 description = "Generate-check and lint committed OpenAPI contracts"
-depends = ["//ml-pipelines/annotation-workbench-service:lint:api", "//workers/recipe-api:lint:api", "//workers/work-graph-api:lint:api"]
+depends = ["//ml-pipelines/annotation-workbench-service:lint:api", "//workers/recipe-api:lint:api", "//workers/work-graph-api:lint:api", "//workers/wedding-planner-api:lint:api"]
 
 [tasks."lint:markdown"]
 description = "Lint and fix Markdown files (optionally pass files as args)"
@@ -932,6 +932,17 @@ depends = [
     "//packages/finance-tax-rules:check",
     "//packages/finance-imports:check",
 ]
+
+[tasks."wedding:check"]
+description = "Check Wedding Planner business rules, browser workflows, database, and API"
+depends = [
+    "//packages/wedding-planner-domain:check",
+    "//packages/wedding-planner-data:check",
+    "//workers/wedding-planner-api:check",
+]
+run = "mise run //ui:test:wedding"
+# Keep the suites ordered when an explicit test database is shared.
+depends_post = ["//workers/wedding-planner-api:test:integration"]
 
 [tasks."finance:signoff:quick"]
 description = "Run the fast Personal Finance UI, domain, contract and API sign-off"

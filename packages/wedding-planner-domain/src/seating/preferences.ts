@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { PairDecision, SeatingGuest, TableAllocation } from "./types";
+import { tableAllocationSchema } from "./allocation";
+import type { PairDecision, SeatingGuest } from "./types";
 
 export const seatingPreferencesSchema = z.object({
   prefer_table_with: z.array(z.string()).default([]),
@@ -88,17 +89,7 @@ export const seatingPlanSchema = tablePlanSchema.extend({
         name: z.string().min(1).max(80),
         event_id: z.string().min(1).optional(),
         created_at: z.iso.datetime({ offset: true }),
-        allocation: z.custom<TableAllocation>((value) => {
-          if (!value || typeof value !== "object") return false;
-          const allocation = value as Partial<TableAllocation>;
-          return (
-            (allocation.status === "optimal" ||
-              allocation.status === "provisional") &&
-            Array.isArray(allocation.tables) &&
-            Array.isArray(allocation.explanations) &&
-            Array.isArray(allocation.unsatisfied_preferences)
-          );
-        }, "Saved table plan is invalid"),
+        allocation: tableAllocationSchema,
       }),
     )
     .default([]),
