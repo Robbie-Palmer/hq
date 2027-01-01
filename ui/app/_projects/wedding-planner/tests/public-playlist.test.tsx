@@ -95,7 +95,7 @@ describe("public wedding playlist", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add suggestion" }));
     await screen.findByRole("heading", { name: "New song" });
-    expect(window.localStorage.length).toBe(0);
+    expect(window.localStorage).toHaveLength(0);
     expect(screen.getByLabelText("Your name")).toHaveValue("Taylor");
     expect(screen.getByLabelText("Song title")).toHaveValue("");
 

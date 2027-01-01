@@ -46,8 +46,8 @@ export function approvedOwner(env: AuthEnv, email: string, verified: boolean) {
 
 // A Google identity is sufficient. No planner operation calls Google on
 // the owner's behalf. Better Auth merges hook data, so clear each field.
-export async function discardProviderTokens() {
-  return {
+export function discardProviderTokens() {
+  return Promise.resolve({
     data: {
       accessToken: null,
       refreshToken: null,
@@ -55,7 +55,7 @@ export async function discardProviderTokens() {
       accessTokenExpiresAt: null,
       refreshTokenExpiresAt: null,
     },
-  };
+  });
 }
 
 export function createAuth(db: WeddingPlannerDb, env: AuthEnv) {

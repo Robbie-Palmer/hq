@@ -170,16 +170,26 @@ it("creates once on explicit start then saves against the returned revision", as
       }),
     ),
   );
-  expect(localStorage.length).toBe(0);
-  expect(sessionStorage.length).toBe(0);
+  expect(localStorage).toHaveLength(0);
+  expect(sessionStorage).toHaveLength(0);
 });
 
 it("keeps creation available after a transient failure", async () => {
-  show(missing(), new Response(null, { status: 503 }), Response.json(snapshot));
+  const send = show(
+    missing(),
+    new Response(null, { status: 503 }),
+    Response.json(snapshot, { status: 201 }),
+  );
   await click("Use sample plan");
-  await screen.findByText(/server is unavailable/);
+  expect(await screen.findByText(/server is unavailable/)).toBeVisible();
   await click("Use sample plan");
-  await screen.findByText(/fictional guests/);
+  expect(await screen.findByText(/fictional guests/)).toBeVisible();
+  expect(send).toHaveBeenNthCalledWith(
+    3,
+    planPath,
+    expect.objectContaining({ method: "POST" }),
+  );
+  expect(screen.queryByText(/server is unavailable/)).toBeNull();
 });
 
 it("locks the plan on an expired session", async () => {
