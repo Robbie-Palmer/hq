@@ -71,7 +71,7 @@ depends = ["//ui:build"]
 [tasks."test:e2e:preview"]
 description = "Run Playwright QA against an authenticated PR preview"
 depends = ["//ui:test:e2e:install", "//ui:test:e2e:typecheck"]
-run = "pnpm test:e2e:preview"
+run = "bash ../packages/wedding-planner-data/scripts/test-integration.sh --preview-browser"
 
 [tasks."test:e2e:mermaid"]
 description = "Render Mermaid diagrams in light and dark themes with Playwright"

@@ -1,11 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { mockOwnerApi } from "./owner-api";
+import { openSampleWedding } from "./sample-session";
 
 export async function checkWeddingHistory(page: Page) {
-  await mockOwnerApi(page);
+  await openSampleWedding(page);
   await page.goto("/wedding-planner");
   await expect(page).toHaveURL("/wedding-planner/readiness");
-  await page.getByRole("button", { name: "Use sample plan" }).click();
   await expect(page.getByRole("heading", { name: "Readiness" })).toBeVisible();
 
   await page.getByRole("link", { name: "Guests", exact: true }).first().click();
@@ -36,10 +35,9 @@ export async function checkWeddingHistory(page: Page) {
 }
 
 export async function checkWeddingKeyboardNavigation(page: Page) {
-  await mockOwnerApi(page);
+  await openSampleWedding(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/wedding-planner/readiness");
-  await page.getByRole("button", { name: "Use sample plan" }).click();
   await expect(page.getByRole("heading", { name: "Readiness" })).toBeVisible();
   await expect
     .poll(() =>

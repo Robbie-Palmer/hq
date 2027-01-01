@@ -19,7 +19,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-if [[ "${1:-}" == "--browser" && -n "${TEST_DATABASE_URL:-}" ]]; then
+browser=false
+if [[ "${1:-}" == "--browser" || "${1:-}" == "--preview-browser" ]]; then
+  browser=true
+fi
+if [[ "$browser" == true && -n "${TEST_DATABASE_URL:-}" ]]; then
   echo "Browser integration requires a disposable Docker database." >&2
   exit 1
 fi
@@ -77,12 +81,17 @@ else
   export DATABASE_URL="postgresql://postgres:${db_password}@127.0.0.1:${published_port}/wedding_planner_integration"
 fi
 
-if [[ "${1:-}" == "--browser" ]]; then
+if [[ "$browser" == true ]]; then
+  mode="$1"
   shift
   mise //packages/wedding-planner-data:db:migrate
   export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$DATABASE_URL"
   unset DATABASE_URL
-  WEDDING_TEST_DATABASE=1 pnpm exec playwright test --config playwright.wedding-planner.config.ts "$@"
+  if [[ "$mode" == "--preview-browser" ]]; then
+    pnpm test:e2e:preview "$@"
+  else
+    WEDDING_TEST_DATABASE=1 pnpm exec playwright test --config playwright.wedding-planner.config.ts "$@"
+  fi
   exit 0
 fi
 

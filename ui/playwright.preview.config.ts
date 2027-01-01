@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { weddingTestWorker } from "./e2e/wedding-planner/test-worker";
 
 // Keep the config importable by static tooling such as Knip. The test module
 // itself fails fast when PREVIEW_SITE_URL or either Access credential is absent.
@@ -24,6 +25,7 @@ if (configuredPreviewSiteURL) {
 }
 
 export default defineConfig({
+  webServer: weddingTestWorker,
   testDir: "./e2e/preview",
   failOnFlakyTests: Boolean(process.env.CI),
   fullyParallel: true,
