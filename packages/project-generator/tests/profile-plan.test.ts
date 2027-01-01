@@ -59,6 +59,13 @@ function contracts(): ProjectProfileContracts {
           task_ownership: "inherited",
         },
         {
+          id: "container-image",
+          directory: "containers/images/{component}",
+          mise_config_root: false,
+          pnpm_workspace_package: false,
+          task_ownership: "inherited",
+        },
+        {
           id: "terraform-root",
           directory: "infra/{component}",
           mise_config_root: true,
@@ -326,6 +333,24 @@ describe("resolved profile plan adapter", () => {
     });
 
     expect(`${JSON.stringify(plan, null, 2)}\n`).toMatchSnapshot();
+  });
+
+  it("registers only scaffolded container images as mise roots", () => {
+    const currentContracts = contracts();
+    const profile = parseProjectProfile(stringify({
+      ...examples[0].profile,
+      components: [
+        ...examples[0].profile.components,
+        { id: "fresh", name: "Fresh", kind: "container-image", template_ownership: "structure-only" },
+        { id: "existing", name: "Existing", kind: "container-image", template_ownership: "project" },
+      ],
+    }));
+    const blueprint = resolveProjectProfile(profile, currentContracts, effectiveAt);
+    const plan = projectPlanFromBlueprint({ blueprint, contracts: currentContracts, template });
+    expect(plan.shared_manifest_edits.filter((edit) => edit.kind === "mise_config_root")).toEqual([
+      { kind: "mise_config_root", value: "containers/images/fresh" },
+      { kind: "mise_config_root", value: "packages/tiny-library" },
+    ]);
   });
 
   it("requires the trusted registry to pin a full template revision", () => {

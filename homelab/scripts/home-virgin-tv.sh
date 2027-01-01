@@ -11,7 +11,8 @@ image_tag() {
     printf '%s\n' "${VIRGIN_TV_IMAGE_TAG}"
     return
   fi
-  find "${app_dir}" -type f ! -path "*/__pycache__/*" -print \
+  find "${app_dir}" -type f ! -path "*/__pycache__/*" \
+    ! -path "${app_dir}/coverage.xml" ! -path "${app_dir}/test-results/*" -print \
     | LC_ALL=C sort \
     | while IFS= read -r source; do shasum -a 256 "${source}"; done \
     | shasum -a 256 \
