@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 import {
   operationInvocation,
   recordPlanDigest,
@@ -24,6 +26,21 @@ function request(
 }
 
 describe("project stateful operation workflow driver", () => {
+  it("installs preview Worker dependencies before passing credentials to the driver", () => {
+    const workflow = parse(
+      readFileSync(".github/workflows/project-stateful-operations.yml", "utf8"),
+    );
+    const steps: { run?: string; if?: string; env?: Record<string, string> }[] =
+      workflow.jobs.operate.steps;
+    const install = steps.findIndex((step) => step.run === "mise run //:install");
+    const deploy = steps.findIndex((step) => step.env?.DOPPLER_TOKEN);
+
+    expect(install).toBeGreaterThanOrEqual(0);
+    expect(install).toBeLessThan(deploy);
+    expect(steps[install].if).toBe("${{ inputs.action == 'preview-up' }}");
+    expect(steps[install].env).toBeUndefined();
+  });
+
   it.each([
     request("preview-up", { subject: "42" }),
     request("preview-cleanup", { subject: "42" }),
