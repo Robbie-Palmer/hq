@@ -12,7 +12,7 @@ packages:
 # Keep every Cooklang consumer on the same parser and bindings. Renovate updates
 # this entry; package manifests reference it through the pnpm catalog protocol.
 catalog:
-  '@cooklang/cooklang': '0.18.7'
+  '@cooklang/cooklang': '0.24.1'
   # Keep the app and shared React primitives on the same runtime versions.
   '@radix-ui/react-dialog': '^1.1.15'
   '@radix-ui/react-popover': '^1.1.15'
