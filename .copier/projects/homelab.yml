@@ -39,6 +39,24 @@ blueprint:
             type: part_of
         source_paths:
           - shell/apps/remote-development-backup
+      - id: component:homelab/shelfbridge
+        kind: component
+        name: Shelfbridge image
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - containers/images/shelfbridge
+      - id: component:homelab/virgin-tv-remote
+        kind: component
+        name: Virgin TV remote
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - python/apps/virgin-tv-remote
       - id: component:homelab/ansible
         kind: component
         name: Home Lab Ansible automation
@@ -79,30 +97,13 @@ blueprint:
           - homelab/scripts
           - homelab/tests
           - homelab/tsconfig.json
-      - id: component:homelab/shelfbridge
-        kind: component
-        name: Shelfbridge image
-        project: project:homelab
-        relations:
-          - target: system:homelab/infrastructure
-            type: part_of
-        source_paths:
-          - homelab/images/shelfbridge
-      - id: component:homelab/virgin-tv-remote
-        kind: component
-        name: Virgin TV remote
-        project: project:homelab
-        relations:
-          - target: system:homelab/infrastructure
-            type: part_of
-        source_paths:
-          - homelab/services/virgin-tv-remote
     system:
       id: system:homelab/infrastructure
       kind: system
       name: Home Lab
       project: project:homelab
       source_paths:
+        - containers/images/shelfbridge
         - homelab/.fluxschema.yml
         - homelab/.gitignore
         - homelab/README.md
@@ -112,16 +113,15 @@ blueprint:
         - homelab/flake.lock
         - homelab/flake.nix
         - homelab/hosts
-        - homelab/images/shelfbridge
         - homelab/k3s
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
         - homelab/scripts
-        - homelab/services/virgin-tv-remote
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
+        - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
         - ui/content/projects/homelab
@@ -216,6 +216,48 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
+    - id: shelfbridge
+      kind: container-image
+      name: Shelfbridge image
+      path: containers/images/shelfbridge
+      stable_id: component:homelab/shelfbridge
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: virgin-tv-remote
+      kind: python-pipeline
+      name: Virgin TV remote
+      path: python/apps/virgin-tv-remote
+      stable_id: component:homelab/virgin-tv-remote
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
   effective_at: 2027-01-01 13:30:00+00:00
   fulfillment_checkpoints: []
   nix:
@@ -254,7 +296,9 @@ blueprint:
     enabled: false
   ownership:
     owned_paths:
+      - containers/images/shelfbridge
       - homelab/k3s
+      - python/apps/virgin-tv-remote
       - shell/apps/personal-archive-backup
       - shell/apps/remote-development-backup
       - ui/content/projects/homelab

@@ -22,6 +22,16 @@ components:
     name: "Remote development backup"
     kind: "shell-app"
 
+  - id: "shelfbridge"
+    name: "Shelfbridge image"
+    kind: "container-image"
+    template_ownership: "project"
+  - id: "virgin-tv-remote"
+    name: "Virgin TV remote"
+    kind: "python-pipeline"
+    use_target_path: true
+    template_ownership: "project"
+
 source_groups:
   - id: "ansible"
     name: "Home Lab Ansible automation"
@@ -36,14 +46,6 @@ source_groups:
       - "homelab/hosts"
       - "homelab/modules"
       - "homelab/packages"
-  - id: "shelfbridge"
-    name: "Shelfbridge image"
-    paths:
-      - "homelab/images/shelfbridge"
-  - id: "virgin-tv-remote"
-    name: "Virgin TV remote"
-    paths:
-      - "homelab/services/virgin-tv-remote"
   - id: "operations"
     name: "Home Lab operations"
     paths:

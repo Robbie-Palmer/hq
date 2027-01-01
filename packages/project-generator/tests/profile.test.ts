@@ -261,6 +261,16 @@ function contracts(overrides: {
 }
 
 describe("project profile contracts", () => {
+  it("rejects a legacy name when opting into the target path", () => {
+    expect(() => profile({
+      project: { id: "sample", name: "Sample", kind: "service" },
+      components: [{
+        id: "api", name: "API", kind: "python-pipeline", template_ownership: "project",
+        migration_name: "old-api", use_target_path: true,
+      }],
+    })).toThrow("Remove migration_name");
+  });
+
   it("requires a safe pair of slugs exclusively for project-owned data products", () => {
     const parseProduct = (overrides: Record<string, unknown>) => profile({
       project: { id: "sample", name: "Sample", kind: "data-pipeline" },

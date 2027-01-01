@@ -30,6 +30,7 @@ additional_roots:
   - "api-governance"
   - "biome.json"
   - "codecov.yml"
+  - "containers"
   - "copier-templates"
   - "copier.yml"
   - "data-pipelines/README.md"
@@ -43,6 +44,7 @@ additional_roots:
   - "pnpm-lock.yaml"
   - "pnpm-workspace.yaml"
   - "pyproject.toml"
+  - "python"
   - "renovate.json"
   - "scripts"
   - "shell"
@@ -658,7 +660,7 @@ components:
 
   - id: "component:agent-friendly-remote-development/t3-code-image"
     project: "project:agent-friendly-remote-development"
-    paths: [ "homelab/images/t3-code" ]
+    paths: [ "containers/images/t3-code-image" ]
     toolchains: [ "container", "javascript" ]
     profile: { path: "ui/content/projects/agent-friendly-remote-development/project-profile.yaml", component_id: "t3-code-image" }
     receipt: { path: ".copier/projects/agent-friendly-remote-development.yml" }
@@ -1151,7 +1153,7 @@ components:
 
   - id: "component:homelab/shelfbridge"
     project: "project:homelab"
-    paths: [ "homelab/images/shelfbridge" ]
+    paths: [ "containers/images/shelfbridge" ]
     toolchains: [ "docker" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "shelfbridge" }
     receipt: { path: ".copier/projects/homelab.yml" }
@@ -1159,7 +1161,7 @@ components:
 
   - id: "component:homelab/virgin-tv-remote"
     project: "project:homelab"
-    paths: [ "homelab/services/virgin-tv-remote" ]
+    paths: [ "python/apps/virgin-tv-remote" ]
     toolchains: [ "docker", "javascript", "python", "shell" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "virgin-tv-remote" }
     receipt: { path: ".copier/projects/homelab.yml" }

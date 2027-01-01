@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-3
+image=ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-4
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 mise_version="$(<"${script_dir}/../../.github/actions/setup-mise/mise-version.txt")"
-package_json="${script_dir}/../images/t3-code/package.json"
-image_directory="${script_dir}/../images/t3-code"
+image_directory="${script_dir}/../../containers/images/t3-code-image"
+package_json="${image_directory}/package.json"
 dockerfile="${image_directory}/Dockerfile"
 operator_patch="${script_dir}/../k3s/overlays/remote-development/workspaces/operator/deployment-patch.yaml"
 

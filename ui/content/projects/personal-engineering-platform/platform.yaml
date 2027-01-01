@@ -2234,7 +2234,7 @@ catalog:
       name: Agent-friendly Remote Development
       project: project:agent-friendly-remote-development
       source_paths:
-        - homelab/images/t3-code
+        - containers/images/t3-code-image
         - infra/remote-development
         - ui/content/projects/agent-friendly-remote-development
     - id: component:agent-friendly-remote-development/publication
@@ -2260,7 +2260,7 @@ catalog:
       name: T3 Code workspace image
       project: project:agent-friendly-remote-development
       source_paths:
-        - homelab/images/t3-code
+        - containers/images/t3-code-image
       relations:
         - type: part_of
           target: system:agent-friendly-remote-development/infrastructure
@@ -2358,6 +2358,7 @@ catalog:
       name: Home Lab
       project: project:homelab
       source_paths:
+        - containers/images/shelfbridge
         - homelab/.fluxschema.yml
         - homelab/.gitignore
         - homelab/README.md
@@ -2367,16 +2368,15 @@ catalog:
         - homelab/flake.lock
         - homelab/flake.nix
         - homelab/hosts
-        - homelab/images/shelfbridge
         - homelab/k3s
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
         - homelab/scripts
-        - homelab/services/virgin-tv-remote
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
+        - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
         - ui/content/projects/homelab
@@ -2461,7 +2461,7 @@ catalog:
       name: Shelfbridge image
       project: project:homelab
       source_paths:
-        - homelab/images/shelfbridge
+        - containers/images/shelfbridge
       relations:
         - type: part_of
           target: system:homelab/infrastructure
@@ -2470,7 +2470,7 @@ catalog:
       name: Virgin TV remote
       project: project:homelab
       source_paths:
-        - homelab/services/virgin-tv-remote
+        - python/apps/virgin-tv-remote
       relations:
         - type: part_of
           target: system:homelab/infrastructure

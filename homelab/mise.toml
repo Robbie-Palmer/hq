@@ -659,8 +659,8 @@ docker build \
   --build-context agent-auth-mcp=../packages/agent-auth-mcp \
   --build-context work-graph-cli=../packages/work-graph-cli \
   --pull=false \
-  --tag ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-3 \
-  images/t3-code
+  --tag ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-4 \
+  ../containers/images/t3-code-image
 '''
 
 [tasks.t3-image-check]
@@ -673,7 +673,7 @@ run = "bash scripts/build-and-check-t3-image.sh"
 
 [tasks.t3-image-push]
 description = "Push the checked t3-code image to GHCR"
-run = "bash scripts/push-t3-image.sh ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-3"
+run = "bash scripts/push-t3-image.sh ghcr.io/robbie-palmer/t3-code:0.1.18-agent-tools-4"
 
 [tasks.t3-image-push-test]
 description = "Test immutable t3-code image publication"

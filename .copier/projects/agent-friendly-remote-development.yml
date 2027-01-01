@@ -29,14 +29,14 @@ blueprint:
           - target: system:agent-friendly-remote-development/infrastructure
             type: part_of
         source_paths:
-          - homelab/images/t3-code
+          - containers/images/t3-code-image
     system:
       id: system:agent-friendly-remote-development/infrastructure
       kind: system
       name: Agent-friendly Remote Development
       project: project:agent-friendly-remote-development
       source_paths:
-        - homelab/images/t3-code
+        - containers/images/t3-code-image
         - infra/remote-development
         - ui/content/projects/agent-friendly-remote-development
   components:
@@ -88,6 +88,27 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
+    - id: t3-code-image
+      kind: container-image
+      name: T3 Code workspace image
+      path: containers/images/t3-code-image
+      stable_id: component:agent-friendly-remote-development/t3-code-image
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
   effective_at: 2027-01-01 13:30:00+00:00
   fulfillment_checkpoints: []
   nix:
@@ -96,6 +117,7 @@ blueprint:
     enabled: false
   ownership:
     owned_paths:
+      - containers/images/t3-code-image
       - infra/remote-development
       - ui/content/projects/agent-friendly-remote-development
     structural_edits:

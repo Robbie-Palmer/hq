@@ -90,6 +90,7 @@ const componentKindSchema = z.enum([
   "homelab-system",
   "homelab-subsystem",
   "shell-app",
+  "container-image",
 ]);
 
 const taskNameSchema = z.enum([
@@ -276,6 +277,7 @@ const componentSchema = z
     id: slugSchema,
     kind: componentKindSchema,
     migration_name: slugSchema.optional(),
+    use_target_path: z.literal(true).optional(),
     product_key: z.tuple([slugSchema, slugSchema]).optional(),
     name: z.string().min(1),
     mount_path: webMountPathSchema.optional(),
@@ -303,6 +305,13 @@ const componentSchema = z
     }
   })
   .superRefine((component, context) => {
+    if (component.use_target_path && component.migration_name) {
+      context.addIssue({
+        code: "custom",
+        path: ["migration_name"],
+        message: "Remove migration_name when using the target path",
+      });
+    }
     if (component.migration_name && component.template_ownership !== "project") {
       context.addIssue({
         code: "custom",
@@ -1111,9 +1120,10 @@ function substitutePath(template: string, values: Record<string, string>): strin
 function activeComponentDirectory(
   layout: ProjectProfileContracts["layout"],
   componentKind: RepositoryLayoutContract["component_kinds"][number],
+  useTargetPath = false,
 ): string {
   if (
-    layout.enforcement === "final" &&
+    (layout.enforcement === "final" || useTargetPath) &&
     "migration_only" in componentKind &&
     componentKind.migration_only
   ) {
@@ -1122,6 +1132,7 @@ function activeComponentDirectory(
     );
   }
   if (
+    !useTargetPath &&
     layout.enforcement === "migration" &&
     "migration_directories" in componentKind &&
     componentKind.migration_directories.length > 0
@@ -1228,7 +1239,7 @@ function resolveComponents(profile: ProjectProfile, contracts: ProjectProfileCon
       );
     }
     const componentPath = substitutePath(
-      activeComponentDirectory(contracts.layout, componentKind),
+      activeComponentDirectory(contracts.layout, componentKind, component.use_target_path),
       {
         component: component.product_key?.join("/") ?? (contracts.layout.enforcement === "migration"
           ? component.migration_name ?? component.id

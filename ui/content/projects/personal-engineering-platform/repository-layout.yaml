@@ -294,7 +294,7 @@ component_kinds:
   - id: "container-image"
     technology: "containers"
     directory: "containers/images/{component}"
-    mise_config_root: true
+    mise_config_root: false
     pnpm_workspace_package: false
     task_ownership: inherited
 
@@ -332,11 +332,11 @@ shared_manifests:
 workspace_policy:
   node_workspace: "pnpm-workspace.yaml"
   node_lockfile: "pnpm-lock.yaml"
-  standalone_node_roots: [ "homelab/images/t3-code" ]
+  standalone_node_roots: [ "containers/images/t3-code-image" ]
   approved_npm_lockfiles:
-    - "homelab/images/t3-code/package-lock.json"
+    - "containers/images/t3-code-image/package-lock.json"
     - "packages/agent-auth-mcp/package-lock.json"
-  local_mise_roots: [ "homelab/images/t3-code" ]
+  local_mise_roots: [ "containers/images/t3-code-image" ]
   technology_roots:
     - { id: "typescript", directory: "typescript", workspace: "pnpm" }
     - { id: "python", directory: "python", workspace: "uv" }
