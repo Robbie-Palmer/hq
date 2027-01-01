@@ -18,7 +18,8 @@ CONTEXT="${MEDIA_KUBE_CONTEXT:-colima-homelab-k3s}"
 NAMESPACE="${MEDIA_NAMESPACE:-media}"
 EXPECTED_MEDIA_DATA_DIR="$HOME/.local/share/homelab/k3s/media"
 MEDIA_DATA_DIR="${MEDIA_DATA_DIR:-$EXPECTED_MEDIA_DATA_DIR}"
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 ENV_FILE="${MEDIA_DATA_DIR}/.env"
 
 if [[ "$MEDIA_DATA_DIR" != "$EXPECTED_MEDIA_DATA_DIR" ]]; then
@@ -140,7 +141,7 @@ SONARR_API_KEY="$(wait_for_key sonarr "Sonarr")"
 RADARR_API_KEY="$(wait_for_key radarr "Radarr")"
 export PROWLARR_API_KEY SONARR_API_KEY RADARR_API_KEY
 
-python3 "$REPO_DIR/hosts/mac-mini/media-automation/scripts/provision.py"
+python3 "$REPO_DIR/homelab/hosts/mac-mini/media-automation/scripts/provision.py"
 
 # Complete the Jellyfin wizard and create the media libraries (same flow as
 # the compose provision.sh, driven against the K3s service port).
@@ -208,7 +209,7 @@ fi
 
 # Book acquisition is optional and must not block the core applications or
 # Jellyfin's first-run bootstrap.
-uv run "$REPO_DIR/k3s/scripts/configure_book_indexers.py" configure
+uv run "$SCRIPT_DIR/configure_book_indexers.py" configure
 
 echo ""
 echo "Media stack provisioned. Jellyfin: http://localhost:${JELLYFIN_PORT}"

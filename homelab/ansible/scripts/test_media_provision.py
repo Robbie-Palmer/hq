@@ -14,7 +14,9 @@ PROVISION_PATH = (
     / "provision.py"
 )
 K3S_PROVISION_PATH = (
-    pathlib.Path(__file__).parents[2]
+    pathlib.Path(__file__).parents[3]
+    / "kubernetes"
+    / "apps"
     / "k3s"
     / "scripts"
     / "provision-media.sh"

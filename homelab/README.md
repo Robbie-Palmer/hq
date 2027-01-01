@@ -186,13 +186,13 @@ tool caches. Terraform owns only the Hetzner server, firewall, public SSH key,
 and volume.
 
 The cloud K3s server is independent from the home cluster. The Kustomize base
-under `k3s/base/t3-code/` contains shared workload policy. The `home` and
+under `../kubernetes/apps/k3s/base/t3-code/` contains shared workload policy. The `home` and
 `remote-development` overlays provide separate local volumes, scheduling,
 resource limits, Doppler configs, and tailnet ports. Deployment tasks verify
 the exact Kubernetes context and every node's location label before applying.
 
 The remote workspace definitions live under
-`k3s/overlays/remote-development/workspaces/`. The default overlay applies only
+`../kubernetes/apps/k3s/overlays/remote-development/workspaces/`. The default overlay applies only
 the `operator` workspace. It keeps namespace `t3-code`, durable volume path
 `/srv/remote-development/t3-code`, rebuildable cache path
 `/srv/remote-development/t3-code-cache`, and tailnet HTTPS port 443. This
@@ -788,7 +788,7 @@ kubectl --context colima-homelab-k3s --namespace media rollout restart deploymen
 
 ### Jellyfin upgrading
 
-1. Change the image tag in `k3s/base/media/jellyfin-deployment.yaml`.
+1. Change the image tag in `../kubernetes/apps/k3s/base/media/jellyfin-deployment.yaml`.
 2. Run `mise run //homelab:k3s-deploy-home-media`.
 
 ### Jellyfin caveats
@@ -858,7 +858,7 @@ country makes exit-location checks and before/after benchmarks repeatable. The
 exact generated endpoint avoids Proton servers that advertised port forwarding
 but stalled during the live NAT-PMP test. Regenerate the configuration and
 change the public values in
-`k3s/overlays/home-media/programmable-vpn-settings.yaml` if Proton retires that
+`../kubernetes/apps/k3s/overlays/home-media/programmable-vpn-settings.yaml` if Proton retires that
 server or another P2P location is a better fit. The Fire TV country remains an
 independent choice in the Proton Android TV app.
 
@@ -964,7 +964,7 @@ VPN_BENCHMARK_PROVIDER=proton mise run //homelab:media-vpn-benchmark
 
 ### Media automation upgrading
 
-1. Change the pinned image tag in `k3s/base/media`.
+1. Change the pinned image tag in `../kubernetes/apps/k3s/base/media`.
 2. Render and review with `mise run //homelab:k3s-render-home-media`.
 3. Apply with `mise run //homelab:k3s-deploy-home-media`.
 
@@ -1009,7 +1009,7 @@ VPN_BENCHMARK_PROVIDER=proton mise run //homelab:media-vpn-benchmark
   takes online SQLite copies, and sends the live config and staged databases
   to one encrypted restic snapshot. It keeps 7 daily, 4 weekly, and 6 monthly
   snapshots. The restore commands are in
-  `k3s/overlays/home-media/backup-media-config.sh`.
+  `../kubernetes/apps/k3s/overlays/home-media/backup-media-config.sh`.
 - The Compose definitions and old `media-*` tasks remain only as the rollback
   path until the ADR 020 reboot and storage-recovery checks pass.
 
@@ -1042,7 +1042,7 @@ acknowledges receipt, so an `accepted_unconfirmed` result is not proof that the
 screen changed.
 
 Schedules live in
-`k3s/base/virgin-tv-remote/schedule.json`. Weekday filters use the configured
+`../kubernetes/apps/k3s/base/virgin-tv-remote/schedule.json`. Weekday filters use the configured
 `Europe/London` timezone, including daylight-saving changes. For example:
 
 ```json

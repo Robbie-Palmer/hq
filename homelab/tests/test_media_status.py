@@ -356,7 +356,7 @@ def test_status_task_uses_uv_for_runtime_and_pytest() -> None:
     ]
 
     assert "pytest tests/test_media_status.py" in test_task
-    assert "uv run --script k3s/overlays/home-media/media_status.py" in status_task
+    assert "uv run --script ../kubernetes/apps/k3s/overlays/home-media/media_status.py" in status_task
 
 
 def test_report_renders_pipeline_summary_and_diagnostics() -> None:

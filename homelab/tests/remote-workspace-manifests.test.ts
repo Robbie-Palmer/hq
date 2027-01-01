@@ -49,9 +49,9 @@ interface FluxSchemaReport {
 
 const homelabDirectory = fileURLToPath(new URL("..", import.meta.url));
 const overlays = {
-  home: "k3s/overlays/home",
-  remote: "k3s/overlays/remote-development",
-  vector: "k3s/overlays/vector-development",
+  home: "../kubernetes/apps/k3s/overlays/home",
+  remote: "../kubernetes/apps/k3s/overlays/remote-development",
+  vector: "../kubernetes/apps/k3s/overlays/vector-development",
 } as const;
 const renderedOverlays = new Map<string, string>();
 
@@ -1985,7 +1985,7 @@ test("every rendered overlay passes the pinned Kubernetes and Doppler schemas", 
 test("the Vector and Hetzner workspaces share one OpenCode profile", () => {
   const expectedProfile = readFileSync(
     new URL(
-      "../k3s/components/t3-code-operator-profile/opencode.json",
+      "../../kubernetes/apps/k3s/components/t3-code-operator-profile/opencode.json",
       import.meta.url,
     ),
     "utf8",
@@ -3201,7 +3201,7 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
 
   const expectedPolicy = readFileSync(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/controller-policy.json",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/controller-policy.json",
       import.meta.url,
     ),
     "utf8",
@@ -3290,7 +3290,7 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   const tokenDirectory = mkdtempSync(join(tmpdir(), "t3-controller-token-"));
   const tokenIssuerScript = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
       import.meta.url,
     ),
   );
@@ -3334,7 +3334,7 @@ test("the Vector vulnerability reconciler mounts policy and launches workers thr
   ]) {
     const expected = readFileSync(
       new URL(
-        `../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/${fileName}`,
+        `../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/${fileName}`,
         import.meta.url,
       ),
       "utf8",
@@ -3638,7 +3638,7 @@ test("the Vector controller bootstrap session is offline and narrowly scoped", (
   const argumentsFile = join(temporaryDirectory, "arguments");
   const tokenIssuer = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
       import.meta.url,
     ),
   );
@@ -3708,7 +3708,7 @@ test("the Vector T3 launcher refreshes bootstrap authority before serving", () =
   const orderFile = join(temporaryDirectory, "order");
   const launcher = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-t3-code.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-t3-code.sh",
       import.meta.url,
     ),
   );
@@ -3753,7 +3753,7 @@ test("the Vector controller token minter delegates only orchestration scopes", a
   const bootstrapFile = join(bootstrapDirectory, "token");
   const minter = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/mint-controller-token.mjs",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/mint-controller-token.mjs",
       import.meta.url,
     ),
   );
@@ -3879,7 +3879,7 @@ test("the Vector controller token issuer retries quickly and stops promptly", as
   const sleepFile = join(temporaryDirectory, "sleep-delays");
   const tokenIssuer = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
       import.meta.url,
     ),
   );
@@ -3973,7 +3973,7 @@ test("the Vector controller token issuer recovers after bootstrap replacement", 
   const attemptsFile = join(temporaryDirectory, "attempts");
   const tokenIssuer = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
       import.meta.url,
     ),
   );
@@ -4048,7 +4048,7 @@ test("the Vector controller token issuer forwards termination during issuance", 
   const signalFile = join(temporaryDirectory, "issuance-signal");
   const tokenIssuer = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/issue-controller-token.sh",
       import.meta.url,
     ),
   );
@@ -4113,7 +4113,7 @@ test("the Vector controller refresh preserves dirty PVC checkouts", () => {
   const controllerBackup = join(workspaceDirectory, ".controller-hq.previous");
   const refreshScript = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/refresh-vulnerability-controller-checkout.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/refresh-vulnerability-controller-checkout.sh",
       import.meta.url,
     ),
   );
@@ -4233,7 +4233,7 @@ test("the Vector vulnerability reconciler stays alive after a controller failure
   const tokenFile = join(temporaryDirectory, "controller-token");
   const runner = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/run-vulnerability-controller.sh",
       import.meta.url,
     ),
   );
@@ -5380,14 +5380,14 @@ test("Vector agent credentials use an idle guard and non-secret health checks", 
   );
   const dopplerWrapper = readFileSync(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh",
       import.meta.url,
     ),
     "utf8",
   );
   const workGraphWrapper = readFileSync(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/work-graph-wrapper.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/work-graph-wrapper.sh",
       import.meta.url,
     ),
     "utf8",
@@ -5612,7 +5612,7 @@ test("the Vector Doppler wrapper confines callers to declared dev configs", () =
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-doppler-wrapper-"));
   const dopplerWrapper = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/doppler-wrapper.sh",
       import.meta.url,
     ),
   );
@@ -5706,7 +5706,7 @@ printf '%s\\n' '{"results":[[10,100,200,30,0.01]]}'
 
   const wrapper = fileURLToPath(
     new URL(
-      "../k3s/overlays/vector-development/workspaces/operator/posthog-query.sh",
+      "../../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/posthog-query.sh",
       import.meta.url,
     ),
   );

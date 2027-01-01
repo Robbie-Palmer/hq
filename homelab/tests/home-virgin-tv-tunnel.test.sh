@@ -38,6 +38,6 @@ grep -q '^bootout ' "${trace}"
 grep -q '^bootstrap ' "${trace}"
 grep -q '^kickstart ' "${trace}"
 
-rendered=$(kubectl kustomize "${homelab_root}/k3s/overlays/home-virgin-tv-remote")
+rendered=$(kubectl kustomize "${homelab_root}/../kubernetes/apps/k3s/overlays/home-virgin-tv-remote")
 grep -q 'type: ClusterIP' <<<"${rendered}"
 ! grep -q 'type: NodePort\|nodePort:' <<<"${rendered}"
