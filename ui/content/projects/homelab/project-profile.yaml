@@ -12,7 +12,7 @@ components:
   - id: "k3s"
     template_ownership: "project"
     name: "Home Lab K3s workloads"
-    kind: "homelab-subsystem"
+    kind: "kubernetes-app"
   - id: "personal-archive-backup"
     template_ownership: "project"
     name: "Personal archive backup"

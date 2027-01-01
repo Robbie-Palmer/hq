@@ -30,7 +30,7 @@
       "customType": "regex",
       "description": "Track annotated versions in homelab shell scripts",
       "managerFilePatterns": [
-        "/^homelab/.+\\.sh$/"
+        "/^(?:homelab|kubernetes/apps/k3s)/.+\\.sh$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+[A-Z][A-Z0-9_]*=\"(?<currentValue>[^\"]+)\""
@@ -76,7 +76,7 @@
       "description": "Keep t3-code image references aligned with the bundled T3 release",
       "managerFilePatterns": [
         "/^containers/images/t3-code-image/README\\.md$/",
-        "/^homelab/k3s/base/t3-code/deployment\\.yaml$/",
+        "/^kubernetes/apps/k3s/base/t3-code/deployment\\.yaml$/",
         "/^homelab/mise\\.toml$/",
         "/^homelab/scripts/(?:check-t3-image|load-remote-development-image)\\.sh$/"
       ],
@@ -479,7 +479,8 @@
         "custom.regex"
       ],
       "matchFileNames": [
-        "homelab/**/*.sh"
+        "homelab/**/*.sh",
+        "kubernetes/apps/k3s/**/*.sh"
       ],
       "automerge": false
     },

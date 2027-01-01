@@ -12,21 +12,17 @@ on:
       - "homelab/scripts/push-t3-image.sh"
       - "homelab/tests/push-t3-image.test.sh"
       - "homelab/mise.toml"
+      - "kubernetes/apps/k3s/overlays/remote-development/workspaces/operator/deployment-patch.yaml"
       - ".github/workflows/t3-code-image.yml"
+  # Operator tasks and validation scripts should verify on PRs without
+  # publishing the same immutable tag again after merge.
   push:
     branches:
       - main
     paths:
       - ".config/mise/**"
-      - ".github/actions/setup-mise/**"
       - "containers/images/t3-code-image/**"
       - "packages/agent-auth-mcp/**"
-      - "homelab/scripts/build-and-check-t3-image.sh"
-      - "homelab/scripts/check-t3-image.sh"
-      - "homelab/scripts/push-t3-image.sh"
-      - "homelab/tests/push-t3-image.test.sh"
-      - "homelab/mise.toml"
-      - ".github/workflows/t3-code-image.yml"
   workflow_dispatch:
 
 concurrency:

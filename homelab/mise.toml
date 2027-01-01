@@ -782,7 +782,7 @@ uv run --with mypy==2.4.1 --with pytest==9.2.0 \
 export MEDIA_STATUS_COVERAGE_FILE="${TMPDIR:-/tmp}/homelab-media-status.coverage"
 export COVERAGE_FILE="$MEDIA_STATUS_COVERAGE_FILE"
 trap 'rm -f "$MEDIA_STATUS_COVERAGE_FILE"' EXIT
-PYTHONPATH=k3s/scripts:../kubernetes/apps/k3s/overlays/home-media uv run --python 3.12 \
+PYTHONPATH=../kubernetes/apps/k3s/scripts:../kubernetes/apps/k3s/overlays/home-media uv run --python 3.12 \
   --with pytest==9.2.0 --with pytest-cov==7.0.0 \
   --with fire==0.7.1 --with pydantic==2.13.5 --with pydantic-settings==2.15.0 \
   pytest tests/test_media_status.py tests/test_media_health.py \

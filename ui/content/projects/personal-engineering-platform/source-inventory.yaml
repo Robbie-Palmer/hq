@@ -1129,7 +1129,7 @@ components:
 
   - id: "component:homelab/k3s"
     project: "project:homelab"
-    paths: [ "homelab/k3s" ]
+    paths: [ "kubernetes/apps/k3s" ]
     toolchains: [ "kubernetes" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "k3s" }
     receipt: { path: ".copier/projects/homelab.yml" }
