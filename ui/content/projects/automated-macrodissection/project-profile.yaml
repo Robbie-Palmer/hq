@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "automated-macrodissection"
+  name: "Automated Tumor Macrodissection"
+  kind: "application"
+
+components:
+  - id: "publication"
+    name: "Automated Tumor Macrodissection publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

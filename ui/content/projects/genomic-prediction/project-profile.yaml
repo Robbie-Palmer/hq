@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "genomic-prediction"
+  name: "Genomic Prediction from Histology"
+  kind: "application"
+
+components:
+  - id: "publication"
+    name: "Genomic Prediction from Histology publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

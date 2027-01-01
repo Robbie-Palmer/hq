@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "bioinformatics-platform"
+  name: "Bioinformatics Research Platform"
+  kind: "platform"
+
+components:
+  - id: "publication"
+    name: "Bioinformatics Research Platform publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

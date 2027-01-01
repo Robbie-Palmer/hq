@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "ai-assisted-macrodissection"
+  name: "AI-Assisted Macrodissection Runtime"
+  kind: "platform"
+
+components:
+  - id: "publication"
+    name: "AI-Assisted Macrodissection Runtime publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false
