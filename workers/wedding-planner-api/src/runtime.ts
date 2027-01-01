@@ -47,6 +47,21 @@ function connect(env: Bindings) {
   return createWeddingPlannerDb(url);
 }
 
+function googleCallback(response: Response, site: string) {
+  const destination = new URL("/wedding-planner/exports", site);
+  const success =
+    response.status === 302 &&
+    response.headers.get("location") === destination.href;
+  // Never forward the provider's error description or callback parameters.
+  // Only the successful callback can deliver a session to the browser.
+  const headers = success ? new Headers(response.headers) : new Headers();
+  const failure = response.status === 403 ? "denied" : "retry";
+  destination.searchParams.set("signIn", success ? "complete" : failure);
+  headers.set("location", destination.href);
+  headers.set("referrer-policy", "no-referrer");
+  return new Response(null, { status: 303, headers });
+}
+
 export function createRuntime() {
   const app = new OpenAPIHono<RuntimeEnv>({
     defaultHook: (result, c) => {
@@ -108,8 +123,19 @@ export function createRuntime() {
       await client.end({ timeout: 5 });
     }
   });
-  app.on(["GET", "POST"], `${authPath}/*`, (c) =>
-    c.var.auth.handler(c.req.raw),
+  app.get(`${authPath}/callback/google`, async (c) =>
+    googleCallback(await c.var.auth.handler(c.req.raw), c.env.BETTER_AUTH_URL),
+  );
+  app.get(`${authPath}/get-session`, (c) => c.var.auth.handler(c.req.raw));
+  app.on(
+    "POST",
+    [
+      `${authPath}/sign-in/social`,
+      `${authPath}/sign-in/email`,
+      `${authPath}/sign-up/email`,
+      `${authPath}/sign-out`,
+    ],
+    (c) => c.var.auth.handler(c.req.raw),
   );
   app.use("/api/wedding-plans/v1/*", async (c, next) => {
     if (

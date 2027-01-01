@@ -115,8 +115,10 @@ test("a stale tab can export its edits without overwriting the saved milestone",
   test.setTimeout(60_000);
   await signInAndCopy(page);
   const other = await context.newPage();
-  await other.goto("/wedding-planner/exports");
-  await other.getByRole("button", { name: "Check server" }).click();
+  // A sign-in return checks the session and offers the existing plan.
+  await other.goto("/wedding-planner/exports?signIn=complete");
+  await expect(other).toHaveURL(/\/wedding-planner\/exports$/);
+  await expect(other.getByText("Browser plan", { exact: true })).toBeVisible();
   await other.getByRole("button", { name: /Open server plan/ }).click();
   await expect(
     other.getByText("Editing the server plan", { exact: true }),

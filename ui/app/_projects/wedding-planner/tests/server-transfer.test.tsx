@@ -65,9 +65,58 @@ async function click(name: string | RegExp) {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
   sessionStorage.clear();
   localStorage.clear();
 });
+
+it("checks the account once on Google return and waits for approval to copy", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/wedding-planner/exports?signIn=complete&keep=1",
+  );
+  const backup = encodeWeddingPlanDraft(local);
+  localStorage.setItem(key, backup);
+  const send = show(missing());
+  await screen.findByRole("button", {
+    name: "Copy to alex@example.test and open",
+  });
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    planPath,
+    expect.objectContaining({ method: "GET" }),
+  );
+  expect(window.location.search).toBe("?keep=1");
+  expect(sessionStorage.length).toBe(0);
+  expect(localStorage.getItem(key)).toBe(backup);
+});
+
+it.each([
+  ["denied", /Choose a verified Google account/],
+  ["retry", /sign-in didn’t finish/],
+] as const)(
+  "offers a retry after %s without sending the browser plan",
+  async (result, message) => {
+    window.history.replaceState(
+      null,
+      "",
+      "/wedding-planner/exports?signIn=" + result,
+    );
+    const send = show(new Response(null, { status: 403 }));
+    await screen.findByText(message);
+    expect(
+      screen.getByRole("button", { name: "Sign in with Google" }),
+    ).toBeEnabled();
+    expect(window.location.search).toBe("");
+    expect(send).not.toHaveBeenCalled();
+    await click("Check server");
+    await screen.findByText(/This account cannot access/);
+    expect(screen.queryByText(message)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sign in with Google" }),
+    ).toBeEnabled();
+  },
+);
 
 it("copies only on explicit approval and returns to the unchanged browser plan", async () => {
   const backup = encodeWeddingPlanDraft(local);

@@ -2,7 +2,7 @@
 
 import { Button } from "@hq/ui/button";
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { canonicalWeddingPlan } from "../application/queries";
 import {
   checkServerPlan,
@@ -26,6 +26,7 @@ function confirmExit(plan: WeddingPlanRouteState) {
 
 function useServerTransfer(plan: WeddingPlanRouteState) {
   const session = usePlanSession();
+  const [loginMessage, setLoginMessage] = useState("");
   // Scope private snapshots to this screen. Re-opening Exports requires a
   // fresh session check, including after sign-out in a different tab.
   const [client] = useState(() => new QueryClient());
@@ -39,6 +40,26 @@ function useServerTransfer(plan: WeddingPlanRouteState) {
     },
     client,
   );
+  const { refetch } = remote;
+  useEffect(() => {
+    if (!session || session.server) return;
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("signIn");
+    if (!result) return;
+    url.searchParams.delete("signIn");
+    window.history.replaceState(window.history.state, "", url);
+    // The redirect only prompts a fresh session check. Copying and opening
+    // still require explicit confirmation after the server responds.
+    if (result === "complete") void refetch();
+    if (result === "denied")
+      setLoginMessage(
+        "Choose a verified Google account approved for this planner.",
+      );
+    if (result === "retry")
+      setLoginMessage(
+        "Google sign-in didn’t finish. Sign in again to continue.",
+      );
+  }, [session, refetch]);
   const action = useMutation(
     {
       mutationFn: async (choice: "copy" | "open" | "login" | "logout") => {
@@ -71,8 +92,24 @@ function useServerTransfer(plan: WeddingPlanRouteState) {
   );
   const busy = remote.isFetching || action.isPending || plan.saving;
   const error = action.error ?? remote.error;
-  const signedOut = error instanceof PlanServiceError && error.status === 401;
-  return { session, remote, action, busy, error, signedOut };
+  const canSignIn =
+    !!loginMessage ||
+    (error instanceof PlanServiceError && [401, 403].includes(error.status));
+  function check() {
+    setLoginMessage("");
+    action.reset();
+    void refetch();
+  }
+  return {
+    session,
+    remote,
+    action,
+    busy,
+    error,
+    canSignIn,
+    check,
+    loginMessage,
+  };
 }
 
 export function ServerTransfer({
@@ -117,9 +154,9 @@ export function ServerTransfer({
           </Button>
         )}
       </div>
-      {error && (
+      {(error || transfer.loginMessage) && (
         <p role="alert" className="editor-error">
-          {error.message}
+          {error?.message ?? transfer.loginMessage}
         </p>
       )}
     </WorkflowFormSection>
@@ -133,20 +170,13 @@ function OpenPlan({
   transfer: ReturnType<typeof useServerTransfer>;
   hasPlan: boolean;
 }>) {
-  const { action, remote, busy, error, signedOut } = transfer;
+  const { action, remote, busy, error, canSignIn, check } = transfer;
   return (
     <>
-      <Button
-        variant="outline"
-        disabled={busy}
-        onClick={() => {
-          action.reset();
-          void remote.refetch();
-        }}
-      >
+      <Button variant="outline" disabled={busy} onClick={check}>
         {remote.isFetching ? "Checking…" : "Check server"}
       </Button>
-      {signedOut && (
+      {canSignIn && (
         <Button disabled={busy} onClick={() => action.mutate("login")}>
           Sign in with Google
         </Button>

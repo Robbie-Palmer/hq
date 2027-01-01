@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { maxPlanBytes, planPath } from "wedding-planner-contracts";
-import { approvedOwner, isSyntheticPreview } from "../src/auth";
+import {
+  approvedOwner,
+  discardProviderTokens,
+  isSyntheticPreview,
+} from "../src/auth";
 import { createRuntime } from "../src/runtime";
 
 const env = {
@@ -12,6 +16,15 @@ const env = {
 };
 
 describe("wedding sign-in policy", () => {
+  it("clears provider credentials without changing the account identity", async () => {
+    expect((await discardProviderTokens()).data).toEqual({
+      accessToken: null,
+      refreshToken: null,
+      idToken: null,
+      accessTokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+    });
+  });
   it("requires a verified account on the current allowlist", () => {
     expect(approvedOwner(env, "owner@example.test", true)).toBe(true);
     expect(approvedOwner(env, "owner@example.test", false)).toBe(false);
