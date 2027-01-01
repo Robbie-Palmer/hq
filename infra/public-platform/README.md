@@ -201,6 +201,14 @@ Then run Terraform commands via mise:
 
 See `mise.toml` for all available tasks.
 
+The deployment on `main` makes a fresh plan against shared state. Immediately
+before apply, `mise run //infra/public-platform:check:automatic-plan` reads that
+saved plan and allows only reads, no-ops, creates and updates. If it stops,
+compare the deployment summary with the reviewed PR and check for resources
+added to the workspace since review. Reconcile ownership before replanning.
+Intentional removals and replacements require separate operator review of the
+exact saved plan before a manual apply.
+
 ## R2 Buckets
 
 ### `map-tiles`
