@@ -102,6 +102,7 @@ config_roots = [
     "workers/work-graph-api",
     "workers/work-graph-observer",
     "homelab",
+    "homelab/k3s",
     "python/apps/virgin-tv-remote",
     "cpp",
     "cpp/autonomic-satellite-swarm",

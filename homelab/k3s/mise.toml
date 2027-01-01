@@ -1,0 +1,3 @@
+[tasks.check]
+description = "Validate K3s workspace manifests and media policies"
+depends = ["//homelab:k3s-test-remote", "//homelab:k3s-test-home-media"]
