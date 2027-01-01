@@ -34,7 +34,7 @@ Reject duplicate, absolute or traversing paths before extraction.
 | --- | --- | --- |
 | Image | Image builder → container runtime | OCI image config and layers. Multi-platform roots use `application/vnd.oci.image.index.v1+json` with one child per OS, architecture and optional variant matching its config. Pin the index and check the selected child. |
 | Chart | Helm packager → cluster deployer | Helm config `application/vnd.cncf.helm.config.v1+json` and `application/vnd.cncf.helm.chart.content.v1.tar+gzip`. Record every image digest in provenance. |
-| Model | DVC release job → inference or evaluation | `application/vnd.pep.model.v1` with weight blobs, runtime files and `application/vnd.pep.model.metadata.v1+json` for format, licence and DVC revision, output path and digest. |
+| Model | DVC release job → inference or evaluation | [ModelPack v0.0.7](modelpack.md) with `application/vnd.cncf.model.manifest.v1+json`, weights, runtime files, licence and DVC lineage. |
 | Worker | Bundler → serverless deployer | `application/vnd.pep.worker.v1` with JavaScript modules and JSON entry point, runtime and asset inventory. Exclude secret values. |
 | Release | Release job → installer or offline importer | `application/vnd.pep.release.v1` with gzip archive and JSON target and file checksums. Include deployment definitions and referenced image digests for workload bundles. |
 | Evidence | Scanner, builder and signer → admission verifier | SPDX JSON (`application/spdx+json`), in-toto statements (`application/vnd.in-toto+json`) and signature bundles (`application/vnd.dev.sigstore.bundle.v0.3+json`). Record scanner version and database date on vulnerability attestations. |

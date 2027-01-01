@@ -1979,24 +1979,24 @@ stages:
     deps:
     - path: ../../packages/writing-editor-domain/package.json
       hash: md5
-      md5: b593d08224c2a5ecd4bf6566f2457057
-      size: 1066
+      md5: 5dfa0c0766760df5c1fac8cb2621d4d7
+      size: 1349
     - path: ../../packages/writing-editor-domain/src/suggestions.ts
       hash: md5
       md5: d0d064a3be87e2ce1256b3c17b004405
       size: 6579
     - path: ../../pnpm-lock.yaml
       hash: md5
-      md5: 3cfa07b4271839a51f1044cad2c288d1
-      size: 690958
+      md5: 9aad69c9c6645d75470d51de5eef2f29
+      size: 791539
     - path: package.json
       hash: md5
-      md5: 0fe057aad8ffadcf5845a4ea16495eb9
-      size: 512
+      md5: cd6124fe2e4d419f3b131938a440be4f
+      size: 542
     - path: punctuation-model-manifest.json
       hash: md5
-      md5: 8d7a88b692c4eb2406e58d4156be0195
-      size: 5778
+      md5: 147bd68fc3fedf1695c45f00256a7341
+      size: 5902
     - path: scripts/prepare-punctuation-model.sh
       hash: md5
       md5: 069ccffb5e40697355b22a1e004e8669
@@ -2004,20 +2004,20 @@ stages:
       isexec: true
     - path: src/files.ts
       hash: md5
-      md5: 1050ccec8a3f76bda0349fd1a3704970
-      size: 3340
+      md5: 577856ca35a117c0d0d47b4b75c9816d
+      size: 4112
     - path: src/prepare-gector-model.ts
       hash: md5
       md5: e4f6aa4f517d642ec0ac28339750ffe3
       size: 20924
     - path: src/prepare-punctuation-model.ts
       hash: md5
-      md5: fbe9a8b1b115a0ff316a6513bdad8530
-      size: 8958
+      md5: 08efe80860fe92173730a739c3caa5a1
+      size: 9713
     outs:
     - path: data/models/punctuation-restoration-small
       hash: md5
-      md5: 4a197c50be09c273494e3eca7ab1a73a.dir
+      md5: 90a6391f8354d63046a25116a0150a8b.dir
       size: 597003049
       nfiles: 6
   run_punctuation_candidate:
@@ -2025,27 +2025,27 @@ stages:
     deps:
     - path: ../../packages/writing-editor-domain/package.json
       hash: md5
-      md5: b593d08224c2a5ecd4bf6566f2457057
-      size: 1066
+      md5: 5dfa0c0766760df5c1fac8cb2621d4d7
+      size: 1349
     - path: ../../packages/writing-editor-domain/src/canonical-json.ts
       hash: md5
       md5: 7d4daa79a40f8c7c584963ef701bce21
       size: 46
     - path: ../../packages/writing-editor-domain/src/proposals.ts
       hash: md5
-      md5: c4b20db48f31d2324134763913160fac
-      size: 4668
+      md5: 650a1d3c2b615efd96ff4d957b20340c
+      size: 9875
     - path: ../../packages/writing-editor-domain/src/suggestions.ts
       hash: md5
       md5: d0d064a3be87e2ce1256b3c17b004405
       size: 6579
     - path: ../../pnpm-lock.yaml
       hash: md5
-      md5: 3cfa07b4271839a51f1044cad2c288d1
-      size: 690958
+      md5: 9aad69c9c6645d75470d51de5eef2f29
+      size: 791539
     - path: data/models/punctuation-restoration-small
       hash: md5
-      md5: 4a197c50be09c273494e3eca7ab1a73a.dir
+      md5: 90a6391f8354d63046a25116a0150a8b.dir
       size: 597003049
       nfiles: 6
     - path: data/review-evidence/gector-broad-pilot
@@ -2055,24 +2055,24 @@ stages:
       nfiles: 832
     - path: package.json
       hash: md5
-      md5: 0fe057aad8ffadcf5845a4ea16495eb9
-      size: 512
+      md5: cd6124fe2e4d419f3b131938a440be4f
+      size: 542
     - path: punctuation-experiment.json
       hash: md5
       md5: 682b4552c2414ad79ac020b95b4df683
       size: 1598
     - path: punctuation-model-manifest.json
       hash: md5
-      md5: 8d7a88b692c4eb2406e58d4156be0195
-      size: 5778
+      md5: 147bd68fc3fedf1695c45f00256a7341
+      size: 5902
     - path: pyproject.toml
       hash: md5
-      md5: ab6587b4675427cd002a60eb793c33d4
+      md5: dbdd85434f9b89d82b5be84843b32926
       size: 1213
     - path: python/punctuation_runtime.py
       hash: md5
-      md5: 3d7fa02a2f660252d6262f645ac706fd
-      size: 14605
+      md5: d24f6ba14df3da6256c621888351988e
+      size: 14913
     - path: scripts/adapt-punctuation-candidate.sh
       hash: md5
       md5: 54e1484cd66771dac34d774232b7d466
@@ -2085,28 +2085,28 @@ stages:
       isexec: true
     - path: src/evaluate-reviews.ts
       hash: md5
-      md5: 20a6ad85f6146582dea87876e2e7efaf
-      size: 33711
+      md5: 2c277d8837288dff956d6342f4d15106
+      size: 33412
     - path: src/files.ts
       hash: md5
-      md5: 1050ccec8a3f76bda0349fd1a3704970
-      size: 3340
+      md5: 577856ca35a117c0d0d47b4b75c9816d
+      size: 4112
     - path: src/prepare-punctuation-model.ts
       hash: md5
-      md5: fbe9a8b1b115a0ff316a6513bdad8530
-      size: 8958
+      md5: 08efe80860fe92173730a739c3caa5a1
+      size: 9713
     - path: src/run-punctuation-candidate.ts
       hash: md5
-      md5: eb402db0038eb4bac1d854f859cf8458
-      size: 13495
+      md5: 7b1c01d5661d51f758ba7a28e05748ce
+      size: 13486
     - path: uv.lock
       hash: md5
-      md5: cee6a8d7c79f50b508e64cbce64e07ec
-      size: 61624
+      md5: e82b885b1123af4eed0ffcbe8192dc95
+      size: 59450
     outs:
     - path: outputs/punctuation-candidate/run
       hash: md5
-      md5: d9d01a21efa8c378d96b2b3bb7554cb1.dir
+      md5: 7660a37755073107abcb279b5591d212.dir
       size: 239288
       nfiles: 2
   evaluate_punctuation_candidate:
@@ -2114,8 +2114,8 @@ stages:
     deps:
     - path: ../../packages/writing-editor-domain/package.json
       hash: md5
-      md5: b593d08224c2a5ecd4bf6566f2457057
-      size: 1066
+      md5: 5dfa0c0766760df5c1fac8cb2621d4d7
+      size: 1349
     - path: ../../packages/writing-editor-domain/src/canonical-json.ts
       hash: md5
       md5: 7d4daa79a40f8c7c584963ef701bce21
@@ -2130,8 +2130,8 @@ stages:
       size: 6579
     - path: ../../pnpm-lock.yaml
       hash: md5
-      md5: 3cfa07b4271839a51f1044cad2c288d1
-      size: 690958
+      md5: 9aad69c9c6645d75470d51de5eef2f29
+      size: 791539
     - path: data/review-evidence/deterministic-pilot-post-hardening
       hash: md5
       md5: fbfb33910d17e55cbe952696c2234d7b.dir
@@ -2144,12 +2144,12 @@ stages:
       nfiles: 832
     - path: outputs/punctuation-candidate/run/run.json
       hash: md5
-      md5: 724a97689c72e2205d28ab241a582058
+      md5: b82003be17e8d572c7a203e86ed5955b
       size: 176370
     - path: package.json
       hash: md5
-      md5: 0fe057aad8ffadcf5845a4ea16495eb9
-      size: 512
+      md5: cd6124fe2e4d419f3b131938a440be4f
+      size: 542
     - path: punctuation-experiment.json
       hash: md5
       md5: 682b4552c2414ad79ac020b95b4df683
@@ -2161,24 +2161,24 @@ stages:
       isexec: true
     - path: src/evaluate-punctuation-candidate.ts
       hash: md5
-      md5: b7bcb2ce7662bc841c606990b9da9c6c
-      size: 14052
+      md5: 5460f5cbb4710d8dd7b5082d19a7a762
+      size: 14434
     - path: src/evaluate-reviews.ts
       hash: md5
-      md5: 20a6ad85f6146582dea87876e2e7efaf
-      size: 33711
+      md5: 2c277d8837288dff956d6342f4d15106
+      size: 33412
     - path: src/files.ts
       hash: md5
-      md5: 1050ccec8a3f76bda0349fd1a3704970
-      size: 3340
+      md5: 577856ca35a117c0d0d47b4b75c9816d
+      size: 4112
     - path: src/run-punctuation-candidate.ts
       hash: md5
-      md5: eb402db0038eb4bac1d854f859cf8458
-      size: 13495
+      md5: 7b1c01d5661d51f758ba7a28e05748ce
+      size: 13486
     outs:
     - path: outputs/punctuation-candidate/evaluation.json
       hash: md5
-      md5: 89e8d51eabd69bdc2995000213fc0d41
+      md5: c22bc9574d9110b0d3f8dd10de479614
       size: 1668
     - path: outputs/punctuation-candidate/report.md
       hash: md5
