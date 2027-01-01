@@ -1200,6 +1200,86 @@ catalog:
       relations:
         - type: part_of
           target: system:personal-engineering-platform/platform
+    - id: system:agent-coordinator/platform
+      kind: system
+      name: Agent Coordinator
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-auth
+        - packages/agent-auth-mcp
+        - packages/agent-coordinator-domain
+        - packages/github-client
+        - ui/content/projects/agent-coordinator
+    - id: component:agent-coordinator/agent-auth
+      kind: component
+      name: Agent authentication
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-auth
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/agent-auth-mcp
+      kind: component
+      name: Agent authentication MCP server
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-auth-mcp
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/agent-coordinator-domain
+      kind: component
+      name: Agent Coordinator domain
+      project: project:agent-coordinator
+      source_paths:
+        - packages/agent-coordinator-domain
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/github-client
+      kind: component
+      name: GitHub client
+      project: project:agent-coordinator
+      source_paths:
+        - packages/github-client
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: component:agent-coordinator/publication
+      kind: component
+      name: Agent Coordinator publication
+      project: project:agent-coordinator
+      source_paths:
+        - ui/content/projects/agent-coordinator
+      relations:
+        - type: part_of
+          target: system:agent-coordinator/platform
+    - id: system:inbox-signal/application
+      kind: system
+      name: Inbox Signal
+      project: project:inbox-signal
+      source_paths:
+        - packages/inbox-signal-data
+        - ui/content/projects/inbox-signal
+    - id: component:inbox-signal/data
+      kind: component
+      name: Inbox Signal data
+      project: project:inbox-signal
+      source_paths:
+        - packages/inbox-signal-data
+      relations:
+        - type: part_of
+          target: system:inbox-signal/application
+    - id: component:inbox-signal/publication
+      kind: component
+      name: Inbox Signal publication
+      project: project:inbox-signal
+      source_paths:
+        - ui/content/projects/inbox-signal
+      relations:
+        - type: part_of
+          target: system:inbox-signal/application
 layers:
   - slug: "base"
     title: "Base"

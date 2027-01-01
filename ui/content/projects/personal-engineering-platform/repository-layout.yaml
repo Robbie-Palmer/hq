@@ -58,6 +58,12 @@ projects:
   - id: annotation-workbench
     kind: application
     catalog_record: system:annotation-workbench/application
+  - id: agent-coordinator
+    kind: platform
+    catalog_record: system:agent-coordinator/platform
+  - id: inbox-signal
+    kind: application
+    catalog_record: system:inbox-signal/application
 
 component_kinds:
   - id: "ui"
