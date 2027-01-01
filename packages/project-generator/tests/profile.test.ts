@@ -132,7 +132,7 @@ function contracts(overrides: {
       },
       {
         id: "kubernetes-component",
-        directory: "homelab/k3s/components/{component}",
+        directory: "kubernetes/apps/k3s/components/{component}",
         mise_config_root: true,
         pnpm_workspace_package: false,
         task_ownership: "inherited",
