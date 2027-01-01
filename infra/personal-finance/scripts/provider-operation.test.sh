@@ -280,10 +280,14 @@ while (($# > 0)); do
       write_out="$2"
       shift 2
       ;;
-    --connect-timeout | --max-time | --header | --data | --data-binary)
+    --data-binary)
+      data_binary="$2"
       shift 2
       ;;
-    --fail | --silent | --show-error)
+    --connect-timeout | --max-time | --header | --data | --config)
+      shift 2
+      ;;
+    --disable | --fail | --silent | --show-error)
       shift
       ;;
     *)
@@ -326,6 +330,19 @@ case "$url" in
   */capture/)
     [[ "$request" == "POST" ]]
     printf '%s\n' '{}' >"$output"
+    ;;
+  */api/projects/1/query/)
+    [[ "$request" == "POST" ]]
+    jq -e --arg id "$FAKE_CORRELATION" '
+      .refresh == "force_blocking" and .query.kind == "HogQLQuery"
+      and (.query.query | contains("personal_finance_preview_canary")
+        and contains("synthetic-only") and contains($id))
+    ' "${data_binary#@}" >/dev/null
+    if [[ ! -s "$FAKE_SLEEP_LOG" || ${FAKE_MISSING:-0} == 1 ]]; then
+      printf '%s\n' '{"results":[[0]]}' >"$output"
+    else
+      printf '%s\n' '{"results":[[1]]}' >"$output"
+    fi
     ;;
   *)
     echo "Unexpected fake curl request: $request $url" >&2
@@ -390,6 +407,18 @@ assert_succeeds env "${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY
   bash "$provider" preview-smoke
 grep -Fqx 3 "$fake_health_attempts"
 [[ "$(wc -l <"$fake_sleep_log")" == "2" ]] || fail "preview smoke used an unexpected retry delay count"
+
+telemetry_env=("${common_preview[@]}" PERSONAL_FINANCE_OPERATION_CHECK_ONLY=0
+  PATH="$fake_api_bin:$PATH" FAKE_SLEEP_LOG="$fake_sleep_log"
+  FAKE_CORRELATION="$(git -C "$repository_root" rev-parse --short=12 HEAD)-pr-42")
+: >"$fake_sleep_log"
+assert_succeeds env "${telemetry_env[@]}" bash "$provider" preview-telemetry
+[[ "$(wc -l <"$fake_sleep_log")" == 1 ]] || fail "telemetry must retry an initial zero count"
+assert_fails env "${telemetry_env[@]}" FAKE_MISSING=1 bash "$provider" preview-telemetry
+grep -Fq 'PostHog did not return the preview telemetry correlation' "$temp_dir/stderr"
+printf '%s\n' '{"telemetry_correlation_id":"000000000000-pr-43"}' >"$preview_context"
+assert_fails env "${telemetry_env[@]}" bash "$provider" preview-telemetry
+grep -Fq 'invalid preview telemetry correlation' "$temp_dir/stderr"
 unlink "$fake_api_bin/sleep"
 unlink "$preview_context"
 
