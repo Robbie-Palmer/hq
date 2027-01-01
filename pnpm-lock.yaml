@@ -1160,8 +1160,8 @@ importers:
         specifier: 1.10.0
         version: 1.10.0(@openfeature/core@1.12.0)
       '@posthog/openfeature-node-provider':
-        specifier: 0.1.3
-        version: 0.1.3(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))(posthog-node@5.60.1(@opentelemetry/api@1.9.1)(rxjs@7.8.2))
+        specifier: 0.3.1
+        version: 0.3.1(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))(posthog-node@5.60.1(@opentelemetry/api@1.9.1)(rxjs@7.8.2))
       '@posthog/openfeature-web-provider':
         specifier: 0.1.3
         version: 0.1.3(@openfeature/core@1.12.0)(@openfeature/web-sdk@1.10.0(@openfeature/core@1.12.0))(posthog-js@1.442.1(@types/react@19.3.4)(react@19.3.1))
@@ -5278,13 +5278,13 @@ packages:
   '@posthog/core@1.61.2':
     resolution: {integrity: sha512-l3b6Dc2NmItwmyu6ot7K2jtStQOAQjZw/PB/gpZwk2W6SBCbvPg6YJzReSBSQLuok19ridbfVNk70a5hgoGX2Q==}
 
-  '@posthog/openfeature-node-provider@0.1.3':
-    resolution: {integrity: sha512-Ma2uLJQ6rYoV8pGRoVSQxJJ9loKUHiDyJ1ediiE4W4s1PhtoSdnOIXwrRfX4I05PjTvlNiXU2z5KyXit1oVlhA==}
-    engines: {node: ^20.20.0 || >=22.22.0}
+  '@posthog/openfeature-node-provider@0.3.1':
+    resolution: {integrity: sha512-4vvA4TEWbSeqUd0kkFBwFWuJKfTkBf2lJtMtqLY0+34z8WFbcZcDy1PSDfkBWMrDlxW/bE4txDnoxDDliMPs+Q==}
+    engines: {node: '>=22.22.0'}
     peerDependencies:
       '@openfeature/core': ^1.11.0
       '@openfeature/server-sdk': ^1.17.0
-      posthog-node: '>=5.21.2'
+      posthog-node: ^5.21.2 || ^6.0.0
 
   '@posthog/openfeature-web-provider@0.1.3':
     resolution: {integrity: sha512-TSudnerKXkisgwFDRjciD/2u0CPtGWjg1hTqoATzqKDvHHIw+flqBOkL533xgD38ubxzN6KQoNDVhGP/S4mZRQ==}
@@ -14485,7 +14485,7 @@ snapshots:
     dependencies:
       '@posthog/types': 1.418.0
 
-  '@posthog/openfeature-node-provider@0.1.3(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))(posthog-node@5.60.1(@opentelemetry/api@1.9.1)(rxjs@7.8.2))':
+  '@posthog/openfeature-node-provider@0.3.1(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))(posthog-node@5.60.1(@opentelemetry/api@1.9.1)(rxjs@7.8.2))':
     dependencies:
       '@openfeature/core': 1.12.0
       '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
