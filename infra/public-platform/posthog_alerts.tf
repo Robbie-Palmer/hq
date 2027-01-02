@@ -12,17 +12,24 @@
 locals {
   posthog_log_alert_collection_path = "/api/projects/${var.posthog_project_id}/logs/alerts/"
   posthog_log_alert_item_path       = "${local.posthog_log_alert_collection_path}{id}/"
-  posthog_production_filter_group = {
-    type = "AND"
-    values = [{
-      type = "AND"
-      values = [{
-        key      = "deployment.environment.name"
-        type     = "log_resource_attribute"
-        operator = "exact"
-        value    = "production"
-      }]
-    }]
+  posthog_production_filter = {
+    key      = "deployment.environment.name"
+    type     = "log_resource_attribute"
+    operator = "exact"
+    value    = "production"
+  }
+
+  # Pages request logs use the public path. Some Recipe proxy spans use
+  # the upstream path with /api stripped by proxyLeaf.
+  recipe_pages_path_filter = {
+    key      = "url.path"
+    type     = "log_attribute"
+    operator = "regex"
+    value = join("|", [
+      "^/(api/)?(households|notifications|pantry|recipe-drafts|recipe-import-batches|recipe-imports|recipes|shopping-lists)(/|$)",
+      "^/api/(admin/term-resolutions|auth|profile)(/|$)",
+      "^/[.]well-known/agent-configuration$",
+    ])
   }
 
   posthog_log_alerts = {
@@ -33,6 +40,7 @@ locals {
       evaluation_periods  = 3
       datapoints_to_alarm = 2
       cooldown_minutes    = 30
+      additional_filters  = []
     }
     recipe_ingest_errors = {
       name                = "Recipe ingestion errors"
@@ -41,6 +49,7 @@ locals {
       evaluation_periods  = 1
       datapoints_to_alarm = 1
       cooldown_minutes    = 30
+      additional_filters  = []
     }
     recipe_pages_errors = {
       name                = "Recipe Pages errors"
@@ -49,6 +58,35 @@ locals {
       evaluation_periods  = 1
       datapoints_to_alarm = 1
       cooldown_minutes    = 30
+      additional_filters  = [local.recipe_pages_path_filter]
+    }
+    wedding_planner_pages_errors = {
+      name                = "Wedding Planner Pages errors"
+      service_names       = ["recipe-pages"]
+      threshold_count     = 0
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      cooldown_minutes    = 30
+      additional_filters = [{
+        key      = "url.path"
+        type     = "log_attribute"
+        operator = "exact"
+        value    = "/api/wedding-plans/*"
+      }]
+    }
+    personal_finance_pages_errors = {
+      name                = "Personal Finance Pages errors"
+      service_names       = ["recipe-pages", "personal-finance-pages"]
+      threshold_count     = 0
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      cooldown_minutes    = 30
+      additional_filters = [{
+        key      = "url.path"
+        type     = "log_attribute"
+        operator = "exact"
+        value    = "/api/finance/*"
+      }]
     }
   }
 
@@ -59,7 +97,13 @@ locals {
       filters = {
         severityLevels = ["error", "fatal"]
         serviceNames   = alert.service_names
-        filterGroup    = local.posthog_production_filter_group
+        filterGroup = {
+          type = "AND"
+          values = [{
+            type   = "AND"
+            values = concat([local.posthog_production_filter], alert.additional_filters)
+          }]
+        }
       }
       threshold_count     = alert.threshold_count
       threshold_operator  = "above"

@@ -97,6 +97,8 @@ run "finance_site_has_only_production_finance_bindings" {
       cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].environment_variables == tomap({
         DEPLOYMENT_ENV           = "production"
         PERSONAL_FINANCE_API_URL = var.personal_finance_api_url
+        POSTHOG_KEY              = var.posthog_key
+        POSTHOG_OTLP_BASE_URL    = var.posthog_otlp_base_url
       }) &&
       cloudflare_pages_project.thelongsum.deployment_configs[0].production[0].secrets == tomap({
         CF_ACCESS_CLIENT_ID     = "prod-id"

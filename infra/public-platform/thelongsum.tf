@@ -14,7 +14,7 @@ resource "cloudflare_zone" "thelongsum" {
   }
 }
 
-# Only the production finance proxy needs Worker access.
+# Only the production finance proxy needs Worker access and telemetry bindings.
 resource "cloudflare_pages_project" "thelongsum" {
   account_id        = var.cloudflare_account_id
   name              = "thelongsum"
@@ -25,6 +25,8 @@ resource "cloudflare_pages_project" "thelongsum" {
       environment_variables = {
         DEPLOYMENT_ENV           = "production"
         PERSONAL_FINANCE_API_URL = var.personal_finance_api_url
+        POSTHOG_KEY              = var.posthog_key
+        POSTHOG_OTLP_BASE_URL    = var.posthog_otlp_base_url
       }
       secrets = {
         for key, value in local.finance_access.production : key => value if trimspace(value) != ""
