@@ -6,7 +6,7 @@ into one host standard. Workloads remain separately declared Kubernetes or
 systemd resources.
 
 The checked implementation lives in
-`homelab/modules/host-lifecycle.nix`. Both current development hosts import it.
+`nix/modules/host-lifecycle.nix`. Both current development hosts import it.
 
 ## Ownership boundary
 

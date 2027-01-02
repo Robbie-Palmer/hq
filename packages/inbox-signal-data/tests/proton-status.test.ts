@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { protonStatus, statusArguments } from "../../../homelab/hosts/vector-development/scripts/inbox-signal-status";
+import { protonStatus, statusArguments } from "../../../nix/hosts/vector-development/scripts/inbox-signal-status";
 import { runStatus } from "../scripts/proton-status";
 
 const optIn = ["--live-status"];

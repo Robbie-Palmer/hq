@@ -178,7 +178,7 @@ handoff through GitHub branches rather than sharing live application state.
 
 ## Remote development plane
 
-The NixOS host lives under `hosts/remote-development/`. Disko owns the VPS root
+The NixOS host lives under `nix/hosts/remote-development/`. Disko owns the VPS root
 disk, including the K3s datastore and image store. The attached Hetzner volume
 is encrypted with LUKS2, mounted at `/srv/remote-development`, and holds t3-code
 state, coding-agent authentication, repositories, worktrees, and rebuildable
@@ -556,7 +556,7 @@ External alert setup and host-replacement steps are in the
 ### Work Graph agent coordinator
 
 The coordinator is paused while its first pilot is reviewed.
-`agentCoordinatorEnabled` in `hosts/remote-development/default.nix` must remain
+`agentCoordinatorEnabled` in `nix/hosts/remote-development/default.nix` must remain
 `false` until that review is complete. A NixOS deployment keeps the service
 disabled, so a host reboot cannot restart ticket intake.
 

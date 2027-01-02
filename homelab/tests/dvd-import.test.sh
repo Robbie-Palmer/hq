@@ -3,7 +3,7 @@
 set -euo pipefail
 
 homelab_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-asus_scripts="$homelab_root/hosts/asus-desktop/dvd-import/scripts"
+asus_scripts="$homelab_root/../nix/hosts/asus-desktop/dvd-import/scripts"
 receiver_files="$homelab_root/../ansible/roles/dvd_import_receiver/files"
 fixture_root="$(mktemp -d)"
 trap 'rm -rf -- "$fixture_root"' EXIT

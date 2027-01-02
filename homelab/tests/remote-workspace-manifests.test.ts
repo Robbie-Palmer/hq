@@ -57,19 +57,19 @@ const renderedOverlays = new Map<string, string>();
 
 test("the Vector root filesystem and initrd support project quotas", () => {
   const diskConfig = readFileSync(
-    new URL("../hosts/vector-development/disk-config.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/disk-config.nix", import.meta.url),
     "utf8",
   );
   const hardwareConfig = readFileSync(
     new URL(
-      "../hosts/vector-development/hardware-configuration.nix",
+      "../../nix/hosts/vector-development/hardware-configuration.nix",
       import.meta.url,
     ),
     "utf8",
   );
   const quotaScript = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/apply-project-quotas.bash",
+      "../../nix/hosts/vector-development/scripts/apply-project-quotas.bash",
       import.meta.url,
     ),
     "utf8",
@@ -87,34 +87,34 @@ test("the Vector root filesystem and initrd support project quotas", () => {
 
 test("Vector exposes a bounded tailnet-only Attic cache with local-build fallback", () => {
   const vectorHost = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
   const remoteHost = readFileSync(
-    new URL("../hosts/remote-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/remote-development/default.nix", import.meta.url),
     "utf8",
   );
   const lifecycle = readFileSync(
-    new URL("../modules/host-lifecycle.nix", import.meta.url),
+    new URL("../../nix/modules/host-lifecycle.nix", import.meta.url),
     "utf8",
   );
   const quotaScript = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/apply-project-quotas.bash",
+      "../../nix/hosts/vector-development/scripts/apply-project-quotas.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const atticQuotaScript = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/apply-attic-project-quota.bash",
+      "../../nix/hosts/vector-development/scripts/apply-attic-project-quota.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const serveScript = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/configure-tailscale-serve.bash",
+      "../../nix/hosts/vector-development/scripts/configure-tailscale-serve.bash",
       import.meta.url,
     ),
     "utf8",
@@ -233,19 +233,19 @@ test("Vector exposes a bounded tailnet-only Attic cache with local-build fallbac
 test("Vector exposes a read-only tailnet RomM catalog with isolated state", () => {
   const resources = parseResources(overlays.vector);
   const vectorHost = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
   const quotaScript = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/apply-romm-project-quota.bash",
+      "../../nix/hosts/vector-development/scripts/apply-romm-project-quota.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const serveScript = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/configure-tailscale-serve.bash",
+      "../../nix/hosts/vector-development/scripts/configure-tailscale-serve.bash",
       import.meta.url,
     ),
     "utf8",
@@ -562,7 +562,7 @@ test("the agent coordinator enforces the pilot budget and skips documentation", 
   const memoryPressurePath = join(temporaryDirectory, "memory.pressure");
   const ioPressurePath = join(temporaryDirectory, "io.pressure");
   const coordinator = fileURLToPath(
-    new URL("../scripts/work-graph-agent-coordinator.sh", import.meta.url),
+    new URL("../../nix/scripts/work-graph-agent-coordinator.sh", import.meta.url),
   );
   const tickets = Array.from({ length: 12 }, (_, index) => ({
     id: `ticket-${String(index + 1).padStart(2, "0")}`,
@@ -1454,7 +1454,7 @@ printf '%s\\n' \\
       [
         fileURLToPath(
           new URL(
-            "../scripts/remote-development-observability-metrics.sh",
+            "../../nix/scripts/remote-development-observability-metrics.sh",
             import.meta.url,
           ),
         ),
@@ -1557,7 +1557,7 @@ printf '%s\\n' \\
       [
         fileURLToPath(
           new URL(
-            "../scripts/remote-development-observability-metrics.sh",
+            "../../nix/scripts/remote-development-observability-metrics.sh",
             import.meta.url,
           ),
         ),
@@ -1585,7 +1585,7 @@ test("the T3 Code collector is host-bound and default-deny before PostHog export
     readFileSync(new URL("../../containers/images/t3-code-image/package.json", import.meta.url), "utf8"),
   ) as { dependencies: Record<string, string> };
   const collectorPath = new URL(
-    "../hosts/remote-development/opentelemetry-collector.yaml",
+    "../../nix/hosts/remote-development/opentelemetry-collector.yaml",
     import.meta.url,
   );
   const collectorText = readFileSync(collectorPath, "utf8");
@@ -2505,7 +2505,7 @@ test("Vector exports bounded DCGM metrics through OpenTelemetry to Netdata", () 
 
   const collectorText = readFileSync(
     new URL(
-      "../hosts/vector-development/opentelemetry-collector.yaml",
+      "../../nix/hosts/vector-development/opentelemetry-collector.yaml",
       import.meta.url,
     ),
     "utf8",
@@ -2538,19 +2538,19 @@ test("Vector exports bounded DCGM metrics through OpenTelemetry to Netdata", () 
   );
 
   const hostConfig = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
   const gpuHealthCollector = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/collect-gpu-health.bash",
+      "../../nix/hosts/vector-development/scripts/collect-gpu-health.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const gpuHealthAlarms = readFileSync(
     new URL(
-      "../hosts/vector-development/netdata/health.d/vector-development-gpu.conf",
+      "../../nix/hosts/vector-development/netdata/health.d/vector-development-gpu.conf",
       import.meta.url,
     ),
     "utf8",
@@ -2582,7 +2582,7 @@ test("the Vector GPU health collector derives actionable Netdata signals", () =>
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "vector-gpu-health-"));
   const collector = fileURLToPath(
     new URL(
-      "../hosts/vector-development/scripts/collect-gpu-health.bash",
+      "../../nix/hosts/vector-development/scripts/collect-gpu-health.bash",
       import.meta.url,
     ),
   );
@@ -2826,7 +2826,7 @@ test("the Vector benchmark launcher renders the admitted Job contract", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "gpu-benchmark-"));
   const kubectl = join(temporaryDirectory, "kubectl");
   const launcher = fileURLToPath(
-    new URL("../scripts/vector-gpu-benchmark.sh", import.meta.url),
+    new URL("../../nix/scripts/vector-gpu-benchmark.sh", import.meta.url),
   );
   const launcherText = readFileSync(launcher, "utf8");
   const image = `nvcr.io/nvidia/cuda-sample@sha256:${"a".repeat(64)}`;
@@ -5073,16 +5073,16 @@ test("the remote overlay runs a pinned and bounded kube-state-metrics exporter",
 
 test("the NixOS host publishes, prepares, and limits workspace storage", () => {
   const hostDefinition = readFileSync(
-    new URL("../hosts/remote-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/remote-development/default.nix", import.meta.url),
     "utf8",
   );
   const hostLifecycleModule = readFileSync(
-    new URL("../modules/host-lifecycle.nix", import.meta.url),
+    new URL("../../nix/modules/host-lifecycle.nix", import.meta.url),
     "utf8",
   );
   const agentCoordinatorRunner = readFileSync(
     new URL(
-      "../scripts/run-work-graph-agent-coordinator.sh",
+      "../../nix/scripts/run-work-graph-agent-coordinator.sh",
       import.meta.url,
     ),
     "utf8",
@@ -5136,7 +5136,7 @@ test("the NixOS host publishes, prepares, and limits workspace storage", () => {
   assert.ok(hostDefinition.includes('--data ""'));
   const netdataNotificationConfig = readFileSync(
     new URL(
-      "../hosts/remote-development/netdata/health_alarm_notify.conf",
+      "../../nix/hosts/remote-development/netdata/health_alarm_notify.conf",
       import.meta.url,
     ),
     "utf8",
@@ -5290,7 +5290,7 @@ test("the NixOS host publishes, prepares, and limits workspace storage", () => {
 
 test("the Vector health check validates the NVIDIA runtime and browser sandbox", () => {
   const hostConfig = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
   const healthCheck = readFileSync(
@@ -5810,17 +5810,17 @@ test("the Vector rebuild excludes local credentials from its flake input", () =>
 
   assert.match(
     rebuild,
-    /git -C "\$\{homelab_dir\}" ls-files -z --cached -- \./,
+    /git -C "\$\{nix_dir\}" ls-files -z --cached -- \./,
   );
   assert.match(rebuild, /\[\[ -e \$\{staging_dir\}\/\.kube \]\]/);
   assert.match(rebuild, /-v "\$\{staging_dir\}:\/workspace"/);
   assert.match(rebuild, /tar --no-xattrs -C "\$\{staging_dir\}"/);
-  assert.doesNotMatch(rebuild, /-v "\$\{homelab_dir\}:\/workspace"/);
+  assert.doesNotMatch(rebuild, /-v "\$\{nix_dir\}:\/workspace"/);
 });
 
 test("the Vector K3s service exposes runc to the NVIDIA runtime", () => {
   const hostConfig = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
 
@@ -5847,7 +5847,7 @@ test("the Vector K3s service exposes runc to the NVIDIA runtime", () => {
 
 test("the Vector stays awake while serving workloads", () => {
   const hostConfig = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
 
@@ -5865,12 +5865,12 @@ test("the Vector stays awake while serving workloads", () => {
 
 test("the Vector applies a guarded zero-RPM idle fan curve", () => {
   const hostConfig = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
   const fanCurve = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/apply-fan-curve.bash",
+      "../../nix/hosts/vector-development/scripts/apply-fan-curve.bash",
       import.meta.url,
     ),
     "utf8",
@@ -5881,7 +5881,7 @@ test("the Vector applies a guarded zero-RPM idle fan curve", () => {
   );
   const thermalMonitor = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/thermal-monitor.bash",
+      "../../nix/hosts/vector-development/scripts/thermal-monitor.bash",
       import.meta.url,
     ),
     "utf8",
@@ -5934,7 +5934,7 @@ test("Vector power control accepts only health and shutdown", () => {
   const callsPath = join(temporaryDirectory, "systemctl-calls");
   const powerControlPath = fileURLToPath(
     new URL(
-      "../hosts/vector-development/scripts/vector-power-control.bash",
+      "../../nix/hosts/vector-development/scripts/vector-power-control.bash",
       import.meta.url,
     ),
   );
@@ -6011,11 +6011,11 @@ fi
 
 test("Vector couch gaming is declarative and preserves saves and credentials", () => {
   const hostConfig = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
   const gamingConfig = readFileSync(
-    new URL("../hosts/vector-development/gaming.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/gaming.nix", import.meta.url),
     "utf8",
   );
   const vectorRunbook = readFileSync(
@@ -6024,63 +6024,63 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   );
   const controllerRemap = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/remap-gaming-controller.bash",
+      "../../nix/hosts/vector-development/scripts/remap-gaming-controller.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const gamingDisplay = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/configure-gaming-display.bash",
+      "../../nix/hosts/vector-development/scripts/configure-gaming-display.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const emulatorFastForward = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      "../../nix/hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const dolphinHotkeys = readFileSync(
     new URL(
-      "../hosts/vector-development/configs/dolphin-hotkeys-8bitdo.ini",
+      "../../nix/hosts/vector-development/configs/dolphin-hotkeys-8bitdo.ini",
       import.meta.url,
     ),
     "utf8",
   );
   const retroArchController = readFileSync(
     new URL(
-      "../hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
+      "../../nix/hosts/vector-development/configs/retroarch-couch-hotkeys.cfg",
       import.meta.url,
     ),
     "utf8",
   );
   const retroArchPs1Controller = readFileSync(
     new URL(
-      "../hosts/vector-development/configs/retroarch-ps1-controller.cfg",
+      "../../nix/hosts/vector-development/configs/retroarch-ps1-controller.cfg",
       import.meta.url,
     ),
     "utf8",
   );
   const retroArchBeetlePs1Options = readFileSync(
     new URL(
-      "../hosts/vector-development/configs/retroarch-beetle-psx.opt",
+      "../../nix/hosts/vector-development/configs/retroarch-beetle-psx.opt",
       import.meta.url,
     ),
     "utf8",
   );
   const ps1EmulationConfig = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/configure-ps1-emulation.bash",
+      "../../nix/hosts/vector-development/scripts/configure-ps1-emulation.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const saveBackup = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/backup-emulator-saves.bash",
+      "../../nix/hosts/vector-development/scripts/backup-emulator-saves.bash",
       import.meta.url,
     ),
     "utf8",
@@ -6095,21 +6095,21 @@ test("Vector couch gaming is declarative and preserves saves and credentials", (
   );
   const rpcnWriter = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/configure-rpcn.bash",
+      "../../nix/hosts/vector-development/scripts/configure-rpcn.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const romLibrary = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/configure-steam-rom-library.bash",
+      "../../nix/hosts/vector-development/scripts/configure-steam-rom-library.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const xeniaLauncher = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
+      "../../nix/hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
       import.meta.url,
     ),
     "utf8",
@@ -6272,7 +6272,7 @@ test("Vector PS1 setup validates firmware and preserves migrated memory cards", 
   );
   const configurator = fileURLToPath(
     new URL(
-      "../hosts/vector-development/scripts/configure-ps1-emulation.bash",
+      "../../nix/hosts/vector-development/scripts/configure-ps1-emulation.bash",
       import.meta.url,
     ),
   );
@@ -6355,7 +6355,7 @@ test("Vector L4 fast-forward configuration preserves emulator settings", () => {
   const cemuConfig = join(gamingHome, ".config/Cemu/settings.xml");
   const configurator = fileURLToPath(
     new URL(
-      "../hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
+      "../../nix/hosts/vector-development/scripts/configure-emulator-fast-forward.bash",
       import.meta.url,
     ),
   );
@@ -6473,7 +6473,7 @@ test("Vector routes L4's Xenia keys only while Xenia is active", () => {
   const xeniaModeMarker = join(temporaryDirectory, "xenia-active");
   const remapper = fileURLToPath(
     new URL(
-      "../hosts/vector-development/scripts/remap-gaming-controller.bash",
+      "../../nix/hosts/vector-development/scripts/remap-gaming-controller.bash",
       import.meta.url,
     ),
   );
@@ -6569,13 +6569,13 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
   const xeniaArguments = join(temporaryDirectory, "xenia-arguments");
   const romLibrary = fileURLToPath(
     new URL(
-      "../hosts/vector-development/scripts/configure-steam-rom-library.bash",
+      "../../nix/hosts/vector-development/scripts/configure-steam-rom-library.bash",
       import.meta.url,
     ),
   );
   const xeniaLauncher = fileURLToPath(
     new URL(
-      "../hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
+      "../../nix/hosts/vector-development/scripts/launch-xenia-canary-proton.bash",
       import.meta.url,
     ),
   );
@@ -6910,12 +6910,12 @@ test("Vector ROM migration preserves RetroArch data and Xenia bootstraps profile
 
 test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", () => {
   const hostConfig = readFileSync(
-    new URL("../hosts/vector-development/default.nix", import.meta.url),
+    new URL("../../nix/hosts/vector-development/default.nix", import.meta.url),
     "utf8",
   );
   const hardwareConfig = readFileSync(
     new URL(
-      "../hosts/vector-development/hardware-configuration.nix",
+      "../../nix/hosts/vector-development/hardware-configuration.nix",
       import.meta.url,
     ),
     "utf8",
@@ -6945,14 +6945,14 @@ test("the Vector remote boot path keeps LUKS and limits initrd SSH to unlock", (
   );
   const remoteUnlock = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/vector-remote-unlock.bash",
+      "../../nix/hosts/vector-development/scripts/vector-remote-unlock.bash",
       import.meta.url,
     ),
     "utf8",
   );
   const powerControl = readFileSync(
     new URL(
-      "../hosts/vector-development/scripts/vector-power-control.bash",
+      "../../nix/hosts/vector-development/scripts/vector-power-control.bash",
       import.meta.url,
     ),
     "utf8",

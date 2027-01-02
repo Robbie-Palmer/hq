@@ -7,11 +7,11 @@ import { createSecureContext, TLSSocket } from "node:tls";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
-import { protonStatus, statusArguments } from "../../../homelab/hosts/vector-development/scripts/inbox-signal-status";
+import { protonStatus, statusArguments } from "../../../nix/hosts/vector-development/scripts/inbox-signal-status";
 import { requestCounts, runStatus } from "../scripts/proton-status";
 
 it("the socket handler rejects an unknown request without echoing it", () => {
-  const script = new URL("../../../homelab/hosts/vector-development/scripts/inbox-signal-status.ts", import.meta.url);
+  const script = new URL("../../../nix/hosts/vector-development/scripts/inbox-signal-status.ts", import.meta.url);
   const result = spawnSync(process.execPath, [fileURLToPath(script)], {
     input: "synthetic-invalid-request\n",
     env: {},

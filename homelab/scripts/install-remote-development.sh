@@ -7,7 +7,7 @@ project=homelab
 config=prd_remote_development_host
 nix_image="nixos/nix@sha256:c7cc6c8cb5d81bed19997247629604708fda95c99c43ac362daa05b6a68e8a24"
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-homelab_dir=$(cd -- "${script_dir}/.." && pwd)
+nix_dir=$(cd -- "${script_dir}/../../nix" && pwd)
 secret_dir=$(mktemp -d)
 secret_file="${secret_dir}/var/lib/remote-development-secrets/data-volume.key"
 
@@ -67,8 +67,8 @@ docker run --rm \
   --network host \
   -e "NIX_CONFIG=experimental-features = nix-command flakes" \
   -v personal-site-nix-store:/nix \
-  -v "${homelab_dir}:/workspace" \
-  --mount "type=bind,src=${homelab_dir}/../shell/apps/remote-development-backup,dst=/workspace/backup-app,readonly" \
+  -v "${nix_dir}:/workspace" \
+  --mount "type=bind,src=${nix_dir}/../shell/apps/remote-development-backup,dst=/workspace/backup-app,readonly" \
   -v "${identity_file}:/run/remote-development-identity:ro" \
   -v "${REMOTE_DEVELOPMENT_KNOWN_HOSTS_FILE}:/run/remote-development-known-hosts" \
   -v "${secret_dir}:/run/remote-development-extra-files:ro" \

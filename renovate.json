@@ -490,6 +490,7 @@
       ],
       "matchFileNames": [
         "homelab/**/*.sh",
+        "nix/**/*.sh",
         "ansible/**/*.sh",
         "kubernetes/**/*.sh"
       ],

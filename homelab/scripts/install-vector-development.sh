@@ -9,7 +9,7 @@ expected_model="WD PC SN560 SDDPNQE-1T00-1032"
 expected_disk=/dev/disk/by-id/nvme-eui.e8238fa6bf530001001b448b4a0a7d9e
 expected_size=1024209543168
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-homelab_dir=$(cd -- "${script_dir}/.." && pwd)
+nix_dir=$(cd -- "${script_dir}/../../nix" && pwd)
 secret_dir=$(mktemp -d)
 secret_file=${secret_dir}/vector-development-luks.key
 extra_files_dir=${secret_dir}/extra-files
@@ -98,8 +98,8 @@ docker run --rm \
   --network host \
   -e "NIX_CONFIG=experimental-features = nix-command flakes" \
   -v personal-site-nix-store:/nix \
-  -v "${homelab_dir}:/workspace" \
-  --mount "type=bind,src=${homelab_dir}/../shell/apps/remote-development-backup,dst=/workspace/backup-app,readonly" \
+  -v "${nix_dir}:/workspace" \
+  --mount "type=bind,src=${nix_dir}/../shell/apps/remote-development-backup,dst=/workspace/backup-app,readonly" \
   -v "${identity_file}:/run/vector-development-identity:ro" \
   -v "${VECTOR_DEVELOPMENT_KNOWN_HOSTS_FILE}:/run/vector-development-known-hosts" \
   -v "${secret_file}:/run/vector-development-luks.key:ro" \

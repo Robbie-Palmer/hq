@@ -75,11 +75,8 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/flake.lock
-          - homelab/flake.nix
           - homelab/hosts
-          - homelab/modules
-          - homelab/packages
+          - nix
       - id: component:homelab/kubernetes-apps
         kind: component
         name: Kubernetes workloads
@@ -143,12 +140,8 @@ blueprint:
         - homelab/README.md
         - homelab/docs
         - homelab/finance-signoff
-        - homelab/flake.lock
-        - homelab/flake.nix
         - homelab/hosts
         - homelab/mise.toml
-        - homelab/modules
-        - homelab/packages
         - homelab/scripts
         - homelab/tests
         - homelab/tsconfig.json
@@ -163,6 +156,7 @@ blueprint:
         - kubernetes/packages/workspace-ingress-policy
         - kubernetes/schemas
         - kubernetes/scripts
+        - nix
         - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
@@ -300,14 +294,14 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
-  effective_at: 2027-01-01 13:30:00+00:00
+  effective_at: 2027-01-02 11:30:00+00:00
   fulfillment_checkpoints: []
   nix:
     allow_unlocked_production_builds: false
     apps: []
     boundary: project
     enabled: true
-    flake_path: homelab/flake.nix
+    flake_path: nix/flake.nix
     locked_inputs: true
     mise_tasks:
       build: <target>-build

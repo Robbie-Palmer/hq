@@ -2366,12 +2366,8 @@ catalog:
         - homelab/README.md
         - homelab/docs
         - homelab/finance-signoff
-        - homelab/flake.lock
-        - homelab/flake.nix
         - homelab/hosts
         - homelab/mise.toml
-        - homelab/modules
-        - homelab/packages
         - homelab/scripts
         - homelab/tests
         - homelab/tsconfig.json
@@ -2386,6 +2382,7 @@ catalog:
         - kubernetes/packages/workspace-ingress-policy
         - kubernetes/schemas
         - kubernetes/scripts
+        - nix
         - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
@@ -2441,11 +2438,8 @@ catalog:
       name: Home Lab host configurations
       project: project:homelab
       source_paths:
-        - homelab/flake.lock
-        - homelab/flake.nix
         - homelab/hosts
-        - homelab/modules
-        - homelab/packages
+        - nix
       relations:
         - type: part_of
           target: system:homelab/infrastructure
