@@ -7,6 +7,7 @@ with Docker and OpenSSL 3.
 ```sh
 mise //infra/oci-registry-spike:install
 mise //infra/oci-registry-spike:trust:test
+mise //infra/oci-registry-spike:trust:flux
 ```
 
 The test starts a disposable TLS zot registry on loopback. ORAS copies the
@@ -63,12 +64,40 @@ Keep build and promotion identities separate. Give pull requests neither.
   Bind production approvals to environment and monotonic release generation
   to prevent replay within the freshness window.
 
+## Flux reconciliation
+
 The Worker exercise verifies before writing a module and checks its digest.
-The chart exercise checks a digest-only [Flux OCIRepository](https://fluxcd.io/flux/components/source/ocirepositories/)
-source spec before reconciliation. The custom evidence group is not a native
-Flux signature. A production controller must independently gate changes and
-recheck withdrawals, including existing pins. Test an actual reconciliation,
-denied updates and controller outages in a disposable cluster before rollout.
+The chart exercise checks a digest-only source spec before reconciliation.
+The separate `trust:flux` task runs a real [Flux OCIRepository](https://fluxcd.io/flux/components/source/ocirepositories/)
+against synthetic configuration bundles. Use a Docker host that can run
+privileged kind nodes. The task creates a randomly named kind cluster with a
+temporary kubeconfig, installs only the Flux source controller and runs zot
+with a disposable TLS certificate. The host publishes through a loopback port
+forward. Flux reads the registry through its cluster service. The task deletes
+the cluster and local keys on exit.
+
+The promotion step verifies the builder signature before adding a release
+signature to the same manifest digest. Flux trusts only the configured release
+public key. The test checks the following outcomes.
+
+| Artifact and configured key | Required result |
+| --- | --- |
+| Unsigned artifact | Promotion fails. Flux reports a verification error and stores no artifact. |
+| Builder signature alone | Flux refuses the source even with a valid builder signature. |
+| Same source after release approval | Flux reconciles the existing pin and stores the exact revision. |
+| Original approval with replacement trust | A fresh source rejects the old release key. |
+| New approval with replacement trust | Flux stores the new digest. The old trust configuration rejects it. |
+
+This path uses Cosign's legacy registry signatures for compatibility with the
+pinned controller. The offline six-layer evidence group remains a separate
+experiment. Flux checks the release signature alone. It does not enforce the
+custom receipt, SBOM, provenance or freshness policy. The same test runner
+holds all three private keys. Production needs isolated signing authorities
+and a promotion service that checks the entire evidence group. The rotation
+test covers new source decisions. It does not evict previously stored
+artifacts or revoke running workloads. Test those cases and controller outages
+before rollout. Recheck compatibility before upgrading Cosign because the
+legacy signing flags are deprecated.
 
 ## Rotation and recovery
 
