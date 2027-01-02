@@ -120,7 +120,10 @@ describe("database-backed kitchen and shopping pages", () => {
     render(<RecipeShopping />);
 
     expect(await screen.findByText("Loaded shopping list")).toBeInTheDocument();
-    expect(mocks.recipeRecordsToShoppingRecipes).toHaveBeenCalledWith(records);
+    expect(mocks.recipeRecordsToShoppingRecipes).toHaveBeenCalledWith(
+      records,
+      mocks.ingredientCatalog,
+    );
     expect(mocks.shoppingViewProps).toHaveBeenCalledWith({
       ingredientCatalog: mocks.ingredientCatalog,
       recipes: shoppingRecipes,

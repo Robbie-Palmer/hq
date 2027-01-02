@@ -14,8 +14,11 @@ export function RecipePlanning() {
   const recipeBox = useQuery({
     ...recipeBootstrapQuery(session?.user.id ?? "pending"),
     enabled: !isPending && Boolean(session),
-    select: ({ recipeBox }) =>
-      recipeRecordsToShoppingRecipes(recipeBox.recipes),
+    select: ({ diet, recipeBox }) =>
+      recipeRecordsToShoppingRecipes(
+        recipeBox.recipes,
+        diet.options.ingredients,
+      ),
   });
 
   if (isPending) {
