@@ -19,8 +19,9 @@ session. No private plan is loaded from or written to browser storage.
 The owner signs in once before the partner can open the shared plan.
 Either person can then start it. Use **Refresh plan** to load the other
 person's saved changes. The button is disabled during a save and while
-a draft needs recovery. Concurrent edits use the same revision checks
-as edits in separate tabs.
+a draft needs recovery. If you have typed a guest name or song details
+without adding them, cancel the browser's reload prompt to keep editing.
+Concurrent edits use the same revision checks as edits in separate tabs.
 
 Private workflow URLs are `/wedding-planner/readiness`, `/guests`,
 `/accommodation`, `/seating`, `/music`, and `/exports`. Accommodation has

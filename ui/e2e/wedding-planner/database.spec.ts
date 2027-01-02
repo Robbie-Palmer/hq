@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { authenticate, connect } from "./owner-api";
@@ -161,12 +162,31 @@ test("a fresh browser opens the same owner's saved guest list after signing in",
   }
 });
 
+async function checkDraftWarning(page: Page, label: string) {
+  const input = page.getByLabel(label, { exact: true });
+  await input.fill("Unsubmitted draft");
+  const [warning] = await Promise.all([
+    page.waitForEvent("dialog", { timeout: 5_000 }).then(async (dialog) => {
+      await dialog.dismiss();
+      return dialog.type();
+    }),
+    page.getByRole("button", { name: "Refresh plan" }).click(),
+  ]);
+  expect(warning).toBe("beforeunload");
+  await expect(input).toHaveValue("Unsubmitted draft");
+  await input.clear();
+}
+
 test("two partners sign in separately, share changes and keep a conflicting draft", async ({
   page,
   browser,
   baseURL,
 }) => {
   test.setTimeout(60_000);
+  // Retries share the database. Recreate the partner-before-owner condition.
+  execFileSync("bash", [
+    "../packages/wedding-planner-data/scripts/reset-browser-pair.sh",
+  ]);
   const device = await browser.newContext({ baseURL });
   try {
     const partner = await device.newPage();
@@ -184,6 +204,16 @@ test("two partners sign in separately, share changes and keep a conflicting draf
     await partner.getByRole("button", { name: "Try again" }).click();
     await partner.getByRole("button", { name: "Use sample plan" }).click();
     await expect(partner.getByText(/fictional guests/)).toBeVisible();
+    await partner.goto("/wedding-planner/guests");
+    await checkDraftWarning(partner, "New guest name");
+    await partner.goto("/wedding-planner/music");
+    await partner
+      .getByRole("button", { name: "Create playlist", exact: true })
+      .click();
+    await expect(
+      partner.getByRole("button", { name: "Refresh plan" }),
+    ).toBeEnabled();
+    await checkDraftWarning(partner, "Song title");
     const path = "/wedding-planner/readiness/settings";
     const field = "#readiness-milestone-name";
     for (const tab of [page, partner]) {

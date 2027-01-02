@@ -43,6 +43,7 @@ import {
   publishPlaylist,
   refreshPlaylist,
 } from "../application/playlist-api";
+import { useUnsavedChangesWarning } from "./use-unsaved-changes-warning";
 
 type UpdatePlan = (change: (draft: WeddingPlanDraft) => void) => void;
 
@@ -107,6 +108,11 @@ function usePlaylistEditor(
   const [momentName, setMomentName] = useState("");
   const [remoteStatus, setRemoteStatus] = useState("");
   const [remoteBusy, setRemoteBusy] = useState(false);
+  useUnsavedChangesWarning(
+    Boolean(
+      songDraft.title || songDraft.artist || songDraft.note || momentName,
+    ),
+  );
   const pending = useMemo(
     () => playlist?.songs.filter(({ status }) => status === "pending") ?? [],
     [playlist],

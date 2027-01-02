@@ -20,6 +20,7 @@ import {
 import { setAttendance } from "../application/table-state";
 import type { Guest, WeddingPlanDraft } from "../application/types";
 import { EditorField, EditorSelect } from "./editor-controls";
+import { useUnsavedChangesWarning } from "./use-unsaved-changes-warning";
 
 type Update = (change: (draft: WeddingPlanDraft) => void) => void;
 
@@ -28,6 +29,7 @@ export function AddGuest({
   select,
 }: Readonly<{ update: Update; select(id: string): void }>) {
   const [name, setName] = useState("");
+  useUnsavedChangesWarning(Boolean(name));
   return (
     <form
       className="flex gap-2"

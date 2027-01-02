@@ -20,6 +20,7 @@ import {
 } from "../application/plan-codec";
 import { PlanServiceError } from "../application/server-plan";
 import type { WeddingPlanDraft } from "../application/types";
+import { useUnsavedChangesWarning } from "./use-unsaved-changes-warning";
 
 export interface WeddingPlanRouteState {
   shared?: boolean;
@@ -102,15 +103,7 @@ export function usePlanState(
     };
   }, [application, enabled]);
 
-  useEffect(() => {
-    if (saveStatus === "idle") return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [saveStatus]);
+  useUnsavedChangesWarning(saveStatus !== "idle");
 
   const actions = useMemo(() => {
     async function save(draft: WeddingPlanDraft) {
