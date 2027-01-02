@@ -325,6 +325,25 @@ it("runs only the finance projects that use a changed test helper", () => {
   ]);
 });
 
+it.each([
+  "shell/apps/remote-development-backup/inventory.json",
+  "containers/images/t3-code-image/Dockerfile",
+  "containers/images/shelfbridge/reliability.patch",
+  "kubernetes/overlays/home/kustomization.yaml",
+  "python/apps/virgin-tv-remote/app.py",
+])("checks Home Lab for changes to %s", (file) => {
+  expect(plan([file], "pull_request").homelab).toBe(true);
+});
+
+it("collects Virgin TV coverage on controller-only changes", () => {
+  const project = "python/apps/virgin-tv-remote";
+  expect(plan([`${project}/schedule.py`], "pull_request")).toMatchObject({
+    shards: ["native-python"],
+    tasks: [`//${project}:test`],
+  });
+  expect(inventory().get("native-python")).toContain(`${project}/coverage.xml`);
+});
+
 it("skips unrelated suites on PRs and retains full baseline and fallback runs", () => {
   expect(plan(["README.md"], "pull_request")).toMatchObject({
     site: false, finance: false, shards: [], tasks: [], homelab: false,

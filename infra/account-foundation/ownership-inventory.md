@@ -85,7 +85,7 @@ column owns the values and decides which values may be mirrored into GitHub.
 | --- | --- | --- | --- |
 | `ai-review` | `dev`, `dev_personal`, `stg`, `prd` | `account-foundation` | `ai-review` workload |
 | `homelab` | `dev`, `dev_personal`, `stg`, `prd`, `prd_personal_archive_backup`, `prd_personal_archive_infra`, `prd_remote_development`, `prd_remote_development_backup`, `prd_remote_development_cluster`, `prd_remote_development_host`, `prd_remote_development_infra`, `prd_remote_development_observability`, the `prd_tailnet_values` environment and its three configs, `prd_vector_development` | `account-foundation` | `homelab`, `infra/remote-development`, `infra/tailnet`, the Vector workstation, and the personal archive workloads |
-| `personal-site` | `dev`, `dev_personal`, `dev_agent`, `dev_agent_observability`, `dev_bootstrap_infra`, `dev_infra`, `dev_ml_pipelines`, `dev_pages_env`, `dev_recipe_api`, `stg`, `stg_pages_env`, `stg_recipe_api`, `stg_site_ui`, `prd`, `prd_bootstrap_infra`, `prd_bootstrap_plan`, `prd_ci_repo`, `prd_database_backup`, `prd_infra`, `prd_pages_env`, `prd_recipe_api`, `prd_recipe_ingest`, `prd_site_ui`, `ops`, `ops_preview_agent_access` | `account-foundation` | The matching public-platform, bootstrap, ML pipeline, recipe, backup, or agent workload |
+| `personal-site` | `dev`, `dev_personal`, `dev_agent`, `dev_agent_observability`, `dev_bootstrap_infra`, `dev_infra`, `dev_ml_pipelines`, `dev_pages_env`, `dev_recipe_api`, `stg`, `stg_pages_env`, `stg_recipe_api`, `stg_site_ui`, `prd`, `prd_bootstrap_infra`, `prd_bootstrap_plan`, `prd_ci_repo`, `prd_database_backup`, `prd_infra`, `prd_pages_env`, `prd_recipe_api`, `prd_recipe_ingest`, `prd_site_ui`, `ops`, `ops_preview_agent_access`, `ops_wedding_planner_prd` | `account-foundation` | The matching public-platform, bootstrap, ML pipeline, recipe, Wedding Planner, backup, or agent workload |
 | `work-graph` | `dev`, `dev_personal`, `stg`, `prd`, `analytics`, `prd_work_graph`, `prd_work_graph_backup`, `prd_work_graph_infra` | `account-foundation` | `infra/work-graph`, Work Graph runtime, analytics, and backup workloads |
 | `personal-finance` | `ops`, `drift`, `apply`, and `backup` environment root configs | `account-foundation` | `infra/personal-finance` plan, drift, apply, backup, and restore operations |
 | `personal-finance-operations` | `preview` and `alerts` environment root configs | `account-foundation` | `infra/personal-finance` preview and alert operations |
@@ -132,6 +132,7 @@ independent state source.
 | `production-infra` | None | `infra/public-platform` |
 | `production-infra-bootstrap` | None | `infra/bootstrap` apply |
 | `production-infra-bootstrap-plan` | One required reviewer | `infra/bootstrap` plan |
+| `production-wedding-planner` | One required reviewer and `main` branch policy | Wedding Planner Worker deployment |
 | `production-personal-finance` | One required reviewer and `main` branch policy | `infra/personal-finance` apply |
 | `production-personal-finance-alerting` | `main` branch policy | `infra/personal-finance` alert smoke |
 | `production-personal-finance-backup` | `main` branch policy | `infra/personal-finance` backup and restore |

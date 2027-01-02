@@ -24,6 +24,8 @@ import {
   AssetTrackerLoadingState,
   AssetTrackerLocalDataError,
 } from "./asset-tracker-route-state";
+import { useWorkspaceMode } from "./demo-session";
+import { FinanceSessionActions } from "./finance-session-actions";
 import { HouseholdScopeControl } from "./household-scope-control";
 
 interface Destination {
@@ -60,7 +62,7 @@ const destinationGroups: readonly DestinationGroup[] = [
       },
       {
         href: "/assettracker/history",
-        label: "History",
+        label: "Portfolio history",
         icon: FileClockIcon,
       },
       {
@@ -198,6 +200,7 @@ function AssetTrackerMobileNavigation() {
 }
 
 function AssetTrackerDemoNotice() {
+  const mode = useWorkspaceMode();
   return (
     <aside
       aria-label="Demo data"
@@ -205,8 +208,11 @@ function AssetTrackerDemoNotice() {
     >
       <p className="font-medium">Demo household</p>
       <p className="text-muted-foreground">
-        These example balances and names are fictional. Your changes stay in
-        this browser.
+        These example balances and names are fictional.{" "}
+        {mode === "demo"
+          ? "Demo changes are stored on the server for a 24-hour session. Don’t enter personal information."
+          : "Changes stay in this browser."}{" "}
+        Sign in with Google to open your saved household.
       </p>
     </aside>
   );
@@ -215,6 +221,7 @@ function AssetTrackerDemoNotice() {
 function AssetTrackerShellBody({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const mode = useWorkspaceMode();
   const { hasLocalChanges, localDataError, localDataStatus, retryLocalData } =
     useAssetTracker(
       ({
@@ -243,7 +250,7 @@ function AssetTrackerShellBody({
 
   return (
     <>
-      {localDataStatus === "ready" && !hasLocalChanges && (
+      {localDataStatus === "ready" && (mode === "demo" || !hasLocalChanges) && (
         <AssetTrackerDemoNotice />
       )}
       <div className="mx-auto grid w-full max-w-screen-2xl flex-1 md:grid-cols-[13rem_minmax(0,1fr)]">
@@ -265,6 +272,8 @@ function AssetTrackerShellBody({
 export function AssetTrackerShell({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const mode = useWorkspaceMode();
+  const demo = mode !== "private";
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <a
@@ -274,21 +283,23 @@ export function AssetTrackerShell({
         Skip to content
       </a>
       <header className="border-b">
-        <div className="mx-auto flex max-w-screen-2xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <Link
-            href="/assettracker"
-            className="inline-flex min-h-11 items-center text-lg font-semibold tracking-tight"
-          >
-            Asset Tracker
-          </Link>
-          <div className="flex items-center gap-2">
-            <HouseholdScopeControl />
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
-              href="/projects/personal-finance-app"
-              className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground hover:underline"
+              href="/assettracker"
+              className="inline-flex min-h-11 items-center text-lg font-semibold tracking-tight"
             >
-              About
+              Asset Tracker
             </Link>
+            {demo && (
+              <span className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                Demo mode
+              </span>
+            )}
+          </div>
+          <div className="flex w-full items-center justify-between gap-3 sm:w-auto">
+            <HouseholdScopeControl />
+            <FinanceSessionActions demo={demo} />
           </div>
         </div>
       </header>
@@ -298,7 +309,9 @@ export function AssetTrackerShell({
 
       <footer className="border-t px-4 py-6">
         <p className="text-center text-sm text-muted-foreground">
-          Asset Tracker keeps its current data in this browser.
+          {demo
+            ? "Demo changes won’t transfer when you sign in."
+            : "Signed in · Household records are saved to your account."}
         </p>
       </footer>
     </div>

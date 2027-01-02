@@ -26,7 +26,8 @@ the browser can use the same session cookies and CSRF origin checks as auth.
 
 **File:** `api/finance/[[path]].ts`
 
-Proxies Personal Finance authentication and versioned data requests through
+The Long Sum forwards `/api/auth/*` and `/api/v1/*` unchanged.
+This shared-site proxy forwards authentication and versioned data requests through
 the site origin. `/api/finance/auth/*` retains its path for Better Auth;
 `/api/finance/v1/*` maps to the Worker's `/api/v1/*` contract. Production and
 canonical PR aliases use separate Worker origins configured by
@@ -42,16 +43,13 @@ Missing credentials return HTTP 503 before the request leaves Pages.
 Proxies notification archive, read-state, and dismissal requests to the recipe
 API Worker using the same-origin session cookie.
 
-### `/api/wedding-playlists/*` - Collaborative wedding playlist
+### `/api/wedding-plans/*` - Wedding Planner
 
-Stores the playlist snapshot and append-only guest events in a dedicated,
-strongly consistent R2 bucket, so concurrent suggestions and votes never
-overwrite one another.
-Guest links use an invite token for suggestions and votes. The private planner
-keeps a separate admin token for moderation and syncing. The function hashes
-both tokens before storage, keeps guest identifiers out of guest responses, and
-uses the account's shared Cloudflare edge rule plus a per-contributor cap for
-abuse control.
+Pages uses a dedicated Access token to reach the Wedding Planner Worker.
+Private plans require a session. Playlist moderation also requires the
+moderation token. Guest routes discard cookies and accept an invite token
+and guest ID. The [Wedding Planner runbook](../workers/wedding-planner-api/README.md)
+covers credentials and deployment. Unconfigured requests return 503.
 
 ### `_middleware.ts` - Markdown Content Negotiation
 

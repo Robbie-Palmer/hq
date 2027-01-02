@@ -10,6 +10,9 @@ The recorded result recommends zot. See the
 [machine-readable scorecard](evidence/scorecard.json) and the
 [recommendation](evidence/recommendation.md).
 
+See the [provider comparison](evidence/providers.md) for hosting costs, live R2
+evidence and managed registry export tests.
+
 ## Run the spike
 
 Prerequisites are mise, Docker with Buildx, curl, jq, OpenSSL, and an x86-64 Linux

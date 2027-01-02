@@ -6,9 +6,18 @@ project:
   kind: "infrastructure"
 
 components:
+  - id: "publication"
+    name: "Agent-friendly Remote Development publication"
+    kind: "project-content"
   - id: "remote-development"
     name: "Remote development infrastructure"
     kind: "terraform-root"
+    template_ownership: "project"
+
+  - id: "t3-code-image"
+    name: "T3 Code workspace image"
+    kind: "container-image"
+    template_ownership: "project"
 
 layers:
   - layer: "governance"
@@ -26,9 +35,6 @@ layers:
 
 reconciliation:
   mode: "tracking"
-  defer:
-    effective_at: "2026-10-23T00:00:00Z"
-    reason: "Wait for the profile schema to represent the NixOS host, K3s workload, and per-user workspace boundaries without flattening them into Terraform ownership."
 
 nix:
   boundary: "none"

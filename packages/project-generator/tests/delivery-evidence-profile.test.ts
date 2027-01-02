@@ -36,7 +36,9 @@ async function contracts(): Promise<ProjectProfileContracts> {
   });
 }
 
-async function blueprint(projectId: "recipe-site" | "work-graph") {
+const deliveryProjects = ["work-graph", "recipe-site", "wedding-planner"] as const;
+
+async function blueprint(projectId: (typeof deliveryProjects)[number]) {
   const [profileSource, currentContracts] = await Promise.all([
     readFile(
       new URL(`ui/content/projects/${projectId}/project-profile.yaml`, repositoryRoot),
@@ -47,7 +49,7 @@ async function blueprint(projectId: "recipe-site" | "work-graph") {
   return resolveProjectProfile(
     parseProjectProfile(profileSource),
     currentContracts,
-    effectiveAt,
+    projectId === "wedding-planner" ? "2027-01-01T00:00:00Z" : effectiveAt,
   );
 }
 
@@ -59,7 +61,7 @@ describe("production project delivery evidence", () => {
         records: Array<Record<string, unknown>>;
       }
     ).records;
-    for (const projectId of ["work-graph", "recipe-site"] as const) {
+    for (const projectId of deliveryProjects) {
       const resolved = await blueprint(projectId);
       expect(
         records.filter(
@@ -132,16 +134,17 @@ describe("production project delivery evidence", () => {
     const currentContracts = await contracts();
     const profile = parseProjectProfile(profileSource);
     const before = resolveProjectProfile(profile, currentContracts, effectiveAt);
-    const movedContracts = structuredClone(currentContracts);
-    const catalog = movedContracts.platform.catalog as {
-      records: Array<Record<string, unknown>>;
-    };
-    const web = catalog.records.find(
-      ({ id }) => id === "component:recipe-site/web",
-    );
-    if (!web) throw new Error("Recipe Site web catalog record is missing");
-    web.source_paths = ["ui/app/_projects/recipe-site"];
-    const after = resolveProjectProfile(profile, movedContracts, effectiveAt);
+    const web = profile.source_groups.find(({ id }) => id === "web");
+    if (!web) throw new Error("Recipe Site web source group is missing");
+    web.paths = ["ui/app/_projects/recipe-site"];
+    const after = resolveProjectProfile(profile, currentContracts, effectiveAt);
+    expect(before.catalog.components).toContainEqual(expect.objectContaining({
+      id: "component:recipe-site/web",
+      relations: expect.arrayContaining([
+        { type: "deployed_as", target: "workload:recipe-site/web" },
+        { type: "uses", target: "package:recipe-site/zod" },
+      ]),
+    }));
     const beforeTarget = before.delivery_evidence?.targets.find(
       ({ id }) => id === "delivery-target:recipe-site/site-ui",
     );
@@ -165,14 +168,8 @@ describe("production project delivery evidence", () => {
   });
 
   it("accepts explicit shared paths and rejects an exclusive overlap", async () => {
-    const [workGraph, recipeSite] = await Promise.all([
-      blueprint("work-graph"),
-      blueprint("recipe-site"),
-    ]);
-    const evidence = [
-      workGraph.delivery_evidence,
-      recipeSite.delivery_evidence,
-    ].filter(
+    const projects = await Promise.all(deliveryProjects.map(blueprint));
+    const evidence = projects.map((project) => project.delivery_evidence).filter(
       (item): item is ResolvedDeliveryEvidence => item !== undefined,
     );
 

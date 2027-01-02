@@ -9,6 +9,8 @@
     "e2e/mermaid/**/*.ts",
     "e2e/preview/**/*.ts",
     "e2e/resume/**/*.ts",
+    "e2e/wedding-planner/**/*.ts",
+    "playwright.wedding-planner.config.ts",
     "playwright.mermaid.config.ts",
     "playwright.preview.config.ts",
     "playwright.resume.config.ts"

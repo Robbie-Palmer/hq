@@ -1013,7 +1013,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.6.0,<1.9" },
     { name = "scipy", specifier = ">=1.15.0,<2" },
     { name = "transformers", specifier = "==5.25.0" },
-    { name = "ultralytics", specifier = "==8.4.255" },
+    { name = "ultralytics", specifier = "==8.4.258" },
     { name = "ultralytics-extensions", editable = "../../packages/ultralytics-extensions" },
 ]
 
@@ -1672,7 +1672,7 @@ wheels = [
 
 [[package]]
 name = "ultralytics"
-version = "8.4.255"
+version = "8.4.258"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -1686,9 +1686,9 @@ dependencies = [
     { name = "ultralytics-platform" },
     { name = "ultralytics-thop" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/79/84/209d86d352b01fb6a381cf2e7cce15aa72bbff7f295205a4e1c586a6642e/ultralytics-8.4.255.tar.gz", hash = "sha256:8f584becf3416b9706988566c806f28f749f44bd67fd4992c668dcbcaf3466e4", size = 1400163, upload-time = "2026-12-24T15:32:54.821Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/c8/8eed03b28dbf0082ad8905f21e2436340eadf8c2d02f624a3d95ecdc8626/ultralytics-8.4.258.tar.gz", hash = "sha256:f17a474ea83b0866d0adcbc882c4290369df75cd730a75a6c4db1d2e492b8294", size = 1378139, upload-time = "2026-12-25T18:42:53.364Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/3c/0cf9d7ecaee0571419d12c010e130b08b419612e3ffda2261a217a118340/ultralytics-8.4.255-py3-none-any.whl", hash = "sha256:ac58859347c7722cd6431fcaa10e7dd8302e984ea947c515a6b6d0c101680ac5", size = 1541259, upload-time = "2026-12-24T15:32:51.442Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/5c/2cca464d87c5eff999bfdaad8c4c1bf2a891724f2ae07015b854de6a54e9/ultralytics-8.4.258-py3-none-any.whl", hash = "sha256:08dfdf11cf49cd7b9740fd8d9c146fa58b99901e4605eba2ef2e394b0451fc70", size = 1514864, upload-time = "2026-12-25T18:42:49.177Z" },
 ]
 
 [[package]]
@@ -1700,7 +1700,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "ultralytics", specifier = "==8.4.255" }]
+requires-dist = [{ name = "ultralytics", specifier = "==8.4.258" }]
 
 [package.metadata.requires-dev]
 dev = [

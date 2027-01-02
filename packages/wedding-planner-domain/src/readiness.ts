@@ -118,9 +118,7 @@ function issue(
   return { severity: "attention", ...input };
 }
 
-function guestFieldValue(plan: WeddingPlan, guestId: string, field: string) {
-  const guest = plan.guests.find((candidate) => candidate.id === guestId);
-  if (!guest) return undefined;
+function guestFieldValue(guest: WeddingPlan["guests"][number], field: string) {
   if (field.startsWith("custom_fields."))
     return guest.custom_fields[field.slice("custom_fields.".length)];
   return guest[field as keyof typeof guest];
@@ -148,9 +146,14 @@ function guestReadiness(
           response.invitation === "invited" && response.response === "unknown",
       ),
   );
+  const fieldLabels = new Map(
+    plan.guest_directory.custom_fields
+      .filter((field) => field.access.view.includes("couple"))
+      .map((field) => [`custom_fields.${field.id}`, field.label]),
+  );
   const missingMetadata = activeGuests.flatMap((guest) => {
     const missing = milestone.required_guest_fields.filter((field) =>
-      missingValue(guestFieldValue(plan, guest.id, field)),
+      missingValue(guestFieldValue(guest, field)),
     );
     return missing.length ? [{ guest, missing }] : [];
   });
@@ -208,7 +211,7 @@ function guestReadiness(
           check_id: "guest_metadata",
           area: "guests",
           title: guest.name,
-          detail: `Missing ${missing.join(", ")}`,
+          detail: `Missing ${missing.map((field) => fieldLabels.get(field) ?? field).join(", ")}`,
           href: `wedding:guests:${guest.id}`,
         }),
       ),
@@ -236,11 +239,11 @@ function guestReadiness(
         issue({
           id: `guest-dietary:${guest.id}`,
           check_id: "guest_follow_up",
-          area: "guests",
+          area: "seating",
           title: guest.name,
           detail:
             "Dietary or allergy details are not in the current caterer export",
-          href: `wedding:guests:${guest.id}`,
+          href: "wedding:tables",
         }),
       ),
     ],
@@ -259,13 +262,20 @@ function accommodationReadiness(
   const guestNames = new Map(
     plan.guests.map((guest) => [guest.id, guest.name]),
   );
-  const deadline = milestone.due_on ?? asOfDate;
-  const bookingDeadlines = plan.accommodation.inventory.properties.filter(
-    (property) =>
-      property.booking_deadline != null &&
-      property.booking_deadline <= deadline &&
-      !["booked", "cancelled"].includes(property.booking.status),
-  );
+  const deadline =
+    milestone.due_on && milestone.due_on > asOfDate
+      ? milestone.due_on
+      : asOfDate;
+  const bookingDeadlines = plan.accommodation.inventory.properties
+    .filter(
+      (property) =>
+        property.booking_deadline != null &&
+        property.booking_deadline <= deadline &&
+        !["booked", "cancelled"].includes(property.booking.status),
+    )
+    .sort((a, b) =>
+      (a.booking_deadline ?? "").localeCompare(b.booking_deadline ?? ""),
+    );
   const unresolvedPayments = plan.accommodation.inventory.properties.filter(
     (property) =>
       property.booking.cancellation_state !== "not_cancelled" &&
@@ -310,11 +320,15 @@ function accommodationReadiness(
       ),
       ...bookingDeadlines.map((property) =>
         issue({
+          severity:
+            property.booking_deadline && property.booking_deadline <= asOfDate
+              ? "warning"
+              : "attention",
           id: `accommodation-deadline:${property.id}`,
           check_id: "accommodation_bookings",
           area: "accommodation",
           title: property.name,
-          detail: `Booking is unresolved before ${property.booking_deadline}`,
+          detail: `Booking deadline ${property.booking_deadline}`,
           href: `wedding:inventory:${property.id}`,
         }),
       ),
@@ -365,7 +379,9 @@ function seatingReadiness(
     plan.readiness.seating_exports.map((entry) => [entry.kind, entry.plan_id]),
   );
   const staleExports = milestone.required_seating_exports.filter(
-    (kind) => !chosen || currentExports.get(kind) !== chosen.id,
+    (kind) =>
+      (plan.guests.length > 0 || !!chosen) &&
+      (!chosen || currentExports.get(kind) !== chosen.id),
   );
   const infeasible = chosen?.allocation.unsatisfied_preferences ?? [];
   const allocationWarnings = chosen?.allocation.warnings ?? [];

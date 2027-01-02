@@ -133,6 +133,7 @@ export const repositoryLayoutTechnologyRootSchema = z
       "ansible",
       "container",
       "content",
+      "shell",
     ]),
   })
   .strict();

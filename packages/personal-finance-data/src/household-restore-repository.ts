@@ -283,34 +283,44 @@ export async function restoreHousehold(
 ) {
   return replaceHousehold(db, householdId, actorId, command, async (tx) => {
     const { data, replacementId } = command;
-    const writer = new HouseholdRestoreWriter(tx, replacementId, actorId, command.requestSha256);
-    await restorePeople(writer, data.members);
-    for (const relationship of data.relationships ?? []) {
-      await writer.apply(saveHouseholdRelationship, {
-        ...relationship,
-        operation: "household_relationship.set",
-      });
-    }
-    await restoreAccounts(writer, data.accounts);
-    await writer.apply(updateHouseholdSettings, { ...data.settings, operation: "household_settings.update" });
-    for (const flow of data.recurringFlows) {
-      await writer.apply(createRecurringFlow, { ...flow, operation: "recurring_flow.create" });
-    }
-    // A saved investment plan can outlive its account. Rebuild the original
-    // links while validating ownership and wrapper, then apply closures.
-    if (data.planning.fundScenarios?.length) {
-      await writer.apply(saveHouseholdPlanning, {
-        operation: "planning.save", fundScenarios: data.planning.fundScenarios,
-      });
-    }
-    for (const { accountId, closedOn } of data.accounts) {
-      if (closedOn != null) await restoreAccountClosure(tx, replacementId, actorId, accountId, closedOn);
-    }
-    await restoreDefaultCashAccounts(writer, data.members);
-    await restoreTransferHistory(tx, replacementId, actorId, data.transfers);
-    for(const position of data.positions ?? []) await writer.apply(restorePosition,{operation:"position.save",change:{action:"save",position}});
-    await restoreHistories(writer, data);
-    await restoreHmrc(writer, data);
-    await restorePlanning(writer, data.planning);
+    await populateHousehold(tx, replacementId, actorId, command.requestSha256, data);
   });
+}
+
+export async function populateHousehold(
+  tx: RuntimeTransaction,
+  replacementId: string,
+  actorId: string,
+  requestSha256: string,
+  data: HouseholdRestore,
+) {
+  const writer = new HouseholdRestoreWriter(tx, replacementId, actorId, requestSha256);
+  await restorePeople(writer, data.members);
+  for (const relationship of data.relationships ?? []) {
+    await writer.apply(saveHouseholdRelationship, {
+      ...relationship,
+      operation: "household_relationship.set",
+    });
+  }
+  await restoreAccounts(writer, data.accounts);
+  await writer.apply(updateHouseholdSettings, { ...data.settings, operation: "household_settings.update" });
+  for (const flow of data.recurringFlows) {
+    await writer.apply(createRecurringFlow, { ...flow, operation: "recurring_flow.create" });
+  }
+  // A saved investment plan can outlive its account. Rebuild the original
+  // links while validating ownership and wrapper, then apply closures.
+  if (data.planning.fundScenarios?.length) {
+    await writer.apply(saveHouseholdPlanning, {
+      operation: "planning.save", fundScenarios: data.planning.fundScenarios,
+    });
+  }
+  for (const { accountId, closedOn } of data.accounts) {
+    if (closedOn != null) await restoreAccountClosure(tx, replacementId, actorId, accountId, closedOn);
+  }
+  await restoreDefaultCashAccounts(writer, data.members);
+  await restoreTransferHistory(tx, replacementId, actorId, data.transfers);
+  for(const position of data.positions ?? []) await writer.apply(restorePosition,{operation:"position.save",change:{action:"save",position}});
+  await restoreHistories(writer, data);
+  await restoreHmrc(writer, data);
+  await restorePlanning(writer, data.planning);
 }

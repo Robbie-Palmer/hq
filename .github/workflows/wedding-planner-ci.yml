@@ -1,0 +1,63 @@
+name: Wedding Planner CI
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/wedding-planner-ci.yml"
+      - ".github/workflows/wedding-planner-production.yml"
+      - ".github/actions/setup-mise/**"
+      - ".mise.toml"
+      - "ui/mise.toml"
+      - "api-governance/**"
+      - "functions/api/auth/routing.ts"
+      - "functions/api/wedding-plans/**"
+      - "packages/wedding-planner-*/**"
+      - "packages/drizzle-postgres/**"
+      - "packages/cedar-authorization/**"
+      - "workers/wedding-planner-api/**"
+      - "ui/app/_projects/wedding-planner/**"
+      - "ui/app/wedding-planner/**"
+      - "ui/e2e/wedding-planner/**"
+      - "ui/playwright.wedding-planner.config.ts"
+      - "ui/tests/functions/wedding-plans-proxy.test.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wedding-planner-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-mise
+
+      - name: Check the planner, proxy, migrations and API against PostgreSQL
+        run: mise run //:wedding:check
+
+      - name: Dry-run the production Worker bundle
+        run: mise run //workers/wedding-planner-api:deploy:check
+
+      - name: Reject breaking API changes
+        run: mise run //workers/wedding-planner-api:openapi:breaking -- "${{ github.event.pull_request.base.sha }}"
+
+      - name: Exercise the planner and Worker together in Chromium
+        env:
+          NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH: placeholder
+        run: mise run //ui:test:e2e:wedding:database
+
+      - name: Keep synthetic readiness screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wedding-planner-readiness
+          path: ui/test-results/wedding-planner/**/*.png
+          retention-days: 7

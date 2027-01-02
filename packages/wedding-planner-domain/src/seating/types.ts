@@ -1,4 +1,6 @@
 import type { WeddingGuest } from "../core/guests";
+import type { TableAllocation } from "./allocation";
+export type { TableAllocation } from "./allocation";
 export type { PairDecision } from "../values";
 
 export type SeatingPreferences = {
@@ -74,43 +76,6 @@ export type TableInput = {
   guests: SeatingGuest[];
   plan: TablePlan;
   fixed_top_guests: string[];
-};
-export type TableAllocation = {
-  status: "optimal" | "provisional";
-  score: {
-    earned: number;
-    possible: number;
-  };
-  tables: {
-    id: string;
-    name: string;
-    capacity: number;
-    guest_ids: string[];
-    fixed_guests: string[];
-    seats: {
-      index: number;
-      guest_id?: string;
-      accessible: boolean;
-      high_chair: boolean;
-      locked: boolean;
-    }[];
-    locked: boolean;
-  }[];
-  preferences_met: number;
-  preferences_total: number;
-  unmet_preferences: [string, string][];
-  unsatisfied_preferences: {
-    guest_ids: string[];
-    description: string;
-    weight: number;
-  }[];
-  explanations: {
-    guest_id: string;
-    table_id: string;
-    seat_index: number;
-    factors: string[];
-  }[];
-  warnings: string[];
 };
 
 export interface TableAllocator {

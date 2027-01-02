@@ -1,0 +1,8 @@
+---
+- name: Open Proton Mail Bridge for first sign-in
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/open
+      - -g
+      - /Applications/Proton Mail Bridge.app
+  changed_when: true

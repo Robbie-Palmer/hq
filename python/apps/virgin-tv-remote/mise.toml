@@ -1,0 +1,10 @@
+[tools]
+uv = "0.12.22"
+
+[tasks.test]
+description = "Run the Virgin TV controller and browser tests"
+env = { PYTHONDONTWRITEBYTECODE = "1" }
+run = [
+  "uv run --no-project --python 3.13 --with-requirements requirements.in --with-requirements requirements-test.in sh run-tests.sh --xml",
+  "node --test tests/test_app_js.mjs",
+]

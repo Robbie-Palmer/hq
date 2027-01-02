@@ -4,7 +4,14 @@ import type { PlannerApplication } from "@/app/_projects/wedding-planner/applica
 import { createSampleEditorPlan } from "@/app/_projects/wedding-planner/application/bootstrap";
 import { encodeWeddingPlanDraft } from "@/app/_projects/wedding-planner/application/plan-codec";
 import { useWeddingPlan } from "@/app/_projects/wedding-planner/components/use-wedding-plan";
-import { fireEvent, render, screen, waitFor } from "@/tests/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@/tests/test-utils";
 
 function PlanProbe({
   application,
@@ -73,6 +80,40 @@ function application(
 }
 
 describe("useWeddingPlan", () => {
+  it("serializes writes and keeps every edit while the first save is pending", async () => {
+    const first = Promise.withResolvers<void>();
+    const save = vi
+      .fn<PlannerApplication["save"]>()
+      .mockResolvedValue(undefined)
+      .mockImplementationOnce(() => first.promise);
+    const app = application({ save });
+    const { result } = renderHook(() => useWeddingPlan(app));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() =>
+      result.current.update((draft) => {
+        draft.hosts = ["Sam"];
+      }),
+    );
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    act(() => {
+      result.current.update((draft) => {
+        draft.hosts?.push("River");
+      });
+      result.current.update((draft) => {
+        draft.hosts?.push("Casey");
+      });
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      first.resolve();
+      await result.current.flush();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[0]?.[0].hosts).toEqual(["Sam"]);
+    expect(save.mock.calls[1]?.[0].hosts).toEqual(["Sam", "River", "Casey"]);
+    expect(result.current.saving).toBe(false);
+  });
+
   it("loads and saves route-owned plan changes", async () => {
     const app = application();
     render(<PlanProbe application={app} />);

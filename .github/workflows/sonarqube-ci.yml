@@ -163,6 +163,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-mise
+      - name: Test backup applications
+        run: "mise run //homelab:remote-backup-test ::: //homelab:personal-archive-test"
+
       - name: Evaluate NixOS definitions
         run: mise run //homelab:nix-flake-check
 

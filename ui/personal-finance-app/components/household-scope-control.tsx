@@ -138,7 +138,7 @@ export function HouseholdScopeControl() {
         <DrawerHeader className="mx-auto w-full max-w-2xl shrink-0">
           <DrawerTitle>Household view</DrawerTitle>
           <DrawerDescription>
-            These people and views exist only in this browser. They do not
+            Household members let you group accounts and income. They do not
             create separate logins or access controls.
           </DrawerDescription>
         </DrawerHeader>

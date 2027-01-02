@@ -3,8 +3,6 @@
 set -euo pipefail
 
 target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development.tailaa0e46.ts.net}
-secret_provider=${VECTOR_RPCN_SECRET_PROVIDER:-doppler}
-item_uri=${VECTOR_RPCN_PASS_URI:-pass://Personal/RPCN}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 remote_script=${script_dir}/../hosts/vector-development/scripts/configure-rpcn.bash
 
@@ -16,37 +14,11 @@ if [[ ${1:-} != --resolved ]]; then
     fi
   done
 
-  case ${secret_provider} in
-    doppler)
-      command -v doppler >/dev/null 2>&1 || {
-        echo "doppler is required to configure RPCN" >&2
-        exit 1
-      }
-      doppler me --json >/dev/null
-      exec doppler run \
-        --project gaming \
-        --config prd \
-        --only-secrets RPCN_USERNAME \
-        --only-secrets RPCN_PASSWORD \
-        --only-secrets RPCN_TOKEN \
-        -- bash "${BASH_SOURCE[0]}" --resolved
-      ;;
-    proton-pass)
-      command -v pass-cli >/dev/null 2>&1 || {
-        echo "pass-cli is required to configure RPCN from Proton Pass" >&2
-        exit 1
-      }
-      pass-cli info >/dev/null
-      export RPCN_USERNAME="${item_uri}/username"
-      export RPCN_PASSWORD="${item_uri}/password"
-      export RPCN_TOKEN="${item_uri}/token"
-      exec pass-cli run -- bash "${BASH_SOURCE[0]}" --resolved
-      ;;
-    *)
-      echo "Unsupported VECTOR_RPCN_SECRET_PROVIDER: ${secret_provider}" >&2
-      exit 1
-      ;;
-  esac
+  item_uri='pass://Agent access/RPCN'
+  export RPCN_USERNAME="${item_uri}/username"
+  export RPCN_PASSWORD="${item_uri}/password"
+  export RPCN_TOKEN="${item_uri}/token"
+  exec proton-agent run 'Configure RPCN for RPCS3 on Vector' bash "${BASH_SOURCE[0]}" --resolved
 fi
 
 for variable_name in RPCN_USERNAME RPCN_PASSWORD RPCN_TOKEN; do

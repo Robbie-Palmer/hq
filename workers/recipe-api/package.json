@@ -28,7 +28,7 @@
     "agent-auth": "workspace:*",
     "better-auth": "^1.6.19",
     "cedar-authorization": "workspace:*",
-    "better-auth-cloudflare": "^0.3.0",
+    "better-auth-cloudflare": "^0.4.0",
     "drizzle-orm": "^0.45.0",
     "fflate": "^0.8.3",
     "github-client": "workspace:*",

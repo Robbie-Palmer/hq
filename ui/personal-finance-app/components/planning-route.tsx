@@ -15,9 +15,11 @@ import type {
 import { useState } from "react";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { CompoundGrowthPlanner } from "./compound-growth-planner";
+import { EmergencyFundPlanner } from "./emergency-fund-planner";
 import { PensionTrials } from "./pension-estimates";
 import { PortfolioGoal } from "./portfolio-goal";
 import { RetirementStressPlanner } from "./retirement-stress-planner";
+import { WorkspaceViews } from "./workspace-views";
 
 const checklistStatuses: Array<{
   value: ChecklistStatus;
@@ -123,7 +125,13 @@ function PlanningCaseChecklists() {
     }),
   );
   const [error, setError] = useState<string | null>(null);
-  if (!planningCases?.length) return null;
+  if (!planningCases?.length)
+    return (
+      <p>
+        Create a planning case under Decisions → Forecast inputs to track its
+        tasks here.
+      </p>
+    );
   const updateStatus =
     (planningCaseId: string): StatusUpdate =>
     async (itemId, status) => {
@@ -179,11 +187,45 @@ export function PlanningRoute() {
           Track your FI target, runway, planned spending, and portfolio growth.
         </p>
       </div>
-      <CompoundGrowthPlanner />
-      <RetirementStressPlanner />
-      <PensionTrials />
-      <PortfolioGoal showIncomeTools={false} />
-      <PlanningCaseChecklists />
+      <WorkspaceViews
+        label="FI planning tools"
+        views={[
+          {
+            id: "fi-results",
+            label: "FI target",
+            content: <PortfolioGoal showIncomeTools={false} section="target" />,
+          },
+          {
+            id: "spending",
+            label: "Spending",
+            content: (
+              <PortfolioGoal showIncomeTools={false} section="spending" />
+            ),
+          },
+          {
+            id: "runway",
+            label: "Runway",
+            content: <PortfolioGoal showIncomeTools={false} section="runway" />,
+          },
+          {
+            id: "reserves",
+            label: "Emergency fund",
+            content: <EmergencyFundPlanner />,
+          },
+          { id: "growth", label: "Growth", content: <CompoundGrowthPlanner /> },
+          {
+            id: "monthly-saving",
+            label: "Retirement",
+            content: <RetirementStressPlanner />,
+          },
+          { id: "pensions", label: "Pensions", content: <PensionTrials /> },
+          {
+            id: "checklists",
+            label: "Checklists",
+            content: <PlanningCaseChecklists />,
+          },
+        ]}
+      />
     </div>
   );
 }

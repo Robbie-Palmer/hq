@@ -87,8 +87,12 @@ const componentKindSchema = z.enum([
   "cpp-project",
   "terraform-root",
   "kubernetes-component",
+  "kubernetes-app",
+  "kubernetes-overlays",
   "homelab-system",
   "homelab-subsystem",
+  "shell-app",
+  "container-image",
 ]);
 
 const taskNameSchema = z.enum([
@@ -188,6 +192,7 @@ const statefulPreviewOperationsSchema = z
 const statefulProductionOperationsSchema = z
   .object({
     github_environment: z.string().min(1),
+    plan_github_environment: z.string().min(1).optional(),
     plan_secret_config_ref: dopplerReferenceSchema,
     apply_secret_config_ref: dopplerReferenceSchema,
     migrate: statefulHookCommandSchema,
@@ -274,6 +279,7 @@ const componentSchema = z
     id: slugSchema,
     kind: componentKindSchema,
     migration_name: slugSchema.optional(),
+    use_target_path: z.literal(true).optional(),
     product_key: z.tuple([slugSchema, slugSchema]).optional(),
     name: z.string().min(1),
     mount_path: webMountPathSchema.optional(),
@@ -301,6 +307,13 @@ const componentSchema = z
     }
   })
   .superRefine((component, context) => {
+    if (component.use_target_path && component.migration_name) {
+      context.addIssue({
+        code: "custom",
+        path: ["migration_name"],
+        message: "Remove migration_name when using the target path",
+      });
+    }
     if (component.migration_name && component.template_ownership !== "project") {
       context.addIssue({
         code: "custom",
@@ -630,7 +643,7 @@ function validateProfile(profile: ProjectProfileInput, context: z.RefinementCtx)
     library: ["typescript-package", "python-package", "cpp-project"],
     "data-pipeline": ["python-pipeline", "python-data-product"],
     "embedded-system": ["cpp-project"],
-    infrastructure: ["terraform-root", "kubernetes-component", "homelab-system", "homelab-subsystem"],
+    infrastructure: ["terraform-root", "kubernetes-component", "kubernetes-app", "kubernetes-overlays", "homelab-system", "homelab-subsystem"],
     platform: componentKindSchema.options,
   };
   if (!profile.components.some(({ kind }) => compatibleKinds[profile.project.kind].includes(kind))) {
@@ -1109,9 +1122,10 @@ function substitutePath(template: string, values: Record<string, string>): strin
 function activeComponentDirectory(
   layout: ProjectProfileContracts["layout"],
   componentKind: RepositoryLayoutContract["component_kinds"][number],
+  useTargetPath = false,
 ): string {
   if (
-    layout.enforcement === "final" &&
+    (layout.enforcement === "final" || useTargetPath) &&
     "migration_only" in componentKind &&
     componentKind.migration_only
   ) {
@@ -1120,6 +1134,7 @@ function activeComponentDirectory(
     );
   }
   if (
+    !useTargetPath &&
     layout.enforcement === "migration" &&
     "migration_directories" in componentKind &&
     componentKind.migration_directories.length > 0
@@ -1226,7 +1241,7 @@ function resolveComponents(profile: ProjectProfile, contracts: ProjectProfileCon
       );
     }
     const componentPath = substitutePath(
-      activeComponentDirectory(contracts.layout, componentKind),
+      activeComponentDirectory(contracts.layout, componentKind, component.use_target_path),
       {
         component: component.product_key?.join("/") ?? (contracts.layout.enforcement === "migration"
           ? component.migration_name ?? component.id
@@ -1778,6 +1793,7 @@ export function resolveProjectProfile(
   const orderedGroups = profile.source_groups.toSorted((left, right) => compareStrings(left.id, right.id));
   const groupRecords = orderedGroups.map((group) => {
     const id = `component:${profile.project.id}/${group.id}`;
+    const existing = catalog.find((record) => record.id === id);
     return {
       ...annotations(id),
       id,
@@ -1785,10 +1801,10 @@ export function resolveProjectProfile(
       name: group.name,
       project: `project:${profile.project.id}`,
       source_paths: group.paths.toSorted(compareStrings),
-      relations: [{ type: "part_of", target: `system:${profile.project.id}/${profile.project.kind}` }],
+      relations: existing?.relations ?? [{ type: "part_of", target: `system:${profile.project.id}/${profile.project.kind}` }],
     };
   });
-  componentRecords.push(...groupRecords);
+  const catalogComponents = [...componentRecords, ...groupRecords];
   const deliveryTargetRecords =
     deliveryEvidence?.targets.map((target) => ({
       id: target.id,
@@ -1848,7 +1864,7 @@ export function resolveProjectProfile(
     selections,
     catalog: {
       system: resolveSystemRecord(profile, catalog, components),
-      components: componentRecords,
+      components: catalogComponents,
       ...(deliveryTargetRecords.length > 0
         ? { delivery_targets: deliveryTargetRecords }
         : {}),

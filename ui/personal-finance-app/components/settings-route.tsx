@@ -68,7 +68,7 @@ export function SettingsRoute() {
       <div>
         <h1 className="mb-2 text-3xl font-bold sm:text-4xl">Settings</h1>
         <p className="text-lg text-muted-foreground">
-          Manage household assumptions and locally stored data.
+          Manage household assumptions and data.
         </p>
       </div>
       <ProfileAges />

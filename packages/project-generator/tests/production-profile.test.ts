@@ -105,6 +105,11 @@ describe("Personal Finance production profile", () => {
         path: "packages/finance-portfolio",
       },
       {
+        id: "finance-tax-monitor",
+        kind: "worker",
+        path: "workers/finance-tax-monitor",
+      },
+      {
         id: "finance-tax-rules",
         kind: "typescript-package",
         path: "packages/finance-tax-rules",
@@ -133,6 +138,11 @@ describe("Personal Finance production profile", () => {
         id: "planning-case-domain",
         kind: "typescript-package",
         path: "packages/planning-case-domain",
+      },
+      {
+        id: "publication",
+        kind: "project-content",
+        path: "ui/content/projects/personal-finance-app",
       },
       {
         id: "web",
@@ -233,6 +243,7 @@ describe("Personal Finance production profile", () => {
         },
         production: {
           github_environment: "production-personal-finance",
+          plan_github_environment: "production-personal-finance-plan",
           plan_secret_config_ref: "doppler://personal-finance/ops",
           apply_secret_config_ref: "doppler://personal-finance/apply",
         },
@@ -360,6 +371,7 @@ describe("Personal Finance production profile", () => {
       "packages/planning-case-domain",
       "ui/content/projects/personal-finance-app",
       "ui/personal-finance-app",
+      "workers/finance-tax-monitor",
       "workers/personal-finance-api",
     ]);
     expect(plan.shared_manifest_edits).toContainEqual({
@@ -374,7 +386,7 @@ describe("Personal Finance production profile", () => {
     ).toEqual([]);
     expect(
       blueprint.components
-        .filter(({ id }) => id !== "web")
+        .filter(({ id }) => id !== "web" && id !== "publication")
         .flatMap(({ tasks }) => tasks)
         .every(({ disposition }) => disposition === "inherited"),
     ).toBe(true);
@@ -529,7 +541,7 @@ describe("Engineering platform adoption", () => {
     const blueprint = resolveProjectProfile(profile, contracts, receipt.blueprint.effective_at);
     expect(blueprint).toEqual(receipt.blueprint);
     expect(blueprint.ownership.owned_paths).not.toContain("ui/content/projects/personal-engineering-platform");
-    expect(profile.source_groups).toHaveLength(3);
+    expect(profile.source_groups).toHaveLength(4);
     for (const group of profile.source_groups) {
       const id = `component:personal-engineering-platform/${group.id}`;
       expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
@@ -702,6 +714,12 @@ describe("Project publication adoption", () => {
 
   it.each([
     ["annotation-workbench", "annotation-workbench-service", "ml-pipelines/annotation-workbench-service"],
+    ["homelab", "shelfbridge", "containers/images/shelfbridge"],
+    ["homelab", "virgin-tv-remote", "python/apps/virgin-tv-remote"],
+    ["agent-friendly-remote-development", "t3-code-image", "containers/images/t3-code-image"],
+    ["homelab", "k3s", "kubernetes/overlays"],
+    ["homelab", "personal-archive-backup", "shell/apps/personal-archive-backup"],
+    ["homelab", "remote-development-backup", "shell/apps/remote-development-backup"],
     ["recipe-site", "recipe-parsing-pipeline", "ml-pipelines/recipe-parsing"],
     ["work-graph", "work-graph", "infra/work-graph"],
   ])("retains project ownership of %s code", async (project, id, path) => {
@@ -711,5 +729,32 @@ describe("Project publication adoption", () => {
       template_ownership: "project",
       path,
     }));
+  });
+});
+
+describe("Remaining repository adoption", () => {
+  it.each([
+    "agent-friendly-remote-development",
+    "agentic-code-review",
+    "autonomic-satellite-swarm",
+    "homelab",
+    "personal-engineering-platform",
+    "personal-finance-app",
+    "personal-knowledge-graph",
+    "recipe-site",
+    "work-graph",
+  ])("keeps %s synchronized without granting ownership of shared paths", async (project) => {
+    const { blueprint } = await verifyAdoptionReceipt(project);
+    const profile = parseProjectProfile(await readFile(
+      new URL(`ui/content/projects/${project}/project-profile.yaml`, repositoryRoot),
+      "utf8",
+    ));
+    for (const group of profile.source_groups) {
+      expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+        id: `component:${project}/${group.id}`,
+        source_paths: expect.arrayContaining(group.paths),
+      }));
+      for (const path of group.paths) expect(blueprint.ownership.owned_paths).not.toContain(path);
+    }
   });
 });

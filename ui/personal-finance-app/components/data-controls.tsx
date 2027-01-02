@@ -24,6 +24,7 @@ import {
   SUPPORTED_CURRENCIES,
 } from "@/personal-finance-app/domain";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { useWorkspaceMode } from "./demo-session";
 
 type DataControlsMode = "all" | "data" | "settings";
 type DestructiveConfirmation = "clear" | "reset" | null;
@@ -408,6 +409,7 @@ function PortableDataActions({
   onCsv(): void;
   onFile(event: ChangeEvent<HTMLInputElement>): void;
 }>) {
+  const mode = useWorkspaceMode();
   return (
     <>
       <Button variant="ghost" size="sm" onClick={onDownload}>
@@ -418,14 +420,16 @@ function PortableDataActions({
         <FileSpreadsheetIcon />
         CSV
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => inputRef.current?.click()}
-      >
-        <UploadIcon />
-        Restore backup
-      </Button>
+      {mode === "local" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => inputRef.current?.click()}
+        >
+          <UploadIcon />
+          Restore backup
+        </Button>
+      )}
       <input
         ref={inputRef}
         type="file"
@@ -495,10 +499,40 @@ function DestructiveDataActions({
   );
 }
 
+function WorkspaceResetActions({
+  actions,
+}: Readonly<{ actions: ReturnType<typeof useDataControlActions> }>) {
+  const workspace = useWorkspaceMode();
+  const { confirming, handleReset, handleClear, hasLocalChanges } = actions;
+  if (workspace === "private") return null;
+  if (workspace === "demo")
+    return (
+      <Button
+        type="button"
+        variant={confirming === "reset" ? "destructive" : "outline"}
+        onClick={handleReset}
+      >
+        {confirming === "reset"
+          ? "Discard demo edits and restart?"
+          : "Start fresh demo"}
+      </Button>
+    );
+  return (
+    <DestructiveDataActions
+      hasLocalChanges={hasLocalChanges}
+      confirming={confirming}
+      clearLabel={clearButtonText(hasLocalChanges, confirming)}
+      onClear={handleClear}
+      onReset={handleReset}
+    />
+  );
+}
+
 export function DataControls({
   mode = "all",
 }: Readonly<{ mode?: DataControlsMode }>) {
   const actions = useDataControlActions();
+  const workspace = useWorkspaceMode();
   const {
     hasLocalChanges,
     inflation,
@@ -511,16 +545,13 @@ export function DataControls({
     notice,
     restorePreview,
     confirmingRestore,
-    confirming,
     handleInflationChange,
     handleBaseCurrencyChange,
     handleBackupFile,
     handleRestore,
-    handleReset,
-    handleClear,
     cancelRestore,
   } = actions;
-  const clearButtonLabel = clearButtonText(hasLocalChanges, confirming);
+
   const showData = showsMode(mode, "data");
   const showSettings = showsMode(mode, "settings");
 
@@ -528,7 +559,11 @@ export function DataControls({
     <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 px-4 py-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          {storageMessage(hasLocalChanges)}
+          {workspace === "demo"
+            ? "This temporary demo expires after 24 hours."
+            : workspace === "private"
+              ? "Changes are saved to your household."
+              : storageMessage(hasLocalChanges)}
         </p>
         <div className="flex flex-wrap items-center gap-1">
           {showSettings && (
@@ -547,18 +582,10 @@ export function DataControls({
               onFile={handleBackupFile}
             />
           )}
-          {showSettings && (
-            <DestructiveDataActions
-              hasLocalChanges={hasLocalChanges}
-              confirming={confirming}
-              clearLabel={clearButtonLabel}
-              onClear={handleClear}
-              onReset={handleReset}
-            />
-          )}
+          {showSettings && <WorkspaceResetActions actions={actions} />}
         </div>
       </div>
-      {showData && (
+      {showData && workspace === "local" && (
         <BackupNotice requiresCurrentReader={requiresCurrentBackupReader} />
       )}
       {restorePreview && (

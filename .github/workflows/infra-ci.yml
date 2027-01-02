@@ -5,6 +5,7 @@ on:
     paths:
       - "infra/public-platform/**"
       - ".github/workflows/infra-ci.yml"
+      - ".github/workflows/infra-cd.yml"
 
 permissions: {}
 
@@ -35,6 +36,9 @@ jobs:
       - name: Check Terraform formatting
         run: mise run //infra/public-platform:format:check
 
+      - name: Test automatic deployment safeguards
+        run: mise run //infra/public-platform:test:automatic-plan
+
       - name: Validate Terraform
         run: mise run //infra/public-platform:lint
         env:
@@ -44,6 +48,9 @@ jobs:
       - name: Check Finance Pages credentials with mock providers
         run: mise run //infra/public-platform:test:finance-proxy
 
+      - name: Check Wedding Planner Pages credentials with mock providers
+        run: mise run //infra/public-platform:test:wedding-proxy
+
       - name: Terraform Plan
         run: mise run //infra/public-platform:plan
         env:
@@ -52,6 +59,8 @@ jobs:
           TF_VAR_cf_images_account_hash: ${{ vars.CF_IMAGES_ACCOUNT_HASH }}
           TF_VAR_posthog_key: ${{ vars.POSTHOG_KEY }}
           TF_VAR_github_token: ${{ secrets.MISE_GITHUB_TOKEN }}
+          WEDDING_PLANNER_PRODUCTION_PROXY: ${{ secrets.WEDDING_PLANNER_PRODUCTION_PROXY }}
+          WEDDING_PLANNER_PREVIEW_PROXY: ${{ secrets.WEDDING_PLANNER_PREVIEW_PROXY }}
           PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID }}
           PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET }}
           PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID }}

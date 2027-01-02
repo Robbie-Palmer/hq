@@ -2,7 +2,7 @@
 
 This independently stateful Terraform root owns the private Backblaze B2
 bucket used by the personal document archive backup. The matching workload is
-documented under [`homelab/personal-archive-backup/`](../../homelab/personal-archive-backup/README.md).
+documented under [`shell/apps/personal-archive-backup/`](../../shell/apps/personal-archive-backup/README.md).
 
 ## Ownership boundary
 
@@ -10,7 +10,7 @@ documented under [`homelab/personal-archive-backup/`](../../homelab/personal-arc
 | --- | --- |
 | Private bucket, Object Lock capability, and bucket policy | This Terraform root |
 | Scheduled, maintenance, and recovery application keys | The B2 CLI and their separate secret stores |
-| Restic repository, retention, backup jobs, and recovery drills | `homelab/personal-archive-backup/` |
+| Restic repository, retention, backup jobs, and recovery drills | `shell/apps/personal-archive-backup/` |
 
 The bucket enables Object Lock at creation but has no default retention period.
 Backblaze does not allow Object Lock to be disabled later. Terraform also uses

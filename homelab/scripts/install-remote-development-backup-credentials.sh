@@ -3,7 +3,7 @@ set -euo pipefail
 
 target=${REMOTE_DEVELOPMENT_TAILNET_TARGET:-root@remote-development}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-inventory_file=${REMOTE_DEVELOPMENT_BACKUP_INVENTORY:-${script_dir}/../remote-development-backup/inventory.json}
+inventory_file=${REMOTE_DEVELOPMENT_BACKUP_INVENTORY:-${script_dir}/../../shell/apps/remote-development-backup/inventory.json}
 doppler_project=${DOPPLER_REMOTE_DEVELOPMENT_BACKUP_PROJECT:-homelab}
 doppler_config=${DOPPLER_REMOTE_DEVELOPMENT_BACKUP_CONFIG:-prd_remote_development_backup}
 

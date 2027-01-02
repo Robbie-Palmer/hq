@@ -2,6 +2,7 @@
 set -euo pipefail
 
 action=${1:-}
+app_dir=../python/apps/virgin-tv-remote
 docker_context=${HOME_DOCKER_CONTEXT:-colima-homelab-k3s}
 context=${HOME_KUBE_CONTEXT:-colima-homelab-k3s}
 
@@ -10,7 +11,8 @@ image_tag() {
     printf '%s\n' "${VIRGIN_TV_IMAGE_TAG}"
     return
   fi
-  find services/virgin-tv-remote -type f -print \
+  find "${app_dir}" -type f ! -path "*/__pycache__/*" \
+    ! -path "${app_dir}/coverage.xml" ! -path "${app_dir}/test-results/*" -print \
     | LC_ALL=C sort \
     | while IFS= read -r source; do shasum -a 256 "${source}"; done \
     | shasum -a 256 \
@@ -28,7 +30,7 @@ test_image="localhost/virgin-tv-remote:${tag}-test"
 apply_overlay() {
   local mode=$1
   local render_dir
-  render_dir=$(mktemp -d k3s/overlays/.virgin-tv-render.XXXXXX)
+  render_dir=$(mktemp -d ../kubernetes/overlays/.virgin-tv-render.XXXXXX)
   printf '%s\n' \
     'apiVersion: kustomize.config.k8s.io/v1beta1' \
     'kind: Kustomization' \
@@ -60,16 +62,16 @@ case "${action}" in
       --only-binary :all: \
       --python-platform aarch64-manylinux_2_28 \
       --python-version 3.13 \
-      --output-file services/virgin-tv-remote/requirements.txt \
-      services/virgin-tv-remote/requirements.in
+      --output-file "${app_dir}/requirements.txt" \
+      "${app_dir}/requirements.in"
     uv pip compile \
       --generate-hashes \
       --no-emit-index-url \
       --only-binary :all: \
       --python-platform aarch64-manylinux_2_28 \
       --python-version 3.13 \
-      --output-file services/virgin-tv-remote/requirements-test.txt \
-      services/virgin-tv-remote/requirements-test.in
+      --output-file "${app_dir}/requirements-test.txt" \
+      "${app_dir}/requirements-test.in"
     ;;
   build)
     docker --context "${docker_context}" build \
@@ -77,7 +79,7 @@ case "${action}" in
       --pull=false \
       --target runtime \
       --tag "${image}" \
-      services/virgin-tv-remote
+      "${app_dir}"
     ;;
   test)
     docker --context "${docker_context}" build \
@@ -85,38 +87,38 @@ case "${action}" in
       --pull=false \
       --target test \
       --tag "${test_image}" \
-      services/virgin-tv-remote
+      "${app_dir}"
     docker --context "${docker_context}" run --rm "${test_image}"
     ;;
   lint)
-    uvx --no-build --from ruff==0.17.3 ruff check services/virgin-tv-remote
-    uvx --no-build --from ruff==0.17.3 ruff format --check services/virgin-tv-remote
-    MYPYPATH=services/virgin-tv-remote uv run --no-build --no-project \
+    uvx --no-build --from ruff==0.17.3 ruff check "${app_dir}"
+    uvx --no-build --from ruff==0.17.3 ruff format --check "${app_dir}"
+    MYPYPATH="${app_dir}" uv run --no-build --no-project \
       --with mypy==2.4.1 \
       --with lghorizon==0.12.8 \
       --with pydantic==2.13.5 \
       --with pydantic-settings==2.15.0 \
       --with pytest==9.2.0 \
       mypy --strict --ignore-missing-imports \
-      services/virgin-tv-remote/app.py \
-      services/virgin-tv-remote/schedule.py \
-      services/virgin-tv-remote/settings.py \
-      services/virgin-tv-remote/token_store.py \
-      services/virgin-tv-remote/tests/test_app.py \
+      "${app_dir}/app.py" \
+      "${app_dir}/schedule.py" \
+      "${app_dir}/settings.py" \
+      "${app_dir}/token_store.py" \
+      "${app_dir}/tests/test_app.py" \
       scripts/validate_virgin_tv_schedule.py
     uvx --no-build --from ruff==0.17.3 ruff check \
       scripts/validate_virgin_tv_schedule.py
     uvx --no-build --from ruff==0.17.3 ruff format --check \
       scripts/validate_virgin_tv_schedule.py
-    node --check services/virgin-tv-remote/app.js
-    node --test services/virgin-tv-remote/tests/test_app_js.mjs
+    node --check "${app_dir}/app.js"
+    node --test "${app_dir}/tests/test_app_js.mjs"
     for script in \
       scripts/home-virgin-tv.sh \
       scripts/install-home-virgin-tv-secret.sh \
       scripts/load-home-virgin-tv-image.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh \
       hosts/mac-mini/virgin-tv-remote/scripts/port-forward.sh \
-      services/virgin-tv-remote/run-tests.sh \
+      "${app_dir}/run-tests.sh" \
       tests/home-virgin-tv-script.test.sh; do
       bash -n "${script}"
     done
@@ -127,7 +129,7 @@ case "${action}" in
     bash tests/home-virgin-tv-tunnel.test.sh
     ;;
   validate-schedule)
-    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=services/virgin-tv-remote \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="${app_dir}" \
       uv run --no-build --script scripts/validate_virgin_tv_schedule.py
     ;;
   dry-run)
@@ -135,7 +137,7 @@ case "${action}" in
     apply_overlay dry-run
     ;;
   render)
-    render_dir=$(mktemp -d k3s/overlays/.virgin-tv-render.XXXXXX)
+    render_dir=$(mktemp -d ../kubernetes/overlays/.virgin-tv-render.XXXXXX)
     trap 'rm -rf -- "${render_dir}"' EXIT
     printf '%s\n' \
       'apiVersion: kustomize.config.k8s.io/v1beta1' \

@@ -14,7 +14,7 @@ output "pages_project_domains" {
 }
 
 output "wedding_playlists_r2_bucket_name" {
-  description = "R2 bucket used by the production wedding playlist API"
+  description = "Unbound wedding playlist bucket retained pending separate decommissioning"
   value       = cloudflare_r2_bucket.wedding_playlists.name
 }
 

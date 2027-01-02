@@ -10,11 +10,12 @@
         "api-governance/spectral-functions/*.js",
         "cpp/autonomic-satellite-swarm/browser/tests/browser_parity.mjs",
         "cpp/autonomic-satellite-swarm/scripts/*.ts",
-        "homelab/services/virgin-tv-remote/app.js",
-        "homelab/services/virgin-tv-remote/tests/test_app_js.mjs",
+        "python/apps/virgin-tv-remote/app.js",
+        "python/apps/virgin-tv-remote/tests/test_app_js.mjs",
         "homelab/scripts/codex-add-provider.mjs",
         "homelab/finance-signoff/{gate,key,pi,register,vector,*.test}.mjs",
         "homelab/tests/**/*.test.ts",
+        "infra/oci-registry-spike/scripts/contract-fixtures.mjs",
         "infra/project-modules/examples/minimal-bootstrap/scripts/*.ts",
         "scripts/launch-work-graph-agent.ts",
         "scripts/renovate-repair.mjs",
@@ -35,7 +36,7 @@
       ],
       "ignoreDependencies": ["cloudflare"]
     },
-    "homelab/images/t3-code": {
+    "containers/images/t3-code-image": {
       "entry": ["bootstrap-settings.mjs"],
       "ignoreDependencies": [
         "@anthropic-ai/claude-code",
@@ -78,7 +79,11 @@
     "packages/writing-editor-domain": {},
     "packages/wedding-planner-domain": {},
     "ui": {
-      "entry": ["personal-finance-app/app/**/*.tsx", "personal-finance-app/postcss.config.mjs"],
+      "entry": [
+        "personal-finance-app/app/**/*.tsx",
+        "personal-finance-app/functions/**/*.ts",
+        "personal-finance-app/postcss.config.mjs"
+      ],
       "ignore": [
         "content/**",
         "app/_projects/wedding-planner/application/browser-node-module.ts",
@@ -86,6 +91,10 @@
         "public/simulations/autonomic-satellite-swarm/**/*.mjs"
       ],
       "ignoreDependencies": ["serve"]
+    },
+    "workers/wedding-planner-api": {
+      "entry": ["vitest.integration.config.ts", "tests/integration/**/*.test.ts"],
+      "ignoreDependencies": ["@stoplight/spectral-owasp-ruleset", "cloudflare"]
     },
     "workers/personal-finance-api": {
       "entry": ["vitest.integration.config.ts", "tests/integration/**/*.test.ts"],

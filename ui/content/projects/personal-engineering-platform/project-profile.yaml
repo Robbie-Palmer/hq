@@ -102,6 +102,10 @@ components:
     template_ownership: "project"
 
 source_groups:
+  - id: "publication"
+    name: "Personal Engineering Platform publication"
+    paths:
+      - "ui/content/projects/personal-engineering-platform"
   - id: "repository-governance"
     name: "Repository governance"
     paths:

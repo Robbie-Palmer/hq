@@ -173,7 +173,7 @@ locals {
             name             = "Operations"
             personal_configs = false
             # The account-foundation seed configs stay outside this registry.
-            configs = ["ops", "ops_preview_agent_access"]
+            configs = ["ops", "ops_preview_agent_access", "ops_wedding_planner_prd"]
           }
         }
       }
@@ -217,6 +217,13 @@ locals {
           }
           production-recipe-ingest = {
             name = "production-recipe-ingest"
+          }
+          production-wedding-planner = {
+            name                 = "production-wedding-planner"
+            reviewer_usernames   = ["Robbie-Palmer"]
+            custom_branch_policy = true
+            branch_patterns      = { main = null }
+            imported             = false
           }
           production-site-ui = {
             name = "production-site-ui"

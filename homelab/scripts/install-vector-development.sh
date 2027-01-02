@@ -99,6 +99,7 @@ docker run --rm \
   -e "NIX_CONFIG=experimental-features = nix-command flakes" \
   -v personal-site-nix-store:/nix \
   -v "${homelab_dir}:/workspace" \
+  --mount "type=bind,src=${homelab_dir}/../shell/apps/remote-development-backup,dst=/workspace/backup-app,readonly" \
   -v "${identity_file}:/run/vector-development-identity:ro" \
   -v "${VECTOR_DEVELOPMENT_KNOWN_HOSTS_FILE}:/run/vector-development-known-hosts" \
   -v "${secret_file}:/run/vector-development-luks.key:ro" \

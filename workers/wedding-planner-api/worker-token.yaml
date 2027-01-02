@@ -1,0 +1,37 @@
+schema_version: 1
+project_id: wedding-planner
+
+provider_origins:
+  doppler: https://api.doppler.com
+  github: https://api.github.com
+  cloudflare: https://api.cloudflare.com
+
+identities:
+  doppler:
+    project: personal-site
+    configs:
+      - name: ops_wedding_planner_prd
+        token_env: WEDDING_DOPPLER_WRITER
+  cloudflare_token_provisioner:
+    token_env: CLOUDFLARE_TOKEN_PROVISIONER_TOKEN
+    account_id_env: CLOUDFLARE_ACCOUNT_ID
+
+checkpoints: []
+
+secrets:
+  - id: wedding-worker-deployment
+    name: CLOUDFLARE_API_TOKEN
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: ops_wedding_planner_prd
+      name: CLOUDFLARE_API_TOKEN
+    consumers: []
+    rotation_owner: workers/wedding-planner-api
+    creation:
+      mode: extension
+      extension: cloudflare-account-token
+      token_name: hq-wedding-planner-deploy
+      permission_groups:
+        - id: e086da7e2179491d91ee5f35b3ca210a
+          name: Workers Scripts Write

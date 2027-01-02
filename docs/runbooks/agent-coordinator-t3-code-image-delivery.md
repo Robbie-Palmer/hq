@@ -1,7 +1,7 @@
 # Agent Coordinator T3 Code image delivery contract
 
 This contract governs dependency vulnerability fixes whose affected manifest is
-`homelab/images/t3-code/package-lock.json` and whose production effect is the
+`containers/images/t3-code-image/package-lock.json` and whose production effect is the
 shared `ghcr.io/robbie-palmer/t3-code` image. The delivery targets are the
 `t3-code` deployment in the `vector-development` K3s cluster. The suspended
 `remote-development` host is not a production target for this contract. The
@@ -33,7 +33,7 @@ mise //:lint:markdown:check -- \
   docs/runbooks/agent-coordinator-t3-code-image-delivery.md
 ```
 
-From `homelab/images/t3-code`, also run the lockfile-only dependency checks
+From `containers/images/t3-code-image`, also run the lockfile-only dependency checks
 through mise and record the affected package's resolved version:
 
 ```bash
