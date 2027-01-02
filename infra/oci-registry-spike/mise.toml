@@ -65,3 +65,7 @@ run = "bash scripts/contract-test.sh"
 description = "Check ModelPack v0.0.7 inputs and signed KitOps delivery through disposable zot"
 tools = { uv = "0.12.22" }
 run = "bash scripts/modelpack-local.sh"
+
+[tasks."trust:test"]
+description = "Exercise offline Cosign admission against disposable TLS zot with the installed spike clients"
+run = "bash scripts/trust-test.sh"
