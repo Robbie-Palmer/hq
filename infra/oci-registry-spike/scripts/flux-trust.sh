@@ -57,22 +57,25 @@ for key in release replacement; do
   k -n flux-system create secret generic "$key" --from-file="$key.pub"
 done
 publish() {
-  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\n' "$1" > config.yaml
+  local tag=$1
+  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\n' "$tag" > config.yaml
   tar -czf config.tgz config.yaml
-  registry_client oras push --ca-file tls.crt --export-manifest manifest.json "$repo:$1" \
+  registry_client oras push --ca-file tls.crt --export-manifest manifest.json "$repo:$tag" \
     config.tgz:application/vnd.cncf.flux.content.v1.tar+gzip
   digest="sha256:$(openssl dgst -sha256 -r manifest.json | cut -d' ' -f1)"
   [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
 }
 sign() {
-  registry_client cosign sign --registry-cacert tls.crt --key "$1.key" --yes \
+  local signing_key=$1
+  registry_client cosign sign --registry-cacert tls.crt --key "$signing_key.key" --yes \
     --tlog-upload=false --use-signing-config=false --new-bundle-format=false \
     --registry-referrers-mode=legacy "$repo@$digest"
 }
 promote() {
+  local release_key=$1
   registry_client cosign verify --registry-cacert tls.crt --key builder.pub --insecure-ignore-tlog \
     "$repo@$digest" >/dev/null || return 1
-  sign "$1"
+  sign "$release_key"
 }
 check_source() {
   local name=$1 key=$2 expected=$3
