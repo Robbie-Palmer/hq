@@ -328,12 +328,8 @@ description = "Test the Wedding Planner UI and Pages proxy routes"
 depends = ["//:install"]
 run = "pnpm test app/_projects/wedding-planner tests/functions"
 
-[tasks."test:e2e:wedding"]
-description = "Check Wedding Planner workflows against the local static export in Chromium"
-depends = ["//ui:build", "//ui:test:e2e:typecheck", "//ui:test:e2e:install"]
-run = "pnpm exec playwright test --config playwright.wedding-planner.config.ts"
-
 [tasks."test:e2e:wedding:database"]
+alias = "test:e2e:wedding"
 description = "Test the planner in Chromium with workerd and disposable PostgreSQL"
 depends = ["//ui:build", "//ui:test:e2e:typecheck", "//ui:test:e2e:install"]
 run = "bash ../packages/wedding-planner-data/scripts/test-integration.sh --browser"

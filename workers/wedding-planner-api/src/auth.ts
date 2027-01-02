@@ -44,6 +44,20 @@ export function approvedOwner(env: AuthEnv, email: string, verified: boolean) {
   }
 }
 
+// A Google identity is sufficient. No planner operation calls Google on
+// the owner's behalf. Better Auth merges hook data, so clear each field.
+export function discardProviderTokens() {
+  return Promise.resolve({
+    data: {
+      accessToken: null,
+      refreshToken: null,
+      idToken: null,
+      accessTokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+    },
+  });
+}
+
 export function createAuth(db: WeddingPlannerDb, env: AuthEnv) {
   const url = new URL(env.BETTER_AUTH_URL);
   const preview = isSyntheticPreview(env);
@@ -63,6 +77,12 @@ export function createAuth(db: WeddingPlannerDb, env: AuthEnv) {
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [url.origin],
     database: drizzleAdapter(db, { provider: "pg", schema }),
+    databaseHooks: {
+      account: {
+        create: { before: discardProviderTokens },
+        update: { before: discardProviderTokens },
+      },
+    },
     logger: { disabled: true },
     emailAndPassword: { enabled: preview, disableSignUp: !preview },
     socialProviders:
@@ -72,6 +92,7 @@ export function createAuth(db: WeddingPlannerDb, env: AuthEnv) {
             google: {
               clientId,
               clientSecret,
+              prompt: "select_account",
               mapProfileToUser(profile) {
                 if (!approvedOwner(env, profile.email, profile.email_verified))
                   throw new APIError("FORBIDDEN", {

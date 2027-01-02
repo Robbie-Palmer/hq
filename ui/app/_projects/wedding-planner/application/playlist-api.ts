@@ -30,9 +30,7 @@ async function ownerRequest(
     body: body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 401)
-    throw new Error(
-      "Open Exports and sign in before sharing or moderating music.",
-    );
+    throw new Error("Sign in again before sharing or moderating music.");
   if (response.status === 403)
     throw new Error("Use the account and backup that created this link.");
   if (response.status === 409)

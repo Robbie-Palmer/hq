@@ -80,7 +80,7 @@ export function registerPlanRoutes(app: RuntimeApp) {
         200: success,
         ...failures,
         404: {
-          description: "Confirm the signed-in email before copying a plan.",
+          description: "No plan yet. Use the signed-in email for initial creation.",
           content: content(missingPlanSchema.clone().openapi("MissingPlan")),
         },
       },

@@ -83,7 +83,7 @@ status="$(curl --silent --show-error --max-time 15 --output "$tmp/anonymous" --w
 [[ "$status" == 401 ]] && jq -e '.error.code == "authentication_required"' "$tmp/anonymous" >/dev/null ||
   fail "The site did not return the expected anonymous plan denial."
 curl --fail --silent --show-error --max-time 15 -H 'Origin: https://robbiepalmer.me' \
-  --json '{"provider":"google","callbackURL":"https://robbiepalmer.me/wedding-planner/exports","disableRedirect":true}' \
+  --json '{"provider":"google","callbackURL":"https://robbiepalmer.me/wedding-planner/readiness","disableRedirect":true}' \
   "$base/auth/sign-in/social" |
   jq -e '.url | startswith("https://accounts.google.com/") and contains("redirect_uri=https%3A%2F%2Frobbiepalmer.me%2Fapi%2Fwedding-plans%2Fauth%2Fcallback%2Fgoogle")' >/dev/null ||
   fail "Check the Wedding Planner Google callback and Pages routing."

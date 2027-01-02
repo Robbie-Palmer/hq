@@ -1,8 +1,6 @@
-import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { authPath, planPath, snapshotSchema } from "wedding-planner-contracts";
 import { request, signUp } from "./session";
-import { createRuntime } from "../../src/runtime";
 
 const plan = {
   version: 2,
@@ -104,53 +102,5 @@ describe("private wedding plans", () => {
       });
     }
     expect((await request(cookie)).status).toBe(404);
-  });
-});
-
-describe("production authentication", () => {
-  it("starts OAuth on the site origin and disables preview registration", async () => {
-    const origin = "https://site.example.test";
-    const runtime = createRuntime();
-    const post = (path: string, body: object) =>
-      runtime.request(
-        new URL(authPath + path, origin),
-        {
-          method: "POST",
-          headers: {
-            origin,
-            "content-type": "application/json",
-            "cf-connecting-ip": "192.0.2.100",
-          },
-          body: JSON.stringify(body),
-        },
-        {
-          HYPERDRIVE: env.HYPERDRIVE,
-          DEPLOYMENT_ENV: "production",
-          BETTER_AUTH_URL: origin,
-          BETTER_AUTH_SECRET: "synthetic-secret-for-the-oauth-redirect-test",
-          GOOGLE_CLIENT_ID: "test.apps.googleusercontent.com",
-          GOOGLE_CLIENT_SECRET: "synthetic",
-          WEDDING_ALLOWED_EMAILS: '["owner@example.test"]',
-        },
-      );
-    const denied = await post("/sign-up/email", {
-      name: "Test",
-      email: "owner@example.test",
-      password: "not-a-real-password",
-    });
-    expect([400, 403, 404]).toContain(denied.status);
-    expect(denied.headers.get("set-cookie")).toBeNull();
-    const login = await post("/sign-in/social", {
-      provider: "google",
-      callbackURL: `${origin}/wedding-planner/exports`,
-      disableRedirect: true,
-    });
-    expect(login.status).toBe(200);
-    const data = await login.json<{ url: string }>();
-    const redirect = new URL(data.url);
-    expect(redirect.origin).toBe("https://accounts.google.com");
-    expect(redirect.searchParams.get("redirect_uri")).toBe(
-      `${origin}${authPath}/callback/google`,
-    );
   });
 });

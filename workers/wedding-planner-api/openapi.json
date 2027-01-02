@@ -4166,7 +4166,7 @@
             }
           },
           "404": {
-            "description": "Confirm the signed-in email before copying a plan.",
+            "description": "No plan yet. Use the signed-in email for initial creation.",
             "content": {
               "application/json": {
                 "schema": {

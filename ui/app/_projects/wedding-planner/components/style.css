@@ -149,6 +149,16 @@
   background: #fff;
   padding: 18px;
 }
+.wedding-sign-in {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(24px, 5vw, 44px);
+  margin-top: 8vh;
+}
+.wedding-sign-in button {
+  width: 100%;
+}
 .workflow-state p {
   margin: 4px 0 12px;
   color: var(--soft-ink);

@@ -90,7 +90,7 @@ if [[ "$browser" == true ]]; then
   if [[ "$mode" == "--preview-browser" ]]; then
     pnpm test:e2e:preview "$@"
   else
-    WEDDING_TEST_DATABASE=1 pnpm exec playwright test --config playwright.wedding-planner.config.ts "$@"
+    pnpm test:e2e:wedding "$@"
   fi
   exit 0
 fi

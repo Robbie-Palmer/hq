@@ -1,13 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { planPath } from "wedding-planner-contracts";
 import { createSampleWeddingPlan } from "../application/sample-plan";
-import {
-  checkServerPlan,
-  copyToServer,
-  rememberServerPlan,
-  resumeServerPlan,
-  serverRepository,
-} from "../application/server-plan";
+import { checkServerPlan, serverRepository } from "../application/server-plan";
 
 const initial = {
   id: "82165b61-f696-4139-a84e-b434272b03a7",
@@ -21,7 +15,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-describe("server plan transfer", () => {
+describe("authenticated plan repository", () => {
   it("only offers creation for an explicit missing plan and never changes browser data", async () => {
     const send = vi
       .fn()
@@ -35,14 +29,15 @@ describe("server plan transfer", () => {
       .mockResolvedValueOnce(Response.json(initial, { status: 201 }));
     vi.stubGlobal("fetch", send);
     await expect(checkServerPlan()).rejects.toMatchObject({ status: 404 });
-    await expect(checkServerPlan()).resolves.toEqual({
+    const empty = await checkServerPlan();
+    expect(empty).toEqual({
       plan: null,
       ownerEmail: "owner@example.test",
     });
     expect(send).toHaveBeenCalledTimes(2);
-    await expect(
-      copyToServer(initial.plan, "owner@example.test"),
-    ).resolves.toEqual(initial);
+    const plans = serverRepository(empty, vi.fn());
+    await plans.save(initial.plan);
+    expect(await plans.load()).toEqual(initial.plan);
     expect(send).toHaveBeenLastCalledWith(
       planPath,
       expect.objectContaining({
@@ -65,7 +60,7 @@ describe("server plan transfer", () => {
         new Response("sensitive database details", { status: 409 }),
       );
     vi.stubGlobal("fetch", send);
-    const plans = serverRepository(initial);
+    const plans = serverRepository(initial, vi.fn());
     await plans.save(initial.plan);
     const changed = { ...initial.plan, hosts: ["Taylor"] };
     await expect(plans.save(changed)).rejects.toThrow(/Export your changes/);
@@ -83,22 +78,21 @@ describe("server plan transfer", () => {
     await expect(plans.load()).resolves.toEqual(initial.plan);
   });
 
-  it("resumes only the selected plan and forgets it on rollback", async () => {
+  it("does not treat an account change or a failed creation as a saved plan", async () => {
+    const lost = vi.fn();
     const send = vi
       .fn()
-      .mockResolvedValueOnce(Response.json(initial))
-      .mockResolvedValueOnce(
-        Response.json({ ...initial, id: crypto.randomUUID() }),
-      );
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal("fetch", send);
-    await expect(resumeServerPlan()).resolves.toBeNull();
-    rememberServerPlan(initial.id);
-    expect(Object.values(sessionStorage)).toEqual([initial.id]);
-    await expect(resumeServerPlan()).resolves.toEqual(initial);
-    await expect(resumeServerPlan()).rejects.toMatchObject({ status: 404 });
-    rememberServerPlan(null);
-    await expect(resumeServerPlan()).resolves.toBeNull();
-    expect(send).toHaveBeenCalledTimes(2);
+    const plans = serverRepository(
+      { plan: null, ownerEmail: "owner@example.test" },
+      lost,
+    );
+    await expect(plans.save(initial.plan)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(lost).toHaveBeenCalledOnce();
+    expect(await plans.load()).toBeNull();
   });
 
   it("fails closed when a response is unreadable or storage is offline", async () => {

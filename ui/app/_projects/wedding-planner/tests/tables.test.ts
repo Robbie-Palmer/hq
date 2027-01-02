@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { createPlannerApplication } from "@/app/_projects/wedding-planner/application/application";
-import { createBrowserWeddingPlanRepository } from "@/app/_projects/wedding-planner/application/browser-repository";
 import {
   editorStateToPlan,
   toEditorState,
@@ -19,6 +18,7 @@ import type {
   TableInput,
   WeddingPlanDraft,
 } from "@/app/_projects/wedding-planner/application/types";
+import { testPlanRepository } from "./test-plan-repository";
 
 function guest(id: string, changes: Partial<Guest> = {}): Guest {
   const state = parseState(
@@ -493,23 +493,16 @@ describe("shared table state", () => {
       },
     };
     setTablePairDecision(plan, "a", "b", "yes");
-    const source = createPlannerApplication(
-      createBrowserWeddingPlanRepository(window.localStorage, "table-test"),
-      emptySetup,
+    const source = createPlannerApplication(testPlanRepository(), emptySetup);
+    await source.save(plan);
+    const reloaded = await source.load();
+    expect(reloaded).toEqual(toEditorState(editorStateToPlan(plan)));
+    expect(reloaded?.table_plan?.table_layout).toEqual(
+      plan.table_plan.table_layout,
     );
-    try {
-      await source.save(plan);
-      const reloaded = await source.load();
-      expect(reloaded).toEqual(toEditorState(editorStateToPlan(plan)));
-      expect(reloaded?.table_plan?.table_layout).toEqual(
-        plan.table_plan.table_layout,
-      );
-      setTablePairDecision(plan, "a", "b", "no");
-      expect(plan.guests[0]?.prefer_table_with).toEqual([]);
-      expect(plan.guests[1]?.avoid_table_with).toEqual(["a"]);
-    } finally {
-      window.localStorage.removeItem("table-test");
-    }
+    setTablePairDecision(plan, "a", "b", "no");
+    expect(plan.guests[0]?.prefer_table_with).toEqual([]);
+    expect(plan.guests[1]?.avoid_table_with).toEqual(["a"]);
   });
 
   it("rejects malformed table plans and unknown or self-referencing guest links", () => {

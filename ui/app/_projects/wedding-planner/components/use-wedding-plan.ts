@@ -1,13 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import {
-  browserPlannerApplication,
-  type PlannerApplication,
-} from "../application/application";
+import type { PlannerApplication } from "../application/application";
 import {
   createSampleEditorPlan,
-  loadEditorPlan,
   newEditorPlan,
 } from "../application/bootstrap";
 import { downloadBackup } from "../application/download";
@@ -35,10 +31,14 @@ export interface WeddingPlanRouteState {
 
 export const PlanContext = createContext<WeddingPlanRouteState | null>(null);
 
+function missingSession(): never {
+  throw new Error("The wedding planner requires an authenticated session.");
+}
+
 export function useWeddingPlan(application?: PlannerApplication) {
   const shared = useContext(PlanContext);
   const standalone = usePlanState(
-    application ?? browserPlannerApplication,
+    application ?? shared?.application ?? missingSession(),
     !shared || !!application,
   );
   return application ? standalone : (shared ?? standalone);
@@ -66,10 +66,8 @@ export function usePlanState(
     setError("");
     latest.current = null;
     setState(null);
-    loadEditorPlan(
-      application,
-      new URLSearchParams(window.location.search).get("demo") === "1",
-    )
+    application
+      .load()
       .then((plan) => {
         if (!active) return;
         latest.current = plan;

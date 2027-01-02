@@ -1,59 +1,24 @@
 import { readFile } from "node:fs/promises";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { authenticate, connect } from "./owner-api";
 
-// Use the real Worker on loopback and a fictional Pages origin. Chromium
-// handles the session cookie and every response comes from the application.
-async function connect(context: BrowserContext) {
-  await context.route("**/api/wedding-plans/**", async (route) => {
-    const url = new URL(route.request().url());
-    url.port = "8797";
-    const response = await route.fetch({
-      url: url.href,
-      headers: {
-        ...(await route.request().allHeaders()),
-        origin: "https://pr-42.wedding.example.test",
-      },
-      maxRedirects: 0,
-    });
-    await route.fulfill({ response });
-  });
+async function signInAndCreate(page: Page) {
+  await authenticate(page);
+  await page.getByRole("button", { name: "Use sample plan" }).click();
+  await expect(page.getByText(/fictional guests/)).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("wedding-planner:plan:v2")),
+  ).toBeNull();
 }
 
-async function signInAndCopy(page: Page) {
-  await connect(page.context());
-  await page.goto("/wedding-planner/exports?demo=1");
-  const email = `${crypto.randomUUID()}@example.test`;
-  const status = await page.evaluate(
-    async (email) =>
-      (
-        await fetch("/api/wedding-plans/auth/sign-up/email", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            email,
-            name: "Test host",
-            password: "synthetic-test-session",
-          }),
-        })
-      ).status,
-    email,
-  );
-  expect(status).toBe(200);
-  await page.getByRole("button", { name: "Check server" }).click();
-  await page.getByRole("button", { name: `Copy to ${email} and open` }).click();
-  await expect(
-    page.getByText("Editing the server plan", { exact: true }),
-  ).toBeVisible();
-}
-
-test("copies a plan, shares a playlist with an isolated guest, moderates and signs out", async ({
+test("creates a private plan, shares a playlist with an isolated guest, moderates and signs out", async ({
   page,
   context,
   browser,
   baseURL,
 }) => {
   test.setTimeout(60_000);
-  await signInAndCopy(page);
+  await signInAndCreate(page);
   await page.getByRole("link", { name: "Music", exact: true }).first().click();
   await page
     .getByRole("button", { name: "Create playlist", exact: true })
@@ -92,12 +57,25 @@ test("copies a plan, shares a playlist with an isolated guest, moderates and sig
     await expect(page.getByText("Guest playlist updated")).toBeVisible();
     await view.reload();
     await expect(card.getByRole("button")).toContainText("1");
+    await expect(card.getByRole("button")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(view.getByLabel("Your name")).toHaveValue("");
     await page
       .getByRole("link", { name: "Exports", exact: true })
       .first()
       .click();
+    const second = await context.newPage();
+    await second.goto("/wedding-planner/guests");
+    await expect(
+      second.getByRole("heading", { name: "Guests", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByText("Browser plan", { exact: true })).toBeVisible();
+    for (const tab of [page, second]) {
+      await expect(tab.getByText("Sign in with Google")).toBeVisible();
+      await expect(tab.getByText(/fictional guests/)).toHaveCount(0);
+    }
     expect(
       await page.evaluate(
         async () => (await fetch("/api/wedding-plans/v1/plan")).status,
@@ -113,14 +91,10 @@ test("a stale tab can export its edits without overwriting the saved milestone",
   context,
 }) => {
   test.setTimeout(60_000);
-  await signInAndCopy(page);
+  await signInAndCreate(page);
   const other = await context.newPage();
   await other.goto("/wedding-planner/exports");
-  await other.getByRole("button", { name: "Check server" }).click();
-  await other.getByRole("button", { name: /Open server plan/ }).click();
-  await expect(
-    other.getByText("Editing the server plan", { exact: true }),
-  ).toBeVisible();
+  await expect(other.getByText(/fictional guests/)).toBeVisible();
   const settings = "/wedding-planner/readiness/settings";
   const input = "#readiness-milestone-name";
   for (const tab of [page, other]) {
@@ -147,4 +121,41 @@ test("a stale tab can export its edits without overwriting the saved milestone",
   );
   await page.reload();
   await expect(page.locator(input)).toHaveValue("Venue confirmed");
+});
+
+test("a fresh browser opens the same owner's saved guest list after signing in", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const email = await authenticate(page);
+  await page.getByLabel("First partner").fill("River");
+  await page.getByLabel("Second partner").fill("Sam");
+  await page.getByRole("button", { name: "Start a new plan" }).click();
+  await page.getByRole("link", { name: "Add your first guest" }).click();
+  await page.getByLabel("New guest name").fill("Taylor");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      response.url().endsWith("/v1/plan"),
+  );
+  await page.getByRole("button", { name: "Add guest" }).click();
+  expect((await saved).status()).toBe(200);
+
+  const device = await browser.newContext({ baseURL });
+  try {
+    const other = await device.newPage();
+    await authenticate(other, email);
+    await other.goto("/wedding-planner/guests");
+    await expect(
+      other.getByRole("button", { name: /Taylor/ }).first(),
+    ).toBeVisible();
+    expect(
+      await other.evaluate(() =>
+        localStorage.getItem("wedding-planner:plan:v2"),
+      ),
+    ).toBeNull();
+  } finally {
+    await device.close();
+  }
 });

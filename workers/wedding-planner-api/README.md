@@ -16,8 +16,8 @@ authorization service.
 
 - GET returns the current plan, ID, revision and timestamp. A signed-in owner
   without a plan receives `404 plan_missing` and their account email.
-- POST accepts a plan and the confirmed `expectedEmail`. A change of account
-  invalidates that confirmation. A second creation returns 409.
+- POST accepts a plan and the `expectedEmail` from the missing-plan response.
+  A change of account invalidates that request. A second creation returns 409.
 - PUT accepts a plan, its ID and `expectedRevision`. PostgreSQL checks the
   owner, ID and revision in one update. A stale write returns 409. Export the
   pending draft and reload before reconciling changes.
@@ -61,8 +61,8 @@ songs, rejected songs, voter IDs and contributor IDs.
    only at a canonical HTTPS PR origin. Use fictional data. The preview API
    tests create their own sessions. The UI sign-in button targets Google.
 5. Confirm unauthenticated requests are denied, two owners remain isolated,
-   stale updates fail and sign-out revokes the cookie. Test an explicit copy
-   and browser rollback with a disposable plan before using private records.
+   stale updates fail and sign-out revokes the cookie. Create a disposable plan and
+   check that a new tab opens it automatically after sign-in.
 
 ### Pages configuration
 
@@ -72,7 +72,7 @@ Each object needs `origin`, `client_id` and `client_secret`. Use a bare HTTPS
 origin and include `{pr}` in the preview hostname. Use different Access
 service tokens for each environment and for Finance. Configure only the
 environments that are ready. Missing settings disable server requests.
-Browser plans and offline DJ exports continue working.
+Private workflows stay locked when the API is unavailable.
 
 ## Production release
 
@@ -140,7 +140,7 @@ the Worker in workerd. After changing the contract, regenerate it with
 `mise //workers/wedding-planner-api:openapi:generate`. The first contract
 establishes the baseline for future breaking-change checks.
 
-To reverse a transfer, export any newer server edits and select **Return to
-browser copy** in Exports. Importing that backup replaces the local copy after
-confirmation. To suspend server access, remove the Pages origin binding and
-restore the last compatible Worker. Preserve the database for recovery.
+To suspend access, remove the Pages origin binding and restore the last
+compatible Worker. Preserve the database for recovery. The editor has no
+local fallback. To restore a backup, sign in and import the file in Exports
+after checking which plan it will replace.

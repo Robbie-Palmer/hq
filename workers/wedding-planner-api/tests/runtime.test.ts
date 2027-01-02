@@ -100,6 +100,54 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("production plan requests", () => {
+  it("exposes only the planner's auth routes", async () => {
+    for (const path of [
+      "get-access-token",
+      "refresh-token",
+      "link-social",
+      "update-user",
+    ]) {
+      expect((await send(`${authPath}/${path}`, "POST", {})).status).toBe(404);
+    }
+    expect(store.handler).not.toHaveBeenCalled();
+    store.handler.mockResolvedValueOnce(
+      Response.json({ url: "https://accounts.google.com/" }),
+    );
+    expect((await send(`${authPath}/sign-in/social`, "POST", {})).status).toBe(
+      200,
+    );
+    expect(store.handler).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [302, "/wedding-planner/readiness", "complete"],
+    [302, "/error?error_description=private", "retry"],
+    [403, "", "denied"],
+    [500, "", "retry"],
+  ] as const)(
+    "returns the owner to Readiness after a %i callback to %s",
+    async (status, path, result) => {
+      store.handler.mockResolvedValueOnce(
+        new Response("private", {
+          status,
+          headers: {
+            location: origin + path,
+            "set-cookie": "synthetic=private",
+          },
+        }),
+      );
+      const response = await send(`${authPath}/callback/google`);
+      expect(response.status).toBe(303);
+      expect(response.headers.get("location")).toBe(
+        `${origin}/wedding-planner/readiness?signIn=${result}`,
+      );
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(response.headers.has("set-cookie")).toBe(result === "complete");
+      expect(await response.text()).toBe("");
+    },
+  );
+
   it("serves health independently and closes connections even when sign-in is misconfigured", async () => {
     expect(await (await app.request("/health")).json()).toEqual({
       status: "ok",
