@@ -4,6 +4,7 @@ import { CloudAlert, CloudOff } from "lucide-react";
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -13,22 +14,30 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 const NoticeHost = createContext<HTMLDivElement | null | undefined>(undefined);
-const RegisterHost = createContext<
-  ((node: HTMLDivElement | null) => void) | null
+const SyncDisclosure = createContext<
+  | (ReturnType<typeof useSyncDisclosure> & {
+      register: (node: HTMLDivElement | null) => void;
+    })
+  | null
 >(null);
 
 export function RecipeNotices({ children }: Readonly<{ children: ReactNode }>) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const disclosure = useSyncDisclosure();
   return (
-    <RegisterHost.Provider value={setHost}>
+    <SyncDisclosure.Provider value={{ ...disclosure, register: setHost }}>
       <NoticeHost.Provider value={host}>{children}</NoticeHost.Provider>
-    </RegisterHost.Provider>
+    </SyncDisclosure.Provider>
   );
 }
 
 function useSyncDisclosure() {
   const details = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const openSyncStatus = useCallback(() => {
+    setOpen(true);
+    details.current?.querySelector("button")?.focus();
+  }, []);
   useEffect(() => {
     const element = details.current;
     if (!element || !open) return;
@@ -57,12 +66,13 @@ function useSyncDisclosure() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, [open]);
-  return { details, open, setOpen };
+  return { details, open, setOpen, openSyncStatus };
 }
 
 export function RecipeSyncButton() {
-  const register = useContext(RegisterHost);
-  const { details, open, setOpen } = useSyncDisclosure();
+  const disclosure = useContext(SyncDisclosure);
+  if (!disclosure) return null;
+  const { details, open, setOpen, register } = disclosure;
   return (
     <div
       ref={details}
@@ -108,12 +118,28 @@ export function RecipeNotice({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 export function useSyncWarning(message: string | null) {
+  const openSyncStatus = useContext(SyncDisclosure)?.openSyncStatus;
   useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(
-      () => toast.error(message, { id: "recipe-sync-warning" }),
-      3000,
-    );
-    return () => clearTimeout(timer);
-  }, [message]);
+    if (!message || !openSyncStatus) return;
+    let toastId: ReturnType<typeof toast.error> | undefined;
+    const timer = setTimeout(() => {
+      toastId = toast.error(message, {
+        id: "recipe-sync-warning",
+        closeButton: true,
+        classNames: { actionButton: "recipe-sync-toast-action" },
+        action: {
+          label: "Open Sync status",
+          onClick: (event) => {
+            // Let Sonner restore its previous focus before focusing the header.
+            event.currentTarget.blur();
+            openSyncStatus();
+          },
+        },
+      });
+    }, 3000);
+    return () => {
+      clearTimeout(timer);
+      if (toastId !== undefined) toast.dismiss(toastId);
+    };
+  }, [message, openSyncStatus]);
 }

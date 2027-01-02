@@ -534,11 +534,10 @@ function shoppingWarning(
   sync: ReturnType<typeof useShoppingCommandSync>,
   saveFailed: boolean,
 ) {
-  if (sync.failed.length)
-    return "Shopping list conflict. Open Sync status to review.";
+  if (sync.failed.length) return "Shopping list conflict.";
   const repeatedFailure = sync.pending.some((record) => record.attempts >= 2);
   if ((saveFailed || repeatedFailure) && navigator.onLine)
-    return "Shopping list changes are saved locally. Check Sync status.";
+    return "Shopping list changes are saved locally.";
   return null;
 }
 

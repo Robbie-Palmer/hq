@@ -7,7 +7,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { useState } from "react";
+import { Toaster } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  RecipeNotices,
+  RecipeSyncButton,
+} from "@/components/recipes/recipe-notices";
 import { RecipeShoppingListButton } from "@/components/recipes/recipe-shopping-list-button";
 import {
   ShoppingListBoundary,
@@ -41,7 +46,10 @@ const mocks = vi.hoisted(() => ({
   updateShoppingCommand: vi.fn(),
 }));
 
-vi.mock("sonner", () => ({ toast: { error: mocks.toastError } }));
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>();
+  return { ...actual, toast: { ...actual.toast, error: mocks.toastError } };
+});
 
 vi.mock("@/lib/analytics/recipe-product", () => ({
   captureRecipeProductActivity: mocks.captureRecipeProductActivity,
@@ -949,7 +957,9 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
     }
   });
 
-  it("offers the server version when an offline command conflicts", async () => {
+  it("opens Sync status from the conflict toast and offers the server version", async () => {
+    const { toast } = await vi.importActual<typeof import("sonner")>("sonner");
+    mocks.toastError.mockImplementationOnce(toast.error);
     mocks.applyShoppingListCommand.mockRejectedValue(
       new ApiError(
         "The shopping list changed while this command was offline",
@@ -957,17 +967,30 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       ),
     );
     renderWithQueryClient(
-      <ShoppingListBoundary>
-        <p>List ready</p>
-      </ShoppingListBoundary>,
+      <RecipeNotices>
+        <RecipeSyncButton />
+        <ShoppingListBoundary>
+          <p>List ready</p>
+        </ShoppingListBoundary>
+        <Toaster />
+      </RecipeNotices>,
     );
     await screen.findByText("List ready");
 
     act(() => toggleChecked("garlic"));
 
-    expect(
-      await screen.findByRole("alert", {}, { timeout: 3_000 }),
-    ).toHaveTextContent("needs attention");
+    const syncButton = screen.getByRole("button", { name: "Sync status" });
+    expect(syncButton).toHaveAttribute("aria-expanded", "false");
+    const toastAction = await screen.findByRole(
+      "button",
+      { name: "Open Sync status" },
+      { timeout: 5_000 },
+    );
+    act(() => toastAction.focus());
+    fireEvent.click(toastAction);
+    expect(syncButton).toHaveAttribute("aria-expanded", "true");
+    expect(syncButton).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("needs attention");
     act(() => addExtra("Keep this local edit"));
     fireEvent.click(screen.getByRole("button", { name: "Use server version" }));
     await waitFor(() => expect(mocks.removeShoppingCommand).toHaveBeenCalled());
