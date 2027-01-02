@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-launcher=$(cd "$(dirname "$0")/.." && pwd)/scripts/proton-agent.sh
+launcher=$(cd "$(dirname "$0")/.." && pwd)/../nix/scripts/proton-agent.sh
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 export TMPDIR="$fixture"

@@ -7,8 +7,8 @@ export VECTOR_DEVELOPMENT_IDENTITY_FILE=${identity_file}
 rebuild_action=${VECTOR_DEVELOPMENT_REBUILD_ACTION:-switch}
 nix_image="nixos/nix@sha256:c7cc6c8cb5d81bed19997247629604708fda95c99c43ac362daa05b6a68e8a24"
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-homelab_dir=$(cd -- "${script_dir}/.." && pwd)
-workspace_dir=$(cd -- "${homelab_dir}/.." && pwd)
+nix_dir=$(cd -- "${script_dir}/../../nix" && pwd)
+workspace_dir=$(cd -- "${nix_dir}/.." && pwd)
 
 source "${script_dir}/vector-development-ssh.sh"
 vector_development_prepare_ssh "${target}"
@@ -48,17 +48,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-tracked_homelab_paths() {
+tracked_nix_paths() {
   local path
 
   while IFS= read -r -d '' path; do
-    if [[ -e ${homelab_dir}/${path} || -L ${homelab_dir}/${path} ]]; then
+    if [[ -e ${nix_dir}/${path} || -L ${nix_dir}/${path} ]]; then
       printf '%s\0' "${path}"
     fi
-  done < <(git -C "${homelab_dir}" ls-files -z --cached -- .)
+  done < <(git -C "${nix_dir}" ls-files -z --cached -- .)
 }
 
-stage_homelab() {
+stage_nix() {
   local candidate
   local source_revision
 
@@ -72,11 +72,11 @@ stage_homelab() {
   esac
   staging_dir=${candidate}
 
-  tracked_homelab_paths \
-    | COPYFILE_DISABLE=1 tar --no-xattrs --null -C "${homelab_dir}" -T - -cf - \
+  tracked_nix_paths \
+    | COPYFILE_DISABLE=1 tar --no-xattrs --null -C "${nix_dir}" -T - -cf - \
     | tar -C "${staging_dir}" -xf -
   source_revision=$(git -C "${workspace_dir}" rev-parse --verify HEAD)
-  if [[ -n $(git -C "${workspace_dir}" status --porcelain -- homelab) ]]; then
+  if [[ -n $(git -C "${workspace_dir}" status --porcelain -- nix) ]]; then
     source_revision=${source_revision}-dirty
   fi
   printf '%s\n' "${source_revision}" >"${staging_dir}/configuration-revision"
@@ -103,7 +103,7 @@ rebuild_on_vector() {
   cleanup_remote_dir
 }
 
-stage_homelab
+stage_nix
 
 if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
   container_ssh_options="-i /run/vector-development-identity"

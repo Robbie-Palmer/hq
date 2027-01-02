@@ -47,7 +47,7 @@
           - nixos-rebuild
           - switch
           - --flake
-          - "github:{{ homelab_git_repository }}/{{ homelab_git_revision }}?dir=homelab#asus-desktop"
+          - "github:{{ homelab_git_repository }}/{{ homelab_git_revision }}?dir=nix#asus-desktop"
       changed_when: true
       when:
         - not ansible_check_mode

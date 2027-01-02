@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 IMPORTER = (
-    Path(__file__).resolve().parents[1]
+    Path(__file__).resolve().parents[2] / "nix"
     / "hosts/vector-development/scripts/import-pathologize-gpu-image.py"
 )
 SPEC = importlib.util.spec_from_file_location("vector_image_import", IMPORTER)

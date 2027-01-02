@@ -25,7 +25,7 @@ out. An agent can edit a flake and I can review the diff, instead of someone
 SSH-ing in and hand-editing driver settings on a box that then forgets them.
 
 Accepted and deployed. The host config for `asus-desktop` lives in
-`homelab/hosts/asus-desktop` in this repo, defined by a flake whose
+`nix/hosts/asus-desktop` in this repo, defined by a flake whose
 `nixpkgs` input is locked to the `nixos-25.11` branch, and deployed with
 `nixos-rebuild switch --flake`.
 

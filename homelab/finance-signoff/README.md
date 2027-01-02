@@ -62,11 +62,11 @@ The host caps log size separately. The installer needs root to create
 
 ```bash
 base=$(git rev-parse HEAD)
-image=$(nix build --no-link --print-out-paths ./homelab#finance-signoff-image)
+image=$(nix build --no-link --print-out-paths ./nix#finance-signoff-image)
 tools=$(docker load -i "$image" | sed -n 's/^Loaded image: //p')
 digest=$(bash homelab/finance-signoff/dependencies.sh "$PWD" "$base" "$tools")
 bash homelab/finance-signoff/run.sh "$PWD" "$base" "$digest"
-node_path=$(nix build --no-link --print-out-paths ./homelab#finance-signoff-node)
+node_path=$(nix build --no-link --print-out-paths ./nix#finance-signoff-node)
 sudo bash homelab/finance-signoff/install-vector.sh "$PWD" "$base" "$digest" "$node_path" > public-pins
 ```
 

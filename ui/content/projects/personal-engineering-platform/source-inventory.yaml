@@ -1122,7 +1122,7 @@ components:
 
   - id: "component:homelab/hosts"
     project: "project:homelab"
-    paths: [ "homelab/flake.lock", "homelab/flake.nix", "homelab/hosts", "homelab/modules", "homelab/packages" ]
+    paths: [ "homelab/hosts", "nix" ]
     toolchains: [ "nix" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "hosts" }
     receipt: { path: ".copier/projects/homelab.yml" }

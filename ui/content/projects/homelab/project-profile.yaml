@@ -41,11 +41,8 @@ source_groups:
   - id: "hosts"
     name: "Home Lab host configurations"
     paths:
-      - "homelab/flake.lock"
-      - "homelab/flake.nix"
       - "homelab/hosts"
-      - "homelab/modules"
-      - "homelab/packages"
+      - "nix"
   - id: "kubernetes-apps"
     name: "Kubernetes workloads"
     paths:
@@ -100,7 +97,7 @@ reconciliation:
 
 nix:
   boundary: "project"
-  flake_path: "homelab/flake.nix"
+  flake_path: "nix/flake.nix"
 
 opentelemetry:
   enabled: false

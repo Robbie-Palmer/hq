@@ -76,9 +76,10 @@ class VectorUpdateControllerTest(unittest.TestCase):
         manifest = self.source / "homelab" / "vector-development-update-paths.txt"
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(
-            "homelab/vector-development-update-paths.txt\nhomelab/flake.lock\n"
+            "homelab/vector-development-update-paths.txt\nnix/flake.lock\n"
         )
-        (self.source / "homelab" / "flake.lock").write_text("first\n")
+        (self.source / "nix").mkdir(exist_ok=True)
+        (self.source / "nix" / "flake.lock").write_text("first\n")
         revision = self.commit("activate vector updates")
         self.push()
         return revision
@@ -152,7 +153,7 @@ class VectorUpdateControllerTest(unittest.TestCase):
         irrelevant_revision = self.commit("irrelevant change")
         self.push()
         self.reconcile()
-        (self.source / "homelab" / "flake.lock").write_text("second\n")
+        (self.source / "nix" / "flake.lock").write_text("second\n")
         relevant_revision = self.commit("update nixpkgs")
         self.push()
         self.reconcile()
@@ -306,7 +307,7 @@ class VectorUpdateControllerConfigurationTest(unittest.TestCase):
             .splitlines()
         )
 
-        self.assertIn("homelab/packages", manifest)
+        self.assertIn("nix/packages", manifest)
 
     def test_game_activity_helper_covers_every_configured_emulator(self) -> None:
         helper = (
@@ -330,7 +331,7 @@ class VectorUpdateControllerConfigurationTest(unittest.TestCase):
             line.strip() for line in defaults if line.strip().startswith("ssh-ed25519 ")
         ]
         vector_configuration = (
-            HOMELAB_DIRECTORY / "hosts" / "vector-development" / "default.nix"
+            HOMELAB_DIRECTORY.parent / "nix" / "hosts" / "vector-development" / "default.nix"
         ).read_text()
 
         self.assertGreaterEqual(len(key_lines), 2)

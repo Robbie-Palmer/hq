@@ -4,7 +4,7 @@ set -euo pipefail
 
 target=${VECTOR_DEVELOPMENT_TAILNET_TARGET:-root@vector-development.tailaa0e46.ts.net}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-remote_script=${script_dir}/../hosts/vector-development/scripts/configure-rpcn.bash
+remote_script=${script_dir}/../../nix/hosts/vector-development/scripts/configure-rpcn.bash
 
 if [[ ${1:-} != --resolved ]]; then
   for command_name in python3 ssh; do
