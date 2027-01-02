@@ -126,7 +126,7 @@ verbose = false
 [tools]
 node = "lts"
 "github:pnpm/pnpm" = "12.8.2"
-copier = "9.18.2"
+copier = "9.19.3"
 doppler = { version = "3.76.6", github_attestations = false }
 terraform = "1.16.4"
 tflint = "0.64.0"
