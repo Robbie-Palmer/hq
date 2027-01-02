@@ -21,7 +21,8 @@ permissions:
 jobs:
   check:
     # The launchd maintenance fixtures exercise BSD stat and macOS system SQLite.
-    runs-on: macos-latest
+    # Avoid arm64 queue cancellations. Revisit before Intel retirement in August 2027.
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
