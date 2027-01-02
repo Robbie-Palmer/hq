@@ -172,6 +172,16 @@
       "groupName": "vitest"
     },
     {
+      "description": "Keep the Agent Auth MCP and pnpm workspace minimatch overrides aligned",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "minimatch"
+      ],
+      "groupName": "minimatch"
+    },
+    {
       "matchUpdateTypes": [
         "major"
       ],
