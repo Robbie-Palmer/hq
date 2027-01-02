@@ -3154,7 +3154,7 @@ function sessionFor(user: {
       id: `session-${user.id}`,
       token: `token-${user.id}`,
       userId: user.id,
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       createdAt: dbMock.date,
       updatedAt: dbMock.date,
     },
@@ -8215,7 +8215,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8258,7 +8258,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8305,7 +8305,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8465,7 +8465,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8496,7 +8496,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8529,7 +8529,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8563,7 +8563,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "accepted",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8596,7 +8596,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8630,7 +8630,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "accepted",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
