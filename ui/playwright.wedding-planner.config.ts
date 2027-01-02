@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { weddingTestWorker } from "./e2e/wedding-planner/test-worker";
 
 const port = 8796;
 const database = process.env.WEDDING_TEST_DATABASE === "1";
@@ -14,7 +15,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   outputDir: "test-results/wedding-planner",
-  testIgnore: database ? [] : ["**/database.spec.ts"],
+  testIgnore: database ? [] : ["**/database.spec.ts", "**/navigation.spec.ts"],
   webServer: [
     {
       command: `pnpm exec serve out --listen tcp://127.0.0.1:${port} --no-clipboard --no-port-switching --no-request-logging`,
@@ -22,16 +23,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
     },
-    ...(database
-      ? [
-          {
-            command: "mise //workers/wedding-planner-api:test:browser:worker",
-            url: "http://127.0.0.1:8797/health",
-            reuseExistingServer: false,
-            timeout: 45000,
-          },
-        ]
-      : []),
+    ...(database ? [weddingTestWorker] : []),
   ],
   use: {
     ...devices["Desktop Chrome"],

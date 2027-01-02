@@ -6,6 +6,19 @@ known state before the browser assertions begin. Cleanup restores any data the
 test changes, so a retry or a later workflow run does not inherit a half-finished
 state.
 
+Wedding Planner navigation uses the deployed Pages UI with an isolated
+Worker and PostgreSQL database on the runner. Each test registers a synthetic
+owner through Better Auth, creates a fictional plan and reloads it before
+testing navigation. The harness sends only the sign-up and plan requests to
+loopback. It builds fresh headers with the Wedding Planner session cookie and
+keeps Cloudflare Access credentials on the Pages origin. The database is
+removed when the suite exits.
+
+This covers the PR's UI against the trusted merge-base Worker. Wedding Planner
+CI runs the same scenarios with the PR's own Worker and UI via
+`mise run //ui:test:e2e:wedding:database`. Neither suite exercises the deployed
+Wedding Planner proxy or live Google sign-in.
+
 The Agent Auth test registers an agent, approves its delegated capabilities
 through the real settings UI, reads seeded private data, and revokes the agent.
 Agent calls use a separate browser context with no Better Auth user session.
