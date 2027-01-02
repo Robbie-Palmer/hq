@@ -4,13 +4,14 @@ import { isDeepStrictEqual } from "node:util";
 import type { InventoryCheck } from "../rehearsal/lifecycle";
 import type { Message } from "../rehearsal/catalogue";
 import { check, RehearsalError } from "../rehearsal/stores";
+import { dopplerEnv, dopplerPath } from "./doppler";
 import { issue } from "./issue";
 import { objects } from "./inventory";
 import { digest, command, namespace, prefix, manifestSchema, type Plan } from "./owner-grant";
 
 function runTrigger(action: "install" | "remove", slot: number) {
   execFileSync(
-    "doppler",
+    dopplerPath(),
     [
       "run",
       "--no-fallback",
@@ -21,13 +22,13 @@ function runTrigger(action: "install" | "remove", slot: number) {
       "--only-secrets",
       "CLOUDFLARE_API_TOKEN",
       "--",
-      "node",
+      process.execPath,
       "scripts/production/trigger.ts",
       action,
       String(slot),
     ],
     {
-      env: { HOME: process.env.HOME, PATH: process.env.PATH },
+      env: dopplerEnv,
       stdio: "pipe",
       timeout: 85000,
     },
@@ -112,7 +113,8 @@ export async function deployed({ operation, retained, target }: Parameters<Inven
   async function verifyEvidence(phase: Plan["phase"], evidence: string, slot: number) {
     if (phase === "prepare") {
       check(evidence === digest(JSON.stringify(manifest)), "checkpoint digest");
-      const keys = (await listing()).sort();
+      const compareKeys = (a: string, b: string) => a.localeCompare(b, "en");
+      const keys = (await listing()).sort(compareKeys);
       const first = inventory.find((i) => i.purge);
       const expected = [
         command,
@@ -120,7 +122,7 @@ export async function deployed({ operation, retained, target }: Parameters<Inven
         `${root}claim`,
         ...inventory.map((i) => root + i.path),
         ...inventory.filter((i) => i !== first).map((i) => root + i.key),
-      ].sort();
+      ].sort(compareKeys);
       check(
         isDeepStrictEqual(keys, expected) && first && (await get(root + first.key)) === null,
         "checkpoint inventory",
@@ -181,9 +183,10 @@ export async function deployed({ operation, retained, target }: Parameters<Inven
       await waitForEvidence(phase, slot);
     } finally {
       if ((await get(command)) === raw) {
-        const failure = await get(`${prefix}failure`);
+        const failureKey = `${prefix}failure`;
+        const failure = await get(failureKey);
         if (failure === "authorization" || failure === "inventory") {
-          await api(`/${encodeURIComponent(`${prefix}failure`)}`, "DELETE");
+          await api(`/${encodeURIComponent(failureKey)}`, "DELETE");
         }
         await api(path, "DELETE");
         check((await get(command)) === null, "command cleanup");

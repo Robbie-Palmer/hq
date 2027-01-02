@@ -1,3 +1,6 @@
+import { existsSync, statSync } from "node:fs";
+import { userInfo } from "node:os";
+import { dirname } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { policy } from "../scripts/production/policy";
@@ -189,6 +192,8 @@ it("removes only the matching synthetic schedule and refuses collisions", async 
   expect(schedules).toHaveLength(1);
 });
 it("checks the key by name and only writes to an empty isolated config via stdin", async () => {
+  vi.stubEnv("INBOX_SIGNAL_DOPPLER", "/fixture/bin/doppler");
+  vi.stubEnv("PATH", "/untrusted");
   let provisioned = false,
     inherited = false;
   f.run.mockImplementation((_name: string, args: string[], options: { input?: string }) => {
@@ -213,7 +218,31 @@ it("checks the key by name and only writes to an empty isolated config via stdin
   expect(await invoke(key, "initialize")).toBe(0);
   inherited = true;
   expect(await invoke(key, "initialize")).toBe(1);
-  expect(f.run.mock.calls.filter(([, args]) => args.includes("set")).length).toBe(1);
+  expect(f.run.mock.calls.filter(([, args]) => args.includes("set"))).toHaveLength(1);
+  for (const [program, , options] of f.run.mock.calls) {
+    expect(program).toBe("/fixture/bin/doppler");
+    expect(options.env).toEqual({ HOME: process.env.HOME, PATH: "/usr/bin:/bin" });
+  }
+});
+it.each([undefined, "doppler", "../bin/doppler", "/fixture/other"])(
+  "rejects an invalid mise Doppler path (%s) before invoking a command",
+  async (path) => {
+    vi.stubEnv("INBOX_SIGNAL_DOPPLER", path);
+    expect(await invoke(key, "verify")).toBe(1);
+    expect(f.run).not.toHaveBeenCalled();
+  },
+);
+it("isolates the Mac launcher's temporary files and removes them on failure", () => {
+  vi.stubEnv("TMPDIR", "/untrusted");
+  let directory = "";
+  f.run.mockImplementationOnce((_program, _args, { env }) => {
+    directory = env.TMPDIR;
+    expect(dirname(directory)).toBe(userInfo().homedir);
+    expect(statSync(directory).mode & 0o777).toBe(0o700);
+    throw new Error("fixture failure");
+  });
+  expect(() => withBridge(Buffer.from("synthetic"), false)).toThrow("fixture failure");
+  expect(existsSync(directory)).toBe(false);
 });
 it("resolves a separate adapter credential only in the approved import child", () => {
   const bridge = { title: "Proton Mail Bridge Mac" };
@@ -221,6 +250,9 @@ it("resolves a separate adapter credential only in the approved import child", (
   const certificate = Buffer.from("synthetic");
   f.run.mockReturnValueOnce(JSON.stringify({ items: [bridge] })).mockReturnValueOnce("STATUS_OK");
   expect(withBridge(certificate, false)).toBe(true);
+  const directory = f.run.mock.calls[0]?.[2].env.TMPDIR;
+  expect(f.run.mock.calls[1]?.[2].env.TMPDIR).toBe(directory);
+  expect(existsSync(directory)).toBe(false);
   expect(f.run.mock.calls[1]?.[2].env.IMPORT_KEY).toBeUndefined();
   f.run.mockReturnValueOnce(JSON.stringify({ items: [bridge, signer, signer] }));
   expect(withBridge(certificate, true)).toBe(false);

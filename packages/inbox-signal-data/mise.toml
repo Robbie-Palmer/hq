@@ -66,10 +66,12 @@ depends = ["install"]
 run = "bash scripts/production/controls.sh verify"
 
 [tasks."production:key:init"]
+env = { INBOX_SIGNAL_DOPPLER = "{{tools.doppler.path}}/doppler" }
 description = "Create a masked v1 wrapping key only in the empty isolated production config"
 run = "node --import tsx scripts/production/key.ts initialize"
 
 [tasks."production:key:verify"]
+env = { INBOX_SIGNAL_DOPPLER = "{{tools.doppler.path}}/doppler" }
 description = "Check the standalone production config and key name without fetching the value"
 run = "node --import tsx scripts/production/key.ts verify"
 
@@ -106,6 +108,7 @@ depends = ["install"]
 run = "INBOX_SIGNAL_LOCAL_DVC=1 pnpm test:integration tests/private-archive.integration.test.ts tests/content-service.integration.test.ts tests/imap-reader.integration.test.ts"
 
 [tasks."lifecycle:deployed"]
+env = { INBOX_SIGNAL_DOPPLER = "{{tools.doppler.path}}/doppler" }
 description = "Verify the deployed private service with signed synthetic operations and isolated DVC credentials on stdin"
 run = "bash scripts/rehearsal/cloud.sh deployed"
 

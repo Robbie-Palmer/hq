@@ -7,10 +7,12 @@ description = "Check formatting and validate without contacting the backend"
 run = "bash scripts/terraform.sh lint"
 
 [tasks.plan]
+env = { INBOX_SIGNAL_TERRAFORM = "{{tools.terraform.path}}/terraform" }
 description = "Review Inbox Signal imports or verify a clean full plan"
 depends = ["init"]
 run = "bash scripts/terraform.sh plan"
 
 [tasks.adopt]
+env = { INBOX_SIGNAL_TERRAFORM = "{{tools.terraform.path}}/terraform" }
 description = "Apply a reviewed saved plan containing only Inbox Signal imports"
 run = "bash scripts/terraform.sh adopt"

@@ -19,7 +19,7 @@ the rehearsal. Use the root's recovery instructions if state is missing.
 
 ## Run and verify
 
-Use the repo toolchain and DVC 3.67.1 on PATH. The standard tasks exercise
+Use the repo toolchain and DVC 3.67.1 at `~/.local/bin/dvc`. The standard tasks exercise
 DVC with a temporary repository, two independent caches and a filesystem
 remote. The package tests mock DVC and never contact the cloud.
 
@@ -297,7 +297,7 @@ temporary ciphertext.
 
 ### Local authenticated service and recovery
 
-Run this task with OpenSSL and DVC 3.67.1 on PATH. It needs no mailbox,
+Run this task with OpenSSL and DVC 3.67.1 at `~/.local/bin/dvc`. It needs no mailbox,
 Doppler session or cloud account. It uses workerd with two disposable
 local R2 stores, PGlite, a filesystem DVC remote and two local caches.
 
@@ -353,7 +353,9 @@ private data. If the test process is killed, inspect its abandoned
 ### Owner-authorized inventory verification
 
 The [issuer](../../packages/inbox-signal-data/scripts/production/issue.ts)
-runs on the trusted workstation. It checks the GitHub login and immutable
+runs on the trusted workstation with OpenSSH in `/usr/bin` and GitHub CLI
+at `/opt/homebrew/bin/gh` on macOS or `/usr/bin/gh` on Linux.
+It checks the GitHub login and immutable
 user ID against the approved owner, verifies current public key enrollment
 and asks the SSH agent to sign a specific synthetic plan through OpenSSH.
 The [pins](../../packages/inbox-signal-data/scripts/production/owner-pin.ts)
@@ -375,8 +377,8 @@ key metadata, live bindings, absence of schedules and diagnostic cleanup.
 Use a single operator. Run the local tests first. Through the same scoped
 stdin launcher described for the isolated R2 remote, invoke
 `mise run --raw //packages/inbox-signal-data:lifecycle:deployed`.
-The launcher must pass the SSH agent socket and the usual workstation
-tool paths alongside the isolated environment. The rehearsal process
+The launcher must pass the SSH agent socket. The mise task supplies the
+pinned Doppler executable to the schedule helper. The rehearsal process
 uses the infrastructure config for Neon and R2. Only a separate schedule
 helper receives the deployment token. Never forward the bootstrap
 authority to either process.

@@ -12,13 +12,14 @@ function run(program: string, args: string[], input?: string) {
     stdio: "pipe",
     timeout: 20000,
     encoding: "utf8",
-    env: { HOME: homedir(), PATH: process.env.PATH, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK },
+    env: { HOME: homedir(), PATH: "/usr/bin:/bin", SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK },
   });
 }
 
 export async function issue(input: Plan) {
   const plan = planSchema.parse(input);
-  const github = (path: string) => JSON.parse(run("gh", ["api", "--hostname", "github.com", path]));
+  const gh = process.platform === "darwin" ? "/opt/homebrew/bin/gh" : "/usr/bin/gh";
+  const github = (path: string) => JSON.parse(run(gh, ["api", "--hostname", "github.com", path]));
   const user = github("user");
   requireCondition(
     user.type === "User" &&
@@ -35,13 +36,13 @@ export async function issue(input: Plan) {
       github("users/Robbie-Palmer/keys").some(
         (entry: { key: string }) => entry.key === `${type} ${key}`,
       ) &&
-      run("ssh-add", ["-L"])
+      run("/usr/bin/ssh-add", ["-L"])
         .split("\n")
         .some((line) => line.split(" ")[1] === key),
   );
   // Pass only the public key file. OpenSSH delegates signing to the agent.
   const armor = run(
-    "ssh-keygen",
+    "/usr/bin/ssh-keygen",
     ["-Y", "sign", "-f", file, "-n", namespace, "-O", "hashalg=sha512"],
     JSON.stringify(plan),
   );

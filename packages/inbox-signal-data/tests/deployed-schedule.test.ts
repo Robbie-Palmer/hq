@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { deployed } from "../scripts/production/deployed";
-import { command, prefix, type Plan } from "../scripts/production/owner-grant";
+import { objects } from "../scripts/production/inventory";
+import { command, digest, prefix, type Plan } from "../scripts/production/owner-grant";
 import { message } from "../scripts/rehearsal/catalogue";
 import { generateWrappingKey } from "../scripts/rehearsal/envelope";
 import { fixtureMarker } from "../scripts/rehearsal/fixture";
@@ -23,28 +24,70 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it.each(["timeout", "partial", "denied"])(
-  "cleans up the command and schedule without signing reconciliation on %s",
-  async (failure) => {
+function stageEvidence(
+  scenario: string,
+  { manifest, phase, slot }: Plan,
+  records: Map<string, string>,
+) {
+  const { operation } = manifest;
+  const root = `${prefix}${operation}/`;
+  const prepared = `${root}prepared`;
+  if (phase === "reconcile") {
+    records.delete(prepared);
+    const time = new Date(slot * 1000).toISOString();
+    records.set(
+      `operations/receipts/${operation}`,
+      JSON.stringify({
+        operation,
+        started: time,
+        completed: time,
+        synthetic: "passed",
+        envelope: 1,
+        privateIngestionAllowed: false,
+      }),
+    );
+    records.set(`operations/telemetry/${operation}`, JSON.stringify({ canaryPassed: 1 }));
+    return [];
+  }
+  if (scenario === "denied") records.set(`${prefix}failure`, "authorization");
+  if (scenario === "partial") records.set(prepared, "wrong fingerprint");
+  if (scenario !== "duplicate" && scenario !== "shuffled") return [];
+  records.set(prepared, digest(JSON.stringify(manifest)));
+  const items = objects(manifest);
+  const missing = items.find((item) => item.purge);
+  return [
+    ...items.filter((item) => item !== missing).map((item) => root + item.key),
+    ...items.map((item) => root + item.path),
+    scenario === "duplicate" ? command : `${root}claim`,
+  ].reverse();
+}
+
+it.each(["timeout", "partial", "denied", "duplicate", "shuffled"])(
+  "checks the inventory and cleans up the command and schedule on %s",
+  async (scenario) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("INBOX_SIGNAL_DOPPLER", "/fixture/bin/doppler");
+    vi.stubEnv("PATH", "/untrusted");
     vi.stubEnv("REHEARSAL_ACCOUNT_ID", "0".repeat(32));
     vi.stubEnv("CLOUDFLARE_API_TOKEN", "synthetic");
     const records = new Map<string, string>();
+    let inventory: string[] = [];
     vi.stubGlobal("fetch", async (input: string, options: RequestInit) => {
       const url = new URL(input);
       if (url.searchParams.has("prefix"))
         return Response.json({
           success: true,
-          result: [...records.keys()].map((key) => ({ key })),
+          result: [
+            ...inventory,
+            ...[...records.keys()].filter((key) => key.startsWith(prefix)),
+          ].map((key) => ({ key })),
         });
       const key = decodeURIComponent(url.pathname.split("/").at(-1) ?? "");
       if (options.method === "PUT") {
         expect(key).toBe(command);
         records.set(key, String(options.body));
-        if (failure === "denied") records.set(`${prefix}failure`, "authorization");
-        if (failure === "partial")
-          records.set(`${prefix + operation}/prepared`, "wrong fingerprint");
+        inventory = stageEvidence(scenario, JSON.parse(String(options.body)), records);
         return Response.json({ success: true });
       }
       if (options.method === "DELETE") {
@@ -63,14 +106,24 @@ it.each(["timeout", "partial", "denied"])(
     const target = await message(account, thread, fixtureMarker(operation), kek, true);
     const verify = await deployed({ operation, retained, target });
     const before = Date.now();
-    await expect(verify()).rejects.toThrow(
-      {
-        timeout: "scheduled verification timed out",
-        partial: "checkpoint digest",
-        denied: "scheduled authorization",
-      }[failure],
-    );
-    expect(calls.issue).toHaveBeenCalledOnce();
+    if (scenario === "shuffled") {
+      await expect(verify()).resolves.toBeUndefined();
+    } else {
+      await expect(verify()).rejects.toThrow(
+        {
+          duplicate: "checkpoint inventory",
+          timeout: "scheduled verification timed out",
+          partial: "checkpoint digest",
+          denied: "scheduled authorization",
+        }[scenario],
+      );
+    }
+    expect(calls.issue).toHaveBeenCalledTimes(scenario === "shuffled" ? 2 : 1);
+    for (const [program, args, options] of calls.trigger.mock.calls) {
+      expect(program).toBe("/fixture/bin/doppler");
+      expect(args.at(-4)).toBe(process.execPath);
+      expect(options.env).toEqual({ HOME: process.env.HOME, PATH: "/usr/bin:/bin" });
+    }
     const plan = calls.issue.mock.calls[0]?.[0];
     if (!plan) throw Error("missing plan");
     expect(plan.phase).toBe("prepare");

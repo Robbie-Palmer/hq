@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { purgeAndVerifyObject } from "object-storage";
 import { check, type Archive } from "./stores";
@@ -42,6 +42,7 @@ export function sampleStore(cloud?: Remote) {
   const prefix = `dvc-rehearsal/${crypto.randomUUID()}/`;
   let uploaded: string | undefined;
   let attempted: Uint8Array | undefined;
+  const binary = join(userInfo().homedir, ".local/bin/dvc");
   const root = mkdtempSync(join(tmpdir(), "inbox-signal-"));
   const repo = join(root, "repo");
   const remote = join(root, "remote");
@@ -50,7 +51,7 @@ export function sampleStore(cloud?: Remote) {
   const file = join(repo, "sample.enc");
   const pointer = `${file}.dvc`;
   const env = {
-    PATH: process.env.PATH,
+    PATH: "/usr/bin:/bin",
     HOME: root,
     XDG_CACHE_HOME: root,
     XDG_CONFIG_HOME: root,
@@ -65,7 +66,7 @@ export function sampleStore(cloud?: Remote) {
     }),
   };
   function dvc(...args: string[]) {
-    execFileSync("dvc", args, {
+    execFileSync(binary, args, {
       cwd: repo,
       env,
       stdio: "pipe",

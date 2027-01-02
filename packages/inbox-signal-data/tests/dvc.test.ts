@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { userInfo } from "node:os";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { sampleStore } from "../scripts/rehearsal/dvc";
 
@@ -39,6 +41,11 @@ it.each(["owned", "foreign", "collision"])(
     });
     await expect(store.stage(bytes)).rejects.toThrow(
       mode === "collision" ? "nonempty DVC prefix" : "ambiguous upload",
+    );
+    expect(execFileSync).toHaveBeenCalledWith(
+      join(userInfo().homedir, ".local/bin/dvc"),
+      ["init", "--no-scm"],
+      expect.objectContaining({ env: expect.objectContaining({ PATH: "/usr/bin:/bin" }) }),
     );
     if (mode === "foreign") await expect(store.dispose()).rejects.toThrow("ownership");
     else await store.dispose();

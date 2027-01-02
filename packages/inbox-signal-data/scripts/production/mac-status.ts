@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { homedir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { userInfo } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { macCertificate, verifyStatus } from "./mac-bridge";
 
@@ -23,14 +25,24 @@ function authenticate(certificate: Buffer) {
 }
 
 export function withBridge(certificate: Buffer, ingest: boolean) {
+  const home = userInfo().homedir;
+  const directory = mkdtempSync(join(home, ".inbox-signal-"));
+  try {
+    return launchBridge(certificate, ingest, home, directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function launchBridge(certificate: Buffer, ingest: boolean, home: string, directory: string) {
   const script = fileURLToPath(
     ingest ? new URL("../private/mac-import.ts", import.meta.url) : import.meta.url,
   );
   const signingLogin = "Inbox Signal Mac Import";
   const env = {
-    HOME: homedir(),
+    HOME: home,
     PATH: "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin",
-    TMPDIR: process.env.TMPDIR,
+    TMPDIR: directory,
   };
   const options = { stdio: "pipe" as const, timeout: 30000, maxBuffer: 128 * 1024 };
   const list = execFileSync(

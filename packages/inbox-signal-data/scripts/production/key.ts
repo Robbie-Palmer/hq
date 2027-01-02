@@ -1,18 +1,24 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { check, RehearsalError } from "../rehearsal/stores";
+import { dopplerEnv, dopplerPath } from "./doppler";
 
 const config = "ops_inbox_signal_production";
 const project = "personal-site";
 const key = "INBOX_SIGNAL_KEK_V1";
 
 function doppler(args: string[], input?: string) {
-  return execFileSync("doppler", [...args, "--project", project, "--json", "--no-check-version"], {
-    input,
-    encoding: "utf8",
-    stdio: "pipe",
-    timeout: 30000,
-  });
+  return execFileSync(
+    dopplerPath(),
+    [...args, "--project", project, "--json", "--no-check-version"],
+    {
+      env: dopplerEnv,
+      input,
+      encoding: "utf8",
+      stdio: "pipe",
+      timeout: 30000,
+    },
+  );
 }
 function provisioned() {
   const info = JSON.parse(doppler(["configs", "get", config]));

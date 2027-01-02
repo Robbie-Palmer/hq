@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { isAbsolute } from "node:path";
 import { readFileSync, rmSync } from "node:fs";
 
 const file = ".terraform/inbox-signal.tfplan";
@@ -6,7 +7,7 @@ const workspace = "personal-site-inbox-signal";
 const { TF_API_TOKEN, NEON_ORG_ID, NEON_API_KEY, CLOUDFLARE_API_TOKEN } = process.env;
 
 function check(ok) {
-  if (!ok) throw new Error();
+  if (!ok) throw new Error("Invalid Inbox Signal state");
 }
 
 async function read(url, token) {
@@ -45,10 +46,12 @@ function validatePlan(plan, action, expected, account) {
 }
 
 async function run(action) {
+  const terraform = process.env.INBOX_SIGNAL_TERRAFORM;
+  check(terraform && isAbsolute(terraform) && terraform.endsWith("/terraform"));
   check(["adopt", "plan"].includes(action));
   if (action === "plan") rmSync(file, { force: true });
-  const account = readFileSync("../public-platform/terraform.tfvars", "utf8").match(
-    /^cloudflare_account_id\s*=\s*"([0-9a-f]{32})"/m,
+  const account = /^cloudflare_account_id\s*=\s*"([0-9a-f]{32})"/m.exec(
+    readFileSync("../public-platform/terraform.tfvars", "utf8"),
   )?.[1];
   check(account && NEON_ORG_ID && NEON_API_KEY && CLOUDFLARE_API_TOKEN && TF_API_TOKEN);
   const { data } = await read(
@@ -85,9 +88,9 @@ async function run(action) {
     });
   }
   function tf(...args) {
-    return execFileSync("terraform", args, {
+    return execFileSync(terraform, args, {
       env: {
-        PATH: process.env.PATH,
+        PATH: "/usr/bin:/bin",
         HOME: process.env.HOME,
         TF_TOKEN_app_terraform_io: TF_API_TOKEN,
         TF_VAR_cloudflare_account_id: account,
@@ -117,10 +120,12 @@ async function run(action) {
   rmSync(file, { force: true });
 }
 
-run(process.argv[2]).catch(() => {
+try {
+  await run(process.argv[2]);
+} catch {
   rmSync(file, { force: true });
   console.error(
     "Inbox Signal state check failed. Inspect identity, provider drift and plan scope.",
   );
   process.exitCode = 1;
-});
+}
