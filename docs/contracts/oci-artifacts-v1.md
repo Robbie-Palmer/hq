@@ -50,7 +50,7 @@ For every root, attach the SBOM, signed provenance and signature via OCI 1.1
 `subject` descriptors. Discover via referrers API or its digest-tag fallback.
 Inventory evidence digests separately so missing attachments fail verification.
 Verify the approved issuer, workflow identity, source revision, builder, input
-digests, subject digest and SBOM digest against project policy before use.
+digests, subject digest and SBOM digest against project policy before use. See the [trust experiment](oci-trust-spike.md).
 Reject missing, substituted or withdrawn evidence. Verify the complete graph
 after copying and before moving an environment pointer. Roll back by selecting
 a retained, verified digest. Never rebuild for promotion.
