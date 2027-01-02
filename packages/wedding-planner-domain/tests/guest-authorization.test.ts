@@ -72,86 +72,57 @@ function expectedBuiltInDecision(
   return false;
 }
 
-const builtInCases = BUILT_IN_GUEST_FIELDS.flatMap((field) =>
-  roles.flatMap((role) =>
-    actions.flatMap((action) =>
-      ownershipStates.map((ownsGuest) => ({
-        action,
-        field,
-        ownsGuest,
-        role,
-      })),
-    ),
+const decisionCases = roles.flatMap((role) =>
+  actions.flatMap((action) =>
+    ownershipStates.map((ownsGuest) => ({ role, action, ownsGuest })),
   ),
 );
 
 const roleSets = Array.from({ length: 8 }, (_unused, mask) =>
   roles.filter((_role, index) => (mask & (1 << index)) > 0),
 );
-
-const customFieldCases = roleSets.flatMap((view) =>
-  roleSets.flatMap((edit) =>
-    roles.flatMap((role) =>
-      actions.flatMap((action) =>
-        ownershipStates.map((ownsGuest) => ({
-          action,
-          edit,
-          ownsGuest,
-          role,
-          view,
-        })),
-      ),
-    ),
-  ),
+const customAccessCases = roleSets.flatMap((view) =>
+  roleSets.map((edit) => ({ view, edit })),
 );
 
 describe.each(authorizers)("%s", (_name, authorizer) => {
-  it("preserves every built-in field, role, action, and ownership decision", () => {
-    for (const { action, field, ownsGuest, role } of builtInCases) {
-      expect(
-        authorizer.authorize({
-          action,
-          actor: {
-            role,
-            guest_id:
-              role === "guest"
-                ? ownsGuest
-                  ? "target"
-                  : "another-guest"
-                : undefined,
-          },
-          field,
-          guestId: "target",
-        }),
-        `${role} ${action} ${field} ownsGuest=${ownsGuest}`,
-      ).toBe(expectedBuiltInDecision(role, action, field, ownsGuest));
-    }
-  });
+  describe.each(decisionCases)(
+    "$role $action ownsGuest=$ownsGuest",
+    ({ role, action, ownsGuest }) => {
+      const actorGuestId = ownsGuest ? "target" : "another-guest";
+      const actor = {
+        role,
+        guest_id: role === "guest" ? actorGuestId : undefined,
+      };
 
-  it("uses custom field access without weakening guest ownership", () => {
-    for (const { action, edit, ownsGuest, role, view } of customFieldCases) {
-      const allowedRoles = action === "view" ? view : edit;
-      const expected =
-        allowedRoles.includes(role) && (role !== "guest" || ownsGuest);
-      expect(
-        authorizer.authorize({
-          action,
-          actor: {
-            role,
-            guest_id:
-              role === "guest"
-                ? ownsGuest
-                  ? "target"
-                  : "another-guest"
-                : undefined,
-          },
-          customAccess: { view, edit },
-          field: "custom_fields.meal",
-          guestId: "target",
-        }),
-      ).toBe(expected);
-    }
-  });
+      it("preserves every built-in field decision", () => {
+        for (const field of BUILT_IN_GUEST_FIELDS) {
+          expect(
+            authorizer.authorize({ action, actor, field, guestId: "target" }),
+            field,
+          ).toBe(expectedBuiltInDecision(role, action, field, ownsGuest));
+        }
+      });
+
+      it("uses custom field access without weakening guest ownership", () => {
+        for (const customAccess of customAccessCases) {
+          const expected =
+            customAccess[action].includes(role) &&
+            (role !== "guest" || ownsGuest);
+          expect(
+            authorizer.authorize({
+              action,
+              actor,
+              customAccess,
+              field: "custom_fields.meal",
+              guestId: "target",
+            }),
+            `view=[${customAccess.view}] edit=[${customAccess.edit}]`,
+          ).toBe(expected);
+        }
+      });
+    },
+  );
 
   it("denies unknown fields, missing custom policy, and unknown actions", () => {
     expect(
