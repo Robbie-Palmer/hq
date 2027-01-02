@@ -8,6 +8,50 @@ describe.concurrent("The Long Sum browser rendering", () => {
     8795,
   );
 
+  it("keeps the runway tooltip inside the chart when tapped on a phone", async () => {
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 360, height: 800, hasTouch: true });
+      await page.goto(`${BASE_URL}/assettracker/planning#runway`, {
+        waitUntil: "domcontentloaded",
+      });
+      const chart = '[aria-label^="Expected cash, liquid asset"]';
+      const tooltip = `${chart} .recharts-tooltip-wrapper`;
+      await page.waitForSelector(`${chart} .recharts-line-curve`);
+      const bounds = await page.$eval(chart, (el) => {
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        return el.getBoundingClientRect().toJSON();
+      });
+      const dates = new Set<string>();
+      for (const x of [
+        bounds.left + 55,
+        bounds.left + bounds.width / 2,
+        bounds.right - 22,
+      ]) {
+        await page.touchscreen.tap(x, bounds.top + 120);
+        await page.waitForSelector(tooltip, { visible: true, timeout: 3000 });
+        dates.add(
+          await page.$eval(`${tooltip} p`, (el) => el.textContent ?? ""),
+        );
+        const box = await page.$eval(tooltip, (el) =>
+          el.getBoundingClientRect().toJSON(),
+        );
+        expect(box.left).toBeGreaterThanOrEqual(bounds.left);
+        expect(box.right).toBeLessThanOrEqual(bounds.right);
+        expect(
+          await page.evaluate(() => {
+            const root = document.documentElement;
+            return root.scrollWidth - root.clientWidth;
+          }),
+        ).toBeLessThanOrEqual(0);
+      }
+      expect(dates.size).toBe(3);
+    } finally {
+      await context.close();
+    }
+  }, 20_000);
+
   it("reconciles net worth and adjusts the inflation window on a phone", async () => {
     const context = await browser().createBrowserContext();
     const page = await context.newPage();
@@ -333,7 +377,7 @@ describe.concurrent("The Long Sum browser rendering", () => {
     const page = await context.newPage();
     try {
       await page.setViewport({ width: 390, height: 844 });
-      await page.goto(`${BASE_URL}/assettracker/planning`, {
+      await page.goto(`${BASE_URL}/assettracker/planning#reserves`, {
         waitUntil: "networkidle0",
       });
       const planner = 'section[aria-label="Emergency reserve plan"]';
@@ -530,7 +574,7 @@ describe.concurrent("The Long Sum browser rendering", () => {
           }),
         );
       });
-      await page.goto(`${BASE_URL}/assettracker/planning`, {
+      await page.goto(`${BASE_URL}/assettracker/planning#monthly-saving`, {
         waitUntil: "networkidle0",
       });
       const text = await page.evaluate(() => document.body.innerText);

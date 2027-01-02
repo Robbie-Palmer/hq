@@ -102,6 +102,8 @@ config_roots = [
     "workers/work-graph-api",
     "workers/work-graph-observer",
     "homelab",
+    "kubernetes/overlays",
+    "python/apps/virgin-tv-remote",
     "cpp",
     "cpp/autonomic-satellite-swarm",
     "workers/personal-finance-api",
@@ -909,6 +911,7 @@ depends = [
     "//ml-pipelines/pathologize-benchmark-contracts:test:coverage",
     "//ml-pipelines/pathologize-slide-quality-benchmark:test:coverage",
     "//ml-pipelines/wsi-analysis:test:coverage",
+    "//python/apps/virgin-tv-remote:test",
 ]
 
 [tasks."sonar:coverage:native-benchmarks"]

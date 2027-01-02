@@ -11,8 +11,8 @@ components:
     kind: "project-content"
   - id: "k3s"
     template_ownership: "project"
-    name: "Home Lab K3s workloads"
-    kind: "homelab-subsystem"
+    name: "Home Lab deployment overlays"
+    kind: "kubernetes-overlays"
   - id: "personal-archive-backup"
     template_ownership: "project"
     name: "Personal archive backup"
@@ -21,6 +21,16 @@ components:
     template_ownership: "project"
     name: "Remote development backup"
     kind: "shell-app"
+
+  - id: "shelfbridge"
+    name: "Shelfbridge image"
+    kind: "container-image"
+    template_ownership: "project"
+  - id: "virgin-tv-remote"
+    name: "Virgin TV remote"
+    kind: "python-pipeline"
+    use_target_path: true
+    template_ownership: "project"
 
 source_groups:
   - id: "ansible"
@@ -36,14 +46,24 @@ source_groups:
       - "homelab/hosts"
       - "homelab/modules"
       - "homelab/packages"
-  - id: "shelfbridge"
-    name: "Shelfbridge image"
+  - id: "kubernetes-apps"
+    name: "Kubernetes workloads"
     paths:
-      - "homelab/images/shelfbridge"
-  - id: "virgin-tv-remote"
-    name: "Virgin TV remote"
+      - "kubernetes/apps/media"
+      - "kubernetes/apps/observability"
+      - "kubernetes/apps/t3-code"
+      - "kubernetes/apps/virgin-tv-remote"
+  - id: "kubernetes-packages"
+    name: "Reusable Kustomize components"
     paths:
-      - "homelab/services/virgin-tv-remote"
+      - "kubernetes/packages/remote-workspace-policy"
+      - "kubernetes/packages/t3-code-operator-profile"
+      - "kubernetes/packages/workspace-ingress-policy"
+  - id: "kubernetes-tooling"
+    name: "Kubernetes validation and provisioning"
+    paths:
+      - "kubernetes/schemas"
+      - "kubernetes/scripts"
   - id: "operations"
     name: "Home Lab operations"
     paths:

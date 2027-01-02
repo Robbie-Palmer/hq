@@ -5,7 +5,7 @@ import { registerDemo } from "../src/demo";
 import type { RuntimeApp } from "../src/runtime";
 
 const { createDemo, findDemo } = vi.hoisted(() => ({ createDemo: vi.fn(), findDemo: vi.fn() }));
-vi.mock("personal-finance-data", () => ({ createDemo, findDemo }));
+vi.mock("personal-finance-data", () => ({ createDemo, findDemo, demoReference: {} }));
 
 const origin = "https://thelongsum.com";
 const env = { BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: "test-secret" };
@@ -39,7 +39,7 @@ describe("temporary finance sessions", () => {
     expect(token).toMatch(/^__Host-finance-demo=.+/);
     findDemo.mockResolvedValueOnce(demo);
     const reused = await start({ origin, cookie: token });
-    const expected = { householdId: "sample", expiresAt: demo.expiresAt.toISOString(), exchangeRateObservations };
+    const expected = { householdId: "sample", expiresAt: demo.expiresAt.toISOString(), exchangeRateObservations, demoReference: {} };
     expect(await response.json()).toEqual(expected);
     expect(await reused.json()).toEqual(expected);
     expect(findDemo).toHaveBeenCalledWith(undefined, createDemo.mock.calls[0]![1]);
@@ -53,6 +53,18 @@ describe("temporary finance sessions", () => {
       expect(response.status).toBe(429);
       expect(response.headers.has("set-cookie")).toBe(false);
     }
+  });
+
+  it("only restarts the selected demo and issues a fresh cookie", async () => {
+    findDemo.mockResolvedValue(demo);
+    createDemo.mockResolvedValueOnce({...demo, householdId:"new-demo"});
+    const restart = (selected:string) => app.request("/api/v1/demo-session?restart=1", {
+      method:"POST",headers:{origin,cookie,"x-finance-demo":selected},
+    },env);
+    expect((await restart("other")).status).toBe(409);
+    const fresh = await restart("sample");
+    expect(await fresh.json()).toMatchObject({householdId:"new-demo"});
+    expect(fresh.headers.get("set-cookie")).toContain("HttpOnly");
   });
 
   it("limits demo access to the explicitly selected household and anonymous session", async () => {

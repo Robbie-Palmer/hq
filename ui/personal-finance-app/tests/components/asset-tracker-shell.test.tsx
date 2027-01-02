@@ -168,12 +168,15 @@ describe("AssetTrackerLayoutClient", () => {
       acceptedAt: "2025-01-01T00:00:00Z",
     });
     const withPay = buildHouseholdAdoptedDecisionForecast(data, input);
-    const savings = (forecast: typeof without) =>
+    // The reserve can be exhausted by the extension. Compare both cash accounts.
+    const cash = (forecast: typeof without) =>
       forecast.balanceCheckpoints
         .at(-1)
-        ?.accounts.find((a) => a.accountId === "marcus-savings")
-        ?.expectedBalance;
-    expect(savings(withPay)).toBeGreaterThan(savings(without) ?? 0);
+        ?.accounts.filter((a) =>
+          ["marcus-savings", "nationwide-current"].includes(a.accountId),
+        )
+        .reduce((total, a) => total + a.expectedBalance, 0) ?? 0;
+    expect(cash(withPay)).toBeGreaterThan(cash(without));
     expect(withPay.sourceBalances).toEqual(without.sourceBalances);
   });
 

@@ -52,11 +52,11 @@ export type RunwayForecastPoint = {
   baselineCashMonths: number;
   baselineLiquidMonths: number;
   baselineTotalMonths: number;
+  shortfallDebt?: number;
   monthlyBreakdown: MonthlyForecastBreakdown;
 };
 
 export type RunwayScenarioPoint = RunwayForecastPoint & {
-  shortfallDebt?: number;
   accountBalances: Record<string, number>;
 };
 
@@ -974,6 +974,8 @@ export function buildRunwayForecast(input: {
     repository: input.repository,
     annualExpenditure: input.annualExpenditure,
     months,
+    // Carry uncovered costs at their value in today's money on both paths.
+    shortfallBorrowingRate: input.repository.settings.expectedAnnualInflation,
     startDate: input.startDate,
   };
   const planned = projectBalances({

@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { financeSessionFixture } from "../tests/fixtures/finance-session";
 
+test.afterEach(async ({ page }) => {
+  // Finish navigation prefetches before teardown disposes their responses.
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("a server demo survives reload but does not follow Google sign-in", async ({
   page,
   baseURL,

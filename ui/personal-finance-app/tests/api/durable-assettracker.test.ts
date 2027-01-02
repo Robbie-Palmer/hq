@@ -1402,7 +1402,21 @@ describe("demo household commands", () => {
         previous: null,
       }),
     ).rejects.toThrow();
-    await expect(api.reset()).rejects.toThrow(/cannot replace/);
+    service.fetcher.mockResolvedValueOnce(
+      jsonResponse({ householdId, exchangeRateObservations }),
+    );
+    const fresh = await api.reset();
+    expect(fresh.exchangeRateObservations).toEqual(exchangeRateObservations);
+    expect(service.fetcher).toHaveBeenCalledWith(
+      "/api/v1/demo-session?restart=1",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "x-finance-demo": householdId }),
+      }),
+    );
+    await expect(
+      createDurableAssetTrackerApi("private", service.fetcher).reset(),
+    ).rejects.toThrow(/cannot replace/);
   });
 
   it("persists household spending choices and rejects missing source accounts", async () => {

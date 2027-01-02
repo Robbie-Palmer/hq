@@ -1703,6 +1703,7 @@ describe("PortfolioGoal", () => {
             baselineCashMonths: 7,
             baselineLiquidMonths: 50,
             baselineTotalMonths: 90,
+            shortfallDebt: 750,
             monthlyBreakdown: EMPTY_MONTHLY_BREAKDOWN,
           },
         ],
@@ -1749,6 +1750,10 @@ describe("PortfolioGoal", () => {
     expect(
       screen.getByText("3.6 months less after future cash flows"),
     ).toBeVisible();
+    expect(screen.getByText(/Funding gap from Jul 2027/)).toBeVisible();
+    expect(
+      screen.getByText(/Cumulative funding gap deducted from net worth: £750/),
+    ).toBeVisible();
     expect(screen.getByText("12.0 years")).toBeVisible();
     expect(screen.getByText("Simple FI projection")).toBeVisible();
     expect(
@@ -1766,8 +1771,10 @@ describe("PortfolioGoal", () => {
 
 describe("RunwayForecast", () => {
   it("formats chart values as years, months, and days", () => {
-    expect(formatRunwayDuration(188)).toBe("15 years, 8 months, 0 days");
-    expect(formatRunwayDuration(18.5)).toBe("1 year, 6 months, 15 days");
+    expect(formatRunwayDuration(0)).toBe("0 days");
+    expect(formatRunwayDuration(0.8)).toBe("24d");
+    expect(formatRunwayDuration(188)).toBe("15y 8mo");
+    expect(formatRunwayDuration(18.5)).toBe("1y 6mo 15d");
   });
 
   it("shows readable runway values and planned spending in the tooltip", () => {
@@ -1819,7 +1826,7 @@ describe("RunwayForecast", () => {
 
     expect(screen.getByText("3 Feb 2027")).toBeVisible();
     expect(screen.getByText("Total net worth")).toBeVisible();
-    expect(screen.getByText("15 years, 8 months, 0 days")).toBeVisible();
+    expect(screen.getByText("15y 8mo")).toBeVisible();
     expect(screen.getByText("Future cash flows applied")).toBeVisible();
     expect(screen.getByText("Japan holiday · 15 Jan")).toBeVisible();
     expect(screen.getByText("−€7,200")).toBeVisible();

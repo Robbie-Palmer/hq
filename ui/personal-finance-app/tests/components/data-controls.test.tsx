@@ -11,11 +11,15 @@ import {
 } from "vitest";
 import { useAssetTracker } from "@/personal-finance-app/components/asset-tracker-provider";
 import { DataControls } from "@/personal-finance-app/components/data-controls";
+import { useWorkspaceMode } from "../../components/demo-session";
 
 vi.mock("@/personal-finance-app/components/asset-tracker-provider", () => ({
   useAssetTracker: vi.fn(),
 }));
 
+vi.mock("../../components/demo-session", () => ({
+  useWorkspaceMode: vi.fn(() => "local"),
+}));
 const mockUseAssetTracker = vi.mocked(useAssetTracker);
 
 const originalScrollIntoView = Element.prototype.scrollIntoView;
@@ -99,6 +103,19 @@ describe("DataControls", () => {
       clearData,
       resetData,
     } as unknown as ReturnType<typeof useAssetTracker>);
+  });
+
+  it("requires confirmation before restarting a server demo", async () => {
+    vi.mocked(useWorkspaceMode).mockReturnValue("demo");
+    const user = userEvent.setup();
+    render(<DataControls mode="settings" />);
+    await user.click(screen.getByRole("button", { name: "Start fresh demo" }));
+    expect(resetData).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "Discard demo edits and restart?" }),
+    );
+    expect(resetData).toHaveBeenCalledOnce();
+    vi.mocked(useWorkspaceMode).mockReturnValue("local");
   });
 
   it("offers a confirmed path from demo data to a blank tracker", async () => {

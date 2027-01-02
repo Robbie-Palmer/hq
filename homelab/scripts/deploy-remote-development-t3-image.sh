@@ -3,7 +3,7 @@ set -euo pipefail
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 homelab_dir=$(cd -- "${script_dir}/.." && pwd)
-overlay="${homelab_dir}/k3s/overlays/remote-development"
+overlay="${homelab_dir}/../kubernetes/overlays/remote-development"
 context=${REMOTE_DEVELOPMENT_KUBE_CONTEXT:-remote-development}
 idle_timeout_seconds=${T3_DEPLOY_IDLE_TIMEOUT_SECONDS:-3600}
 idle_poll_seconds=${T3_DEPLOY_IDLE_POLL_SECONDS:-30}

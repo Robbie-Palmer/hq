@@ -408,7 +408,9 @@ describe("Asset Tracker demo-data adapter", () => {
         "Compare committed preparation work with two possible ways to add space.",
       labels: ["home", "2027"],
       targetDate: "2027-09-01",
-      checklistItems: [],
+      checklistItems: [
+        expect.objectContaining({ title: "Compare builder quotes" }),
+      ],
     });
     expect(repository.futureCashFlows).toEqual(
       expect.arrayContaining([
@@ -556,20 +558,20 @@ describe("Asset Tracker demo-data adapter", () => {
     expect(emergencyFundAnalysis.policyTargets).toEqual([
       {
         months: 6,
-        target: 11_778,
+        target: 16_170,
         fundingGap: 0,
-        availableAboveTarget: 7_122,
+        availableAboveTarget: 2_730,
       },
       {
         months: 12,
-        target: 23_556,
-        fundingGap: 4_656,
+        target: 32_340,
+        fundingGap: 13_440,
         availableAboveTarget: 0,
       },
       {
         months: 18,
-        target: 35_334,
-        fundingGap: 16_434,
+        target: 48_510,
+        fundingGap: 29_610,
         availableAboveTarget: 0,
       },
     ]);
@@ -687,7 +689,6 @@ describe("Asset Tracker demo-data adapter", () => {
       expect.objectContaining({
         id: "five-year-fix",
         name: "Five-year fix",
-        decisionRecordId: "five-year-fix-decision",
         source: {
           mortgageAccountId: "home-mortgage",
           propertyAccountId: "home",
