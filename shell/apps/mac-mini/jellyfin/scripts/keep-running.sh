@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash "$(dirname "${BASH_SOURCE[0]}")/../../check-state.sh" jellyfin || exit 1
 set -uo pipefail
 
 # Keeps the Jellyfin stack running under launchd. Re-checks every 60 seconds,

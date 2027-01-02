@@ -118,49 +118,43 @@ run = "doppler secrets --project homelab --config prd --only-names >/dev/null"
 
 [tasks.bootstrap]
 description = "Install dependencies and deploy the Jellyfin stack"
-run = "bash hosts/mac-mini/jellyfin/scripts/bootstrap.sh"
+run = "mise run //shell/apps/mac-mini:bootstrap --"
 
 [tasks.provision]
 description = "Complete the Jellyfin wizard and create media libraries"
-run = "bash hosts/mac-mini/jellyfin/scripts/provision.sh"
+run = "mise run //shell/apps/mac-mini:provision --"
 
 [tasks.status]
 description = "Show the state of the Jellyfin stack"
-dir = "hosts/mac-mini/jellyfin"
-run = "docker compose ps"
+run = "mise run //shell/apps/mac-mini:status --"
 
 [tasks.up]
 description = "Create and start the Jellyfin stack"
-dir = "hosts/mac-mini/jellyfin"
-run = "docker compose up -d"
+run = "mise run //shell/apps/mac-mini:up --"
 
 [tasks.down]
 description = "Stop the Jellyfin stack"
-dir = "hosts/mac-mini/jellyfin"
-run = "docker compose down"
+run = "mise run //shell/apps/mac-mini:down --"
 
 [tasks.restart]
 description = "Restart the Jellyfin container"
-dir = "hosts/mac-mini/jellyfin"
-run = "docker compose restart"
+run = "mise run //shell/apps/mac-mini:restart --"
 
 [tasks.logs]
 description = "Follow the Jellyfin logs"
-dir = "hosts/mac-mini/jellyfin"
-run = "docker compose logs -f --tail=100"
+run = "mise run //shell/apps/mac-mini:logs --"
 
 [tasks.pull]
 description = "Pull the configured image and recreate the container"
-dir = "hosts/mac-mini/jellyfin"
-run = "docker compose up -d --pull always"
+run = "mise run //shell/apps/mac-mini:pull --"
 
 [tasks.probe]
 description = "Smoke-test media files: real container/codecs, client compatibility, optional preview clip"
-run = "bash hosts/mac-mini/jellyfin/scripts/probe.sh"
+run = "mise run //shell/apps/mac-mini:probe --"
 
 [tasks.verify]
 description = "Check the Jellyfin health endpoint"
-run = 'curl -fsS "http://localhost:${JELLYFIN_PORT:-8096}/health" && echo "Jellyfin is healthy"'
+run = "mise run //shell/apps/mac-mini:verify --"
 
 # ---------------------------------------------------------------------------
 # SilverBullet
@@ -168,41 +162,35 @@ run = 'curl -fsS "http://localhost:${JELLYFIN_PORT:-8096}/health" && echo "Jelly
 
 [tasks.sb-bootstrap]
 description = "Install dependencies and deploy the SilverBullet stack"
-run = "bash hosts/mac-mini/silverbullet/scripts/bootstrap.sh"
+run = "mise run //shell/apps/mac-mini:sb-bootstrap --"
 
 [tasks.sb-status]
 description = "Show the state of the SilverBullet stack"
-dir = "hosts/mac-mini/silverbullet"
-run = "docker compose ps"
+run = "mise run //shell/apps/mac-mini:sb-status --"
 
 [tasks.sb-up]
 description = "Create and start the SilverBullet stack"
-dir = "hosts/mac-mini/silverbullet"
-run = "docker compose up -d"
+run = "mise run //shell/apps/mac-mini:sb-up --"
 
 [tasks.sb-down]
 description = "Stop the SilverBullet stack"
-dir = "hosts/mac-mini/silverbullet"
-run = "docker compose down"
+run = "mise run //shell/apps/mac-mini:sb-down --"
 
 [tasks.sb-restart]
 description = "Restart the SilverBullet container"
-dir = "hosts/mac-mini/silverbullet"
-run = "docker compose restart"
+run = "mise run //shell/apps/mac-mini:sb-restart --"
 
 [tasks.sb-logs]
 description = "Follow the SilverBullet logs"
-dir = "hosts/mac-mini/silverbullet"
-run = "docker compose logs -f --tail=100"
+run = "mise run //shell/apps/mac-mini:sb-logs --"
 
 [tasks.sb-pull]
 description = "Pull the configured image and recreate the container"
-dir = "hosts/mac-mini/silverbullet"
-run = "docker compose up -d --pull always"
+run = "mise run //shell/apps/mac-mini:sb-pull --"
 
 [tasks.sb-verify]
 description = "Check the SilverBullet health endpoint"
-run = 'curl -sS -o /dev/null "http://localhost:${SB_PORT:-3001}/" && echo "SilverBullet is healthy"'
+run = "mise run //shell/apps/mac-mini:sb-verify --"
 
 [tasks.tailscale-serve-reapply-check]
 description = "Test the Mac mini Tailscale Serve repair guard"
@@ -214,15 +202,15 @@ run = "bash tests/tailscale-serve-reapply.test.sh"
 
 [tasks.bm-bootstrap]
 description = "Install uv, Basic Memory CLI, and register the knowledge project"
-run = "bash hosts/mac-mini/basic-memory/scripts/bootstrap.sh"
+run = "mise run //shell/apps/mac-mini:bm-bootstrap --"
 
 [tasks.bm-status]
 description = "Show Basic Memory sync status"
-run = "PATH=\"$HOME/.local/bin:$PATH\" bm status"
+run = "mise run //shell/apps/mac-mini:bm-status --"
 
 [tasks.bm-reset]
 description = "Rebuild the Basic Memory index from Markdown files"
-run = "PATH=\"$HOME/.local/bin:$PATH\" bm reset"
+run = "mise run //shell/apps/mac-mini:bm-reset --"
 
 # ---------------------------------------------------------------------------
 # asus-desktop (retiring NixOS GPU worker, recovery only)
@@ -659,6 +647,10 @@ run = "bash scripts/home-virgin-tv.sh build"
 description = "Run the Virgin TV unit tests and enforce coverage in a test image"
 run = "bash scripts/home-virgin-tv.sh test"
 
+[tasks.virgin-tv-tunnel-test]
+description = "Test Mac tunnel installation with a temporary launch agent"
+run = "bash tests/home-virgin-tv-tunnel.test.sh"
+
 [tasks.virgin-tv-lint]
 description = "Lint the Virgin TV Python, JavaScript, and shell sources"
 run = "bash scripts/home-virgin-tv.sh lint"
@@ -953,61 +945,36 @@ run = "node scripts/codex-add-provider.mjs"
 
 [tasks.media-bootstrap]
 description = "Install dependencies and deploy the media automation stack"
-run = "bash hosts/mac-mini/media-automation/scripts/bootstrap.sh"
+run = "mise run //shell/apps/mac-mini:media-bootstrap --"
 
 [tasks.media-provision]
 description = "Wire Prowlarr, Sonarr, Radarr, and qBittorrent together via their APIs"
-run = "bash hosts/mac-mini/media-automation/scripts/provision.sh"
+run = "mise run //shell/apps/mac-mini:media-provision --"
 
 [tasks.media-status]
 description = "Show the state of the media automation stack"
-dir = "hosts/mac-mini/media-automation"
-run = "docker compose ps"
+run = "mise run //shell/apps/mac-mini:media-status --"
 
 [tasks.media-up]
 description = "Create and start the media automation stack"
-dir = "hosts/mac-mini/media-automation"
-run = "docker compose up -d"
+run = "mise run //shell/apps/mac-mini:media-up --"
 
 [tasks.media-down]
 description = "Stop the media automation stack"
-dir = "hosts/mac-mini/media-automation"
-run = "docker compose down"
+run = "mise run //shell/apps/mac-mini:media-down --"
 
 [tasks.media-restart]
 description = "Restart the media automation containers"
-dir = "hosts/mac-mini/media-automation"
-run = "docker compose restart"
+run = "mise run //shell/apps/mac-mini:media-restart --"
 
 [tasks.media-logs]
 description = "Follow the media automation logs"
-dir = "hosts/mac-mini/media-automation"
-run = "docker compose logs -f --tail=100"
+run = "mise run //shell/apps/mac-mini:media-logs --"
 
 [tasks.media-pull]
 description = "Pull the configured images and recreate the containers"
-dir = "hosts/mac-mini/media-automation"
-run = "docker compose up -d --pull always"
+run = "mise run //shell/apps/mac-mini:media-pull --"
 
 [tasks.media-verify]
 description = "Check the health of all four media automation services"
-run = '''
-set -u
-failures=0
-for service in "Prowlarr:${PROWLARR_PORT:-9696}" "Sonarr:${SONARR_PORT:-8989}" "Radarr:${RADARR_PORT:-7878}"; do
-  name="${service%%:*}"; port="${service##*:}"
-  if curl -fsS "http://localhost:${port}/ping" >/dev/null 2>&1; then
-    echo "${name} is healthy"
-  else
-    echo "${name}: FAILED health check"
-    failures=$((failures + 1))
-  fi
-done
-if curl -sS -o /dev/null "http://localhost:${QBITTORRENT_PORT:-8080}/api/v2/app/version" 2>/dev/null; then
-  echo "qBittorrent is healthy"
-else
-  echo "qBittorrent: FAILED health check"
-  failures=$((failures + 1))
-fi
-[ "$failures" -eq 0 ] || exit 1
-'''
+run = "mise run //shell/apps/mac-mini:media-verify --"

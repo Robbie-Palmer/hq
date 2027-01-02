@@ -48,7 +48,7 @@ The Pi discovery command prints its operating system, SD-card and boot mounts,
 relevant package versions, matching systemd units, and CUPS queues. It does not
 read service configuration files, which may contain credentials.
 The dated findings live in
-[`hosts/raspberry-pi/README.md`](../homelab/hosts/raspberry-pi/README.md).
+[Raspberry Pi baseline](docs/raspberry-pi.md).
 
 ## Vector update controller
 

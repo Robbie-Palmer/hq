@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
+bash "$(dirname "${BASH_SOURCE[0]}")/../../check-state.sh" jellyfin || exit 1
 set -euo pipefail
 
 # One-time bootstrap for the Jellyfin stack on the Mac mini hub.
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-HOMELAB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-JELLYFIN_DIR="${HOMELAB_ROOT}/hosts/mac-mini/jellyfin"
+MAC_MINI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+JELLYFIN_DIR="${MAC_MINI_ROOT}/jellyfin"
 ENV_FILE="${JELLYFIN_DIR}/.env"
 LAUNCHD_AGENT="homelab.jellyfin"
 LAUNCHD_TARGET="${HOME}/Library/LaunchAgents/${LAUNCHD_AGENT}.plist"
@@ -137,10 +138,10 @@ fi
 # 5. LaunchAgent -----------------------------------------------------------
 # Escape sed metacharacters in replacement strings to prevent injection.
 sed_escape() { printf '%s' "$1" | sed 's/[&/\]/\\&/g'; }
-HOMELAB_ROOT_ESC="$(sed_escape "$HOMELAB_ROOT")"
+MAC_MINI_ROOT_ESC="$(sed_escape "$MAC_MINI_ROOT")"
 HOME_ESC="$(sed_escape "$HOME")"
 sed \
-  -e "s|__HOMELAB_ROOT__|${HOMELAB_ROOT_ESC}|g" \
+  -e "s|__MAC_MINI_ROOT__|${MAC_MINI_ROOT_ESC}|g" \
   -e "s|__HOME__|${HOME_ESC}|g" \
   "${JELLYFIN_DIR}/launchd/${LAUNCHD_AGENT}.plist" > "$LAUNCHD_TARGET"
 

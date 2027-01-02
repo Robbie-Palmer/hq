@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash "$(dirname "${BASH_SOURCE[0]}")/../../check-state.sh" silverbullet || exit 1
 set -euo pipefail
 
 # One-time bootstrap for the SilverBullet stack on the Mac mini hub.
@@ -6,8 +7,8 @@ set -euo pipefail
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-HOMELAB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-SB_DIR="${HOMELAB_ROOT}/hosts/mac-mini/silverbullet"
+MAC_MINI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SB_DIR="${MAC_MINI_ROOT}/silverbullet"
 ENV_FILE="${SB_DIR}/.env"
 LAUNCHD_AGENT="homelab.silverbullet"
 LAUNCHD_TARGET="${HOME}/Library/LaunchAgents/${LAUNCHD_AGENT}.plist"
@@ -97,10 +98,10 @@ fi
 # 4. LaunchAgent -----------------------------------------------------------
 mkdir -p "${HOME}/Library/Logs/homelab"
 sed_escape() { printf '%s' "$1" | sed 's/[&/\]/\\&/g'; }
-HOMELAB_ROOT_ESC="$(sed_escape "$HOMELAB_ROOT")"
+MAC_MINI_ROOT_ESC="$(sed_escape "$MAC_MINI_ROOT")"
 HOME_ESC="$(sed_escape "$HOME")"
 sed \
-  -e "s|__HOMELAB_ROOT__|${HOMELAB_ROOT_ESC}|g" \
+  -e "s|__MAC_MINI_ROOT__|${MAC_MINI_ROOT_ESC}|g" \
   -e "s|__HOME__|${HOME_ESC}|g" \
   "${SB_DIR}/launchd/${LAUNCHD_AGENT}.plist" > "$LAUNCHD_TARGET"
 
@@ -139,12 +140,12 @@ fi
 # 7. Tailscale Serve agent -------------------------------------------------
 TS_SERVE_AGENT="homelab.tailscale-serve"
 TS_SERVE_TARGET="${HOME}/Library/LaunchAgents/${TS_SERVE_AGENT}.plist"
-TS_SERVE_DIR="${HOMELAB_ROOT}/hosts/mac-mini/tailscale-serve"
+TS_SERVE_DIR="${MAC_MINI_ROOT}/tailscale-serve"
 
 if [[ -f "${TS_SERVE_DIR}/launchd/${TS_SERVE_AGENT}.plist" ]]; then
   mkdir -p "${HOME}/Library/Logs/homelab"
   sed \
-    -e "s|__HOMELAB_ROOT__|${HOMELAB_ROOT_ESC}|g" \
+    -e "s|__MAC_MINI_ROOT__|${MAC_MINI_ROOT_ESC}|g" \
     -e "s|__HOME__|${HOME_ESC}|g" \
     "${TS_SERVE_DIR}/launchd/${TS_SERVE_AGENT}.plist" > "$TS_SERVE_TARGET"
 

@@ -9,7 +9,10 @@ on:
       - "nix/hosts/asus-desktop/dvd-import/**"
       - "homelab/vector-development-update-paths.txt"
       - "nix/hosts/vector-development/default.nix"
-      - "homelab/hosts/mac-mini/media-automation/scripts/provision.py"
+      - "shell/apps/mac-mini/**"
+      - "homelab/tests/home-virgin-tv-tunnel.test.sh"
+      - "kubernetes/overlays/home-virgin-tv-remote/**"
+      - "kubernetes/apps/virgin-tv-remote/**"
       - "homelab/scripts/**"
       - "nix/scripts/proton-agent.sh"
       - "kubernetes/overlays/home-media/**"
@@ -36,5 +39,9 @@ jobs:
         run: mise run //ansible:lint
       - name: Test helper scripts through the Home Lab entrypoint
         run: mise run //homelab:ansible-test
+      - name: Check Mac service state and launch agents
+        run: mise run //shell/apps/mac-mini:test
+      - name: Verify Virgin TV tunnel installation with a fake launchctl
+        run: mise run //homelab:virgin-tv-tunnel-test
       - name: Check the Mac DVD receiver
         run: mise run //homelab:dvd-import-check

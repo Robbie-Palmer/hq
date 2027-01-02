@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash "$(dirname "${BASH_SOURCE[0]}")/../../check-state.sh" media-automation || exit 1
 set -uo pipefail
 
 # Keeps the media automation stack (Prowlarr, Sonarr, Radarr, qBittorrent)

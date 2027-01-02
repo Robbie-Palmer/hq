@@ -1130,7 +1130,7 @@ components:
 
   - id: "component:homelab/hosts"
     project: "project:homelab"
-    paths: [ "homelab/hosts", "nix" ]
+    paths: [ "nix" ]
     toolchains: [ "nix" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "hosts" }
     receipt: { path: ".copier/projects/homelab.yml" }
@@ -1197,6 +1197,14 @@ components:
     paths: [ "python/apps/virgin-tv-remote" ]
     toolchains: [ "docker", "javascript", "python", "shell" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "virgin-tv-remote" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:homelab/mac-mini"
+    project: "project:homelab"
+    paths: [ "shell/apps/mac-mini" ]
+    toolchains: [ "docker", "python", "shell" ]
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "mac-mini" }
     receipt: { path: ".copier/projects/homelab.yml" }
     adoption: { state: "managed", batch: null }
 

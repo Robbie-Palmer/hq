@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>homelab.media</string>
+    <string>homelab.silverbullet</string>
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>__HOMELAB_ROOT__/hosts/mac-mini/media-automation/scripts/keep-running.sh</string>
+        <string>__MAC_MINI_ROOT__/silverbullet/scripts/keep-running.sh</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
@@ -23,8 +23,8 @@
         <string>__HOME__</string>
     </dict>
     <key>StandardOutPath</key>
-    <string>/tmp/homelab.media.out.log</string>
+    <string>__HOME__/Library/Logs/homelab/silverbullet.out.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/homelab.media.err.log</string>
+    <string>__HOME__/Library/Logs/homelab/silverbullet.err.log</string>
 </dict>
 </plist>

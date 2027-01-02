@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash "$(dirname "${BASH_SOURCE[0]}")/../../check-state.sh" silverbullet || exit 1
 set -uo pipefail
 
 # Keeps the SilverBullet stack running under launchd. Re-checks every 60

@@ -4,7 +4,7 @@ set -euo pipefail
 # Provisions the K3s media stack: wires Prowlarr, Sonarr, Radarr,
 # qBittorrent, ShelfBridge, and FlareSolverr together through their APIs and
 # completes the Jellyfin first-run wizard. Safe to re-run. The compose
-# equivalent lives under hosts/mac-mini/media-automation/scripts.
+# equivalent lives under shell/apps/mac-mini/media-automation/scripts.
 #
 # qBittorrent owns its internet route through the Gluetun sidecar. Provisioning
 # must therefore work without a host-wide VPN, which ADR 024 replaces for this
@@ -141,7 +141,7 @@ SONARR_API_KEY="$(wait_for_key sonarr "Sonarr")"
 RADARR_API_KEY="$(wait_for_key radarr "Radarr")"
 export PROWLARR_API_KEY SONARR_API_KEY RADARR_API_KEY
 
-python3 "$REPO_DIR/homelab/hosts/mac-mini/media-automation/scripts/provision.py"
+python3 "$REPO_DIR/shell/apps/mac-mini/media-automation/scripts/provision.py"
 
 # Complete the Jellyfin wizard and create the media libraries (same flow as
 # the compose provision.sh, driven against the K3s service port).

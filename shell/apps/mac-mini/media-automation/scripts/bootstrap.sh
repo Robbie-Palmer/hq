@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+bash "$(dirname "${BASH_SOURCE[0]}")/../../check-state.sh" media-automation || exit 1
 set -euo pipefail
 
 # One-time bootstrap for the media automation stack (Prowlarr, Sonarr, Radarr,
@@ -8,8 +9,8 @@ set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export DOCKER_CONTEXT="colima"
 
-HOMELAB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-MEDIA_DIR="${HOMELAB_ROOT}/hosts/mac-mini/media-automation"
+MAC_MINI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+MEDIA_DIR="${MAC_MINI_ROOT}/media-automation"
 ENV_FILE="${MEDIA_DIR}/.env"
 LAUNCHD_AGENT="homelab.media"
 LAUNCHD_TARGET="${HOME}/Library/LaunchAgents/${LAUNCHD_AGENT}.plist"
@@ -88,10 +89,10 @@ fi
 
 # 2. LaunchAgent ---------------------------------------------------------------
 sed_escape() { local value="$1"; printf '%s' "$value" | sed 's/[&/\|]/\\&/g'; }
-HOMELAB_ROOT_ESC="$(sed_escape "$HOMELAB_ROOT")"
+MAC_MINI_ROOT_ESC="$(sed_escape "$MAC_MINI_ROOT")"
 HOME_ESC="$(sed_escape "$HOME")"
 sed \
-  -e "s|__HOMELAB_ROOT__|${HOMELAB_ROOT_ESC}|g" \
+  -e "s|__MAC_MINI_ROOT__|${MAC_MINI_ROOT_ESC}|g" \
   -e "s|__HOME__|${HOME_ESC}|g" \
   "${MEDIA_DIR}/launchd/${LAUNCHD_AGENT}.plist" > "$LAUNCHD_TARGET"
 launchctl bootout "gui/$(id -u)" "$LAUNCHD_TARGET" 2>/dev/null || true
