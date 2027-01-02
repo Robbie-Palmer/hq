@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const [, , kind, port, digest, revision] = process.argv;
+const { kind, port, revision } = JSON.parse(readFileSync("fixture.json"));
 assert(["image", "chart", "worker", "npm", "model"].includes(kind));
 assert.match(port, /^[1-9][0-9]{0,4}$/);
 assert(Number(port) <= 65535);
@@ -14,12 +14,15 @@ function pin(value) {
   assert.match(value, /^sha256:[a-f0-9]{64}$/);
   return repository + "@" + value;
 }
+// Build the registry pin from the producer's exact manifest bytes.
+const hash = (data) => createHash("sha256").update(data).digest("hex");
+const expected = readFileSync("expected.json");
+const digest = "sha256:" + hash(expected);
 const reference = pin(digest);
 const oras = fileURLToPath(new URL("../.cache/bin/oras", import.meta.url));
 const cosign = fileURLToPath(new URL("../.cache/bin/cosign", import.meta.url));
 const env = { PATH: "/usr/bin:/bin", HOME: process.env.HOME, COSIGN_PASSWORD: "" };
 const ca = "../server.crt";
-const hash = (data) => createHash("sha256").update(data).digest("hex");
 const json = (value) => Buffer.from(JSON.stringify(value));
 function fetchManifest(value) {
   return execFileSync(oras, ["manifest", "fetch", "--ca-file", ca, "--", pin(value)], { env });
@@ -43,7 +46,7 @@ const statement = (predicateType, predicate) => ({
   _type: "https://in-toto.io/Statement/v1", subject, predicateType, predicate,
 });
 const root = fetchManifest(digest);
-assert.equal("sha256:" + hash(root), digest);
+assert.deepEqual(root, expected);
 const manifest = JSON.parse(root);
 const created = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 const sbom = json({

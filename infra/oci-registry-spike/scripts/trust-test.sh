@@ -28,16 +28,19 @@ printf '{"name":"pep-fixture","version":"1.0.0","main":"index.js"}\n' >package/p
 printf 'module.exports = 42;\n' >package/index.js
 tar czf package.tgz package
 repo=$endpoint/spike/trust
-oras push --ca-file "$ca" --artifact-type application/vnd.pep.release.v1 "$repo:npm" package.tgz:application/gzip
+oras push --ca-file "$ca" --export-manifest npm.json --artifact-type application/vnd.pep.release.v1 "$repo:npm" package.tgz:application/gzip
 for kind in image chart worker npm model; do
+  mkdir "$kind-proof"
+  root="$kind-proof/expected.json"
   case "$kind" in
-    model) digest=$(jq -er .digest model/inspect.json) ;;
-    npm) digest=$(oras resolve --ca-file "$ca" "$repo:npm") ;;
+    model) cp model/manifest.json "$root" ;;
+    npm) cp npm.json "$root" ;;
     *)
-      digest=$(oras resolve --oci-layout "source:$kind")
+      oras manifest fetch --oci-layout "source:$kind" > "$root"
       oras cp --from-oci-layout --to-ca-file "$ca" "source:$kind" "$repo:$kind"
       ;;
   esac
-  mkdir "$kind-proof"
-  (cd "$kind-proof" && node "$scripts/trust.mjs" "$kind" "${endpoint#127.0.0.1:}" "$digest" "$revision")
+  jq -n --arg kind "$kind" --arg port "${endpoint#127.0.0.1:}" --arg revision "$revision" \
+    '{kind: $kind, port: $port, revision: $revision}' > "$kind-proof/fixture.json"
+  (cd "$kind-proof" && node "$scripts/trust.mjs")
 done
