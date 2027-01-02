@@ -60,6 +60,34 @@ locals {
       cooldown_minutes    = 30
       additional_filters  = [local.recipe_pages_path_filter]
     }
+    wedding_planner_pages_errors = {
+      name                = "Wedding Planner Pages errors"
+      service_names       = ["recipe-pages"]
+      threshold_count     = 0
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      cooldown_minutes    = 30
+      additional_filters = [{
+        key      = "url.path"
+        type     = "log_attribute"
+        operator = "exact"
+        value    = "/api/wedding-plans/*"
+      }]
+    }
+    personal_finance_pages_errors = {
+      name                = "Personal Finance Pages errors"
+      service_names       = ["recipe-pages", "personal-finance-pages"]
+      threshold_count     = 0
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      cooldown_minutes    = 30
+      additional_filters = [{
+        key      = "url.path"
+        type     = "log_attribute"
+        operator = "exact"
+        value    = "/api/finance/*"
+      }]
+    }
   }
 
   posthog_log_alert_payloads = {

@@ -275,7 +275,8 @@ describe("The Long Sum production proxy", () => {
     "/api/auth/callback/google?code=test",
     "/api/v1/households/private-id/projection",
   ])("preserves %s while redacting the trace", async (path) => {
-    const span = vi.spyOn(observability, "withPostHogSpan");
+    const server = vi.spyOn(observability, "withPostHogRequest");
+    const client = vi.spyOn(observability, "withPostHogSpan");
     const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
     globalThis.fetch = fetchMock as typeof fetch;
     const response = await standalone({
@@ -286,7 +287,42 @@ describe("The Long Sum production proxy", () => {
     expect(fetchMock.mock.calls[0]?.[0].url).toBe(
       `https://worker.example.test${path}`,
     );
-    expect(span.mock.calls[0]?.[0].attributes?.["url.path"]).toBe("/api/*");
+    for (const options of [
+      server.mock.calls[0]?.[0],
+      client.mock.calls[0]?.[0],
+    ]) {
+      expect(options?.serviceName).toBe("personal-finance-pages");
+      expect(options?.attributes?.["url.path"]).toBe("/api/finance/*");
+      expect(options?.spanName).not.toContain("private-id");
+      expect(options?.spanName).not.toContain("code=");
+    }
+  });
+
+  it("records a proxy configuration failure on the standalone request", async () => {
+    const server = vi.spyOn(observability, "withPostHogRequest");
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+    const response = await standalone({
+      request: new Request(
+        "https://thelongsum.com/api/v1/households/private-id",
+        {
+          headers: {
+            "x-posthog-distinct-id": "private-id",
+            "x-posthog-session-id": "private-session",
+          },
+        },
+      ),
+      env: { ...env, CF_ACCESS_CLIENT_SECRET: undefined },
+    });
+
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(server).toHaveBeenCalledOnce();
+    expect(server.mock.calls[0]?.[0].attributes).toEqual({
+      "url.path": "/api/finance/*",
+      posthogDistinctId: undefined,
+      sessionId: undefined,
+    });
   });
 
   it.each([

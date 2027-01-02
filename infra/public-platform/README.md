@@ -277,11 +277,16 @@ local development and preview QA out of product metrics.
 Production log-alert definitions are managed in `posthog_alerts.tf`. PostHog's
 official provider currently supports insight alerts but not the separate Logs
 Alert API, so these use the `Mastercard/restapi` provider until first-class
-support is available. The alerts cover error/fatal logs for `recipe-pages`,
-`recipe-api`, and `recipe-ingest`; application errors recorded on traces also
-emit a correlated error log and are therefore covered by the same alerts.
-The Recipe Pages alert also requires a known Recipe request or upstream path.
-Update the path filter when adding a Recipe route outside the existing prefixes.
+support is available. Application errors recorded on traces also emit
+correlated error logs. Each Pages alert matches production errors for one app.
+
+- Recipe Pages matches known Recipe request and upstream paths. Update the
+  filter when adding a Recipe route outside the existing prefixes.
+- Wedding Planner Pages matches the redacted `/api/wedding-plans/*` path on
+  the shared site.
+- Personal Finance Pages matches the redacted `/api/finance/*` path on the
+  shared site and The Long Sum. The Finance Worker alert is managed in
+  `infra/personal-finance`.
 
 PostHog log-alert notification destinations are managed in the PostHog UI.
 The API models each Slack, Teams, or webhook destination as a group of internal
@@ -295,8 +300,8 @@ by Terraform.
 
 - Existing dashboards in project `123162`
 - Existing insights in project `123162`, including their dashboard attachments
-- Production log alerts for the recipe Pages Function, API Worker, and ingestion
-  Workflow
+- Production log alerts for Recipe, Wedding Planner, and Personal Finance
+  Pages requests, plus the Recipe API Worker and ingestion Workflow
 
 ### Importing PostHog Resources
 

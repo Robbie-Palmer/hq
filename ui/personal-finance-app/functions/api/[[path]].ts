@@ -1,4 +1,8 @@
-import { proxyPersonalFinanceApiRequest } from "../../../../functions/api/auth/routing";
+import { traceCarrierFromSpan, withPostHogRequest } from "observability";
+import {
+  proxyPersonalFinanceApiRequest,
+  standaloneFinanceTraceTarget,
+} from "../../../../functions/api/auth/routing";
 
 export function onRequest(
   context: Parameters<typeof proxyPersonalFinanceApiRequest>[0],
@@ -11,5 +15,32 @@ export function onRequest(
   ) {
     return new Response(null, { status: 404 });
   }
-  return proxyPersonalFinanceApiRequest(context, "standalone");
+  const { serviceName, path } = standaloneFinanceTraceTarget;
+  return withPostHogRequest(
+    {
+      env: context.env,
+      serviceName,
+      request: context.request,
+      spanName: `${context.request.method} ${path}`,
+      attributes: {
+        "url.path": path,
+        posthogDistinctId: undefined,
+        sessionId: undefined,
+      },
+      waitUntil: context.waitUntil
+        ? { waitUntil: context.waitUntil.bind(context) }
+        : undefined,
+    },
+    (span) =>
+      proxyPersonalFinanceApiRequest(
+        {
+          ...context,
+          data: {
+            ...context.data,
+            posthogTraceCarrier: traceCarrierFromSpan(span),
+          },
+        },
+        "standalone",
+      ),
+  );
 }

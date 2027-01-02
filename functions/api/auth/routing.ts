@@ -18,16 +18,20 @@ export type RecipeApiProxyEnv = AuthProxyRoutingEnv &
     RECIPE_API_URL?: string;
   };
 
+export const standaloneFinanceTraceTarget = {
+  serviceName: "personal-finance-pages",
+  path: "/api/finance/*",
+};
+
 export function proxyTraceTarget(path: string, destination = path, apiLabel = "Recipe") {
-  const redactedDestination = apiLabel === "Personal Finance" ? "/api/*" : destination;
   // Pages shares one telemetry provider per isolate. Keep the service name
   // used by existing alerts and distinguish private APIs by redacted route.
   if (path.startsWith("/api/wedding-plans/"))
     return { serviceName: "recipe-pages", path: "/api/wedding-plans/*" };
-  return {
-    serviceName: "recipe-pages",
-    path: path.startsWith("/api/finance/") ? "/api/finance/*" : redactedDestination,
-  };
+  if (path.startsWith("/api/finance/"))
+    return { serviceName: "recipe-pages", path: standaloneFinanceTraceTarget.path };
+  if (apiLabel === "Personal Finance") return standaloneFinanceTraceTarget;
+  return { serviceName: "recipe-pages", path: destination };
 }
 
 export type PersonalFinanceApiProxyEnv = PostHogObservabilityEnv & {
