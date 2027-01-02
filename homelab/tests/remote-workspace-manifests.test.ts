@@ -1982,6 +1982,37 @@ test("every rendered overlay passes the pinned Kubernetes and Doppler schemas", 
   }
 });
 
+test("only Vector's T3 container gets the read-only INBOX status socket directory", () => {
+  const name = "inbox-signal-status";
+  const path = "/run/vector-inbox-signal";
+  for (const overlay of [overlays.home, overlays.remote]) {
+    assert.ok(!renderOverlay(overlay).includes(path));
+  }
+  const deployment = resource(parseResources(overlays.vector), "Deployment", "t3-code", "t3-code");
+  const pod = valueAt(deployment, ["spec", "template", "spec"]);
+  const volumes = valueAt(pod, ["volumes"]);
+  assert.ok(Array.isArray(volumes));
+  assert.deepEqual(
+    volumes.filter((volume) => volume.name === name || volume.hostPath?.path === path),
+    [{ name, hostPath: { path, type: "DirectoryOrCreate" } }],
+  );
+  assert.ok(typeof pod === "object" && pod !== null);
+  assert.ok(!("hostNetwork" in pod) || pod.hostNetwork === false);
+  for (const field of ["containers", "initContainers"]) {
+    const containers = valueAt(pod, [field]);
+    assert.ok(Array.isArray(containers));
+    for (const container of containers) {
+      const mounts = valueAt(container, ["volumeMounts"]);
+      assert.deepEqual(
+        Array.isArray(mounts) ? mounts.filter((mount) => mount.name === name) : [],
+        container.name === "t3-code" && field === "containers"
+          ? [{ name, mountPath: path, readOnly: true }]
+          : [],
+      );
+    }
+  }
+});
+
 test("the Vector and Hetzner workspaces share one OpenCode profile", () => {
   const expectedProfile = readFileSync(
     new URL(

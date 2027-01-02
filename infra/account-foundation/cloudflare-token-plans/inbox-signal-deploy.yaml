@@ -1,0 +1,45 @@
+schema_version: 1
+project_id: inbox-signal-deploy
+
+provider_origins:
+  doppler: https://api.doppler.com
+  github: https://api.github.com
+  cloudflare: https://api.cloudflare.com
+
+identities:
+  doppler:
+    project: personal-site
+    configs:
+      - name: ops_inbox_signal_deploy
+        token_env: DOPPLER_BOOTSTRAP_TOKEN_PERSONAL_SITE_OPS_INBOX_SIGNAL_DEPLOY
+  cloudflare_token_provisioner:
+    token_env: CLOUDFLARE_TOKEN_PROVISIONER_TOKEN
+    account_id_env: CLOUDFLARE_ACCOUNT_ID
+
+checkpoints:
+  - id: provision-inbox-signal-deploy
+    provider: cloudflare
+    instructions: >-
+      Confirm the production account, active provisioning authority and a
+      config-scoped Doppler writer for personal-site/ops_inbox_signal_deploy.
+      Workers Scripts Write applies across the account. Restrict delivery
+      to the private inbox-signal-content Worker.
+
+secrets:
+  - id: inbox-signal-deploy
+    name: CLOUDFLARE_API_TOKEN
+    sensitive: true
+    system_of_record:
+      kind: doppler
+      config: ops_inbox_signal_deploy
+      name: CLOUDFLARE_API_TOKEN
+    consumers: []
+    rotation_owner: platform-operations
+    creation:
+      mode: extension
+      extension: cloudflare-account-token
+      checkpoint: provision-inbox-signal-deploy
+      token_name: hq-inbox-signal-deploy
+      permission_groups:
+        - id: e086da7e2179491d91ee5f35b3ca210a
+          name: Workers Scripts Write

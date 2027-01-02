@@ -12,6 +12,15 @@ blueprint:
             type: part_of
         source_paths:
           - packages/inbox-signal-data
+      - id: component:inbox-signal/inbox-signal
+        kind: component
+        name: Inbox Signal infrastructure
+        project: project:inbox-signal
+        relations:
+          - target: system:inbox-signal/application
+            type: part_of
+        source_paths:
+          - infra/inbox-signal
       - id: component:inbox-signal/publication
         kind: component
         name: Inbox Signal publication
@@ -27,6 +36,7 @@ blueprint:
       name: Inbox Signal
       project: project:inbox-signal
       source_paths:
+        - infra/inbox-signal
         - packages/inbox-signal-data
         - ui/content/projects/inbox-signal
   components:
@@ -35,6 +45,27 @@ blueprint:
       name: Inbox Signal data
       path: packages/inbox-signal-data
       stable_id: component:inbox-signal/data
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: inbox-signal
+      kind: terraform-root
+      name: Inbox Signal infrastructure
+      path: infra/inbox-signal
+      stable_id: component:inbox-signal/inbox-signal
       tasks:
         - disposition: inherited
           name: build
@@ -78,7 +109,7 @@ blueprint:
         - disposition: delegated
           name: typecheck-or-compile
           target: //ui:typecheck
-  effective_at: 2026-12-31 19:00:00+00:00
+  effective_at: 2027-01-01 21:39:00+00:00
   fulfillment_checkpoints: []
   nix:
     enabled: false
@@ -86,6 +117,7 @@ blueprint:
     enabled: false
   ownership:
     owned_paths:
+      - infra/inbox-signal
       - packages/inbox-signal-data
       - ui/content/projects/inbox-signal
     structural_edits:

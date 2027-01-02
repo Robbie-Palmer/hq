@@ -216,6 +216,9 @@ spec:
             - name: gpu-benchmark-kubernetes-api
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
+            - name: inbox-signal-status
+              mountPath: /run/vector-inbox-signal
+              readOnly: true
             - name: pathologize-image-import
               mountPath: /run/vector-pathologize-image-import
               readOnly: true
@@ -415,6 +418,10 @@ spec:
             - name: docker-data
               mountPath: /home/rootless/.local/share/docker
       volumes:
+        - name: inbox-signal-status
+          hostPath:
+            path: /run/vector-inbox-signal
+            type: DirectoryOrCreate
         - name: pathologize-image-import
           hostPath:
             path: /run/vector-pathologize-image-import

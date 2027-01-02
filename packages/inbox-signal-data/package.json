@@ -14,13 +14,14 @@
     "db:generate": "bash ../../scripts/generate-drizzle-migration.sh",
     "db:migrate": "drizzle-kit migrate",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --mode coverage --coverage",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.0",
-    "object-storage": "workspace:*"
+    "object-storage": "workspace:*",
+    "postal-mime": "4.3.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.0",
@@ -28,7 +29,15 @@
     "@vitest/coverage-v8": "^5.0.0",
     "drizzle-kit": "^0.31.0",
     "drizzle-tooling": "workspace:*",
+    "esbuild": "0.28.2",
+    "imapflow": "2.16.0",
+    "jose": "^6.2.19",
+    "miniflare": "5.20261217.1",
+    "postgres": "^3.4.5",
+    "tsx": "^4.23.12",
     "typescript": "^6.0.0",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "wrangler": "^4",
+    "zod": "^4.6.7"
   }
 }

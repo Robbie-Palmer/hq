@@ -154,5 +154,14 @@ export async function purgeAndVerifyEncryptedObject(
   bucket: EncryptedObjectBucket,
   key: string,
 ): Promise<void> {
-  await purgeAndVerifyObject(bucket, key, `${objectRoot}/`);
+  const prefix = `${objectRoot}/`;
+  if (!key.startsWith(prefix)) {
+    throw new Error("Refusing to purge an object outside the allowed prefix");
+  }
+  try {
+    await purgeAndVerifyObject(bucket, key, prefix);
+  } catch {
+    // Provider errors and verification failures may include the full object key.
+    throw new Error("Inbox Signal object purge could not be verified");
+  }
 }

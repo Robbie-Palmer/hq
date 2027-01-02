@@ -40,3 +40,92 @@ run = "pnpm db:migrate"
 [tasks.check]
 description = "Check Inbox Signal data contracts"
 depends = ["typecheck", "test", "test:integration", "db:check"]
+
+[tasks."proton:status"]
+description = "Read aggregate Proton INBOX counts on Vector with explicit --live-status"
+run = "node scripts/proton-status.ts"
+
+[tasks."lifecycle:local"]
+description = "Rehearse synthetic deletion and restore with disposable local stores"
+depends = ["install"]
+run = "node --import tsx scripts/rehearsal/run.ts local"
+
+[tasks."lifecycle:cloud"]
+description = "Rehearse with disposable Neon branches and synthetic ciphertext in private R2"
+depends = ["install"]
+run = "bash scripts/rehearsal/cloud.sh"
+
+[tasks."production:initialize"]
+description = "Initialize only empty Inbox Signal production stores and verify retention"
+depends = ["install"]
+run = "bash scripts/production/controls.sh initialize"
+
+[tasks."production:verify"]
+description = "Read back production retention and audit controls without reading mailbox rows"
+depends = ["install"]
+run = "bash scripts/production/controls.sh verify"
+
+[tasks."production:key:init"]
+env = { INBOX_SIGNAL_DOPPLER = "{{tools.doppler.path}}/doppler" }
+description = "Create a masked v1 wrapping key only in the empty isolated production config"
+run = "node --import tsx scripts/production/key.ts initialize"
+
+[tasks."production:key:verify"]
+env = { INBOX_SIGNAL_DOPPLER = "{{tools.doppler.path}}/doppler" }
+description = "Check the standalone production config and key name without fetching the value"
+run = "node --import tsx scripts/production/key.ts verify"
+
+[tasks."production:worker:check"]
+description = "Bundle the synthetic-only Worker without uploading it"
+depends = ["install"]
+run = "WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run --config scripts/production/wrangler.jsonc"
+
+[tasks."production:identity:verify"]
+description = "Verify the Inbox Signal account token and Workers API access without making changes"
+run = "doppler run --no-fallback --project personal-site --config ops_inbox_signal_deploy --only-secrets CLOUDFLARE_API_TOKEN -- node scripts/production/deploy-identity.mjs"
+
+[tasks."production:worker:deploy"]
+description = "Deploy the private synthetic content Worker without a trigger"
+depends = ["production:identity:verify", "production:key:verify", "production:verify", "production:worker:check", "check"]
+run = "bash scripts/production/deploy-worker.sh"
+
+[tasks."production:worker:verify"]
+description = "Check the deployed Worker, private bindings and disabled triggers without invoking it"
+run = "doppler run --no-fallback --project personal-site --config ops_inbox_signal_deploy --only-secrets CLOUDFLARE_API_TOKEN -- node scripts/production/verify-worker.ts"
+
+[tasks."production:diagnostics:verify"]
+description = "Verify synthetic-only operational objects without reading archive content"
+depends = ["install", "production:worker:verify"]
+run = "bash scripts/production/controls.sh diagnostics"
+
+[tasks."lifecycle:cloud:dvc"]
+description = "Exercise an isolated DVC R2 prefix and two caches with scoped credentials on stdin"
+run = "bash scripts/rehearsal/cloud.sh cloud-dvc"
+
+[tasks."lifecycle:service:local"]
+description = "Verify signed owner grants, durable object recovery and read-only IMAP locally"
+depends = ["install"]
+run = "INBOX_SIGNAL_LOCAL_DVC=1 pnpm test:integration tests/private-archive.integration.test.ts tests/content-service.integration.test.ts tests/imap-reader.integration.test.ts"
+
+[tasks."lifecycle:deployed"]
+env = { INBOX_SIGNAL_DOPPLER = "{{tools.doppler.path}}/doppler" }
+description = "Verify the deployed private service with signed synthetic operations and isolated DVC credentials on stdin"
+run = "bash scripts/rehearsal/cloud.sh deployed"
+
+[tasks."proton:mac"]
+description = "Verify the signed Mac Bridge listener with --preflight or check INBOX once with --live-status"
+run = "node --import tsx scripts/production/mac-status.ts"
+
+[tasks."proton:import"]
+description = "Import only a separately authorized Mac INBOX batch with --import-approved"
+run = "node --import tsx scripts/private/mac-import.ts"
+
+[tasks."lifecycle:ingestion"]
+description = "Rehearse the bounded Proton import in local workerd and PostgreSQL"
+depends = ["install"]
+run = "pnpm test:integration tests/private-archive.integration.test.ts"
+
+[tasks."production:migrate:proton"]
+description = "Apply only the Proton provider migration after verifying production history and controls"
+depends = ["install"]
+run = "bash scripts/production/controls.sh proton-migration"

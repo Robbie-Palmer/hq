@@ -14,6 +14,10 @@ components:
     kind: "typescript-package"
     template_ownership: "project"
     migration_name: "inbox-signal-data"
+  - id: "inbox-signal"
+    name: "Inbox Signal infrastructure"
+    kind: "terraform-root"
+    template_ownership: "project"
 
 layers:
   - layer: "governance"

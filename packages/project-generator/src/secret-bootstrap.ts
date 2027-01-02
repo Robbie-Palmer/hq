@@ -740,6 +740,8 @@ async function resolveSecretValue(
       `Secret '${secret.id}' requires unavailable source extension '${secret.creation.extension}'`,
     );
   }
+  // Avoid minting a live credential when there is no writer for its destination.
+  dopplerWriter(plan, secret, input.environment);
   const source = await extension({
     plan,
     secret,
@@ -789,13 +791,11 @@ export const runBootstrapCommand: BootstrapCommandRunner = async (input) => {
   }
 };
 
-async function writeDopplerSecret(
+function dopplerWriter(
   plan: SecretBootstrapPlan,
   secret: BootstrapSecret,
-  value: string,
-  runCommand: BootstrapCommandRunner,
   environment: Readonly<Record<string, string | undefined>>,
-): Promise<void> {
+): string {
   const identity = plan.identities.doppler;
   const config = identity.configs.find(
     ({ name }) => name === secret.system_of_record.config,
@@ -805,7 +805,17 @@ async function writeDopplerSecret(
       `Doppler config '${secret.system_of_record.config}' has no declared credential`,
     );
   }
-  const token = requiredEnvironmentValue(environment, config.token_env);
+  return requiredEnvironmentValue(environment, config.token_env);
+}
+
+async function writeDopplerSecret(
+  plan: SecretBootstrapPlan,
+  secret: BootstrapSecret,
+  value: string,
+  runCommand: BootstrapCommandRunner,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<void> {
+  const token = dopplerWriter(plan, secret, environment);
   await runCommand({
     command: "doppler",
     args: [
@@ -813,7 +823,7 @@ async function writeDopplerSecret(
       "set",
       secret.system_of_record.name,
       "--project",
-      identity.project,
+      plan.identities.doppler.project,
       "--config",
       secret.system_of_record.config,
       "--visibility",

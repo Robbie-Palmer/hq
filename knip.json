@@ -15,6 +15,7 @@
         "homelab/scripts/codex-add-provider.mjs",
         "homelab/finance-signoff/{gate,key,pi,register,vector,*.test}.mjs",
         "homelab/tests/**/*.test.ts",
+        "infra/inbox-signal/scripts/stores.mjs",
         "infra/oci-registry-spike/scripts/{contract-fixtures,trust}.mjs",
         "infra/project-modules/examples/minimal-bootstrap/scripts/*.ts",
         "scripts/launch-work-graph-agent.ts",
@@ -55,6 +56,13 @@
     "packages/agent-auth-mcp": {},
     "packages/agent-coordinator-domain": {},
     "packages/ai-review-domain": {},
+    "packages/inbox-signal-data": {
+      "entry": [
+        "scripts/production/deploy-identity.mjs",
+        "tests/workerd-harness.ts"
+      ],
+      "ignoreBinaries": ["openssl", "ssh-keygen"]
+    },
     "packages/project-generator": {
       "entry": ["src/cli.ts"],
       "ignoreBinaries": ["copier"]
