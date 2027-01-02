@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -14,24 +15,21 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 const NoticeHost = createContext<HTMLDivElement | null | undefined>(undefined);
-const SyncDisclosure = createContext<
-  | (ReturnType<typeof useSyncDisclosure> & {
-      register: (node: HTMLDivElement | null) => void;
-    })
-  | null
->(null);
+const SyncDisclosure = createContext<ReturnType<
+  typeof useSyncDisclosure
+> | null>(null);
 
 export function RecipeNotices({ children }: Readonly<{ children: ReactNode }>) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const disclosure = useSyncDisclosure();
+  const disclosure = useSyncDisclosure(setHost);
   return (
-    <SyncDisclosure.Provider value={{ ...disclosure, register: setHost }}>
+    <SyncDisclosure.Provider value={disclosure}>
       <NoticeHost.Provider value={host}>{children}</NoticeHost.Provider>
     </SyncDisclosure.Provider>
   );
 }
 
-function useSyncDisclosure() {
+function useSyncDisclosure(register: (node: HTMLDivElement | null) => void) {
   const details = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const openSyncStatus = useCallback(() => {
@@ -66,7 +64,10 @@ function useSyncDisclosure() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, [open]);
-  return { details, open, setOpen, openSyncStatus };
+  return useMemo(
+    () => ({ details, open, setOpen, openSyncStatus, register }),
+    [open, openSyncStatus, register],
+  );
 }
 
 export function RecipeSyncButton() {
