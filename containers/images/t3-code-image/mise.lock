@@ -3,19 +3,21 @@
 lockfile_version = 1
 
 [[tools.doppler]]
-version = "3.76.6"
+version = "3.77.1"
 backend = "github:DopplerHQ/cli"
-specifiers = ["3.76.6"]
+specifiers = ["3.77.1"]
 
 [tools.doppler."platforms.linux-x64"]
-checksum = "sha256:67e4e020761adf3ffe5a030712d61721b4e2752182670bf90de5a2a88e4961e3"
-url = "https://github.com/DopplerHQ/cli/releases/download/3.76.6/doppler_3.76.6_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/DopplerHQ/cli/releases/assets/580040608"
+checksum = "sha256:001f89a42629f9cb827cd86683c4c2dbf87c6299a8d6130643b98044bf5ed80a"
+checksum_source = "mise-versions"
+url = "https://github.com/DopplerHQ/cli/releases/download/3.77.1/doppler_3.77.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/DopplerHQ/cli/releases/assets/666340974"
 
 [tools.doppler."platforms.macos-arm64"]
-checksum = "sha256:0023854e5e19a871234b9b705287483265eb65a64c0560b3eaafa7143ecc4e4b"
-url = "https://github.com/DopplerHQ/cli/releases/download/3.76.6/doppler_3.76.6_macOS_arm64.tar.gz"
-url_api = "https://api.github.com/repos/DopplerHQ/cli/releases/assets/580040607"
+checksum = "sha256:e0033d287811de122e7a353a4d548f72ff3103b3010147ce80299f28b5313df2"
+checksum_source = "mise-versions"
+url = "https://github.com/DopplerHQ/cli/releases/download/3.77.1/doppler_3.77.1_macOS_arm64.tar.gz"
+url_api = "https://api.github.com/repos/DopplerHQ/cli/releases/assets/666340971"
 
 [[tools."github:jdx/mise"]]
 version = "2026.10.0"
