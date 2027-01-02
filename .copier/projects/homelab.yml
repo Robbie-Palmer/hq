@@ -75,7 +75,6 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/hosts
           - nix
       - id: component:homelab/kubernetes-apps
         kind: component
@@ -110,6 +109,15 @@ blueprint:
         source_paths:
           - kubernetes/schemas
           - kubernetes/scripts
+      - id: component:homelab/mac-mini
+        kind: component
+        name: Mac mini services
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - shell/apps/mac-mini
       - id: component:homelab/operations
         kind: component
         name: Home Lab operations
@@ -140,7 +148,6 @@ blueprint:
         - homelab/README.md
         - homelab/docs
         - homelab/finance-signoff
-        - homelab/hosts
         - homelab/mise.toml
         - homelab/scripts
         - homelab/tests
@@ -158,6 +165,7 @@ blueprint:
         - kubernetes/scripts
         - nix
         - python/apps/virgin-tv-remote
+        - shell/apps/mac-mini
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
         - ui/content/projects/homelab
@@ -294,7 +302,7 @@ blueprint:
         - disposition: inherited
           name: typecheck-or-compile
       template_ownership: project
-  effective_at: 2027-01-02 11:30:00+00:00
+  effective_at: 2027-01-02 15:30:00+00:00
   fulfillment_checkpoints: []
   nix:
     allow_unlocked_production_builds: false

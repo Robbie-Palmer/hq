@@ -1,0 +1,141 @@
+[tasks.bootstrap]
+description = "Install dependencies and deploy the Jellyfin stack"
+run = "bash jellyfin/scripts/bootstrap.sh"
+
+[tasks.provision]
+description = "Complete the Jellyfin wizard and create media libraries"
+run = "bash jellyfin/scripts/provision.sh"
+
+[tasks.status]
+description = "Show the state of the Jellyfin stack"
+dir = "jellyfin"
+run = "docker compose ps"
+
+[tasks.up]
+description = "Create and start the Jellyfin stack"
+dir = "jellyfin"
+run = ["bash ../check-state.sh jellyfin", "docker compose up -d"]
+
+[tasks.down]
+description = "Stop the Jellyfin stack"
+dir = "jellyfin"
+run = "docker compose down"
+
+[tasks.restart]
+description = "Restart the Jellyfin container"
+dir = "jellyfin"
+run = "docker compose restart"
+
+[tasks.logs]
+description = "Follow the Jellyfin logs"
+dir = "jellyfin"
+run = "docker compose logs -f --tail=100"
+
+[tasks.pull]
+description = "Pull the configured image and recreate the container"
+dir = "jellyfin"
+run = ["bash ../check-state.sh jellyfin", "docker compose up -d --pull always"]
+
+[tasks.probe]
+description = "Smoke-test media files: real container/codecs, client compatibility, optional preview clip"
+run = "bash jellyfin/scripts/probe.sh"
+
+[tasks.verify]
+description = "Check the Jellyfin health endpoint"
+run = 'curl -fsS "http://localhost:${JELLYFIN_PORT:-8096}/health" && echo "Jellyfin is healthy"'
+
+[tasks.sb-bootstrap]
+description = "Install dependencies and deploy the SilverBullet stack"
+run = "bash silverbullet/scripts/bootstrap.sh"
+
+[tasks.sb-status]
+description = "Show the state of the SilverBullet stack"
+dir = "silverbullet"
+run = "docker compose ps"
+
+[tasks.sb-up]
+description = "Create and start the SilverBullet stack"
+dir = "silverbullet"
+run = ["bash ../check-state.sh silverbullet", "docker compose up -d"]
+
+[tasks.sb-down]
+description = "Stop the SilverBullet stack"
+dir = "silverbullet"
+run = "docker compose down"
+
+[tasks.sb-restart]
+description = "Restart the SilverBullet container"
+dir = "silverbullet"
+run = "docker compose restart"
+
+[tasks.sb-logs]
+description = "Follow the SilverBullet logs"
+dir = "silverbullet"
+run = "docker compose logs -f --tail=100"
+
+[tasks.sb-pull]
+description = "Pull the configured image and recreate the container"
+dir = "silverbullet"
+run = ["bash ../check-state.sh silverbullet", "docker compose up -d --pull always"]
+
+[tasks.sb-verify]
+description = "Check the SilverBullet health endpoint"
+run = 'curl -sS -o /dev/null "http://localhost:${SB_PORT:-3001}/" && echo "SilverBullet is healthy"'
+
+[tasks.bm-bootstrap]
+description = "Install uv, Basic Memory CLI, and register the knowledge project"
+run = "bash basic-memory/scripts/bootstrap.sh"
+
+[tasks.bm-status]
+description = "Show Basic Memory sync status"
+run = "PATH=\"$HOME/.local/bin:$PATH\" bm status"
+
+[tasks.bm-reset]
+description = "Rebuild the Basic Memory index from Markdown files"
+run = "PATH=\"$HOME/.local/bin:$PATH\" bm reset"
+
+[tasks.media-bootstrap]
+description = "Install dependencies and deploy the media automation stack"
+run = "bash media-automation/scripts/bootstrap.sh"
+
+[tasks.media-provision]
+description = "Wire Prowlarr, Sonarr, Radarr, and qBittorrent together via their APIs"
+run = "bash media-automation/scripts/provision.sh"
+
+[tasks.media-status]
+description = "Show the state of the media automation stack"
+dir = "media-automation"
+run = "docker compose ps"
+
+[tasks.media-up]
+description = "Create and start the media automation stack"
+dir = "media-automation"
+run = ["bash ../check-state.sh media-automation", "docker compose up -d"]
+
+[tasks.media-down]
+description = "Stop the media automation stack"
+dir = "media-automation"
+run = "docker compose down"
+
+[tasks.media-restart]
+description = "Restart the media automation containers"
+dir = "media-automation"
+run = "docker compose restart"
+
+[tasks.media-logs]
+description = "Follow the media automation logs"
+dir = "media-automation"
+run = "docker compose logs -f --tail=100"
+
+[tasks.media-pull]
+description = "Pull the configured images and recreate the containers"
+dir = "media-automation"
+run = ["bash ../check-state.sh media-automation", "docker compose up -d --pull always"]
+
+[tasks.media-verify]
+description = "Check the health of all four media automation services"
+run = "bash media-automation/scripts/verify.sh"
+
+[tasks.test]
+description = "Verify Mac service state migration and launchd targets without contacting the host"
+run = "bash test.sh"

@@ -140,8 +140,8 @@ case "${action}" in
       scripts/load-home-virgin-tv-image.sh \
       scripts/recover-home-virgin-tv-session.sh \
       scripts/store-home-virgin-tv-credentials.sh \
-      hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh \
-      hosts/mac-mini/virgin-tv-remote/scripts/port-forward.sh \
+      ../shell/apps/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh \
+      ../shell/apps/mac-mini/virgin-tv-remote/scripts/port-forward.sh \
       "${app_dir}/run-tests.sh" \
       tests/home-virgin-tv-session-recovery.test.sh \
       tests/home-virgin-tv-credentials.test.sh \
@@ -150,7 +150,7 @@ case "${action}" in
     done
     if [[ $(uname -s) == Darwin ]]; then
       plutil -lint \
-        hosts/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
+        ../shell/apps/mac-mini/virgin-tv-remote/launchd/homelab.virgin-tv-tunnel.plist
     fi
     bash tests/home-virgin-tv-secret.test.sh
     bash tests/home-virgin-tv-credentials.test.sh
@@ -188,10 +188,10 @@ case "${action}" in
     apply_overlay apply
     kubectl --context "${context}" --namespace virgin-tv-remote \
       rollout status deployment/virgin-tv-remote --timeout=180s
-    bash hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh
+    bash ../shell/apps/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh
     curl --retry 10 --retry-delay 2 --retry-connrefused \
       --fail --silent --show-error http://127.0.0.1:30775/readyz >/dev/null
-    bash hosts/mac-mini/tailscale-serve/scripts/re-apply.sh
+    bash ../shell/apps/mac-mini/tailscale-serve/scripts/re-apply.sh
     ;;
   status)
     export KUBECONFIG="${HOME_KUBECONFIG:-$HOME/.kube/config}"

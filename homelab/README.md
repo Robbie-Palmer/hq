@@ -1,5 +1,7 @@
 # Home Lab (code-as-config)
 
+Before updating an existing Mac mini, follow the [service migration instructions](../shell/apps/mac-mini/README.md).
+
 Host provisioning and recovery follow the
 [NixOS host lifecycle contract](../docs/contracts/nixos-host-lifecycle.md).
 
@@ -1216,7 +1218,7 @@ The bootstrap will:
 Edit `SB_USER` in the `.env` file before the second run:
 
 ```bash
-printf 'SB_USER=%s:%s\n' "$(whoami)" "$(openssl rand -base64 18)" >> hosts/mac-mini/silverbullet/.env
+printf 'SB_USER=%s:%s\n' "$(whoami)" "$(openssl rand -base64 18)" >> ../shell/apps/mac-mini/silverbullet/.env
 ```
 
 ### SilverBullet Tailscale Serve
@@ -1268,7 +1270,7 @@ mise run //homelab:sb-verify
 - **SilverBullet health is watched too.** The media-automation keep-running
   agent reports the SilverBullet container's Docker health as a Netdata gauge,
   and the shared
-  [`media_automation.conf`](hosts/mac-mini/netdata/health.d/media_automation.conf)
+  [`media_automation.conf`](../shell/apps/mac-mini/netdata/health.d/media_automation.conf)
   alarm file raises a Slack alert if it stays unhealthy or exits.
 
 ## Basic Memory on the Mac mini

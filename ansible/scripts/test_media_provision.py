@@ -7,8 +7,8 @@ from unittest import mock
 
 PROVISION_PATH = (
     pathlib.Path(__file__).parents[2]
-    / "homelab"
-    / "hosts"
+    / "shell"
+    / "apps"
     / "mac-mini"
     / "media-automation"
     / "scripts"

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 homelab_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-installer="${homelab_root}/hosts/mac-mini/virgin-tv-remote/scripts/install-tunnel.sh"
+installer="$(cd "${homelab_root}/../shell/apps/mac-mini/virgin-tv-remote/scripts" && pwd)/install-tunnel.sh"
 fixture_root=$(mktemp -d)
 fixture_home="${fixture_root}/home&family"
 fixture_bin="${fixture_root}/bin"
@@ -26,12 +26,12 @@ PATH="${fixture_bin}:/usr/bin:/bin" \
 
 installed_plist="${fixture_home}/Library/LaunchAgents/homelab.virgin-tv-tunnel.plist"
 plutil -lint "${installed_plist}" >/dev/null
-if grep -q '__HOME__\|__HOMELAB_ROOT__\|__KUBECONFIG__\|__KUBE_CONTEXT__' \
+if grep -q '__HOME__\|__MAC_MINI_ROOT__\|__KUBECONFIG__\|__KUBE_CONTEXT__' \
   "${installed_plist}"; then
   echo "Installed plist contains an unresolved placeholder" >&2
   exit 1
 fi
-grep -q 'port-forward.sh' "${installed_plist}"
+[[ $(plutil -extract ProgramArguments.1 raw -o - "${installed_plist}") == "${installer%/*}/port-forward.sh" ]]
 grep -q 'home&amp;family/.kube/config' "${installed_plist}"
 grep -q 'colima&amp;homelab-k3s' "${installed_plist}"
 grep -q '^bootout ' "${trace}"

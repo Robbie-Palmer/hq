@@ -30,7 +30,7 @@
       "customType": "regex",
       "description": "Track annotated versions in homelab shell scripts",
       "managerFilePatterns": [
-        "/^(?:homelab|ansible|kubernetes)/.+\\.sh$/"
+        "/^(?:homelab|ansible|kubernetes|shell/apps/mac-mini)/.+\\.sh$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+[A-Z][A-Z0-9_]*=\"(?<currentValue>[^\"]+)\""
@@ -52,7 +52,7 @@
       "customType": "regex",
       "description": "Track homelab container image pins expressed as compose variable defaults (${SVC_VERSION:-tag})",
       "managerFilePatterns": [
-        "/homelab/hosts/mac-mini/.+/docker-compose\\.yml$/"
+        "/shell/apps/mac-mini/.+/docker-compose\\.yml$/"
       ],
       "matchStrings": [
         "image:\\s*(?<depName>[a-z0-9./-]+):\\$\\{(?:PROWLARR|SONARR|RADARR|QBITTORRENT|JELLYFIN|RECYCLARR)_VERSION:-(?<currentValue>[^}]+)\\}"
@@ -490,6 +490,7 @@
       ],
       "matchFileNames": [
         "homelab/**/*.sh",
+        "shell/apps/mac-mini/**/*.sh",
         "nix/**/*.sh",
         "ansible/**/*.sh",
         "kubernetes/**/*.sh"

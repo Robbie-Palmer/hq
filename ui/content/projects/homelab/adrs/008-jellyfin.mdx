@@ -37,7 +37,7 @@ holds the photo backup), served only over the home network/tailnet, not
 exposed publicly.
 
 The server runs in **Docker Compose** under **colima** on the hub, declared
-as code in `homelab/hosts/mac-mini/jellyfin/` in this repo. The image is
+as code in `shell/apps/mac-mini/jellyfin/` in this repo. The image is
 pinned, the media library is mounted read-only from the 10TB HDD, and a
 launchd agent keeps the stack running across reboots. It's managed with mise
 (`mise run //homelab:...`), so upgrades are a version bump plus a recompose.

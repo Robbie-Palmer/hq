@@ -3,21 +3,28 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>homelab.tailscale-serve</string>
+    <string>homelab.media</string>
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>__HOMELAB_ROOT__/hosts/mac-mini/tailscale-serve/scripts/re-apply.sh</string>
+        <string>__MAC_MINI_ROOT__/media-automation/scripts/keep-running.sh</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
-    <key>StartInterval</key>
-    <integer>300</integer>
+    <key>KeepAlive</key>
+    <true/>
     <key>ProcessType</key>
     <string>Background</string>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>__HOME__</string>
+    </dict>
     <key>StandardOutPath</key>
-    <string>__HOME__/Library/Logs/homelab/tailscale-serve.out.log</string>
+    <string>/tmp/homelab.media.out.log</string>
     <key>StandardErrorPath</key>
-    <string>__HOME__/Library/Logs/homelab/tailscale-serve.err.log</string>
+    <string>/tmp/homelab.media.err.log</string>
 </dict>
 </plist>

@@ -41,7 +41,6 @@ source_groups:
   - id: "hosts"
     name: "Home Lab host configurations"
     paths:
-      - "homelab/hosts"
       - "nix"
   - id: "kubernetes-apps"
     name: "Kubernetes workloads"
@@ -61,6 +60,10 @@ source_groups:
     paths:
       - "kubernetes/schemas"
       - "kubernetes/scripts"
+  - id: "mac-mini"
+    name: "Mac mini services"
+    paths:
+      - "shell/apps/mac-mini"
   - id: "operations"
     name: "Home Lab operations"
     paths:

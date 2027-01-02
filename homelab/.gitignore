@@ -5,6 +5,8 @@ hosts/mac-mini/media-automation/.env
 # Runtime state that exists only on the hub (Jellyfin config, metadata, cache)
 hosts/mac-mini/jellyfin/data/
 hosts/mac-mini/media-automation/data/
+hosts/mac-mini/silverbullet/.env
+hosts/mac-mini/silverbullet/data/
 
 # Protect local overrides and facts left by pre-migration checkouts
 ansible/.facts/

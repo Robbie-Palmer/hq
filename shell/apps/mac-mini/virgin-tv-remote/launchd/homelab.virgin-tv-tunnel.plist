@@ -3,28 +3,25 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>homelab.jellyfin</string>
+    <string>homelab.virgin-tv-tunnel</string>
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>__HOMELAB_ROOT__/hosts/mac-mini/jellyfin/scripts/keep-running.sh</string>
+        <string>__MAC_MINI_ROOT__/virgin-tv-remote/scripts/port-forward.sh</string>
+        <string>__KUBECONFIG__</string>
+        <string>__KUBE_CONTEXT__</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
     <true/>
-    <key>ProcessType</key>
-    <string>Background</string>
     <key>ThrottleInterval</key>
     <integer>10</integer>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>HOME</key>
-        <string>__HOME__</string>
-    </dict>
+    <key>ProcessType</key>
+    <string>Background</string>
     <key>StandardOutPath</key>
-    <string>/tmp/homelab.jellyfin.out.log</string>
+    <string>__HOME__/Library/Logs/homelab/virgin-tv-tunnel.out.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/homelab.jellyfin.err.log</string>
+    <string>__HOME__/Library/Logs/homelab/virgin-tv-tunnel.err.log</string>
 </dict>
 </plist>

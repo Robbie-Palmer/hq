@@ -3,7 +3,7 @@
 set -euo pipefail
 
 homelab_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-script="${homelab_root}/hosts/mac-mini/tailscale-serve/scripts/re-apply.sh"
+script="${homelab_root}/../shell/apps/mac-mini/tailscale-serve/scripts/re-apply.sh"
 fixture_root="$(mktemp -d)"
 trace_file="${fixture_root}/serve.trace"
 mock_tailscale="${fixture_root}/tailscale"

@@ -2366,7 +2366,6 @@ catalog:
         - homelab/README.md
         - homelab/docs
         - homelab/finance-signoff
-        - homelab/hosts
         - homelab/mise.toml
         - homelab/scripts
         - homelab/tests
@@ -2384,6 +2383,7 @@ catalog:
         - kubernetes/scripts
         - nix
         - python/apps/virgin-tv-remote
+        - shell/apps/mac-mini
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
         - ui/content/projects/homelab
@@ -2438,7 +2438,6 @@ catalog:
       name: Home Lab host configurations
       project: project:homelab
       source_paths:
-        - homelab/hosts
         - nix
       relations:
         - type: part_of
@@ -2626,6 +2625,15 @@ catalog:
       relations:
         - type: part_of
           target: system:inbox-signal/application
+    - id: component:homelab/mac-mini
+      kind: component
+      name: Mac mini services
+      project: project:homelab
+      source_paths:
+        - shell/apps/mac-mini
+      relations:
+        - type: part_of
+          target: system:homelab/infrastructure
 layers:
   - slug: "base"
     title: "Base"
