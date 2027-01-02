@@ -1,0 +1,26 @@
+manifestVersion: 1.0.0
+package:
+  name: bounded-model
+  version: 0.1.0
+  description: Deterministic 16 MiB model fixture for OCI registry interoperability
+model:
+  name: bounded-model
+  path: model.bin
+  framework: test-fixture
+  license: Apache-2.0
+
+  parts:
+    - name: configuration
+      type: config
+      path: config.json
+code:
+  - path: predict.py
+datasets:
+  - name: training-reference
+    path: reference.json
+docs:
+  - path: README.md
+  - path: evaluation.json
+  - path: dvc.lock
+  - path: uv.lock
+  - path: model-manifest.json

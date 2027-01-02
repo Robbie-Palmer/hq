@@ -25,7 +25,7 @@ chmod +x "${fixture_bin}/kubectl" "${fixture_bin}/curl"
 fixture_path="${fixture_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 (
   app="${fixture_root}/python/apps/virgin-tv-remote"
-  mkdir -p "${fixture_root}/homelab/k3s/overlays" "${app}/test-results"
+  mkdir -p "${fixture_root}/homelab" "${fixture_root}/kubernetes/overlays" "${app}/test-results"
   cd "${fixture_root}/homelab"
   export PATH="${fixture_path}"
   unset VIRGIN_TV_IMAGE_TAG

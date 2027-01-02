@@ -222,7 +222,13 @@ component_kinds:
     description: "A reusable Kubernetes package consumed by one or more applications."
     technology: "kubernetes"
     directory: "kubernetes/packages/{component}"
-    migration_directories: [ "homelab/k3s/components/{component}" ]
+    mise_config_root: true
+    pnpm_workspace_package: false
+    task_ownership: inherited
+  - id: "kubernetes-overlays"
+    description: "Deployment overlays composing Kubernetes applications and reusable packages."
+    technology: "kubernetes"
+    directory: "kubernetes/overlays"
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited

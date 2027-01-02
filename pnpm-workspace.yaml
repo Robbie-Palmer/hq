@@ -130,7 +130,7 @@ peerDependencyRules:
 # runtime. The package patch restores the removed isTag export from domhandler
 # for those 3.x consumers without changing domutils behavior.
 overrides:
-  '@cloudflare/workers-types': '5.20261223.1'
+  '@cloudflare/workers-types': '5.20261227.1'
   '@electric-sql/pglite': '^0.6.0'
   '@esbuild-kit/core-utils>esbuild': '^0.28.0'
   '@vitest/mocker@>=2.1.0-beta.7 <4.1.12': '4.1.12'

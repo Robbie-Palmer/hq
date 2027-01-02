@@ -56,7 +56,7 @@ const ModelPackConfigSchema = z.object({
     format: z.literal("safetensors"),
     capabilities: z.object({
       inputTypes: z.tuple([z.literal("text")]),
-      outputTypes: z.tuple([z.literal("token-labels")]),
+      outputTypes: z.tuple([z.literal("other")]),
     }).strict(),
   }).strict(),
   modelfs: z.object({
@@ -85,6 +85,7 @@ const ModelPackManifestSchema = z.object({
     "org.opencontainers.image.revision": z.literal(MODEL_REVISION),
     "org.opencontainers.image.licenses": z.literal("Apache-2.0"),
     "me.robbiepalmer.model.usage": z.literal("evaluation-only"),
+    "me.robbiepalmer.model.output": z.literal("token-labels"),
     "me.robbiepalmer.modelpack.spec-version": z.literal("v0.0.7"),
   }).strict(),
 }).strict();
