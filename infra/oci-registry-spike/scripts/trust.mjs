@@ -2,13 +2,31 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-const [, , kind, repository, digest, revision, ca] = process.argv;
-const reference = repository + "@" + digest;
+const [, , kind, port, digest, revision] = process.argv;
+assert(["image", "chart", "worker", "npm", "model"].includes(kind));
+assert.match(port, /^[1-9][0-9]{0,4}$/);
+assert(Number(port) <= 65535);
+assert.match(revision, /^[a-f0-9]{40}$/);
+const repository = "127.0.0.1:" + Number(port) + "/spike/" + (kind === "model" ? "modelpack" : "trust");
+function pin(value) {
+  assert.match(value, /^sha256:[a-f0-9]{64}$/);
+  return repository + "@" + value;
+}
+const reference = pin(digest);
+const oras = fileURLToPath(new URL("../.cache/bin/oras", import.meta.url));
+const cosign = fileURLToPath(new URL("../.cache/bin/cosign", import.meta.url));
+const env = { PATH: "/usr/bin:/bin", HOME: process.env.HOME, COSIGN_PASSWORD: "" };
+const ca = "../server.crt";
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const json = (value) => Buffer.from(JSON.stringify(value));
-const oras = (...args) => execFileSync("oras", [...args, "--ca-file", ca]);
-const fetchManifest = (pin) => oras("manifest", "fetch", pin);
+function fetchManifest(value) {
+  return execFileSync(oras, ["manifest", "fetch", "--ca-file", ca, "--", pin(value)], { env });
+}
+function fetchBlob(value) {
+  return execFileSync(oras, ["blob", "fetch", "--ca-file", ca, "-o", "-", "--", pin(value)], { env });
+}
 const evidenceType = "application/vnd.pep.trust.fixture.v1";
 const bundle = "application/vnd.dev.sigstore.bundle.v0.3+json";
 const types = {
@@ -24,7 +42,7 @@ const subject = [{ name: repository, digest: { sha256: digest.slice(7) } }];
 const statement = (predicateType, predicate) => ({
   _type: "https://in-toto.io/Statement/v1", subject, predicateType, predicate,
 });
-const root = fetchManifest(reference);
+const root = fetchManifest(digest);
 assert.equal("sha256:" + hash(root), digest);
 const manifest = JSON.parse(root);
 const created = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -56,21 +74,23 @@ const receipt = json(statement("https://robbiepalmer.me/pep/promotion/v1", {
 }));
 function sign(name, output, key) {
   // Disposable keys only. No private inventory or hashes go to a public log.
-  execFileSync("cosign", ["sign-blob", "--key", "../" + key + ".key",
-    "--use-signing-config=false", "--tlog-upload=false", "--bundle", output, "-y", name]);
+  execFileSync(cosign, ["sign-blob", "--key", "../" + key + ".key",
+    "--use-signing-config=false", "--tlog-upload=false", "--bundle", output, "-y", "--", name], { env });
 }
 for (const [name, data] of Object.entries({ sbom, tests, provenance, receipt })) writeFileSync(name, data);
 sign("provenance", "signature", "cosign");
 sign("receipt", "approval", "promotion");
-oras("attach", "--artifact-type", evidenceType, reference,
-  ...Object.entries(types).map(([name, type]) => name + ":" + type));
+execFileSync(oras, ["attach", "--ca-file", ca, "--artifact-type", evidenceType, "--", reference,
+  ...Object.entries(types).map(([name, type]) => name + ":" + type)], { env });
 
 function download() {
-  const refs = JSON.parse(oras("discover", "--format", "json", "--depth", "1", reference));
+  const refs = JSON.parse(execFileSync(oras, [
+    "discover", "--ca-file", ca, "--format", "json", "--depth", "1", "--", reference,
+  ], { env }));
   const matches = refs.referrers.filter((item) => item.artifactType === evidenceType);
   assert.equal(matches.length, 1);
   const [descriptor] = matches;
-  const bytes = fetchManifest(repository + "@" + descriptor.digest);
+  const bytes = fetchManifest(descriptor.digest);
   assert.equal("sha256:" + hash(bytes), descriptor.digest);
   const proof = JSON.parse(bytes);
   assert.equal(proof.artifactType, evidenceType);
@@ -81,8 +101,7 @@ function download() {
   return Object.fromEntries(Object.entries(types).map(([name, type], index) => {
     const layer = proof.layers[index];
     assert.equal(layer.mediaType, type);
-    assert.match(layer.digest, /^sha256:[a-f0-9]{64}$/);
-    const data = oras("blob", "fetch", repository + "@" + layer.digest, "-o", "-");
+    const data = fetchBlob(layer.digest);
     assert.equal(data.length, layer.size);
     assert.equal("sha256:" + hash(data), layer.digest);
     return [name, data];
@@ -92,8 +111,8 @@ function download() {
 function verify(data, signature, key) {
   writeFileSync("received", data);
   writeFileSync("bundle", signature);
-  execFileSync("cosign", ["verify-blob", "--key", "../" + key + ".pub", "--offline",
-    "--insecure-ignore-tlog", "--bundle", "bundle", "received"], { stdio: "pipe" });
+  execFileSync(cosign, ["verify-blob", "--key", "../" + key + ".pub", "--offline",
+    "--insecure-ignore-tlog", "--bundle", "bundle", "--", "received"], { env, stdio: "pipe" });
 }
 
 // Compare against independent build-side expectations, never registry annotations.
@@ -154,7 +173,7 @@ if (kind === "worker") {
   function stageWorker(evidence) {
     admit(reference, evidence, Date.now(), active);
     const module = manifest.layers.find((layer) => layer.mediaType === "text/javascript");
-    const bytes = oras("blob", "fetch", repository + "@" + module.digest, "-o", "-");
+    const bytes = fetchBlob(module.digest);
     assert.equal("sha256:" + hash(bytes), module.digest);
     writeFileSync("staged.js", bytes);
   }

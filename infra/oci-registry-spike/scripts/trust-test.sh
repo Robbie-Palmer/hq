@@ -30,9 +30,8 @@ tar czf package.tgz package
 repo=$endpoint/spike/trust
 oras push --ca-file "$ca" --artifact-type application/vnd.pep.release.v1 "$repo:npm" package.tgz:application/gzip
 for kind in image chart worker npm model; do
-  target=$repo
   case "$kind" in
-    model) target="$endpoint/spike/modelpack"; digest=$(jq -er .digest model/inspect.json) ;;
+    model) digest=$(jq -er .digest model/inspect.json) ;;
     npm) digest=$(oras resolve --ca-file "$ca" "$repo:npm") ;;
     *)
       digest=$(oras resolve --oci-layout "source:$kind")
@@ -40,5 +39,5 @@ for kind in image chart worker npm model; do
       ;;
   esac
   mkdir "$kind-proof"
-  (cd "$kind-proof" && node "$scripts/trust.mjs" "$kind" "$target" "$digest" "$revision" "$ca")
+  (cd "$kind-proof" && node "$scripts/trust.mjs" "$kind" "${endpoint#127.0.0.1:}" "$digest" "$revision")
 done
