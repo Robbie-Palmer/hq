@@ -1,4 +1,4 @@
-import { objects } from "../scripts/production/inventory";
+import { objects, runInventory, type Storage } from "../scripts/production/inventory";
 import { fixtureMarker } from "../scripts/rehearsal/fixture";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -125,6 +125,14 @@ it("pins the issuer, rejects an altered batch, and resumes a partial archive pur
     const bucket = await mf.getR2Bucket("ARCHIVE");
     const outside = "inbox-signal/v1/raw_mime/test-outside";
     await bucket.put(outside, "unrelated");
+    // Exercise both phases directly too, including replay of a claim.
+    // The subsequent workerd run independently verifies the signed command.
+    const store = bucket as unknown as Storage;
+    const wrappingKey = await generateWrappingKey();
+    await runInventory(store, wrappingKey, plan);
+    await expect(runInventory(store, wrappingKey, plan)).rejects.toThrow();
+    await runInventory(store, wrappingKey, { ...plan, phase: "reconcile" });
+    expect(await bucket.get(outside)).not.toBeNull();
     await bucket.put(command, raw);
     const invoke = async (runtime: Miniflare) =>
       (await runtime.getWorker()).scheduled({

@@ -21,6 +21,8 @@ import {
   type Command,
 } from "../scripts/private/protocol";
 import { day } from "../scripts/rehearsal/content-policy";
+import harness from "./private-harness";
+import type { Storage } from "../scripts/production/inventory";
 import { exercise } from "./imap-fixture";
 
 async function signing() {
@@ -28,7 +30,7 @@ async function signing() {
   return { key: await exportJWK(keys.privateKey), pub: await exportJWK(keys.publicKey) };
 }
 
-async function setup() {
+async function setup(runtime: string) {
   const owner = await signing(),
     adapter = await signing(),
     start = now();
@@ -74,7 +76,7 @@ async function setup() {
     db.exec("UPDATE mailbox_account SET provider_state=provider_state"),
   ).rejects.toThrow();
   await db.exec("RESET ROLE");
-  const sql: V4FetchHandler = async (request) => {
+  const query = async (request: Pick<Request, "json">) => {
     const { sql, values } = (await request.json()) as { sql: string; values: string[] };
     try {
       const result = await db.query(sql, values);
@@ -85,6 +87,7 @@ async function setup() {
       return new LocalResponse(null, { status: 400 });
     }
   };
+  const sql: V4FetchHandler = (request) => query(request);
   const dir = mkdtempSync(join(tmpdir(), "inbox-private-test-"));
   const key = JSON.stringify({
     version: 1,
@@ -94,7 +97,9 @@ async function setup() {
   });
   let mf: Miniflare,
     time = start;
+  let fault = "";
   async function restart(fail = "", at = start) {
+    fault = fail;
     await mf?.dispose();
     time = at;
     mf = new Miniflare(
@@ -113,6 +118,23 @@ async function setup() {
     );
   }
   async function send(request: Request) {
+    // Run the same operations through both runtimes. V8 coverage in the
+    // test process cannot observe the separately bundled workerd isolate.
+    if (runtime === "node") {
+      return harness.fetch(request, {
+        TIME: time,
+        KEY: key,
+        FAIL: fault,
+        POLICY: JSON.stringify(policy),
+        ARCHIVE: (await mf.getR2Bucket("ARCHIVE")) as unknown as Storage,
+        SQL: {
+          async fetch(input) {
+            const result = await query(input);
+            return new Response(await result.text(), { status: result.status });
+          },
+        },
+      });
+    }
     const res = await mf.dispatchFetch(request.url, {
       method: "POST",
       body: await request.text(),
@@ -243,51 +265,55 @@ async function controls(s: Session, raw: Buffer) {
   return { deadline, operation, uid };
 }
 
-it("resumes a signed read-only batch and reconciles a confirmed purge after a crash and SQL restore", async () => {
-  const s = await setup();
-  try {
-    const input = await importBatch(s);
-    const restore = await s.snapshot();
-    await s
-      .db()
-      .exec(
-        "DELETE FROM provider_sync_state; UPDATE mailbox_account SET provider_state='mailbox_purged', provider_account_id=id::text",
-      );
-    expect((await s.call({ action: "cursor" }, s.adapter)).status).toBe(403);
-    const { deadline, operation, uid } = await controls(s, input);
-    const recover = { action: "recover", operation, uid } as const;
-    expect((await s.call(recover)).status).toBe(403);
-    expect(
-      (await (await s.bucket()).list({ prefix: "operations/receipts/" })).objects,
-    ).toHaveLength(0);
-    await s.restart("", deadline + 1);
-    await s.action(recover);
-    await restore();
-    expect((await s.action({ action: "inspect", uid })).state).toBe("absent");
-    await s.action(recover);
-    for (const table of ["mail_message", "mail_attachment", "content_object", "content_hash"]) {
-      expect((await s.db().query(`SELECT id FROM ${table}`)).rows).toHaveLength(
-        table.startsWith("mail_") ? 1 : 2,
-      );
+it.each(["workerd", "node"])(
+  "%s resumes a signed read-only batch and reconciles a confirmed purge after a crash and SQL restore",
+  async (runtime) => {
+    const s = await setup(runtime);
+    try {
+      const input = await importBatch(s);
+      const restore = await s.snapshot();
+      await s
+        .db()
+        .exec(
+          "DELETE FROM provider_sync_state; UPDATE mailbox_account SET provider_state='mailbox_purged', provider_account_id=id::text",
+        );
+      expect((await s.call({ action: "cursor" }, s.adapter)).status).toBe(403);
+      const { deadline, operation, uid } = await controls(s, input);
+      const recover = { action: "recover", operation, uid } as const;
+      expect((await s.call(recover)).status).toBe(403);
+      expect(
+        (await (await s.bucket()).list({ prefix: "operations/receipts/" })).objects,
+      ).toHaveLength(0);
+      await s.restart("", deadline + 1);
+      await s.action(recover);
+      await restore();
+      expect((await s.action({ action: "inspect", uid })).state).toBe("absent");
+      await s.action(recover);
+      for (const table of ["mail_message", "mail_attachment", "content_object", "content_hash"]) {
+        expect((await s.db().query(`SELECT id FROM ${table}`)).rows).toHaveLength(
+          table.startsWith("mail_") ? 1 : 2,
+        );
+      }
+      const bucket = await s.bucket();
+      for (const prefix of ["inbox-signal/", "proton-envelopes/"])
+        expect((await bucket.list({ prefix })).objects).toHaveLength(2);
+      expect((await bucket.list({ prefix: "operations/receipts/" })).objects).toHaveLength(1);
+      const receipt = await bucket.get(`operations/receipts/${operation}`);
+      expect(await receipt?.json()).toEqual({
+        operation,
+        requested: new Date(s.start * 1000).toISOString(),
+        completed: new Date((deadline + 1) * 1000).toISOString(),
+        classes: { raw_mime: 1, attachment: 1 },
+        provider: "unchanged",
+        failedStores: [],
+      });
+      expect(
+        (await s.db().query("SELECT 1 FROM audit_event WHERE event_type='failed'")).rows.length,
+      ).toBeGreaterThan(0);
+      expect((await s.call({ action: "cursor" }, s.adapter)).status).toBe(403);
+    } finally {
+      await s.close();
     }
-    const bucket = await s.bucket();
-    for (const prefix of ["inbox-signal/", "proton-envelopes/"])
-      expect((await bucket.list({ prefix })).objects).toHaveLength(2);
-    expect((await bucket.list({ prefix: "operations/receipts/" })).objects).toHaveLength(1);
-    const receipt = await bucket.get(`operations/receipts/${operation}`);
-    expect(await receipt?.json()).toEqual({
-      operation,
-      requested: new Date(s.start * 1000).toISOString(),
-      completed: new Date((deadline + 1) * 1000).toISOString(),
-      classes: { raw_mime: 1, attachment: 1 },
-      provider: "unchanged",
-      failedStores: [],
-    });
-    expect(
-      (await s.db().query("SELECT 1 FROM audit_event WHERE event_type='failed'")).rows.length,
-    ).toBeGreaterThan(0);
-    expect((await s.call({ action: "cursor" }, s.adapter)).status).toBe(403);
-  } finally {
-    await s.close();
-  }
-}, 60000);
+  },
+  60000,
+);
