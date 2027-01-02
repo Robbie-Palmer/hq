@@ -38,6 +38,7 @@ additional_roots:
   - "functions"
   - "infra/README.md"
   - "knip.json"
+  - "kubernetes"
   - "mise.lock"
   - "package.json"
   - "patches"
@@ -1127,9 +1128,33 @@ components:
     receipt: { path: ".copier/projects/homelab.yml" }
     adoption: { state: "managed", batch: null }
 
+  - id: "component:homelab/kubernetes-apps"
+    project: "project:homelab"
+    paths: [ "kubernetes/apps/media", "kubernetes/apps/observability", "kubernetes/apps/t3-code", "kubernetes/apps/virgin-tv-remote" ]
+    toolchains: [ "kubernetes" ]
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "kubernetes-apps" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:homelab/kubernetes-packages"
+    project: "project:homelab"
+    paths: [ "kubernetes/packages/remote-workspace-policy", "kubernetes/packages/t3-code-operator-profile", "kubernetes/packages/workspace-ingress-policy" ]
+    toolchains: [ "kubernetes" ]
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "kubernetes-packages" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
+
+  - id: "component:homelab/kubernetes-tooling"
+    project: "project:homelab"
+    paths: [ "kubernetes/schemas", "kubernetes/scripts" ]
+    toolchains: [ "kubernetes" ]
+    profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "kubernetes-tooling" }
+    receipt: { path: ".copier/projects/homelab.yml" }
+    adoption: { state: "managed", batch: null }
+
   - id: "component:homelab/k3s"
     project: "project:homelab"
-    paths: [ "homelab/k3s" ]
+    paths: [ "kubernetes/overlays" ]
     toolchains: [ "kubernetes" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "k3s" }
     receipt: { path: ".copier/projects/homelab.yml" }
