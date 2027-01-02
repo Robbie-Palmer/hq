@@ -9,7 +9,7 @@ export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/
 
 PROJECT_NAME="knowledge"
 # renovate: datasource=pypi depName=basic-memory versioning=pep440
-BM_VERSION="0.23.2"
+BM_VERSION="0.24.1"
 
 require_command() {
   local name="$1"
