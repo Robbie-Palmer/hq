@@ -330,7 +330,7 @@ describe("buildRunwayForecast", () => {
       annualExpenditure: 12_000,
       annualCurrentExpenditure: 12_000,
       startDate: "2026-01-01",
-      months: 31,
+      months: 32,
     });
 
     expect(projection[1]?.monthlyBreakdown.spendingDrawdown).toEqual({
@@ -353,8 +353,43 @@ describe("buildRunwayForecast", () => {
     });
     expect(projection[31]).toMatchObject({
       liquidBalance: 0,
-      totalBalance: 25_000,
+      totalBalance: 24_000,
+      shortfallDebt: 1_000,
     });
+    expect(projection[32]).toMatchObject({
+      liquidBalance: 0,
+      totalBalance: 23_000,
+      shortfallDebt: 2_000,
+      totalMonths: 23,
+      baselineTotalMonths: 23,
+    });
+  });
+
+  it("deducts gaps from growing restricted assets on both forecast paths", () => {
+    const data = forecastData();
+    data.recurringFlows = [];
+    data.snapshots = [
+      { accountId: "pension", date: "2026-01-01", balance: 30_000 },
+    ];
+    data.settings.expectedAnnualInflation = 0.02;
+    const pension = data.accounts.find((account) => account.id === "pension");
+    if (!pension) throw new Error("Missing pension fixture");
+    pension.expectedAnnualReturn = 0.06;
+    const projection = buildRunwayForecast({
+      repository: buildRepository(data),
+      annualExpenditure: 12_000,
+      annualCurrentExpenditure: 12_000,
+      startDate: "2026-01-01",
+      months: 12,
+    });
+    const end = projection.at(-1);
+    const grownPension = (30_000 * 1.06) / 1.02;
+    // Only the planned path includes the £6,000 holiday.
+    expect(end?.shortfallDebt).toBeCloseTo(18_000);
+    expect(end?.totalBalance).toBeCloseTo(grownPension - 18_000);
+    expect(end?.baselineTotalMonths).toBeCloseTo(
+      (grownPension - 12_000) / 1_000,
+    );
   });
 
   it("can fund a purchase from an ISA without reducing the cash line", () => {
