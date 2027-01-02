@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -67,7 +68,7 @@ class RecoverySettings(BaseModel):
         secret = validate_single_line(value.get_secret_value(), info.field_name.upper())
         if not secret:
             raise ValueError(f"{info.field_name.upper()} must not be empty")
-        if info.field_name == "totp" and not re.fullmatch(r"[0-9]{6,8}", secret):
+        if info.field_name == "totp" and not re.fullmatch(r"\d{6,8}", secret, re.ASCII):
             raise ValueError("VIRGIN_TV_TOTP must be a six-to-eight digit code")
         return value
 
@@ -320,6 +321,97 @@ def close_restored_pages(context: BrowserContext, active_page: Page) -> None:
             page.close()
 
 
+@dataclass
+class SignInProgress:
+    clicked_entry: bool = False
+    submitted_username: bool = False
+    username_format_valid: bool | None = None
+    username_action_clicked: bool = False
+    password_method_seen: bool = False
+    password_method_clicked: bool = False
+    password_seen: bool = False
+    password_filled: bool = False
+    submitted_password: bool = False
+    submitted_totp: bool = False
+    captcha_present: bool = False
+
+
+def advance_sign_in(
+    page: Page, settings: RecoverySettings, progress: SignInProgress
+) -> None:
+    username = visible_locator(
+        page,
+        (
+            'input[autocomplete="username"]',
+            'input[type="email"]',
+            'input[name*="user" i]',
+            'input[id*="user" i]',
+            'input[name*="email" i]',
+            'input[id*="email" i]',
+        ),
+    )
+    password = visible_locator(
+        page,
+        (
+            'input[autocomplete="current-password"]',
+            'input[type="password"]',
+        ),
+    )
+    otp = visible_locator(
+        page,
+        (
+            'input[autocomplete="one-time-code"]',
+            'input[name*="otp" i]',
+            'input[id*="otp" i]',
+            'input[name*="code" i]',
+        ),
+    )
+    progress.password_seen |= password is not None
+
+    if username is not None and not progress.submitted_username:
+        username.fill(settings.username)
+        username.press("Tab")
+        progress.username_format_valid = bool(
+            username.evaluate("element => element.checkValidity()")
+        )
+        progress.submitted_username = True
+    elif (
+        progress.submitted_username
+        and progress.username_action_clicked
+        and password is None
+        and not progress.password_method_clicked
+    ):
+        progress.password_method_clicked = click_text(page, "Use your password")
+    elif password is not None and not progress.password_filled:
+        password.fill(settings.password.get_secret_value())
+        password.press("Tab")
+        progress.password_filled = True
+    elif password is not None and not progress.submitted_password:
+        progress.submitted_password = click_button(
+            page,
+            re.compile(
+                r"^[^\w]*(sign in|log in|continue|next|submit)\s*$", re.IGNORECASE
+            ),
+        )
+    elif (
+        progress.submitted_username
+        and not progress.username_action_clicked
+        and not progress.submitted_password
+    ):
+        progress.username_action_clicked = click_button(
+            page, re.compile(r"^[^\w]*(continue|next)\s*$", re.IGNORECASE)
+        )
+    elif otp is not None and not progress.submitted_totp and settings.totp is not None:
+        otp.fill(settings.totp.get_secret_value())
+        progress.submitted_totp = click_button(
+            page, re.compile(r"^[^\w]*(verify|continue|submit)\s*$", re.IGNORECASE)
+        )
+    elif not progress.clicked_entry and username is None:
+        progress.clicked_entry = click_button(
+            page, re.compile(r"^\s*(sign in|log in)\s*$", re.IGNORECASE)
+        )
+
+
 def recover_refresh_token(
     context: BrowserContext,
     settings: RecoverySettings,
@@ -345,17 +437,7 @@ def recover_refresh_token(
         "virginmediao2.co.uk",
     }
     deadline = time.monotonic() + settings.timeout_seconds
-    clicked_entry = False
-    submitted_username = False
-    username_format_valid: bool | None = None
-    username_action_clicked = False
-    password_method_seen = False
-    password_method_clicked = False
-    password_seen = False
-    password_filled = False
-    submitted_password = False
-    submitted_totp = False
-    captcha_present = False
+    progress = SignInProgress()
     last_origin = safe_page_origin(page)
 
     while time.monotonic() < deadline:
@@ -387,34 +469,7 @@ def recover_refresh_token(
             ),
         )
 
-        username = visible_locator(
-            active_page,
-            (
-                'input[autocomplete="username"]',
-                'input[type="email"]',
-                'input[name*="user" i]',
-                'input[id*="user" i]',
-                'input[name*="email" i]',
-                'input[id*="email" i]',
-            ),
-        )
-        password = visible_locator(
-            active_page,
-            (
-                'input[autocomplete="current-password"]',
-                'input[type="password"]',
-            ),
-        )
-        otp = visible_locator(
-            active_page,
-            (
-                'input[autocomplete="one-time-code"]',
-                'input[name*="otp" i]',
-                'input[id*="otp" i]',
-                'input[name*="code" i]',
-            ),
-        )
-        captcha_present = (
+        progress.captcha_present = (
             visible_locator(
                 active_page,
                 (
@@ -426,75 +481,27 @@ def recover_refresh_token(
             is not None
         )
         password_method = active_page.get_by_text("Use your password", exact=True)
-        password_method_seen = password_method_seen or any(
+        progress.password_method_seen = progress.password_method_seen or any(
             password_method.nth(index).is_visible()
             for index in range(min(password_method.count(), 10))
         )
-        password_seen = password_seen or password is not None
-
-        if username is not None and not submitted_username:
-            username.fill(settings.username)
-            username.press("Tab")
-            username_format_valid = bool(
-                username.evaluate("element => element.checkValidity()")
-            )
-            submitted_username = True
-        elif (
-            submitted_username
-            and username_action_clicked
-            and password is None
-            and not password_method_clicked
-        ):
-            password_method_clicked = click_text(active_page, "Use your password")
-        elif password is not None and not password_filled:
-            password.fill(settings.password.get_secret_value())
-            password.press("Tab")
-            password_filled = True
-        elif password is not None and not submitted_password:
-            submitted_password = click_button(
-                active_page,
-                re.compile(
-                    r"^[^\w]*(sign in|log in|continue|next|submit)\s*$",
-                    re.IGNORECASE,
-                ),
-            )
-        elif (
-            submitted_username
-            and not username_action_clicked
-            and not submitted_password
-        ):
-            username_action_clicked = click_button(
-                active_page,
-                re.compile(r"^[^\w]*(continue|next)\s*$", re.IGNORECASE),
-            )
-        elif otp is not None and not submitted_totp and settings.totp is not None:
-            otp.fill(settings.totp.get_secret_value())
-            submitted_totp = click_button(
-                active_page,
-                re.compile(r"^[^\w]*(verify|continue|submit)\s*$", re.IGNORECASE),
-            )
-        elif not clicked_entry and username is None:
-            clicked_entry = click_button(
-                active_page,
-                re.compile(r"^\s*(sign in|log in)\s*$", re.IGNORECASE),
-            )
-
+        advance_sign_in(active_page, settings, progress)
         active_page.wait_for_timeout(250)
 
     raise TimeoutError(
         "Virgin TV Go did not complete sign-in before the timeout; "
         f"stopped at {last_origin} "
-        f"(entry_clicked={clicked_entry}, "
-        f"username_submitted={submitted_username}, "
-        f"username_format_valid={username_format_valid}, "
-        f"username_action_clicked={username_action_clicked}, "
-        f"password_method_seen={password_method_seen}, "
-        f"password_method_clicked={password_method_clicked}, "
-        f"password_seen={password_seen}, "
-        f"password_filled={password_filled}, "
-        f"password_submitted={submitted_password}, "
-        f"totp_submitted={submitted_totp}, "
-        f"captcha_present={captcha_present}); "
+        f"(entry_clicked={progress.clicked_entry}, "
+        f"username_submitted={progress.submitted_username}, "
+        f"username_format_valid={progress.username_format_valid}, "
+        f"username_action_clicked={progress.username_action_clicked}, "
+        f"password_method_seen={progress.password_method_seen}, "
+        f"password_method_clicked={progress.password_method_clicked}, "
+        f"password_seen={progress.password_seen}, "
+        f"password_filled={progress.password_filled}, "
+        f"password_submitted={progress.submitted_password}, "
+        f"totp_submitted={progress.submitted_totp}, "
+        f"captcha_present={progress.captcha_present}); "
         "retry with a headed browser to handle any verification prompt"
     )
 

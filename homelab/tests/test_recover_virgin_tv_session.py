@@ -210,9 +210,14 @@ def test_settings_load_secrets_without_revealing_them() -> None:
             "VIRGIN_TV_PASSWORD": "password",
             "VIRGIN_TV_TOTP": "not-a-code",
         },
+        {
+            "VIRGIN_TV_USERNAME": "viewer",
+            "VIRGIN_TV_PASSWORD": "password",
+            "VIRGIN_TV_TOTP": "\u0661\u0662\u0663\u0664\u0665\u0666",
+        },
     ],
 )
-def test_settings_reject_missing_or_multiline_credentials(
+def test_settings_reject_invalid_credentials(
     environment: dict[str, str],
 ) -> None:
     with pytest.raises(ValidationError):
