@@ -19,7 +19,7 @@ class ValidationRequest(BaseModel):
     path: Path
 
 
-def validate(path: str = "../kubernetes/apps/k3s/base/virgin-tv-remote/schedule.json") -> str:
+def validate(path: str = "../kubernetes/apps/virgin-tv-remote/schedule.json") -> str:
     request = ValidationRequest(path=Path(path))
     config = load_schedule(request.path)
     return (

@@ -11,7 +11,7 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - kubernetes/apps/k3s
+          - homelab/k3s
       - id: component:homelab/personal-archive-backup
         kind: component
         name: Personal archive backup
@@ -113,6 +113,7 @@ blueprint:
         - homelab/flake.lock
         - homelab/flake.nix
         - homelab/hosts
+        - homelab/k3s
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
@@ -120,16 +121,15 @@ blueprint:
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
-        - kubernetes/apps/k3s
         - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
         - ui/content/projects/homelab
   components:
     - id: k3s
-      kind: kubernetes-app
+      kind: homelab-subsystem
       name: Home Lab K3s workloads
-      path: kubernetes/apps/k3s
+      path: homelab/k3s
       stable_id: component:homelab/k3s
       tasks:
         - disposition: inherited
@@ -297,7 +297,7 @@ blueprint:
   ownership:
     owned_paths:
       - containers/images/shelfbridge
-      - kubernetes/apps/k3s
+      - homelab/k3s
       - python/apps/virgin-tv-remote
       - shell/apps/personal-archive-backup
       - shell/apps/remote-development-backup

@@ -19,7 +19,7 @@ NAMESPACE="${MEDIA_NAMESPACE:-media}"
 EXPECTED_MEDIA_DATA_DIR="$HOME/.local/share/homelab/k3s/media"
 MEDIA_DATA_DIR="${MEDIA_DATA_DIR:-$EXPECTED_MEDIA_DATA_DIR}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ENV_FILE="${MEDIA_DATA_DIR}/.env"
 
 if [[ "$MEDIA_DATA_DIR" != "$EXPECTED_MEDIA_DATA_DIR" ]]; then

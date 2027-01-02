@@ -104,7 +104,7 @@ def test_health_settings_use_pydantic_environment_parsing(
 
 def test_health_runtime_follows_script_and_launchd_conventions() -> None:
     health_script = (
-        PROJECT_ROOT / "../kubernetes/apps/k3s/overlays/home-media/media_health.py"
+        PROJECT_ROOT / "../kubernetes/overlays/home-media/media_health.py"
     ).read_text(encoding="utf-8")
     tasks = (PROJECT_ROOT / "ansible/roles/colima_k3s/tasks/main.yml").read_text(
         encoding="utf-8"

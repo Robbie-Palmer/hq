@@ -2368,6 +2368,7 @@ catalog:
         - homelab/flake.lock
         - homelab/flake.nix
         - homelab/hosts
+        - homelab/k3s
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
@@ -2375,7 +2376,6 @@ catalog:
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
-        - kubernetes/apps/k3s
         - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
@@ -2385,7 +2385,7 @@ catalog:
       name: Home Lab K3s workloads
       project: project:homelab
       source_paths:
-        - kubernetes/apps/k3s
+        - homelab/k3s
       relations:
         - type: part_of
           target: system:homelab/infrastructure

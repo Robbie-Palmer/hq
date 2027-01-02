@@ -131,15 +131,15 @@ function contracts(overrides: {
         task_ownership: "inherited",
       },
       {
-        id: "kubernetes-app",
-        directory: "kubernetes/apps/{component}",
+        id: "kubernetes-workspace",
+        directory: "kubernetes",
         mise_config_root: true,
         pnpm_workspace_package: false,
         task_ownership: "inherited",
       },
       {
         id: "kubernetes-component",
-        directory: "kubernetes/apps/k3s/components/{component}",
+        directory: "kubernetes/packages/{component}",
         mise_config_root: true,
         pnpm_workspace_package: false,
         task_ownership: "inherited",
@@ -633,17 +633,17 @@ describe("project profile resolution", () => {
     );
   });
 
-  it("resolves a standalone Kubernetes infrastructure app under its stable ID", () => {
+  it("resolves a Kubernetes workspace under its stable ID", () => {
     const input = profile({
       project: { id: "homelab", name: "Home Lab", kind: "infrastructure" },
-      components: [{ id: "k3s", name: "K3s workloads", kind: "kubernetes-app" }],
+      components: [{ id: "k3s", name: "K3s workloads", kind: "kubernetes-workspace" }],
       layers: [{ layer: "base" }],
       requirements: [],
       nix: { boundary: "none" },
       opentelemetry: { enabled: false },
     });
     expect(resolveProjectProfile(input, contracts(), effectiveAt).components).toMatchObject([
-      { stable_id: "component:homelab/k3s", path: "kubernetes/apps/k3s" },
+      { stable_id: "component:homelab/k3s", path: "kubernetes" },
     ]);
   });
 

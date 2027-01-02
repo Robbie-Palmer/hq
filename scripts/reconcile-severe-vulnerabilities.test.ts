@@ -33,7 +33,7 @@ const policy = VulnerabilityControllerPolicySchema.parse(
   JSON.parse(
     readFileSync(
       new URL(
-        "../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/controller-policy.json",
+        "../kubernetes/overlays/vector-development/workspaces/operator/agent-coordinator/controller-policy.json",
         import.meta.url,
       ),
       "utf8",
@@ -677,7 +677,7 @@ describe("severe vulnerability reconciliation", () => {
   it("loads and verifies the checked-in Cedar policy bundle", () => {
     const loaded = loadPolicy(
       new URL(
-        "../kubernetes/apps/k3s/overlays/vector-development/workspaces/operator/agent-coordinator",
+        "../kubernetes/overlays/vector-development/workspaces/operator/agent-coordinator",
         import.meta.url,
       ).pathname,
     );

@@ -300,7 +300,7 @@
 
 - name: Install the media K3s VPN gate
   ansible.builtin.copy:
-    src: "{{ role_path }}/../../../../kubernetes/apps/k3s/overlays/home-media/media-vpn-gate.sh"
+    src: "{{ role_path }}/../../../../kubernetes/overlays/home-media/media-vpn-gate.sh"
     dest: "{{ media_k3s_gate_script_path }}"
     mode: "0700"
     validate: /bin/bash -n %s
@@ -308,7 +308,7 @@
 
 - name: Install the media K3s backup script
   ansible.builtin.copy:
-    src: "{{ role_path }}/../../../../kubernetes/apps/k3s/overlays/home-media/backup-media-config.sh"
+    src: "{{ role_path }}/../../../../kubernetes/overlays/home-media/backup-media-config.sh"
     dest: "{{ media_k3s_backup_script_path }}"
     mode: "0700"
     validate: /bin/bash -n %s
@@ -324,7 +324,7 @@
 
 - name: Install the media download health runtime
   ansible.builtin.copy:
-    src: "{{ role_path }}/../../../../kubernetes/apps/k3s/overlays/home-media/{{ item.source }}"
+    src: "{{ role_path }}/../../../../kubernetes/overlays/home-media/{{ item.source }}"
     dest: "{{ media_download_health_install_directory }}/{{ item.destination }}"
     mode: "0600"
   loop:
