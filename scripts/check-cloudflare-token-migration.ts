@@ -90,6 +90,7 @@ const expectedSourceLocations = [
   "cloudflare-token-bootstrap/ops_provisioner/CLOUDFLARE_BOOTSTRAP_TOKEN",
   "cloudflare-token-bootstrap/ops_provisioner/CLOUDFLARE_TOKEN_PROVISIONER_TOKEN",
   "personal-site/dev_infra/CLOUDFLARE_API_TOKEN",
+  "personal-site/ops_inbox_signal_deploy/CLOUDFLARE_API_TOKEN",
   "personal-site/ops_preview_agent_access/CLOUDFLARE_API_TOKEN",
   "personal-site/prd_infra/CLOUDFLARE_API_TOKEN",
   "personal-site/prd_site_ui/CLOUDFLARE_API_TOKEN",

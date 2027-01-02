@@ -15,6 +15,9 @@
   "include": [
     "drizzle.config.ts",
     "src/**/*.ts",
+    "scripts/rehearsal/**/*.ts",
+    "scripts/production/**/*.ts",
+    "scripts/private/**/*.ts",
     "tests/**/*.ts",
     "vitest.config.ts",
     "vitest.integration.config.ts"

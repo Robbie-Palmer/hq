@@ -367,3 +367,17 @@ run "wedding_planner_production_boundary" {
     error_message = "Wedding Planner needs its own production credentials and a reviewed main-only deployment."
   }
 }
+
+run "inbox_signal_content_keys_are_separate_from_deployment" {
+  command = plan
+
+  assert {
+    condition = toset(keys(doppler_config.inbox_signal)) == toset([
+      "ops_inbox_signal_production", "ops_inbox_signal_deploy"
+      ]) && alltrue([
+      for config in doppler_config.inbox_signal :
+      config.project == "personal-site" && config.environment == "ops"
+    ])
+    error_message = "Keep Inbox Signal production keys and deployment credentials in separate configs."
+  }
+}

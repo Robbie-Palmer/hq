@@ -1,0 +1,16 @@
+[tasks.init]
+description = "Initialize dedicated Inbox Signal remote state"
+run = "bash scripts/terraform.sh init"
+
+[tasks.lint]
+description = "Check formatting and validate without contacting the backend"
+run = "bash scripts/terraform.sh lint"
+
+[tasks.plan]
+description = "Review Inbox Signal imports or verify a clean full plan"
+depends = ["init"]
+run = "bash scripts/terraform.sh plan"
+
+[tasks.adopt]
+description = "Apply a reviewed saved plan containing only Inbox Signal imports"
+run = "bash scripts/terraform.sh adopt"

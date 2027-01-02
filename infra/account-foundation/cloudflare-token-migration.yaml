@@ -653,3 +653,31 @@ credentials:
     recovery_path: docs/runbooks/project-secret-bootstrap.md#cloudflare-token-checks
     bootstrap_plan_status: planned
     bootstrap_plan_path: infra/account-foundation/cloudflare-token-plans/ai-review-production.yaml
+
+  - id: inbox-signal-deploy
+    current_group: hq-inbox-signal-deploy
+    repeated_name_relation: distinct
+    source_locations:
+      - project: personal-site
+        config: ops_inbox_signal_deploy
+        key: CLOUDFLARE_API_TOKEN
+    destinations:
+      - kind: doppler-config
+        project: personal-site
+        config: ops_inbox_signal_deploy
+        key: CLOUDFLARE_API_TOKEN
+    owner_root: packages/inbox-signal-data
+    migration_ticket: Not applicable (dedicated identity from initial provisioning)
+    resources:
+      - account:dcd7cd68dd892d610267ded6b1af567b
+      - worker:inbox-signal-content
+    permission_groups:
+      - id: e086da7e2179491d91ee5f35b3ca210a
+        name: Workers Scripts Write
+        scope: account
+    consumer_verification:
+      - mise //packages/inbox-signal-data:production:identity:verify
+    rotation_order: 160
+    recovery_path: docs/runbooks/inbox-signal-lifecycle.md#deployment-identity
+    bootstrap_plan_status: committed
+    bootstrap_plan_path: infra/account-foundation/cloudflare-token-plans/inbox-signal-deploy.yaml
