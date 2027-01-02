@@ -49,7 +49,23 @@ case "$mode" in
       echo "versions.env must not contain credentials" >&2
       exit 1
     fi
-    image_variables=(LOCALSTACK_IMAGE ZOT_IMAGE ZOT_PREVIOUS_IMAGE DISTRIBUTION_IMAGE DISTRIBUTION_PREVIOUS_IMAGE HTTPD_IMAGE CONFORMANCE_BUILDER_IMAGE)
+    for role in builder release replacement; do
+      jq -n --arg role "$role" --arg image "$COSIGN_IMAGE" \
+        --argjson digests "$(jq -cn --arg role "$role" --arg pin "${ZOT_IMAGE#*@}" \
+          'if $role == "builder" then [$pin, $pin] else [$pin] end')" \
+        -f scripts/flux-signer.jq | jq -e --arg role "$role" '
+          .spec | .automountServiceAccountToken == false and
+          .restartPolicy == "Never" and
+          .volumes[0].emptyDir.medium == "Memory" and
+          (.volumes | length == 2) and
+          .volumes[1].configMap.name == (if $role == "builder" then "registry-ca" else "builder-trust" end) and
+          [.initContainers[].name] == (if $role == "builder"
+            then ["generate", "sign-0", "sign-1"]
+            else ["verify-builder", "generate", "sign-0"] end) and
+          .containers[0].args[0] == "public-key"
+        ' >/dev/null
+    done
+    image_variables=(COSIGN_IMAGE LOCALSTACK_IMAGE ZOT_IMAGE ZOT_PREVIOUS_IMAGE DISTRIBUTION_IMAGE DISTRIBUTION_PREVIOUS_IMAGE HTTPD_IMAGE CONFORMANCE_BUILDER_IMAGE)
     for variable in "${image_variables[@]}"; do
       value="${!variable}"
       [[ "$value" == *@sha256:* ]] || {

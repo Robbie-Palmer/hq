@@ -74,30 +74,49 @@ privileged kind nodes. The task creates a randomly named kind cluster with a
 temporary kubeconfig, installs only the Flux source controller and runs zot
 with a disposable TLS certificate. The host publishes through a loopback port
 forward. Flux reads the registry through its cluster service. The task deletes
-the cluster and local keys on exit.
+the cluster and local TLS files on exit.
 
-The promotion step verifies the builder signature before adding a release
-signature to the same manifest digest. Flux trusts only the configured release
-public key. The test checks the following outcomes.
+The builder, release signer and replacement signer run in separate short-lived
+pods. Each pod generates a private key in its own memory-backed volume, exports
+only the public key and exits. The runner deletes each pod before starting the
+next. No signer mounts an API token. Each promotion pod verifies the builder
+signature on its input digest before generating a key. An unsigned input must
+stop the pod before key generation. The runner checks the verifier error and
+the init container states. Flux trusts only the configured release public key. The test checks the following outcomes.
 
 | Artifact and configured key | Required result |
 | --- | --- |
 | Unsigned artifact | Promotion fails. Flux reports a verification error and stores no artifact. |
 | Builder signature alone | Flux refuses the source even with a valid builder signature. |
-| Same source after release approval | Flux reconciles the existing pin and stores the exact revision. |
+| Same source after replacement approval and trust update | Flux reconciles the existing pin and stores the exact revision. |
 | Original approval with replacement trust | A fresh source rejects the old release key. |
 | New approval with replacement trust | Flux stores the new digest. The old trust configuration rejects it. |
 
 This path uses Cosign's legacy registry signatures for compatibility with the
 pinned controller. The offline six-layer evidence group remains a separate
 experiment. Flux checks the release signature alone. It does not enforce the
-custom receipt, SBOM, provenance or freshness policy. The same test runner
-holds all three private keys. Production needs isolated signing authorities
-and a promotion service that checks the entire evidence group. The rotation
-test covers new source decisions. It does not evict previously stored
-artifacts or revoke running workloads. Test those cases and controller outages
-before rollout. Recheck compatibility before upgrading Cosign because the
-legacy signing flags are deprecated.
+custom receipt, SBOM, provenance or freshness policy. The runner still
+controls the cluster and selects the public keys. These pods isolate key
+storage but share an administrator. Production needs independently controlled
+signing authorities and a promotion service that checks the entire evidence
+group. Recheck compatibility before upgrading Cosign because the legacy
+signing flags are deprecated.
+
+### Withdrawing an existing source
+
+The test changes the verification key on a ready source. It checks that
+`Ready` and `SourceVerified` both report a verification error for the new
+generation. With the pinned controller the previous artifact remains in status
+and its bytes remain downloadable. Never use the presence of a revision
+as proof of current approval.
+
+The fixture checks the old download through the Kubernetes service proxy,
+deletes the withdrawn source, expects a missing artifact and checks that the
+replacement still downloads. This only exercises the controller cache. It
+cannot recall copies held by other consumers or undo applied resources.
+Before a production withdrawal, stop reconciliation of the revoked pin in
+Git, identify affected consumers and provide a verified replacement. Confirm
+that downstream rollbacks and controller outages fail safely before rollout.
 
 ## Rotation and recovery
 

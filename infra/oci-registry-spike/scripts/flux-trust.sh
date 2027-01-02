@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 source versions.env
 bin=$PWD/.cache/bin
+signer=$PWD/scripts/flux-signer.jq
 work=$(mktemp -d)
 cluster="pep-trust-$(openssl rand -hex 6)"
 export KUBECONFIG="$work/kubeconfig" KIND_EXPERIMENTAL_PROVIDER=docker
@@ -43,39 +44,42 @@ done
 [[ "$port" =~ ^[0-9]+$ ]] || { cat forward.log; exit 1; }
 repo="127.0.0.1:$port/pep/config"
 # Keep kind on the original Docker context during teardown.
-registry_client() (
-  export COSIGN_PASSWORD='' DOCKER_CONFIG="$work/docker"
-  unset DOCKER_AUTH_CONFIG
-  local client=$1
-  shift
-  "$bin/$client" "$@"
-)
-for key in builder release replacement; do
-  registry_client cosign generate-key-pair --output-key-prefix "$key"
-done
-for key in release replacement; do
-  k -n flux-system create secret generic "$key" --from-file="$key.pub"
-done
 publish() {
   local tag=$1
   printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\n' "$tag" > config.yaml
   tar -czf config.tgz config.yaml
-  registry_client oras push --ca-file tls.crt --export-manifest manifest.json "$repo:$tag" \
+  DOCKER_CONFIG="$work/docker" "$bin/oras" push --ca-file tls.crt --export-manifest manifest.json "$repo:$tag" \
     config.tgz:application/vnd.cncf.flux.content.v1.tar+gzip
   digest="sha256:$(openssl dgst -sha256 -r manifest.json | cut -d' ' -f1)"
   [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
 }
-sign() {
-  local signing_key=$1
-  registry_client cosign sign --registry-cacert tls.crt --key "$signing_key.key" --yes \
-    --tlog-upload=false --use-signing-config=false --new-bundle-format=false \
-    --registry-referrers-mode=legacy "$repo@$digest"
-}
-promote() {
-  local release_key=$1
-  registry_client cosign verify --registry-cacert tls.crt --key builder.pub --insecure-ignore-tlog \
-    "$repo@$digest" >/dev/null || return 1
-  sign "$release_key"
+run_signer() {
+  local role=$1
+  shift
+  jq -n --arg role "$role" --arg image "$COSIGN_IMAGE" \
+    --argjson digests "$(jq -n --args '$ARGS.positional' -- "$@")" -f "$signer" | k create -f -
+  local phase
+  for _ in {1..100}; do
+    phase=$(k get pod "$role" -o jsonpath='{.status.phase}')
+    if [[ "$phase" == Succeeded || "$phase" == Failed ]]; then break; fi
+    sleep 2
+  done
+  if [[ "$role" == unsigned-check ]]; then
+    [[ "$phase" == Failed ]]
+    k logs "$role" -c verify-builder 2>&1 | grep -Ei 'no (matching )?signatures'
+    k get pod "$role" -o json | jq -e '
+      any(.status.initContainerStatuses[]; .name == "verify-builder" and .state.terminated.exitCode > 0) and
+      all(.status.initContainerStatuses[] | select(.name != "verify-builder"); .state.waiting != null)'
+  else
+    if [[ "$phase" != Succeeded ]]; then
+      k get pod "$role" -o json | jq '.status.initContainerStatuses'
+      k logs "$role" --all-containers=true
+      return 1
+    fi
+    k logs "$role" -c public-key > "$role.pub"
+    openssl pkey -pubin -in "$role.pub" -noout
+  fi
+  k delete pod "$role" --wait=true
 }
 check_source() {
   local name=$1 key=$2 expected=$3
@@ -109,22 +113,55 @@ YAML
       any(.status.conditions[]; .type == "SourceVerified" and .reason == "VerificationError")'
   fi
 }
-publish unsigned
-if promote release; then exit 1; fi
-check_source unsigned release False
+k create configmap registry-ca --from-file=ca.crt=tls.crt
 publish candidate
-sign builder
+candidate=$digest
+publish rotated
+rotated=$digest
+run_signer builder "$candidate" "$rotated"
+k create configmap builder-trust --from-file=ca.crt=tls.crt --from-file=builder.pub
+publish unsigned
+run_signer unsigned-check "$digest"
+run_signer release "$candidate"
+k -n flux-system create secret generic release --from-file=release.pub
+check_source unsigned release False
+digest=$rotated
 check_source builder-only release False
-promote release
+run_signer replacement "$rotated"
+k -n flux-system create secret generic replacement --from-file=replacement.pub
+k -n flux-system patch ocirepository/builder-only --type=merge \
+  -p '{"spec":{"verify":{"secretRef":{"name":"replacement"}}}}'
 # Reconcile the previously denied source after approval without moving its pin.
 k -n flux-system annotate ocirepository/builder-only reconcile.fluxcd.io/requestedAt=approved
 k -n flux-system wait ocirepository/builder-only --for=condition=Ready --timeout=90s
 k -n flux-system get ocirepository/builder-only -o json | jq -e --arg digest "$digest" '
   .status.artifact.revision == $digest and
   any(.status.conditions[]; .type == "SourceVerified" and .status == "True")'
-check_source retired replacement False
-publish rotated
-sign builder
-promote replacement
-check_source rotated replacement True
 check_source old-trust release False
+digest=$candidate
+check_source approved release True
+k -n flux-system patch ocirepository/approved --type=merge \
+  -p '{"spec":{"verify":{"secretRef":{"name":"replacement"}}}}'
+k -n flux-system wait ocirepository/approved --for=condition=SourceVerified=False --timeout=90s
+k -n flux-system get ocirepository/approved -o json | jq -e --arg digest "$candidate" '
+  .metadata.generation as $generation |
+  .status.artifact.revision == $digest and
+  (["Ready", "SourceVerified"] - [.status.conditions[] |
+    select(.observedGeneration == $generation and .status == "False" and
+      .reason == "VerificationError") | .type]) == []'
+
+# A failed verification can leave the previous artifact in storage.
+cache=/api/v1/namespaces/flux-system/services/http:source-controller:http/proxy/ocirepository/flux-system
+old="$cache/approved/$candidate.tar.gz"
+current="$cache/builder-only/$rotated.tar.gz"
+k get --raw "$old" | tar -tzf - > old-files
+grep -q 'config.yaml' old-files
+k -n flux-system delete ocirepository approved --wait=true --timeout=60s
+if k get --raw "$old" > /dev/null 2>cache-error; then
+  echo "Withdrawn artifact still available after source deletion" >&2
+  exit 1
+fi
+grep -Ei 'NotFound|404|could not find the requested resource' cache-error
+k get --raw "$current" | tar -tzf - > current-files
+grep -q 'config.yaml' current-files
+check_source retired replacement False
