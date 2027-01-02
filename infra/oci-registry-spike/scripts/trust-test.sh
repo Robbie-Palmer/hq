@@ -6,8 +6,13 @@ export PATH="$PWD/.cache/bin:$PATH"
 work=$(mktemp -d)
 container=""
 cleanup() {
-  if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null; fi
-  rm -rf "$work"
+  local original=$? cleanup_status=0
+  if [[ -n "$container" ]]; then
+    docker rm -f "$container" >/dev/null || cleanup_status=$?
+  fi
+  rm -rf -- "$work" || cleanup_status=$?
+  if (( original != 0 )); then exit "$original"; fi
+  exit "$cleanup_status"
 }
 trap cleanup EXIT
 source scripts/start-local-zot.sh
