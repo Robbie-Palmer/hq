@@ -64,6 +64,10 @@ run = "uv run --locked --extra model wsi-analysis infer-dicom"
 description = "Run the DICOM inference pilot with the optional CUDA decoder installed"
 run = "uv run --locked --extra model --extra cuda-decode wsi-analysis infer-dicom"
 
+[tasks."infer:aperio"]
+description = "Run the allowlisted offline Aperio inference pilot"
+run = "uv run --locked --extra model wsi-analysis infer-aperio"
+
 [tasks.dvc]
 description = "Run a DVC command against the R2-backed WSI dataset"
 run = "bash ../scripts/doppler-pipeline-env.sh ../scripts/dvc.sh"

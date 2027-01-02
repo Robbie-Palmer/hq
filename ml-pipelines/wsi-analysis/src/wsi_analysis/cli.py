@@ -6,6 +6,7 @@ from pathlib import Path
 import fire
 from pathologize_tiler import extract_tiles
 
+from wsi_analysis.aperio_inference import infer_aperio
 from wsi_analysis.config import PROJECT_DIR, PipelineSettings
 from wsi_analysis.dataset import (
     build_inventory,
@@ -76,6 +77,7 @@ def main(command: Sequence[str] | None = None) -> int:
         fire.Fire(
             {
                 "inventory": application.inventory,
+                "infer-aperio": infer_aperio,
                 "infer-dicom": infer_dicom,
                 "prepare": application.prepare,
                 "tile": application.tile,

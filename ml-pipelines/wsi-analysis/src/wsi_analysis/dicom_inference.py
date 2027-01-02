@@ -16,6 +16,8 @@ from pathologize_tiler import (
 )
 from pydantic import BaseModel, Field
 
+from wsi_analysis.inference import model_score as _model_result
+from wsi_analysis.inference import select_device as _select_device
 from wsi_analysis.models import DicomInferenceReport, InferenceDevice
 
 _JPEG_2000_LOSSLESS_ONLY = "1.2.840.10008.1.2.4.90"
@@ -37,16 +39,6 @@ def _batch_coordinates(level: DicomLevelMetadata, options: InferenceOptions) -> 
     tile_width, tile_height = level.tile_size
     locations = product(range(height // tile_height), range(width // tile_width))
     return tuple((x, y) for y, x in islice(locations, options.batch_size * options.batches))
-
-
-def _select_device(torch: Any, requested: str) -> InferenceDevice:
-    if requested == "cpu":
-        return "cpu"
-    if torch.cuda.is_available():
-        return "cuda"
-    if requested == "cuda":
-        raise ValueError("a CUDA model device was requested but is unavailable")
-    return "cpu"
 
 
 def _decoder_for(
@@ -108,11 +100,6 @@ def _device_batch(
     # Keep the decoder-owned buffers alive through the device-to-device pack.
     stream.synchronize()
     return batch
-
-
-def _model_result(torch: Any, model: Any, pixels: Any) -> Any:
-    inputs = pixels.permute(0, 3, 1, 2).to(dtype=torch.float32).div_(255)
-    return model(inputs).sum()
 
 
 @dataclass(slots=True)
