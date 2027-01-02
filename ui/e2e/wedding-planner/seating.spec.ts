@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
-import { mockOwnerApi } from "./owner-api";
+import { openOwner } from "./owner-api";
 
 const overview = "/wedding-planner/readiness";
 
@@ -10,10 +10,7 @@ test("opens a minimal v2 plan, preserves a seat lock and exports the saved alloc
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  const api = await mockOwnerApi(page, {
+  const api = await openOwner(page, {
     version: 2,
     hosts: ["Sam", "Robin"],
     guests: [
@@ -25,6 +22,9 @@ test("opens a minimal v2 plan, preserves a seat lock and exports the saved alloc
       table_capacities: [4],
       locked_assignments: { jo: { table_id: "table-1", seat_index: 2 } },
     },
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
   });
   await page.goto(overview);
 
@@ -46,6 +46,7 @@ test("opens a minimal v2 plan, preserves a seat lock and exports the saved alloc
   await page.getByLabel("Saved seating plan name").fill("Dinner");
   await page.getByRole("button", { name: "Save alternative" }).click();
   await expect(page.getByRole("button", { name: "Chosen plan" })).toBeVisible();
+  await expect(page.getByText("Saving changes…")).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "Open saved plan · Dinner" }).click();
   await page.getByText("Save or send the plan", { exact: true }).click();
@@ -55,10 +56,12 @@ test("opens a minimal v2 plan, preserves a seat lock and exports the saved alloc
   expect(csv).toContain("3,Jo Guest");
   expect(csv).toContain("Kim Guest");
   // The current room may have more tables than an earlier saved arrangement.
-  const plan = api.plan;
+  const saved = await api.snapshot();
+  const { plan } = saved;
   plan.seating.table_capacities.push(4);
   plan.seating.locked_assignments.jo = { table_id: "table-2" };
-  api.replace(plan);
+  await api.replace(saved);
+  await expect(page.getByText("Saving changes…")).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "Open saved plan · Dinner" }).click();
   await page.getByText("Move or lock guests", { exact: true }).click();

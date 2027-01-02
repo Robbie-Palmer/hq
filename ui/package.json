@@ -17,6 +17,7 @@
     "test:coverage": "UI_COVERAGE=true vitest run --coverage --project unit-browser --maxWorkers=4",
     "test:e2e:mermaid": "playwright test --config playwright.mermaid.config.ts",
     "test:e2e:preview": "playwright test --config playwright.preview.config.ts",
+    "test:e2e:wedding": "playwright test --config playwright.wedding-planner.config.ts",
     "test:integration": "vitest run --no-file-parallelism --project integration",
     "test:watch": "vitest --project 'unit-*'",
     "lint": "biome check && oxlint .",

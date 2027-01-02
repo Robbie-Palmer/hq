@@ -1,53 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-
-// Use the real Worker on loopback and a fictional Pages origin. Chromium
-// handles the session cookie and every response comes from the application.
-async function connect(context: BrowserContext) {
-  await context.route("**/api/wedding-plans/**", async (route) => {
-    const url = new URL(route.request().url());
-    url.port = "8797";
-    const response = await route.fetch({
-      url: url.href,
-      headers: {
-        ...(await route.request().allHeaders()),
-        origin: "https://pr-42.wedding.example.test",
-      },
-      maxRedirects: 0,
-    });
-    await route.fulfill({ response });
-  });
-}
-
-async function authenticate(page: Page, existingEmail?: string) {
-  await connect(page.context());
-  await page.goto("/wedding-planner/guests?demo=1");
-  await expect(
-    page.getByRole("button", { name: "Sign in with Google" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Use sample plan" }),
-  ).toHaveCount(0);
-  const email = existingEmail ?? `${crypto.randomUUID()}@example.test`;
-  const status = await page.evaluate(
-    async ({ email, action }) =>
-      (
-        await fetch(`/api/wedding-plans/auth/${action}/email`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            email,
-            name: "Test host",
-            password: "synthetic-test-session",
-          }),
-        })
-      ).status,
-    { email, action: existingEmail ? "sign-in" : "sign-up" },
-  );
-  expect(status).toBe(200);
-  await page.goto("/wedding-planner/readiness?signIn=complete");
-  return email;
-}
+import { expect, type Page, test } from "@playwright/test";
+import { authenticate, connect } from "./owner-api";
 
 async function signInAndCreate(page: Page) {
   await authenticate(page);

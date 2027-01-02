@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { mockOwnerApi } from "./owner-api";
+import { openOwner } from "./owner-api";
 
 const url = "/wedding-planner/readiness";
 
 for (const width of [360, 1280]) {
   test(`readiness overview at ${width}px`, async ({ page }, testInfo) => {
-    const api = await mockOwnerApi(page);
+    const api = await openOwner(page);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.setViewportSize({ width, height: 800 });
@@ -40,14 +40,16 @@ for (const width of [360, 1280]) {
       .first()
       .click();
     await expect(main.getByRole("heading", { name: "Tables" })).toBeVisible();
+    await expect(page.getByText("Saving changes…")).toHaveCount(0);
     await page.reload();
     await expect(main.getByRole("heading", { name: "Tables" })).toBeVisible();
-    const plan = api.plan;
+    const saved = await api.snapshot();
+    const { plan } = saved;
     const milestone = plan.readiness.milestones[0]!;
     milestone.check_ids = ["guest_metadata"];
     milestone.required_guest_fields = [];
     plan.guests[0]!.private_notes = ["Secret speech"];
-    api.replace(plan);
+    await api.replace(saved);
     await page.goto(url);
     await expect(main.getByText(/All enabled checks are clear/)).toBeVisible();
     await expect(main).not.toContainText("Secret speech");
@@ -84,7 +86,7 @@ test("keeps a partial seating backup recoverable without rendering or overwritin
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const api = await mockOwnerApi(page);
+  const api = await openOwner(page);
   await page.goto("/wedding-planner/seating");
   await page.getByLabel("Choose a wedding room plan").setInputFiles({
     name: "partial.json",
@@ -94,7 +96,8 @@ test("keeps a partial seating backup recoverable without rendering or overwritin
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "saved_plans",
   );
-  expect(api.revision).toBe(0);
+  expect(await api.revision()).toBe(0);
+  await expect(page.getByText("Saving changes…")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("No plan loaded")).toBeVisible();
   expect(errors).toEqual([]);
@@ -103,11 +106,15 @@ test("keeps a partial seating backup recoverable without rendering or overwritin
 test("saves across routes and recovers a failed edit without local storage", async ({
   page,
 }) => {
-  const api = await mockOwnerApi(page);
+  const api = await openOwner(page);
   await page.goto("/wedding-planner/exports");
   await page.getByRole("button", { name: "Use sample plan" }).click();
   await expect(page.getByText(/fictional guests/)).toBeVisible();
-  api.offline = true;
+  await page.route("**/api/wedding-plans/v1/plan", (route) =>
+    route.request().method() === "PUT"
+      ? route.abort("failed")
+      : route.fallback(),
+  );
   await page
     .getByRole("link", { name: "Readiness", exact: true })
     .first()
@@ -118,13 +125,14 @@ test("saves across routes and recovers a failed edit without local storage", asy
   await expect(
     page.getByRole("button", { name: "Download unsaved draft" }),
   ).toBeVisible();
-  expect(api.revision).toBe(1);
-  api.offline = false;
+  expect(await api.revision()).toBe(1);
+  await page.unroute("**/api/wedding-plans/v1/plan");
   await page.getByRole("button", { name: "Retry save" }).click();
   await expect(page.getByText("Changes not saved")).toHaveCount(0);
   await page.getByRole("link", { name: "Back to readiness" }).click();
   await expect(page.getByText("Two weeks out")).toBeVisible();
-  await expect.poll(() => api.revision).toBe(2);
+  await expect.poll(() => api.revision()).toBe(2);
+  await expect(page.getByText("Saving changes…")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Two weeks out")).toBeVisible();
   expect(
@@ -135,7 +143,7 @@ test("saves across routes and recovers a failed edit without local storage", asy
 test("starts a blank plan and clears a guest follow-up through its deep link", async ({
   page,
 }) => {
-  await mockOwnerApi(page);
+  await openOwner(page);
   await page.goto(url);
   await page.getByLabel("First partner").fill("River");
   await page.getByLabel("Second partner").fill("Sam");
@@ -156,6 +164,7 @@ test("starts a blank plan and clears a guest follow-up through its deep link", a
     .first()
     .click();
   await expect(page).toHaveURL(url);
+  await expect(page.getByText("Saving changes…")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Readiness" })).toBeVisible();
   await expect(page.getByText("Guest follow-up", { exact: true })).toHaveCount(
@@ -167,21 +176,21 @@ test("starts a blank plan and clears a guest follow-up through its deep link", a
 });
 
 test("only replaces an edited sample after confirmation", async ({ page }) => {
-  const api = await mockOwnerApi(page);
+  const api = await openOwner(page);
   await page.goto("/wedding-planner/exports");
   await page.getByRole("button", { name: "Use sample plan" }).click();
   await page.getByText("Start fresh after exploring the sample").click();
   await page.getByLabel("First partner").fill("River");
   await page.getByLabel("Second partner").fill("Sam");
   const start = page.getByRole("button", { name: "Start a new plan" });
-  const original = api.plan;
+  const original = await api.snapshot();
   page.once("dialog", (dialog) => dialog.dismiss());
   await start.click();
-  expect(api.plan).toEqual(original);
+  expect(await api.snapshot()).toEqual(original);
   page.once("dialog", (dialog) => dialog.accept());
   await start.click();
   await expect(start).toHaveCount(0);
-  expect(api.plan).toMatchObject({
+  expect((await api.snapshot()).plan).toMatchObject({
     guests: [],
     hosts: ["River", "Sam"],
   });
@@ -190,7 +199,7 @@ test("only replaces an edited sample after confirmation", async ({ page }) => {
 test("resolves imported meal choices and only shows fields available to the couple", async ({
   page,
 }) => {
-  await mockOwnerApi(page, {
+  await openOwner(page, {
     version: 2,
     hosts: ["Sam", "River"],
     guests: [{ id: "a:b", name: "Sandy" }],
@@ -236,6 +245,7 @@ test("resolves imported meal choices and only shows fields available to the coup
     .first()
     .click();
   await expect(page.getByText(/All enabled checks are clear/)).toBeVisible();
+  await expect(page.getByText("Saving changes…")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(/All enabled checks are clear/)).toBeVisible();
 });

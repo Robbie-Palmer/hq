@@ -41,49 +41,48 @@ async function connectOwner(page: Page) {
   });
 }
 
+export async function signInOwner(page: Page, existingEmail?: string) {
+  const denied = page.waitForResponse((response) =>
+    response.url().endsWith(planPath),
+  );
+  await page.goto("/wedding-planner/guests?demo=1");
+  expect((await denied).status()).toBe(401);
+  await expect(
+    page.getByRole("button", { name: "Sign in with Google" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Use sample plan" }),
+  ).toHaveCount(0);
+  const email = existingEmail ?? `${crypto.randomUUID()}@example.test`;
+  const status = await page.evaluate(
+    async ({ email, action }) =>
+      (
+        await fetch(`/api/wedding-plans/auth/${action}/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email,
+            name: "Test host",
+            password: "synthetic-test-session",
+          }),
+        })
+      ).status,
+    { email, action: existingEmail ? "sign-in" : "sign-up" },
+  );
+  expect(status).toBe(200);
+  return email;
+}
+
 export async function openSampleWedding(page: Page) {
   await connectOwner(page);
-  await page.goto("/wedding-planner/exports");
-  const sample = page.getByRole("button", { name: "Use sample plan" });
-  const login = page.getByRole("button", { name: "Sign in with Google" });
-  await expect(login.or(sample)).toBeVisible();
-  // The trusted harness must also run against main until the switch to
-  // mandatory sign-in lands. Both paths must save and reopen a server plan.
-  const copyRequired = await sample.isVisible();
-  const email = `${crypto.randomUUID()}@example.test`;
-  const status = await page.evaluate(
-    async ({ email, signupPath, planPath }) => {
-      const before = await fetch(planPath);
-      const signup = await fetch(signupPath, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          email,
-          name: "Test host",
-          password: "synthetic-test-session",
-        }),
-      });
-      return [before.status, signup.status];
-    },
-    { email, signupPath, planPath },
-  );
-  expect(status).toEqual([401, 200]);
-  await page.reload();
+  await signInOwner(page);
+  await page.goto("/wedding-planner/readiness?signIn=complete");
   const saved = page.waitForResponse(
     (response) =>
       response.url().endsWith(planPath) &&
       response.request().method() === "POST",
   );
-  await sample.click();
-  if (copyRequired) {
-    await page.getByRole("button", { name: "Check server" }).click();
-    await page
-      .getByRole("button", { name: `Copy to ${email} and open` })
-      .click();
-    await expect(
-      page.getByText("Editing the server plan", { exact: true }),
-    ).toBeVisible();
-  }
+  await page.getByRole("button", { name: "Use sample plan" }).click();
   const created = await saved;
   expect(created.status()).toBe(201);
   const { id } = await created.json();

@@ -60,14 +60,13 @@ votes are stored in PostgreSQL. Guest requests omit owner credentials.
   Keep Worker and database imports outside the browser. See the
   [API runbook](../../../../workers/wedding-planner-api/README.md) for rollout.
 
-Run `mise //ui:test:wedding`
-and `NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH=placeholder mise //ui:test:e2e:wedding`.
-The static Chromium suite uses fictional data and a simulated owner API.
-It saves mobile and desktop screenshots in `ui/test-results/wedding-planner`.
+Run `mise //ui:test:wedding` for UI and proxy tests. With Docker available,
+run `mise //:wedding:check` to include the domain, database and Worker.
 
-With Docker available, run `mise //:wedding:check` for the combined domain, UI,
-proxy, database and Worker suite. To add browser coverage, run
-`NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH=placeholder mise //ui:test:e2e:wedding:database`.
-This adds a local Worker, disposable PostgreSQL database and synthetic
-sessions. The browser tests exercise private saves and guest sharing. They
-bypass deployed Pages, Cloudflare Access and Google OAuth.
+Run `NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH=placeholder mise //ui:test:e2e:wedding`
+with Docker for Chromium tests. The CI task `//ui:test:e2e:wedding:database`
+runs the same suite. Each test signs in a synthetic owner through Better Auth
+on a local Worker backed by disposable PostgreSQL. The tests exercise private
+saves, recovery and guest sharing. They save mobile and desktop screenshots
+in `ui/test-results/wedding-planner`. They do not exercise the deployed Pages
+proxy, Cloudflare Access or live Google OAuth.
