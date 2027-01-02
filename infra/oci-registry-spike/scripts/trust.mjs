@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const { kind, port, revision } = JSON.parse(readFileSync("fixture.json"));
 assert(["image", "chart", "worker", "npm", "model"].includes(kind));
-assert.match(port, /^[1-9][0-9]{0,4}$/);
+assert.match(port, /^[1-9]\d{0,4}$/);
 assert(Number(port) <= 65535);
 assert.match(revision, /^[a-f0-9]{40}$/);
 const repository = "127.0.0.1:" + Number(port) + "/spike/" + (kind === "model" ? "modelpack" : "trust");
