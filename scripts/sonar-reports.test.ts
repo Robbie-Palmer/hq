@@ -47,8 +47,15 @@ it("runs every coverage group once and waits for both publishers", () => {
   expect(jobs.scan.permissions).toEqual({ contents: "read", actions: "read" });
   expect(jobs.coverage.name).toBe("Tests and coverage");
   const steps = jobs.scan.steps.map((step) => step.name);
+  const prepare = jobs.scan.steps.find((step) => step.name === "Prepare SonarScanner CLI");
+  const scan = jobs.scan.steps.find((step) => step.name === "Scan with SonarQube Cloud");
+  expect(prepare.uses).toBe(scan.uses);
+  expect(prepare.with).toEqual({ args: "--version" });
+  expect(prepare.env).toBeUndefined();
+  expect(prepare.if).toContain("github.event_name == 'pull_request'");
+  expect(scan.env.SONAR_TOKEN).toBe("${{ secrets.SONAR_TOKEN }}");
   const ordered = [
-    "Install dependencies", "Wait for Tests and coverage", "Download coverage reports",
+    "Install dependencies", "Prepare SonarScanner CLI", "Wait for Tests and coverage", "Download coverage reports",
     "Restore and validate reports", "Upload test results to Codecov",
     "Require successful coverage before publication", "Upload coverage to Codecov", "Scan with SonarQube Cloud",
   ].map((name) => steps.indexOf(name));
@@ -227,11 +234,40 @@ it("starts shared site and finance browser checks independently of the verifier"
   expect(jobs.finance.needs).toBe("scope");
   expect(jobs.finance.if).toBe("needs.scope.outputs.finance == 'true'");
   expect(jobs.finance.steps).toContainEqual(expect.objectContaining({ run: "mise run //ui:finance:integration" }));
-  const tests = jobs["finance-tests"];
+});
+
+it("keeps both hosted finance suites enabled without verified evidence from the base policy", () => {
+  const workflow = (name: string) => parse(readFileSync(`.github/workflows/${name}.yml`, "utf8")).jobs;
+  const { verify } = workflow("finance-signoff");
+  expect(verify.steps[0].with.ref).toBe("${{ github.event.pull_request.base.sha }}");
+  expect(verify.outputs.verified).toBe("${{ steps.verify.outputs.verified }}");
+  const ui = workflow("ui-ci");
+  const model = workflow("finance-model-ci");
+  for (const jobs of [ui, model]) {
+    expect(jobs.signoff.uses).toBe("./.github/workflows/finance-signoff.yml");
+  }
+  expect(model.check.needs).toBe("signoff");
+  expect(model.check.if).toBe("${{ !cancelled() && needs.signoff.outputs.verified != 'true' }}");
+  expect(model.check.steps).toContainEqual(expect.objectContaining({ run: "mise run //:finance:check" }));
+  const tests = ui["finance-tests"];
   expect(tests.needs).toEqual(["scope", "signoff"]);
-  expect(tests.if).toContain("!cancelled()");
-  expect(tests.if).toContain("needs.scope.outputs.finance == 'true'");
-  expect(tests.if).toContain("needs.signoff.outputs.verified != 'true'");
+  expect(tests.if.trim()).toBe("!cancelled() && needs.scope.outputs.finance == 'true' && needs.signoff.outputs.verified != 'true'");
+  expect(tests.steps).toContainEqual(expect.objectContaining({ run: "mise run //ui:finance:test" }));
+});
+
+it("runs finance-only conventions alongside Chromium and restores dependencies before each suite", () => {
+  const { jobs } = parse(readFileSync(".github/workflows/ui-ci.yml", "utf8"));
+  const conventions = jobs["finance-conventions"];
+  expect(conventions.needs).toBe("scope");
+  expect(conventions.if).toBe("needs.scope.outputs.finance == 'true' && needs.scope.outputs.site != 'true'");
+  expect(conventions.steps.at(-1).run).toBe("mise run //ui:lint ::: //ui:lint:duplicate-jsx ::: //ui:audit:react-components");
+  for (const job of [conventions, jobs.finance, jobs["finance-tests"]]) {
+    const steps = job.steps;
+    expect(steps.at(-3).id).toBe("pnpm-store");
+    expect(steps.at(-2).uses).toMatch(/^actions\/cache\/restore@/);
+    expect(steps.at(-2).with).toEqual(jobs.ci.steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/cache@")).with);
+    expect(steps.at(-1).run).toMatch(/^mise run \/\/ui:/);
+  }
 });
 
 it("gates both personal-site steps in pnpm compatibility without skipping the frozen install", () => {
@@ -287,6 +323,26 @@ it("runs only the finance projects that use a changed test helper", () => {
     "//packages/finance-portfolio:test:coverage",
     "//packages/finance-tax-rules:test:coverage",
   ]);
+});
+
+it.each([
+  "shell/apps/remote-development-backup/inventory.json",
+  "containers/images/t3-code-image/Dockerfile",
+  "containers/images/shelfbridge/reliability.patch",
+  "ansible/inventories/homelab/hosts.yml",
+  "kubernetes/overlays/home/kustomization.yaml",
+  "python/apps/virgin-tv-remote/app.py",
+])("checks Home Lab for changes to %s", (file) => {
+  expect(plan([file], "pull_request").homelab).toBe(true);
+});
+
+it("collects Virgin TV coverage on controller-only changes", () => {
+  const project = "python/apps/virgin-tv-remote";
+  expect(plan([`${project}/schedule.py`], "pull_request")).toMatchObject({
+    shards: ["native-python"],
+    tasks: [`//${project}:test`],
+  });
+  expect(inventory().get("native-python")).toContain(`${project}/coverage.xml`);
 });
 
 it("skips unrelated suites on PRs and retains full baseline and fallback runs", () => {
@@ -394,6 +450,27 @@ it("retains individual JUnit results on failure and refuses an incomplete Vitest
   expect(readFileSync(environment.GITHUB_OUTPUT, "utf8")).toBe(
     `junit=${junit}\ncoverage=\nlcov=\n`,
   );
+});
+
+it("uses automatic project discovery on every scan and only reuses mise Node on PRs", () => {
+  onTestFinished(() => vi.unstubAllGlobals());
+  const runtime = (node: string, execPath: string) =>
+    vi.stubGlobal("process", { ...process, versions: { ...process.versions, node }, execPath });
+  runtime("24.21.0", "/mise/bin/node");
+  const pr = { GITHUB_EVENT_NAME: "pull_request" };
+  const args = scannerArguments(pr);
+  expect(args).not.toContain("sonar.typescript.tsconfigPaths");
+  expect(args).toContain("-Dsonar.nodejs.executable=/mise/bin/node");
+  for (const event of ["push", "workflow_dispatch"]) {
+    const full = scannerArguments({ GITHUB_EVENT_NAME: event });
+    expect(full).not.toContain("sonar.typescript.tsconfigPaths");
+    expect(full).not.toContain("sonar.nodejs.executable");
+  }
+  runtime("25.0.0", "/mise/bin/node");
+  expect(scannerArguments(pr)).not.toContain("sonar.nodejs.executable");
+  runtime("24.21.0", "/bin/node\n-Dsonar.sources=bad");
+  expect(scannerArguments(pr)).not.toContain("sonar.nodejs.executable");
+  expect(scannerArguments(pr)).not.toContain("sonar.sources");
 });
 
 it("only passes selected reports and compiler inputs to the scanner", () => {

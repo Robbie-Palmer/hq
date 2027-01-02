@@ -43,9 +43,11 @@ describe("RecipeSiteNav", () => {
 
     render(<RecipeSiteNav />);
 
-    expect(
-      screen.getByRole("status", { name: "Loading recipe navigation" }),
-    ).toBeInTheDocument();
+    const status = screen.getByRole("status", {
+      name: "Loading recipe navigation",
+    });
+    expect(status).toHaveClass("sr-only");
+    expect(status.closest(".hidden")).toBeNull();
     expect(
       screen.queryByRole("link", { name: "Discover" }),
     ).not.toBeInTheDocument();

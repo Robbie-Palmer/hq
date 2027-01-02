@@ -1,0 +1,19 @@
+stages:
+  publish_native_contract:
+    cmd: uv run --locked bcss-source-data publish
+    deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
+      - .python-version
+      - contracts
+      - pyproject.toml
+      - records/native-corpus.json
+      - src/bcss_source_data
+      - ../../../uv.lock
+    outs:
+      - outputs/native-corpus.json
+      - outputs/native-ontology.json
+    metrics:
+      - outputs/source-metrics.json

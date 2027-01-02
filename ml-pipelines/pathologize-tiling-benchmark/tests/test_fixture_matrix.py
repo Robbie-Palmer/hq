@@ -113,6 +113,25 @@ def test_source_paths_cannot_escape_fixture_root() -> None:
         )
 
 
+def test_download_translates_acquisition_errors(tmp_path: Path) -> None:
+    source = SourceObject(
+        path="fixture.bin",
+        url="https://example.invalid/fixture.bin",
+        bytes=7,
+        sha256="0" * 64,
+    )
+
+    with (
+        patch.object(
+            fixture_matrix,
+            "install_https_artifact",
+            side_effect=fixture_matrix.AcquisitionError("fixture SHA-256 differs"),
+        ),
+        pytest.raises(ValueError, match="fixture SHA-256 differs"),
+    ):
+        fixture_matrix._download(source, tmp_path / source.path)
+
+
 def test_safe_extract_rejects_parent_traversal(tmp_path: Path) -> None:
     safe_archive = tmp_path / "safe.zip"
     with zipfile.ZipFile(safe_archive, "w") as zipped:

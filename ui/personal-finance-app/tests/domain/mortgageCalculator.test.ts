@@ -70,6 +70,44 @@ describe("calculateMortgageOptions", () => {
     );
   });
 
+  it("applies every dated rate and reapplies them in a stress scenario", () => {
+    const result = calculateMortgageOptions(
+      assumptions({
+        additionalRateChanges: [
+          { date: "2029-07-15", rate: 0.055 },
+          { date: "2028-08-01", rate: 0.07 },
+        ],
+      }),
+    );
+    const sampleDates = [
+      "2027-01-01",
+      "2028-02-01",
+      "2028-08-01",
+      "2029-08-01",
+    ];
+    const rates = (schedule: typeof result.selected.schedule) =>
+      sampleDates.map((date) =>
+        Math.round(
+          (schedule.find((row) => row.date === date)?.annualRate ?? NaN) *
+            10_000,
+        ),
+      );
+    expect(rates(result.selected.schedule)).toEqual([400, 600, 700, 550]);
+    expect(rates(result.rateStress[2]?.schedule ?? [])).toEqual([
+      600, 800, 900, 750,
+    ]);
+  });
+
+  it("keeps the selected LTV alongside round comparison points", () => {
+    const result = calculateMortgageOptions(
+      assumptions({ depositAmount: 87_270 }),
+    );
+
+    expect(result.depositOptions.map(({ loanToValue }) => loanToValue)).toEqual(
+      [0.75, 0.7091, 0.7, 0.6],
+    );
+  });
+
   it("covers zero interest and exact payoff", () => {
     const result = calculateMortgageOptions(
       assumptions({

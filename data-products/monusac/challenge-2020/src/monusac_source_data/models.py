@@ -2,17 +2,14 @@ from __future__ import annotations
 
 from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
+from data_artifacts.models import StrictModel
+from pydantic import AnyHttpUrl, Field, model_validator
 
 CellClassName = Literal["Epithelial", "Lymphocyte", "Macrophage", "Neutrophil", "Ambiguous"]
 PublisherSplit = Literal["training", "testing"]
 PublisherRole = Literal[
     "challenge_scored_nucleus", "challenge_excluded_region", "empty_annotation_group"
 ]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class License(StrictModel):

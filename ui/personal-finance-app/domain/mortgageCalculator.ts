@@ -1,3 +1,4 @@
+import { settle as roundMoney } from "finance-money";
 import {
   type MortgageCalculatorAssumptions,
   MortgageCalculatorAssumptionsSchema,
@@ -38,12 +39,25 @@ export type MortgageCalculatorResult = {
   rateStress: MortgageRateStressResult[];
 };
 
-function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
 function clampRate(rate: number): number {
   return Math.min(Math.max(rate, 0), 1);
+}
+
+export function mortgageCalculatorRateChanges(
+  assumptions: MortgageCalculatorAssumptions,
+) {
+  const changes = new Map(
+    (assumptions.additionalRateChanges ?? []).map(({ date, rate }) => [
+      date,
+      rate,
+    ]),
+  );
+  if (assumptions.fixedPeriodEnd != null) {
+    changes.set(assumptions.fixedPeriodEnd, assumptions.followOnAnnualRate);
+  }
+  return [...changes]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, rate]) => ({ date, rate }));
 }
 
 function scheduleFor(
@@ -59,15 +73,9 @@ function scheduleFor(
   const upfrontCosts =
     assumptions.purchaseFees + assumptions.taxes + assumptions.transactionCosts;
   const fixedPeriodEnd = assumptions.fixedPeriodEnd;
-  const rateChanges =
-    fixedPeriodEnd == null
-      ? []
-      : [
-          {
-            date: fixedPeriodEnd,
-            rate: clampRate(assumptions.followOnAnnualRate + rateAdjustment),
-          },
-        ];
+  const rateChanges = mortgageCalculatorRateChanges(assumptions).map(
+    ({ date, rate }) => ({ date, rate: clampRate(rate + rateAdjustment) }),
+  );
   const fees =
     fixedPeriodEnd == null || assumptions.refinanceFee <= 0
       ? []
@@ -139,13 +147,23 @@ function scheduleFor(
 }
 
 function depositOptions(assumptions: MortgageCalculatorAssumptions): number[] {
-  const step = assumptions.purchasePrice * 0.05;
-  const sixtyPercentLtvDeposit = assumptions.purchasePrice * 0.4;
+  const ltvStep = 5;
+  const currentLtv =
+    (100 * (assumptions.purchasePrice - assumptions.depositAmount)) /
+    assumptions.purchasePrice;
+  // Use distinct round targets on either side, even when the chosen LTV is
+  // already on a comparison point.
+  const nearestStep = Math.round(currentLtv / ltvStep);
+  const onStep = Math.abs(currentLtv - nearestStep * ltvStep) < 0.00001;
+  const lowerLtv =
+    (onStep ? nearestStep - 1 : Math.floor(currentLtv / ltvStep)) * ltvStep;
+  const upperLtv =
+    (onStep ? nearestStep + 1 : Math.ceil(currentLtv / ltvStep)) * ltvStep;
   return [
-    assumptions.depositAmount - step,
     assumptions.depositAmount,
-    assumptions.depositAmount + step,
-    sixtyPercentLtvDeposit,
+    ...[lowerLtv, upperLtv, 60].map(
+      (target) => assumptions.purchasePrice * (1 - target / 100),
+    ),
   ]
     .map((amount) =>
       Math.min(Math.max(roundMoney(amount), 0), assumptions.purchasePrice),

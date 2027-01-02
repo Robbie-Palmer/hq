@@ -1,0 +1,60 @@
+schema: '2.0'
+stages:
+  publish_native_contract:
+    cmd: uv run --locked bcss-source-data publish
+    deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      hash: md5
+      md5: e33b8301ac351410293e51c91768fd89
+      size: 12387
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
+    - path: .python-version
+      hash: md5
+      md5: 61939823fbcc7e8de3b61ab105331baf
+      size: 5
+    - path: contracts
+      hash: md5
+      md5: 3a9a703e7d30281d929b5230011a239f.dir
+      size: 6372
+      nfiles: 2
+    - path: pyproject.toml
+      hash: md5
+      md5: e4ad7e58cbb0d463b2d4a45a06471739
+      size: 702
+    - path: records/native-corpus.json
+      hash: md5
+      md5: 5370b976bda7cfe4128fad7e6d2dfe14
+      size: 316690
+    - path: src/bcss_source_data
+      hash: md5
+      md5: 526ea9630cc51846bf95c9d2637a96da.dir
+      size: 19310
+      nfiles: 5
+    outs:
+    - path: outputs/native-corpus.json
+      hash: md5
+      md5: 1af4b288ff4a34d258bc7f5b881faa41
+      size: 316690
+    - path: outputs/native-ontology.json
+      hash: md5
+      md5: d5ac73229dfe0c00878716a323e9af6c
+      size: 2380
+    - path: outputs/source-metrics.json
+      hash: md5
+      md5: ea8f7614de8049289e513dec850c19f7
+      size: 522

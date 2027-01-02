@@ -50,7 +50,7 @@ run = [
 description = "Build Next.js application for production"
 depends = ["//ui:install", "//cpp/autonomic-satellite-swarm:browser:build"]
 run = "pnpm exec tsx ../scripts/shared-task-cache.ts run --task ui-build --cwd ui --output ui/out --env CF_PAGES_URL --env CODECOV_BUNDLE_ANALYSIS --env CODECOV_BUNDLE_DRY_RUN --env CODECOV_USE_OIDC --env NEXT_PUBLIC_ANNOTATION_WORKBENCH_SERVICE_URL --env NEXT_PUBLIC_CF_IMAGES_ACCOUNT_HASH --env NEXT_PUBLIC_POSTHOG_HOST --env NEXT_PUBLIC_POSTHOG_KEY --env NEXT_PUBLIC_PREVIEW_BACKEND --env NODE_ENV -- pnpm build"
-sources = ["app/**/*", "components/**/*", "content/**/*", "lib/**/*", "public/**/*", "scripts/**/*", "../packages/ui/package.json", "../packages/ui/src/**/*", "../packages/browser-base/src/**/*", "../packages/mdx-rendering/package.json", "../packages/mdx-rendering/src/**/*", "../packages/wedding-planner-domain/src/**/*", "*.ts", "*.tsx", "*.json"]
+sources = ["app/**/*", "components/**/*", "content/**/*", "lib/**/*", "public/**/*", "scripts/**/*", "../packages/ui/package.json", "../packages/ui/src/**/*", "../packages/browser-base/src/**/*", "../packages/mdx-rendering/package.json", "../packages/mdx-rendering/src/**/*", "../packages/wedding-planner-contracts/src/**/*", "../packages/wedding-planner-domain/src/**/*", "*.ts", "*.tsx", "*.json"]
 outputs = ["out/**/*"]
 
 [tasks.test]
@@ -71,7 +71,7 @@ depends = ["//ui:build"]
 [tasks."test:e2e:preview"]
 description = "Run Playwright QA against an authenticated PR preview"
 depends = ["//ui:test:e2e:install", "//ui:test:e2e:typecheck"]
-run = "pnpm test:e2e:preview"
+run = "bash ../packages/wedding-planner-data/scripts/test-integration.sh --preview-browser"
 
 [tasks."test:e2e:mermaid"]
 description = "Render Mermaid diagrams in light and dark themes with Playwright"
@@ -305,7 +305,7 @@ run = "pnpm exec vitest run --coverage --project 'unit-finance-*' --maxWorkers=4
 description = "Exercise the standalone finance export in Chromium"
 depends = ["//ui:finance:build", "//ui:test:e2e:install"]
 run = [
-  "pnpm exec vitest run --project finance-integration",
+  "pnpm exec vitest run --project finance-integration --maxConcurrency=3",
   "pnpm exec playwright test --config personal-finance-app/playwright.config.ts",
 ]
 
@@ -322,3 +322,14 @@ run = 'pnpm exec wrangler pages deploy out --cwd personal-finance-app --project-
 [tasks."finance:smoke"]
 description = "Check the public finance app, redirects and isolation"
 run = "bash personal-finance-app/scripts/smoke-finance-site.sh"
+
+[tasks."test:wedding"]
+description = "Test the Wedding Planner UI and Pages proxy routes"
+depends = ["//:install"]
+run = "pnpm test app/_projects/wedding-planner tests/functions"
+
+[tasks."test:e2e:wedding:database"]
+alias = "test:e2e:wedding"
+description = "Test the planner in Chromium with workerd and disposable PostgreSQL"
+depends = ["//ui:build", "//ui:test:e2e:typecheck", "//ui:test:e2e:install"]
+run = "bash ../packages/wedding-planner-data/scripts/test-integration.sh --browser"

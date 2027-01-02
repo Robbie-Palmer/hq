@@ -1,0 +1,120 @@
+schema: '2.0'
+stages:
+  acquire_metadata:
+    cmd: uv run --locked gtex-histology-source-data acquire
+    deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
+    - path: .python-version
+      hash: md5
+      md5: 61939823fbcc7e8de3b61ab105331baf
+      size: 5
+    - path: contracts
+      hash: md5
+      md5: 339b783aa82bb691883f459d565433d5.dir
+      size: 3484
+      nfiles: 2
+    - path: manifest.json
+      hash: md5
+      md5: cc3536999ae46588569f03235b75891a
+      size: 9525
+    - path: pyproject.toml
+      hash: md5
+      md5: a86c9f4b4333c7b10465862aba307b6c
+      size: 750
+    - path: src/gtex_histology_source_data
+      hash: md5
+      md5: ddf703e5ecd9e47fb23846170f6d2e31.dir
+      size: 40105
+      nfiles: 5
+    outs:
+    - path: data/raw
+      hash: md5
+      md5: fe332e2793b0ba6629c198cf1d1b4e25.dir
+      size: 133493997
+      nfiles: 12
+  index_native:
+    cmd: uv run --locked gtex-histology-source-data index
+    deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
+    - path: contracts
+      hash: md5
+      md5: 339b783aa82bb691883f459d565433d5.dir
+      size: 3484
+      nfiles: 2
+    - path: data/raw
+      hash: md5
+      md5: fe332e2793b0ba6629c198cf1d1b4e25.dir
+      size: 133493997
+      nfiles: 12
+    - path: manifest.json
+      hash: md5
+      md5: cc3536999ae46588569f03235b75891a
+      size: 9525
+    - path: pyproject.toml
+      hash: md5
+      md5: a86c9f4b4333c7b10465862aba307b6c
+      size: 750
+    - path: src/gtex_histology_source_data
+      hash: md5
+      md5: ddf703e5ecd9e47fb23846170f6d2e31.dir
+      size: 40105
+      nfiles: 5
+    outs:
+    - path: outputs/anvil-svs.jsonl
+      hash: md5
+      md5: 6f495591d37d386caec73d765cd7398f
+      size: 23375495
+    - path: outputs/gtex-histology-images.jsonl
+      hash: md5
+      md5: d46bdc7e6af8ed5069587256a6cde268
+      size: 9573912
+    - path: outputs/gtex-molecular-aliquots.jsonl
+      hash: md5
+      md5: 93ad8025b72d81b28b18d3200b164fbf
+      size: 19490635
+    - path: outputs/idc-instances.jsonl
+      hash: md5
+      md5: 262b9b1d65af18c6d93fba9357dd6c28
+      size: 56818334
+    - path: outputs/idc-series.jsonl
+      hash: md5
+      md5: 22d56210e093a639b0738703ace08256
+      size: 23388347
+    - path: outputs/reconciliation.json
+      hash: md5
+      md5: 96d4db7dc17b466aa6838d77018f40d3
+      size: 1495
+    - path: outputs/source-metrics.json
+      hash: md5
+      md5: 82bb809dfb281d777a26c54280546bc1
+      size: 2279

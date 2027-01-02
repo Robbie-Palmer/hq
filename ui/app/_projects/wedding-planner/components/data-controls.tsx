@@ -18,6 +18,13 @@ export function DataControls({ hasData, onImport, onExport }: Readonly<Props>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    if (
+      hasData &&
+      !window.confirm(
+        "Replace this plan with the imported file? Export a backup first to keep the current version.",
+      )
+    )
+      return;
     try {
       await onImport(file);
       setError("");

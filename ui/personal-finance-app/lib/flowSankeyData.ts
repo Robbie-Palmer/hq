@@ -1,3 +1,4 @@
+import { monthlyLetting } from "finance-portfolio";
 import type { HouseholdTaxEstimate } from "finance-tax-rules/household-tax";
 import {
   type ExpectedReturnChange,
@@ -15,6 +16,8 @@ import {
   type RecurringFlow,
 } from "@/personal-finance-app/domain/recurringFlow";
 import type { TaxPositionData } from "@/personal-finance-app/domain/taxPosition";
+import { ownershipShare } from "../domain/household";
+import { ukProperty } from "../domain/recordedProperties";
 import { ACCOUNT_COLORS } from "./presentation";
 
 const EXTERNAL_INCOME_NODE = "__external_income";
@@ -62,6 +65,7 @@ export type FlowSankeyData = {
     value: number;
   }>;
   taxYear?: string;
+  omittedConversions?: string[];
 };
 
 export type FlowSankeyTaxInput = {
@@ -376,6 +380,12 @@ function addNegativeExpectedChangeLink(
   builder.addLink(account.id, EXPECTED_LOSSES_NODE, value, "Expected loss");
 }
 
+function returnLabel(account: FlowSankeyAccount) {
+  return account.assetType === "property"
+    ? "Estimated property growth (non-cash)"
+    : "Expected return";
+}
+
 function addSyntheticFlowLinks(
   accounts: FlowSankeyAccount[],
   flows: RecurringFlow[],
@@ -399,7 +409,7 @@ function addSyntheticFlowLinks(
         EXPECTED_RETURNS_NODE,
         account.id,
         value,
-        "Expected return",
+        returnLabel(account),
       );
     } else {
       addNegativeExpectedChangeLink(
@@ -558,6 +568,34 @@ function addTaxEstimateLinks(
   }
 }
 
+// Regular cash flows use the live profile only. Loan payments are already
+// posted by the mortgage flows and sales belong to a specific scenario.
+function currentLettings(repository: AssetTrackerRepository, date: string) {
+  if (repository.settings.baseCurrency !== "GBP") return [];
+  const scope = repository.household?.activeScope;
+  return [...repository.accounts.values()].flatMap((a) => {
+    const p = a.propertyProfile;
+    if (!p || a.currency !== "GBP" || !ukProperty(p.country)) return [];
+    const period = p.history.findLast((h) => h.date <= date);
+    if (period?.use !== "rental") return [];
+    const owner = repository.incomeContext?.ownership[a.id];
+    let share = 1;
+    if (scope?.kind === "member") {
+      if (!owner) return [];
+      share = ownershipShare(owner, scope.memberId);
+    }
+    return [
+      {
+        id: a.id,
+        name: a.name,
+        receipt: p.receiptId,
+        expense: p.expenseId,
+        ...monthlyLetting(period, share),
+      },
+    ];
+  });
+}
+
 // Use the household's allocated monthly pennies before converting currency.
 // Scheduled debits elsewhere retain their original frequency and amount.
 function monthlyMortgageShare(flow: RecurringFlow): RecurringFlow {
@@ -583,6 +621,7 @@ export function buildFlowSankeyData(
   liabilityBalances: Record<string, number>,
   asOfDate: string,
   taxInput?: FlowSankeyTaxInput,
+  lettings: ReturnType<typeof currentLettings> = [],
 ): FlowSankeyData {
   const openAccounts = accounts.filter((account) => account.isOpen);
   const openAccountIds = new Set(openAccounts.map((account) => account.id));
@@ -602,6 +641,7 @@ export function buildFlowSankeyData(
   const nodes: FlowSankeyNode[] = [];
   const linkTotals = new Map<string, FlowSankeyLink>();
 
+  const rentalLabels = new Map<string, string>();
   function addNode(id: string): number {
     const existing = nodeIndexes.get(id);
     if (existing != null) return existing;
@@ -610,7 +650,7 @@ export function buildFlowSankeyData(
     const index = nodes.length;
     nodes.push({
       id,
-      name: nodeName(id, account),
+      name: rentalLabels.get(id) ?? nodeName(id, account),
       color: nodeColor(id, index),
     });
     nodeIndexes.set(id, index);
@@ -645,6 +685,27 @@ export function buildFlowSankeyData(
     },
   };
 
+  for (const r of lettings) {
+    if (!openAccountIds.has(r.id)) continue;
+    const source = `__rent:${r.id}`,
+      sink = `__costs:${r.id}`;
+    rentalLabels.set(source, `${r.name} · Rent`);
+    rentalLabels.set(sink, `${r.name} · Costs`);
+    rentalLabels.set("__rental_cash", "Rental cash");
+    const cash = (id?: string) => {
+      const target = id ? accountById.get(id) : undefined;
+      return target?.assetType === "cash" && target.currency === "GBP"
+        ? target.id
+        : "__rental_cash";
+    };
+    builder.addLink(source, cash(r.receipt), r.rent, "Rent after vacancy");
+    builder.addLink(
+      cash(r.expense),
+      sink,
+      r.management + r.insurance + r.repairs,
+      "Management, insurance and repairs",
+    );
+  }
   const breakdown = activeFlows.flatMap((flow) => {
     if (!flow.projection) return [];
     const { kind } = flow.projection;
@@ -867,21 +928,28 @@ export function buildBaseCurrencyFlowSankeyData(
     ...account,
     latestBalance: balances.get(account.id) ?? 0,
   }));
+  const omittedConversions: string[] = [];
   const resolved = repository.recurringFlows
     .filter((f) => activeOn(f, date))
     .map(monthlyMortgageShare)
-    .map((flow) => resolveFlowInBaseCurrency(repository, flow, date));
-  if (resolved.some((item) => item == null)) return { nodes: [], links: [] };
-  const conversionAccounts = resolved.flatMap((item) => item?.accounts ?? []);
-  const flows = resolved.flatMap((item) => item?.flows ?? []);
+    .flatMap((flow) => {
+      const result = resolveFlowInBaseCurrency(repository, flow, date);
+      if (result) return [result];
+      omittedConversions.push(flow.name);
+      return [];
+    });
+  const conversionAccounts = resolved.flatMap((item) => item.accounts);
+  const flows = resolved.flatMap((item) => item.flows);
   const liabilityBalances = Object.fromEntries(
     baseAccounts.map((account) => [account.id, account.latestBalance ?? 0]),
   );
-  return buildFlowSankeyData(
+  const data = buildFlowSankeyData(
     [...baseAccounts, ...conversionAccounts],
     flows,
     liabilityBalances,
     date,
     taxInput,
+    currentLettings(repository, date),
   );
+  return omittedConversions.length ? { ...data, omittedConversions } : data;
 }

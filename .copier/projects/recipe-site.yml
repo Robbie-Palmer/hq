@@ -1,8 +1,17 @@
-_commit: 6d9f9044e7d74e50270f61eccc19001b54cd317a
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
     components:
+      - id: component:recipe-site/publication
+        kind: component
+        name: Recipe Site publication
+        project: project:recipe-site
+        relations:
+          - target: system:recipe-site/application
+            type: part_of
+        source_paths:
+          - ui/content/projects/recipe-site
       - id: component:recipe-site/recipe-api
         kind: component
         name: Recipe API
@@ -57,19 +66,486 @@ blueprint:
             type: part_of
         source_paths:
           - packages/recipe-parsing
+      - id: component:recipe-site/recipe-parsing-pipeline
+        kind: component
+        name: Recipe parsing pipeline
+        project: project:recipe-site
+        relations:
+          - target: system:recipe-site/application
+            type: part_of
+        source_paths:
+          - ml-pipelines/recipe-parsing
+      - decision_refs:
+          - personal-engineering-platform:030-repository-owned-component-identities
+        id: component:recipe-site/web
+        kind: component
+        name: Recipe Site web application
+        project: project:recipe-site
+        relations:
+          - target: system:recipe-site/application
+            type: part_of
+          - target: workload:recipe-site/web
+            type: deployed_as
+          - target: package:recipe-site/zod
+            type: uses
+        source_paths:
+          - functions
+          - ui/.oxlintrc.json
+          - ui/app/(deck)
+          - ui/app/(site)
+          - ui/app/_projects/README.md
+          - ui/app/apple-icon.svg
+          - ui/app/catalog.json
+          - ui/app/globals.css
+          - ui/app/icon.svg
+          - ui/app/knowledge-graph.json
+          - ui/app/layout.tsx
+          - ui/app/not-found.tsx
+          - ui/app/posthog.md
+          - ui/app/recipes
+          - ui/app/robots.ts
+          - ui/app/sitemap.ts
+          - ui/biome.json
+          - ui/components
+          - ui/components.json
+          - ui/contexts
+          - ui/doctor.config.json
+          - ui/e2e
+          - ui/global.d.ts
+          - ui/hooks
+          - ui/instrumentation-client.ts
+          - ui/leaflet-fullscreen.d.ts
+          - ui/lib
+          - ui/mise.toml
+          - ui/next.config.ts
+          - ui/package.json
+          - ui/playwright.mermaid.config.ts
+          - ui/playwright.preview.config.ts
+          - ui/playwright.resume.config.ts
+          - ui/playwright.wedding-planner.config.ts
+          - ui/postcss.config.mjs
+          - ui/public
+          - ui/scripts
+          - ui/tests
+          - ui/tsconfig.e2e.json
+          - ui/tsconfig.json
+          - ui/tsmetrics.yaml
+          - ui/vitest.config.ts
+    delivery_targets:
+      - github: &a1
+          production_environments:
+            - production-recipe-api
+          required_ci_names:
+            - Recipe API CI
+        id: delivery-target:recipe-site/api
+        kind: delivery-target
+        name: Recipe Site api delivery target
+        project: project:recipe-site
+        relations:
+          - target: system:recipe-site/application
+            type: part_of
+        repository: Robbie-Palmer/hq
+        source_path_bindings: &a2
+          - mode: exclusive
+            path: .github/workflows/recipe-api-cd.yml
+            subjects: []
+          - mode: exclusive
+            path: .github/workflows/recipe-api-ci.yml
+            subjects: []
+          - mode: exclusive
+            path: packages/recipe-db
+            subjects:
+              - component:recipe-site/recipe-db
+          - mode: exclusive
+            path: packages/recipe-domain
+            subjects:
+              - component:recipe-site/recipe-domain
+          - mode: exclusive
+            path: workers/recipe-api
+            subjects:
+              - component:recipe-site/recipe-api
+        source_paths:
+          - .github/workflows/recipe-api-cd.yml
+          - .github/workflows/recipe-api-ci.yml
+          - packages/recipe-db
+          - packages/recipe-domain
+          - workers/recipe-api
+        subjects: &a3
+          - component:recipe-site/recipe-api
+          - component:recipe-site/recipe-db
+          - component:recipe-site/recipe-domain
+      - github: &a4
+          production_environments:
+            - production-recipe-ingest
+          required_ci_names:
+            - Recipe Ingest CI
+        id: delivery-target:recipe-site/ingest
+        kind: delivery-target
+        name: Recipe Site ingest delivery target
+        project: project:recipe-site
+        relations:
+          - target: system:recipe-site/application
+            type: part_of
+        repository: Robbie-Palmer/hq
+        source_path_bindings: &a5
+          - mode: exclusive
+            path: .github/workflows/recipe-ingest-cd.yml
+            subjects: []
+          - mode: exclusive
+            path: .github/workflows/recipe-ingest-ci.yml
+            subjects: []
+          - mode: exclusive
+            path: packages/recipe-db
+            subjects:
+              - component:recipe-site/recipe-db
+          - mode: exclusive
+            path: packages/recipe-domain
+            subjects:
+              - component:recipe-site/recipe-domain
+          - mode: exclusive
+            path: packages/recipe-parsing
+            subjects:
+              - component:recipe-site/recipe-parsing
+          - mode: exclusive
+            path: workers/recipe-ingest
+            subjects:
+              - component:recipe-site/recipe-ingest
+        source_paths:
+          - .github/workflows/recipe-ingest-cd.yml
+          - .github/workflows/recipe-ingest-ci.yml
+          - packages/recipe-db
+          - packages/recipe-domain
+          - packages/recipe-parsing
+          - workers/recipe-ingest
+        subjects: &a6
+          - component:recipe-site/recipe-db
+          - component:recipe-site/recipe-domain
+          - component:recipe-site/recipe-ingest
+          - component:recipe-site/recipe-parsing
+      - github: &a7
+          production_environments:
+            - production-site-ui
+          required_ci_names:
+            - UI CI
+        id: delivery-target:recipe-site/site-ui
+        kind: delivery-target
+        name: Recipe Site site-ui delivery target
+        project: project:recipe-site
+        relations:
+          - target: system:recipe-site/application
+            type: part_of
+        repository: Robbie-Palmer/hq
+        shared_host_id: shared-host:site-ui
+        source_path_bindings: &a8
+          - mode: shared
+            path: .github/workflows/ui-cd.yml
+            subjects: []
+          - mode: shared
+            path: .github/workflows/ui-ci.yml
+            subjects: []
+          - mode: shared
+            path: functions
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui
+            subjects: []
+          - mode: shared
+            path: ui/.oxlintrc.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/(deck)
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/(site)
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/_projects/README.md
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/apple-icon.svg
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/catalog.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/globals.css
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/icon.svg
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/knowledge-graph.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/layout.tsx
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/not-found.tsx
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/posthog.md
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/recipes
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/robots.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/app/sitemap.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/biome.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/components
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/components.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/contexts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/doctor.config.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/e2e
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/global.d.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/hooks
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/instrumentation-client.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/leaflet-fullscreen.d.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/lib
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/mise.toml
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/next.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/package.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/playwright.mermaid.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/playwright.preview.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/playwright.resume.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/playwright.wedding-planner.config.ts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/postcss.config.mjs
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/public
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/scripts
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tests
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tsconfig.e2e.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tsconfig.json
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/tsmetrics.yaml
+            subjects:
+              - component:recipe-site/web
+          - mode: shared
+            path: ui/vitest.config.ts
+            subjects:
+              - component:recipe-site/web
+        source_paths:
+          - .github/workflows/ui-cd.yml
+          - .github/workflows/ui-ci.yml
+          - functions
+          - ui
+          - ui/.oxlintrc.json
+          - ui/app/(deck)
+          - ui/app/(site)
+          - ui/app/_projects/README.md
+          - ui/app/apple-icon.svg
+          - ui/app/catalog.json
+          - ui/app/globals.css
+          - ui/app/icon.svg
+          - ui/app/knowledge-graph.json
+          - ui/app/layout.tsx
+          - ui/app/not-found.tsx
+          - ui/app/posthog.md
+          - ui/app/recipes
+          - ui/app/robots.ts
+          - ui/app/sitemap.ts
+          - ui/biome.json
+          - ui/components
+          - ui/components.json
+          - ui/contexts
+          - ui/doctor.config.json
+          - ui/e2e
+          - ui/global.d.ts
+          - ui/hooks
+          - ui/instrumentation-client.ts
+          - ui/leaflet-fullscreen.d.ts
+          - ui/lib
+          - ui/mise.toml
+          - ui/next.config.ts
+          - ui/package.json
+          - ui/playwright.mermaid.config.ts
+          - ui/playwright.preview.config.ts
+          - ui/playwright.resume.config.ts
+          - ui/playwright.wedding-planner.config.ts
+          - ui/postcss.config.mjs
+          - ui/public
+          - ui/scripts
+          - ui/tests
+          - ui/tsconfig.e2e.json
+          - ui/tsconfig.json
+          - ui/tsmetrics.yaml
+          - ui/vitest.config.ts
+        subjects: &a9
+          - component:recipe-site/web
     system:
       id: system:recipe-site/application
       kind: system
       name: Recipe Site
       project: project:recipe-site
       source_paths:
+        - functions
         - ml-pipelines/recipe-dataset
+        - ml-pipelines/recipe-parsing
         - packages/recipe-db
         - packages/recipe-domain
         - packages/recipe-parsing
+        - ui/.oxlintrc.json
+        - ui/app/(deck)
+        - ui/app/(site)
+        - ui/app/_projects/README.md
+        - ui/app/apple-icon.svg
+        - ui/app/catalog.json
+        - ui/app/globals.css
+        - ui/app/icon.svg
+        - ui/app/knowledge-graph.json
+        - ui/app/layout.tsx
+        - ui/app/not-found.tsx
+        - ui/app/posthog.md
+        - ui/app/recipes
+        - ui/app/robots.ts
+        - ui/app/sitemap.ts
+        - ui/biome.json
+        - ui/components
+        - ui/components.json
+        - ui/content/projects/recipe-site
+        - ui/contexts
+        - ui/doctor.config.json
+        - ui/e2e
+        - ui/global.d.ts
+        - ui/hooks
+        - ui/instrumentation-client.ts
+        - ui/leaflet-fullscreen.d.ts
+        - ui/lib
+        - ui/mise.toml
+        - ui/next.config.ts
+        - ui/package.json
+        - ui/playwright.mermaid.config.ts
+        - ui/playwright.preview.config.ts
+        - ui/playwright.resume.config.ts
+        - ui/playwright.wedding-planner.config.ts
+        - ui/postcss.config.mjs
+        - ui/public
+        - ui/scripts
+        - ui/tests
+        - ui/tsconfig.e2e.json
+        - ui/tsconfig.json
+        - ui/tsmetrics.yaml
+        - ui/vitest.config.ts
         - workers/recipe-api
         - workers/recipe-ingest
   components:
+    - id: publication
+      kind: project-content
+      name: Recipe Site publication
+      path: ui/content/projects/recipe-site
+      stable_id: component:recipe-site/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
     - id: recipe-api
       kind: worker
       name: Recipe API
@@ -190,97 +666,328 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
-  effective_at: 2026-10-23 14:00:00+00:00
-  manual_checkpoints:
-    - Configure AGE_RECIPIENT for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure BETTER_AUTH_SECRET for
-      identity-authentication-library-better-auth-2026-09-29
-    - Configure BETTER_AUTH_URL for
-      identity-authentication-library-better-auth-2026-09-29
-    - Configure CF_ACCESS_CLIENT_ID for
-      security-preview-access-cloudflare-access-2026-09-29
-    - Configure CF_ACCESS_CLIENT_SECRET for
-      security-preview-access-cloudflare-access-2026-09-29
-    - Configure CLOUDFLARE_SLACK_WEBHOOK_URL for
-      observability-alert-delivery-slack-2026-09-29
-    - Configure GOOGLE_CLIENT_ID for
-      identity-login-provider-google-oauth-2026-09-29
-    - Configure GOOGLE_CLIENT_SECRET for
-      identity-login-provider-google-oauth-2026-09-29
-    - Configure NEON_DATABASE_URL_UNPOOLED for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure POSTHOG_API_KEY for
-      observability-alert-evaluation-posthog-2026-09-29
-    - Configure POSTHOG_KEY for
-      observability-telemetry-protocol-opentelemetry-2026-09-29
-    - Configure POSTHOG_OTLP_BASE_URL for
-      observability-telemetry-protocol-opentelemetry-2026-09-29
-    - Configure POSTHOG_PROJECT_ID for
-      observability-alert-evaluation-posthog-2026-09-29
-    - Configure R2_ACCESS_KEY_ID for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure R2_DATABASE_BACKUPS_BUCKET_NAME for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure R2_SECRET_ACCESS_KEY for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Create the OAuth consent screen and Web application client in Google Cloud
-      Console for each stable environment, then register that environment's
-      exact callback URI.
-    - Enable the Pages preview access policy, configure the account identity
-      provider and human allowlist, then import the generated Access application
-      before Terraform manages it.
-    - Generate the age identity outside CI and the database and object-store
-      provider accounts, then keep a separate recovery copy.
-    - Provision Access application and reviewer policy for
-      security-preview-access-cloudflare-access-2026-09-29
-    - Provision Alert channel routing for
-      observability-alert-delivery-slack-2026-09-29
-    - Provision Alert definitions and named responder ownership for
-      observability-alert-evaluation-posthog-2026-09-29
-    - Provision Bucket configuration and object contents for
-      storage-object-store-cloudflare-r2-2026-09-29
-    - Provision Encrypted archives and checksums for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Provision Project instrumentation and exporter configuration for
-      observability-telemetry-protocol-opentelemetry-2026-09-29
-    - Provision Pull-request database branch for
-      database-preview-isolation-fresh-2026-10-20
-    - Provision Pull-request deployment resources for
-      delivery-preview-environment-isolated-2026-09-29
-    - Provision Restore drill evidence for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Provision Telemetry retention, redaction, and cost policy for
-      observability-application-telemetry-posthog-2026-09-29
-    - "Verify Archive decryption and structure verification: //backups:verify"
-    - "Verify Authenticated browser QA: //ui:test:e2e:preview"
-    - "Verify Authenticated preview smoke test:
-      //workers/recipe-api:preview:smoke"
-    - "Verify Correlated log ingestion smoke test:
-      /projects/recipe-site/adrs/020-direct-otlp-export-to-posthog"
-    - "Verify Declared bucket plan: //infra/public-platform:check"
-    - "Verify End-to-end trace and log smoke test:
-      /projects/recipe-site/adrs/020-direct-otlp-export-to-posthog"
-    - "Verify OpenTelemetry contract conformance:
-      //:opentelemetry-contract:check"
-    - "Verify Preview migrations and synthetic fixtures:
-      .github/workflows/preview-environment.yml"
-    - "Verify Preview workflow: .github/workflows/preview-environment.yml"
-    - "Verify Production-safe synthetic alert:
-      /projects/recipe-site/adrs/021-posthog-alerting-and-slack"
-    - "Verify Protected preview fetch: //:preview:fetch"
-    - "Verify Scheduled encrypted backup: .github/workflows/database-backup.yml"
-    - "Verify Scratch database restore drill:
-      /projects/personal-engineering-platform/adrs/017-relational-data-stack"
-    - "Verify Stateful preview smoke test: //workers/recipe-api:preview:smoke"
-    - "Verify Synthetic alert delivery:
-      /projects/recipe-site/adrs/021-posthog-alerting-and-slack"
-    - "Verify Telemetry exporter tests: //packages/observability:check"
-    - "Verify Use-case access and lifecycle check:
-      /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-sto\
-      rage"
-    - "Verify Work Graph scheduled encrypted backup:
-      .github/workflows/work-graph-database-backup.yml"
+    - id: recipe-parsing-pipeline
+      kind: python-pipeline
+      name: Recipe parsing pipeline
+      path: ml-pipelines/recipe-parsing
+      stable_id: component:recipe-site/recipe-parsing-pipeline
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+  delivery_evidence:
+    contract: resolved-project-delivery-evidence
+    contract_version: 1
+    repository: Robbie-Palmer/hq
+    targets:
+      - github: *a1
+        id: delivery-target:recipe-site/api
+        project_id: project:recipe-site
+        source_paths: *a2
+        subjects: *a3
+      - github: *a4
+        id: delivery-target:recipe-site/ingest
+        project_id: project:recipe-site
+        source_paths: *a5
+        subjects: *a6
+      - github: *a7
+        id: delivery-target:recipe-site/site-ui
+        project_id: project:recipe-site
+        shared_host_id: shared-host:site-ui
+        source_paths: *a8
+        subjects: *a9
+  effective_at: 2027-01-01 13:30:00+00:00
+  fulfillment_checkpoints:
+    - action: Configure AGE_RECIPIENT for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-age-recipient
+      status: pending
+    - action: Configure NEON_DATABASE_URL_UNPOOLED for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-neon-database-url-unpooled
+      status: pending
+    - action: Configure R2_ACCESS_KEY_ID for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-r2-access-key-id
+      status: pending
+    - action: Configure R2_DATABASE_BACKUPS_BUCKET_NAME for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-r2-database-backups-bucket-name
+      status: pending
+    - action: Configure R2_SECRET_ACCESS_KEY for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-r2-secret-access-key
+      status: pending
+    - action: Generate the age identity outside CI and the database and object-store
+        provider accounts, then keep a separate recovery copy.
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-manual-setup-generate-the-age-identity-outside-ci-and-the-database-and-object-store-provider-accounts-then-keep-a-separate-recovery-copy
+      status: pending
+    - action: "Verify Archive decryption and structure verification: //backups:verify"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-archive-decryption-and-structure-verification
+      status: pending
+    - action: "Verify Scheduled encrypted backup:
+        .github/workflows/database-backup.yml"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-scheduled-encrypted-backup
+      status: pending
+    - action: "Verify Scratch database restore drill:
+        /projects/personal-engineering-platform/adrs/017-relational-data-stack"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-scratch-database-restore-drill
+      status: pending
+    - action: "Verify Work Graph scheduled encrypted backup:
+        .github/workflows/work-graph-database-backup.yml"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-work-graph-scheduled-encrypted-backup
+      status: pending
+    - action: Provision Encrypted archives and checksums for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-state-encrypted-archives-and-checksums
+      status: pending
+    - action: Provision Restore drill evidence for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-state-restore-drill-evidence
+      status: pending
+    - action: "Verify Preview migrations and synthetic fixtures:
+        .github/workflows/preview-environment.yml"
+      evidence: []
+      fulfillment: manual
+      id: database-preview-isolation-fresh-2026-10-20-operational-check-preview-migrations-and-synthetic-fixtures
+      status: pending
+    - action: "Verify Stateful preview smoke test: //workers/recipe-api:preview:smoke"
+      evidence: []
+      fulfillment: manual
+      id: database-preview-isolation-fresh-2026-10-20-operational-check-stateful-preview-smoke-test
+      status: pending
+    - action: Provision Pull-request database branch for
+        database-preview-isolation-fresh-2026-10-20
+      evidence: []
+      fulfillment: manual
+      id: database-preview-isolation-fresh-2026-10-20-state-pull-request-database-branch
+      status: pending
+    - action: "Verify Authenticated preview smoke test:
+        //workers/recipe-api:preview:smoke"
+      evidence: []
+      fulfillment: manual
+      id: delivery-preview-environment-isolated-2026-09-29-operational-check-authenticated-preview-smoke-test
+      status: pending
+    - action: "Verify Preview workflow: .github/workflows/preview-environment.yml"
+      evidence: []
+      fulfillment: manual
+      id: delivery-preview-environment-isolated-2026-09-29-operational-check-preview-workflow
+      status: pending
+    - action: Provision Pull-request deployment resources for
+        delivery-preview-environment-isolated-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: delivery-preview-environment-isolated-2026-09-29-state-pull-request-deployment-resources
+      status: pending
+    - action: Configure BETTER_AUTH_SECRET for
+        identity-authentication-library-better-auth-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: identity-authentication-library-better-auth-2026-09-29-configuration-better-auth-secret
+      status: pending
+    - action: Configure BETTER_AUTH_URL for
+        identity-authentication-library-better-auth-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: identity-authentication-library-better-auth-2026-09-29-configuration-better-auth-url
+      status: pending
+    - action: Configure GOOGLE_CLIENT_ID for
+        identity-login-provider-google-oauth-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: identity-login-provider-google-oauth-2026-09-29-configuration-google-client-id
+      status: pending
+    - action: Configure GOOGLE_CLIENT_SECRET for
+        identity-login-provider-google-oauth-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: identity-login-provider-google-oauth-2026-09-29-configuration-google-client-secret
+      status: pending
+    - action: Create the OAuth consent screen and Web application client in Google
+        Cloud Console for each stable environment, then register that
+        environment's exact callback URI.
+      evidence: []
+      fulfillment: manual
+      id: identity-login-provider-google-oauth-2026-09-29-manual-setup-create-the-oauth-consent-screen-and-web-application-client-in-google-cloud-console-for-each-stable-environment-then-register-that-environment-s-exact-callback-uri
+      status: pending
+    - action: Configure CLOUDFLARE_SLACK_WEBHOOK_URL for
+        observability-alert-delivery-slack-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-alert-delivery-slack-2026-09-29-configuration-cloudflare-slack-webhook-url
+      status: pending
+    - action: "Verify Synthetic alert delivery:
+        /projects/recipe-site/adrs/021-posthog-alerting-and-slack"
+      evidence: []
+      fulfillment: manual
+      id: observability-alert-delivery-slack-2026-09-29-operational-check-synthetic-alert-delivery
+      status: pending
+    - action: Provision Alert channel routing for
+        observability-alert-delivery-slack-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-alert-delivery-slack-2026-09-29-state-alert-channel-routing
+      status: pending
+    - action: Configure POSTHOG_API_KEY for
+        observability-alert-evaluation-posthog-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-alert-evaluation-posthog-2026-09-29-configuration-posthog-api-key
+      status: pending
+    - action: Configure POSTHOG_PROJECT_ID for
+        observability-alert-evaluation-posthog-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-alert-evaluation-posthog-2026-09-29-configuration-posthog-project-id
+      status: pending
+    - action: "Verify Production-safe synthetic alert:
+        /projects/recipe-site/adrs/021-posthog-alerting-and-slack"
+      evidence: []
+      fulfillment: manual
+      id: observability-alert-evaluation-posthog-2026-09-29-operational-check-production-safe-synthetic-alert
+      status: pending
+    - action: Provision Alert definitions and named responder ownership for
+        observability-alert-evaluation-posthog-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-alert-evaluation-posthog-2026-09-29-state-alert-definitions-and-named-responder-ownership
+      status: pending
+    - action: "Verify Correlated log ingestion smoke test:
+        /projects/recipe-site/adrs/020-direct-otlp-export-to-posthog"
+      evidence: []
+      fulfillment: manual
+      id: observability-application-telemetry-posthog-2026-09-29-operational-check-correlated-log-ingestion-smoke-test
+      status: pending
+    - action: Provision Telemetry retention, redaction, and cost policy for
+        observability-application-telemetry-posthog-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-application-telemetry-posthog-2026-09-29-state-telemetry-retention-redaction-and-cost-policy
+      status: pending
+    - action: Configure POSTHOG_KEY for
+        observability-telemetry-protocol-opentelemetry-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-telemetry-protocol-opentelemetry-2026-09-29-configuration-posthog-key
+      status: pending
+    - action: Configure POSTHOG_OTLP_BASE_URL for
+        observability-telemetry-protocol-opentelemetry-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-telemetry-protocol-opentelemetry-2026-09-29-configuration-posthog-otlp-base-url
+      status: pending
+    - action: "Verify End-to-end trace and log smoke test:
+        /projects/recipe-site/adrs/020-direct-otlp-export-to-posthog"
+      evidence: []
+      fulfillment: manual
+      id: observability-telemetry-protocol-opentelemetry-2026-09-29-operational-check-end-to-end-trace-and-log-smoke-test
+      status: pending
+    - action: "Verify OpenTelemetry contract conformance:
+        //:opentelemetry-contract:check"
+      evidence: []
+      fulfillment: manual
+      id: observability-telemetry-protocol-opentelemetry-2026-09-29-operational-check-opentelemetry-contract-conformance
+      status: pending
+    - action: "Verify Telemetry exporter tests: //packages/observability:check"
+      evidence: []
+      fulfillment: manual
+      id: observability-telemetry-protocol-opentelemetry-2026-09-29-operational-check-telemetry-exporter-tests
+      status: pending
+    - action: Provision Project instrumentation and exporter configuration for
+        observability-telemetry-protocol-opentelemetry-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: observability-telemetry-protocol-opentelemetry-2026-09-29-state-project-instrumentation-and-exporter-configuration
+      status: pending
+    - action: Configure CF_ACCESS_CLIENT_ID for
+        security-preview-access-cloudflare-access-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: security-preview-access-cloudflare-access-2026-09-29-configuration-cf-access-client-id
+      status: pending
+    - action: Configure CF_ACCESS_CLIENT_SECRET for
+        security-preview-access-cloudflare-access-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: security-preview-access-cloudflare-access-2026-09-29-configuration-cf-access-client-secret
+      status: pending
+    - action: Enable the Pages preview access policy, configure the account identity
+        provider and human allowlist, then import the generated Access
+        application before Terraform manages it.
+      evidence: []
+      fulfillment: manual
+      id: security-preview-access-cloudflare-access-2026-09-29-manual-setup-enable-the-pages-preview-access-policy-configure-the-account-identity-provider-and-human-allowlist-then-import-the-generated-access-application-before-terraform-manages-it
+      status: pending
+    - action: "Verify Authenticated browser QA: //ui:test:e2e:preview"
+      evidence: []
+      fulfillment: manual
+      id: security-preview-access-cloudflare-access-2026-09-29-operational-check-authenticated-browser-qa
+      status: pending
+    - action: "Verify Protected preview fetch: //:preview:fetch"
+      evidence: []
+      fulfillment: manual
+      id: security-preview-access-cloudflare-access-2026-09-29-operational-check-protected-preview-fetch
+      status: pending
+    - action: Provision Access application and reviewer policy for
+        security-preview-access-cloudflare-access-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: security-preview-access-cloudflare-access-2026-09-29-state-access-application-and-reviewer-policy
+      status: pending
+    - action: "Verify Declared bucket plan: //infra/public-platform:check"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-declared-bucket-plan
+      status: pending
+    - action: "Verify Use-case access and lifecycle check:
+        /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-s\
+        torage"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-use-case-access-and-lifecycle-check
+      status: pending
+    - action: Provision Bucket configuration and object contents for
+        storage-object-store-cloudflare-r2-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-state-bucket-configuration-and-object-contents
+      status: pending
   nix:
     enabled: false
   opentelemetry:
@@ -388,6 +1095,7 @@ blueprint:
   ownership:
     owned_paths:
       - ml-pipelines/recipe-dataset
+      - ml-pipelines/recipe-parsing
       - packages/recipe-db
       - packages/recipe-domain
       - packages/recipe-parsing
@@ -399,18 +1107,22 @@ blueprint:
       - pnpm-workspace.yaml#packages
       - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
       - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
-  profile_schema_version: 1
+  profile_schema_version: 3
   project:
     id: recipe-site
     kind: application
     name: Recipe Site
+    published: true
     stable_id: project:recipe-site
   repository_paths:
     architecture_decisions: ui/content/projects/recipe-site/adrs/{sequence}-{slug}.mdx
     copier_answers: .copier/projects/recipe-site.yml
     product_decisions: ui/content/projects/recipe-site/pdrs/{sequence}-{slug}.mdx
     project_index: ui/content/projects/recipe-site/index.mdx
-  schema_version: 1
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 4
   selections:
     - decision: personal-engineering-platform:015-api-governance
       id: api-governance-compatibility-check-oasdiff-2026-09-29
@@ -598,6 +1310,13 @@ blueprint:
       slot: identity.authentication-library
       source: default
       value: better-auth
+    - decision: personal-engineering-platform:049-cedar-authorization-engine
+      id: identity-authorization-engine-cedar-2026-11-07
+      kind: technology
+      layer: identity
+      slot: identity.authorization-engine
+      source: default
+      value: cedar
     - decision: personal-engineering-platform:034-identity-and-access-capability-contracts
       id: identity-authorization-policy-server-side-resource-rules-2026-10-15
       kind: policy

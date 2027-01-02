@@ -10,8 +10,24 @@ roles. Derived products pin upstream interfaces and own their adapters, target
 ontologies, exclusions, annotations, and partitions. Every derived record
 retains source lineage.
 
-Current products:
+## Python workspace
 
+All products share the repository's uv lock and Python 3.12 environment with
+`data-artifacts` and `pathologize-data-products`. Run a member's mise tasks
+from the repository root. For example, `mise //data-products/camelyon/roi:check`
+runs that product's checks. Its `lock` task updates the workspace lock.
+
+Each member declares its runtime dependencies and entry points. Shared mise
+tasks cover development, DVC reproduction and R2 transfers. Products opt into
+the task files they use and define their own acquisition and publication steps.
+Keep source contracts and small offline test fixtures in Git. Store dataset
+records and published outputs in DVC. Products with R2 storage document the
+pull command needed before reproduction.
+
+## Current products
+
+- `gtex/histology`: source-native GTEx histology, preanalytic metadata, original
+  AnVIL SVS inventory, and IDC-harmonized DICOM inventory.
 - `grandqc/mpp20`: source-native GrandQC MPP20 patch pairs and masks.
 - `nucls/corrected-single-rater`: source-native NuCLS fields of view,
   annotations, ontology, and official fold roles.
@@ -24,8 +40,20 @@ Current products:
   provider-specific masks, rights, checksums, and gated access contract.
 - `airaqc/tcga-public-pilot`: source-native AIRAQc annotations and referenced
   TCGA slides for the fixed 24-slide pilot.
+- `ega/matched-ffpe-frozen-single-cell`: controlled EGA identities and
+  publisher evidence for matched FFPE and frozen single-cell profiling.
+- `bcss/semantic-segmentation`: source-native Breast Cancer Semantic
+  Segmentation regions, masks, annotations, and TCGA slide references.
+- `cptac/lscc-public`: source-native CPTAC-LSCC participant, specimen, TCIA
+  slide, PDC proteomic-study, and GDC genomic-file linkage metadata.
+- `nci/bpv-v1`: source-native NCI BPV public metadata, native preparation
+  variables, aggregate missingness, and authorized-record identity contracts.
+- `colorectal/multistain-epithelium`: source-native colorectal TMA core images,
+  epithelium masks, H&E, IHC markers, and ISH probes and controls.
 - `camelyon/roi`: source-native CAMELYON16 slides and compatible annotated
   CAMELYON17 slides, XML lesion ROIs, rights, checksums, and challenge roles.
+- `gdc/tcga-image-genomics`: source-native GDC metadata linking TCGA diagnostic
+  slides, cases, biospecimens, annotations, and open molecular evidence.
 - `sicapv2/mendeley-v2`: source-native SICAPv2 patients, slides, patches,
   Gleason-pattern masks, global scores, and publisher partitions.
 - `cryonuseg/frozen-he`: source-native CryoNuSeg frozen-section H&E patches,
@@ -43,6 +71,9 @@ Current products:
   with frozen patient- and slide-disjoint roles.
 - `pathologize/roi-segmentation`: the multi-source slide-coordinate ROI
   composition contract, adapters, group-safe roles, and reconciliation reports.
+- `pathologize/stain-assay-provenance`: metadata-only contracts for stain,
+  assay, pairing, source artifact references, derived artifact lineage, and
+  annotation provenance.
 - `pathologize/tissue-segmentation`: the assay-aware, multi-source semantic
   tissue-segmentation product for BCSS, SegPath, and colorectal epithelium
   records.

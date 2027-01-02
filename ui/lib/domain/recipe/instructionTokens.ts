@@ -39,8 +39,7 @@ function fromIndex(values: string[], index: number): string | null {
 }
 
 type DisplayTokenResult =
-  | { ok: true; token: InstructionDisplayToken }
-  | { ok: false; reason: string };
+  { ok: true; token: InstructionDisplayToken } | { ok: false; reason: string };
 
 function indexedDisplayToken(
   values: string[],

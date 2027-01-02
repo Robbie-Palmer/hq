@@ -1,0 +1,7 @@
+[pull]
+description = "Restore pinned product artifacts from R2"
+run = "bash ../../../ml-pipelines/scripts/doppler-pipeline-env.sh bash ../../../ml-pipelines/scripts/dvc.sh pull"
+
+[push]
+description = "Publish pinned product artifacts to R2"
+run = "bash ../../../ml-pipelines/scripts/doppler-pipeline-env.sh bash ../../../ml-pipelines/scripts/dvc.sh push"

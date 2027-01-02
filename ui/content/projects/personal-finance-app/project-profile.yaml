@@ -6,6 +6,13 @@ project:
   kind: "application"
 
 components:
+  - id: "finance-tax-monitor"
+    name: "Finance tax monitor"
+    kind: "worker"
+    template_ownership: "project"
+  - id: "publication"
+    name: "Personal Finance App publication"
+    kind: "project-content"
   - id: "web"
     name: "Asset Tracker"
     kind: "standalone-ui"
@@ -180,6 +187,7 @@ rollout:
       cleanup: "mise //infra/personal-finance:preview:cleanup"
     production:
       github_environment: "production-personal-finance"
+      plan_github_environment: "production-personal-finance-plan"
       plan_secret_config_ref: "doppler://personal-finance/ops"
       apply_secret_config_ref: "doppler://personal-finance/apply"
       migrate: "mise //infra/personal-finance:db:migrate:production"

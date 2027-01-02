@@ -495,10 +495,27 @@ async function validateNodeWorkspace(
 
 async function validatePythonLocks(repositoryRoot: string): Promise<string[]> {
   const manifests = await findFiles(repositoryRoot, "pyproject.toml");
+  const rootLock = path.join(repositoryRoot, "uv.lock");
+  const workspace = (await pathExists(rootLock)) ? await readFile(rootLock, "utf8") : "";
+  const members = new Set(
+    Array.from(workspace.matchAll(/^source = \{ editable = "([^"]+)" \}/gm), (match) => match[1]),
+  );
   const issues = await Promise.all(
     manifests.map(async (manifest) => {
       const projectDirectory = path.dirname(manifest);
+      const member =
+        projectDirectory.startsWith("data-products/") ||
+        projectDirectory === "packages/data-artifacts" ||
+        projectDirectory === "packages/pathologize-data-products";
       const lockfile = path.join(repositoryRoot, projectDirectory, "uv.lock");
+      if (member && !members.has(projectDirectory)) {
+        return `Python project '${projectDirectory}' is missing from the root uv.lock`;
+      }
+      if (member) {
+        return (await pathExists(lockfile))
+          ? `Workspace member '${projectDirectory}' has a redundant uv.lock`
+          : null;
+      }
       return (await pathExists(lockfile))
         ? null
         : `Python project '${projectDirectory}' has no uv.lock`;

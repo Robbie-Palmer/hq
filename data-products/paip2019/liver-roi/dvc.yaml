@@ -2,11 +2,14 @@ stages:
   publish_source_contract:
     cmd: uv run --locked paip2019-source-data publish
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - manifest.json
       - pyproject.toml
       - src/paip2019_source_data
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/source-contract.json
     metrics:

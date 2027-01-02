@@ -2,11 +2,8 @@ from __future__ import annotations
 
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+from data_artifacts.models import StrictModel
+from pydantic import Field, model_validator
 
 
 class LabelMapping(StrictModel):

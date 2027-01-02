@@ -2447,14 +2447,10 @@ export function applySetMortgageTerms(
       "Mortgage terms can only be saved on a mortgage account",
     );
   }
-  const previous = account.mortgageTerms;
   const mortgageTerms = MortgageTermsSchema.parse({
+    ...account.mortgageTerms,
     firstPaymentDate: parsed.firstPaymentDate,
     remainingTermMonths: parsed.remainingTermMonths,
-    overpaymentAllowance: previous?.overpaymentAllowance,
-    fees: previous?.fees ?? [],
-    overpayments: previous?.overpayments ?? [],
-    termChanges: previous?.termChanges ?? [],
   });
   const expectedReturnChanges =
     parsed.annualInterestRate == null ||

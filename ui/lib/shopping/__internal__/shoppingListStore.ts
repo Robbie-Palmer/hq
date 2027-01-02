@@ -46,10 +46,7 @@ export type AddCommittedMealsResult = {
 };
 
 export type ShoppingListChangeSource =
-  | "command"
-  | "install"
-  | "local"
-  | "storage";
+  "command" | "install" | "local" | "storage";
 
 export type ShoppingListCommandIntent = Pick<
   ShoppingListCommandRequest,
@@ -403,7 +400,8 @@ export function confirmShoppingListRevision(
   if (activeListId !== listId) return;
   activeRevision = revision;
   confirmedSnapshot = parseState(JSON.stringify(snapshot));
-  hasUnsavedChanges = false;
+  hasUnsavedChanges =
+    JSON.stringify(state) !== JSON.stringify(confirmedSnapshot);
   persist();
 }
 
@@ -411,6 +409,10 @@ export function confirmShoppingListRevision(
 
 export function isRecipeSelected(slug: string): boolean {
   return getShoppingListSnapshot().recipes.some((r) => r.slug === slug);
+}
+
+export function setSelectedRecipes(recipes: SelectedRecipeEntry[]): void {
+  setState({ ...state, recipes });
 }
 
 export function addRecipe(slug: string): void {

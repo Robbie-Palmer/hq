@@ -2,14 +2,59 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { UI_ROOT, useExportBrowser } from "@/tests/integration/export-browser";
 
-describe("The Long Sum browser rendering", () => {
+describe.concurrent("The Long Sum browser rendering", () => {
   const { baseURL: BASE_URL, browser } = useExportBrowser(
     "personal-finance-app/out",
     8795,
   );
 
+  it("keeps the runway tooltip inside the chart when tapped on a phone", async () => {
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
+    try {
+      await page.setViewport({ width: 360, height: 800, hasTouch: true });
+      await page.goto(`${BASE_URL}/assettracker/planning#runway`, {
+        waitUntil: "domcontentloaded",
+      });
+      const chart = '[aria-label^="Expected cash, liquid asset"]';
+      const tooltip = `${chart} .recharts-tooltip-wrapper`;
+      await page.waitForSelector(`${chart} .recharts-line-curve`);
+      const bounds = await page.$eval(chart, (el) => {
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        return el.getBoundingClientRect().toJSON();
+      });
+      const dates = new Set<string>();
+      for (const x of [
+        bounds.left + 55,
+        bounds.left + bounds.width / 2,
+        bounds.right - 22,
+      ]) {
+        await page.touchscreen.tap(x, bounds.top + 120);
+        await page.waitForSelector(tooltip, { visible: true, timeout: 3000 });
+        dates.add(
+          await page.$eval(`${tooltip} p`, (el) => el.textContent ?? ""),
+        );
+        const box = await page.$eval(tooltip, (el) =>
+          el.getBoundingClientRect().toJSON(),
+        );
+        expect(box.left).toBeGreaterThanOrEqual(bounds.left);
+        expect(box.right).toBeLessThanOrEqual(bounds.right);
+        expect(
+          await page.evaluate(() => {
+            const root = document.documentElement;
+            return root.scrollWidth - root.clientWidth;
+          }),
+        ).toBeLessThanOrEqual(0);
+      }
+      expect(dates.size).toBe(3);
+    } finally {
+      await context.close();
+    }
+  }, 20_000);
+
   it("reconciles net worth and adjusts the inflation window on a phone", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.setViewport({ width: 390, height: 844 });
       await page.goto(`${BASE_URL}/assettracker`, {
@@ -48,12 +93,13 @@ describe("The Long Sum browser rendering", () => {
         ),
       ).toBe(true);
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 30000);
 
   it("explores demo net worth by account on the exported dashboard", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.goto(`${BASE_URL}/assettracker`, {
         waitUntil: "domcontentloaded",
@@ -89,7 +135,7 @@ describe("The Long Sum browser rendering", () => {
         await page.$eval(end, (el) => Number(el.getAttribute("aria-valuenow"))),
       ).toBe(Number(prior) - 1);
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 30000);
 
@@ -131,8 +177,13 @@ describe("The Long Sum browser rendering", () => {
         node.scrollIntoView({ block: "center" });
         if (node instanceof SVGElement) node.focus();
       });
-      const panel = `${chart} [aria-label="Account balances on 2025-01-01"]`;
-      await page.waitForSelector(panel, { visible: true });
+      const tooltip = `${chart} [aria-label^="Account balances on "]`;
+      await page.waitForSelector(tooltip, { visible: true });
+      const selectedLabel = await page.$eval(tooltip, (node) =>
+        node.getAttribute("aria-label"),
+      );
+      expect(selectedLabel).not.toBeNull();
+      const panel = `${chart} [aria-label="${selectedLabel}"]`;
       await page.hover(panel);
       await page.mouse.wheel({ deltaY: 800 });
       await page.waitForFunction(
@@ -150,13 +201,17 @@ describe("The Long Sum browser rendering", () => {
       expect(
         await page.$eval(panel, (node) => node.lastElementChild?.textContent),
       ).toContain("£123.00");
+      expect(
+        await page.$eval(panel, (node) => node.getAttribute("aria-label")),
+      ).toBe(selectedLabel);
     } finally {
       await context.close();
     }
   }, 30000);
 
   it("plots the demo accounts and replays their deposits against UK equities", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.goto(`${BASE_URL}/assettracker/accounts`, {
         waitUntil: "domcontentloaded",
@@ -194,7 +249,7 @@ describe("The Long Sum browser rendering", () => {
       expect(text).toContain("vs benchmark");
       expect(text).toContain("Comparison ends");
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 30000);
 
@@ -322,7 +377,7 @@ describe("The Long Sum browser rendering", () => {
     const page = await context.newPage();
     try {
       await page.setViewport({ width: 390, height: 844 });
-      await page.goto(`${BASE_URL}/assettracker/planning`, {
+      await page.goto(`${BASE_URL}/assettracker/planning#reserves`, {
         waitUntil: "networkidle0",
       });
       const planner = 'section[aria-label="Emergency reserve plan"]';
@@ -519,7 +574,7 @@ describe("The Long Sum browser rendering", () => {
           }),
         );
       });
-      await page.goto(`${BASE_URL}/assettracker/planning`, {
+      await page.goto(`${BASE_URL}/assettracker/planning#monthly-saving`, {
         waitUntil: "networkidle0",
       });
       const text = await page.evaluate(() => document.body.innerText);
@@ -745,7 +800,8 @@ describe("The Long Sum browser rendering", () => {
   }, 30000);
 
   it("reads a Vanguard PDF in the exported app and clears the review", async () => {
-    const page = await browser().newPage();
+    const context = await browser().createBrowserContext();
+    const page = await context.newPage();
     try {
       await page.goto(`${BASE_URL}/assettracker/imports`, {
         waitUntil: "domcontentloaded",
@@ -780,7 +836,7 @@ describe("The Long Sum browser rendering", () => {
       );
       expect(await input.evaluate((element) => element.value)).toBe("");
     } finally {
-      await page.close();
+      await context.close();
     }
   }, 35_000);
 });

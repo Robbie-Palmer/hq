@@ -14,11 +14,28 @@ resource "cloudflare_zone" "thelongsum" {
   }
 }
 
-# Direct upload only. This static app needs no personal-site bindings or secrets.
+# Only the production finance proxy needs Worker access and telemetry bindings.
 resource "cloudflare_pages_project" "thelongsum" {
   account_id        = var.cloudflare_account_id
   name              = "thelongsum"
   production_branch = var.production_branch
+
+  deployment_configs {
+    production {
+      environment_variables = {
+        DEPLOYMENT_ENV           = "production"
+        PERSONAL_FINANCE_API_URL = var.personal_finance_api_url
+        POSTHOG_KEY              = var.posthog_key
+        POSTHOG_OTLP_BASE_URL    = var.posthog_otlp_base_url
+      }
+      secrets = {
+        for key, value in local.finance_access.production : key => value if trimspace(value) != ""
+      }
+      compatibility_date  = "2026-12-22"
+      usage_model         = "standard"
+      compatibility_flags = ["nodejs_compat"]
+    }
+  }
 
   lifecycle {
     prevent_destroy = true

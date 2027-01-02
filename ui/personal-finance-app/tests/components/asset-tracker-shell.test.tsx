@@ -168,12 +168,15 @@ describe("AssetTrackerLayoutClient", () => {
       acceptedAt: "2025-01-01T00:00:00Z",
     });
     const withPay = buildHouseholdAdoptedDecisionForecast(data, input);
-    const savings = (forecast: typeof without) =>
+    // The reserve can be exhausted by the extension. Compare both cash accounts.
+    const cash = (forecast: typeof without) =>
       forecast.balanceCheckpoints
         .at(-1)
-        ?.accounts.find((a) => a.accountId === "marcus-savings")
-        ?.expectedBalance;
-    expect(savings(withPay)).toBeGreaterThan(savings(without) ?? 0);
+        ?.accounts.filter((a) =>
+          ["marcus-savings", "nationwide-current"].includes(a.accountId),
+        )
+        .reduce((total, a) => total + a.expectedBalance, 0) ?? 0;
+    expect(cash(withPay)).toBeGreaterThan(cash(without));
     expect(withPay.sourceBalances).toEqual(without.sourceBalances);
   });
 
@@ -242,6 +245,9 @@ describe("AssetTrackerLayoutClient", () => {
       await screen.findByRole("complementary", { name: "Demo data" }),
     ).toHaveTextContent("These example balances and names are fictional");
 
+    expect(screen.getByRole("banner")).toHaveTextContent("Demo mode");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "About" })).toBeNull();
     await user.click(
       screen.getByRole("button", { name: "Personalise household" }),
     );
@@ -251,6 +257,8 @@ describe("AssetTrackerLayoutClient", () => {
         screen.queryByRole("complementary", { name: "Demo data" }),
       ).toBeNull();
     });
+    expect(screen.getByRole("banner")).toHaveTextContent("Demo mode");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeVisible();
   });
 
   it("reports a browser storage failure and can retry", async () => {

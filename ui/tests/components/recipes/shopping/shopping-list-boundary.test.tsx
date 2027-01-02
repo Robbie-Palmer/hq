@@ -7,10 +7,16 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { useState } from "react";
+import { Toaster } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  RecipeNotices,
+  RecipeSyncButton,
+} from "@/components/recipes/recipe-notices";
 import { RecipeShoppingListButton } from "@/components/recipes/recipe-shopping-list-button";
 import {
   ShoppingListBoundary,
+  ShoppingSyncProvider,
   useStartNewShoppingList,
 } from "@/components/recipes/shopping/shopping-list-boundary";
 import { ApiError } from "@/lib/api/http";
@@ -25,6 +31,7 @@ import {
 import { __resetShoppingListForTests } from "@/tests/support/recipe-state";
 
 const mocks = vi.hoisted(() => ({
+  useSession: vi.fn(),
   applyShoppingListCommand: vi.fn(),
   captureRecipeProductActivity: vi.fn(),
   getCurrentShoppingList: vi.fn(),
@@ -39,7 +46,10 @@ const mocks = vi.hoisted(() => ({
   updateShoppingCommand: vi.fn(),
 }));
 
-vi.mock("sonner", () => ({ toast: { error: mocks.toastError } }));
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>();
+  return { ...actual, toast: { ...actual.toast, error: mocks.toastError } };
+});
 
 vi.mock("@/lib/analytics/recipe-product", () => ({
   captureRecipeProductActivity: mocks.captureRecipeProductActivity,
@@ -47,10 +57,7 @@ vi.mock("@/lib/analytics/recipe-product", () => ({
 
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({
-      data: { user: { id: "user-1" } },
-      isPending: false,
-    }),
+    useSession: mocks.useSession,
   },
 }));
 
@@ -162,11 +169,244 @@ function StatefulStartNewButton() {
 }
 
 describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
+  it("advances overlapping checks from the revision acknowledged by a list save", async () => {
+    let finishSave!: (list: StoredShoppingList) => void;
+    let finishCheck!: (list: StoredShoppingList) => void;
+    mocks.saveCurrentShoppingList.mockImplementationOnce(
+      () =>
+        new Promise<StoredShoppingList>((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    mocks.applyShoppingListCommand.mockImplementationOnce(
+      () =>
+        new Promise<StoredShoppingList>((resolve) => {
+          finishCheck = resolve;
+        }),
+    );
+    renderWithQueryClient(<ShoppingListBoundary>Ready</ShoppingListBoundary>);
+    await screen.findByText("Ready");
+    act(() => addExtra("Milk"));
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+    const snapshot = mocks.saveCurrentShoppingList.mock.calls[0]?.[2];
+    act(() => toggleChecked("garlic"));
+    await waitFor(() =>
+      expect(mocks.enqueueShoppingCommand).toHaveBeenCalledOnce(),
+    );
+    expect(mocks.applyShoppingListCommand).not.toHaveBeenCalled();
+    finishSave({ ...storedList, revision: "1", snapshot });
+    await waitFor(() =>
+      expect(mocks.applyShoppingListCommand).toHaveBeenCalledWith(
+        expect.objectContaining({ baseRevision: "1" }),
+      ),
+    );
+    act(() => toggleChecked("ginger"));
+    await waitFor(() =>
+      expect(mocks.enqueueShoppingCommand).toHaveBeenCalledTimes(2),
+    );
+    finishCheck({
+      ...storedList,
+      revision: "2",
+      snapshot: { ...snapshot, checked: ["garlic"] },
+    });
+    await waitFor(() =>
+      expect(mocks.applyShoppingListCommand).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ baseRevision: "2" }),
+      ),
+    );
+  });
+
+  it("keeps the active screen mounted when authentication finishes", async () => {
+    mocks.useSession.mockReturnValueOnce({ data: null, isPending: true });
+    const client = new QueryClient();
+    const tree = () => (
+      <QueryClientProvider client={client}>
+        <ShoppingSyncProvider>
+          <input aria-label="Draft" />
+        </ShoppingSyncProvider>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    const input = screen.getByLabelText("Draft");
+    view.rerender(tree());
+    await waitFor(() =>
+      expect(mocks.getCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+    expect(screen.getByLabelText("Draft")).toBe(input);
+  });
+
+  it("saves a reversal after an in-flight add and retries the reversal on reconnect", async () => {
+    let finish!: (list: StoredShoppingList) => void;
+    mocks.saveCurrentShoppingList
+      .mockImplementationOnce(
+        () =>
+          new Promise<StoredShoppingList>((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new TypeError("offline"));
+    renderWithQueryClient(
+      <ShoppingSyncProvider>
+        <RecipeShoppingListButton
+          recipeSlug="rice"
+          servings={3}
+          userId="user-1"
+        />
+      </ShoppingSyncProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole(
+        "button",
+        { name: "Add to shopping list" },
+        { timeout: 5_000 },
+      ),
+    );
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "On shopping list" }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    finish({
+      ...storedList,
+      revision: "1",
+      snapshot: { ...emptySnapshot, recipes: [{ slug: "rice", servings: 3 }] },
+    });
+    await screen.findByText(
+      /latest shopping-list changes have not been saved/i,
+    );
+    expect(mocks.saveCurrentShoppingList).toHaveBeenNthCalledWith(
+      2,
+      storedList.id,
+      "1",
+      emptySnapshot,
+    );
+    act(() => window.dispatchEvent(new Event("online")));
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledTimes(3),
+    );
+    expect(getShoppingListSnapshot().recipes).toEqual([]);
+  });
+  it("adds a recipe immediately and saves it through the session queue", async () => {
+    renderWithQueryClient(
+      <ShoppingSyncProvider>
+        <RecipeShoppingListButton
+          recipeSlug="rice"
+          servings={3}
+          userId="user-1"
+        />
+      </ShoppingSyncProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add to shopping list" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "On shopping list" }),
+    ).toBeVisible();
+    expect(mocks.getCurrentShoppingList).toHaveBeenCalledOnce();
+    expect(mocks.saveCurrentShoppingList).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledWith(
+        storedList.id,
+        "0",
+        { ...emptySnapshot, recipes: [{ slug: "rice", servings: 3 }] },
+      ),
+    );
+  });
+
+  it("automatically retries an unsaved edit on reconnect", async () => {
+    mocks.saveCurrentShoppingList.mockRejectedValueOnce(
+      new TypeError("offline"),
+    );
+    renderWithQueryClient(<ShoppingListBoundary>Ready</ShoppingListBoundary>);
+    await screen.findByText("Ready");
+    act(() => addExtra("Bread"));
+    await screen.findByText(
+      /latest shopping-list changes have not been saved/i,
+    );
+    act(() => window.dispatchEvent(new Event("online")));
+    await waitFor(() => {
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+  it("keeps a second edit queued while the first acknowledgement is in flight", async () => {
+    let resolve!: (list: StoredShoppingList) => void;
+    mocks.applyShoppingListCommand.mockImplementationOnce(
+      () =>
+        new Promise<StoredShoppingList>((done) => {
+          resolve = done;
+        }),
+    );
+    renderWithQueryClient(<ShoppingListBoundary>Ready</ShoppingListBoundary>);
+    await screen.findByText("Ready");
+    act(() => toggleChecked("garlic"));
+    await waitFor(() =>
+      expect(mocks.applyShoppingListCommand).toHaveBeenCalledOnce(),
+    );
+    act(() => toggleChecked("ginger"));
+    await waitFor(() =>
+      expect(mocks.enqueueShoppingCommand).toHaveBeenCalledTimes(2),
+    );
+    resolve({
+      ...storedList,
+      revision: "1",
+      snapshot: { ...emptySnapshot, checked: ["garlic"] },
+    });
+    await waitFor(() =>
+      expect(mocks.removeShoppingCommand).toHaveBeenCalledTimes(2),
+    );
+    expect(mocks.applyShoppingListCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        baseRevision: "1",
+        command: expect.objectContaining({ itemId: "ginger" }),
+      }),
+    );
+  });
+
+  it("finishes a debounced edit after leaving Shopping", async () => {
+    function Routes() {
+      const [visible, setVisible] = useState(true);
+      return (
+        <ShoppingSyncProvider>
+          {visible ? (
+            <ShoppingListBoundary>
+              <button
+                type="button"
+                onClick={() => {
+                  addExtra("Bread");
+                  setVisible(false);
+                }}
+              >
+                Leave
+              </button>
+            </ShoppingListBoundary>
+          ) : (
+            <p>Recipes</p>
+          )}
+        </ShoppingSyncProvider>
+      );
+    }
+    renderWithQueryClient(<Routes />);
+    fireEvent.click(await screen.findByText("Leave"));
+    expect(screen.getByText("Recipes")).toBeVisible();
+    await waitFor(() =>
+      expect(mocks.saveCurrentShoppingList).toHaveBeenCalledOnce(),
+    );
+  });
   beforeEach(() => {
     __resetShoppingListForTests();
     localStorage.clear();
     statefulChildMounts = 0;
     vi.clearAllMocks();
+    mocks.useSession.mockReturnValue({
+      data: { user: { id: "user-1" } },
+      isPending: false,
+    });
     mocks.loadOfflineShoppingListSnapshot.mockResolvedValue(null);
     mocks.listShoppingCommands.mockResolvedValue([]);
     mocks.saveOfflineShoppingListSnapshot.mockResolvedValue({
@@ -586,9 +826,7 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       expect(mocks.applyShoppingListCommand).toHaveBeenCalledOnce(),
     );
     expect(mocks.removeShoppingCommand).not.toHaveBeenCalled();
-    expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "1 offline shopping-list change is waiting to sync",
-    );
+    expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument();
 
     view.unmount();
     acknowledge?.({
@@ -703,6 +941,7 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       );
       expect(mocks.applyShoppingListCommand).not.toHaveBeenCalled();
 
+      expect(await screen.findByText(/waiting to sync/)).toBeInTheDocument();
       online = true;
       act(() => globalThis.dispatchEvent(new Event("online")));
 
@@ -718,7 +957,9 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
     }
   });
 
-  it("offers the server version when an offline command conflicts", async () => {
+  it("opens Sync status from the conflict toast and offers the server version", async () => {
+    const { toast } = await vi.importActual<typeof import("sonner")>("sonner");
+    mocks.toastError.mockImplementationOnce(toast.error);
     mocks.applyShoppingListCommand.mockRejectedValue(
       new ApiError(
         "The shopping list changed while this command was offline",
@@ -726,20 +967,37 @@ describe("ShoppingListBoundary", { timeout: 10_000 }, () => {
       ),
     );
     renderWithQueryClient(
-      <ShoppingListBoundary>
-        <p>List ready</p>
-      </ShoppingListBoundary>,
+      <RecipeNotices>
+        <RecipeSyncButton />
+        <ShoppingListBoundary>
+          <p>List ready</p>
+        </ShoppingListBoundary>
+        <Toaster />
+      </RecipeNotices>,
     );
     await screen.findByText("List ready");
 
     act(() => toggleChecked("garlic"));
 
-    expect(
-      await screen.findByRole("alert", {}, { timeout: 3_000 }),
-    ).toHaveTextContent("needs attention");
+    const syncButton = screen.getByRole("button", { name: "Sync status" });
+    expect(syncButton).toHaveAttribute("aria-expanded", "false");
+    const toastAction = await screen.findByRole(
+      "button",
+      { name: "Open Sync status" },
+      { timeout: 5_000 },
+    );
+    act(() => toastAction.focus());
+    fireEvent.click(toastAction);
+    expect(syncButton).toHaveAttribute("aria-expanded", "true");
+    expect(syncButton).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("needs attention");
+    act(() => addExtra("Keep this local edit"));
     fireEvent.click(screen.getByRole("button", { name: "Use server version" }));
     await waitFor(() => expect(mocks.removeShoppingCommand).toHaveBeenCalled());
     expect(getShoppingListSnapshot().checked).toEqual([]);
+    expect(getShoppingListSnapshot().extras[0]?.text).toBe(
+      "Keep this local edit",
+    );
   });
 
   it("does not resave a change received from another tab", async () => {

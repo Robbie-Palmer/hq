@@ -1,4 +1,4 @@
-_commit: cb04207da91ee39ecbf31157823d6dbbc60be5af
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
@@ -67,6 +67,104 @@ blueprint:
             type: part_of
         source_paths:
           - packages/wedding-planner-domain
+    delivery_targets:
+      - github: &a1
+          production_environments:
+            - production-wedding-planner
+          required_ci_names:
+            - Wedding Planner CI
+        id: delivery-target:wedding-planner/api
+        kind: delivery-target
+        name: Wedding planner api delivery target
+        project: project:wedding-planner
+        relations:
+          - target: system:wedding-planner/application
+            type: part_of
+        repository: Robbie-Palmer/hq
+        source_path_bindings: &a2
+          - mode: exclusive
+            path: .github/workflows/wedding-planner-ci.yml
+            subjects: []
+          - mode: exclusive
+            path: .github/workflows/wedding-planner-production.yml
+            subjects: []
+          - mode: exclusive
+            path: packages/wedding-planner-contracts
+            subjects:
+              - component:wedding-planner/wedding-planner-contracts
+          - mode: exclusive
+            path: packages/wedding-planner-data
+            subjects:
+              - component:wedding-planner/wedding-planner-data
+          - mode: exclusive
+            path: packages/wedding-planner-domain
+            subjects:
+              - component:wedding-planner/wedding-planner-domain
+          - mode: exclusive
+            path: workers/wedding-planner-api
+            subjects:
+              - component:wedding-planner/wedding-planner-api
+        source_paths:
+          - .github/workflows/wedding-planner-ci.yml
+          - .github/workflows/wedding-planner-production.yml
+          - packages/wedding-planner-contracts
+          - packages/wedding-planner-data
+          - packages/wedding-planner-domain
+          - workers/wedding-planner-api
+        subjects: &a3
+          - component:wedding-planner/wedding-planner-api
+          - component:wedding-planner/wedding-planner-contracts
+          - component:wedding-planner/wedding-planner-data
+          - component:wedding-planner/wedding-planner-domain
+      - github: &a4
+          production_environments:
+            - production-site-ui
+          required_ci_names:
+            - UI CI
+        id: delivery-target:wedding-planner/site-ui
+        kind: delivery-target
+        name: Wedding planner site-ui delivery target
+        project: project:wedding-planner
+        relations:
+          - target: system:wedding-planner/application
+            type: part_of
+        repository: Robbie-Palmer/hq
+        shared_host_id: shared-host:site-ui
+        source_path_bindings: &a5
+          - mode: shared
+            path: functions/api/wedding-plans
+            subjects: []
+          - mode: shared
+            path: packages/wedding-planner-contracts
+            subjects:
+              - component:wedding-planner/wedding-planner-contracts
+          - mode: shared
+            path: packages/wedding-planner-domain
+            subjects:
+              - component:wedding-planner/wedding-planner-domain
+          - mode: shared
+            path: ui/app/_projects/wedding-planner
+            subjects:
+              - component:wedding-planner/web
+          - mode: shared
+            path: ui/app/wedding-planner
+            subjects: []
+          - mode: shared
+            path: ui/content/projects/wedding-planner
+            subjects:
+              - component:wedding-planner/publication
+        source_paths:
+          - functions/api/wedding-plans
+          - packages/wedding-planner-contracts
+          - packages/wedding-planner-domain
+          - ui/app/_projects/wedding-planner
+          - ui/app/wedding-planner
+          - ui/content/projects/wedding-planner
+        subjects: &a6
+          - component:wedding-planner/publication
+          - component:wedding-planner/web
+          - component:wedding-planner/wedding-planner-contracts
+          - component:wedding-planner/wedding-planner-domain
     system:
       id: system:wedding-planner/application
       kind: system
@@ -177,7 +275,7 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
-      template_ownership: structure-only
+      template_ownership: project
     - id: wedding-planner-contracts
       kind: typescript-package
       name: Wedding Planner API contracts
@@ -240,7 +338,23 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
-  effective_at: 2026-11-01 14:10:00+00:00
+  delivery_evidence:
+    contract: resolved-project-delivery-evidence
+    contract_version: 1
+    repository: Robbie-Palmer/hq
+    targets:
+      - github: *a1
+        id: delivery-target:wedding-planner/api
+        project_id: project:wedding-planner
+        source_paths: *a2
+        subjects: *a3
+      - github: *a4
+        id: delivery-target:wedding-planner/site-ui
+        project_id: project:wedding-planner
+        shared_host_id: shared-host:site-ui
+        source_paths: *a5
+        subjects: *a6
+  effective_at: 2027-01-01 00:00:00+00:00
   fulfillment_checkpoints:
     - action: Configure AGE_RECIPIENT for
         database-backup-restore-encrypted-archives-2026-09-29
@@ -596,7 +710,7 @@ blueprint:
       - pnpm-workspace.yaml#packages
       - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
       - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
-  profile_schema_version: 1
+  profile_schema_version: 3
   project:
     id: wedding-planner
     kind: application
@@ -617,7 +731,7 @@ blueprint:
         id: copier-profile-conformance
       - command: mise //workers/wedding-planner-api:test:integration
         id: relational-integration
-  schema_version: 2
+  schema_version: 4
   selections:
     - decision: personal-engineering-platform:015-api-governance
       id: api-governance-compatibility-check-oasdiff-2026-09-29
@@ -798,6 +912,13 @@ blueprint:
       slot: identity.authentication-library
       source: default
       value: better-auth
+    - decision: personal-engineering-platform:049-cedar-authorization-engine
+      id: identity-authorization-engine-cedar-2026-11-07
+      kind: technology
+      layer: identity
+      slot: identity.authorization-engine
+      source: default
+      value: cedar
     - decision: personal-engineering-platform:034-identity-and-access-capability-contracts
       id: identity-authorization-policy-server-side-resource-rules-2026-10-15
       kind: policy

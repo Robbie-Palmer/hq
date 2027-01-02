@@ -3,6 +3,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import type { HouseholdTaxEstimate } from "finance-tax-rules/household-tax";
 import type {
+  FundScenario,
   HouseholdScenario,
   SavingScenario,
 } from "personal-finance-contracts/planner-drafts";
@@ -69,6 +70,7 @@ import {
   type ForecastAssumptionSet,
   type FutureCashFlow,
   getAssetAllocationTimeSeries,
+  getDiversification,
   getHouseholdTaxOverview,
   getHousingPlanningPosition,
   getInvestmentPerformance,
@@ -157,13 +159,16 @@ import {
   selectLocalDataStatus,
   useAssetTrackerSelector,
 } from "@/personal-finance-app/state/asset-tracker-store";
+import { createDurableAssetTrackerApi } from "../api/durable-assettracker";
 import {
   balanceImportSource,
   type ReviewedBalances,
 } from "../domain/balanceImport";
 import { buildCashSchedule } from "../domain/cashCalendar";
+import { type ForecastReview, forecastReview } from "../domain/dataQuality";
 import { forecastPayroll, withForecastPayroll } from "../domain/datedPayroll";
 import { employmentPayReferences } from "../domain/employmentPayReferences";
+import type { FundScenarioEdit } from "../domain/fundScenario";
 import type { PerformanceFrequency } from "../domain/historicalPerformance";
 import type { CashAccountEdit } from "../domain/householdCash";
 import {
@@ -175,14 +180,17 @@ import type { HouseholdScenarioEdit } from "../domain/householdScenarioEdit";
 import { pensionEvidence } from "../domain/pensionEvidence";
 import type { PositionEdit } from "../domain/positionEdits";
 import { visiblePositions, withPositions } from "../domain/positions";
+import type { PropertyEdit } from "../domain/recordedProperties";
 import type {
   RetirementPlan,
   RetirementPlanEdit,
 } from "../domain/retirementPlan";
 import type { SavingEdit } from "../domain/savingScenario";
+import type { WorkspaceMode } from "./demo-session";
 
 export interface AssetTrackerContextValue {
   accounts: AccountSummaryView[];
+  forecastReview: () => ForecastReview;
   accountDetails: AccountDetailView[];
   pensionEvidence: () => ReturnType<typeof pensionEvidence>;
   investmentPerformance: (
@@ -196,6 +204,7 @@ export interface AssetTrackerContextValue {
   contributionData: PortfolioContributionDataPoint[];
   assetAllocation: { assetType: AssetType; total: number }[];
   assetAllocationHistory: AssetAllocationDataPoint[];
+  diversification: ReturnType<typeof getDiversification>;
   transfers: Transfer[];
   forecastFlows: RecurringFlow[];
   estimatedPayIds: string[];
@@ -244,6 +253,8 @@ export interface AssetTrackerContextValue {
   saveHouseholdScenario(edit: HouseholdScenarioEdit): Promise<void>;
   savingScenarios: SavingScenario[];
   saveSavingScenario(edit: SavingEdit): Promise<void>;
+  fundScenarios: FundScenario[];
+  saveFundScenarios(edit: FundScenarioEdit): Promise<void>;
   retirementDraft?: RetirementPlan;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<void>;
   compareJobMoveScenario(
@@ -293,7 +304,7 @@ export interface AssetTrackerContextValue {
     linkedAccountId?: string;
     ownership: Ownership;
   }>;
-  /** True once the user has made changes that are persisted in this browser */
+  /** True for a saved household or an edited demo */
   hasLocalChanges: boolean;
   localDataStatus: "loading" | "ready" | "error";
   localDataError: string | null;
@@ -348,6 +359,7 @@ export interface AssetTrackerContextValue {
   setExpectedReturn(input: SetExpectedReturnInput): Promise<void>;
   setAccountWrapper(input: SetAccountWrapperInput): Promise<void>;
   setAccountLiquidity(input: SetAccountLiquidityInput): Promise<void>;
+  setPropertyProfile(edit: PropertyEdit): Promise<void>;
   setMortgageTerms(input: SetMortgageTermsInput): Promise<void>;
   setPropertyValueSelection(
     input: SetPropertyValueSelectionInput,
@@ -400,7 +412,11 @@ export interface AssetTrackerContextValue {
   restoreBackup(backup: AssetTrackerBackup): Promise<void>;
 }
 
-function downloadFile(filename: string, content: string, mime: string): void {
+export function downloadFile(
+  filename: string,
+  content: string,
+  mime: string,
+): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -546,10 +562,11 @@ export function buildHouseholdAdoptedDecisionForecast(
   };
   const comparison = householdDecisionComparison(forecast, today)(input);
   return buildAdoptDecisionForecastInput(forecast, comparison, {
+    reviewFrom: today,
     title:
       input.title ??
       `${comparison.judgments.map(({ name }) => name).join(" + ")} live forecast`,
-    calculationVersion: "decision-scenario-v1",
+    calculationVersion: "decision-scenario-v2",
     reserveMonths: input.reserveMonths,
   });
 }
@@ -689,6 +706,15 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
   );
   return {
     accounts,
+    forecastReview: () =>
+      forecastReview({
+        repository: forecast,
+        household: data.household,
+        ownership: data.ownership,
+        today,
+        valuation: latestValuation,
+        fi: financialIndependence,
+      }),
     accountDetails,
     pensionEvidence: () => pensionEvidence(data, todayIsoDate()),
     investmentPerformance: (frequency?: PerformanceFrequency) =>
@@ -700,6 +726,7 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
     contributionData: getPortfolioContributionTimeSeries(repository),
     assetAllocation: getTotalByAssetType(netWorthRepository),
     assetAllocationHistory: getAssetAllocationTimeSeries(netWorthRepository),
+    diversification: getDiversification(netWorthRepository, latestValuation),
     transfers: repository.transfers,
     forecastFlows: forecast.recurringFlows,
     estimatedPayIds: [
@@ -797,6 +824,11 @@ function buildAssetTrackerViews(data: AssetTrackerData) {
         data.household.activeScope.kind === "household" ||
         data.household.activeScope.memberId === s.memberId,
     ),
+    fundScenarios: (data.fundScenarios ?? []).filter(
+      (scenario) =>
+        data.household.activeScope.kind === "household" ||
+        data.household.activeScope.memberId === scenario.memberId,
+    ),
     retirementDraft:
       data.household.activeScope.kind === "household"
         ? data.retirementDraft
@@ -879,13 +911,19 @@ type AssetTrackerActions = Omit<
 
 const AssetTrackerContext = createContext<AssetTrackerActions | null>(null);
 
-type AssetTrackerProviderProps = Readonly<{ children: ReactNode }>;
+type AssetTrackerProviderProps = Readonly<{
+  children: ReactNode;
+  mode?: WorkspaceMode;
+}>;
 
 function planActions(
   mutate: ReturnType<typeof createAssetTrackerCommandAdapter>["run"],
 ): Pick<
   AssetTrackerActions,
-  "saveHouseholdScenario" | "saveSavingScenario" | "saveRetirementDraft"
+  | "saveHouseholdScenario"
+  | "saveSavingScenario"
+  | "saveFundScenarios"
+  | "saveRetirementDraft"
 > {
   return {
     saveHouseholdScenario: (edit) =>
@@ -894,6 +932,10 @@ function planActions(
       ),
     saveSavingScenario: (edit) =>
       mutate("saving scenarios updated", (api) => api.saveSavingScenario(edit)),
+    saveFundScenarios: (edit) =>
+      mutate("taxable fund comparisons updated", (api) =>
+        api.saveFundScenarios(edit),
+      ),
     saveRetirementDraft: (edit) =>
       mutate("retirement plan saved", (api) => api.saveRetirementDraft(edit)),
   };
@@ -965,11 +1007,16 @@ function importActions(
   };
 }
 
-export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
+function useWorkspaceAdapter(mode: WorkspaceMode) {
   const [store] = useState(createAssetTrackerStore);
   const adapter = useMemo(
-    () => createAssetTrackerCommandAdapter(store),
-    [store],
+    () =>
+      createAssetTrackerCommandAdapter(
+        store,
+        mode === "local" ? undefined : () => createDurableAssetTrackerApi(mode),
+        mode !== "local",
+      ),
+    [store, mode],
   );
 
   useEffect(() => {
@@ -977,6 +1024,14 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
     return adapter.dispose;
   }, [adapter]);
 
+  return { store, adapter };
+}
+
+export function AssetTrackerProvider({
+  children,
+  mode = "local",
+}: AssetTrackerProviderProps) {
+  const { store, adapter } = useWorkspaceAdapter(mode);
   const actions = useMemo<AssetTrackerActions>(() => {
     const mutate = adapter.run;
     const currentData = () => selectAssetTrackerData(store.getState());
@@ -1099,6 +1154,10 @@ export function AssetTrackerProvider({ children }: AssetTrackerProviderProps) {
       setAccountLiquidity: (input) =>
         mutate("account liquidity changed", (api) =>
           api.setAccountLiquidity(input),
+        ),
+      setPropertyProfile: (edit) =>
+        mutate("property details changed", (api) =>
+          api.setPropertyProfile(edit),
         ),
       setMortgageTerms: (input) =>
         mutate("mortgage terms changed", (api) => api.setMortgageTerms(input)),

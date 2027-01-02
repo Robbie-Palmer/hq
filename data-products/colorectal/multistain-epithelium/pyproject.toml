@@ -1,0 +1,32 @@
+[project]
+name = "colorectal-multistain-source"
+version = "0.1.0"
+description = "Source-native colorectal H&E, IHC, and ISH epithelium segmentation data product"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "data-artifacts",
+  "fire>=0.7,<0.8",
+  "pydantic>=2.12,<3",
+  "remotezip>=0.12,<0.13",
+]
+
+[project.scripts]
+colorectal-multistain-source = "colorectal_multistain_source.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers --cov=colorectal_multistain_source --cov-report=term-missing --cov-fail-under=85"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+omit = ["*/cli.py"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src", "tests"]

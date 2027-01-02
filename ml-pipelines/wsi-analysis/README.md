@@ -27,13 +27,43 @@ mise run //ml-pipelines/wsi-analysis:check
 ```
 
 The `wsi-analysis` command uses Python Fire. Its public commands are
-`inventory`, `validate`, and `tile`; application settings are not exposed as
+`inventory`, `validate`, `tile`, `prepare`, and `infer-dicom`; application settings are not exposed as
 CLI members.
 
-The shared `dev_ml_pipelines` Doppler config supplies
-`R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. The repository wrapper maps them
-to the `AWS_*` variables expected by DVC's S3 transport. Credentials never
-belong in `.dvc/config`, `.env`, command arguments, or Git.
+## DICOM batch inference pilot
+
+Run a local, randomly initialized ResNet-18 on complete native tiles from a DICOM
+file or series directory. This measures inference plumbing and throughput.
+The logits have no diagnostic interpretation.
+
+The pilot commands below install the model dependencies on Linux x86-64 only,
+including when the model runs on CPU.
+
+```bash
+mise run //ml-pipelines/wsi-analysis:infer -- /path/to/series --device=cpu
+mise run //ml-pipelines/wsi-analysis:infer -- /path/to/series --device=cuda --decode=cpu
+mise run //ml-pipelines/wsi-analysis:infer:cuda -- /path/to/series --device=cuda --decode=cuda
+```
+
+The CUDA pilot can attempt native JPEG 2000 Lossless Only (`1.2.840.10008.1.2.4.90`)
+frames from a `TILED_FULL` level. The general JPEG 2000 transfer syntax
+(`1.2.840.10008.1.2.4.91`) permits lossy compression and goes directly to CPU
+decode. The model can still run on CUDA. The pilot checks every CUDA-decoded
+batch against the CPU reader before model input.
+A channel difference greater than one uses the CPU batch and disables CUDA
+decode for the rest of the run. Unsupported levels, missing decoder support,
+and decoder failures also use the CPU reader. CUDA pilot timings include the
+CPU reference decode and comparison, so use the tiling benchmark to measure
+decoder throughput separately. When the model runs on CUDA, CPU-decoded
+batches use pinned host buffers. Partial edge tiles are excluded from both
+modes. The JSON summary includes actual decode batch counts, the largest
+observed channel difference, fallback reason, wall and process CPU time, and
+PyTorch allocator peak.
+
+The shared `dev_ml_pipelines` Doppler config supplies the managed
+`CLOUDFLARE_R2_CREDENTIALS` bundle. The repository wrapper gives DVC only the
+scoped `AWS_*` values expected by its S3 transport. Credentials never belong in
+`.dvc/config`, `.env`, command arguments, or Git.
 
 ## Data layout
 

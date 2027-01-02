@@ -1,0 +1,62 @@
+---
+title: "ADR 054: Host OCI releases on GitHub Container Registry"
+date: "2027-01-01"
+status: "Proposed"
+tech_stack: ["GitHub Container Registry"]
+implements_product_decisions:
+  - "personal-engineering-platform:002-manage-project-artifacts-through-portable-contracts"
+---
+
+## Decision
+
+Use GitHub Container Registry (GHCR) as the first managed host for OCI
+releases. Consumers pin manifest digests. Record the registry location
+separately so a mirror can serve the same bytes. [ADR 053](/projects/personal-engineering-platform/adrs/053-native-language-package-distribution)
+keeps package resolution in the language ecosystem.
+
+## Evidence
+
+The [provider comparison](https://github.com/Robbie-Palmer/hq/pull/2520)
+modeled 100 GiB stored and 300 GiB delivered per month. GitHub currently
+[includes container image storage and bandwidth](https://docs.github.com/en/billing/concepts/product-billing/github-packages).
+Measure charges for other media types separately. At the comparison's
+rates ECR cost $26 per month and Docker Hub Pro cost $11 subject to fair
+use. Self-hosting required a host, storage and an upgrade and recovery
+process even when agents performed routine maintenance.
+
+The private drill preserved a chart, a 16 MiB model, a release and two
+signed attachments through export and restore into zot. Native referrer
+discovery failed on a public index. Enumerate digest-derived fallback
+tags and their referenced manifests during export. A successful image
+pull alone cannot establish that its evidence survived.
+
+The [Actions canary](https://github.com/Robbie-Palmer/hq/actions/runs/53179903940)
+read a private marker and added a tag using the repository token.
+Anonymous reads failed before and after. Creating a package from the
+public repository had produced a public marker. The owner must establish
+private visibility before granting the publishing repository access.
+
+## Consequences
+
+Platform maintainers own grants, visibility checks, export and recovery.
+Publishers use short-lived job credentials. Before private rollout, test
+denial from forks and unrelated workflows, signed publication by the job
+identity, promotion without rebuilding and expiry with shared layers.
+Keep sensitive artifacts out of repositories where grants cannot isolate
+untrusted consumers.
+
+GitHub outages can interrupt both CI and pulls. Each project must set a
+recovery target and keep required releases accessible independently for
+that period. Require a tested cache or replica for outage-sensitive pulls.
+Consider regional ECR if a contractual availability target rules out GHCR.
+
+Export retained blobs, indexes, manifests, tags and subject edges with
+signatures, provenance, SBOMs and a separate inventory of owners, grants,
+timestamps, retention and withdrawals. Restore into another implementation,
+reapply access, compare digests and verify evidence offline. Test authorised
+and denied pulls, publish the coordinate mapping and keep the old endpoint
+through the transition. Any conforming recovery target can qualify.
+
+Reopen this choice after material price or quota changes, repeated outages,
+conformance drift, broken signature or attachment recovery, unresolved
+critical vulnerabilities, failed upgrades or declining upstream support.

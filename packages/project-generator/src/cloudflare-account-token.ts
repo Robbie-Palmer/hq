@@ -6,6 +6,7 @@ import {
   type CredentialFetch,
   type SecretBootstrapPlan,
   type SecretSourceExtension,
+  type SecretSourceValue,
 } from "./secret-bootstrap.js";
 
 const CLOUDFLARE_ACCOUNT_TOKEN_WRITE = "Account API Tokens Write";
@@ -54,6 +55,16 @@ type CloudflareR2ParentCreation = BootstrapSecret["creation"] & {
   readonly expires_on?: string;
 };
 
+type CloudflareR2BucketCreation = BootstrapSecret["creation"] & {
+  readonly mode: "extension";
+  readonly extension: "cloudflare-r2-bucket-credentials";
+  readonly token_name: string;
+  readonly bucket: string;
+  readonly jurisdiction: "default" | "eu" | "us" | "fedramp" | "fedramp-high";
+  readonly permission_group: { readonly id: string; readonly name: string };
+  readonly expires_on?: string;
+};
+
 function isCloudflareTokenCreation(
   creation: BootstrapSecret["creation"],
 ): creation is CloudflareTokenCreation {
@@ -70,6 +81,17 @@ function isCloudflareR2ParentCreation(
   return (
     creation.mode === "extension" &&
     creation.extension === "cloudflare-r2-parent-credentials" &&
+    "permission_group" in creation
+  );
+}
+
+function isCloudflareR2BucketCreation(
+  creation: BootstrapSecret["creation"],
+): creation is CloudflareR2BucketCreation {
+  return (
+    creation.mode === "extension" &&
+    creation.extension === "cloudflare-r2-bucket-credentials" &&
+    "bucket" in creation &&
     "permission_group" in creation
   );
 }
@@ -130,6 +152,62 @@ async function cloudflareRequest(
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
   });
+}
+
+async function revokeCreatedToken(input: {
+  accountId: string;
+  fetch: CredentialFetch;
+  provisionerToken: string;
+  tokenId: string;
+}): Promise<void> {
+  try {
+    const response = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(input.accountId)}/tokens/${encodeURIComponent(input.tokenId)}`,
+      input.provisionerToken,
+      { method: "DELETE" },
+    );
+    await responseJson(response, "Cloudflare token cleanup");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown cleanup failure";
+    throw new Error(
+      `Cloudflare token '${input.tokenId}' cleanup failed (${message}); revoke it manually`,
+    );
+  }
+}
+
+function tokenSource(
+  value: string,
+  cleanup: Parameters<typeof revokeCreatedToken>[0],
+): SecretSourceValue {
+  return {
+    value,
+    rollback: () => revokeCreatedToken(cleanup),
+  };
+}
+
+async function cleanupValidationFailure(input: {
+  accountId: string;
+  failure: unknown;
+  fetch: CredentialFetch;
+  label: string;
+  provisionerToken: string;
+  tokenId: string;
+}): Promise<never> {
+  try {
+    await revokeCreatedToken(input);
+  } catch (cleanupError) {
+    const validationMessage = input.failure instanceof Error
+      ? input.failure.message
+      : "unknown validation failure";
+    const cleanupMessage = cleanupError instanceof Error
+      ? cleanupError.message
+      : "unknown cleanup failure";
+    throw new Error(
+      `${input.label} '${input.tokenId}' failed post-creation validation (${validationMessage}) and automatic cleanup (${cleanupMessage})`,
+    );
+  }
+  throw input.failure;
 }
 
 function parseSafe<T>(schema: z.ZodType<T>, value: unknown, operation: string): T {
@@ -198,6 +276,35 @@ function assertR2ParentPolicy(input: {
     throw new Error(
       "Cloudflare R2 parent token must be scoped to all R2 buckets in the declared account",
     );
+  }
+}
+
+function assertR2BucketPolicy(input: {
+  accountId: string;
+  bucket: string;
+  jurisdiction: string;
+  permissionId: string;
+  policies: readonly z.infer<typeof tokenPolicySchema>[];
+}): void {
+  if (input.policies.length !== 1) {
+    throw new Error("Cloudflare R2 bucket token must have exactly one policy");
+  }
+  const policy = input.policies[0];
+  if (
+    policy?.permission_groups.length !== 1 ||
+    policy.permission_groups[0]?.id !== input.permissionId
+  ) {
+    throw new Error("Cloudflare R2 bucket token must grant only its declared permission");
+  }
+  const resources = Object.entries(policy.resources);
+  const expectedBucketResource =
+    `com.cloudflare.edge.r2.bucket.${input.accountId}_${input.jurisdiction}_${input.bucket}`;
+  if (
+    resources.length !== 1 ||
+    resources[0]?.[0] !== expectedBucketResource ||
+    resources[0]?.[1] !== "*"
+  ) {
+    throw new Error("Cloudflare R2 bucket token must be scoped to its declared bucket");
   }
 }
 
@@ -279,10 +386,22 @@ export async function conformCloudflareAccountTokenAuthority(input: {
 
   const requested = input.plan.secrets.flatMap((secret) => {
     if (isCloudflareTokenCreation(secret.creation)) {
-      return secret.creation.permission_groups;
+      return secret.creation.permission_groups.map((permissionGroup) => ({
+        ...permissionGroup,
+        scope: "com.cloudflare.api.account",
+      }));
     }
     if (isCloudflareR2ParentCreation(secret.creation)) {
-      return [secret.creation.permission_group];
+      return [{
+        ...secret.creation.permission_group,
+        scope: "com.cloudflare.api.account",
+      }];
+    }
+    if (isCloudflareR2BucketCreation(secret.creation)) {
+      return [{
+        ...secret.creation.permission_group,
+        scope: "com.cloudflare.edge.r2.bucket",
+      }];
     }
     return [];
   });
@@ -291,10 +410,10 @@ export async function conformCloudflareAccountTokenAuthority(input: {
     if (
       actual?.name !== expected.name ||
       actual?.is_selectable !== true ||
-      !actual.scopes?.includes("com.cloudflare.api.account")
+      !actual.scopes?.includes(expected.scope)
     ) {
       throw new Error(
-        `Cloudflare permission group '${expected.id}' is unavailable, renamed, unselectable, or not account-scoped`,
+        `Cloudflare permission group '${expected.id}' is unavailable, renamed, unselectable, or missing scope '${expected.scope}'`,
       );
     }
   }
@@ -347,11 +466,17 @@ export const createCloudflareAccountToken: SecretSourceExtension = async (input)
       }),
     },
   );
-  return parseSafe(
+  const created = parseSafe(
     createTokenResponseSchema,
     await responseJson(response, "Cloudflare account-token creation"),
     "Cloudflare account-token creation",
-  ).result.value;
+  ).result;
+  return tokenSource(created.value, {
+    accountId,
+    fetch: input.fetch,
+    provisionerToken: token,
+    tokenId: created.id,
+  });
 };
 
 export const createCloudflareR2ParentCredentials: SecretSourceExtension = async (
@@ -404,41 +529,157 @@ export const createCloudflareR2ParentCredentials: SecretSourceExtension = async 
     "Cloudflare R2 parent-token creation",
   ).result;
 
-  const verifyResponse = await cloudflareRequest(
-    input.fetch,
-    `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/verify`,
-    created.value,
-  );
-  const verified = parseSafe(
-    verifyResponseSchema,
-    await responseJson(verifyResponse, "Cloudflare R2 parent-token verification"),
-    "Cloudflare R2 parent-token verification",
-  );
-  if (verified.result.id !== created.id) {
-    throw new Error("Cloudflare R2 parent-token verification returned the wrong token");
+  try {
+    const verifyResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/verify`,
+      created.value,
+    );
+    const verified = parseSafe(
+      verifyResponseSchema,
+      await responseJson(verifyResponse, "Cloudflare R2 parent-token verification"),
+      "Cloudflare R2 parent-token verification",
+    );
+    if (verified.result.id !== created.id) {
+      throw new Error("Cloudflare R2 parent-token verification returned the wrong token");
+    }
+
+    const detailsResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
+      provisionerToken,
+    );
+    const details = parseSafe(
+      tokenDetailsResponseSchema,
+      await responseJson(detailsResponse, "Cloudflare R2 parent-token inspection"),
+      "Cloudflare R2 parent-token inspection",
+    );
+    assertR2ParentPolicy({
+      accountId,
+      permissionId: creation.permission_group.id,
+      policies: details.result.policies,
+    });
+  } catch (error_) {
+    await cleanupValidationFailure({
+      accountId,
+      failure: error_,
+      fetch: input.fetch,
+      label: "Cloudflare R2 parent token",
+      provisionerToken,
+      tokenId: created.id,
+    });
   }
 
-  const detailsResponse = await cloudflareRequest(
-    input.fetch,
-    `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
-    provisionerToken,
-  );
-  const details = parseSafe(
-    tokenDetailsResponseSchema,
-    await responseJson(detailsResponse, "Cloudflare R2 parent-token inspection"),
-    "Cloudflare R2 parent-token inspection",
-  );
-  assertR2ParentPolicy({
-    accountId,
-    permissionId: creation.permission_group.id,
-    policies: details.result.policies,
-  });
-
-  return JSON.stringify({
+  return tokenSource(JSON.stringify({
     schemaVersion: 1,
     apiToken: created.value,
     accessKeyId: created.id,
     secretAccessKey: createHash("sha256").update(created.value).digest("hex"),
+  }), {
+    accountId,
+    fetch: input.fetch,
+    provisionerToken,
+    tokenId: created.id,
+  });
+};
+
+export const createCloudflareR2BucketCredentials: SecretSourceExtension = async (
+  input,
+) => {
+  if (!isCloudflareR2BucketCreation(input.secret.creation)) {
+    throw new Error("Cloudflare R2 bucket provisioner received an incompatible secret");
+  }
+  const creation = input.secret.creation;
+  await conformCloudflareAccountTokenAuthority({
+    plan: input.plan,
+    environment: input.environment,
+    fetch: input.fetch,
+  });
+  const identity = cloudflareIdentity(input.plan);
+  const provisionerToken = requiredEnvironmentValue(
+    input.environment,
+    identity.token_env,
+  );
+  const accountId = requiredEnvironmentValue(
+    input.environment,
+    identity.account_id_env,
+  );
+  const bucketResource =
+    `com.cloudflare.edge.r2.bucket.${accountId}_${creation.jurisdiction}_${creation.bucket}`;
+  const response = await cloudflareRequest(
+    input.fetch,
+    `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens`,
+    provisionerToken,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        name: creation.token_name,
+        policies: [{
+          effect: "allow",
+          permission_groups: [{ id: creation.permission_group.id }],
+          resources: { [bucketResource]: "*" },
+        }],
+        ...(creation.expires_on ? { expires_on: creation.expires_on } : {}),
+      }),
+    },
+  );
+  const created = parseSafe(
+    createTokenResponseSchema,
+    await responseJson(response, "Cloudflare R2 bucket-token creation"),
+    "Cloudflare R2 bucket-token creation",
+  ).result;
+  try {
+    const verifyResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/verify`,
+      created.value,
+    );
+    const verified = parseSafe(
+      verifyResponseSchema,
+      await responseJson(verifyResponse, "Cloudflare R2 bucket-token verification"),
+      "Cloudflare R2 bucket-token verification",
+    );
+    if (verified.result.id !== created.id) {
+      throw new Error("Cloudflare R2 bucket-token verification returned the wrong token");
+    }
+    const detailsResponse = await cloudflareRequest(
+      input.fetch,
+      `/client/v4/accounts/${encodeURIComponent(accountId)}/tokens/${encodeURIComponent(created.id)}`,
+      provisionerToken,
+    );
+    const details = parseSafe(
+      tokenDetailsResponseSchema,
+      await responseJson(detailsResponse, "Cloudflare R2 bucket-token inspection"),
+      "Cloudflare R2 bucket-token inspection",
+    );
+    assertR2BucketPolicy({
+      accountId,
+      bucket: creation.bucket,
+      jurisdiction: creation.jurisdiction,
+      permissionId: creation.permission_group.id,
+      policies: details.result.policies,
+    });
+  } catch (validationError) {
+    await cleanupValidationFailure({
+      accountId,
+      failure: validationError,
+      fetch: input.fetch,
+      label: "Cloudflare R2 bucket token",
+      provisionerToken,
+      tokenId: created.id,
+    });
+  }
+  return tokenSource(JSON.stringify({
+    schemaVersion: 1,
+    accountId,
+    jurisdiction: creation.jurisdiction,
+    accessKeyId: created.id,
+    secretAccessKey: createHash("sha256").update(created.value).digest("hex"),
+  }), {
+    accountId,
+    fetch: input.fetch,
+    provisionerToken,
+    tokenId: created.id,
   });
 };
 

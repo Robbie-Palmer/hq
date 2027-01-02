@@ -51,6 +51,10 @@ import {
   todayIsoDate,
 } from "@/personal-finance-app/lib";
 import { getDemoAssetTrackerData } from "@/personal-finance-app/lib/demoData";
+import { DataQuality } from "../../components/data-quality";
+import { buildRepository } from "../../domain";
+import { getLatestPortfolioValuation } from "../../domain/assetTrackerQueries";
+import { forecastReview } from "../../domain/dataQuality";
 
 const buildFlowSankeyData = (
   accounts: Parameters<typeof buildFlowSankeyDataAdapter>[0],
@@ -390,7 +394,10 @@ afterEach(() => {
 });
 
 describe("HousingStrategyPlanner", () => {
-  it("compares four strategies while keeping net worth and withdrawal capital distinct", async () => {
+  it("compares four strategies while keeping net worth and withdrawal capital distinct", async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(stubResizeObserver());
     mockAssetTracker({
       housingPlanningPosition: {
         asOfDate: "2026-01-01",
@@ -402,6 +409,17 @@ describe("HousingStrategyPlanner", () => {
         annualNonHousingExpenditure: 24_000,
         annualInvestableIncome: 48_000,
         annualMortgageExpenditureRemoved: 0,
+        annualMortgageCashRequired: 10_000,
+        mortgagePayments: [
+          {
+            accountId: "mortgage",
+            date: "2046-01-01",
+            openingBalance: 200_000,
+            principal: 200_000,
+            interest: 0,
+            fees: 0,
+          },
+        ],
         expectedRealReturn: 0.04,
         withdrawalRate: 0.04,
         mortgagePayoffDate: "2046-01-01",
@@ -410,6 +428,18 @@ describe("HousingStrategyPlanner", () => {
 
     render(<HousingStrategyPlanner />);
 
+    const annualSpending = screen.getByRole("list", {
+      name: "Annual spending",
+    });
+    expect(annualSpending).toHaveTextContent("Stay£34,000");
+    expect(annualSpending).toHaveTextContent("Sell and rentEnter annual rent");
+    expect(annualSpending).toHaveTextContent(
+      "DownsizeEnter a replacement home price",
+    );
+    expect(annualSpending).toHaveTextContent(
+      "Equity releaseEnter a gross advance",
+    );
+    await userEvent.click(screen.getByText("Housing comparison figures"));
     const table = screen.getByRole("table", {
       name: "Housing strategy comparison",
     });
@@ -417,15 +447,8 @@ describe("HousingStrategyPlanner", () => {
       within(table).getByRole("rowheader", { name: "Stay" }),
     ).toBeVisible();
     expect(
-      within(table).getByRole("rowheader", { name: "Sell and rent" }),
+      screen.getByRole("button", { name: "Available capital" }),
     ).toBeVisible();
-    expect(
-      within(table).getByRole("rowheader", { name: "Downsize" }),
-    ).toBeVisible();
-    expect(
-      within(table).getByRole("rowheader", { name: "Equity release" }),
-    ).toBeVisible();
-    expect(screen.getByText("Available capital")).toBeVisible();
     expect(screen.getByLabelText("Housing move date")).not.toBeVisible();
 
     await userEvent.click(screen.getByText("Adjust assumptions"));
@@ -445,6 +468,52 @@ describe("HousingStrategyPlanner", () => {
       .closest("tr");
     expect(sellRow).not.toBeNull();
     expect(sellRow).toHaveTextContent("£42,000");
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Sell and rent Transaction costs",
+      }),
+      { target: { value: "8000" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Net worth after transaction" }),
+    );
+    expect(
+      screen.getByRole("list", { name: "Net worth after transaction" }),
+    ).toHaveTextContent("Sell and rent£492,000");
+
+    await userEvent.click(
+      screen.getByText("Equity release", { selector: "summary" }),
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release Gross equity advance",
+      }),
+      { target: { value: "40000" } },
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release New mortgage rate (%)",
+      }),
+      { target: { value: "6" } },
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: "Equity release Annual mortgage payment",
+      }),
+      { target: { value: "0" } },
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Cumulative mortgage interest" }),
+    );
+    const interestChart = screen.getByRole("img", {
+      name: "Cumulative mortgage interest",
+    });
+    const chartData = within(interestChart)
+      .getByTestId("line-chart")
+      .getAttribute("data-chart-data");
+    expect(JSON.parse(chartData ?? "[]")[1]).toMatchObject({
+      "equity-release": 1200,
+    });
 
     await userEvent.clear(
       screen.getByLabelText("Housing move date", { selector: "input" }),
@@ -452,6 +521,80 @@ describe("HousingStrategyPlanner", () => {
     expect(screen.getByLabelText("Housing move date")).toHaveValue(
       "2026-01-01",
     );
+  });
+
+  it("keeps settlement feedback while qualifying incomplete mortgage figures", async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(stubResizeObserver());
+    mockAssetTracker({
+      housingPlanningPosition: {
+        asOfDate: "2026-01-01",
+        totalNetWorth: 500_000,
+        withdrawalCapital: 300_000,
+        liquidCapital: 20_000,
+        homeValue: 400_000,
+        mortgageBalance: 200_000,
+        homeEquity: 200_000,
+        annualNonHousingExpenditure: 24_000,
+        annualInvestableIncome: 48_000,
+        annualMortgageExpenditureRemoved: 0,
+        annualMortgageCashRequired: undefined,
+        mortgagePayments: undefined,
+        expectedRealReturn: 0.04,
+        withdrawalRate: 0.04,
+        mortgagePayoffDate: null,
+      },
+    });
+
+    render(<HousingStrategyPlanner />);
+
+    expect(
+      screen.getByRole("list", { name: "Annual spending" }),
+    ).toHaveTextContent("StayAdd current mortgage terms");
+
+    await userEvent.click(screen.getByText("Adjust assumptions"));
+    await userEvent.click(
+      screen.getByText("Downsize", { selector: "summary" }),
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: "Downsize Replacement home" }),
+      { target: { value: "250000" } },
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Downsize needs £50,000 at completion",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This comparison checks current liquid funds",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Available capital" }),
+    );
+    expect(
+      screen.getByRole("list", { name: "Available capital" }),
+    ).toHaveTextContent("DownsizeCheck funding");
+
+    fireEvent.change(
+      screen.getByLabelText("Housing move date", { selector: "input" }),
+      { target: { value: "2027-01-01" } },
+    );
+    await userEvent.click(
+      screen.getByText("Equity release", { selector: "summary" }),
+    );
+    for (const [name, value] of [
+      ["Equity release Gross equity advance", "40000"],
+      ["Equity release New mortgage rate (%)", "6"],
+      ["Equity release Annual mortgage payment", "0"],
+    ]) {
+      fireEvent.change(screen.getByRole("spinbutton", { name }), {
+        target: { value },
+      });
+    }
+    expect(
+      screen.queryByRole("img", { name: "Mortgage debt" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/future equity release/)).toBeVisible();
   });
 });
 
@@ -539,6 +682,124 @@ describe("AssetTrackerDashboard", () => {
     expect(screen.getAllByText("Unavailable")).toHaveLength(6);
   });
 
+  it("reviews individual receipt coverage and tests household spending without changing balances", async () => {
+    const data = getDemoAssetTrackerData();
+    const today = "2026-12-18";
+    data.settings.withdrawalRate = 0.04;
+    data.incomeHistory = ["alex", "sam"].map((memberId) => ({
+      date: "2026-11-30",
+      amount: 1000,
+      currency: "GBP",
+      memberId,
+    }));
+    const repository = buildRepository(data);
+    const valuation = getLatestPortfolioValuation(repository);
+    const fi = {
+      ...EMPTY_FI,
+      annualCashFlowWhileMortgage: 24000,
+      projectedFiDate: "2040-03-01",
+    };
+    const input = {
+      repository,
+      household: data.household,
+      ownership: data.ownership,
+      today,
+      valuation,
+      fi,
+    };
+    const review = forecastReview(input);
+    const individual = forecastReview({
+      ...input,
+      household: {
+        ...data.household,
+        activeScope: { kind: "member", memberId: "sam" },
+      },
+    });
+    expect(individual.people.map((p) => p.id)).toEqual(["sam"]);
+    expect(review.people.map((p) => p.missing.length)).toEqual([11, 11]);
+    const project = vi.fn((change: Parameters<typeof review.project>[0]) => ({
+      date: change.kind === "balance" ? "2040-02-01" : "2040-05-01",
+    }));
+    const buildReview = vi.fn(() => ({ ...review, canCompare: true, project }));
+    mockAssetTracker({
+      valuationDate: valuation?.date,
+      forecastReview: buildReview,
+      financialIndependence: fi,
+      accountDetails: [
+        { id: "demo" } as ReturnType<
+          typeof useAssetTracker
+        >["accountDetails"][number],
+      ],
+    });
+    render(<AssetTrackerDashboard />);
+    expect(buildReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Data quality"));
+    expect(
+      await screen.findByText("What could move your FI date?"),
+    ).toBeVisible();
+    expect(screen.getAllByText(/· 1\/12/)).toHaveLength(2);
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Monthly spending change" }),
+      {
+        target: { value: "250" },
+      },
+    );
+    const spending = screen.getByRole("button", { name: /Ongoing spending/ });
+    fireEvent.click(spending);
+    expect(spending).toHaveAttribute("aria-pressed", "true");
+    expect(spending).toHaveTextContent("£75,000");
+    expect(project).toHaveBeenLastCalledWith({
+      kind: "spending",
+      monthly: 250,
+    });
+    expect(screen.getByText("2 months later")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Review spending" }),
+    ).toHaveAttribute("href", "/assettracker/cash-flow#spending");
+    fireEvent.change(screen.getByRole("combobox", { name: "Older balances" }), {
+      target: { value: "5" },
+    });
+    expect(
+      screen.getByRole("link", { name: "Review account" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("/assettracker/accounts?account="),
+    );
+    expect(project).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "balance" }),
+    );
+    expect(screen.getByText("1 month earlier")).toBeVisible();
+    expect(getLatestPortfolioValuation(repository)).toEqual(valuation);
+  });
+  it("links to the affected cash-flow period and explains why a date is unavailable", () => {
+    const data = getDemoAssetTrackerData();
+    const review = forecastReview({
+      repository: buildRepository(data),
+      household: data.household,
+      ownership: data.ownership,
+      today: "2026-12-18",
+      valuation: null,
+      fi: EMPTY_FI,
+    });
+    mockAssetTracker({
+      forecastReview: () => ({
+        ...review,
+        periods: [
+          { end: "2026-10-31", spending: -50, funding: 100, amount: 100 },
+        ],
+      }),
+    });
+    render(<DataQuality />);
+    expect(screen.getByRole("link", { name: /2026-10-31/ })).toHaveAttribute(
+      "href",
+      "/assettracker/cash-flow?period=2026-10-31#spending",
+    );
+    expect(
+      screen.getByRole("link", { name: "Check FI inputs" }),
+    ).toHaveAttribute("href", "/assettracker/planning#fi-results");
+    expect(screen.getAllByText(/Value unavailable/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
   it("offers clear next steps for an empty portfolio", () => {
     mockAssetTracker();
 
@@ -1442,6 +1703,7 @@ describe("PortfolioGoal", () => {
             baselineCashMonths: 7,
             baselineLiquidMonths: 50,
             baselineTotalMonths: 90,
+            shortfallDebt: 750,
             monthlyBreakdown: EMPTY_MONTHLY_BREAKDOWN,
           },
         ],
@@ -1488,6 +1750,10 @@ describe("PortfolioGoal", () => {
     expect(
       screen.getByText("3.6 months less after future cash flows"),
     ).toBeVisible();
+    expect(screen.getByText(/Funding gap from Jul 2027/)).toBeVisible();
+    expect(
+      screen.getByText(/Cumulative funding gap deducted from net worth: £750/),
+    ).toBeVisible();
     expect(screen.getByText("12.0 years")).toBeVisible();
     expect(screen.getByText("Simple FI projection")).toBeVisible();
     expect(
@@ -1505,8 +1771,10 @@ describe("PortfolioGoal", () => {
 
 describe("RunwayForecast", () => {
   it("formats chart values as years, months, and days", () => {
-    expect(formatRunwayDuration(188)).toBe("15 years, 8 months, 0 days");
-    expect(formatRunwayDuration(18.5)).toBe("1 year, 6 months, 15 days");
+    expect(formatRunwayDuration(0)).toBe("0 days");
+    expect(formatRunwayDuration(0.8)).toBe("24d");
+    expect(formatRunwayDuration(188)).toBe("15y 8mo");
+    expect(formatRunwayDuration(18.5)).toBe("1y 6mo 15d");
   });
 
   it("shows readable runway values and planned spending in the tooltip", () => {
@@ -1558,7 +1826,7 @@ describe("RunwayForecast", () => {
 
     expect(screen.getByText("3 Feb 2027")).toBeVisible();
     expect(screen.getByText("Total net worth")).toBeVisible();
-    expect(screen.getByText("15 years, 8 months, 0 days")).toBeVisible();
+    expect(screen.getByText("15y 8mo")).toBeVisible();
     expect(screen.getByText("Future cash flows applied")).toBeVisible();
     expect(screen.getByText("Japan holiday · 15 Jan")).toBeVisible();
     expect(screen.getByText("−€7,200")).toBeVisible();
@@ -2233,6 +2501,70 @@ describe("AdoptedForecastCard", () => {
         reason: "Quote changed",
       }),
     );
+  });
+
+  it("totals matching accounts and highlights the largest absolute difference", () => {
+    const account = {
+      checkpointDate: "2027-07-01",
+      accountId: "current",
+      accountName: "Current account",
+      currency: "GBP" as const,
+      expectedBalance: 20000,
+      observedBalance: 19500,
+      observedAt: "2027-07-01",
+      variance: -500,
+    };
+    mockAssetTracker({
+      reconcileAdoptedForecast: vi.fn(() => ({
+        actions: [],
+        balances: [
+          account,
+          {
+            ...account,
+            accountId: "reserve",
+            accountName: "Reserve",
+            observedBalance: 20600,
+            variance: 600,
+          },
+        ],
+        varianceSources: [],
+      })),
+    });
+    render(<AdoptedForecastCard forecast={forecast} />);
+    expect(screen.getByText("£100 above forecast")).toBeVisible();
+    expect(screen.getByText(/Largest difference/)).toHaveTextContent(
+      "Reserve was £600 above forecast",
+    );
+  });
+
+  it("keeps late observations out of the checkpoint total and comparison chart", () => {
+    mockAssetTracker({
+      reconcileAdoptedForecast: vi.fn(() => ({
+        actions: [],
+        balances: [
+          {
+            checkpointDate: "2027-07-01",
+            accountId: "current",
+            accountName: "Current account",
+            currency: "GBP" as const,
+            expectedBalance: 20000,
+            observedBalance: 19500,
+            observedAt: "2027-07-02",
+            variance: null,
+          },
+        ],
+        varianceSources: [],
+      })),
+    });
+    render(<AdoptedForecastCard forecast={forecast} />);
+    expect(screen.getByText("Waiting for observations")).toBeVisible();
+    expect(screen.getByText(/A total needs same-day balances/)).toBeVisible();
+    expect(
+      screen.getByText("Checkpoint 1 Jul 2027 · 0 of 1 balances"),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Account balance comparison"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows why a decision was reopened and links to scenario review", () => {
@@ -4159,7 +4491,7 @@ describe("buildFlowSankeyData", () => {
         source: 2,
         target: 3,
         value: 734.95,
-        label: "Expected return",
+        label: "Estimated property growth (non-cash)",
         sourceName: "Expected returns",
         targetName: "Home",
       },

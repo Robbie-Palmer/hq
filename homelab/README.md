@@ -18,6 +18,104 @@ development plane. [ADR 025](/projects/homelab/adrs/025-graphical-nixos-developm
 records its architecture, and its installation and commissioning runbook is in
 [`docs/vector-development.md`](docs/vector-development.md).
 
+## Proton Pass and Mail Bridge
+
+Run `mise //homelab:ansible-configure-proton` locally on the Mac mini.
+Vector installs the same tools for the operator with
+`mise //homelab:vector-rebuild`. The gaming account and K3s workloads get
+no Proton session. Run `mise //homelab:proton-agent-test` for offline tests.
+
+### Enrol a Pass agent
+
+In Proton Pass, keep a dedicated vault named `Agent access`. Create one
+synthetic login called `Canary` with a generated password and no real
+account. Each enrolled agent can read **every item** placed in that vault.
+Leave private and household logins in their existing vaults. Keep scoped
+service tokens and deployment secrets in Doppler.
+
+On the Mac, use a terminal in the operator's unlocked desktop session.
+
+```bash
+proton-agent enrol t3-mac-mini
+proton-agent check
+```
+
+For Vector, run `mise //homelab:vector-proton-agent-enrol` in a private
+terminal on the operator laptop. This runs enrolment and the check over
+SSH as `robbie` without a graphical session on Vector.
+Press Enter when ready. Approve the CLI login in the browser within
+ten minutes. If the browser does not open, follow the link printed in
+the terminal. Keep the link out of logs and chat.
+
+The launcher creates a one-month viewer token and signs out of the
+temporary owner session. The Mac stores the token in the login keychain.
+Vector uses `systemd-creds` to encrypt it for the operator on this host
+in `~/.local/share/homelab/proton-agent.cred`. A successful check confirms
+that the agent can resolve the dummy password without printing it.
+On Linux outside NixOS the launcher also needs `secret-tool` and a running
+Secret Service. Never put a token in Nix, Ansible facts or shell history.
+
+### Renew before expiry
+
+Check the expiry dates in Pass under **Settings → Access tokens**.
+Allow a few days before each one-month token expires. Run
+`proton-agent renew` on the Mac and Ubuntu desktop. For Vector, run
+`mise //homelab:vector-proton-agent-renew` from the operator laptop.
+Approve each owner sign-in separately. The launcher identifies the agent
+from the current token, replaces the stored credential, signs out of
+the owner session and checks the new token against `Canary`.
+
+[Proton invalidates the old token immediately](https://developer.proton.me/pass-cli/reference/agent)
+and keeps the agent's grants. If the token already expired or saving
+the replacement failed, revoke any remaining entry in Pass and repeat
+enrolment on the affected host. Mail Bridge has its own session.
+
+### Run a trusted command
+
+Pass a reason for the audit log and supply only the required references.
+For example, this checks that a script can receive the dummy username.
+
+```bash
+LOGIN='pass://Agent access/Canary/username' \
+  proton-agent run 'Check login injection' sh -c 'test -n "$LOGIN"'
+```
+
+The child can read the resolved values. Output masking cannot prevent it
+from saving them. Only run trusted code in a trusted directory. Any program
+running as the operator can potentially use the token. On Vector, the
+host administrator can also access the operator's credentials.
+Review activity and revoke the old token in Pass web under **Settings →
+Access tokens** before enrolling a replacement. Removing an entry from the
+local keychain alone leaves the remote token active.
+
+### Mail
+
+Sign in directly to Proton Mail Bridge once on each machine that needs
+mail. Choose **Set up later** when asked about a client. Bridge saves
+its session locally and may need a fresh login if the session is revoked.
+Use the local IMAP and SMTP credentials shown by that instance of Bridge
+and keep both listeners on loopback. A Pass token grants no mailbox access.
+
+The Mac role opens Bridge and adds a LaunchAgent for future graphical
+logins. Confirm the macOS first-launch prompt and leave Bridge's own
+automatic startup setting off to avoid a second login item. The Mac
+requires an unlocked login keychain after a restart.
+
+For headless Vector, run `mise //homelab:vector-proton-bridge-login`
+from a private terminal on the operator laptop. At the Bridge prompt,
+enter `login`, follow Proton's prompts, then enter `exit`. Answer `y`
+only after successful sign-in to start `vector-proton-bridge` now and
+at boot. Do not start the desktop Bridge alongside this service.
+
+The service runs as `robbie` with its own data, cache and keyring under
+`~/.local/share/homelab/mail-bridge`. A host-encrypted credential unlocks
+the keyring. Anyone with operator or root access on Vector can potentially
+access the session. Keep the Proton account password and second factor
+out of configuration, vaults shared with agents and deployment secrets.
+To disable startup, remove the `enabled` file in that directory and stop
+`vector-proton-bridge` with systemctl on Vector. Stopping the service
+preserves the session. Use Bridge's `logout` command to sign out.
+
 ## DVD import worker
 
 The ASUS desktop imports authorised, unprotected DVD-Video discs. Its NixOS
@@ -30,7 +128,7 @@ library.
 The private transfer key must exist on the ASUS as
 `~/.ssh/id_ed25519_dvd_import` with mode `0600`. Restore the private key that
 matches `dvd_import_receiver_asus_public_key` in
-`ansible/roles/dvd_import_receiver/defaults/main.yml` over a secure channel.
+`../ansible/roles/dvd_import_receiver/defaults/main.yml` over a secure channel.
 Keep the private key out of this repository.
 
 To rotate the key instead, generate it on the ASUS, replace the tracked public
@@ -88,13 +186,13 @@ tool caches. Terraform owns only the Hetzner server, firewall, public SSH key,
 and volume.
 
 The cloud K3s server is independent from the home cluster. The Kustomize base
-under `k3s/base/t3-code/` contains shared workload policy. The `home` and
+under `../kubernetes/apps/t3-code/` contains shared workload policy. The `home` and
 `remote-development` overlays provide separate local volumes, scheduling,
 resource limits, Doppler configs, and tailnet ports. Deployment tasks verify
 the exact Kubernetes context and every node's location label before applying.
 
 The remote workspace definitions live under
-`k3s/overlays/remote-development/workspaces/`. The default overlay applies only
+`../kubernetes/overlays/remote-development/workspaces/`. The default overlay applies only
 the `operator` workspace. It keeps namespace `t3-code`, durable volume path
 `/srv/remote-development/t3-code`, rebuildable cache path
 `/srv/remote-development/t3-code-cache`, and tailnet HTTPS port 443. This
@@ -542,7 +640,7 @@ volume replication are also not backups.
 
 The operator workspace now uses restic to send encrypted snapshots to the
 private `remote-development-workspace-backups` Cloudflare R2 bucket. The versioned
-inventory in `remote-development-backup/inventory.json` fixes the workspace,
+inventory in `../shell/apps/remote-development-backup/inventory.json` fixes the workspace,
 destination, six-hour schedule, eight-hour freshness limit, and retention policy.
 The repository holds paths and policy only. The R2 access key and independent
 restic password stay in Doppler config
@@ -571,22 +669,19 @@ and writes `/var/lib/remote-development-backup/status.json`. That status
 contains timestamps, state, and the failed step. It contains no source file
 names, endpoints, or credentials.
 
-Create an R2 Object Read & Write token scoped only to
-`remote-development-workspace-backups`, then store these masked Doppler secrets:
+The managed plan limits this workload to Object Read & Write on
+`remote-development-workspace-backups`. Its Doppler config owns:
 
 | Name | Purpose |
 | --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID` | Builds the R2 S3 endpoint |
-| `R2_ACCESS_KEY_ID` | Bucket-scoped R2 access key |
-| `R2_SECRET_ACCESS_KEY` | Bucket-scoped R2 secret |
+| `CLOUDFLARE_R2_CREDENTIALS` | Managed bucket-scoped R2 credential bundle |
 | `RESTIC_PASSWORD` | Encrypts repository metadata and contents |
 
-After Cloudflare creates the token, use the credential helper to enter the
-one-time S3 values without echoing them. It stores the values in the dedicated
-Doppler config and installs the resulting credential file on the host:
+The reviewed bootstrap stores the credential bundle in the dedicated Doppler
+config. Install the resulting credential file on the host with:
 
 ```bash
-./homelab/scripts/store-remote-development-backup-credentials.sh
+mise run //homelab:remote-backup-credentials
 ```
 
 Install credentials after a host replacement, then run and inspect the first
@@ -655,7 +750,7 @@ changing remote state. The Mac configuration command owns the native Ente job,
 daily T3 worktree cleanup, and a separate `homelab-k3s` Colima profile. The
 cleanup retains branches and archives dirty tracked and untracked files in
 durable `refs/t3-worktree-archive/...` refs before removing a checkout. See
-[`ansible/README.md`](ansible/README.md) for first-connection setup and the
+[`../ansible/README.md`](../ansible/README.md) for first-connection setup and the
 reviewed apply command, cleanup policy, profile boundaries, and ADR 019
 acceptance run.
 
@@ -693,7 +788,7 @@ kubectl --context colima-homelab-k3s --namespace media rollout restart deploymen
 
 ### Jellyfin upgrading
 
-1. Change the image tag in `k3s/base/media/jellyfin-deployment.yaml`.
+1. Change the image tag in `../kubernetes/apps/media/jellyfin-deployment.yaml`.
 2. Run `mise run //homelab:k3s-deploy-home-media`.
 
 ### Jellyfin caveats
@@ -763,7 +858,7 @@ country makes exit-location checks and before/after benchmarks repeatable. The
 exact generated endpoint avoids Proton servers that advertised port forwarding
 but stalled during the live NAT-PMP test. Regenerate the configuration and
 change the public values in
-`k3s/overlays/home-media/programmable-vpn-settings.yaml` if Proton retires that
+`../kubernetes/overlays/home-media/programmable-vpn-settings.yaml` if Proton retires that
 server or another P2P location is a better fit. The Fire TV country remains an
 independent choice in the Proton Android TV app.
 
@@ -869,7 +964,7 @@ VPN_BENCHMARK_PROVIDER=proton mise run //homelab:media-vpn-benchmark
 
 ### Media automation upgrading
 
-1. Change the pinned image tag in `k3s/base/media`.
+1. Change the pinned image tag in `../kubernetes/apps/media`.
 2. Render and review with `mise run //homelab:k3s-render-home-media`.
 3. Apply with `mise run //homelab:k3s-deploy-home-media`.
 
@@ -914,7 +1009,7 @@ VPN_BENCHMARK_PROVIDER=proton mise run //homelab:media-vpn-benchmark
   takes online SQLite copies, and sends the live config and staged databases
   to one encrypted restic snapshot. It keeps 7 daily, 4 weekly, and 6 monthly
   snapshots. The restore commands are in
-  `k3s/overlays/home-media/backup-media-config.sh`.
+  `../kubernetes/overlays/home-media/backup-media-config.sh`.
 - The Compose definitions and old `media-*` tasks remain only as the rollback
   path until the ADR 020 reboot and storage-recovery checks pass.
 
@@ -947,7 +1042,7 @@ acknowledges receipt, so an `accepted_unconfirmed` result is not proof that the
 screen changed.
 
 Schedules live in
-`k3s/base/virgin-tv-remote/schedule.json`. Weekday filters use the configured
+`../kubernetes/apps/virgin-tv-remote/schedule.json`. Weekday filters use the configured
 `Europe/London` timezone, including daylight-saving changes. For example:
 
 ```json

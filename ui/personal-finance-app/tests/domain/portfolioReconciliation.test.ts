@@ -12,7 +12,9 @@ import {
   representativeAnnualExpenditure,
   representativeAnnualSavings,
 } from "@/personal-finance-app/domain";
+import { getLatestPortfolioValuation } from "../../domain/assetTrackerQueries";
 import { calculateCoastFi } from "../../domain/coastFi";
+import { forecastReview, rankCorrections } from "../../domain/dataQuality";
 import {
   buildFiProjection,
   financialIndependenceAccountIds,
@@ -608,6 +610,18 @@ describe("reconcilePortfolio", () => {
     expect(housingPosition?.annualMortgageExpenditureRemoved).toBeCloseTo(
       removedMortgageCost,
     );
+    expect(housingPosition?.annualMortgageCashRequired).toBeCloseTo(
+      result.mortgageCashFlow?.annualRequiredCashFlow ?? 0,
+    );
+    expect(housingPosition?.mortgagePayments?.length).toBeGreaterThan(0);
+    expect(housingPosition?.mortgagePayments?.[0]).toMatchObject({
+      accountId: "mortgage",
+      openingBalance: expect.any(Number),
+      principal: expect.any(Number),
+      interest: expect.any(Number),
+      fees: expect.any(Number),
+    });
+    expect(housingPosition?.liquidCapital).toBe(result.runway.liquid.balance);
     expect(housingPosition?.annualInvestableIncome).toBeCloseTo(
       (result.annualExpenditureAfterMortgage ?? 0) +
         (result.representativeAnnualSavings ?? 0) +
@@ -855,6 +869,7 @@ it("uses the latest mortgage payoff date even when the shorter loan comes last",
 
 it("keeps only upcoming plan-currency instalments with their own balances and charges", () => {
   const data = portfolioData();
+  data.settings.valuationMaxAgeDays = 365;
   const loan = {
     id: "loan",
     name: "Home loan",
@@ -877,6 +892,15 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
     { ...loan, id: "usd", currency: "USD" },
     { ...loan, id: "repaid" },
     { ...loan, id: "old", closedAt: "2024-02-01" },
+    {
+      id: "home",
+      name: "Home",
+      provider: "Land Registry",
+      assetType: "property",
+      currency: "GBP",
+      createdAt: "2024-01-01",
+      expectedAnnualReturn: 0,
+    },
   );
   for (const accountId of ["loan", "usd", "repaid", "old"]) {
     data.snapshots.push({
@@ -885,6 +909,11 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
       balance: accountId === "repaid" ? 0 : -300,
     });
   }
+  data.snapshots.push({
+    accountId: "home",
+    date: "2024-03-01",
+    balance: 300_000,
+  });
   const result = getPortfolioFinancialIndependence(
     buildRepository(data),
     "2024-03-01",
@@ -910,6 +939,17 @@ it("keeps only upcoming plan-currency instalments with their own balances and ch
     2,
   );
   expect(converted.mortgages).toEqual(result.mortgages);
+  expect(
+    getHousingPlanningPosition(
+      buildRepository(data),
+      converted,
+      "2024-03-01",
+    )?.mortgagePayments?.find(({ accountId }) => accountId === "usd"),
+  ).toMatchObject({
+    openingBalance: 160.86,
+    principal: 120.645,
+    fees: 7.2387,
+  });
   const afterPayoff = getPortfolioFinancialIndependence(
     buildRepository(data),
     "2024-05-01",
@@ -1016,6 +1056,64 @@ function mortgageHousehold() {
   return { data, asOf };
 }
 
+it("orders unusual periods by the largest discrepancy and ignores future income", () => {
+  const data = portfolioData();
+  data.incomeHistory.reverse();
+  data.incomeHistory.push({ date: "2027-03-01", amount: 500, currency: "GBP" });
+  const repository = buildRepository(data);
+  const fi = getPortfolioFinancialIndependence(repository, "2024-03-31");
+  const period = fi.periods[0];
+  if (!period) throw new Error("Expected a reconciled pay period");
+  fi.periods = [
+    { ...period, currentExpenditure: -25, propertyFunding: 0 },
+    {
+      ...period,
+      endDate: "2024-03-31",
+      currentExpenditure: 500,
+      propertyFunding: -800,
+    },
+  ];
+  const review = forecastReview({
+    repository,
+    valuation: getLatestPortfolioValuation(repository),
+    fi,
+    household: data.household,
+    ownership: data.ownership,
+    today: "2024-04-01",
+  });
+  expect(review.people[0]?.last).toBe("2024-03-31");
+  expect(review.periods.map((p) => [p.end, p.amount])).toEqual([
+    ["2024-03-31", 800],
+    ["2024-02-29", 25],
+  ]);
+});
+
+it("separates unknown balances from older records and ignores closed accounts", () => {
+  const data = portfolioData();
+  const account = data.accounts[0];
+  if (!account) throw new Error("missing portfolio fixture");
+  data.accounts.push(
+    { ...account, id: "unknown", name: "Unknown" },
+    { ...account, id: "closed", name: "Closed", closedAt: "2025-01-01" },
+  );
+  const repository = buildRepository(data);
+  const fi = getPortfolioFinancialIndependence(repository, "2026-01-01");
+  const review = forecastReview({
+    repository,
+    valuation: getLatestPortfolioValuation(repository),
+    fi,
+    ownership: data.ownership,
+    household: data.household,
+    today: "2027-01-01",
+  });
+  expect(review.balances.map((b) => b.id)).toEqual(["portfolio", "unknown"]);
+  expect(review.balances.find((b) => b.id === "unknown")?.value).toBeNull();
+  expect(review.project({ kind: "spending", monthly: 100 })).toBeNull();
+  expect(rankCorrections(review, -10, 100).map((r) => r.key)).not.toContain(
+    "account-unknown",
+  );
+});
+
 it("releases mortgage reserves as payments come due and keeps projecting through payoff", () => {
   const { data, asOf } = mortgageHousehold();
   const result = getPortfolioFinancialIndependence(buildRepository(data), asOf);
@@ -1035,6 +1133,44 @@ it("releases mortgage reserves as payments come due and keeps projecting through
   });
 });
 
+it("replays a correction against the same history without editing snapshots", () => {
+  const { data, asOf } = mortgageHousehold();
+  const result = getPortfolioFinancialIndependence(buildRepository(data), asOf);
+  // At zero growth a 10% correction removes £30,060. Saving £100/month
+  // after payoff then takes 295 more months to cover £29,460.
+  const repository = buildRepository(data);
+  const review = forecastReview({
+    repository,
+    fi: result,
+    valuation: getLatestPortfolioValuation(repository),
+    ownership: data.ownership,
+    household: data.household,
+    today: "2026-04-02",
+  });
+  expect(review.balances.map((b) => b.id)).toEqual(["portfolio", "mortgage"]);
+  expect(rankCorrections(review, -10, 100).map((r) => r.gap)).toEqual([
+    30060, 30000,
+  ]);
+  expect(rankCorrections(review, 5, 100).map((r) => r.gap)).toEqual([
+    30000, -15030,
+  ]);
+  expect(
+    review.project({
+      kind: "balance",
+      accountId: "portfolio",
+      amount: 270540,
+    }),
+  ).toEqual({ date: "2051-08-01" });
+  expect(review.project({ kind: "spending", monthly: 100 })).toEqual({
+    date: null,
+  });
+  expect(review.project({ kind: "spending", monthly: 0 })).toEqual({
+    date: result.projectedFiDate,
+  });
+  expect(
+    repository.snapshots.find((r) => r.accountId === "portfolio")?.balance,
+  ).toBe(300600);
+});
 it("does not count a temporary FI crossing before a salary ends", () => {
   const { data, asOf } = mortgageHousehold();
   data.recurringFlows = data.recurringFlows.map((flow) => ({

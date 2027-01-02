@@ -105,6 +105,11 @@ describe("Personal Finance production profile", () => {
         path: "packages/finance-portfolio",
       },
       {
+        id: "finance-tax-monitor",
+        kind: "worker",
+        path: "workers/finance-tax-monitor",
+      },
+      {
         id: "finance-tax-rules",
         kind: "typescript-package",
         path: "packages/finance-tax-rules",
@@ -133,6 +138,11 @@ describe("Personal Finance production profile", () => {
         id: "planning-case-domain",
         kind: "typescript-package",
         path: "packages/planning-case-domain",
+      },
+      {
+        id: "publication",
+        kind: "project-content",
+        path: "ui/content/projects/personal-finance-app",
       },
       {
         id: "web",
@@ -233,6 +243,7 @@ describe("Personal Finance production profile", () => {
         },
         production: {
           github_environment: "production-personal-finance",
+          plan_github_environment: "production-personal-finance-plan",
           plan_secret_config_ref: "doppler://personal-finance/ops",
           apply_secret_config_ref: "doppler://personal-finance/apply",
         },
@@ -360,6 +371,7 @@ describe("Personal Finance production profile", () => {
       "packages/planning-case-domain",
       "ui/content/projects/personal-finance-app",
       "ui/personal-finance-app",
+      "workers/finance-tax-monitor",
       "workers/personal-finance-api",
     ]);
     expect(plan.shared_manifest_edits).toContainEqual({
@@ -374,7 +386,7 @@ describe("Personal Finance production profile", () => {
     ).toEqual([]);
     expect(
       blueprint.components
-        .filter(({ id }) => id !== "web")
+        .filter(({ id }) => id !== "web" && id !== "publication")
         .flatMap(({ tasks }) => tasks)
         .every(({ disposition }) => disposition === "inherited"),
     ).toBe(true);
@@ -501,5 +513,248 @@ describe("Personal Finance production profile", () => {
     expect(rolloutSource).not.toMatch(
       /NEON_DATABASE_URL|R2_SECRET_ACCESS_KEY|POSTHOG_KEY/,
     );
+  });
+});
+
+describe("Engineering platform adoption", () => {
+  it("rejects legacy directory names on generated components", async () => {
+    const profile = parseProjectProfile(
+      await readFile(new URL("project-profile.yaml", platformRoot), "utf8"),
+    );
+    const components = profile.components.map((item) =>
+      item.migration_name ? { ...item, template_ownership: "structure-only" } : item,
+    );
+    expect(() => projectProfileSchema.parse({ ...profile, components }))
+      .toThrow("Only project-owned components can adopt a legacy directory name");
+  });
+
+  it("keeps stable IDs, catalog annotations and project-owned roots across layouts", async () => {
+    const { contracts } = await productionBlueprint();
+    const profile = parseProjectProfile(
+      await readFile(new URL("project-profile.yaml", platformRoot), "utf8"),
+    );
+    const receipt = parse(await readFile(
+      new URL(".copier/projects/personal-engineering-platform.yml", repositoryRoot),
+      "utf8",
+    ));
+    receipt.blueprint.effective_at = new Date(receipt.blueprint.effective_at).toISOString().replace(".000Z", "Z");
+    const blueprint = resolveProjectProfile(profile, contracts, receipt.blueprint.effective_at);
+    expect(blueprint).toEqual(receipt.blueprint);
+    expect(blueprint.ownership.owned_paths).not.toContain("ui/content/projects/personal-engineering-platform");
+    expect(profile.source_groups).toHaveLength(4);
+    for (const group of profile.source_groups) {
+      const id = `component:personal-engineering-platform/${group.id}`;
+      expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+        id, source_paths: expect.arrayContaining(group.paths),
+      }));
+      expect(blueprint.catalog.system.source_paths).toEqual(expect.arrayContaining(group.paths));
+      expect(blueprint.components.some((item) => item.stable_id === id)).toBe(false);
+      for (const source of group.paths) expect(blueprint.ownership.owned_paths).not.toContain(source);
+    }
+    expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+      id: "component:personal-engineering-platform/project-generator",
+      decision_refs: expect.arrayContaining(["personal-engineering-platform:028-copier-monorepo-scaffolding"]),
+    }));
+    const final = resolveProjectProfile(profile, {
+      ...contracts, layout: { ...contracts.layout, enforcement: "final" },
+    }, receipt.blueprint.effective_at);
+    for (const [id, current, target] of [
+      ["bootstrap-infrastructure", "infra/bootstrap", "terraform/roots/bootstrap-infrastructure"],
+      ["project-infrastructure-modules", "infra/project-modules", "terraform/modules/project-infrastructure-modules"],
+      ["data-artifacts", "packages/data-artifacts", "python/packages/data-artifacts"],
+    ] as const) {
+      const stableId = `component:personal-engineering-platform/${id}`;
+      expect(blueprint.components).toContainEqual(expect.objectContaining({ stable_id: stableId, path: current }));
+      expect(final.components).toContainEqual(expect.objectContaining({ stable_id: stableId, path: target }));
+      expect(final.catalog.system.source_paths).not.toContain(current);
+    }
+    const selected = parseTemplateRegistry(
+      await readFile(new URL("project-template-sources.yaml", platformRoot), "utf8"),
+    ).templates.find(({ id }) => id === "monorepo-project");
+    if (!selected) throw new Error("Missing project template");
+    const template = requirePinnedTemplate(selected);
+    const plan = projectPlanFromBlueprint({ blueprint, contracts, template });
+    expect(plan.shared_manifest_edits).not.toContainEqual({
+      kind: "pnpm_workspace_package", value: "packages/data-artifacts",
+    });
+  });
+});
+
+async function verifyAdoptionReceipt(project: string) {
+  const { contracts } = await productionBlueprint();
+  const publication = `ui/content/projects/${project}`;
+  const profile = parseProjectProfile(await readFile(
+    new URL(`${publication}/project-profile.yaml`, repositoryRoot),
+    "utf8",
+  ));
+  const receipt = parse(await readFile(
+    new URL(`.copier/projects/${project}.yml`, repositoryRoot),
+    "utf8",
+  ));
+  const instant = new Date(receipt.blueprint.effective_at).toISOString().replace(".000Z", "Z");
+  const blueprint = resolveProjectProfile(profile, contracts, instant);
+  expect(blueprint).toEqual({ ...receipt.blueprint, effective_at: instant });
+  return { blueprint, publication };
+}
+
+describe("Project package adoption", () => {
+  it.each([
+    {
+      project: "agent-coordinator",
+      packages: ["agent-auth", "agent-auth-mcp", "agent-coordinator-domain", "github-client"],
+    },
+    { project: "inbox-signal", packages: ["inbox-signal-data"] },
+  ])("keeps $project packages and publication in place", async ({ project, packages }) => {
+    const { blueprint, publication } = await verifyAdoptionReceipt(project);
+    expect(blueprint.components).toContainEqual(expect.objectContaining({
+      stable_id: `component:${project}/publication`,
+      path: publication,
+      kind: "project-content",
+    }));
+    const adopted = blueprint.components.filter((component) => component.kind === "typescript-package");
+    expect(adopted.map((component) => component.path)).toEqual(packages.map((name) => `packages/${name}`));
+    for (const component of adopted) expect(component.template_ownership).toBe("project");
+  });
+});
+
+describe("Personal Digital Infrastructure adoption", () => {
+  it("keeps Terraform roots project-owned and backup operations outside template ownership", async () => {
+    const project = "personal-digital-infrastructure";
+    const { blueprint } = await verifyAdoptionReceipt(project);
+    for (const id of ["account-foundation", "personal-archive", "tailnet"]) {
+      expect(blueprint.components).toContainEqual(expect.objectContaining({
+        stable_id: `component:${project}/${id}`,
+        kind: "terraform-root",
+        path: `infra/${id}`,
+        template_ownership: "project",
+      }));
+    }
+    expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+      id: `component:${project}/backups`,
+      source_paths: ["backups"],
+    }));
+    expect(blueprint.ownership.owned_paths).not.toContain("backups");
+  });
+});
+
+describe("Pathologize adoption", () => {
+  it("preserves nested product identities across repository layouts", async () => {
+    const { contracts } = await productionBlueprint();
+    const profile = parseProjectProfile(await readFile(
+      new URL("../pathologize/project-profile.yaml", platformRoot), "utf8",
+    ));
+    const final = resolveProjectProfile(profile, {
+      ...contracts, layout: { ...contracts.layout, enforcement: "final" },
+    }, effectiveAt);
+    const { blueprint } = await verifyAdoptionReceipt("pathologize");
+    const products = blueprint.components.filter(({ kind }) => kind === "python-data-product");
+    expect(products).toHaveLength(24);
+    for (const product of products) {
+      expect(product.path).toMatch(/^data-products\/[^/]+\/[^/]+$/);
+      expect(product.template_ownership).toBe("project");
+      expect(final.components).toContainEqual(expect.objectContaining({
+        stable_id: product.stable_id,
+        path: `python/${product.path}`,
+      }));
+    }
+  });
+
+  it("preserves Python roots and keeps shared product tasks outside template ownership", async () => {
+    const { blueprint } = await verifyAdoptionReceipt("pathologize");
+    const python = blueprint.components.filter(({ kind }) =>
+      kind === "python-pipeline" || kind === "python-package",
+    );
+    expect(python).toHaveLength(9);
+    for (const component of python) {
+      expect(component.template_ownership).toBe("project");
+      expect(component.path).toMatch(component.kind === "python-package" ? /^packages\// : /^ml-pipelines\//);
+    }
+    expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+      id: "component:pathologize/data-product-operations",
+      source_paths: expect.arrayContaining(["data-products/tasks.toml", "data-products/mise.toml"]),
+    }));
+    for (const path of ["data-products", "data-products/tasks.toml", "data-products/mise.toml"]) {
+      expect(blueprint.ownership.owned_paths).not.toContain(path);
+    }
+  });
+});
+
+describe("Project publication adoption", () => {
+  it.each([
+    "agent-first-writing",
+    "agentic-code-review",
+    "ai-assisted-macrodissection",
+    "annotation-workbench",
+    "automated-macrodissection",
+    "bioinformatics-platform",
+    "chatbot",
+    "commercial-knowledge-graph",
+    "confluent-python-udfs",
+    "customer-health-forecasting",
+    "genomic-prediction",
+    "multi-modal-product-search",
+    "open-collective-development",
+    "pathology-viewer",
+    "pii-detection",
+    "recipe-site",
+    "work-graph",
+  ])("keeps the %s publication in its current directory", async (project) => {
+    const { blueprint, publication } = await verifyAdoptionReceipt(project);
+    const stableId = `component:${project}/publication`;
+    expect(blueprint.components).toContainEqual(expect.objectContaining({
+      stable_id: stableId,
+      kind: "project-content",
+      path: publication,
+    }));
+    expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+      id: stableId,
+      source_paths: [publication],
+    }));
+  });
+
+  it.each([
+    ["annotation-workbench", "annotation-workbench-service", "ml-pipelines/annotation-workbench-service"],
+    ["homelab", "shelfbridge", "containers/images/shelfbridge"],
+    ["homelab", "virgin-tv-remote", "python/apps/virgin-tv-remote"],
+    ["agent-friendly-remote-development", "t3-code-image", "containers/images/t3-code-image"],
+    ["homelab", "k3s", "kubernetes/overlays"],
+    ["homelab", "personal-archive-backup", "shell/apps/personal-archive-backup"],
+    ["homelab", "remote-development-backup", "shell/apps/remote-development-backup"],
+    ["recipe-site", "recipe-parsing-pipeline", "ml-pipelines/recipe-parsing"],
+    ["work-graph", "work-graph", "infra/work-graph"],
+  ])("retains project ownership of %s code", async (project, id, path) => {
+    const { blueprint } = await verifyAdoptionReceipt(project);
+    expect(blueprint.components).toContainEqual(expect.objectContaining({
+      stable_id: `component:${project}/${id}`,
+      template_ownership: "project",
+      path,
+    }));
+  });
+});
+
+describe("Remaining repository adoption", () => {
+  it.each([
+    "agent-friendly-remote-development",
+    "agentic-code-review",
+    "autonomic-satellite-swarm",
+    "homelab",
+    "personal-engineering-platform",
+    "personal-finance-app",
+    "personal-knowledge-graph",
+    "recipe-site",
+    "work-graph",
+  ])("keeps %s synchronized without granting ownership of shared paths", async (project) => {
+    const { blueprint } = await verifyAdoptionReceipt(project);
+    const profile = parseProjectProfile(await readFile(
+      new URL(`ui/content/projects/${project}/project-profile.yaml`, repositoryRoot),
+      "utf8",
+    ));
+    for (const group of profile.source_groups) {
+      expect(blueprint.catalog.components).toContainEqual(expect.objectContaining({
+        id: `component:${project}/${group.id}`,
+        source_paths: expect.arrayContaining(group.paths),
+      }));
+      for (const path of group.paths) expect(blueprint.ownership.owned_paths).not.toContain(path);
+    }
   });
 });

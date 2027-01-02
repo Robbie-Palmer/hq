@@ -5,6 +5,7 @@ description = "Source-native PanNuke published-fold data product"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "data-artifacts",
   "fire>=0.7,<0.8",
   "numpy>=2.3,<3",
   "pydantic>=2.12,<3",
@@ -12,14 +13,6 @@ dependencies = [
 
 [project.scripts]
 pannuke-source-data = "pannuke_source_data.cli:main"
-
-[dependency-groups]
-dev = [
-  "pytest>=9,<10",
-  "pytest-cov>=7,<8",
-  "ruff>=0.14,<0.15",
-  "ty>=0.0.75,<0.1",
-]
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
@@ -33,12 +26,7 @@ testpaths = ["tests"]
 omit = ["*/cli.py"]
 
 [tool.ruff]
-line-length = 100
-target-version = "py312"
-
-[tool.ruff.lint]
-select = ["A", "ANN", "ARG", "B", "C4", "C90", "E", "F", "I", "N", "PERF", "PTH", "RUF", "S", "SIM", "T20", "TRY", "UP"]
-ignore = ["T201", "TRY003"]
+extend = "../../ruff.toml"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S324"]

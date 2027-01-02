@@ -17,6 +17,10 @@ import {
   closeAccount,
   closeRuntimeDatabase,
   createAccount,
+  createDemo,
+  demoSession,
+  findDemo,
+  purgeExpiredDemos,
   createFounderHousehold,
   createFounderHouseholdCommand,
   createRecurringFlow,
@@ -83,6 +87,7 @@ const digestA = "a".repeat(64);
 const digestB = "b".repeat(64);
 
 beforeEach(async () => {
+  await db.delete(demoSession);
   await db.delete(household);
   await db.delete(user);
   await db.insert(user).values([
@@ -351,7 +356,7 @@ function backupRestoreCommand(): RestoreHouseholdCommand {
             incident:"2030-01-01",memberId:"other",absent:12,wait:1,limit:6,monthly:1000,premium:13.45,lump:200},
           id:"early",name:"Retire separately",currency:"GBP",endDate:"2075-01-01",annualSpending:32000,
           events:[
-            {id:"relocate",kind:"move",propertyId:"flat",cashId:"savings",retain:true,date:"2030-01-01",salePrice:0,replacementPrice:0,tax:0,fees:500,label:"Move"},
+            {id:"relocate",kind:"move",propertyId:"flat",cashId:"savings",retain:true,date:"2030-01-01",salePrice:0,replacementPrice:0,monthlyRent:1250,tax:0,fees:500,label:"Move"},
             {id:"gap",kind:"break",memberId:"primary",date:"2027-04-01",through:"2027-09-01",niCredits:{from:"2027-05-01",through:"2027-09-01"},label:"Leave"},
             {id:"contract",kind:"consultancy",memberId:"primary",date:"2027-10-01",label:"Contract",dayRate:500,annualCosts:1200,directorSalary:12570,monthlyPension:0,daysPerWeek:5,weeksOff:6,jurisdiction:"england-and-northern-ireland"},
             {id:"child",kind:"cost",date:"2029-04-01",through:"2034-03-01",amount:845.51,label:"Childcare"},
@@ -3234,4 +3239,27 @@ it("prevents expired refreshes from overwriting a newer quote or status", async 
     }, day);
     expect(await read(fresh, day + 1)).toMatchObject({ priceStatus: "available", prices: await fresh() });
   }
+});
+
+it("seeds a demo household, expires access and purges only its data", async () => {
+  const privateHome = await createFounderHousehold(db, ownerId, "Private");
+  const demo = await createDemo(db, digestA, digestB);
+  if (!demo) throw new Error("Expected a demo allocation");
+  expect(await findDemo(db, digestA)).toEqual(demo);
+  const projection = await loadHouseholdProjection(db, demo.householdId, demo.actorId);
+  expect(projection.capitalFlows.flows.reduce((sum,row)=>sum+row.amount,0)).toBe(382300);
+  expect(projection.accounts.accounts).toHaveLength(12);
+  expect(projection.salary.records).toHaveLength(9);
+  expect(projection.recurringFlows.recurringFlows).toHaveLength(8);
+  expect(projection.planning.taxPosition?.profiles).toHaveLength(2);
+  expect(projection.planning.decisionRecords).toHaveLength(2);
+  expect(projection.balances.balances.length).toBeGreaterThan(0);
+  expect(projection.income.income.length).toBeGreaterThan(0);
+  expect(await purgeExpiredDemos(db)).toBe(0);
+
+  await db.update(demoSession).set({ expiresAt: new Date(0) }).where(eq(demoSession.tokenHash, digestA));
+  expect(await findDemo(db, digestA)).toBeUndefined();
+  expect(await purgeExpiredDemos(db)).toBe(1);
+  expect(await db.select().from(user).where(eq(user.id, demo.actorId))).toEqual([]);
+  expect(await db.select({ id: household.id }).from(household)).toEqual([{ id: privateHome.householdId }]);
 });

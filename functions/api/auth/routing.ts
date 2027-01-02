@@ -18,13 +18,20 @@ export type RecipeApiProxyEnv = AuthProxyRoutingEnv &
     RECIPE_API_URL?: string;
   };
 
-export function proxyTraceTarget(path: string, destination = path) {
+export const standaloneFinanceTraceTarget = {
+  serviceName: "personal-finance-pages",
+  path: "/api/finance/*",
+};
+
+export function proxyTraceTarget(path: string, destination = path, apiLabel = "Recipe") {
   // Pages shares one telemetry provider per isolate. Keep the service name
-  // used by existing alerts and distinguish Finance by its redacted route.
-  return {
-    serviceName: "recipe-pages",
-    path: path.startsWith("/api/finance/") ? "/api/finance/*" : destination,
-  };
+  // used by existing alerts and distinguish private APIs by redacted route.
+  if (path.startsWith("/api/wedding-plans/"))
+    return { serviceName: "recipe-pages", path: "/api/wedding-plans/*" };
+  if (path.startsWith("/api/finance/"))
+    return { serviceName: "recipe-pages", path: standaloneFinanceTraceTarget.path };
+  if (apiLabel === "Personal Finance") return standaloneFinanceTraceTarget;
+  return { serviceName: "recipe-pages", path: destination };
 }
 
 export type PersonalFinanceApiProxyEnv = PostHogObservabilityEnv & {
@@ -212,7 +219,32 @@ function hasWebSocketUpgrade(headers: Headers): boolean {
   return headers.get("upgrade")?.toLowerCase() === "websocket";
 }
 
-function forwardedHeaders(request: Request): Headers {
+function forwardFinanceHeaders(request: Request, headers: Headers) {
+  const demo = request.headers.get("x-finance-demo");
+  if (demo !== null) headers.set("x-finance-demo", demo);
+  // Only the Pages edge supplies the source used to limit demo allocations.
+  const source = request.headers.get("cf-connecting-ip");
+  if (source) headers.set("x-finance-source", source);
+}
+
+function forwardWeddingHeaders(request: Request, headers: Headers) {
+  const cookies = (headers.get("cookie") ?? "")
+    .split(";")
+    .map((value) => value.trim())
+    .filter((value) =>
+      value.startsWith("__Secure-wedding-planner.") ||
+      value.startsWith("__Host-wedding-planner."),
+    );
+  headers.delete("authorization");
+  headers.delete("cf-access-jwt-assertion");
+  headers.delete("cookie");
+  headers.delete("referer");
+  const path = new URL(request.url).pathname;
+  if (cookies.length && !path.startsWith("/api/wedding-plans/v1/guest-playlists/"))
+    headers.set("cookie", cookies.join("; "));
+}
+
+function forwardedHeaders(request: Request, apiLabel: string): Headers {
   const headers = new Headers();
   const isWebSocketUpgrade =
     request.method === "GET" && hasWebSocketUpgrade(request.headers);
@@ -223,6 +255,8 @@ function forwardedHeaders(request: Request): Headers {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  if (apiLabel === "Wedding Planner") forwardWeddingHeaders(request, headers);
+  if (apiLabel === "Personal Finance") forwardFinanceHeaders(request, headers);
   return headers;
 }
 
@@ -242,6 +276,7 @@ async function fetchUpstream(apiLabel: string, request: Request) {
   } catch (error) {
     // The telemetry wrapper records exceptions, including URLs in network errors.
     if (apiLabel === "Personal Finance") throw new Error("Finance upstream request failed");
+    if (apiLabel === "Wedding Planner") throw new Error("Wedding upstream request failed");
     throw error;
   }
 }
@@ -249,11 +284,12 @@ async function fetchUpstream(apiLabel: string, request: Request) {
 // Cloudflare's ingress limit depends on the zone plan (100 MB on Free/Pro).
 // https://developers.cloudflare.com/workers/platform/limits/#request-limits
 // Count the actual bytes before forwarding, including chunked requests.
-async function financeRequestBody(request: Request, path: string) {
-  const bulk = path.endsWith("/balance-history") || path.endsWith("/capital-flow-history");
+async function boundedRequestBody(request: Request, path: string, label: string) {
+  const bulk = label === "Personal Finance" &&
+    (path.endsWith("/balance-history") || path.endsWith("/capital-flow-history"));
   const limit = (bulk ? 20 : 4) * 1024 * 1024;
   const tooLarge = () => Response.json({
-    error: { code: "REQUEST_TOO_LARGE", message: "The Finance request is too large." },
+    error: { code: "REQUEST_TOO_LARGE", message: `The ${label === "Personal Finance" ? "Finance" : label} request is too large.` },
   }, { status: 413 });
   if (Number(request.headers.get("content-length")) > limit) return tooLarge();
   if (!request.body) return undefined;
@@ -284,7 +320,8 @@ async function financeRequestBody(request: Request, path: string) {
 
 async function proxyRequestBody(request: Request, label: string, path: string) {
   if (["GET", "HEAD"].includes(request.method)) return undefined;
-  if (label === "Personal Finance") return financeRequestBody(request, path);
+  if (label === "Personal Finance" || label === "Wedding Planner")
+    return boundedRequestBody(request, path, label);
   return request.arrayBuffer();
 }
 
@@ -333,11 +370,15 @@ export async function proxyRecipeApiRequest(
   destinationUrl.pathname = destinationPath;
   destinationUrl.search = url.search;
   const destination = destinationUrl.toString();
-  const headers = forwardedHeaders(context.request);
+  const headers = forwardedHeaders(context.request, apiLabel);
   for (const [name, value] of new Headers(upstreamHeaders)) {
     headers.set(name, value);
   }
-  const target = proxyTraceTarget(url.pathname, destinationPath);
+  const target = proxyTraceTarget(
+    url.pathname,
+    destinationPath,
+    apiLabel,
+  );
   const isPantryRealtime = destinationPath === "/pantry/realtime";
 
   logProxyRequest(
@@ -421,6 +462,7 @@ function financeDestinationPath(path: string): string {
 
 export function proxyPersonalFinanceApiRequest(
   context: RecipeApiProxyContext & { env: PersonalFinanceApiProxyEnv },
+  site: "shared" | "standalone" = "shared",
 ): Promise<Response> | Response {
   const accessClientId = context.env.CF_ACCESS_CLIENT_ID;
   const accessClientSecret = context.env.CF_ACCESS_CLIENT_SECRET;
@@ -445,7 +487,7 @@ export function proxyPersonalFinanceApiRequest(
     },
     "Personal Finance is available on the canonical PR preview URL only",
     undefined, // Finance paths and upstream errors may contain private account identifiers.
-    financeDestinationPath,
+    site === "shared" ? financeDestinationPath : undefined,
     "Personal Finance",
     accessClientId && accessClientSecret
       ? {

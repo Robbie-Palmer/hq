@@ -1,0 +1,516 @@
+---
+- name: Confirm the Colima K3s role is running on the Mac mini
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == "Darwin"
+      - ansible_facts.architecture == "arm64"
+    fail_msg: The isolated Colima K3s profile is supported on the Apple Silicon Mac mini only.
+
+- name: Locate the pinned Colima binary
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/which
+      - colima
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_colima_binary
+
+- name: Locate the pinned Lima binary
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/which
+      - limactl
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_lima_binary
+
+- name: Locate the pinned kubectl binary
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/which
+      - kubectl
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_kubectl_binary
+  tags:
+    - always
+
+- name: Locate the media download health uv binary
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/which
+      - uv
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_uv_binary
+  tags:
+    - media_download_health
+
+- name: Locate the Docker client
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/which
+      - docker
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_docker_binary
+
+- name: Inspect the Colima version
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_colima_binary.stdout }}"
+      - version
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_colima_version
+
+- name: Require the mise-pinned Colima release
+  ansible.builtin.assert:
+    that:
+      - >-
+        colima_k3s_colima_version.stdout_lines[0]
+        == 'colima version v' ~ colima_k3s_required_colima_version
+    fail_msg: >-
+      Run this play through mise so Colima {{ colima_k3s_required_colima_version }} is first on PATH.
+
+- name: Inspect the Lima version
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_lima_binary.stdout }}"
+      - --version
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_lima_version
+
+- name: Require the mise-pinned Lima release
+  ansible.builtin.assert:
+    that:
+      - >-
+        colima_k3s_lima_version.stdout_lines[0]
+        == 'limactl version ' ~ colima_k3s_required_lima_version
+    fail_msg: >-
+      Run this play through mise so Lima {{ colima_k3s_required_lima_version }} is first on PATH.
+
+- name: Create Colima K3s host directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ ansible_facts.env.HOME }}/.colima/{{ colima_k3s_profile }}"
+      mode: "0700"
+    - path: "{{ colima_k3s_data_path }}"
+      mode: "0700"
+    - path: "{{ colima_k3s_media_data_path }}"
+      mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/jellyfin"
+      mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/prowlarr"
+      mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/sonarr"
+      mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/radarr"
+      mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/qbittorrent"
+      mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/bindery"
+      mode: "0750"
+    - path: "{{ colima_k3s_media_data_path }}/data/recyclarr"
+      mode: "0750"
+    - path: "{{ ansible_facts.env.HOME }}/.local/bin"
+      mode: "0755"
+    - path: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents"
+      mode: "0755"
+    - path: "{{ ansible_facts.env.HOME }}/Library/Logs/homelab"
+      mode: "0700"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Inspect the media disk
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/diskutil
+      - info
+      - -plist
+      - "{{ colima_k3s_media_disk_location }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  register: colima_k3s_media_disk_info
+
+- name: Read the mounted media disk UUID
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/plutil
+      - -extract
+      - VolumeUUID
+      - raw
+      - "-"
+    stdin: "{{ colima_k3s_media_disk_info.stdout }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  register: colima_k3s_mounted_media_disk_uuid
+  when: colima_k3s_media_disk_info.rc == 0
+
+- name: Require the expected media disk
+  ansible.builtin.assert:
+    that:
+      - colima_k3s_media_disk_info.rc == 0
+      - colima_k3s_mounted_media_disk_uuid.rc | default(1) == 0
+      - colima_k3s_mounted_media_disk_uuid.stdout | default('') == colima_k3s_media_disk_uuid
+    fail_msg: The expected media disk is not mounted at {{ colima_k3s_media_disk_location }}.
+
+- name: Create media disk directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ colima_k3s_media_disk_location }}/Downloads"
+    - "{{ colima_k3s_media_disk_location }}/Downloads/.recycle"
+    - "{{ colima_k3s_media_disk_location }}/Downloads/books"
+    - "{{ colima_k3s_media_disk_location }}/Downloads/audiobooks"
+    - "{{ colima_k3s_media_disk_location }}/Media"
+    - "{{ colima_k3s_media_disk_location }}/Media/Books"
+    - "{{ colima_k3s_media_disk_location }}/Media/Audiobooks"
+    - "{{ colima_k3s_media_disk_location }}/Media/Movies"
+    - "{{ colima_k3s_media_disk_location }}/Media/TV"
+
+- name: Inspect the isolated Colima K3s profile configuration
+  ansible.builtin.stat:
+    path: "{{ ansible_facts.env.HOME }}/.colima/{{ colima_k3s_profile }}/colima.yaml"
+  register: colima_k3s_profile_config_file
+
+- name: Initialize the isolated Colima K3s profile configuration
+  ansible.builtin.set_fact:
+    colima_k3s_existing_profile_config: {}
+
+- name: Read the isolated Colima K3s profile configuration
+  ansible.builtin.slurp:
+    src: "{{ ansible_facts.env.HOME }}/.colima/{{ colima_k3s_profile }}/colima.yaml"
+  register: colima_k3s_profile_config_content
+  when: colima_k3s_profile_config_file.stat.exists
+
+- name: Parse the isolated Colima K3s profile configuration
+  ansible.builtin.set_fact:
+    colima_k3s_existing_profile_config: >-
+      {{ colima_k3s_profile_config_content.content | b64decode | from_yaml }}
+  when: colima_k3s_profile_config_file.stat.exists
+
+- name: Render the managed Colima K3s profile configuration
+  ansible.builtin.set_fact:
+    colima_k3s_desired_profile_config: >-
+      {{ lookup('ansible.builtin.template', 'colima.yaml.j2') | from_yaml }}
+
+# Colima writes its default fields and comments back into this file on startup.
+# Compare only the values owned by the compact template to avoid a restart loop.
+- name: Determine whether the isolated Colima K3s profile needs an update
+  ansible.builtin.set_fact:
+    colima_k3s_profile_needs_update: >-
+      {{
+        not colima_k3s_profile_config_file.stat.exists
+        or colima_k3s_profile_config_file.stat.mode != '0600'
+        or colima_k3s_existing_profile_config.get('cpu')
+          != colima_k3s_desired_profile_config.get('cpu')
+        or colima_k3s_existing_profile_config.get('disk')
+          != colima_k3s_desired_profile_config.get('disk')
+        or colima_k3s_existing_profile_config.get('memory')
+          != colima_k3s_desired_profile_config.get('memory')
+        or colima_k3s_existing_profile_config.get('arch')
+          != colima_k3s_desired_profile_config.get('arch')
+        or colima_k3s_existing_profile_config.get('runtime')
+          != colima_k3s_desired_profile_config.get('runtime')
+        or colima_k3s_existing_profile_config.get('hostname')
+          != colima_k3s_desired_profile_config.get('hostname')
+        or colima_k3s_existing_profile_config.get('vmType')
+          != colima_k3s_desired_profile_config.get('vmType')
+        or colima_k3s_existing_profile_config.get('mountType')
+          != colima_k3s_desired_profile_config.get('mountType')
+        or colima_k3s_existing_profile_config.get('portForwarder')
+          != colima_k3s_desired_profile_config.get('portForwarder')
+        or colima_k3s_existing_profile_config.get('autoActivate')
+          != colima_k3s_desired_profile_config.get('autoActivate')
+        or colima_k3s_existing_profile_config.get('forwardAgent')
+          != colima_k3s_desired_profile_config.get('forwardAgent')
+        or colima_k3s_existing_profile_config.get('sshConfig')
+          != colima_k3s_desired_profile_config.get('sshConfig')
+        or colima_k3s_existing_profile_config.get('network', {}).get('address')
+          != colima_k3s_desired_profile_config.get('network', {}).get('address')
+        or colima_k3s_existing_profile_config.get('network', {}).get('mode')
+          != colima_k3s_desired_profile_config.get('network', {}).get('mode')
+        or colima_k3s_existing_profile_config.get('mounts', [])
+          != colima_k3s_desired_profile_config.get('mounts', [])
+        or colima_k3s_existing_profile_config.get('kubernetes', {}).get('enabled')
+          != colima_k3s_desired_profile_config.get('kubernetes', {}).get('enabled')
+        or colima_k3s_existing_profile_config.get('kubernetes', {}).get('version')
+          != colima_k3s_desired_profile_config.get('kubernetes', {}).get('version')
+        or colima_k3s_existing_profile_config.get('kubernetes', {}).get('port')
+          != colima_k3s_desired_profile_config.get('kubernetes', {}).get('port')
+        or (
+          colima_k3s_existing_profile_config.get('kubernetes', {}).get('k3sArgs', [])
+          | sort
+        ) != (
+          colima_k3s_desired_profile_config.get('kubernetes', {}).get('k3sArgs', [])
+          | sort
+        )
+      }}
+
+- name: Install the isolated Colima K3s profile
+  ansible.builtin.template:
+    src: colima.yaml.j2
+    dest: "{{ ansible_facts.env.HOME }}/.colima/{{ colima_k3s_profile }}/colima.yaml"
+    mode: "0600"
+  when: colima_k3s_profile_needs_update
+  notify: Restart the managed Colima K3s profile
+
+- name: Install the Colima K3s launch wrapper
+  ansible.builtin.template:
+    src: start-colima-k3s.sh.j2
+    dest: "{{ ansible_facts.env.HOME }}/.local/bin/start-colima-k3s.sh"
+    mode: "0700"
+    validate: /bin/bash -n %s
+  vars:
+    colima_k3s_wrapper_path: >-
+      {{
+        [
+          colima_k3s_colima_binary.stdout | dirname,
+          colima_k3s_lima_binary.stdout | dirname,
+          colima_k3s_kubectl_binary.stdout | dirname,
+          colima_k3s_docker_binary.stdout | dirname,
+          '/opt/homebrew/bin',
+          '/usr/local/bin',
+          '/usr/bin',
+          '/bin',
+          '/usr/sbin',
+          '/sbin'
+        ]
+        | unique
+        | join(':')
+      }}
+  notify: Restart the managed Colima K3s profile
+
+- name: Install the Colima K3s launchd definition
+  ansible.builtin.template:
+    src: homelab.colima-k3s.plist.j2
+    dest: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ colima_k3s_launchd_label }}.plist"
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  notify: Restart the managed Colima K3s profile
+
+- name: Install the media K3s VPN gate
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../kubernetes/overlays/home-media/media-vpn-gate.sh"
+    dest: "{{ media_k3s_gate_script_path }}"
+    mode: "0700"
+    validate: /bin/bash -n %s
+  notify: Reload the media K3s launchd jobs
+
+- name: Install the media K3s backup script
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../kubernetes/overlays/home-media/backup-media-config.sh"
+    dest: "{{ media_k3s_backup_script_path }}"
+    mode: "0700"
+    validate: /bin/bash -n %s
+  notify: Reload the media K3s launchd jobs
+
+- name: Create the media download health runtime directory
+  ansible.builtin.file:
+    path: "{{ media_download_health_install_directory }}/scripts"
+    state: directory
+    mode: "0700"
+  tags:
+    - media_download_health
+
+- name: Install the media download health runtime
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../kubernetes/overlays/home-media/{{ item.source }}"
+    dest: "{{ media_download_health_install_directory }}/{{ item.destination }}"
+    mode: "0600"
+  loop:
+    - source: media_health.py
+      destination: media_health.py
+    - source: media_status.py
+      destination: media_status.py
+    - source: scripts/read-arr-queue.sh
+      destination: scripts/read-arr-queue.sh
+    - source: scripts/remove-arr-queue.sh
+      destination: scripts/remove-arr-queue.sh
+  loop_control:
+    label: "{{ item.destination }}"
+  tags:
+    - media_download_health
+  notify: Reload the media download health launchd job
+
+- name: Install the media download health launchd definition
+  ansible.builtin.template:
+    src: homelab.media-download-health.plist.j2
+    dest: >-
+      {{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ media_download_health_launchd_label }}.plist
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  tags:
+    - media_download_health
+  notify: Reload the media download health launchd job
+
+- name: Install the media K3s launchd definitions
+  ansible.builtin.template:
+    src: "{{ item.template }}"
+    dest: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents/{{ item.label }}.plist"
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  loop:
+    - template: homelab.media-k3s.plist.j2
+      label: "{{ media_k3s_gate_launchd_label }}"
+    - template: homelab.media-k3s-backup.plist.j2
+      label: "{{ media_k3s_backup_launchd_label }}"
+  loop_control:
+    label: "{{ item.label }}"
+  notify: Reload the media K3s launchd jobs
+
+- name: Inspect the Colima K3s launchd job
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - print
+      - "gui/{{ ansible_facts.user_uid }}/{{ colima_k3s_launchd_label }}"
+  check_mode: false
+  changed_when: colima_k3s_launchd_status.rc != 0
+  failed_when: false
+  register: colima_k3s_launchd_status
+  notify: Restart the managed Colima K3s profile
+
+- name: Inspect the isolated Colima K3s profile
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_colima_binary.stdout }}"
+      - status
+      - "{{ colima_k3s_profile }}"
+  check_mode: false
+  changed_when: colima_k3s_profile_before_apply.rc != 0
+  failed_when: false
+  register: colima_k3s_profile_before_apply
+  notify: Restart the managed Colima K3s profile
+
+- name: Apply pending Colima K3s handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the isolated Colima profile
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_colima_binary.stdout }}"
+      - status
+      - "{{ colima_k3s_profile }}"
+  check_mode: false
+  changed_when: false
+  delay: 5
+  register: colima_k3s_profile_status
+  retries: 60
+  until: colima_k3s_profile_status.rc == 0
+  when: not ansible_check_mode
+
+- name: Wait for the K3s node
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_kubectl_binary.stdout }}"
+      - --context
+      - "{{ colima_k3s_context }}"
+      - get
+      - nodes
+      - --selector=node-role.kubernetes.io/control-plane
+      - --output=json
+  check_mode: false
+  changed_when: false
+  delay: 5
+  register: colima_k3s_nodes
+  retries: 60
+  until: >-
+    colima_k3s_nodes.rc == 0
+    and ((colima_k3s_nodes.stdout | from_json)['items'] | length) == 1
+  when: not ansible_check_mode
+
+- name: Wait for the K3s node to become ready
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_kubectl_binary.stdout }}"
+      - --context
+      - "{{ colima_k3s_context }}"
+      - wait
+      - --for=condition=Ready
+      - node
+      - --all
+      - --selector=node-role.kubernetes.io/control-plane
+      - --timeout=300s
+  check_mode: false
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Inspect the ready K3s node
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_kubectl_binary.stdout }}"
+      - --context
+      - "{{ colima_k3s_context }}"
+      - get
+      - nodes
+      - --selector=node-role.kubernetes.io/control-plane
+      - --output=json
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_ready_nodes
+  when: not ansible_check_mode
+
+- name: Require one ready K3s control-plane node
+  ansible.builtin.assert:
+    that:
+      - ((colima_k3s_ready_nodes.stdout | from_json)['items'] | length) == 1
+    fail_msg: The isolated Colima profile must have exactly one K3s control-plane node.
+  when: not ansible_check_mode
+
+- name: Reconcile K3s node placement labels
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_kubectl_binary.stdout }}"
+      - --context
+      - "{{ colima_k3s_context }}"
+      - label
+      - node
+      - "{{ (colima_k3s_ready_nodes.stdout | from_json)['items'][0].metadata.name }}"
+      - "{{ item.key }}={{ item.value }}"
+      - --overwrite
+  changed_when: true
+  loop: "{{ colima_k3s_node_labels | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - not ansible_check_mode
+    - >-
+      (colima_k3s_ready_nodes.stdout | from_json)['items'][0].metadata.labels[item.key]
+      | default('') != item.value
+
+- name: Inspect the reconciled K3s node
+  ansible.builtin.command:
+    argv:
+      - "{{ colima_k3s_kubectl_binary.stdout }}"
+      - --context
+      - "{{ colima_k3s_context }}"
+      - get
+      - nodes
+      - --selector=node-role.kubernetes.io/control-plane
+      - --output=json
+  check_mode: false
+  changed_when: false
+  register: colima_k3s_reconciled_nodes
+  when: not ansible_check_mode
+
+- name: Require the K3s node placement labels
+  ansible.builtin.assert:
+    that:
+      - >-
+        (colima_k3s_reconciled_nodes.stdout | from_json)['items'][0].metadata.labels[item.key]
+        | default('') == item.value
+    fail_msg: "The Colima K3s node is missing {{ item.key }}={{ item.value }}."
+  loop: "{{ colima_k3s_node_labels | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: not ansible_check_mode

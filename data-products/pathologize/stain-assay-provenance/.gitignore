@@ -1,0 +1,7 @@
+/.coverage
+/.pytest_cache
+/.ruff_cache
+/.venv
+/coverage.xml
+/test-results/
+**/__pycache__/

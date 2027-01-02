@@ -22,19 +22,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMinorCurrency } from "ts-base/money";
 import { weddingRolesLabel } from "wedding-planner-domain";
-import {
-  browserPlannerApplication,
-  type PlannerApplication,
-} from "@/app/_projects/wedding-planner/application/application";
-import {
-  createSampleEditorPlan,
-  loadEditorPlan,
-} from "@/app/_projects/wedding-planner/application/bootstrap";
 import { setWeddingRoles } from "@/app/_projects/wedding-planner/application/guest-state";
-import {
-  decodeWeddingPlanDraft,
-  encodeWeddingPlanDraft,
-} from "@/app/_projects/wedding-planner/application/plan-codec";
 import { weddingAccommodationSetup } from "@/app/_projects/wedding-planner/application/setup";
 import {
   pairDecision as getPairDecision,
@@ -63,14 +51,16 @@ import {
   type ShareMode,
   ShareModeSchema,
 } from "@/app/_projects/wedding-planner/application/values";
+import type { PlannerApplication } from "../application/application";
 import { AccommodationInventoryEditor } from "./accommodation-inventory-editor";
-import { DataControls } from "./data-controls";
 import {
   EditorField as Field,
   EditorSelect as Select,
   EditorToggle as Toggle,
 } from "./editor-controls";
+import { AddGuest, GuestDetails } from "./guest-details";
 import { GuestRoles } from "./guest-roles";
+import { PlanStatus } from "./plan-status";
 import { ResultPlan } from "./result-plan";
 import {
   includedPackageFigure,
@@ -81,32 +71,9 @@ import {
   roomName,
   venueRooms,
 } from "./room-data";
-import {
-  WorkflowEmptyState,
-  WorkflowErrorState,
-  WorkflowLoadingState,
-} from "./workflow-patterns";
+import { useWeddingPlan } from "./use-wedding-plan";
 
 const initialFilter = "all";
-
-async function persistPlan(
-  application: PlannerApplication,
-  plan: WeddingPlanDraft,
-  version: number,
-  currentVersion: () => number,
-  onSaved: () => void,
-  onFailure: (message: string) => void,
-): Promise<void> {
-  try {
-    await application.save(plan);
-    if (currentVersion() === version) onSaved();
-  } catch (cause) {
-    if (currentVersion() === version)
-      onFailure(
-        cause instanceof Error ? cause.message : "Could not save changes",
-      );
-  }
-}
 
 function PaymentChoice({
   propertyId,
@@ -288,57 +255,6 @@ function ResultView({
   );
 }
 
-function EditorPlanStatus({
-  error,
-  loading,
-  onExport,
-  onImport,
-  onLoadSample,
-  state,
-}: Readonly<{
-  error: string;
-  loading: boolean;
-  onExport(): void;
-  onImport(file: File): Promise<void>;
-  onLoadSample(): Promise<void>;
-  state: WeddingPlanDraft | null;
-}>) {
-  if (loading) return <WorkflowLoadingState />;
-  if (!state)
-    return (
-      <>
-        {error && <WorkflowErrorState message={error} />}
-        <WorkflowEmptyState
-          className="editor-start-card"
-          title="No plan loaded"
-          description="Plans stay in this browser. Start with fictional data or import a JSON backup."
-          action={
-            <>
-              <Button className="mb-4" onClick={onLoadSample}>
-                Use sample plan
-              </Button>
-              <DataControls
-                hasData={false}
-                onImport={onImport}
-                onExport={onExport}
-              />
-            </>
-          }
-        />
-      </>
-    );
-  return (
-    <>
-      {state.sample_plan && (
-        <output className="editor-hint mb-5 block">
-          Sample plan · 26 fictional guests
-        </output>
-      )}
-      {error && <WorkflowErrorState message={error} />}
-    </>
-  );
-}
-
 function BedGroupsSummary({
   ownBedCount,
   pendingPairCount,
@@ -390,14 +306,15 @@ interface AccommodationEditorProps {
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Planner view orchestration.
 export function AccommodationEditor({
-  application = browserPlannerApplication,
+  application,
   selectedGuestId,
   onNavigate,
   onGuestChange,
   view,
 }: Readonly<AccommodationEditorProps>) {
-  const [state, setState] = useState<WeddingPlanDraft | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const plan = useWeddingPlan(application);
+  const { state } = plan;
+  const [localSelection, setSelectedId] = useState<string | null>(null);
   const [bedSearch, setBedSearch] = useState("");
   const [partnerSearch, setPartnerSearch] = useState("");
   const [sharingLevel, setSharingLevel] = useState<SharingLevel>("room");
@@ -408,20 +325,14 @@ export function AccommodationEditor({
   );
   const [filter, setFilter] = useState(initialFilter);
   const [query, setQuery] = useState("");
-  const [saveStatus, setSaveStatus] = useState("Loading guest list…");
   const [error, setError] = useState("");
   const [report, setReport] = useState("");
   const [allocation, setAllocation] = useState<Allocation | null>(null);
   const [partyNames, setPartyNames] = useState<PartyName[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const editVersion = useRef(0);
   const solverVersion = useRef(0);
   const autoRoomCalculationStarted = useRef(false);
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  const pendingSaveTimer = useRef<number | null>(null);
-
   function setView(nextView: EditorView, targetId?: string) {
     onNavigate(nextView, targetId);
   }
@@ -431,106 +342,21 @@ export function AccommodationEditor({
     onGuestChange?.(guestId);
   }
 
-  useEffect(() => {
-    if (selectedGuestId === undefined) return;
-    setSelectedId(selectedGuestId ?? state?.guests[0]?.id ?? null);
-  }, [selectedGuestId, state]);
+  const selectedId =
+    (selectedGuestId === undefined ? localSelection : selectedGuestId) ??
+    state?.guests[0]?.id;
 
-  useEffect(() => {
-    loadEditorPlan(
-      application,
-      new URLSearchParams(window.location.search).get("demo") === "1",
-    )
-      .then((data) => {
-        setState(data);
-        setSelectedId(data?.guests[0]?.id ?? null);
-        setSaveStatus(
-          data ? "Saved in this browser" : "Import a plan to begin",
-        );
-      })
-      .catch((cause: Error) => setError(cause.message))
-      .finally(() => setLoading(false));
-  }, [application]);
-
-  async function loadSamplePlan() {
-    const sample = createSampleEditorPlan();
-    try {
-      await application.save(sample);
-      setState(sample);
-      setSelectedId(sample.guests[0]?.id ?? null);
-      setSaveStatus("Saved in this browser");
-      setError("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  }
-
-  function update(change: (draft: WeddingPlanDraft) => void) {
+  function invalidateRooms() {
+    solverVersion.current += 1;
     setAllocation(null);
     setReport("");
     setWarnings([]);
-    setState((previous) => {
-      if (!previous) return previous;
-      const draft = structuredClone(previous);
-      try {
-        change(draft);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-        return previous;
-      }
-      editVersion.current += 1;
-      solverVersion.current += 1;
-      setSaveStatus("Saving…");
-      setError("");
-      return draft;
-    });
+    setError("");
   }
 
-  useEffect(() => {
-    if (!state || saveStatus !== "Saving…") return;
-    const version = editVersion.current;
-    const timer = window.setTimeout(() => {
-      pendingSaveTimer.current = null;
-      saveQueue.current = saveQueue.current.then(() =>
-        persistPlan(
-          application,
-          state,
-          version,
-          () => editVersion.current,
-          () => setSaveStatus("Saved in this browser"),
-          (message) => {
-            setSaveStatus("Save failed");
-            setError(message);
-          },
-        ),
-      );
-    }, 500);
-    pendingSaveTimer.current = timer;
-    return () => {
-      window.clearTimeout(timer);
-      if (pendingSaveTimer.current === timer) pendingSaveTimer.current = null;
-    };
-  }, [state, saveStatus, application]);
-
-  function cancelPendingSave() {
-    if (pendingSaveTimer.current === null) return;
-    window.clearTimeout(pendingSaveTimer.current);
-    pendingSaveTimer.current = null;
-  }
-
-  async function saveBeforeCalculation(
-    plan: WeddingPlanDraft,
-    version: number,
-  ) {
-    cancelPendingSave();
-    await saveQueue.current;
-    try {
-      await application.save(plan);
-    } catch (cause) {
-      if (editVersion.current === version) setSaveStatus("Save failed");
-      throw cause;
-    }
-    if (editVersion.current === version) setSaveStatus("Saved in this browser");
+  function update(change: (draft: WeddingPlanDraft) => void) {
+    invalidateRooms();
+    plan.update(change);
   }
 
   async function calculate() {
@@ -539,14 +365,12 @@ export function AccommodationEditor({
       setView("result");
       return;
     }
-    const version = editVersion.current;
     const calculationVersion = solverVersion.current;
-    cancelPendingSave();
     setBusy(true);
     setError("");
     try {
-      await saveBeforeCalculation(state, version);
-      const result = await application.calculateRooms(state);
+      await plan.flush();
+      const result = await plan.application.calculateRooms(state);
       if (solverVersion.current !== calculationVersion) return;
       setReport(result.report);
       setAllocation(result.result as Allocation);
@@ -582,33 +406,9 @@ export function AccommodationEditor({
   }, [view, state, allocation, busy]);
 
   async function importPlan(file: File) {
-    const imported = decodeWeddingPlanDraft(await file.text());
-    cancelPendingSave();
-    await saveQueue.current;
-    await application.save(imported);
-    editVersion.current += 1;
-    solverVersion.current += 1;
-    setState(imported);
-    setSelectedId(imported.guests[0]?.id ?? null);
-    setAllocation(null);
-    setReport("");
-    setWarnings([]);
-    setError("");
-    setSaveStatus("Saved in this browser");
+    await plan.importPlan(file);
+    invalidateRooms();
     setView("bed_groups");
-  }
-
-  function exportPlan() {
-    if (!state) return;
-    const file = new Blob([encodeWeddingPlanDraft(state)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `wedding-planner-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   const guests = state?.guests ?? [];
@@ -777,13 +577,10 @@ export function AccommodationEditor({
     <div className="wedding-route">
       <div className="wedding-route-content">
         <main id="wedding-planner-content" className="editor-main">
-          <EditorPlanStatus
-            error={error}
-            loading={loading}
-            onExport={exportPlan}
+          <PlanStatus
+            {...plan}
+            error={error || plan.error}
             onImport={importPlan}
-            onLoadSample={loadSamplePlan}
-            state={state}
           />
           {view === "bed_groups" && state && (
             <>
@@ -1040,6 +837,16 @@ export function AccommodationEditor({
                 <Card className="guest-list-card">
                   <CardHeader className="pb-3">
                     <CardTitle>Guests</CardTitle>
+                    {state && (
+                      <AddGuest
+                        update={update}
+                        select={(id) => {
+                          setFilter("all");
+                          setQuery("");
+                          selectGuest(id);
+                        }}
+                      />
+                    )}
                     <div className="search-wrap">
                       <Search size={16} />
                       <Input
@@ -1119,6 +926,15 @@ export function AccommodationEditor({
                         </div>
                       </CardHeader>
                       <CardContent className="detail-content">
+                        <GuestDetails
+                          key={selected.id}
+                          guest={selected}
+                          events={state?.guest_directory?.events ?? []}
+                          customFields={
+                            state?.guest_directory?.custom_fields ?? []
+                          }
+                          update={update}
+                        />
                         <GuestRoles
                           guest={selected}
                           onChange={(roles) =>

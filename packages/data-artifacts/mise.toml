@@ -7,7 +7,7 @@ PYTHONDONTWRITEBYTECODE = "1"
 
 [tasks.sync]
 description = "Install the locked data artifacts environment"
-run = "uv sync --locked"
+run = "uv sync --all-packages --locked"
 
 [tasks.lock]
 description = "Update the data artifacts lockfile"

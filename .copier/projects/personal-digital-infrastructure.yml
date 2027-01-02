@@ -1,8 +1,26 @@
-_commit: 6d9f9044e7d74e50270f61eccc19001b54cd317a
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
     components:
+      - id: component:personal-digital-infrastructure/account-foundation
+        kind: component
+        name: Account foundation
+        project: project:personal-digital-infrastructure
+        relations:
+          - target: system:personal-digital-infrastructure/platform
+            type: part_of
+        source_paths:
+          - infra/account-foundation
+      - id: component:personal-digital-infrastructure/personal-archive
+        kind: component
+        name: Personal archive
+        project: project:personal-digital-infrastructure
+        relations:
+          - target: system:personal-digital-infrastructure/platform
+            type: part_of
+        source_paths:
+          - infra/personal-archive
       - id: component:personal-digital-infrastructure/publication
         kind: component
         name: Personal Digital Infrastructure publication
@@ -12,14 +30,78 @@ blueprint:
             type: part_of
         source_paths:
           - ui/content/projects/personal-digital-infrastructure
+      - id: component:personal-digital-infrastructure/tailnet
+        kind: component
+        name: Tailnet
+        project: project:personal-digital-infrastructure
+        relations:
+          - target: system:personal-digital-infrastructure/platform
+            type: part_of
+        source_paths:
+          - infra/tailnet
+      - id: component:personal-digital-infrastructure/backups
+        kind: component
+        name: Backup operations
+        project: project:personal-digital-infrastructure
+        relations:
+          - target: system:personal-digital-infrastructure/platform
+            type: part_of
+        source_paths:
+          - backups
     system:
       id: system:personal-digital-infrastructure/platform
       kind: system
       name: Personal Digital Infrastructure
       project: project:personal-digital-infrastructure
       source_paths:
+        - backups
+        - infra/account-foundation
+        - infra/personal-archive
+        - infra/tailnet
         - ui/content/projects/personal-digital-infrastructure
   components:
+    - id: account-foundation
+      kind: terraform-root
+      name: Account foundation
+      path: infra/account-foundation
+      stable_id: component:personal-digital-infrastructure/account-foundation
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: personal-archive
+      kind: terraform-root
+      name: Personal archive
+      path: infra/personal-archive
+      stable_id: component:personal-digital-infrastructure/personal-archive
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
     - id: publication
       kind: project-content
       name: Personal Digital Infrastructure publication
@@ -47,14 +129,38 @@ blueprint:
         - disposition: delegated
           name: typecheck-or-compile
           target: //ui:typecheck
-  effective_at: 2026-10-23 14:00:00+00:00
-  manual_checkpoints: []
+    - id: tailnet
+      kind: terraform-root
+      name: Tailnet
+      path: infra/tailnet
+      stable_id: component:personal-digital-infrastructure/tailnet
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+  effective_at: 2027-01-01 10:30:00+00:00
+  fulfillment_checkpoints: []
   nix:
     enabled: false
   opentelemetry:
     enabled: false
   ownership:
     owned_paths:
+      - infra/account-foundation
+      - infra/personal-archive
+      - infra/tailnet
       - ui/content/projects/personal-digital-infrastructure
     structural_edits:
       - .mise.toml#monorepo.config_roots
@@ -66,13 +172,17 @@ blueprint:
     id: personal-digital-infrastructure
     kind: platform
     name: Personal Digital Infrastructure
+    published: true
     stable_id: project:personal-digital-infrastructure
   repository_paths:
     architecture_decisions: ui/content/projects/personal-digital-infrastructure/adrs/{sequence}-{slug}.mdx
     copier_answers: .copier/projects/personal-digital-infrastructure.yml
     product_decisions: ui/content/projects/personal-digital-infrastructure/pdrs/{sequence}-{slug}.mdx
     project_index: ui/content/projects/personal-digital-infrastructure/index.mdx
-  schema_version: 1
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
   selections:
     - decision: personal-engineering-platform:010-governance-policy-values
       id: governance-license-agpl-3-0-2026-09-15

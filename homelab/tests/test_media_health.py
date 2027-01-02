@@ -104,18 +104,18 @@ def test_health_settings_use_pydantic_environment_parsing(
 
 def test_health_runtime_follows_script_and_launchd_conventions() -> None:
     health_script = (
-        PROJECT_ROOT / "k3s/overlays/home-media/media_health.py"
+        PROJECT_ROOT / "../kubernetes/overlays/home-media/media_health.py"
     ).read_text(encoding="utf-8")
-    tasks = (PROJECT_ROOT / "ansible/roles/colima_k3s/tasks/main.yml").read_text(
+    tasks = (PROJECT_ROOT / "../ansible/roles/colima_k3s/tasks/main.yml").read_text(
         encoding="utf-8"
     )
     template = (
         PROJECT_ROOT
-        / "ansible/roles/colima_k3s/templates/homelab.media-download-health.plist.j2"
+        / "../ansible/roles/colima_k3s/templates/homelab.media-download-health.plist.j2"
     ).read_text(encoding="utf-8")
     mise = (PROJECT_ROOT / "mise.toml").read_text(encoding="utf-8")
     inventory = (
-        PROJECT_ROOT / "ansible/inventory/group_vars/macos_hosts.yml"
+        PROJECT_ROOT / "../ansible/inventories/homelab/group_vars/macos_hosts.yml"
     ).read_text(encoding="utf-8")
 
     assert health_script.startswith("# /// script\n")

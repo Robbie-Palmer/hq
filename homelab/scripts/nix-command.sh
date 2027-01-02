@@ -13,11 +13,31 @@ fi
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 homelab_dir=$(cd -- "${script_dir}/.." && pwd)
 nix_image="nixos/nix@sha256:c7cc6c8cb5d81bed19997247629604708fda95c99c43ac362daa05b6a68e8a24"
+# The CI Docker daemon may run outside the checkout's filesystem. Stream
+# tracked inputs for read-only checks without including local credentials.
+if [[ ${1:-} == flake && ${2:-} == check ]]; then
+  cd "${homelab_dir}/.."
+  git ls-files -z -- homelab shell/apps/remote-development-backup |
+    while IFS= read -r -d '' file; do
+      if [[ -f "$file" || -L "$file" ]]; then
+        printf '%s\0' "$file"
+      fi
+    done |
+    COPYFILE_DISABLE=1 tar --no-recursion --null -T - -cf - |
+    docker run --rm -i \
+      -e "NIX_CONFIG=experimental-features = nix-command flakes" \
+      -v personal-site-nix-store:/nix \
+      -w /workspace \
+      "${nix_image}" \
+      bash -ec 'tar -xf - && mv shell/apps/remote-development-backup homelab/backup-app && cd homelab && exec nix "$@"' bash "$@"
+  exit 0
+fi
 
 docker run --rm \
   -e "NIX_CONFIG=experimental-features = nix-command flakes" \
   -v personal-site-nix-store:/nix \
   -v "${homelab_dir}:/workspace" \
+  --mount "type=bind,src=${homelab_dir}/../shell/apps/remote-development-backup,dst=/workspace/backup-app,readonly" \
   -w /workspace \
   "${nix_image}" \
   nix "$@"

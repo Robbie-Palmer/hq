@@ -6,6 +6,9 @@ project:
   kind: "data-pipeline"
 
 components:
+  - id: "publication"
+    name: "Agent-first Writing Editor publication"
+    kind: "project-content"
   - id: "writing-editor-evaluation"
     name: "Writing editor evaluation"
     kind: "python-pipeline"

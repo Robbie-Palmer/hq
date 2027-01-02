@@ -31,8 +31,7 @@ export const OFFLINE_SNAPSHOT_POLICY = {
 } as const;
 
 type OfflineSnapshotKind =
-  | typeof RECIPE_SNAPSHOT_KIND
-  | typeof SHOPPING_SNAPSHOT_KIND;
+  typeof RECIPE_SNAPSHOT_KIND | typeof SHOPPING_SNAPSHOT_KIND;
 
 type OfflineSnapshotScope = {
   userId: string;

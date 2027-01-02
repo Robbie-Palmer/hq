@@ -60,6 +60,7 @@ Configs are split by environment and runtime/control boundary:
 | `stg_pages_env` | Shared PR preview runtime env vars | `preview-site-ui`, `preview-recipe-api` |
 | `stg_site_ui` | PR preview UI deploy credentials | `preview-site-ui` |
 | `stg_recipe_api` | PR preview Worker/API automation config | `preview-recipe-api` |
+| `ops_wedding_planner_prd` | Isolated Wedding Planner deployment and migration credentials | `production-wedding-planner` via a read-only config token |
 | `ops_preview_agent_access` | Access credential rotation and preview Playwright QA | `preview-agent-access` |
 | `cloudflare-token-bootstrap/ops_provisioner` | Separate account-token provisioning and Worker-secret handoff credentials | `production-cloudflare-token-bootstrap` |
 | `prd_pages_env` | Shared production runtime env vars | `production-site-ui`, `production-recipe-api`, `production-recipe-ingest` |
@@ -234,13 +235,14 @@ deploy credentials or privileged GCP credentials:
 ## GitHub environments
 
 The account-foundation registry owns these environment names and protection
-rules. Doppler remains the source for the values synchronized into them.
+rules. Doppler is the source of deployment credentials for these workflows.
 
 | GitHub environment | Doppler configs | Used by |
 | --- | --- | --- |
 | `preview-recipe-api` | `stg_recipe_api`, `stg_pages_env` | PR preview Worker/database jobs and preview cleanup |
 | `preview-site-ui` | `stg_site_ui`, `stg_pages_env` | PR preview Pages build/deploy and preview comment |
 | `preview-agent-access` | `ops_preview_agent_access` | Coding-agent credential rotation and one-run preview Playwright credentials |
+| `production-wedding-planner` | `ops_wedding_planner_prd` | Wedding Planner Worker deployment and migration via [direct Doppler access](../workers/wedding-planner-api/README.md#production-release) |
 | `production-recipe-api` | `prd_recipe_api`, `prd_site_ui`, `prd_pages_env` | Production recipe API deploy |
 | `production-recipe-ingest` | `prd_recipe_ingest`, `prd_site_ui`, `prd_pages_env` | Production recipe ingest Worker deploy |
 | `production-site-ui` | `prd_site_ui`, `prd_pages_env` | Production UI CI/CD and Cloudflare Images health check |
@@ -268,11 +270,16 @@ and `TF_API_TOKEN` masked. Mark `SSH_PUBLIC_KEY`,
 `BOOTSTRAP_SSH_CIDRS`, and `BOOTSTRAP_MODE_ENABLED` unmasked so the sync
 publishes them as GitHub environment variables.
 
-Run `scripts/sync-doppler-github-envs.sh` after any Doppler change that should
-reach GitHub Actions. The script reads Doppler visibility metadata: unmasked
-values become GitHub environment variables, while masked/restricted values
-become GitHub environment secrets. Pass one or more GitHub environment names to
-sync only those environments; omit them to sync every mapped environment.
+For `production-wedding-planner`, set only `DOPPLER_TOKEN` in the GitHub
+environment. Scope the read-only token to
+`personal-site/ops_wedding_planner_prd`. The workflow reads the config at
+deploy time. Keep its values in Doppler and skip the sync script.
+
+For environments mapped by `scripts/sync-doppler-github-envs.sh`, run the
+script after changing values in Doppler. It publishes unmasked values as
+GitHub environment variables and masked or restricted values as secrets.
+Pass one or more environment names to limit the sync, or omit them to sync
+every mapped environment.
 
 Restrict `preview-agent-access` deployments to the default branch. Its source
 config, `ops_preview_agent_access`, should contain:
@@ -414,47 +421,40 @@ Webhooks before deleting the old webhook from the Slack app.
 - `AGE_RECIPIENT` (unmasked; public age recipient, never the private identity)
 - `CLOUDFLARE_ACCOUNT_ID` (unmasked)
 - `NEON_DATABASE_URL_UNPOOLED`
-- `R2_ACCESS_KEY_ID`
 - `R2_DATABASE_BACKUPS_BUCKET_NAME` (unmasked)
-- `R2_SECRET_ACCESS_KEY`
 
 The Neon URL should use a dedicated read-only backup role, the direct unpooled
 endpoint, and either `sslmode=verify-full` or
-`sslmode=require&channel_binding=require`. Scope the R2 Object Read & Write
-token to only the database backup bucket. The private age identity must not be
-stored in Doppler or GitHub; keep it in a password manager plus a separate
+`sslmode=require&channel_binding=require`. The Cloudflare token bootstrap owns
+`CLOUDFLARE_R2_DATABASE_BACKUP_CREDENTIALS` and delivers it to the GitHub
+environment as `CLOUDFLARE_R2_CREDENTIALS`. The private age identity must not
+be stored in Doppler or GitHub; keep it in a password manager plus a separate
 recovery copy.
 
-`work-graph/prd_work_graph_backup` should own the same six names as
-`prd_database_backup`, but with a direct URL for the dedicated
-`work_graph_backup` role and `R2_DATABASE_BACKUPS_BUCKET_NAME` set to
-`work-graph-database-backups`. Its R2 Object Read & Write token must be scoped
-only to that bucket. Do not reuse the recipe database token, Work Graph runtime
-credentials, or the Work Graph Terraform token. The age recipient may be the
-same only if the corresponding recovery-key custody is intentionally shared;
-the private identity still stays outside Doppler and GitHub.
+`work-graph/prd_work_graph_backup` should own those same four names, but with a
+direct URL for the dedicated `work_graph_backup` role and
+`R2_DATABASE_BACKUPS_BUCKET_NAME` set to `work-graph-database-backups`. The
+Cloudflare token bootstrap owns `CLOUDFLARE_R2_WORK_GRAPH_BACKUP_CREDENTIALS`
+and delivers it as `CLOUDFLARE_R2_CREDENTIALS` to
+`production-work-graph-backup`. The age recipient may be the same only if its
+recovery-key custody is intentionally shared; the private identity still stays
+outside Doppler and GitHub.
 
 `work-graph/analytics` should own:
 
 - `CLOUDFLARE_ACCOUNT_ID` (unmasked)
-- `CLOUDFLARE_R2_AUDIT_API_TOKEN`
-- `MODEL_R2_ACCESS_KEY_ID`
-- `MODEL_R2_SECRET_ACCESS_KEY`
 - `R2_REGION` (unmasked; `auto` for Cloudflare R2)
-- `RAW_R2_ACCESS_KEY_ID`
-- `RAW_R2_SECRET_ACCESS_KEY`
 - `WORK_GRAPH_ANALYTICS_SCHEDULE_ENABLED` (unmasked)
 
-The audit token has account R2 configuration read permission only. The raw key
-pair has Object Read on the raw analytics bucket, while the model key pair has
-Object Read and Write on the model bucket. Keep report-reader credentials in a
-separate execution boundary.
+The Cloudflare token bootstrap owns `CLOUDFLARE_R2_AUDIT_API_TOKEN`,
+`CLOUDFLARE_R2_RAW_CREDENTIALS`, and `CLOUDFLARE_R2_MODEL_CREDENTIALS`. The
+analytics environment consumes them with account R2 configuration read, raw
+Object Read, and model Object Read and Write respectively. Keep report-reader
+credentials in a separate execution boundary.
 
 `prd_ci_repo` should own:
 
 - `OPENROUTER_API_KEY`
-- `R2_ACCESS_KEY_ID`
-- `R2_SECRET_ACCESS_KEY`
 - `SONAR_TOKEN`
 
 This OpenRouter key is for repo-wide CI, such as AI review and ML pipeline

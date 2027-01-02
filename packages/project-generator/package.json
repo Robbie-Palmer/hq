@@ -10,7 +10,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@trpc/server": "11.19.0",
+    "@trpc/server": "11.37.2",
     "platform-contracts": "workspace:*",
     "ts-base": "workspace:*",
     "trpc-cli": "0.16.0",

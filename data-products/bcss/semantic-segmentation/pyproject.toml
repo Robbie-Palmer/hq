@@ -1,0 +1,31 @@
+[project]
+name = "bcss-source-data"
+version = "0.1.0"
+description = "Source-native BCSS semantic-segmentation data product"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "data-artifacts",
+  "fire>=0.7,<0.8",
+  "pydantic>=2.12,<3",
+]
+
+[project.scripts]
+bcss-source-data = "bcss_source_data.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers --cov=bcss_source_data --cov-report=term-missing --cov-fail-under=85"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+omit = ["*/cli.py"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src", "tests"]

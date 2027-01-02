@@ -3,6 +3,7 @@ import { URL } from "node:url";
 
 /** Account-scoped incident queries, using a dedicated diagnostic token. */
 export interface DiagnosticConfig {
+  includeObserver?: boolean;
   accountId: string;
   analyticsBucketName: string;
   hyperdriveId: string;
@@ -18,6 +19,9 @@ type RouteUsage = {
   method: string;
   route: string;
   requests: number;
+  cacheHits: number;
+  cacheMisses: number;
+  cacheRefreshes: number;
   databaseQueries: number;
   databaseResultRows: number;
   databaseResultBytesEstimated: number;
@@ -106,6 +110,7 @@ function projectAnalyticsRun(event: Event): Record<string, unknown> {
   }
   for (const key of [
     "status",
+    "batches",
     "eventRows",
     "scopeRows",
     "bytes",
@@ -116,6 +121,40 @@ function projectAnalyticsRun(event: Event): Record<string, unknown> {
     if (source[key] !== undefined) projected[key] = source[key];
   }
   return projected;
+}
+
+function countCacheRead(current: RouteUsage, status: unknown) {
+  if (status === "hit") current.cacheHits++;
+  if (status === "miss") current.cacheMisses++;
+  if (status === "refresh") current.cacheRefreshes++;
+}
+
+function observerSource(event: Event): Record<string, unknown> | undefined {
+  try {
+    const source = typeof event.source === "string" ? JSON.parse(event.source) : event.source;
+    return source && typeof source === "object" ? source : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function observerSummary(events: Event[]) {
+  let queueDatabaseQueries: number | null = null;
+  const counts = { processed: 0, unmatched: 0, ignored: 0, failed: 0, reconciliations: 0 };
+  for (const event of events) {
+    const source = observerSource(event);
+    if (!source) continue;
+    if (source.operation === "github-reconciliation") counts.reconciliations++;
+    if (source.operation === "github-batch" && typeof source.databaseQueries === "number" &&
+        Number.isSafeInteger(source.databaseQueries) && source.databaseQueries >= 0) {
+      queueDatabaseQueries = (queueDatabaseQueries ?? 0) + source.databaseQueries;
+    }
+    const key = source.disposition;
+    if (key === "processed" || key === "unmatched" || key === "ignored" || key === "failed") {
+      counts[key]++;
+    }
+  }
+  return { ...counts, queueDatabaseQueries };
 }
 
 export async function diagnose(
@@ -176,6 +215,7 @@ export async function diagnose(
   async function logs(
     queryId: string,
     filters: Array<Record<string, unknown>>,
+    service = "work-graph-api",
   ): Promise<Event[]> {
     const result = await post(
       `/accounts/${config.accountId}/workers/observability/telemetry/query`,
@@ -189,7 +229,7 @@ export async function diagnose(
           filters: [
             {
               key: "$metadata.service",
-              value: "work-graph-api",
+              value: service,
               type: "string",
               operation: "eq",
             },
@@ -232,6 +272,9 @@ export async function diagnose(
       operation: "eq",
     },
   ]);
+  const observerEvents = config.includeObserver
+    ? await logs("work-graph-observer-activity", [], "work-graph-github-observer")
+    : [];
   const metrics = await post("/graphql", {
     query: poolQuery,
     variables: {
@@ -307,17 +350,18 @@ export async function diagnose(
   );
   const analyticsFreshnessMilliseconds =
     latestAnalyticsTimestamp === 0 ? null : end.getTime() - latestAnalyticsTimestamp;
-  const analyticsLimitBreached = successfulAnalyticsRuns.some(
-    (run) =>
+  const analyticsLimitBreached = successfulAnalyticsRuns.some((run) => {
+    const batches = typeof run.batches === "number" ? run.batches : 1;
+    return batches < 1 || batches > 10 ||
       (typeof run.durationMilliseconds === "number" &&
-        run.durationMilliseconds > 30_000) ||
-      (typeof run.databaseReads === "number" && run.databaseReads > 10) ||
+        run.durationMilliseconds > batches * 30_000) ||
+      (typeof run.databaseReads === "number" && run.databaseReads > batches * 10) ||
       (typeof run.databaseResultBytesEstimated === "number" &&
-        run.databaseResultBytesEstimated > 2 * 1024 * 1024) ||
-      (typeof run.eventRows === "number" && run.eventRows > 1_000) ||
-      (typeof run.bytes === "number" && run.bytes > 1024 * 1024) ||
-      (typeof run.checkpointLag === "number" && run.checkpointLag > 2_000),
-  );
+        run.databaseResultBytesEstimated > batches * 2 * 1024 * 1024) ||
+      (typeof run.eventRows === "number" && run.eventRows > batches * 1_000) ||
+      (typeof run.bytes === "number" && run.bytes > batches * 1024 * 1024) ||
+      (typeof run.checkpointLag === "number" && run.checkpointLag > 2_000);
+  });
   // Project fixed application fields. Native URLs, headers, stacks, SQL, and
   // historical raw exception messages must not reach terminal or CI output.
   const errors = records.map((event) => {
@@ -340,6 +384,7 @@ export async function diagnose(
     record.invocationId = event.$workers?.requestId;
     return record;
   });
+  const databaseMinutes = new Set<number>();
   const usageByRoute = [
     ...usageEvents.reduce((routes, event) => {
       const source =
@@ -368,10 +413,16 @@ export async function diagnose(
         throw new Error("Unexpected Work Graph usage event");
       }
       const key = `${method} ${route}`;
+      if (typeof event.timestamp === "number" && Number(source.databaseQueryCount) > 0) {
+        databaseMinutes.add(Math.floor(event.timestamp / 60000));
+      }
       const current = routes.get(key) ?? {
         method,
         route,
         requests: 0,
+        cacheHits: 0,
+        cacheMisses: 0,
+        cacheRefreshes: 0,
         databaseQueries: 0,
         databaseResultRows: 0,
         databaseResultBytesEstimated: 0,
@@ -379,6 +430,7 @@ export async function diagnose(
         durationMs: 0,
       };
       current.requests += 1;
+      countCacheRead(current, source.cacheStatus);
       current.databaseQueries += source.databaseQueryCount as number;
       current.databaseResultRows += source.databaseResultRowCount as number;
       current.databaseResultBytesEstimated +=
@@ -415,8 +467,11 @@ export async function diagnose(
       invocations.length === 2000 ||
       records.length === 2000 ||
       usageEvents.length === 2000 ||
+      observerEvents.length === 2000 ||
       analyticsEvents.length === 2000,
     errors,
+    ...(config.includeObserver ? { observer: observerSummary(observerEvents) } : {}),
+    apiMinutesWithQueries: databaseMinutes.size,
     usageByRoute,
     analyticsRuns,
     failedPublications: analyticsRuns.filter(({ outcome }) => outcome === "error").length,
@@ -432,7 +487,7 @@ export async function diagnose(
       analyticsRuns.some(({ outcome }) => outcome === "error") ||
       analyticsLimitBreached ||
       (analyticsFreshnessMilliseconds !== null &&
-        analyticsFreshnessMilliseconds > 2 * 60 * 60 * 1_000) ||
+        analyticsFreshnessMilliseconds > 7 * 60 * 60 * 1_000) ||
       queryErrors > 0 ||
       pools.some(
         (row) =>

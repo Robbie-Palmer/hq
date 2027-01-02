@@ -59,16 +59,19 @@ describe("Wedding planner shell", () => {
     expect(sections).not.toHaveAttribute("open");
   });
 
-  it("keeps the guest playlist outside the private planning shell", () => {
-    navigation.pathname = "/wedding-planner/playlist";
-    render(
-      <WeddingPlannerLayout>
-        <main>Guest playlist</main>
-      </WeddingPlannerLayout>,
-    );
-    expect(screen.getByRole("main")).toHaveTextContent("Guest playlist");
-    expect(
-      screen.queryByRole("navigation", { name: "Wedding planner sections" }),
-    ).not.toBeInTheDocument();
-  });
+  it.each(["/wedding-planner/playlist", "/wedding-planner/playlist/"])(
+    "keeps %s outside the private planning shell",
+    (path) => {
+      navigation.pathname = path;
+      render(
+        <WeddingPlannerLayout>
+          <main>Guest playlist</main>
+        </WeddingPlannerLayout>,
+      );
+      expect(screen.getByRole("main")).toHaveTextContent("Guest playlist");
+      expect(
+        screen.queryByRole("navigation", { name: "Wedding planner sections" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isApiError } from "@/lib/api/http";
 import {
   applyShoppingListCommand,
@@ -82,6 +82,7 @@ async function replayShoppingCommandQueue({
 }): Promise<{
   canonical: StoredShoppingList;
   remaining: ShoppingCommandOutboxRecord[];
+  replayBase: string;
 }> {
   let canonical = initialCanonical;
   let remaining = commands;
@@ -114,7 +115,104 @@ async function replayShoppingCommandQueue({
       break;
     }
   }
-  return { canonical, remaining };
+  return { canonical, remaining, replayBase: initialCanonical.revision };
+}
+
+function readyCommands(
+  commands: ShoppingCommandOutboxRecord[],
+  completed: Set<string>,
+  serverList: StoredShoppingList,
+  now: number,
+) {
+  const ids = new Set(commands.map((record) => record.commandId));
+  for (const id of completed) if (!ids.has(id)) completed.delete(id);
+  const scoped = commands.filter(
+    (record) =>
+      !completed.has(record.commandId) &&
+      record.listId === serverList.id &&
+      record.resourceId === serverList.resourceId,
+  );
+  const ready: ShoppingCommandOutboxRecord[] = [];
+  for (const record of scoped) {
+    if (
+      (record.outcome !== "pending" && record.outcome !== "retry") ||
+      record.nextAttemptAt > now
+    )
+      break;
+    ready.push(record);
+  }
+  return ready;
+}
+
+export type LocalReceipt = { listId: string; base: string; revision: string };
+
+async function advanceFirstCommand(
+  ready: ShoppingCommandOutboxRecord[],
+  current: StoredShoppingList,
+  receipt: LocalReceipt | undefined,
+) {
+  const first = ready[0];
+  const revision =
+    receipt?.listId === current.id && receipt.base === first?.baseRevision
+      ? receipt.revision
+      : undefined;
+  if (
+    first &&
+    revision &&
+    revision === current.revision &&
+    revision !== first.baseRevision
+  ) {
+    ready[0] = await updateShoppingCommand(first, {
+      baseRevision: revision,
+    });
+  }
+}
+
+function installProjection(
+  canonical: StoredShoppingList,
+  serverList: StoredShoppingList,
+  remaining: ShoppingCommandOutboxRecord[],
+) {
+  const remoteProjection = remaining
+    .filter(
+      (record) =>
+        record.listId === canonical.id &&
+        record.resourceId === canonical.resourceId,
+    )
+    .reduce(
+      (snapshot, record) => applyProjectedCommand(snapshot, record),
+      canonical.snapshot,
+    );
+  const local = getShoppingListSnapshot();
+  const baseline =
+    getShoppingListCacheMetadata().confirmedSnapshot ?? serverList.snapshot;
+  const projected = mergeLocalShoppingListChanges(
+    baseline,
+    local,
+    remoteProjection,
+  );
+  installShoppingListSnapshot(
+    projected,
+    canonical.id,
+    "install",
+    true,
+    canonical.revision,
+    {
+      confirmedSnapshot: canonical.snapshot,
+      hasUnsavedChanges:
+        JSON.stringify(projected) !== JSON.stringify(canonical.snapshot),
+    },
+    canonical.resourceId,
+  );
+}
+
+function rememberCompleted(
+  batch: Set<string>,
+  remaining: ShoppingCommandOutboxRecord[],
+  completed: Set<string>,
+) {
+  const pendingIds = new Set(remaining.map((record) => record.commandId));
+  for (const id of batch) if (!pendingIds.has(id)) completed.add(id);
 }
 
 export function useShoppingCommandSync(
@@ -122,13 +220,34 @@ export function useShoppingCommandSync(
   serverList: StoredShoppingList | undefined,
   installedId: string | undefined,
   initialCommands: readonly ShoppingCommandOutboxRecord[],
+  pendingSaves: ReadonlyMap<string, Promise<void>>,
+  acknowledged: { current: LocalReceipt | undefined },
 ) {
   const queryClient = useQueryClient();
   const [commands, setCommands] = useState<ShoppingCommandOutboxRecord[]>([
     ...initialCommands,
   ]);
   const [replayTick, setReplayTick] = useState(0);
+  const [storageError, setStorageError] = useState(false);
   const replaying = useRef(false);
+  const duringReplay = useRef<ShoppingCommandOutboxRecord[]>([]);
+  const completed = useRef(new Set<string>());
+  const active = useRef(false);
+
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const isCurrent = useCallback((list: StoredShoppingList) => {
+    const identity = getShoppingListCacheIdentity();
+    return (
+      active.current &&
+      identity.listId === list.id &&
+      identity.resourceId === list.resourceId
+    );
+  }, []);
 
   useEffect(() => setCommands([...initialCommands]), [initialCommands]);
 
@@ -148,8 +267,12 @@ export function useShoppingCommandSync(
         listId: serverList.id,
         baseRevision: revision,
       })
-        .then((record) => setCommands((current) => [...current, record]))
+        .then((record) => {
+          if (replaying.current) duringReplay.current.push(record);
+          setCommands((current) => [...current, record]);
+        })
         .catch(() => {
+          if (!isCurrent(serverList)) return;
           installShoppingListSnapshot(
             getShoppingListSnapshot(),
             serverList.id,
@@ -161,7 +284,7 @@ export function useShoppingCommandSync(
           );
         });
     });
-  }, [installedId, serverList, userId]);
+  }, [installedId, isCurrent, serverList, userId]);
 
   useEffect(() => {
     const replay = () => setReplayTick((current) => current + 1);
@@ -192,105 +315,153 @@ export function useShoppingCommandSync(
     ) {
       return;
     }
-    const ready = commands.filter(
-      (record) =>
-        record.listId === serverList.id &&
-        record.resourceId === serverList.resourceId &&
-        (record.outcome === "pending" || record.outcome === "retry") &&
-        record.nextAttemptAt <= Math.max(Date.now(), replayTick),
+    const latestList = queryClient.getQueryData<StoredShoppingList>(
+      recipeQueryKeys.shoppingList(userId),
+    );
+    if (latestList && latestList.revision !== serverList.revision) return;
+    const ready = readyCommands(
+      commands,
+      completed.current,
+      serverList,
+      Math.max(Date.now(), replayTick),
     );
     if (ready.length === 0) return;
     replaying.current = true;
-    void replayShoppingCommandQueue({
-      canonical: serverList,
-      commands: [...commands],
-      ready,
-      userId,
-    })
-      .then(({ canonical, remaining }) => {
-        const remoteProjection = remaining
-          .filter(
-            (record) =>
-              record.listId === canonical.id &&
-              record.resourceId === canonical.resourceId,
-          )
-          .reduce(
-            (snapshot, record) => applyProjectedCommand(snapshot, record),
-            canonical.snapshot,
-          );
-        const local = getShoppingListSnapshot();
-        const baseline =
-          getShoppingListCacheMetadata().confirmedSnapshot ??
-          serverList.snapshot;
-        const projected = mergeLocalShoppingListChanges(
-          baseline,
-          local,
-          remoteProjection,
+    duringReplay.current = [];
+
+    const previousSave = pendingSaves.get(serverList.id);
+    const batch = new Set(commands.map((record) => record.commandId));
+    void (async () => {
+      await previousSave;
+      if (!isCurrent(serverList)) return null;
+      const current =
+        queryClient.getQueryData<StoredShoppingList>(
+          recipeQueryKeys.shoppingList(userId),
+        ) ?? serverList;
+      await advanceFirstCommand(ready, current, acknowledged.current);
+      return replayShoppingCommandQueue({
+        canonical: current,
+        commands: [...commands],
+        ready,
+        userId,
+      });
+    })()
+      .then((result) => {
+        if (!result) return;
+        const { canonical, remaining } = result;
+        setStorageError(false);
+        if (!isCurrent(canonical)) return;
+        if (canonical.revision !== result.replayBase) {
+          acknowledged.current = {
+            listId: canonical.id,
+            base: result.replayBase,
+            revision: canonical.revision,
+          };
+        }
+        rememberCompleted(batch, remaining, completed.current);
+        setCommands((current) => [
+          ...remaining,
+          ...current.filter((record) => !batch.has(record.commandId)),
+        ]);
+        const latest = queryClient.getQueryData<StoredShoppingList>(
+          recipeQueryKeys.shoppingList(userId),
         );
-        installShoppingListSnapshot(
-          projected,
-          canonical.id,
-          "install",
-          true,
-          canonical.revision,
-          {
-            confirmedSnapshot: canonical.snapshot,
-            hasUnsavedChanges:
-              JSON.stringify(projected) !== JSON.stringify(canonical.snapshot),
-          },
-          canonical.resourceId,
-        );
+        if (
+          latest &&
+          (latest.id !== canonical.id ||
+            BigInt(latest.revision) > BigInt(canonical.revision))
+        )
+          return;
+        installProjection(canonical, serverList, [
+          ...remaining,
+          ...duringReplay.current,
+        ]);
         queryClient.setQueryData<StoredShoppingList>(
           recipeQueryKeys.shoppingList(userId),
           canonical,
         );
-        setCommands(remaining);
+      })
+      .catch(() => {
+        if (active.current) setStorageError(true);
       })
       .finally(() => {
         replaying.current = false;
       });
-  }, [commands, installedId, queryClient, replayTick, serverList, userId]);
+  }, [
+    acknowledged,
+    commands,
+    installedId,
+    pendingSaves,
+    isCurrent,
+    queryClient,
+    replayTick,
+    serverList,
+    userId,
+  ]);
 
-  const failed = commands.filter(
+  const scopedCommands = commands.filter(
+    (record) =>
+      record.listId === serverList?.id &&
+      record.resourceId === serverList.resourceId,
+  );
+  const failed = scopedCommands.filter(
     ({ outcome }) => outcome === "conflict" || outcome === "dead_letter",
   );
-  const pending = commands.filter(
+  const pending = scopedCommands.filter(
     ({ outcome }) => outcome === "pending" || outcome === "retry",
   );
   const useServerVersion = () => {
-    const discarded = serverList
-      ? commands.filter(
-          (record) =>
-            record.listId === serverList.id &&
-            record.resourceId === serverList.resourceId,
-        )
-      : failed;
-    const discardedCommandIds = new Set(
-      discarded.map(({ commandId }) => commandId),
-    );
-    void Promise.all(
-      discarded.map((record) =>
-        removeShoppingCommand(record.actorUserId, record.commandId),
-      ),
-    ).then(() => {
-      setCommands((current) =>
-        current.filter(({ commandId }) => !discardedCommandIds.has(commandId)),
-      );
-      if (serverList) {
+    const rejected = failed[0];
+    if (!serverList || !rejected || !isCurrent(serverList)) return;
+    void removeShoppingCommand(userId, rejected.commandId)
+      .then(() => {
+        if (!isCurrent(serverList)) return;
+        // Resolve only the item the user reviewed. Other queued checks and
+        // unrelated local additions must survive conflict resolution.
+        const local = getShoppingListSnapshot();
+        const { itemId, itemType } = rejected.command;
+        const checked =
+          itemType === "ingredient"
+            ? serverList.snapshot.checked.includes(itemId)
+            : serverList.snapshot.extras.some(
+                (extra) => extra.id === itemId && extra.checked,
+              );
+        const restored = applyProjectedCommand(local, {
+          ...rejected,
+          command: { ...rejected.command, checked },
+        });
+        const remaining = scopedCommands.filter(
+          (record) => record.commandId !== rejected.commandId,
+        );
+        const next = remaining.reduce(
+          (snapshot, record) => applyProjectedCommand(snapshot, record),
+          restored,
+        );
         installShoppingListSnapshot(
-          serverList.snapshot,
+          next,
           serverList.id,
           "install",
           true,
           serverList.revision,
-          undefined,
+          {
+            confirmedSnapshot: serverList.snapshot,
+            hasUnsavedChanges:
+              JSON.stringify(next) !== JSON.stringify(serverList.snapshot),
+          },
           serverList.resourceId,
         );
-      }
-      void queryClient.invalidateQueries({
-        queryKey: recipeQueryKeys.shoppingList(userId),
-      });
-    });
+        setCommands((current) =>
+          current.filter((record) => record.commandId !== rejected.commandId),
+        );
+        void queryClient.invalidateQueries({
+          queryKey: recipeQueryKeys.shoppingList(userId),
+        });
+      })
+      .catch(() => setStorageError(true));
   };
-  return { failed, pending, useServerVersion };
+  const retry = () => {
+    setStorageError(false);
+    setReplayTick((current) => current + 1);
+  };
+  return { failed, pending, useServerVersion, storageError, retry };
 }

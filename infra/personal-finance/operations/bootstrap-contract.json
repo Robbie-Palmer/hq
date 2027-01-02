@@ -110,9 +110,7 @@
         "AGE_RECIPIENT",
         "CLOUDFLARE_ACCOUNT_ID",
         "NEON_DATABASE_URL_UNPOOLED",
-        "R2_ACCESS_KEY_ID",
-        "R2_DATABASE_BACKUPS_BUCKET_NAME",
-        "R2_SECRET_ACCESS_KEY"
+        "R2_DATABASE_BACKUPS_BUCKET_NAME"
       ],
       "external_custody": [
         "AGE_IDENTITY_FILE",

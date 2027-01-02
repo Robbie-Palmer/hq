@@ -15,6 +15,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useRef } from "react";
+import { SignOutButton } from "./plan-session";
 
 const destinations = [
   {
@@ -42,7 +43,10 @@ const accommodationSteps = [
 ] as const;
 
 function isCurrent(pathname: string, href: string): boolean {
-  if (href === "/wedding-planner/accommodation") {
+  if (
+    href === "/wedding-planner/accommodation" ||
+    href === "/wedding-planner/readiness"
+  ) {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
   return pathname === href;
@@ -129,13 +133,14 @@ export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
           <span className="brand-mark">
             <Heart aria-hidden="true" size={18} fill="currentColor" />
           </span>
-          <span>
-            Wedding planner <small>Rooms, tables &amp; music</small>
-          </span>
+          <span>Wedding planner</span>
         </Link>
-        <Link href="/projects/wedding-planner" className="wedding-about-link">
-          About
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/projects/wedding-planner" className="wedding-about-link">
+            About
+          </Link>
+          <SignOutButton />
+        </div>
       </header>
       <MobileNavigation />
       <AccommodationNavigation />
@@ -146,7 +151,7 @@ export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
         {children}
       </div>
       <footer className="wedding-footer">
-        Private planning data stays in this browser.
+        Changes save automatically to your account.
       </footer>
     </div>
   );

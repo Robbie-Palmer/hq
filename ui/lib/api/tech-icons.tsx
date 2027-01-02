@@ -316,8 +316,7 @@ const getSimpleIcon = (iconSlug: string): SimpleIcon | null => {
 };
 
 type IconData =
-  | { type: "custom"; slug: string }
-  | { type: "simple"; icon: SimpleIcon };
+  { type: "custom"; slug: string } | { type: "simple"; icon: SimpleIcon };
 
 export function resolveIconData(
   name: string,

@@ -163,6 +163,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-mise
+      - name: Test backup applications
+        run: "mise run //homelab:remote-backup-test ::: //homelab:personal-archive-test"
+
       - name: Evaluate NixOS definitions
         run: mise run //homelab:nix-flake-check
 
@@ -233,6 +236,14 @@ jobs:
       - name: Install dependencies
         run: mise run //:install
 
+      # Let the pinned action download and verify the CLI while the shards run.
+      # Version mode only populates the runner tool cache and needs no token.
+      - name: Prepare SonarScanner CLI
+        if: github.event_name == 'pull_request' && needs.scope.outputs.shards != '[]'
+        uses: SonarSource/sonarqube-scan-action@ba9859eae8dd6bd29e412f25ddbbef3d032000f4 # v8.2.2
+        with:
+          args: --version
+
       # Prepare this runner alongside coverage. Only the aggregate job in
       # this workflow run can authorize publication and analysis.
       - name: Wait for Tests and coverage
@@ -269,7 +280,7 @@ jobs:
 
       - name: Upload test results to Codecov
         if: steps.reports.outputs.junit != ''
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           disable_search: true
           fail_ci_if_error: true
@@ -284,7 +295,7 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: steps.reports.outputs.coverage != ''
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           disable_search: true
           files: ${{ steps.reports.outputs.coverage }}

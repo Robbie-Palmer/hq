@@ -2,6 +2,7 @@ import {
   type MortgageCalculatorResult,
   nextMortgageYear,
 } from "@/personal-finance-app/domain";
+import { PlanningComparisonBars } from "./planning-comparison-bars";
 
 type FormatMoney = (value: number) => string;
 
@@ -11,8 +12,8 @@ function percentage(value: number): string {
 
 function rateAdjustmentLabel(rateAdjustment: number): string {
   if (rateAdjustment === 0) return "Assumption";
-  const sign = rateAdjustment > 0 ? "+" : "";
-  return `${sign}${percentage(rateAdjustment)}`;
+  const direction = rateAdjustment > 0 ? "+" : "−";
+  return `${direction}${Math.abs(rateAdjustment * 100)} pp`;
 }
 
 export function MortgageCalculatorHighlights({
@@ -91,66 +92,116 @@ function MortgageDepositRow({
   );
 }
 
-export function MortgageDepositComparison({
-  existingMortgage,
-  rateAvailable,
-  result,
-  money,
-}: Readonly<{
+type DepositProps = Readonly<{
   existingMortgage: boolean;
   rateAvailable: boolean;
   result: MortgageCalculatorResult;
   money: FormatMoney;
-}>) {
+}>;
+
+type ResultProps = Pick<DepositProps, "result" | "money">;
+
+function DepositDetails({
+  existingMortgage,
+  rateAvailable,
+  result,
+  money,
+}: DepositProps) {
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <table
-        className="w-full min-w-[760px] text-sm"
-        aria-label="Mortgage deposit comparison"
-      >
-        <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2 font-medium">
-              {existingMortgage ? "Home equity" : "Deposit"}
-            </th>
-            <th className="px-3 py-2 text-right font-medium">LTV</th>
-            <th className="px-3 py-2 text-right font-medium">
-              {existingMortgage ? "Investments retained" : "Cash retained"}
-            </th>
-            <th className="px-3 py-2 text-right font-medium">
-              Modelled payment
-            </th>
-            <th className="px-3 py-2 text-right font-medium">Total interest</th>
-            <th className="px-3 py-2 text-right font-medium">Payoff</th>
-          </tr>
-        </thead>
-        <tbody>
-          {result.depositOptions.map((option) => (
-            <MortgageDepositRow
-              key={option.depositAmount}
-              money={money}
-              option={option}
-              rateAvailable={rateAvailable}
-              selectedDeposit={result.selected.depositAmount}
-            />
-          ))}
-        </tbody>
-      </table>
+    <details>
+      <summary className="cursor-pointer text-sm text-muted-foreground">
+        Deposit figures
+      </summary>
+      <div className="mt-2 overflow-x-auto rounded-md border">
+        <table
+          className="w-full min-w-[760px] text-sm"
+          aria-label="Mortgage deposit comparison"
+        >
+          <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 font-medium">
+                {existingMortgage ? "Home equity" : "Deposit"}
+              </th>
+              <th className="px-3 py-2 text-right font-medium">LTV</th>
+              <th className="px-3 py-2 text-right font-medium">
+                {existingMortgage ? "Investments retained" : "Cash retained"}
+              </th>
+              <th className="px-3 py-2 text-right font-medium">
+                Modelled payment
+              </th>
+              <th className="px-3 py-2 text-right font-medium">
+                Total interest
+              </th>
+              <th className="px-3 py-2 text-right font-medium">Payoff</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.depositOptions.map((option) => (
+              <MortgageDepositRow
+                key={option.depositAmount}
+                money={money}
+                option={option}
+                rateAvailable={rateAvailable}
+                selectedDeposit={result.selected.depositAmount}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+export function MortgageDepositComparison(props: DepositProps) {
+  const { existingMortgage, rateAvailable, result, money } = props;
+  const liquidity = existingMortgage ? "Investments retained" : "Cash retained";
+  type Option = MortgageCalculatorResult["selected"];
+  const liquidityMetric = {
+    label: liquidity,
+    value: (option: Option) => option.retainedLiquidity,
+    format: money,
+  };
+  return (
+    <div className="space-y-3">
+      <PlanningComparisonBars
+        label={existingMortgage ? "LTV comparison" : "Deposit comparison"}
+        items={result.depositOptions}
+        identify={(option) => String(option.depositAmount)}
+        describe={(option) =>
+          `${percentage(option.loanToValue)} LTV (${money(option.depositAmount)} ${existingMortgage ? "equity" : "deposit"})`
+        }
+        selectedId={String(result.selected.depositAmount)}
+        metrics={[
+          ...(rateAvailable
+            ? [
+                {
+                  label: "Monthly payment",
+                  value: (option: Option) => option.initialMonthlyPayment,
+                  format: money,
+                },
+                {
+                  label: "Total interest",
+                  value: (option: Option) => option.totalInterest,
+                  format: money,
+                },
+              ]
+            : []),
+          liquidityMetric,
+        ]}
+      />
+
+      <DepositDetails {...props} />
     </div>
   );
 }
 
-export function MortgageRateStress({
-  result,
-  money,
-}: Readonly<{
-  result: MortgageCalculatorResult;
-  money: FormatMoney;
-}>) {
+function StressDetails({ result, money }: ResultProps) {
   return (
-    <div>
-      <h3 className="mb-2 text-sm font-medium">Rate stress</h3>
-      <div className="overflow-x-auto rounded-md border">
+    <details>
+      <summary className="cursor-pointer text-sm text-muted-foreground">
+        Rate stress figures
+      </summary>
+      <div className="mt-2 overflow-x-auto rounded-md border">
         <table
           className="w-full min-w-[620px] text-sm"
           aria-label="Mortgage rate stress"
@@ -191,17 +242,48 @@ export function MortgageRateStress({
           </tbody>
         </table>
       </div>
-    </div>
+    </details>
   );
 }
 
-export function MortgageScheduleDetails({
+export function MortgageRateStress({
   result,
   money,
 }: Readonly<{
   result: MortgageCalculatorResult;
   money: FormatMoney;
 }>) {
+  type Stress = MortgageCalculatorResult["rateStress"][number];
+  return (
+    <div className="space-y-3">
+      <PlanningComparisonBars
+        label="Rate stress"
+        items={result.rateStress}
+        identify={(stress) => String(stress.rateAdjustment)}
+        describe={(stress) =>
+          `${percentage(stress.initialAnnualRate)} initial rate (${rateAdjustmentLabel(stress.rateAdjustment)})`
+        }
+        selectedId="0"
+        metrics={[
+          {
+            label: "Initial payment",
+            value: (stress: Stress) => stress.initialMonthlyPayment,
+            format: money,
+          },
+          {
+            label: "Total interest",
+            value: (stress: Stress) => stress.totalInterest,
+            format: money,
+          },
+        ]}
+      />
+
+      <StressDetails result={result} money={money} />
+    </div>
+  );
+}
+
+export function MortgageScheduleDetails({ result, money }: ResultProps) {
   return (
     <details className="rounded-md border p-4">
       <summary className="cursor-pointer text-sm font-medium">
@@ -215,11 +297,13 @@ export function MortgageScheduleDetails({
           <thead className="bg-muted/50 text-left text-muted-foreground">
             <tr>
               <th className="px-2 py-2 font-medium">Date</th>
-              <th className="px-2 py-2 text-right font-medium">Required</th>
+              <th className="px-2 py-2 text-right font-medium">Total due</th>
               <th className="px-2 py-2 text-right font-medium">Interest</th>
               <th className="px-2 py-2 text-right font-medium">Principal</th>
               <th className="px-2 py-2 text-right font-medium">Overpayment</th>
-              <th className="px-2 py-2 text-right font-medium">Charge</th>
+              <th className="px-2 py-2 text-right font-medium">
+                Fees and charges
+              </th>
               <th className="px-2 py-2 text-right font-medium">Balance</th>
             </tr>
           </thead>
@@ -230,9 +314,9 @@ export function MortgageScheduleDetails({
                 {[
                   row.totalDue,
                   row.interest,
-                  row.principal,
+                  row.principal - row.overpayment,
                   row.overpayment,
-                  row.overpaymentCharge,
+                  row.fees + row.overpaymentCharge,
                   row.closingBalance,
                 ].map((value, index) => (
                   <td

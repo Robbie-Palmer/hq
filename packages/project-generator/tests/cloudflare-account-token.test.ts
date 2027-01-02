@@ -3,17 +3,24 @@ import { describe, expect, it, vi } from "vitest";
 import {
   conformCloudflareAccountTokenAuthority,
   createCloudflareAccountToken,
+  createCloudflareR2BucketCredentials,
   createCloudflareR2ParentCredentials,
   handoffCloudflareAccountTokenAuthority,
 } from "../src/cloudflare-account-token.js";
 import {
   secretBootstrapPlanSchema,
   type CredentialFetch,
+  type SecretSourceValue,
 } from "../src/secret-bootstrap.js";
 
 const BOOTSTRAP_PERMISSION_ID = "b".repeat(32);
 const DOWNSTREAM_PERMISSION_ID = "d".repeat(32);
 const R2_PERMISSION_ID = "e".repeat(32);
+const R2_BUCKET_PERMISSION_ID = "f".repeat(32);
+
+function sourceValue(source: string | SecretSourceValue): string {
+  return typeof source === "string" ? source : source.value;
+}
 
 function plan() {
   return secretBootstrapPlanSchema.parse({
@@ -118,6 +125,40 @@ function r2Plan(expiresOn?: string) {
   });
 }
 
+function r2BucketPlan() {
+  const base = plan();
+  return secretBootstrapPlanSchema.parse({
+    ...base,
+    project_id: "r2-bucket",
+    secrets: [{
+      ...base.secrets[0],
+      id: "r2-bucket-credentials",
+      name: "CLOUDFLARE_R2_CREDENTIALS",
+      system_of_record: {
+        kind: "doppler",
+        config: "prd",
+        name: "CLOUDFLARE_R2_CREDENTIALS",
+      },
+      consumers: [{
+        kind: "github-environment",
+        environment: "production-sample-service",
+        name: "CLOUDFLARE_R2_CREDENTIALS",
+      }],
+      creation: {
+        mode: "extension",
+        extension: "cloudflare-r2-bucket-credentials",
+        token_name: "sample-r2-bucket",
+        bucket: "sample-bucket",
+        jurisdiction: "default",
+        permission_group: {
+          id: R2_BUCKET_PERMISSION_ID,
+          name: "Workers R2 Storage Bucket Item Write",
+        },
+      },
+    }],
+  });
+}
+
 const environment = {
   CLOUDFLARE_TOKEN_PROVISIONER_TOKEN: "bootstrap-secret",
   CLOUDFLARE_ACCOUNT_ID: "account-123",
@@ -154,6 +195,12 @@ function conformantFetch(createdValue = "generated-secret") {
           name: "Workers R2 Storage Write",
           is_selectable: true,
           scopes: ["com.cloudflare.api.account"],
+        },
+        {
+          id: R2_BUCKET_PERMISSION_ID,
+          name: "Workers R2 Storage Bucket Item Write",
+          is_selectable: true,
+          scopes: ["com.cloudflare.edge.r2.bucket"],
         },
       ]);
     }
@@ -206,14 +253,14 @@ describe("Cloudflare account-token provisioner", () => {
     const secret = currentPlan.secrets[0];
     if (!secret) throw new Error("missing test secret");
     const { fetchCredential, requests } = conformantFetch();
-    const value = await createCloudflareAccountToken({
+    const source = await createCloudflareAccountToken({
       plan: currentPlan,
       secret,
       environment,
       fetch: fetchCredential,
     });
 
-    expect(value).toBe("generated-secret");
+    expect(sourceValue(source)).toBe("generated-secret");
     const creation = requests.find(({ init }) => init.method === "POST");
     expect(creation?.url.pathname).toBe(
       "/client/v4/accounts/account-123/tokens",
@@ -262,14 +309,14 @@ describe("Cloudflare account-token provisioner", () => {
       return base.fetchCredential(url, init);
     };
 
-    const serialized = await createCloudflareR2ParentCredentials({
+    const source = await createCloudflareR2ParentCredentials({
       plan: currentPlan,
       secret,
       environment,
       fetch: fetchCredential,
     });
 
-    expect(JSON.parse(serialized)).toEqual({
+    expect(JSON.parse(sourceValue(source))).toEqual({
       schemaVersion: 1,
       apiToken: "generated-secret",
       accessKeyId: "created-token-id",
@@ -308,6 +355,190 @@ describe("Cloudflare account-token provisioner", () => {
         fetch: vi.fn(),
       }),
     ).rejects.toThrow(/incompatible secret/);
+  });
+
+  it("creates and verifies a bucket-scoped R2 credential bundle", async () => {
+    const currentPlan = r2BucketPlan();
+    const secret = currentPlan.secrets[0];
+    if (!secret) throw new Error("missing R2 bucket test secret");
+    const base = conformantFetch("generated-bucket-secret");
+    let deleted = false;
+    const fetchCredential: CredentialFetch = async (url, init) => {
+      const authorization = (init.headers as Record<string, string>).Authorization;
+      if (
+        url.pathname.endsWith("/tokens/verify") &&
+        authorization === "Bearer generated-bucket-secret"
+      ) {
+        return jsonResponse({ id: "created-token-id", status: "active" });
+      }
+      if (
+        url.pathname.endsWith("/tokens/created-token-id") &&
+        init.method === "DELETE"
+      ) {
+        deleted = true;
+        return jsonResponse({ id: "created-token-id" });
+      }
+      if (url.pathname.endsWith("/tokens/created-token-id")) {
+        return jsonResponse({ policies: [{
+          effect: "allow",
+          permission_groups: [{ id: R2_BUCKET_PERMISSION_ID }],
+          resources: {
+            "com.cloudflare.edge.r2.bucket.account-123_default_sample-bucket": "*",
+          },
+        }] });
+      }
+      return base.fetchCredential(url, init);
+    };
+
+    const source = await createCloudflareR2BucketCredentials({
+      plan: currentPlan,
+      secret,
+      environment,
+      fetch: fetchCredential,
+    });
+
+    expect(JSON.parse(sourceValue(source))).toEqual({
+      schemaVersion: 1,
+      accountId: "account-123",
+      jurisdiction: "default",
+      accessKeyId: "created-token-id",
+      secretAccessKey: createHash("sha256")
+        .update("generated-bucket-secret")
+        .digest("hex"),
+    });
+    const creation = base.requests.find(({ init }) => init.method === "POST");
+    expect(JSON.parse(String(creation?.init.body))).toEqual({
+      name: "sample-r2-bucket",
+      policies: [{
+        effect: "allow",
+        permission_groups: [{ id: R2_BUCKET_PERMISSION_ID }],
+        resources: {
+          "com.cloudflare.edge.r2.bucket.account-123_default_sample-bucket": "*",
+        },
+      }],
+    });
+    if (typeof source === "string" || !source.rollback) {
+      throw new Error("bucket credential source did not provide rollback");
+    }
+    await source.rollback();
+    expect(deleted).toBe(true);
+  });
+
+  it("rejects an account-only permission scope for bucket credentials", async () => {
+    const currentPlan = r2BucketPlan();
+    const base = conformantFetch();
+    const fetchCredential: CredentialFetch = async (url, init) => {
+      if (url.pathname.endsWith("/permission_groups")) {
+        return jsonResponse([
+          {
+            id: BOOTSTRAP_PERMISSION_ID,
+            name: "Account API Tokens Write",
+            is_selectable: true,
+            scopes: ["com.cloudflare.api.account"],
+          },
+          {
+            id: R2_BUCKET_PERMISSION_ID,
+            name: "Workers R2 Storage Bucket Item Write",
+            is_selectable: true,
+            scopes: ["com.cloudflare.api.account"],
+          },
+        ]);
+      }
+      return base.fetchCredential(url, init);
+    };
+
+    await expect(
+      conformCloudflareAccountTokenAuthority({
+        plan: currentPlan,
+        environment,
+        fetch: fetchCredential,
+      }),
+    ).rejects.toThrow(/com\.cloudflare\.edge\.r2\.bucket/);
+  });
+
+  it("rejects bucket tokens scoped to the wrong account, jurisdiction, or bucket", async () => {
+    const currentPlan = r2BucketPlan();
+    const secret = currentPlan.secrets[0];
+    if (!secret) throw new Error("missing R2 bucket test secret");
+    const wrongResources = [
+      "com.cloudflare.edge.r2.bucket.other_default_sample-bucket",
+      "com.cloudflare.edge.r2.bucket.account-123_eu_sample-bucket",
+      "com.cloudflare.edge.r2.bucket.account-123_default_other-bucket",
+    ];
+
+    for (const resource of wrongResources) {
+      const base = conformantFetch("generated-bucket-secret");
+      let deleted = false;
+      const fetchCredential: CredentialFetch = async (url, init) => {
+        const authorization = (init.headers as Record<string, string>).Authorization;
+        if (
+          url.pathname.endsWith("/tokens/verify") &&
+          authorization === "Bearer generated-bucket-secret"
+        ) {
+          return jsonResponse({ id: "created-token-id", status: "active" });
+        }
+        if (
+          url.pathname.endsWith("/tokens/created-token-id") &&
+          init.method === "DELETE"
+        ) {
+          deleted = true;
+          return jsonResponse({ id: "created-token-id" });
+        }
+        if (url.pathname.endsWith("/tokens/created-token-id")) {
+          return jsonResponse({ policies: [{
+            effect: "allow",
+            permission_groups: [{ id: R2_BUCKET_PERMISSION_ID }],
+            resources: { [resource]: "*" },
+          }] });
+        }
+        return base.fetchCredential(url, init);
+      };
+
+      await expect(
+        createCloudflareR2BucketCredentials({
+          plan: currentPlan,
+          secret,
+          environment,
+          fetch: fetchCredential,
+        }),
+      ).rejects.toThrow(/scoped to its declared bucket/);
+      expect(deleted).toBe(true);
+    }
+  });
+
+  it("reports a created token ID when validation and cleanup both fail", async () => {
+    const currentPlan = r2BucketPlan();
+    const secret = currentPlan.secrets[0];
+    if (!secret) throw new Error("missing R2 bucket test secret");
+    const base = conformantFetch("generated-bucket-secret");
+    const fetchCredential: CredentialFetch = async (url, init) => {
+      const authorization = (init.headers as Record<string, string>).Authorization;
+      if (
+        url.pathname.endsWith("/tokens/verify") &&
+        authorization === "Bearer generated-bucket-secret"
+      ) {
+        return jsonResponse({ id: "wrong-token-id", status: "active" });
+      }
+      if (
+        url.pathname.endsWith("/tokens/created-token-id") &&
+        init.method === "DELETE"
+      ) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      return base.fetchCredential(url, init);
+    };
+
+    const error = await createCloudflareR2BucketCredentials({
+      plan: currentPlan,
+      secret,
+      environment,
+      fetch: fetchCredential,
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("created-token-id");
+    expect((error as Error).message).toContain("revoke it manually");
+    expect((error as Error).message).not.toContain("generated-bucket-secret");
   });
 
   it("rejects a created R2 parent token with the wrong identity or policy", async () => {
@@ -368,6 +599,7 @@ describe("Cloudflare account-token provisioner", () => {
     ];
     for (const testCase of cases) {
       const base = conformantFetch();
+      let deleted = false;
       const fetchCredential: CredentialFetch = async (url, init) => {
         if (
           url.pathname.endsWith("/tokens/verify") &&
@@ -375,6 +607,13 @@ describe("Cloudflare account-token provisioner", () => {
             "Bearer generated-secret"
         ) {
           return jsonResponse({ id: testCase.verifyId, status: "active" });
+        }
+        if (
+          url.pathname.endsWith("/tokens/created-token-id") &&
+          init.method === "DELETE"
+        ) {
+          deleted = true;
+          return jsonResponse({ id: "created-token-id" });
         }
         if (url.pathname.endsWith("/tokens/created-token-id")) {
           return jsonResponse({ policies: testCase.policies });
@@ -389,6 +628,7 @@ describe("Cloudflare account-token provisioner", () => {
           fetch: fetchCredential,
         }),
       ).rejects.toThrow(testCase.expected);
+      expect(deleted).toBe(true);
     }
   });
 

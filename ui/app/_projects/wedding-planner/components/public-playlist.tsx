@@ -21,12 +21,16 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
+  guestPlaylistsPath,
+  playlistIdSchema,
+} from "wedding-planner-contracts";
+import {
   type GuestPlaylist,
   type GuestSongSuggestion,
   guestPlaylistSchema,
   type PlaylistMoment,
 } from "wedding-planner-domain";
-import { browserGuestPlaylistSession } from "@/app/_projects/wedding-planner/application/guest-session";
+import { guestVoterId } from "@/app/_projects/wedding-planner/application/guest-session";
 
 interface GuestAccess {
   id: string;
@@ -55,14 +59,20 @@ function accessFromHash(): GuestAccess | null {
   const values = new URLSearchParams(window.location.hash.slice(1));
   const id = values.get("id");
   const token = values.get("token");
-  return id && token ? { id, token } : null;
+  return id &&
+    playlistIdSchema.safeParse(id).success &&
+    token &&
+    /^[A-Za-z0-9_-]{16,128}$/.test(token)
+    ? { id, token }
+    : null;
 }
 
 async function responseError(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as {
-    error?: string;
+    error?: string | { message?: string };
   } | null;
-  return body?.error ?? "The playlist could not be updated.";
+  if (typeof body?.error === "string") return body.error;
+  return body?.error?.message ?? "The playlist could not be updated.";
 }
 
 function useGuestPlaylist() {
@@ -79,8 +89,10 @@ function useGuestPlaylist() {
       setError("");
       try {
         const response = await fetch(
-          `/api/wedding-playlists/${guestAccess.id}`,
+          `${guestPlaylistsPath}/${guestAccess.id}`,
           {
+            credentials: "omit",
+            redirect: "error",
             headers: {
               Authorization: `Bearer ${guestAccess.token}`,
               "X-Wedding-Guest-Id": identity,
@@ -110,13 +122,9 @@ function useGuestPlaylist() {
       return;
     }
     setAccess(guestAccess);
-    const session = browserGuestPlaylistSession.load(guestAccess.id);
-    setGuestId(session.guestId);
-    setForm((current) => ({
-      ...current,
-      name: session.name,
-    }));
-    void load(guestAccess, session.guestId);
+    const id = guestVoterId(guestAccess.id);
+    setGuestId(id);
+    void load(guestAccess, id);
   }, [load]);
 
   function changeForm(field: keyof GuestForm, value: string): void {
@@ -129,9 +137,11 @@ function useGuestPlaylist() {
     setError("");
     try {
       const response = await fetch(
-        `/api/wedding-playlists/${access.id}/suggestions`,
+        `${guestPlaylistsPath}/${access.id}/suggestions`,
         {
           method: "POST",
+          credentials: "omit",
+          redirect: "error",
           headers: {
             Authorization: `Bearer ${access.token}`,
             "Content-Type": "application/json",
@@ -149,7 +159,7 @@ function useGuestPlaylist() {
       );
       if (!response.ok) throw new Error(await responseError(response));
       setPlaylist(guestPlaylistSchema.parse(await response.json()));
-      browserGuestPlaylistSession.saveName(access.id, form.name);
+
       setForm((current) => ({
         ...current,
         artist: "",
@@ -169,21 +179,20 @@ function useGuestPlaylist() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
-        `/api/wedding-playlists/${access.id}/votes`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${access.token}`,
-            "Content-Type": "application/json",
-            "X-Wedding-Guest-Id": guestId,
-          },
-          body: JSON.stringify({
-            song_id: songId,
-            selected,
-          }),
+      const response = await fetch(`${guestPlaylistsPath}/${access.id}/votes`, {
+        method: "POST",
+        credentials: "omit",
+        redirect: "error",
+        headers: {
+          Authorization: `Bearer ${access.token}`,
+          "Content-Type": "application/json",
+          "X-Wedding-Guest-Id": guestId,
         },
-      );
+        body: JSON.stringify({
+          song_id: songId,
+          selected,
+        }),
+      });
       if (!response.ok) throw new Error(await responseError(response));
       setPlaylist(guestPlaylistSchema.parse(await response.json()));
     } catch (cause) {

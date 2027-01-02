@@ -13,8 +13,8 @@ stages:
       size: 2211
     - path: ../../packages/data-artifacts/src/data_artifacts/files.py
       hash: md5
-      md5: 73a3be9501c998640dc8b0f9ccb656ae
-      size: 3334
+      md5: effdb56f070e9278eae6177d285ce4ad
+      size: 4105
     - path: ../../packages/data-artifacts/src/data_artifacts/schemas.py
       hash: md5
       md5: 4bb3b5e701569c73b6af07e499daf1bf
@@ -22,7 +22,7 @@ stages:
     outs:
     - path: outputs/data-artifacts-source.sha256
       hash: md5
-      md5: c531072a65b435f8ac0d7efc3ddd1a6a
+      md5: 5ff406deb14877738c0fbe7db11a47dd
       size: 65
   pin_ml_evaluation:
     cmd: uv run --locked data-artifacts fingerprint ml_evaluation,data_artifacts
@@ -45,12 +45,12 @@ stages:
       size: 4414
     - path: outputs/data-artifacts-source.sha256
       hash: md5
-      md5: c531072a65b435f8ac0d7efc3ddd1a6a
+      md5: 5ff406deb14877738c0fbe7db11a47dd
       size: 65
     outs:
     - path: outputs/ml-evaluation-source.sha256
       hash: md5
-      md5: 0fc6a6290230de08ed2213f76396328a
+      md5: e895a0a1ca9507d1aa8d94d56fbee827
       size: 65
   generate_synthetic_fixtures:
     cmd: uv run --locked pathologize-benchmark generate-fixtures
@@ -66,16 +66,16 @@ stages:
       size: 686
     - path: outputs/ml-evaluation-source.sha256
       hash: md5
-      md5: 0fc6a6290230de08ed2213f76396328a
+      md5: e895a0a1ca9507d1aa8d94d56fbee827
       size: 65
     - path: pyproject.toml
       hash: md5
-      md5: c694389c6cb6508892f6ac6022e40466
-      size: 3317
+      md5: 0e6bc15ea39a29ec821eac7268e5dd29
+      size: 4457
     - path: uv.lock
       hash: md5
-      md5: 4b07e8d08e600b3f0dc26e94cffe8678
-      size: 103970
+      md5: 9f9b2150dfa7339bc53f7e3d20f4bf2b
+      size: 157481
     outs:
     - path: data/synthetic
       hash: md5
@@ -100,7 +100,7 @@ stages:
       size: 2210
     - path: outputs/ml-evaluation-source.sha256
       hash: md5
-      md5: 0fc6a6290230de08ed2213f76396328a
+      md5: e895a0a1ca9507d1aa8d94d56fbee827
       size: 65
     - path: params.yaml
       hash: md5
@@ -140,16 +140,16 @@ stages:
       size: 271
     - path: outputs/ml-evaluation-source.sha256
       hash: md5
-      md5: 0fc6a6290230de08ed2213f76396328a
+      md5: e895a0a1ca9507d1aa8d94d56fbee827
       size: 65
     - path: pyproject.toml
       hash: md5
-      md5: c694389c6cb6508892f6ac6022e40466
-      size: 3317
+      md5: 0e6bc15ea39a29ec821eac7268e5dd29
+      size: 4457
     - path: uv.lock
       hash: md5
-      md5: 4b07e8d08e600b3f0dc26e94cffe8678
-      size: 103970
+      md5: 9f9b2150dfa7339bc53f7e3d20f4bf2b
+      size: 157481
     outs:
     - path: outputs/runs
       hash: md5
@@ -175,7 +175,7 @@ stages:
       size: 2210
     - path: outputs/ml-evaluation-source.sha256
       hash: md5
-      md5: 0fc6a6290230de08ed2213f76396328a
+      md5: e895a0a1ca9507d1aa8d94d56fbee827
       size: 65
     - path:
         outputs/runs/tiling-magnification-contract-v1/deterministic-color-v1/failures.json
@@ -216,7 +216,7 @@ stages:
       size: 1561
     - path: outputs/ml-evaluation-source.sha256
       hash: md5
-      md5: 0fc6a6290230de08ed2213f76396328a
+      md5: e895a0a1ca9507d1aa8d94d56fbee827
       size: 65
     - path:
         outputs/runs/tiling-magnification-contract-v1/deterministic-color-v1/run-record.json
@@ -242,7 +242,7 @@ stages:
       size: 2210
     - path: outputs/ml-evaluation-source.sha256
       hash: md5
-      md5: 0fc6a6290230de08ed2213f76396328a
+      md5: e895a0a1ca9507d1aa8d94d56fbee827
       size: 65
     - path: outputs/scorecards/tiling-magnification-contract-v1.json
       hash: md5
@@ -290,17 +290,17 @@ stages:
       size: 6415
     - path: pyproject.toml
       hash: md5
-      md5: c694389c6cb6508892f6ac6022e40466
-      size: 3317
+      md5: 0e6bc15ea39a29ec821eac7268e5dd29
+      size: 4457
     - path: src/pathologize_tiling_benchmark
       hash: md5
-      md5: ec1d1f30fa358b918e460abe13435bd2.dir
-      size: 122976
-      nfiles: 11
+      md5: b28bed4b93dc3ce2146204c346bf9a08.dir
+      size: 187247
+      nfiles: 16
     - path: uv.lock
       hash: md5
-      md5: 4b07e8d08e600b3f0dc26e94cffe8678
-      size: 103970
+      md5: 9f9b2150dfa7339bc53f7e3d20f4bf2b
+      size: 157481
     outs:
     - path: data/mpp-experiment
       hash: md5
@@ -345,22 +345,22 @@ stages:
       size: 6415
     - path: pyproject.toml
       hash: md5
-      md5: c694389c6cb6508892f6ac6022e40466
-      size: 3317
+      md5: 0e6bc15ea39a29ec821eac7268e5dd29
+      size: 4457
     - path: src/pathologize_tiling_benchmark
       hash: md5
-      md5: ec1d1f30fa358b918e460abe13435bd2.dir
-      size: 122976
-      nfiles: 11
+      md5: b28bed4b93dc3ce2146204c346bf9a08.dir
+      size: 187247
+      nfiles: 16
     - path: uv.lock
       hash: md5
-      md5: 4b07e8d08e600b3f0dc26e94cffe8678
-      size: 103970
+      md5: 9f9b2150dfa7339bc53f7e3d20f4bf2b
+      size: 157481
     outs:
     - path: outputs/perturbations/mpp-experiment.json
       hash: md5
-      md5: c3e388fb43e3cdb74c6022c46a80d868
-      size: 32025
+      md5: 77901fe9ce3ebe84ec5969ff7a00c47b
+      size: 32022
     - path: outputs/perturbations/tiles
       hash: md5
       md5: 547422927573f4f6eb68692a1141b678.dir
@@ -404,8 +404,8 @@ stages:
       size: 6415
     - path: outputs/perturbations/mpp-experiment.json
       hash: md5
-      md5: c3e388fb43e3cdb74c6022c46a80d868
-      size: 32025
+      md5: 77901fe9ce3ebe84ec5969ff7a00c47b
+      size: 32022
     - path: outputs/perturbations/tiles
       hash: md5
       md5: 547422927573f4f6eb68692a1141b678.dir
@@ -413,9 +413,9 @@ stages:
       nfiles: 18
     - path: src/pathologize_tiling_benchmark
       hash: md5
-      md5: ec1d1f30fa358b918e460abe13435bd2.dir
-      size: 122976
-      nfiles: 11
+      md5: b28bed4b93dc3ce2146204c346bf9a08.dir
+      size: 187247
+      nfiles: 16
     outs:
     - path: outputs/perturbations/verification.json
       hash: md5

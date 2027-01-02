@@ -30,3 +30,5 @@ export const weddingPlan = pgTable(
     check("wedding_plan_revision_positive_check", sql`${table.revision} > 0`),
   ],
 );
+export * from "./auth-schema";
+export * from "./playlist-schema";

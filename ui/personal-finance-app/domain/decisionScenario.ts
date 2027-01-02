@@ -14,6 +14,10 @@ import {
   futureCashFlowStageAccountId,
 } from "./futureCashFlow";
 import {
+  financialIndependenceAccountIds,
+  projectedFiCapital,
+} from "./portfolioReconciliation";
+import {
   buildRunwayScenarioProjection,
   type RunwayScenarioPoint,
 } from "./runwayForecast";
@@ -119,6 +123,7 @@ export type DecisionJudgment = {
 };
 
 export type DecisionScenarioComparison = {
+  fiTarget?: number | null;
   requestedDecisionIds: string[];
   includedDecisionIds: string[];
   includedDependencyIds: string[];
@@ -279,11 +284,14 @@ function metrics(
 function goalDate(
   points: readonly RunwayScenarioPoint[],
   target: number | null,
+  accountIds: readonly string[],
 ): string | null {
   if (target == null || target <= 0) return null;
-  return (
-    points.find(({ totalBalance }) => totalBalance >= target)?.date ?? null
+  // A temporary crossing before a later shortfall is not a sustained FI date.
+  const lastShortfall = points.findLastIndex(
+    (point) => projectedFiCapital(point, accountIds) < target,
   );
+  return points[lastShortfall + 1]?.date ?? null;
 }
 
 function pointOnOrAfter(
@@ -479,6 +487,10 @@ export function compareDecisionScenarios(
     "highCost",
   );
   const dates = materialDates(repository, resolved.includedIds, expected);
+  const fiAccounts = financialIndependenceAccountIds(
+    repository,
+    input.startDate,
+  );
   const material = new Set(dates);
   let previousEffect = {
     cash: 0,
@@ -566,6 +578,7 @@ export function compareDecisionScenarios(
   });
   const byId = decisionsById(repository);
   return {
+    fiTarget: input.financialIndependenceTarget,
     requestedDecisionIds: [...input.decisionIds],
     includedDecisionIds: resolved.includedIds,
     includedDependencyIds: resolved.dependencyIds,
@@ -573,10 +586,22 @@ export function compareDecisionScenarios(
     materialDates: dates,
     timeline,
     goalDates: {
-      baseline: goalDate(baseline, input.financialIndependenceTarget),
-      lowCost: goalDate(lowCost, input.financialIndependenceTarget),
-      expected: goalDate(expected, input.financialIndependenceTarget),
-      highCost: goalDate(highCost, input.financialIndependenceTarget),
+      baseline: goalDate(
+        baseline,
+        input.financialIndependenceTarget,
+        fiAccounts,
+      ),
+      lowCost: goalDate(lowCost, input.financialIndependenceTarget, fiAccounts),
+      expected: goalDate(
+        expected,
+        input.financialIndependenceTarget,
+        fiAccounts,
+      ),
+      highCost: goalDate(
+        highCost,
+        input.financialIndependenceTarget,
+        fiAccounts,
+      ),
     },
     actions: actions(repository, input, resolved.includedIds, baseline),
     fundingMechanics: fundingMechanics(repository, input, resolved.includedIds),

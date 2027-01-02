@@ -55,13 +55,12 @@ When asked to take or update Work Graph tickets, read
 CLI can infer lease fencing fields for ticket commands, so do not carry lease UUIDs through the
 conversation unless a recovery or audit needs them.
 
-## Agent Coordinator delivery pilot
+## Agent Coordinator dependency delivery
 
-Agents handling admitted dependency vulnerabilities for the `Robbie-Palmer/hq`
-personal-site pilot must follow
+Agents handling admitted dependency vulnerabilities for `Robbie-Palmer/hq` must follow
 [`docs/runbooks/agent-coordinator-hq-delivery.md`](docs/runbooks/agent-coordinator-hq-delivery.md).
-That contract defines the checks, merge policy, production proof, rollback path,
-and attention boundary. A merged pull request is not completion evidence.
+That contract covers pull-request authority, merge policy, and proof and rollback
+for each affected production target. A merged pull request alone does not close an incident.
 
 ## Protected Preview QA
 

@@ -40,6 +40,9 @@ on:
         default: ""
         type: string
     secrets:
+      CLOUDFLARE_R2_CREDENTIALS:
+        description: Optional managed R2 credential bundle for backup operations
+        required: false
       DOPPLER_TOKEN:
         description: Config-scoped token for secret_config_ref
         required: true
@@ -83,9 +86,14 @@ jobs:
           name: ${{ inputs.plan_artifact }}
           path: ${{ inputs.operations_root }}/operations/evidence
 
+      - name: Install finance Worker tooling before loading deployment credentials
+        if: inputs.operations_root == 'infra/personal-finance' && (inputs.action == 'production-apply' || inputs.action == 'production-rollback' || inputs.action == 'preview-up' || inputs.action == 'preview-cleanup')
+        run: mise run //workers/personal-finance-api:install
+
       - name: Run generated operation
         env:
           ACTION: ${{ inputs.action }}
+          CLOUDFLARE_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_R2_CREDENTIALS }}
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           EXPECTED_PLAN_SHA256: ${{ inputs.expected_plan_sha256 }}
           OPERATIONS_GITHUB_ENVIRONMENT: ${{ inputs.github_environment }}

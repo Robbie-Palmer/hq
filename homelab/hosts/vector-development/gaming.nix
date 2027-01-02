@@ -4,9 +4,23 @@ let
   rpcs3Package = pkgs.callPackage ../../packages/rpcs3-appimage.nix { };
   cemuPackage = pkgs.cemu.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
-      (pkgs.fetchurl {
-        url = "https://patch-diff.githubusercontent.com/raw/cemu-project/Cemu/pull/1519.patch";
-        hash = "sha256-GvJziMhumc0r/AU1UtjgaDx3xwUn32KNkJ3rSrwFaAM=";
+      # Cemu PR 1519 is a three-commit series. Fetch each commit separately so
+      # patch normalization preserves their application order.
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/71c9faaba83a25510300dd528ab3fb1db3e0fb01.patch";
+        hash = "sha256-3XGIBR6hJllf0YBxI9LMuyme8JjHu+8J73UqObYGDfQ=";
+        excludes = [
+          "src/resource/icons8_hotkeys.ico"
+          "src/resource/icons8_hotkeys.png"
+        ];
+      })
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/31ab6b8164755f0759b933647e3d43a166a9ed0b.patch";
+        hash = "sha256-FkDqTuGNexkXc4PwnIMYlW/p0/quKbnuYJpPpev431Y=";
+      })
+      (pkgs.fetchpatch {
+        url = "https://github.com/cemu-project/Cemu/commit/d61727782fa472b9c664a23a0c9ab42a63c9d0ec.patch";
+        hash = "sha256-BSC6gSDHjYRIwogzNgAqZ3r8JtVHI2cBtuhPX0HzA5w=";
       })
       ./patches/cemu-toggle-fast-forward-2x.patch
     ];
@@ -14,11 +28,14 @@ let
   xeniaCanary = pkgs.callPackage ../../packages/xenia-canary.nix { };
   xeniaCanaryWindows = pkgs.callPackage ../../packages/xenia-canary-windows.nix { };
   xeniaProfileXuid = "E0300000C06C287C";
+  ps1BiosSha256 = "ab05d7bed4980fe1ddde6828b10b4968ab63d3f75dee3ef1deda16391ec29fb5";
   xeniaCanaryProton = pkgs.writeShellApplication {
     name = "xenia-canary-proton";
     runtimeInputs = [
+      pkgs.coreutils
       pkgs.umu-launcher
       pkgs.systemd
+      pkgs.util-linux
       xeniaCanaryWindows
     ];
     runtimeEnv = {
@@ -32,10 +49,10 @@ let
   };
   retroarchPackage = pkgs.retroarch.withCores (
     cores: with cores; [
+      beetle-psx
       flycast
       melondsds
       mupen64plus
-      pcsx-rearmed
       play
     ]
   );
@@ -253,10 +270,10 @@ let
     })
     (mkSteamRomParser {
       id = "vector-playstation";
-      title = "PlayStation - RetroArch - PCSX-ReARMed HLE";
+      title = "PlayStation - RetroArch - Beetle PSX";
       category = "PlayStation";
       emulator = "${retroarchPackage}/bin/retroarch";
-      arguments = "--appendconfig \"${retroArchCouchHotkeys}|${retroArchPs1Controller}\" -f -L ${retroarchPackage}/lib/retroarch/cores/pcsx_rearmed_libretro.so \"\${filePath}\"";
+      arguments = "--appendconfig \"${retroArchCouchHotkeys}|${retroArchPs1Controller}\" -f -L ${retroarchPackage}/lib/retroarch/cores/mednafen_psx_libretro.so \"\${filePath}\"";
       directory = "${romDirectory}/psx";
       glob = "**/\${title}@(.ccd|.CCD|.chd|.CHD|.cue|.CUE|.m3u|.M3U|.pbp|.PBP|.toc|.TOC)";
     })
@@ -470,6 +487,7 @@ let
       coreutils
       evsieve
       findutils
+      util-linux
     ];
     text = builtins.readFile ./scripts/remap-gaming-controller.bash;
   };
@@ -482,6 +500,14 @@ let
       util-linux
     ];
     text = builtins.readFile ./scripts/configure-emulator-fast-forward.bash;
+  };
+  ps1EmulationConfig = pkgs.writeShellApplication {
+    name = "vector-development-configure-ps1-emulation";
+    runtimeInputs = with pkgs; [
+      coreutils
+      findutils
+    ];
+    text = builtins.readFile ./scripts/configure-ps1-emulation.bash;
   };
   gamingControllerUdevRules = pkgs.writeTextFile {
     name = "vector-8bitdo-remap-udev-rules";
@@ -497,6 +523,9 @@ let
   );
   retroArchPs1Controller = pkgs.writeText "retroarch-ps1-controller.cfg" (
     builtins.readFile ./configs/retroarch-ps1-controller.cfg
+  );
+  retroArchBeetlePs1Options = pkgs.writeText "Beetle PSX.opt" (
+    builtins.readFile ./configs/retroarch-beetle-psx.opt
   );
   dolphinGameCubeControllerConfig = pkgs.writeText "dolphin-gcpad-8bitdo.ini" (
     builtins.readFile ./configs/dolphin-gcpad-8bitdo.ini
@@ -566,7 +595,7 @@ in
     after = [ "systemd-udev-settle.service" ];
     serviceConfig = {
       Type = "simple";
-      ExecStart = "${gamingControllerRemap}/bin/vector-development-remap-gaming-controller ${currentSteamGameExit}/bin/vector-development-exit-current-steam-game";
+      ExecStart = "${gamingControllerRemap}/bin/vector-development-remap-gaming-controller ${currentSteamGameExit}/bin/vector-development-exit-current-steam-game /run/user/1001/vector-xenia-fast-forward";
       Restart = "on-failure";
       RestartSec = 2;
     };
@@ -592,6 +621,29 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${emulatorFastForwardConfig}/bin/vector-development-configure-emulator-fast-forward /home/gaming";
+        RemainAfterExit = true;
+      };
+    };
+
+    ps1-emulation-config = {
+      description = "Configure accurate PS1 emulation and migrate memory cards";
+      wantedBy = [ "graphical-session.target" ];
+      before = [
+        "steam-big-picture.service"
+        "steam-rom-library.service"
+      ];
+      partOf = [ "graphical-session.target" ];
+      restartTriggers = [
+        ps1EmulationConfig
+        retroArchBeetlePs1Options
+      ];
+      unitConfig.ConditionUser = "gaming";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = [
+          "${ps1EmulationConfig}/bin/vector-development-configure-ps1-emulation /home/gaming ${ps1BiosSha256}"
+          "${pkgs.coreutils}/bin/install -D --mode=0600 ${retroArchBeetlePs1Options} '/home/gaming/.config/retroarch/config/Beetle PSX/Beetle PSX.opt'"
+        ];
         RemainAfterExit = true;
       };
     };
@@ -652,6 +704,7 @@ in
       wantedBy = [ "graphical-session.target" ];
       after = [
         "graphical-session.target"
+        "ps1-emulation-config.service"
         "vector-gaming-display.service"
       ];
       before = [ "steam-big-picture.service" ];
@@ -659,7 +712,7 @@ in
       unitConfig.ConditionUser = "gaming";
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions} ${rugratsSteamArtwork}";
+        ExecStart = "${steamRomLibrary}/bin/vector-development-steam-rom-library ${steamRomManagerConfigurations} ${steamRomManagerSettings} ${melonDsOptions} ${rugratsSteamArtwork} ${ps1BiosSha256}";
         RemainAfterExit = true;
       };
     };
@@ -674,11 +727,13 @@ in
       ];
       wants = [
         "emulator-fast-forward-config.service"
+        "ps1-emulation-config.service"
         "vector-gaming-display.service"
       ];
       after = [
         "emulator-fast-forward-config.service"
         "graphical-session.target"
+        "ps1-emulation-config.service"
         "rpcs3-controller-config.service"
         "steam-rom-library.service"
         "vector-gaming-display.service"

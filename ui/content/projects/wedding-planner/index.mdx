@@ -21,13 +21,13 @@ platform_layers:
 
 This is a place for the wedding decisions that need more than a checklist. It matches guests to beds, rooms and cottages while respecting who is comfortable sharing and working out fair costs. The same guest list and confirmed couples feed a table planner. A shared music list collects guest requests without handing over the final DJ brief.
 
-The current UI keeps private planning data in the browser while the authenticated API and relational persistence path are built. It does not yet sync with Joy, finance systems, or other third-party services.
+Start with a blank plan, explore a fictional wedding or import a JSON backup. Readiness shows who is coming, who needs a room and who still needs a seat. Open a group to jump to the guest or planning step that needs attention. Choose which checks matter for each milestone in [milestone settings](/wedding-planner/readiness/settings).
 
 [Open the planner](/wedding-planner)
 
-Try the sample with fictional guests or import a JSON plan to start, and export a backup if you want to move it to another browser. Accommodation and table choices do not sync between devices in the current UI. Music suggestions and votes use a separate guest link, while moderation stays in the private planner.
+Sign in with an approved Google account to open your plan. Changes save automatically to PostgreSQL, so you can pick up where you left off on another device. Exports lets you download a private JSON backup or restore one. Guests with a playlist invitation can suggest songs and vote. Only the signed-in owner can moderate the playlist or see the rest of the plan.
 
-The shared guest model records attendance, invitations, couples and wedding roles independently of sleeping arrangements. Both planners use a domain package, with a repository for saving plans and adapters for browser storage and optimisation. Current versioned backups load through the same domain parser used by browser storage. Guests can be bridesmaids, groomsmen, parents of the bride or groom, and other wedding-party members. Their roles are separate from top-table placement and accommodation payments.
+The shared guest model records attendance, invitations, couples and wedding roles independently of sleeping arrangements. Both planners use a domain package, with adapters for persistence and optimisation. Backup imports and server responses use the same plan validation rules. Guests can be bridesmaids, groomsmen, parents of the bride or groom, and other wedding-party members. Their roles are separate from top-table placement and accommodation payments.
 
 The accommodation planner records shared bed groups and allows individual sharing choices at bed, room and cottage level. Couples can choose separate beds while remaining a couple for table seating. It allocates higher priority guests to the included Riverside suites before cottages. The room plan separates rent already paid, rent still due, guest reimbursements and the couple's final cost.
 
@@ -40,19 +40,19 @@ The music planner groups songs by moments such as arrivals, dinner, first dance 
 | Route or capability                                         | Decision | MVP treatment                                                                                                     |
 | ----------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
 | `/wedding-planner`                                          | Keep     | Redirects to the private readiness overview.                                                                      |
-| `/wedding-planner/readiness`                                | Keep     | Readiness overview with links to the workflow that resolves each issue.                                           |
+| `/wedding-planner/readiness`                                | Keep     | Read-only overview with grouped issues and links to the relevant guest or workflow.                               |
 | `/wedding-planner/guests`                                   | Keep     | Guest directory with the selected guest represented in the URL.                                                   |
 | `/wedding-planner/accommodation/*`                          | Keep     | Stable steps for beds, sharing, inventory, room costs and the calculated room plan.                               |
 | `/wedding-planner/seating`                                  | Keep     | Seating inputs, calculation, manual adjustments and handoff exports.                                              |
 | `/wedding-planner/music`                                    | Keep     | Private moderation and DJ brief workflow.                                                                         |
-| `/wedding-planner/exports`                                  | Keep     | JSON backup and import workflow for private planning data.                                                        |
+| `/wedding-planner/exports`                                  | Keep     | JSON backups and confirmed imports for the signed-in owner.                                                       |
 | Guest directory, attendance, couples and wedding roles      | Keep     | One guest record feeds accommodation and seating.                                                                 |
 | Accommodation preferences, inventory and room allocation    | Keep     | Includes prices, payer choices, amounts paid, guest contributions, cancellations and refunds for accommodation.   |
 | Seating calculation, saved plans and room layout            | Keep     | Supports manual locks and venue layout changes.                                                                   |
 | Readiness milestones and configurable checks                | Keep     | Tracks wedding-specific guest, accommodation, seating and export decisions without becoming a general task list.  |
 | Collaborative music planning                                | Keep     | The couple moderates requests and votes, then exports a DJ brief.                                                 |
-| `/wedding-planner/playlist` and `/api/wedding-playlists/*`  | Keep     | The separate guest link stores only playlist data and uses invite and admin tokens.                               |
-| JSON backups and venue, caterer and floor-plan exports      | Keep     | Backups remain the transfer mechanism for private planning data.                                                  |
+| `/wedding-planner/playlist` and `/api/wedding-plans/v1/*`   | Keep     | Guest links use an invite token. The versioned API checks the owner and moderation token for private edits.       |
+| JSON backups and venue, caterer and floor-plan exports      | Keep     | Backups keep a portable copy of private planning data.                                                            |
 | Whole-wedding budgets and a general finance ledger          | Defer    | Accommodation money stays with the room plan. The UI does not expose commitment or payment IDs from another tool. |
 | Generic tasks, assignees and project-management workflows   | Defer    | Readiness stays tied to facts already held by the wedding plan.                                                   |
 | Joy import/export, live sync and other service integrations | Defer    | The package does not publish the unfinished adapter and the UI makes no sync claim.                               |

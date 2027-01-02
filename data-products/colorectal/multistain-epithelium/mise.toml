@@ -1,0 +1,28 @@
+[tools]
+python = "3.12"
+
+[task_config]
+includes = ["../../tasks.toml", "../../dvc-tasks.toml"]
+
+[tasks."verify:metadata"]
+description = "Verify pinned publisher metadata without downloading dataset archives"
+depends = ["sync"]
+run = "uv run --locked colorectal-multistain-source verify-metadata"
+
+[tasks.index]
+description = "Index publisher ZIP directories without downloading image or mask payloads"
+depends = ["verify:metadata"]
+run = "uv run --locked colorectal-multistain-source index"
+
+[tasks.acquire]
+description = "Acquire one pinned original artifact by manifest ID after explicit selection"
+depends = ["sync"]
+run = "uv run --locked colorectal-multistain-source acquire"
+
+[tasks.repro]
+description = "Reproduce metadata and native references through DVC without archive payloads"
+run = "bash ../../../ml-pipelines/scripts/dvc.sh repro verify_metadata index_native_references"
+
+[tasks.check]
+description = "Run deterministic colorectal multistain source checks"
+depends = ["lint", "typecheck", "test:coverage"]

@@ -48,6 +48,15 @@ blueprint:
             type: part_of
         source_paths:
           - packages/finance-portfolio
+      - id: component:personal-finance-app/finance-tax-monitor
+        kind: component
+        name: Finance tax monitor
+        project: project:personal-finance-app
+        relations:
+          - target: system:personal-finance-app/application
+            type: part_of
+        source_paths:
+          - workers/finance-tax-monitor
       - id: component:personal-finance-app/finance-tax-rules
         kind: component
         name: Finance tax rules
@@ -102,6 +111,15 @@ blueprint:
             type: part_of
         source_paths:
           - packages/planning-case-domain
+      - id: component:personal-finance-app/publication
+        kind: component
+        name: Personal Finance App publication
+        project: project:personal-finance-app
+        relations:
+          - target: system:personal-finance-app/application
+            type: part_of
+        source_paths:
+          - ui/content/projects/personal-finance-app
       - id: component:personal-finance-app/web
         kind: component
         name: Asset Tracker
@@ -127,7 +145,9 @@ blueprint:
         - packages/personal-finance-contracts
         - packages/personal-finance-data
         - packages/planning-case-domain
+        - ui/content/projects/personal-finance-app
         - ui/personal-finance-app
+        - workers/finance-tax-monitor
         - workers/personal-finance-api
   components:
     - id: finance-housing-indices
@@ -230,6 +250,27 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
+    - id: finance-tax-monitor
+      kind: worker
+      name: Finance tax monitor
+      path: workers/finance-tax-monitor
+      stable_id: component:personal-finance-app/finance-tax-monitor
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
     - id: finance-tax-rules
       kind: typescript-package
       name: Finance tax rules
@@ -357,6 +398,33 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
+    - id: publication
+      kind: project-content
+      name: Personal Finance App publication
+      path: ui/content/projects/personal-finance-app
+      stable_id: component:personal-finance-app/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
     - id: web
       kind: standalone-ui
       name: Asset Tracker
@@ -384,7 +452,7 @@ blueprint:
         - disposition: delegated
           name: typecheck-or-compile
           target: //ui:finance:typecheck
-  effective_at: 2026-11-06 18:44:00+00:00
+  effective_at: 2027-01-01 13:30:00+00:00
   fulfillment_checkpoints:
     - action: Configure AGE_RECIPIENT for
         database-backup-restore-encrypted-archives-2026-09-29
@@ -782,6 +850,7 @@ blueprint:
       - packages/planning-case-domain
       - ui/content/projects/personal-finance-app
       - ui/personal-finance-app
+      - workers/finance-tax-monitor
       - workers/personal-finance-api
     structural_edits:
       - .mise.toml#monorepo.config_roots
@@ -859,6 +928,7 @@ blueprint:
         deploy: mise //infra/personal-finance:deploy:production
         github_environment: production-personal-finance
         migrate: mise //infra/personal-finance:db:migrate:production
+        plan_github_environment: production-personal-finance-plan
         plan_secret_config_ref: doppler://personal-finance/ops
         rollback: mise //infra/personal-finance:rollback:production
         smoke: mise //infra/personal-finance:smoke:production
@@ -1043,6 +1113,13 @@ blueprint:
       slot: identity.authentication-library
       source: default
       value: better-auth
+    - decision: personal-engineering-platform:049-cedar-authorization-engine
+      id: identity-authorization-engine-cedar-2026-11-07
+      kind: technology
+      layer: identity
+      slot: identity.authorization-engine
+      source: default
+      value: cedar
     - decision: personal-engineering-platform:034-identity-and-access-capability-contracts
       id: identity-authorization-policy-server-side-resource-rules-2026-10-15
       kind: policy

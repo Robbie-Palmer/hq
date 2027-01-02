@@ -340,11 +340,30 @@ run "cloudflare_token_bootstrap_is_restricted" {
       github_repository_environment.managed["hq/production-cloudflare-token-bootstrap"].reviewers[0].users == toset([8760191]) &&
       github_repository_environment.managed["hq/production-cloudflare-token-bootstrap"].deployment_branch_policy[0].custom_branch_policies == true
     )
-    error_message = "Cloudflare token provisioning must require a reviewer and the main branch."
+    error_message = "Cloudflare token provisioning must require a reviewer and explicit branch policies."
   }
 
   assert {
-    condition     = github_repository_environment_deployment_policy.managed["hq/production-cloudflare-token-bootstrap/main"].branch_pattern == "main"
-    error_message = "Cloudflare token provisioning must be restricted to main."
+    condition = (
+      github_repository_environment_deployment_policy.managed["hq/production-cloudflare-token-bootstrap/main"].branch_pattern == "main" &&
+      github_repository_environment_deployment_policy.managed["hq/production-cloudflare-token-bootstrap/refs/pull/*/merge"].branch_pattern == "refs/pull/*/merge"
+    )
+    error_message = "Cloudflare token provisioning must be restricted to reviewed main and pull-request runs."
+  }
+}
+
+run "wedding_planner_production_boundary" {
+  command = plan
+
+  assert {
+    condition = (
+      !contains(keys(doppler_project.managed), "wedding-planner") &&
+      doppler_config.managed["personal-site/ops/ops_wedding_planner_prd"].name == "ops_wedding_planner_prd" &&
+      !doppler_environment.managed["personal-site/ops"].personal_configs &&
+      !contains(local.unimported_doppler_config_ids, "personal-site/ops/ops_wedding_planner_prd") &&
+      github_repository_environment.managed["hq/production-wedding-planner"].reviewers[0].users == toset([8760191]) &&
+      github_repository_environment_deployment_policy.managed["hq/production-wedding-planner/main"].branch_pattern == "main"
+    )
+    error_message = "Wedding Planner needs its own production credentials and a reviewed main-only deployment."
   }
 }

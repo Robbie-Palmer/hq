@@ -672,6 +672,13 @@ function payJob(
   depositPension(math, row, job, pension);
 }
 
+// Dated plans pay retained jobs on the statement date. Callers may instead
+// fold pay into period.netIncome and clear work when they do not need the
+// original employment windows.
+function statementJobs(plan: HouseholdPlan): WorkPeriod[] | undefined {
+  return plan.periods ? [] : undefined;
+}
+
 function applyWork(
   math: Arithmetic,
   plan: HouseholdPlan,
@@ -680,10 +687,7 @@ function applyWork(
   surplus: string | undefined,
   pension: string | undefined,
 ) {
-  // A dated split needs the job to quote contributions, but the money is
-  // unavailable to bills before payday.
-  const onStatement: WorkPeriod[] | undefined = plan.periods && plan.savingPolicy ? [] : undefined;
-  const active = { saving: false, coverInstalments: false, onStatement };
+  const active = { saving: false, coverInstalments: false, onStatement: statementJobs(plan) };
   if (month(row.date) >= month(plan.retirementDate)) return active;
   active.saving = true;
   for (const job of plan.work) {
@@ -1436,9 +1440,7 @@ export function fundingOptions({
   plan: HouseholdPlan;
   today: string;
 }) {
-  if (plan.periods)
-    throw new Error("Use a monthly scenario to compare funding choices.");
-  const dates = forecastMonths(plan);
+  const dates = plan.periods?.map((period) => period.date) ?? forecastMonths(plan);
   const future = dates.filter((d) => d >= today);
   const original = projectHousehold(plan);
   const gap = (rows: HouseholdMonth[]) =>
@@ -1471,8 +1473,10 @@ export function fundingOptions({
   };
   const start = future[0];
   if (!start || first.date < start) return { stressed, problem };
-  const earning = future.filter(
-    (date) => month(date) < month(plan.retirementDate),
+  const earning = future.filter((date) =>
+    plan.periods
+      ? date < plan.retirementDate
+      : month(date) < month(plan.retirementDate),
   );
   const destination = prepare(trial).surplus;
   const cash = trial.accounts.some(
@@ -1481,29 +1485,58 @@ export function fundingOptions({
   const extra =
     cash && earning.length
       ? leastWholeAmount(
-          (amount) => ({
-            ...trial,
-            flows: [
-              ...trial.flows,
-              ...earning.map((date) => ({
-                date,
-                amount,
-                label: "Extra net income",
-              })),
-            ],
-          }),
+          (amount) => {
+            const receipts = new Set(earning);
+            return {
+              ...trial,
+              periods: trial.periods?.map((period) => {
+                if (!receipts.has(period.date)) return period;
+                const receipt = {
+                  date: period.date,
+                  amount,
+                  label: "Extra net income",
+                };
+                const at = period.flows.findIndex(
+                  (flow) => flow.date >= period.date,
+                );
+                const index = at < 0 ? period.flows.length : at;
+                return {
+                  ...period,
+                  flows: [
+                    ...period.flows.slice(0, index),
+                    receipt,
+                    ...period.flows.slice(index),
+                  ],
+                };
+              }),
+              flows: trial.periods
+                ? trial.flows
+                : [
+                    ...trial.flows,
+                    ...earning.map((date) => ({
+                      date,
+                      amount,
+                      label: "Extra net income",
+                    })),
+                  ],
+            };
+          },
           1_000_000_000,
         )
       : null;
   const monthly = trial.annualSpending / 12;
   const reduction = leastWholeAmount(
-    (amount) => ({
-      ...trial,
-      monthlySpendingFactors: dates.map((date, i) => {
-        const factor = trial.monthlySpendingFactors?.[i] ?? 1;
-        return date < start ? factor : factor * (1 - amount / monthly);
-      }),
-    }),
+    (amount) => {
+      const factor = 1 - amount / monthly;
+      return {
+        ...trial,
+        periods: spendingPeriods(trial, factor, start),
+        monthlySpendingFactors: dates.map((date, i) => {
+          const current = trial.monthlySpendingFactors?.[i] ?? 1;
+          return date < start ? current : current * factor;
+        }),
+      };
+    },
     Math.floor(monthly),
   );
   return {

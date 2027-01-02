@@ -1,0 +1,19 @@
+[tools]
+python = "3.12"
+
+[task_config]
+includes = ["../../tasks.toml", "../../dvc-tasks.toml"]
+
+[tasks.verify]
+description = "Publish the deterministic Data Release 46.0 metadata fixture"
+depends = ["sync"]
+run = "uv run --locked gdc-tcga-image-genomics verify"
+
+[tasks.refresh]
+description = "Refresh the full pinned-release open metadata product"
+depends = ["sync"]
+run = "uv run --locked gdc-tcga-image-genomics refresh"
+
+[tasks.check]
+description = "Run deterministic GDC TCGA product checks"
+depends = ["lint", "typecheck", "test:coverage"]

@@ -1,0 +1,34 @@
+stages:
+  verify_metadata:
+    cmd: uv run --locked colorectal-multistain-source verify-metadata
+    deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
+      - .python-version
+      - ../../../packages/data-artifacts/pyproject.toml
+      - manifest.json
+      - pyproject.toml
+      - src/colorectal_multistain_source
+      - ../../../uv.lock
+    outs:
+      - outputs/metadata-verification.json
+
+  index_native_references:
+    cmd: uv run --locked colorectal-multistain-source index
+    deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
+      - ../../../packages/data-artifacts/pyproject.toml
+      - manifest.json
+      - outputs/metadata-verification.json
+      - pyproject.toml
+      - src/colorectal_multistain_source
+      - ../../../uv.lock
+    outs:
+      - outputs/native-index.jsonl
+    metrics:
+      - outputs/source-metrics.json

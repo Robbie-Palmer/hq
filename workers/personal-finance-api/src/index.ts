@@ -1,5 +1,5 @@
 import { FundIsin } from "personal-finance-contracts/fund-market";
-import { createRuntimeDatabase, closeRuntimeDatabase } from "personal-finance-data";
+import { purgeExpiredDemos, createRuntimeDatabase, closeRuntimeDatabase } from "personal-finance-data";
 import { fundMarket } from "./fund-market";
 import { type Bindings, createRuntimeApp } from "./runtime";
 
@@ -11,9 +11,16 @@ type RefreshBindings = Pick<
 >;
 
 async function refreshMarket(env: RefreshBindings) {
-  if (!env.FUND_MARKET_USER_ID || (!env.FUNDFACTS_API_KEY && !env.EODHD_API_TOKEN)) return;
+  const refresh = env.FUND_MARKET_USER_ID && (env.FUNDFACTS_API_KEY || env.EODHD_API_TOKEN);
+  if (!refresh && !env.HYPERDRIVE && !env.DATABASE_URL) return;
   const { db, client } = createRuntimeDatabase(env);
   try {
+    if (env.HYPERDRIVE || env.DATABASE_URL) {
+      while (await purgeExpiredDemos(db) === 100) {
+        // Commit between batches so we never hold locks on the entire backlog.
+      }
+    }
+    if (!refresh) return;
     // Scheduled and interactive reads use the same durable provider quotas.
     for (const isin of FundIsin.options) {
       const result = await fundMarket(db, isin, env);

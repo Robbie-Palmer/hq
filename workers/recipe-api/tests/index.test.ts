@@ -2650,21 +2650,24 @@ const dbMock = vi.hoisted(() => {
         (query.includes("::timestamptz") ? 3 : 0) +
         (query.includes("limit ") ? 1 : 0);
       const filterParams = params.slice(0, params.length - trailingParams);
+      const slugCount = query.match(/"slug" in \(([^)]+)\)/)?.[1]?.split(",").length ?? 0;
+      const selectedSlugs = slugCount ? filterParams.slice(-slugCount) : undefined;
       const publicVisibility = filterParams[0] as string | undefined;
       const ownerUserId = filterParams[1] as string | undefined;
       const householdVisibilityIndex = filterParams.indexOf("household");
       const householdUserIds =
         householdVisibilityIndex >= 0
-          ? new Set(filterParams.slice(householdVisibilityIndex + 1))
+          ? new Set(filterParams.slice(householdVisibilityIndex + 1, filterParams.length - slugCount))
           : new Set();
 
       return paginatedRecipeRows(
         state.recipes.filter(
           (recipe) =>
-            recipe.visibility === publicVisibility ||
+            (!selectedSlugs || selectedSlugs.includes(recipe.slug)) &&
+            (recipe.visibility === publicVisibility ||
             recipe.userId === ownerUserId ||
             (recipe.visibility === "household" &&
-              householdUserIds.has(recipe.userId)),
+              householdUserIds.has(recipe.userId))),
         ),
         query,
         params,
@@ -3151,7 +3154,7 @@ function sessionFor(user: {
       id: `session-${user.id}`,
       token: `token-${user.id}`,
       userId: user.id,
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       createdAt: dbMock.date,
       updatedAt: dbMock.date,
     },
@@ -5668,6 +5671,26 @@ describe("recipe profile bootstrap", () => {
     expect(body.diet.profile.recipeMatchMode).toBe("hide");
     expect(body.diet.options.presets).toHaveLength(2);
     expect(body.unreadNotificationCount).toBe(0);
+
+    const saved = await app.request("/api/profile/recipe-box", {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+      body: JSON.stringify({ recipeSlugs: [] }),
+    }, env);
+    expect(saved.status).toBe(200);
+    const refreshed = await app.request("/api/profile/bootstrap", {}, env);
+    const completed = (await refreshed.json()) as typeof body;
+    expect(completed.recipeBox.readableRecipes).toEqual([]);
+    expect(completed.recipeBox.ownedRecipes).toHaveLength(1);
+    dbMock.state.recipeBoxItems.push({ userId: "owner-user", recipeSlug: "public-pasta" });
+    dbMock.state.recipes.push({
+      id: "unselected", slug: "public-salad", title: "Public Salad",
+      description: null, body: null, userId: "other-user", visibility: "public",
+      createdAt: dbMock.date, updatedAt: dbMock.date,
+    });
+    const selected = await app.request("/api/profile/bootstrap", {}, env);
+    const payload = (await selected.json()) as typeof body;
+    expect(payload.recipeBox.readableRecipes.map((recipe) => recipe.slug)).toEqual(["public-pasta"]);
   });
 });
 
@@ -8192,7 +8215,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8235,7 +8258,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8282,7 +8305,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8442,7 +8465,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8473,7 +8496,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8506,7 +8529,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8540,7 +8563,7 @@ describe("household membership flows", () => {
       email: "member@example.test",
       role: "member",
       status: "accepted",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8573,7 +8596,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "pending",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });
@@ -8607,7 +8630,7 @@ describe("household membership flows", () => {
       email: "outsider@example.test",
       role: "member",
       status: "accepted",
-      expiresAt: new Date("2027-01-02T00:00:00.000Z"),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       inviterId: "owner-user",
       createdAt: dbMock.date,
     });

@@ -41,6 +41,8 @@ jobs:
           TF_VAR_cf_images_account_hash: ${{ vars.CF_IMAGES_ACCOUNT_HASH }}
           TF_VAR_posthog_key: ${{ vars.POSTHOG_KEY }}
           TF_VAR_github_token: ${{ secrets.MISE_GITHUB_TOKEN }}
+          WEDDING_PLANNER_PRODUCTION_PROXY: ${{ secrets.WEDDING_PLANNER_PRODUCTION_PROXY }}
+          WEDDING_PLANNER_PREVIEW_PROXY: ${{ secrets.WEDDING_PLANNER_PREVIEW_PROXY }}
           PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID }}
           PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET }}
           PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID }}
@@ -59,6 +61,11 @@ jobs:
           working-directory: ./infra/public-platform
           skip-comment: true
 
+      - name: Block deletions and replacements in the deployment plan
+        run: mise run //infra/public-platform:check:automatic-plan
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+
       - name: Terraform Apply
         run: mise run //infra/public-platform:apply
         env:
@@ -67,6 +74,8 @@ jobs:
           TF_VAR_cf_images_account_hash: ${{ vars.CF_IMAGES_ACCOUNT_HASH }}
           TF_VAR_posthog_key: ${{ vars.POSTHOG_KEY }}
           TF_VAR_github_token: ${{ secrets.MISE_GITHUB_TOKEN }}
+          WEDDING_PLANNER_PRODUCTION_PROXY: ${{ secrets.WEDDING_PLANNER_PRODUCTION_PROXY }}
+          WEDDING_PLANNER_PREVIEW_PROXY: ${{ secrets.WEDDING_PLANNER_PREVIEW_PROXY }}
           PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_ID }}
           PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET: ${{ secrets.PERSONAL_FINANCE_PRODUCTION_ACCESS_CLIENT_SECRET }}
           PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID: ${{ secrets.PERSONAL_FINANCE_PREVIEW_ACCESS_CLIENT_ID }}

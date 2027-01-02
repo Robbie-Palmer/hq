@@ -23,6 +23,7 @@ import {
   latestValuedBalances,
 } from "./portfolioValuation";
 import {
+  type ConvertedMortgageSchedule,
   portfolioMortgagePlan,
   type TrackedMortgage,
 } from "./projectionMortgage";
@@ -91,6 +92,8 @@ export type PortfolioFinancialIndependence = {
   mortgageCashFlow: MortgageCashFlowSummary | null;
   /** Dated payments for open mortgages in the plan currency. */
   mortgages: TrackedMortgage[];
+  /** Converted schedules for every mortgage with usable terms. */
+  mortgageSchedules?: ConvertedMortgageSchedule[];
   mortgagePaymentsInTodaysMoney?: MortgagePayment[];
   /** Signed, unsettled one-offs in the same base currency as the projection. */
   scheduledCashFlows?: readonly { date: string; amount: number }[];
@@ -1087,6 +1090,7 @@ type FiInput = {
   /** Live compensation uses the same account forecast as Job moves. */
   household?: {
     repository: AssetTrackerRepository;
+    openingBalances?: ReadonlyMap<string, number>;
     annualExpenditure: number;
   };
   scheduled?: readonly { date: string; amount: number }[];
@@ -1249,12 +1253,47 @@ type FiBasis = Pick<
   | "annualExpenditureAfterMortgage"
 >;
 
-function projectFiPath(
+export type FiChange =
+  | { kind: "spending"; monthly: number }
+  | { kind: "balance"; accountId: string; amount: number };
+
+function fiStartingPosition(
   repository: AssetTrackerRepository,
   startDate: string,
   basis: FiBasis,
+  change?: FiChange,
 ) {
-  const { fiCapital: capital, expectedRealReturn: growth, target } = basis;
+  const openingBalances =
+    change?.kind === "balance" ? latestValuedBalances(repository) : undefined;
+  if (change?.kind === "balance" && openingBalances?.has(change.accountId)) {
+    openingBalances.set(change.accountId, change.amount);
+  }
+  const opening = openingBalances
+    ? fiOpeningAssets(repository, openingBalances, startDate)
+    : null;
+  const capital = opening ? opening.balance : basis.fiCapital;
+  const growth = opening ? opening.realReturn : basis.expectedRealReturn;
+  return { openingBalances, capital, growth };
+}
+
+// A correction changes the opening position or future spending only. Rewriting
+// historical snapshots here would also change inferred past saving and spending.
+export function projectFiPath(
+  repository: AssetTrackerRepository,
+  startDate: string,
+  basis: FiBasis,
+  change?: FiChange,
+) {
+  const { openingBalances, capital, growth } = fiStartingPosition(
+    repository,
+    startDate,
+    basis,
+    change,
+  );
+  const spendingChange = change?.kind === "spending" ? change.monthly * 12 : 0;
+  const rate = repository.settings.withdrawalRate ?? DEFAULT_WITHDRAWAL_RATE;
+  const target =
+    basis.target == null ? null : basis.target + spendingChange / rate;
   const mortgage = basis.mortgageCashFlow;
   const spending = mortgage
     ? basis.annualExpenditureAfterMortgage
@@ -1266,7 +1305,7 @@ function projectFiPath(
     growth == null ||
     basis.fiAnnualSavings == null ||
     spending == null ||
-    spending < 0
+    spending + spendingChange < 0
   )
     return { projection: [], projectedFiDate: null, yearsToFi: null };
   return buildFiProjection({
@@ -1275,14 +1314,18 @@ function projectFiPath(
     target,
     expectedRealReturn: growth,
     annualSavings:
-      basis.fiAnnualSavings + (mortgage?.annualRequiredCashFlow ?? 0),
+      basis.fiAnnualSavings -
+      spendingChange +
+      (mortgage?.annualRequiredCashFlow ?? 0),
     payments: basis.mortgagePaymentsInTodaysMoney ?? [],
     mortgageReserve: basis.mortgageReserve ?? 0,
     scheduled: basis.scheduledCashFlows,
     household: basis.currentCompensation
       ? {
           repository,
-          annualExpenditure: spending + (mortgage?.annualEconomicCost ?? 0),
+          openingBalances: openingBalances ?? undefined,
+          annualExpenditure:
+            spending + spendingChange + (mortgage?.annualEconomicCost ?? 0),
         }
       : undefined,
   });
@@ -1454,6 +1497,7 @@ export function getPortfolioFinancialIndependence(
     spendingBasis: selectedSpending.basis,
     mortgageCashFlow,
     mortgages: mortgagePlan.mortgages,
+    mortgageSchedules: mortgagePlan.mortgageSchedules,
     mortgagePaymentsInTodaysMoney: mortgagePlan.payments,
     annualCashFlowWhileMortgage,
     annualExpenditureAfterMortgage,

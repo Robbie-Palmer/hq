@@ -1,3 +1,5 @@
+import { sumAmounts } from "finance-money";
+import { AdoptedDecisionForecastRecordSchema as SharedForecastSchema } from "personal-finance-contracts/decision-records";
 import { z } from "zod";
 import type { AssetTrackerRepository } from "./assetTrackerRepository";
 import { CurrencySchema } from "./currency";
@@ -202,6 +204,9 @@ export const AdoptedDecisionForecastRecordSchema = z.object({
   kind: z.literal("adopted-forecast"),
   title: z.string().trim().min(1),
   adoptedAt: z.iso.datetime({ offset: true }),
+  // Keep historical browser records readable even when they exceed the
+  // shared API limits. Only the new projection needs its shared validator.
+  fiProjection: SharedForecastSchema.shape.fiProjection,
   calculationVersion: z.string().trim().min(1),
   selectedDecisions: z.array(AdoptedDecisionReferenceSchema).min(1),
   undecidedDecisions: z.array(AdoptedDecisionReferenceSchema),
@@ -333,11 +338,39 @@ export function reconcileDecisionRecord(
   });
 }
 
+// Preserve every event checkpoint and add at most one existing projection
+// per month for the next year. Never interpolate a balance between dates.
+function monthlyReviews(
+  timeline: DecisionScenarioComparison["timeline"],
+  today?: string,
+) {
+  const extra = new Set<string>();
+  if (!today) return extra;
+  const room = Math.min(
+    12,
+    4000 - timeline.filter((t) => t.isMaterialDate).length,
+  );
+  const end = new Date(today);
+  end.setUTCDate(1);
+  end.setUTCMonth(end.getUTCMonth() + 13);
+  const until = end.toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  for (const point of timeline) {
+    const month = point.date.slice(0, 7);
+    if (extra.size >= room || point.date >= until) break;
+    if (month <= today.slice(0, 7) || seen.has(month)) continue;
+    seen.add(month);
+    if (!point.isMaterialDate) extra.add(point.date);
+  }
+  return extra;
+}
+
 export function buildAdoptDecisionForecastInput(
   repository: AssetTrackerRepository,
   comparison: DecisionScenarioComparison,
   input: {
     title: string;
+    reviewFrom?: string;
     calculationVersion: string;
     reserveMonths: number | null;
   },
@@ -468,8 +501,9 @@ export function buildAdoptDecisionForecastInput(
       currency: action.currency,
     };
   });
+  const monthly = monthlyReviews(comparison.timeline, input.reviewFrom);
   const balanceCheckpoints = comparison.timeline
-    .filter(({ isMaterialDate }) => isMaterialDate)
+    .filter(({ date, isMaterialDate }) => isMaterialDate || monthly.has(date))
     .map((point) => ({
       date: point.date,
       accounts: point.accountEffects.map((account) => ({
@@ -479,7 +513,18 @@ export function buildAdoptDecisionForecastInput(
         currency: repository.settings.baseCurrency,
       })),
     }));
+  const through = comparison.timeline.at(-1)?.date;
+  const target = comparison.fiTarget;
   return AdoptDecisionForecastInputSchema.parse({
+    ...(through && target !== undefined
+      ? {
+          fiProjection: {
+            through,
+            target: target != null && target > 0 ? target : null,
+            expectedDate: comparison.goalDates.expected,
+          },
+        }
+      : {}),
     title: input.title,
     calculationVersion: input.calculationVersion,
     selectedDecisions,
@@ -517,6 +562,8 @@ export type AdoptedBalanceReconciliation = {
   observedBalance: number | null;
   observedAt: string | null;
   variance: number | null;
+  // Only available for same-currency cash after known movements reconcile.
+  cashResidual?: number;
 };
 
 export type AdoptedForecastVarianceSource = {
@@ -569,14 +616,19 @@ function firstBalanceOnOrAfter(
     .toSorted((left, right) => left.date.localeCompare(right.date))[0];
 }
 
+type DatedAction = AdoptedActionReconciliation & {
+  actuals: ReturnType<typeof actualsForAction>;
+};
+
 function reconcileAdoptedActions(
   forecast: AdoptedDecisionForecastRecord,
   repository: AssetTrackerRepository,
-): AdoptedActionReconciliation[] {
+): DatedAction[] {
   return forecast.actions.map((action) => {
     if (action.kind === "saving") {
       return {
         action,
+        actuals: [],
         actualAmount: null,
         actualDate: null,
         amountVariance: null,
@@ -586,9 +638,14 @@ function reconcileAdoptedActions(
     const actuals = actualsForAction(repository, action);
     const actualAmount =
       actuals.length === 0 ? null : settledCashFlowAmount(actuals);
-    const actualDate = actuals.at(-1)?.date ?? null;
+    const actualDate = actuals.reduce<string | null>(
+      (latest, item) =>
+        latest == null || item.date > latest ? item.date : latest,
+      null,
+    );
     return {
       action,
+      actuals,
       actualAmount,
       actualDate,
       amountVariance:
@@ -605,37 +662,41 @@ function reconcileAdoptedBalances(
   forecast: AdoptedDecisionForecastRecord,
   repository: AssetTrackerRepository,
 ): AdoptedBalanceReconciliation[] {
-  return forecast.balanceCheckpoints.flatMap((checkpoint) =>
-    checkpoint.accounts.map((account) => {
-      const observation = firstBalanceOnOrAfter(
-        repository,
-        account.accountId,
-        checkpoint.date,
-      );
-      const observedBalance =
-        observation == null
-          ? null
-          : convertAccountAmountAtDate(
-              repository,
-              account.accountId,
-              observation.balance,
-              observation.date,
-            );
-      return {
-        checkpointDate: checkpoint.date,
-        accountId: account.accountId,
-        accountName: account.accountName,
-        currency: account.currency,
-        expectedBalance: account.expectedBalance,
-        observedBalance,
-        observedAt: observation?.date ?? null,
-        variance:
-          observedBalance == null
+  return forecast.balanceCheckpoints
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+    .flatMap((checkpoint) =>
+      checkpoint.accounts.map((account) => {
+        const observation = firstBalanceOnOrAfter(
+          repository,
+          account.accountId,
+          checkpoint.date,
+        );
+        const observedBalance =
+          observation == null
             ? null
-            : observedBalance - account.expectedBalance,
-      };
-    }),
-  );
+            : convertAccountAmountAtDate(
+                repository,
+                account.accountId,
+                observation.balance,
+                observation.date,
+              );
+        return {
+          checkpointDate: checkpoint.date,
+          accountId: account.accountId,
+          accountName: account.accountName,
+          currency: account.currency,
+          expectedBalance: account.expectedBalance,
+          observedBalance,
+          observedAt: observation?.date ?? null,
+          variance:
+            observedBalance == null ||
+            observation?.date !== checkpoint.date ||
+            checkpoint.date <= forecast.adoptedAt.slice(0, 10)
+              ? null
+              : sumAmounts(observedBalance, -account.expectedBalance),
+        };
+      }),
+    );
 }
 
 function actionVarianceSources(
@@ -712,44 +773,40 @@ function householdCashFlowSources(
 }
 
 function actionBalanceEffectThrough(
-  action: AdoptedActionReconciliation,
+  { action, actuals }: DatedAction,
   balance: AdoptedBalanceReconciliation,
   repository: AssetTrackerRepository,
 ): number | null {
-  if (
-    action.action.accountId !== balance.accountId ||
-    action.action.kind === "saving"
-  ) {
+  if (action.accountId !== balance.accountId || action.kind === "saving")
     return 0;
-  }
-  const direction = action.action.kind === "receipt" ? 1 : -1;
-  const expected =
-    action.action.date > balance.checkpointDate
-      ? 0
-      : convertMoneyAtDate(
-          repository,
-          {
-            amount: action.action.amount,
-            currency: action.action.currency,
-          },
-          action.action.date,
-        );
+  const due = action.date <= balance.checkpointDate;
+  if (due && !actuals.length) return null;
+  const expected = due
+    ? convertMoneyAtDate(
+        repository,
+        { amount: action.amount, currency: action.currency },
+        action.date,
+      )
+    : 0;
   if (expected == null) return null;
-  if (action.actualAmount == null || action.actualDate == null) {
-    return action.action.date <= balance.checkpointDate ? null : 0;
+
+  // A stage may settle in instalments, each with its own exchange rate.
+  let actual = 0;
+  for (const entry of actuals) {
+    if (entry.date > balance.checkpointDate) continue;
+    const amount = convertMoneyAtDate(
+      repository,
+      {
+        amount: settledCashFlowAmount([entry]),
+        currency: action.currency,
+      },
+      entry.date,
+    );
+    if (amount == null) return null;
+    actual += amount;
   }
-  const actual =
-    balance.observedAt != null && action.actualDate <= balance.observedAt
-      ? convertMoneyAtDate(
-          repository,
-          {
-            amount: action.actualAmount,
-            currency: action.action.currency,
-          },
-          action.actualDate,
-        )
-      : 0;
-  return actual == null ? null : direction * (actual - expected);
+  const direction = action.kind === "receipt" ? 1 : -1;
+  return direction * (actual - expected);
 }
 
 function householdCashFlowEffectThrough(
@@ -796,35 +853,67 @@ function hasMarketOrCurrencyExposure(
   );
 }
 
-function balanceVarianceSources(
-  forecast: AdoptedDecisionForecastRecord,
-  actions: readonly AdoptedActionReconciliation[],
-  balances: readonly AdoptedBalanceReconciliation[],
+// Saved checkpoints do not itemise planned transfers. Skip the affected
+// interval instead of treating a recorded transfer as recurring cash drift.
+function hasUnmatchedTransfer(
   repository: AssetTrackerRepository,
-): AdoptedForecastVarianceSource[] {
-  return balances.flatMap((balance) => {
-    if (balance.variance == null) return [];
-    const actionEffects = actions
-      .map((action) => actionBalanceEffectThrough(action, balance, repository))
-      .filter((amount) => amount !== 0);
-    const cashFlowEffect = householdCashFlowEffectThrough(
-      forecast,
-      balance,
-      repository,
-    );
-    const reliable =
-      balance.observedAt === balance.checkpointDate &&
-      cashFlowEffect != null &&
-      actionEffects.every((amount) => amount != null);
-    const explained = reliable
-      ? actionEffects.reduce((total, amount) => total + (amount ?? 0), 0) +
-        (cashFlowEffect ?? 0)
-      : 0;
-    const residual = balance.variance - explained;
-    if (Math.abs(residual) < 0.01) return [];
-    const marketOrCurrency =
-      reliable && hasMarketOrCurrencyExposure(balance.accountId, repository);
-    return [
+  balance: AdoptedBalanceReconciliation,
+  since: string,
+) {
+  return repository.transfers.some(
+    (transfer) =>
+      transfer.date > since &&
+      transfer.date <= balance.checkpointDate &&
+      (transfer.fromAccountId === balance.accountId ||
+        transfer.toAccountId === balance.accountId),
+  );
+}
+
+function explainBalance(
+  forecast: AdoptedDecisionForecastRecord,
+  actions: readonly DatedAction[],
+  balance: AdoptedBalanceReconciliation,
+  repository: AssetTrackerRepository,
+  since: string,
+): {
+  balance: AdoptedBalanceReconciliation;
+  sources: AdoptedForecastVarianceSource[];
+} {
+  if (balance.variance == null) return { balance, sources: [] };
+  const actionEffects = actions
+    .map((action) => actionBalanceEffectThrough(action, balance, repository))
+    .filter((amount) => amount !== 0);
+  const cashFlowEffect = householdCashFlowEffectThrough(
+    forecast,
+    balance,
+    repository,
+  );
+  const reliable =
+    balance.observedAt === balance.checkpointDate &&
+    cashFlowEffect != null &&
+    actionEffects.every((amount) => amount != null);
+  const explained = reliable
+    ? actionEffects.reduce((total, amount) => total + (amount ?? 0), 0) +
+      (cashFlowEffect ?? 0)
+    : 0;
+  const residual = sumAmounts(balance.variance, -explained);
+  const account = repository.accounts.get(balance.accountId);
+  const reviewed =
+    reliable &&
+    account?.assetType === "cash" &&
+    account.currency === balance.currency &&
+    forecast.sourceBalances.some(
+      ({ accountId }) => accountId === balance.accountId,
+    ) &&
+    !hasUnmatchedTransfer(repository, balance, since)
+      ? { ...balance, cashResidual: residual }
+      : balance;
+  if (Math.abs(residual) < 0.01) return { balance: reviewed, sources: [] };
+  const marketOrCurrency =
+    reliable && hasMarketOrCurrencyExposure(balance.accountId, repository);
+  return {
+    balance: reviewed,
+    sources: [
       {
         kind: marketOrCurrency ? "market-or-currency" : "unexplained",
         label: marketOrCurrency
@@ -834,8 +923,8 @@ function balanceVarianceSources(
         amount: residual,
         decisionId: null,
       },
-    ];
-  });
+    ],
+  };
 }
 
 function assumptionVarianceSources(
@@ -884,17 +973,34 @@ export function reconcileAdoptedDecisionForecast(
           },
         };
   const actions = reconcileAdoptedActions(forecast, reconciliationRepository);
-  const balances = reconcileAdoptedBalances(forecast, reconciliationRepository);
+  const previousDates = new Map(
+    forecast.sourceBalances.map((b) => [b.accountId, b.date]),
+  );
+  const review = reconcileAdoptedBalances(
+    forecast,
+    reconciliationRepository,
+  ).map((balance) => {
+    const since =
+      previousDates.get(balance.accountId) ?? forecast.adoptedAt.slice(0, 10);
+    previousDates.set(balance.accountId, balance.checkpointDate);
+    return explainBalance(
+      forecast,
+      actions,
+      balance,
+      reconciliationRepository,
+      since,
+    );
+  });
+  const balances = review.map((r) => r.balance);
   const varianceSources = [
     ...actionVarianceSources(actions, reconciliationRepository),
     ...householdCashFlowSources(forecast, reconciliationRepository),
-    ...balanceVarianceSources(
-      forecast,
-      actions,
-      balances,
-      reconciliationRepository,
-    ),
+    ...review.flatMap((r) => r.sources),
     ...assumptionVarianceSources(forecast, reconciliationRepository),
   ];
-  return { actions, balances, varianceSources };
+  return {
+    actions: actions.map(({ actuals: _actuals, ...summary }) => summary),
+    balances,
+    varianceSources,
+  };
 }

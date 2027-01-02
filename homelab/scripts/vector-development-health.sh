@@ -21,6 +21,16 @@ test "$(hostname)" = vector-development
 test "$(id -u robbie)" = 1000
 test "$(id -u gaming)" = 1001
 test "$(id -u t3code)" = 2000
+operator_bin=/etc/profiles/per-user/robbie/bin
+test -x "$operator_bin/proton-agent"
+test -x "$operator_bin/proton-bridge-session"
+if [[ -f /home/robbie/.local/share/homelab/mail-bridge/enabled ]]; then
+  systemctl is-active --quiet vector-proton-bridge
+fi
+runuser -u robbie -- "$operator_bin/pass-cli" agent access grant --help >/dev/null
+runuser -u robbie -- "$operator_bin/pass-cli" run --help >/dev/null
+runuser -u robbie -- "$operator_bin/protonmail-bridge" --version
+test -x "$operator_bin/protonmail-bridge-gui"
 test "$(id -nG gaming | tr ' ' '\n' | sort)" = "$(printf '%s\n' gamemode gaming video)"
 test "$(passwd --status gaming | awk '{ print $2 }')" = L
 test ! -s /home/gaming/.ssh/authorized_keys
@@ -68,6 +78,17 @@ test -x /run/current-system/sw/bin/chdman
 test -x /run/current-system/sw/bin/ppsspp
 test -x /run/current-system/sw/bin/rpcs3
 test -x /run/current-system/sw/bin/retroarch
+ps1_bios=/home/gaming/.config/retroarch/system/ps1_rom.bin
+ps1_options='/home/gaming/.config/retroarch/config/Beetle PSX/Beetle PSX.opt'
+if [[ -e ${ps1_bios} || -e ${ps1_options} ]]; then
+  printf '%s  %s\n' \
+    ab05d7bed4980fe1ddde6828b10b4968ab63d3f75dee3ef1deda16391ec29fb5 \
+    "${ps1_bios}" \
+    | sha256sum -c -
+  grep -Fx 'beetle_psx_override_bios = "ps1_rom"' "${ps1_options}" >/dev/null
+else
+  echo "PS1 emulation is not provisioned; skipping firmware-specific health checks"
+fi
 test -x /run/current-system/sw/bin/steam
 test -x /run/current-system/sw/bin/steam-rom-manager
 test -x /run/current-system/sw/bin/xenia-canary

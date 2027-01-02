@@ -1,16 +1,23 @@
 # Personal Finance project UI
 
 This directory owns the Personal Finance browser product at
-[The Long Sum](https://thelongsum.com/assettracker). Browser storage is
-origin-specific. Export a backup before leaving the old origin and restore
-it on the new one.
+[The Long Sum](https://thelongsum.com/assettracker). Signed-out visitors
+get a temporary household. The Worker sets an HTTP-only demo cookie and
+checks the selected household on each request. Demo access expires after
+24 hours. The daily cleanup removes expired households from the active
+database. Use fictional data only. Google sign-in for approved users
+opens a separate household without transferring demo changes.
 
-The `routes` modules are the project's public entry points. Files under
-`ui/personal-finance-app/app/assettracker` provide Next.js metadata and route conventions, then
-delegate rendering here. Product components, domain logic, browser persistence,
-demo data, and unit tests stay inside this directory.
+Both modes use the [Finance API proxy](../../infra/public-platform/README.md#finance-api-credentials-for-pages).
+The standalone site uses `/api/auth/*` for sign-in and `/api/v1/*` for household data.
+Run the finance database migration and deploy the Worker before deploying
+the UI. Local static builds on loopback use the browser fixture for offline
+development and tests. On the public site, Imports lets users download
+earlier browser data without uploading it.
 
-The browser reads existing workspaces from `assettracker:data:v1`. Saving or
+## Earlier browser storage
+
+The browser reads existing demo workspaces from `assettracker:data:v1`. Saving or
 restoring income with member IDs moves the workspace to `assettracker:data:v2`.
 Saving or restoring loans and shared equity upgrades storage to
 `assettracker:data:v3`. Saving or restoring a State Pension forecast moves it
@@ -58,7 +65,11 @@ positive integer to override that limit on a larger machine such as Vector.
 When `TEST_DATABASE_URL` is supplied, the destructive integration suites run
 sequentially against that database.
 
-For a finance-only PR, request merge evidence immediately after pushing.
+When Vector is busy, include `<!-- finance-ci: hosted -->` on its own line
+in the PR description before opening the PR or pushing the next commit.
+Skip both commands below and wait for hosted checks instead.
+
+Otherwise, for a finance-only PR, request merge evidence immediately after pushing.
 With the App enabled, substitute the PR number for `NUMBER` below.
 
 ```bash

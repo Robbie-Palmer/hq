@@ -167,7 +167,7 @@ configure_azahar() {
   set_ini_value "${azahar_config}" UI \
     'Shortcuts\Main%20Window\Toggle%20Per-Application%20Speed\KeySeq\default' false
   set_ini_value "${azahar_config}" UI \
-    'Shortcuts\Main%20Window\Toggle%20Turbo%20Mode\KeySeq' Ctrl+F10
+    'Shortcuts\Main%20Window\Toggle%20Turbo%20Mode\KeySeq' F10
   set_ini_value "${azahar_config}" UI \
     'Shortcuts\Main%20Window\Toggle%20Turbo%20Mode\KeySeq\default' false
 }
@@ -189,7 +189,7 @@ configure_ppsspp() {
 configure_cemu() {
   local cemu_config=${gaming_home}/.config/Cemu/settings.xml
 
-  set_cemu_fast_forward "${cemu_config}" '16733 -1'
+  set_cemu_fast_forward "${cemu_config}" '349 -1'
 }
 
 if [[ ${configuration} == all ]]; then

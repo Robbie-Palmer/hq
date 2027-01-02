@@ -5,8 +5,7 @@ export function CardGridSkeleton({
 }: Readonly<{
   /**
    * "search" mirrors a search-input + sort header (blog, projects, …).
-   * "filters" mirrors a row of filter dropdowns + sort, for surfaces whose
-   * search lives elsewhere (the recipe list hosts search in the nav).
+   * "filters" mirrors the recipe list’s stacked search and responsive toolbar.
    */
   variant?: "search" | "filters";
 }>) {
@@ -17,12 +16,19 @@ export function CardGridSkeleton({
   return (
     <div className="space-y-6">
       {variant === "filters" ? (
-        /* Filter dropdowns + sort row */
-        <div className="flex flex-wrap items-center gap-3">
-          {["a", "b", "c", "d", "e"].map((id) => (
-            <Skeleton key={id} className="h-9 w-32 rounded-md" />
-          ))}
-          <Skeleton className="h-9 w-9 rounded-md" />
+        <div className="space-y-3">
+          <Skeleton className="h-9 w-full max-w-md" />
+          <div className="flex flex-wrap items-center gap-3">
+            <Skeleton className="h-8 w-24 md:hidden" />
+            <div className="hidden flex-wrap items-center gap-2 md:flex">
+              {["cuisine", "ingredient", "equipment", "prep", "total"].map(
+                (id) => (
+                  <Skeleton key={id} className="h-8 w-32" />
+                ),
+              )}
+            </div>
+            <Skeleton className="size-9" />
+          </div>
         </div>
       ) : (
         /* Input + Button row */

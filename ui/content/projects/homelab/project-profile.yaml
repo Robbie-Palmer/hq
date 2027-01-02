@@ -6,21 +6,76 @@ project:
   kind: "infrastructure"
 
 components:
+  - id: "publication"
+    name: "Home Lab publication"
+    kind: "project-content"
+  - id: "k3s"
+    template_ownership: "project"
+    name: "Home Lab deployment overlays"
+    kind: "kubernetes-overlays"
+  - id: "personal-archive-backup"
+    template_ownership: "project"
+    name: "Personal archive backup"
+    kind: "shell-app"
+  - id: "remote-development-backup"
+    template_ownership: "project"
+    name: "Remote development backup"
+    kind: "shell-app"
+
+  - id: "shelfbridge"
+    name: "Shelfbridge image"
+    kind: "container-image"
+    template_ownership: "project"
+  - id: "virgin-tv-remote"
+    name: "Virgin TV remote"
+    kind: "python-pipeline"
+    use_target_path: true
+    template_ownership: "project"
+
+source_groups:
   - id: "ansible"
     name: "Home Lab Ansible automation"
-    kind: "homelab-subsystem"
+    paths:
+      - "ansible"
+      - "homelab/vector-development-update-paths.txt"
   - id: "hosts"
     name: "Home Lab host configurations"
-    kind: "homelab-subsystem"
-  - id: "k3s"
-    name: "Home Lab K3s workloads"
-    kind: "homelab-subsystem"
-  - id: "personal-archive-backup"
-    name: "Personal archive backup"
-    kind: "homelab-subsystem"
-  - id: "remote-development-backup"
-    name: "Remote development backup"
-    kind: "homelab-subsystem"
+    paths:
+      - "homelab/flake.lock"
+      - "homelab/flake.nix"
+      - "homelab/hosts"
+      - "homelab/modules"
+      - "homelab/packages"
+  - id: "kubernetes-apps"
+    name: "Kubernetes workloads"
+    paths:
+      - "kubernetes/apps/media"
+      - "kubernetes/apps/observability"
+      - "kubernetes/apps/t3-code"
+      - "kubernetes/apps/virgin-tv-remote"
+  - id: "kubernetes-packages"
+    name: "Reusable Kustomize components"
+    paths:
+      - "kubernetes/packages/remote-workspace-policy"
+      - "kubernetes/packages/t3-code-operator-profile"
+      - "kubernetes/packages/workspace-ingress-policy"
+  - id: "kubernetes-tooling"
+    name: "Kubernetes validation and provisioning"
+    paths:
+      - "kubernetes/schemas"
+      - "kubernetes/scripts"
+  - id: "operations"
+    name: "Home Lab operations"
+    paths:
+      - "homelab/.fluxschema.yml"
+      - "homelab/.gitignore"
+      - "homelab/README.md"
+      - "homelab/docs"
+      - "homelab/finance-signoff"
+      - "homelab/mise.toml"
+      - "homelab/scripts"
+      - "homelab/tests"
+      - "homelab/tsconfig.json"
 
 layers:
   - layer: "governance"
@@ -42,9 +97,6 @@ requirements:
 
 reconciliation:
   mode: "tracking"
-  defer:
-    effective_at: "2026-10-23T00:00:00Z"
-    reason: "Wait for the profile schema to model the mixed NixOS, K3s, Docker, backup, and private-fleet lifecycle without assigning the whole system to one generated component."
 
 nix:
   boundary: "project"

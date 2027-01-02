@@ -10,11 +10,14 @@ symetry = "symetry" # SymetryML, streaming ML product
 vertica = "vertica" # Vertica analytics database
 sie = "sie" # split from the SIEM(s) acronym
 ome = "ome" # Open Microscopy Environment
+cna = "cna" # copy-number alteration
+rin = "rin" # RNA integrity number used by GTEx and NCI BPV metadata
 nd = "nd" # NoDerivatives token in the CC BY-NC-ND SPDX identifier
 sav = "sav" # common emulator save-file extension
 
 [default.extend-identifiers]
 CelesTrak = "CelesTrak" # orbital-data and reference-software publisher
+PS3UPDAT = "PS3UPDAT" # Sony's fixed PS3 firmware update filename
 rgb2hed = "rgb2hed" # scikit-image RGB-to-HED color conversion API
 654a541934ba = "654a541934ba" # generated UK HPI release checksum prefix
 
@@ -29,7 +32,12 @@ extend-exclude = [
     "ml-pipelines/pathologize-slide-quality-benchmark/public-pilot/source-index.json",
     "data-products/airaqc/tcga-public-pilot/contracts/assets.json",
     "data-products/airaqc/tcga-public-pilot/contracts/source-index.json",
-    "data-products/airaqc/tcga-public-pilot/records/native-corpus.json",
+    # Publisher-native metadata retains biomedical names, workflow identifiers,
+    # file names, and opaque UUIDs from TCIA, PDC, and GDC.
+    "data-products/cptac/lscc-public/snapshots/",
+    # Public dbGaP XML remains byte-identical to its pinned source, including
+    # publisher misspellings and pathology abbreviations.
+    "data-products/nci/bpv-v1/fixtures/public-metadata/",
     # Publisher organ-role evidence retains TCGA patient and tissue-source IDs.
     "data-products/monusac/challenge-2020/contracts/organ-roles.json",
     # Publisher-authored CryoNuSeg review notes retain their original spelling.
@@ -41,7 +49,7 @@ extend-exclude = [
     "cpp/autonomic-satellite-swarm/third_party/sgp4/",
     # Reviewed upstream patches contain opaque Git object IDs and preserve
     # upstream source text verbatim.
-    "homelab/images/shelfbridge/*.patch",
+    "containers/images/shelfbridge/*.patch",
     # Deliberate typo examples demonstrating fuzzy search ("machne" -> "machine")
     "ui/content/projects/personal-knowledge-graph/adrs/022-fuse-js.mdx",
     # The typos ADR quotes the misspellings it fixed

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -92,6 +92,57 @@ describe("managed source inventory", () => {
     const root = await fixtureRepository();
 
     await expect(validateSourceInventory(root, inventory())).resolves.toEqual([]);
+  });
+
+  it("requires exact source group coverage in both the profile and receipt", async () => {
+    const root = await fixtureRepository();
+    const value = inventory();
+    const group = value.components[2];
+    group.profile = {
+      path: "ui/content/projects/alpha/project-profile.yaml",
+      component_id: "repository-tools",
+    };
+    group.receipt = { path: ".copier/projects/alpha.yml" };
+    group.adoption = { state: "managed", batch: null };
+    await appendFile(path.join(root, group.profile.path), `source_groups:
+  - id: repository-tools
+    paths: [scripts]
+`);
+    await expect(validateSourceInventory(root, value)).resolves.toContain(
+      "Receipt source group 'component:alpha/repository-tools' conflicts with the inventory",
+    );
+    await appendFile(path.join(root, group.receipt.path), `  catalog:
+    components:
+      - id: component:alpha/repository-tools
+        kind: component
+        project: project:alpha
+        source_paths: [scripts]
+`);
+    await expect(validateSourceInventory(root, value)).resolves.toEqual([]);
+    group.paths.push(".gitignore");
+    await expect(validateSourceInventory(root, value)).resolves.toEqual([
+      "Profile source group 'repository-tools' conflicts with inventory component 'component:alpha/repository-tools'",
+      "Receipt source group 'component:alpha/repository-tools' conflicts with the inventory",
+    ]);
+  });
+
+  it("rejects a profile group claiming paths inventoried under another component", async () => {
+    const root = await fixtureRepository();
+    const profilePath = "ui/content/projects/alpha/project-profile.yaml";
+    await appendFile(path.join(root, profilePath), `source_groups:
+  - id: unlisted
+    paths: [packages/planned]
+`);
+    await appendFile(path.join(root, ".copier/projects/alpha.yml"), `  catalog:
+    components:
+      - id: component:alpha/unlisted
+        kind: component
+        project: project:alpha
+        source_paths: [packages/planned]
+`);
+    await expect(validateSourceInventory(root, inventory())).resolves.toEqual([
+      `Profile '${profilePath}' declares source group 'component:alpha/unlisted' without an inventory reference`,
+    ]);
   });
 
   it("falls back to filesystem discovery outside a Git checkout", async () => {

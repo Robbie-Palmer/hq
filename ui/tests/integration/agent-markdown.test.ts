@@ -413,6 +413,7 @@ describe("agent markdown generation", () => {
     expect(routes.include).toContain("/api/recipes/*");
     expect(routes.include).toContain("/api/recipe-imports");
     expect(routes.include).toContain("/api/recipe-imports/*");
+    expect(routes.include).toContain("/api/wedding-plans/*");
     expect(routes.include).toContain("/ingest/*");
     expect(routes.include).toContain("/llms.txt");
     expect(routes.include).toContain("/llms-full.txt");

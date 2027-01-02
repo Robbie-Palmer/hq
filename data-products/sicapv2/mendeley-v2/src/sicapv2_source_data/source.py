@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import os
@@ -19,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import IO, Literal, override
 from urllib.parse import urlsplit
 
+from data_artifacts.files import file_digest
 from openpyxl import load_workbook
 from pydantic import BaseModel
 
@@ -79,14 +79,6 @@ class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def load_manifest(root: Path = PROJECT_DIR) -> SourceManifest:
     return SourceManifest.model_validate_json((root / "manifest.json").read_text(encoding="utf-8"))
-
-
-def _digest(path: Path, algorithm: str) -> str:
-    digest = hashlib.new(algorithm)
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _write_text_atomically(path: Path, content: str) -> None:
@@ -170,7 +162,7 @@ def verify_archive(path: Path, manifest: SourceManifest) -> None:
         raise SourceDataError(f"missing regular SICAPv2 archive: {path}")
     if path.stat().st_size != manifest.archive.bytes:
         raise SourceDataError(f"SICAPv2 archive byte count differs: {path}")
-    if _digest(path, "sha256") != manifest.archive.sha256:
+    if file_digest(path, "sha256") != manifest.archive.sha256:
         raise SourceDataError(f"SICAPv2 archive SHA-256 differs: {path}")
 
 

@@ -1,0 +1,24 @@
+[tools]
+python = "3.12"
+
+[task_config]
+includes = ["../../tasks.toml", "../../dvc-tasks.toml", "../../r2-tasks.toml"]
+
+[tasks.publish]
+description = "Validate and publish the metadata-only native BCSS corpus"
+depends = ["sync"]
+run = "uv run --locked bcss-source-data publish"
+
+[tasks."acquire:masks"]
+description = "Explicitly acquire and verify the 28.4 MB native BCSS masks"
+depends = ["sync"]
+run = "uv run --locked bcss-source-data acquire-masks"
+
+[tasks."acquire:annotations"]
+description = "Explicitly acquire and verify the 3.29 GB native BCSS DSA annotations"
+depends = ["sync"]
+run = "uv run --locked bcss-source-data acquire-annotations"
+
+[tasks.check]
+description = "Run deterministic BCSS source-data checks"
+depends = ["lint", "typecheck", "test:coverage"]

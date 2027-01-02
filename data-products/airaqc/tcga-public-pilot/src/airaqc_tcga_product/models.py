@@ -1,10 +1,7 @@
 from typing import Any
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+from data_artifacts.models import StrictModel
+from pydantic import AnyHttpUrl, ConfigDict, Field
 
 
 class Access(StrictModel):

@@ -1,0 +1,24 @@
+[tools]
+python = "3.12"
+
+[task_config]
+includes = ["../../tasks.toml", "../../dvc-tasks.toml"]
+
+[tasks.acquire]
+description = "Acquire pinned GTEx metadata without source image bytes"
+depends = ["sync"]
+run = "uv run --locked gtex-histology-source-data acquire"
+
+[tasks.index]
+description = "Index GTEx histology metadata in publisher-native namespaces"
+depends = ["sync"]
+run = "uv run --locked gtex-histology-source-data index"
+
+[tasks."identity:check"]
+description = "Check live GTEx, IDC, AnVIL, Zenodo, and NCI identities"
+depends = ["sync"]
+run = "uv run --locked gtex-histology-source-data verify-live"
+
+[tasks.check]
+description = "Run deterministic credential-free GTEx histology checks"
+depends = ["lint", "typecheck", "test:coverage"]

@@ -13,7 +13,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@cedar-policy/cedar-wasm": "4.14.0"
+    "@cedar-policy/cedar-wasm": "4.16.0"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^5.0.0",

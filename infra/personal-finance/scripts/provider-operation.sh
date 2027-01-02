@@ -34,6 +34,25 @@ require_values() {
   done
 }
 
+load_managed_r2_credentials() {
+  [[ -n "${CLOUDFLARE_R2_CREDENTIALS:-}" ]] || return 0
+  require_command jq
+  local managed_account_id managed_credentials
+  managed_credentials="$CLOUDFLARE_R2_CREDENTIALS"
+  unset CLOUDFLARE_R2_CREDENTIALS
+  managed_account_id="$(jq -er 'select(.schemaVersion == 1) | .accountId | strings | select(length > 0)' <<<"$managed_credentials")" \
+    || fail "managed R2 account ID is invalid"
+  R2_ACCESS_KEY_ID="$(jq -er 'select(.schemaVersion == 1) | .accessKeyId | strings | select(length > 0)' <<<"$managed_credentials")" \
+    || fail "managed R2 access key is invalid"
+  R2_SECRET_ACCESS_KEY="$(jq -er 'select(.schemaVersion == 1) | .secretAccessKey | strings | select(length > 0)' <<<"$managed_credentials")" \
+    || fail "managed R2 secret key is invalid"
+  if [[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" && "$CLOUDFLARE_ACCOUNT_ID" != "$managed_account_id" ]]; then
+    fail "managed R2 account ID does not match CLOUDFLARE_ACCOUNT_ID"
+  fi
+  CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-$managed_account_id}"
+  export CLOUDFLARE_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
+}
+
 finish_check() {
   if [[ "$check_only" == "1" ]]; then
     echo "Provider operation '$1' has all required names. Values were not printed."
@@ -329,6 +348,22 @@ preview_smoke() {
     --header "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID"
     --header "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"
   )
+  health_status=""
+  for attempt in 1 2 3 4 5 6; do
+    health_status="$(curl --connect-timeout 10 --max-time 30 --silent --show-error \
+      --output "$work_dir/health.json" --write-out '%{http_code}' "${common_headers[@]}" \
+      --url "$preview_url/health")" || fail "preview health request failed"
+    if [[ "$health_status" == "200" ]]; then
+      break
+    fi
+    [[ "$health_status" == "404" ]] || fail "preview health returned HTTP $health_status"
+    if ((attempt < 6)); then
+      sleep 5
+    fi
+  done
+  [[ "$health_status" == "200" ]] || fail "preview route did not become ready"
+  jq -e '.status == "ok"' "$work_dir/health.json" >/dev/null \
+    || fail "preview health response was invalid"
   curl --connect-timeout 10 --fail --max-time 30 --silent --show-error \
     --output "$work_dir/write.json" --request PUT "${common_headers[@]}" \
     --header "$json_content_type_header" --url "$preview_url/api/canary/household" \
@@ -342,7 +377,7 @@ preview_smoke() {
     --output "$work_dir/v1-unauthenticated.json" --write-out '%{http_code}' "${common_headers[@]}" \
     --url "$preview_url/api/v1/households")"
   [[ "$v1_status" == "401" ]] || fail "preview v1 route did not reject an unauthenticated request"
-  correlation_id="$(git -C "$repository_root" rev-parse --short=12 HEAD)-$preview_slug"
+  correlation_id="$(git -C "$repository_root" rev-parse --short=12 HEAD)-$preview_slug-${GITHUB_RUN_ID:-$BASHPID}-${GITHUB_RUN_ATTEMPT:-1}"
   posthog_capture "personal_finance_preview_canary" "$correlation_id"
   jq --arg correlation_id "$correlation_id" '. + {telemetry_correlation_id: $correlation_id}' \
     "$context_path" >"$work_dir/context.json"
@@ -361,10 +396,14 @@ preview_telemetry() {
   make_work_dir
   correlation_id="$(jq -er '.telemetry_correlation_id' "$context_path")"
   write_bearer_config "$work_dir/posthog.curl" "$POSTHOG_PERSONAL_API_KEY"
-  for _ in {1..18}; do
+  local filters attempt
+  filters="$(jq -cn --arg id "$correlation_id" '[{key:"correlation_id",type:"event",operator:"exact",value:$id}]')"
+  # Ingestion can take several minutes. Filter before pagination on busy PR days.
+  for attempt in {1..31}; do
     request_json "$work_dir/posthog.curl" "$work_dir/events.json" --get \
       --url "${POSTHOG_HOST%/}/api/projects/$POSTHOG_PROJECT_ID/events/" \
       --data-urlencode "event=personal_finance_preview_canary" \
+      --data-urlencode "properties=$filters" \
       --data-urlencode "limit=20"
     if jq -e --arg correlation_id "$correlation_id" \
       'any(.results[]?; .properties.correlation_id == $correlation_id and .properties.classification == "synthetic-only")' \
@@ -372,7 +411,9 @@ preview_telemetry() {
       echo "Verified redacted preview telemetry for correlation $correlation_id."
       return
     fi
-    sleep 5
+    if ((attempt < 31)); then
+      sleep 10
+    fi
   done
   fail "PostHog did not return the preview telemetry correlation"
 }
@@ -480,6 +521,10 @@ EOF
 }
 
 production_smoke() {
+  local auth_path=/api/finance/auth
+  if [[ "${PERSONAL_FINANCE_SITE_URL:-}" =~ ^https://thelongsum\.com/?$ ]]; then
+    auth_path=/api/auth
+  fi
   require_values CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET PERSONAL_FINANCE_PRODUCTION_URL
   [[ "$PERSONAL_FINANCE_PRODUCTION_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || fail "production URL must be an HTTPS origin"
   finish_check production-smoke && return
@@ -505,7 +550,7 @@ production_smoke() {
   fi
   curl --disable --proto "=https" --connect-timeout 10 --fail --max-time 30 --silent --show-error \
     --output "$work_dir/auth.json" "${common_headers[@]}" \
-    --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}/api/finance/auth/capabilities"
+    --url "${PERSONAL_FINANCE_PRODUCTION_URL%/}$auth_path/capabilities"
   jq -e '.methods == ["google"]' "$work_dir/auth.json" >/dev/null || fail "production sign-in capabilities were invalid"
   status="$(curl --disable --proto "=https" --connect-timeout 10 --max-time 30 --silent --show-error \
     --output "$work_dir/v1-unauthenticated.json" --write-out '%{http_code}' "${common_headers[@]}" \
@@ -531,6 +576,7 @@ production_rollback() {
 }
 
 backup_create() {
+  load_managed_r2_credentials
   require_values AGE_RECIPIENT CLOUDFLARE_ACCOUNT_ID NEON_DATABASE_URL_UNPOOLED \
     R2_ACCESS_KEY_ID R2_DATABASE_BACKUPS_BUCKET_NAME R2_SECRET_ACCESS_KEY
   finish_check backup-create && return
@@ -538,6 +584,7 @@ backup_create() {
 }
 
 restore_drill() {
+  load_managed_r2_credentials
   require_values AGE_IDENTITY_FILE CLOUDFLARE_ACCOUNT_ID R2_ACCESS_KEY_ID \
     R2_DATABASE_BACKUPS_BUCKET_NAME R2_SECRET_ACCESS_KEY RESTORE_DATABASE_URL \
     RESTORE_DRILL_ID RESTORE_OBJECT_KEY RESTORE_TARGET_CLASS
@@ -551,6 +598,9 @@ restore_drill() {
   make_work_dir
   export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
   export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+  if [[ -n "${R2_SESSION_TOKEN:-}" ]]; then
+    export AWS_SESSION_TOKEN="$R2_SESSION_TOKEN"
+  fi
   export AWS_DEFAULT_REGION="auto"
   export AWS_EC2_METADATA_DISABLED="true"
   endpoint="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"

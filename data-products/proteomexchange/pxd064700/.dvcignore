@@ -3,3 +3,4 @@
 .ruff_cache
 .ty_cache
 coverage.xml
+**/__pycache__/

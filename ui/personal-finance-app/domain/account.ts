@@ -1,5 +1,6 @@
 import { addMonths, format, parseISO } from "date-fns";
 import { AccountWrapperSchema } from "personal-finance-contracts/account-wrapper";
+import { PropertyProfileSchema } from "personal-finance-contracts/property";
 import { z } from "zod";
 import { CurrencySchema } from "./currency";
 import { MortgageTermsSchema } from "./mortgage";
@@ -105,8 +106,13 @@ export const AccountContentSchema = z
     linkedAccountId: AccountIdSchema.optional(),
     /** Forward repayment assumptions anchored to the latest recorded balance. */
     mortgageTerms: MortgageTermsSchema.optional(),
+    propertyProfile: PropertyProfileSchema.optional(),
     createdAt: z.iso.date(),
     closedAt: z.iso.date().optional(),
+  })
+  .refine((a) => !a.propertyProfile || a.assetType === "property", {
+    message: "Only property accounts can have a use history.",
+    path: ["propertyProfile"],
   })
   .refine(
     (account) =>

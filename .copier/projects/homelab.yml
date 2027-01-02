@@ -1,0 +1,579 @@
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
+_src_path: https://github.com/Robbie-Palmer/hq.git
+blueprint:
+  catalog:
+    components:
+      - id: component:homelab/k3s
+        kind: component
+        name: Home Lab deployment overlays
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - kubernetes/overlays
+      - id: component:homelab/personal-archive-backup
+        kind: component
+        name: Personal archive backup
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - shell/apps/personal-archive-backup
+      - id: component:homelab/publication
+        kind: component
+        name: Home Lab publication
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - ui/content/projects/homelab
+      - id: component:homelab/remote-development-backup
+        kind: component
+        name: Remote development backup
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - shell/apps/remote-development-backup
+      - id: component:homelab/shelfbridge
+        kind: component
+        name: Shelfbridge image
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - containers/images/shelfbridge
+      - id: component:homelab/virgin-tv-remote
+        kind: component
+        name: Virgin TV remote
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - python/apps/virgin-tv-remote
+      - id: component:homelab/ansible
+        kind: component
+        name: Home Lab Ansible automation
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - ansible
+          - homelab/vector-development-update-paths.txt
+      - id: component:homelab/hosts
+        kind: component
+        name: Home Lab host configurations
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - homelab/flake.lock
+          - homelab/flake.nix
+          - homelab/hosts
+          - homelab/modules
+          - homelab/packages
+      - id: component:homelab/kubernetes-apps
+        kind: component
+        name: Kubernetes workloads
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - kubernetes/apps/media
+          - kubernetes/apps/observability
+          - kubernetes/apps/t3-code
+          - kubernetes/apps/virgin-tv-remote
+      - id: component:homelab/kubernetes-packages
+        kind: component
+        name: Reusable Kustomize components
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - kubernetes/packages/remote-workspace-policy
+          - kubernetes/packages/t3-code-operator-profile
+          - kubernetes/packages/workspace-ingress-policy
+      - id: component:homelab/kubernetes-tooling
+        kind: component
+        name: Kubernetes validation and provisioning
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - kubernetes/schemas
+          - kubernetes/scripts
+      - id: component:homelab/operations
+        kind: component
+        name: Home Lab operations
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - homelab/.fluxschema.yml
+          - homelab/.gitignore
+          - homelab/README.md
+          - homelab/docs
+          - homelab/finance-signoff
+          - homelab/mise.toml
+          - homelab/scripts
+          - homelab/tests
+          - homelab/tsconfig.json
+    system:
+      id: system:homelab/infrastructure
+      kind: system
+      name: Home Lab
+      project: project:homelab
+      source_paths:
+        - ansible
+        - containers/images/shelfbridge
+        - homelab/.fluxschema.yml
+        - homelab/.gitignore
+        - homelab/README.md
+        - homelab/docs
+        - homelab/finance-signoff
+        - homelab/flake.lock
+        - homelab/flake.nix
+        - homelab/hosts
+        - homelab/mise.toml
+        - homelab/modules
+        - homelab/packages
+        - homelab/scripts
+        - homelab/tests
+        - homelab/tsconfig.json
+        - homelab/vector-development-update-paths.txt
+        - kubernetes/apps/media
+        - kubernetes/apps/observability
+        - kubernetes/apps/t3-code
+        - kubernetes/apps/virgin-tv-remote
+        - kubernetes/overlays
+        - kubernetes/packages/remote-workspace-policy
+        - kubernetes/packages/t3-code-operator-profile
+        - kubernetes/packages/workspace-ingress-policy
+        - kubernetes/schemas
+        - kubernetes/scripts
+        - python/apps/virgin-tv-remote
+        - shell/apps/personal-archive-backup
+        - shell/apps/remote-development-backup
+        - ui/content/projects/homelab
+  components:
+    - id: k3s
+      kind: kubernetes-overlays
+      name: Home Lab deployment overlays
+      path: kubernetes/overlays
+      stable_id: component:homelab/k3s
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: personal-archive-backup
+      kind: shell-app
+      name: Personal archive backup
+      path: shell/apps/personal-archive-backup
+      stable_id: component:homelab/personal-archive-backup
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: publication
+      kind: project-content
+      name: Home Lab publication
+      path: ui/content/projects/homelab
+      stable_id: component:homelab/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
+    - id: remote-development-backup
+      kind: shell-app
+      name: Remote development backup
+      path: shell/apps/remote-development-backup
+      stable_id: component:homelab/remote-development-backup
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: shelfbridge
+      kind: container-image
+      name: Shelfbridge image
+      path: containers/images/shelfbridge
+      stable_id: component:homelab/shelfbridge
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+    - id: virgin-tv-remote
+      kind: python-pipeline
+      name: Virgin TV remote
+      path: python/apps/virgin-tv-remote
+      stable_id: component:homelab/virgin-tv-remote
+      tasks:
+        - disposition: inherited
+          name: build
+        - disposition: inherited
+          name: clean
+        - disposition: inherited
+          name: format
+        - disposition: inherited
+          name: install
+        - disposition: inherited
+          name: lint
+        - disposition: inherited
+          name: test
+        - disposition: inherited
+          name: typecheck-or-compile
+      template_ownership: project
+  effective_at: 2027-01-01 13:30:00+00:00
+  fulfillment_checkpoints: []
+  nix:
+    allow_unlocked_production_builds: false
+    apps: []
+    boundary: project
+    enabled: true
+    flake_path: homelab/flake.nix
+    locked_inputs: true
+    mise_tasks:
+      build: <target>-build
+      check: nix-flake-check
+      deploy: <target>-deploy or <target>-rebuild
+      develop: nix-develop
+      format: nix-format
+      rollback: <target>-rollback or a documented native rollback command
+      show: nix-flake-show
+    outputs:
+      per_system:
+        apps: required when the flake exposes an operator or developer command
+        checks.flake-contract: required
+        devShells.default: required
+        formatter: required
+        packages: required when the flake builds a distributable artifact
+      top_level:
+        nixosConfigurations: required when the flake owns a NixOS host
+        nixosModules: required when host behavior is reusable
+        overlays: only when another flake must compose the packages into nixpkgs
+    packages: []
+    supported_systems:
+      - aarch64-darwin
+      - aarch64-linux
+      - x86_64-darwin
+      - x86_64-linux
+  opentelemetry:
+    enabled: false
+  ownership:
+    owned_paths:
+      - containers/images/shelfbridge
+      - kubernetes/overlays
+      - python/apps/virgin-tv-remote
+      - shell/apps/personal-archive-backup
+      - shell/apps/remote-development-backup
+      - ui/content/projects/homelab
+    structural_edits:
+      - .mise.toml#monorepo.config_roots
+      - pnpm-workspace.yaml#packages
+      - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
+      - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
+  profile_schema_version: 1
+  project:
+    id: homelab
+    kind: infrastructure
+    name: Home Lab
+    published: true
+    stable_id: project:homelab
+  repository_paths:
+    architecture_decisions: ui/content/projects/homelab/adrs/{sequence}-{slug}.mdx
+    copier_answers: .copier/projects/homelab.yml
+    product_decisions: ui/content/projects/homelab/pdrs/{sequence}-{slug}.mdx
+    project_index: ui/content/projects/homelab/index.mdx
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
+  selections:
+    - decision: personal-engineering-platform:013-build-runtime-standards
+      id: artifact-contract-oci-2026-09-28
+      kind: policy
+      layer: build-runtime
+      slot: artifact.contract
+      source: default
+      value: OCI artifacts
+    - decision: personal-engineering-platform:013-build-runtime-standards
+      id: artifact-identity-provider-independent-2026-09-28
+      kind: policy
+      layer: build-runtime
+      slot: artifact.identity
+      source: default
+      value: Artifact coordinates and digests are independent of the blob provider
+    - decision: personal-engineering-platform:013-build-runtime-standards
+      id: build-reproducibility-nix-2026-09-28
+      kind: technology
+      layer: build-runtime
+      slot: build.reproducibility
+      source: default
+      value: nix
+    - decision: personal-engineering-platform:013-build-runtime-standards
+      id: catalog-metadata-authority-repository-2026-09-28
+      kind: policy
+      layer: build-runtime
+      slot: catalog.metadata-authority
+      source: default
+      value: Repository declarations are authoritative; catalog records are derived
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: content-spell-check-typos-2026-09-15
+      kind: technology
+      layer: base
+      slot: content.spell-check
+      source: default
+      value: typos
+    - decision: personal-engineering-platform:024-dvc-artifact-versioning
+      id: data-artifact-versioning-dvc-2026-09-30
+      kind: technology
+      layer: data
+      slot: data.artifact-versioning
+      source: default
+      value: dvc
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-ci-github-actions-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.ci
+      source: default
+      value: github-actions
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-dependency-updates-renovate-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.dependency-updates
+      source: default
+      value: renovate
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: delivery-workflow-linter-actionlint-2026-09-15
+      kind: technology
+      layer: base
+      slot: delivery.workflow-linter
+      source: default
+      value: actionlint
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: development-coding-agents-claude-code-2026-09-15
+      kind: technology
+      layer: base
+      slot: development.coding-agents
+      source: default
+      value: claude-code
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: development-coding-agents-codex-2026-09-15
+      kind: technology
+      layer: base
+      slot: development.coding-agents
+      source: default
+      value: codex
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-license-agpl-3-0-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.license
+      source: default
+      value: AGPL-3.0
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-repository-visibility-public-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.repository-visibility
+      source: default
+      value: Public source
+    - decision: personal-engineering-platform:010-governance-policy-values
+      id: governance-source-boundary-shared-monorepo-2026-09-15
+      kind: policy
+      layer: governance
+      slot: governance.source-boundary
+      source: default
+      value: Shared personal-project monorepo
+    - decision: personal-engineering-platform:013-build-runtime-standards
+      id: host-configuration-nixos-2026-09-28
+      kind: technology
+      layer: build-runtime
+      slot: host.configuration
+      source: default
+      value: nixos
+    - decision: personal-engineering-platform:022-tailscale-private-networking
+      id: network-private-overlay-tailscale-2026-09-29
+      kind: technology
+      layer: build-runtime
+      slot: network.private-overlay
+      source: default
+      value: tailscale
+    - decision: personal-engineering-platform:022-tailscale-private-networking
+      id: network-public-ingress-explicit-2026-09-29
+      kind: policy
+      layer: build-runtime
+      slot: network.public-ingress
+      source: default
+      value: Declare services private-only or govern their public ingress separately
+    - decision: personal-engineering-platform:001-language-defaults
+      id: project-primary-language-typescript-2026-09-12
+      kind: technology
+      layer: base
+      slot: project.primary-language
+      source: default
+      value: typescript
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: project-repository-host-github-2026-09-15
+      kind: technology
+      layer: base
+      slot: project.repository-host
+      source: default
+      value: github
+    - decision: personal-engineering-platform:028-copier-monorepo-scaffolding
+      id: project-scaffolding-engine-copier-2026-10-08
+      kind: technology
+      layer: base
+      slot: project.scaffolding-engine
+      source: default
+      value: copier
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: project-task-runner-mise-2026-09-15
+      kind: technology
+      layer: base
+      slot: project.task-runner
+      source: default
+      value: mise
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-agentic-code-review-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: agentic-code-review
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-coderabbit-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: coderabbit
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-codex-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: codex
+    - decision: personal-engineering-platform:011-agentic-development-baseline
+      id: quality-ai-reviewers-greptile-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.ai-reviewers
+      source: default
+      value: greptile
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: quality-code-analysis-sonarqube-2026-09-15
+      kind: technology
+      layer: base
+      slot: quality.code-analysis
+      source: default
+      value: sonarqube
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-dependency-and-iac-scan-trivy-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.dependency-and-iac-scan
+      source: default
+      value: trivy
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-repository-posture-openssf-scorecard-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.repository-posture
+      source: default
+      value: openssf-scorecard
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-secret-scan-gitleaks-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.secret-scan
+      source: default
+      value: gitleaks
+    - decision: personal-engineering-platform:006-repository-delivery-baseline
+      id: security-workflow-analysis-zizmor-2026-09-15
+      kind: technology
+      layer: base
+      slot: security.workflow-analysis
+      source: default
+      value: zizmor
+project_id: homelab

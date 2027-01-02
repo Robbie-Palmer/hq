@@ -9,6 +9,7 @@ import { formatCurrency } from "@/personal-finance-app/lib";
 import { AdoptedForecastCard } from "./adopted-forecast-card";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { CreateDecisionRecordForm } from "./decision-record-forms";
+import { ForecastHistory } from "./forecast-history";
 import { TrackedDecisionCard } from "./tracked-decision-card";
 
 function sourceDescription(sourceAccounts: string, snapshotDate?: string) {
@@ -105,6 +106,9 @@ export function DecisionRecordLedger() {
   return (
     <div className="space-y-4">
       <CreateDecisionRecordForm />
+      <ForecastHistory
+        forecasts={decisionRecords.filter((d) => d.kind === "adopted-forecast")}
+      />
       {decisionRecords.length === 0 ? (
         <EmptyDecisionRecords />
       ) : (

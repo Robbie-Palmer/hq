@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+
+from data_artifacts.files import sha256_file
 
 from airaqc_tcga_product.models import Asset, AssetManifest, Collection, Subset
 from airaqc_tcga_product.product import PROJECT_DIR, ProductError, _read_object
@@ -23,16 +24,8 @@ def _source_allowed(source_url: str, allowed_prefixes: list[str]) -> bool:
     )
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _require_download_matches(path: Path, asset: Asset) -> None:
-    if path.stat().st_size != asset.bytes or _sha256(path) != asset.sha256:
+    if path.stat().st_size != asset.bytes or sha256_file(path) != asset.sha256:
         raise ProductError(f"downloaded asset differs: {asset.relative_path}")
 
 
@@ -51,7 +44,7 @@ def acquire_product(root: Path = PROJECT_DIR, max_bytes: int = 16_500_000_000) -
             destination.is_file()
             and not destination.is_symlink()
             and destination.stat().st_size == asset.bytes
-            and _sha256(destination) == asset.sha256
+            and sha256_file(destination) == asset.sha256
         ):
             continue
         source_url = str(asset.source_url)

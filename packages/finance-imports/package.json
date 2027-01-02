@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "arquero": "^8.0.3",
-    "csv-parse": "^6.1.0",
+    "csv-parse": "^7.0.2",
     "date-fns": "^4.1.0",
     "finance-money": "workspace:*",
     "read-excel-file": "^9.0.0"

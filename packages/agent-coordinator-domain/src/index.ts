@@ -8,6 +8,7 @@ export * from "./delivery-recovery";
 export * from "./contracts";
 export * from "./matching";
 export * from "./policy";
+export * from "./renovate-repair";
 export * from "./native-client";
 export * from "./openrouter";
 export * from "./orchestration";

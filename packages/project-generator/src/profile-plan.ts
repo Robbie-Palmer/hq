@@ -68,7 +68,7 @@ export function projectPlanFromBlueprint(input: {
   const terraformRoots = blueprint.components.filter(
     ({ kind }) => kind === "terraform-root",
   );
-  if (terraformRoots.length > 1) {
+  if (terraformRoots.length > 1 && terraformRoots.some((root) => root.template_ownership !== "project")) {
     throw new Error(
       `The monorepo project template supports one terraform-root component, found ${terraformRoots.length}`,
     );
@@ -99,7 +99,12 @@ export function projectPlanFromBlueprint(input: {
   );
   const registeredRoots = (field: "mise_config_root" | "pnpm_workspace_package") =>
     blueprint.components
-      .filter(({ kind }) => componentKinds.get(kind)?.[field] === true)
+      .filter(({ kind, template_ownership }) =>
+        componentKinds.get(kind)?.[field] === true ||
+        // Copier emits mise.toml for scaffolded images, while adopted images
+        // can inherit Home Lab tasks or keep a local tools-only config.
+        (field === "mise_config_root" && kind === "container-image" && template_ownership === "structure-only"),
+      )
       .map(({ path }) => path);
   const needsPnpmLockfile = blueprint.components.some(
     ({ runtime_role: runtimeRole }) => runtimeRole !== undefined,

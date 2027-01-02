@@ -1,6 +1,6 @@
 [tools]
-age = "1.3.2"
-awscli = "2.37.8"
+age = "1.4.0"
+awscli = "2.44.10"
 jq = "1.8.2"
 
 [tasks.backup]
@@ -8,8 +8,12 @@ description = "Create an encrypted Neon pg_dump and upload it to R2"
 run = "bash scripts/backup-neon-to-r2.sh"
 
 [tasks.test]
-description = "Test backup notification behavior"
-run = "bash scripts/notify-work-graph-backup-failure.test.sh"
+description = "Test backup and restore behavior"
+run = [
+  "bash scripts/notify-work-graph-backup-failure.test.sh",
+  "bash scripts/restore-backup.test.sh",
+  "bash scripts/restore-backup.integration.test.sh",
+]
 
 [tasks.decrypt]
 description = "Decrypt an age-encrypted PostgreSQL backup"
@@ -18,3 +22,7 @@ run = "bash scripts/decrypt-backup.sh"
 [tasks.verify]
 description = "Decrypt and inspect a PostgreSQL backup without restoring it"
 run = "bash scripts/verify-backup.sh"
+
+[tasks.restore]
+description = "Reset an isolated scratch database and restore an encrypted backup"
+run = "bash scripts/restore-backup.sh"

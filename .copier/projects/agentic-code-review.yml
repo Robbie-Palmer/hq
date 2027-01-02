@@ -1,4 +1,4 @@
-_commit: 6d9f9044e7d74e50270f61eccc19001b54cd317a
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
@@ -21,14 +21,34 @@ blueprint:
             type: part_of
         source_paths:
           - ml-pipelines/ai-review-evaluation
+      - id: component:agentic-code-review/publication
+        kind: component
+        name: Agentic Code Review publication
+        project: project:agentic-code-review
+        relations:
+          - target: system:agentic-code-review/service
+            type: part_of
+        source_paths:
+          - ui/content/projects/agentic-code-review
+      - id: component:agentic-code-review/service
+        kind: component
+        name: AI review service
+        project: project:agentic-code-review
+        relations:
+          - target: system:agentic-code-review/service
+            type: part_of
+        source_paths:
+          - ai-review
     system:
       id: system:agentic-code-review/service
       kind: system
       name: Agentic Code Review
       project: project:agentic-code-review
       source_paths:
+        - ai-review
         - ml-pipelines/ai-review-evaluation
         - packages/ai-review-domain
+        - ui/content/projects/agentic-code-review
   components:
     - id: ai-review-domain
       kind: typescript-package
@@ -70,14 +90,53 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
-  effective_at: 2026-10-23 14:00:00+00:00
-  manual_checkpoints:
-    - Provision Bucket configuration and object contents for
-      storage-object-store-cloudflare-r2-2026-09-29
-    - "Verify Declared bucket plan: //infra/public-platform:check"
-    - "Verify Use-case access and lifecycle check:
-      /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-sto\
-      rage"
+    - id: publication
+      kind: project-content
+      name: Agentic Code Review publication
+      path: ui/content/projects/agentic-code-review
+      stable_id: component:agentic-code-review/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
+  effective_at: 2027-01-01 13:30:00+00:00
+  fulfillment_checkpoints:
+    - action: "Verify Declared bucket plan: //infra/public-platform:check"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-declared-bucket-plan
+      status: pending
+    - action: "Verify Use-case access and lifecycle check:
+        /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-s\
+        torage"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-use-case-access-and-lifecycle-check
+      status: pending
+    - action: Provision Bucket configuration and object contents for
+        storage-object-store-cloudflare-r2-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-state-bucket-configuration-and-object-contents
+      status: pending
   nix:
     enabled: false
   opentelemetry:
@@ -97,13 +156,17 @@ blueprint:
     id: agentic-code-review
     kind: service
     name: Agentic Code Review
+    published: true
     stable_id: project:agentic-code-review
   repository_paths:
     architecture_decisions: ui/content/projects/agentic-code-review/adrs/{sequence}-{slug}.mdx
     copier_answers: .copier/projects/agentic-code-review.yml
     product_decisions: ui/content/projects/agentic-code-review/pdrs/{sequence}-{slug}.mdx
     project_index: ui/content/projects/agentic-code-review/index.mdx
-  schema_version: 1
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
   selections:
     - decision: personal-engineering-platform:002-cloudflare-workers
       id: backend-api-runtime-cloudflare-workers-2026-09-12

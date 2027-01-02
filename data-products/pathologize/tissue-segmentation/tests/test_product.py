@@ -128,7 +128,7 @@ def test_build_product_publishes_references_partitions_and_reports(tmp_path: Pat
 
     reconciliation = json.loads((root / "outputs/reconciliation.json").read_text(encoding="utf-8"))
     assert reconciliation["production_ready"] is False
-    assert "product contains synthetic contract records" in reconciliation["production_blockers"]
+    assert reconciliation["production_blockers"] == ["product contains synthetic contract records"]
     assert reconciliation["dropped_record_count"] == 0
     assert reconciliation["reannotated_record_count"] == 0
     assert reconciliation["source_role_override_count"] == 0

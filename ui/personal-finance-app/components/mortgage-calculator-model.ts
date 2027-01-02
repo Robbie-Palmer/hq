@@ -1,4 +1,4 @@
-import { addMonths, addYears, format, parseISO } from "date-fns";
+import { addMonths, addYears, format, parseISO, subMonths } from "date-fns";
 import type {
   AccountDetailView,
   HousingPlanningPosition,
@@ -72,11 +72,17 @@ export function buildMortgageCalculatorModel(input: {
   const mortgageBalance = Math.abs(mortgage.latestBalance);
   const depositAmount = Math.max(propertyValue - mortgageBalance, 0);
   const currentRate = effectiveExpectedReturn(mortgage, terms.firstPaymentDate);
-  const nextRateChange = (mortgage.expectedReturnChanges ?? [])
+  const [nextRateChange, ...laterRateChanges] = (
+    mortgage.expectedReturnChanges ?? []
+  )
     .filter((change) => change.date > terms.firstPaymentDate)
-    .toSorted((a, b) => a.date.localeCompare(b.date))[0];
+    .toSorted((a, b) => a.date.localeCompare(b.date));
   const refinanceFee =
     terms.fees.find((fee) => fee.date === nextRateChange?.date)?.amount ?? 0;
+  const previousPaymentDate = format(
+    subMonths(parseISO(terms.firstPaymentDate), 1),
+    "yyyy-MM-dd",
+  );
   return {
     source: {
       mortgageAccountId: mortgage.id,
@@ -92,12 +98,25 @@ export function buildMortgageCalculatorModel(input: {
       initialAnnualRate: Math.max(currentRate, 0),
       termMonths: terms.remainingTermMonths,
       repaymentType: "repayment",
-      accrualStartDate: mortgage.latestSnapshotDate,
+      // The latest balance sets the starting principal. A gap in the balance
+      // history does not turn missed observations into accrued interest.
+      accrualStartDate:
+        mortgage.latestSnapshotDate < previousPaymentDate
+          ? previousPaymentDate
+          : mortgage.latestSnapshotDate,
       firstPaymentDate: terms.firstPaymentDate,
       ...(nextRateChange == null
         ? {}
         : { fixedPeriodEnd: nextRateChange.date }),
       followOnAnnualRate: Math.max(nextRateChange?.rate ?? currentRate, 0),
+      ...(laterRateChanges.length === 0
+        ? {}
+        : {
+            additionalRateChanges: laterRateChanges.map(({ date, rate }) => ({
+              date,
+              rate: Math.max(0, rate),
+            })),
+          }),
       refinanceFee,
       purchaseFees: 0,
       taxes: 0,

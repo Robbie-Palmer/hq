@@ -6,6 +6,7 @@ import {
   getAllAccountDetails,
   getAllAccountSummaries,
   getAssetAllocationTimeSeries,
+  getDiversification,
   getLatestPortfolioValuation,
   getNetWorthTimeSeries,
   getPortfolioAnnualReturn,
@@ -284,6 +285,20 @@ describe("multi-currency portfolio queries", () => {
     expect(getTotalByAssetType(repository)).toEqual([]);
     expect(getPortfolioAnnualReturn(repository)).toBeNull();
   });
+});
+
+it("excludes recorded deposits and withdrawals from annual growth", () => {
+  const data = homeData();
+  data.snapshots.push({
+    accountId: "home",
+    date: "2025-01-01",
+    balance: 310000,
+  });
+  data.capitalFlows = [
+    { accountId: "home", date: "2024-02-01", amount: 12000, kind: "external" },
+    { accountId: "home", date: "2024-09-01", amount: -2000, kind: "external" },
+  ];
+  expect(getPortfolioAnnualReturn(buildRepository(data))).toBeCloseTo(0, 6);
 });
 
 describe("getPortfolioPositionSummary", () => {
@@ -874,6 +889,75 @@ describe("getAssetAllocationTimeSeries", () => {
       property: 310_000 / 310_800,
       cash: 800 / 310_800,
       totalAssets: 310_800,
+    });
+  });
+});
+
+describe("getDiversification", () => {
+  it("uses valued instruments, cash currency, and net property equity", () => {
+    const data = mixedCurrencyData();
+    const home = homeData();
+    data.accounts.push(...home.accounts);
+    data.snapshots.push(...home.snapshots);
+
+    const result = getDiversification(buildRepository(data));
+
+    expect(result).toMatchObject({ date: "2025-01-31", missing: [] });
+    expect(result?.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "instrument-fund-usd",
+          name: "US fund",
+          accountName: "US brokerage",
+          accountKey: "account-broker-usd",
+          symbol: "FUND",
+          amount: 800,
+        }),
+        expect.objectContaining({
+          id: "account-cash-gbp",
+          name: "GBP cash",
+          cashCurrency: "GBP",
+          amount: 1_100,
+        }),
+        expect.objectContaining({
+          id: "account-home",
+          name: "Home",
+          amount: 90_000,
+        }),
+      ]),
+    );
+    expect(result?.sources.some(({ name }) => name === "Mortgage")).toBe(false);
+    expect(result?.sources.some(({ name }) => name === "Credit Card")).toBe(
+      false,
+    );
+  });
+
+  it("does not treat a missing linked loan valuation as paid-off debt", () => {
+    const data = homeData();
+    data.snapshots = data.snapshots.filter(
+      ({ accountId }) => accountId !== "mortgage",
+    );
+
+    expect(getDiversification(buildRepository(data))).toMatchObject({
+      sources: [],
+      missing: ["Home"],
+    });
+  });
+
+  it("retains cash currency when holdings value a cash account", () => {
+    const data = mixedCurrencyData();
+    const account = data.accounts.find(({ id }) => id === "broker-usd");
+    if (account == null) throw new Error("Expected brokerage fixture");
+    account.assetType = "cash";
+
+    const source = getDiversification(buildRepository(data))?.sources.find(
+      ({ id }) => id === "instrument-fund-usd",
+    );
+
+    expect(source).toMatchObject({
+      assetType: "cash",
+      cashCurrency: "USD",
+      amount: 800,
     });
   });
 });

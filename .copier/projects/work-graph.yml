@@ -1,8 +1,17 @@
-_commit: 6d9f9044e7d74e50270f61eccc19001b54cd317a
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
     components:
+      - id: component:work-graph/publication
+        kind: component
+        name: Work Graph publication
+        project: project:work-graph
+        relations:
+          - target: system:work-graph/service
+            type: part_of
+        source_paths:
+          - ui/content/projects/work-graph
       - id: component:work-graph/work-graph
         kind: component
         name: Work Graph infrastructure
@@ -57,19 +66,189 @@ blueprint:
             type: part_of
         source_paths:
           - workers/work-graph-observer
+      - id: component:work-graph/analytics
+        kind: component
+        name: Work Graph analytics
+        project: project:work-graph
+        relations:
+          - target: system:work-graph/service
+            type: part_of
+        source_paths:
+          - data-pipelines/work-graph-analytics
+    delivery_targets:
+      - github: &a1
+          production_environments:
+            - production-work-graph
+          required_ci_names:
+            - Work Graph API CI
+        id: delivery-target:work-graph/api
+        kind: delivery-target
+        name: Work Graph api delivery target
+        project: project:work-graph
+        relations:
+          - target: system:work-graph/service
+            type: part_of
+        repository: Robbie-Palmer/hq
+        source_path_bindings: &a2
+          - mode: exclusive
+            path: .github/workflows/work-graph-api-cd.yml
+            subjects: []
+          - mode: exclusive
+            path: .github/workflows/work-graph-api-ci.yml
+            subjects: []
+          - mode: exclusive
+            path: packages/work-graph-db
+            subjects:
+              - component:work-graph/work-graph-db
+          - mode: exclusive
+            path: packages/work-graph-domain
+            subjects:
+              - component:work-graph/work-graph-domain
+          - mode: exclusive
+            path: workers/work-graph-api
+            subjects:
+              - component:work-graph/work-graph-api
+        source_paths:
+          - .github/workflows/work-graph-api-cd.yml
+          - .github/workflows/work-graph-api-ci.yml
+          - packages/work-graph-db
+          - packages/work-graph-domain
+          - workers/work-graph-api
+        subjects: &a3
+          - component:work-graph/work-graph-api
+          - component:work-graph/work-graph-db
+          - component:work-graph/work-graph-domain
+      - github: &a4
+          production_environments:
+            - production-work-graph-infra
+          required_ci_names:
+            - Work Graph Infrastructure CI
+        id: delivery-target:work-graph/infrastructure
+        kind: delivery-target
+        name: Work Graph infrastructure delivery target
+        project: project:work-graph
+        relations:
+          - target: system:work-graph/service
+            type: part_of
+        repository: Robbie-Palmer/hq
+        source_path_bindings: &a5
+          - mode: exclusive
+            path: .github/workflows/work-graph-infra-ci.yml
+            subjects: []
+          - mode: exclusive
+            path: .github/workflows/work-graph-infra.yml
+            subjects: []
+          - mode: exclusive
+            path: infra/work-graph
+            subjects:
+              - component:work-graph/work-graph
+        source_paths:
+          - .github/workflows/work-graph-infra-ci.yml
+          - .github/workflows/work-graph-infra.yml
+          - infra/work-graph
+        subjects: &a6
+          - component:work-graph/work-graph
+      - github: &a7
+          production_environments:
+            - production-work-graph
+          required_ci_names:
+            - Work Graph Observer CI
+        id: delivery-target:work-graph/observer
+        kind: delivery-target
+        name: Work Graph observer delivery target
+        project: project:work-graph
+        relations:
+          - target: system:work-graph/service
+            type: part_of
+        repository: Robbie-Palmer/hq
+        source_path_bindings: &a8
+          - mode: exclusive
+            path: .github/workflows/work-graph-observer-ci.yml
+            subjects: []
+          - mode: exclusive
+            path: packages/work-graph-db
+            subjects:
+              - component:work-graph/work-graph-db
+          - mode: exclusive
+            path: packages/work-graph-domain
+            subjects:
+              - component:work-graph/work-graph-domain
+          - mode: exclusive
+            path: workers/work-graph-observer
+            subjects:
+              - component:work-graph/work-graph-observer
+        source_paths:
+          - .github/workflows/work-graph-observer-ci.yml
+          - packages/work-graph-db
+          - packages/work-graph-domain
+          - workers/work-graph-observer
+        subjects: &a9
+          - component:work-graph/work-graph-db
+          - component:work-graph/work-graph-domain
+          - component:work-graph/work-graph-observer
+      - github: &a10
+          production_environments:
+            - production-site-ui
+          required_ci_names:
+            - UI CI
+        id: delivery-target:work-graph/site-ui
+        kind: delivery-target
+        name: Work Graph site-ui delivery target
+        project: project:work-graph
+        relations:
+          - target: system:work-graph/service
+            type: part_of
+        repository: Robbie-Palmer/hq
+        shared_host_id: shared-host:site-ui
+        source_path_bindings: &a11
+          - mode: shared
+            path: ui/content/projects/work-graph
+            subjects: []
+        source_paths:
+          - ui/content/projects/work-graph
+        subjects: &a12 []
     system:
       id: system:work-graph/service
       kind: system
       name: Work Graph
       project: project:work-graph
       source_paths:
+        - data-pipelines/work-graph-analytics
         - infra/work-graph
         - packages/work-graph-cli
         - packages/work-graph-db
         - packages/work-graph-domain
+        - ui/content/projects/work-graph
         - workers/work-graph-api
         - workers/work-graph-observer
   components:
+    - id: publication
+      kind: project-content
+      name: Work Graph publication
+      path: ui/content/projects/work-graph
+      stable_id: component:work-graph/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
     - id: work-graph
       kind: terraform-root
       name: Work Graph infrastructure
@@ -90,6 +269,7 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
+      template_ownership: project
     - id: work-graph-api
       kind: worker
       name: Work Graph API
@@ -190,42 +370,141 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
-  effective_at: 2026-10-23 14:00:00+00:00
-  manual_checkpoints:
-    - Configure AGE_RECIPIENT for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure CF_ACCESS_CLIENT_ID for
-      security-service-auth-cloudflare-access-2026-09-29
-    - Configure CF_ACCESS_CLIENT_SECRET for
-      security-service-auth-cloudflare-access-2026-09-29
-    - Configure NEON_DATABASE_URL_UNPOOLED for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure R2_ACCESS_KEY_ID for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure R2_DATABASE_BACKUPS_BUCKET_NAME for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Configure R2_SECRET_ACCESS_KEY for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Generate the age identity outside CI and the database and object-store
-      provider accounts, then keep a separate recovery copy.
-    - Place each newly issued one-time service-token secret directly into its
-      owning runtime secret store before the provider value is lost.
-    - Provision Bucket configuration and object contents for
-      storage-object-store-cloudflare-r2-2026-09-29
-    - Provision Encrypted archives and checksums for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - Provision Restore drill evidence for
-      database-backup-restore-encrypted-archives-2026-09-29
-    - "Verify Archive decryption and structure verification: //backups:verify"
-    - "Verify Declared bucket plan: //infra/public-platform:check"
-    - "Verify Scheduled encrypted backup: .github/workflows/database-backup.yml"
-    - "Verify Scratch database restore drill:
-      /projects/personal-engineering-platform/adrs/017-relational-data-stack"
-    - "Verify Use-case access and lifecycle check:
-      /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-sto\
-      rage"
-    - "Verify Work Graph scheduled encrypted backup:
-      .github/workflows/work-graph-database-backup.yml"
+  delivery_evidence:
+    contract: resolved-project-delivery-evidence
+    contract_version: 1
+    repository: Robbie-Palmer/hq
+    targets:
+      - github: *a1
+        id: delivery-target:work-graph/api
+        project_id: project:work-graph
+        source_paths: *a2
+        subjects: *a3
+      - github: *a4
+        id: delivery-target:work-graph/infrastructure
+        project_id: project:work-graph
+        source_paths: *a5
+        subjects: *a6
+      - github: *a7
+        id: delivery-target:work-graph/observer
+        project_id: project:work-graph
+        source_paths: *a8
+        subjects: *a9
+      - github: *a10
+        id: delivery-target:work-graph/site-ui
+        project_id: project:work-graph
+        shared_host_id: shared-host:site-ui
+        source_paths: *a11
+        subjects: *a12
+  effective_at: 2027-01-01 13:30:00+00:00
+  fulfillment_checkpoints:
+    - action: Configure AGE_RECIPIENT for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-age-recipient
+      status: pending
+    - action: Configure NEON_DATABASE_URL_UNPOOLED for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-neon-database-url-unpooled
+      status: pending
+    - action: Configure R2_ACCESS_KEY_ID for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-r2-access-key-id
+      status: pending
+    - action: Configure R2_DATABASE_BACKUPS_BUCKET_NAME for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-r2-database-backups-bucket-name
+      status: pending
+    - action: Configure R2_SECRET_ACCESS_KEY for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-configuration-r2-secret-access-key
+      status: pending
+    - action: Generate the age identity outside CI and the database and object-store
+        provider accounts, then keep a separate recovery copy.
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-manual-setup-generate-the-age-identity-outside-ci-and-the-database-and-object-store-provider-accounts-then-keep-a-separate-recovery-copy
+      status: pending
+    - action: "Verify Archive decryption and structure verification: //backups:verify"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-archive-decryption-and-structure-verification
+      status: pending
+    - action: "Verify Scheduled encrypted backup:
+        .github/workflows/database-backup.yml"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-scheduled-encrypted-backup
+      status: pending
+    - action: "Verify Scratch database restore drill:
+        /projects/personal-engineering-platform/adrs/017-relational-data-stack"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-scratch-database-restore-drill
+      status: pending
+    - action: "Verify Work Graph scheduled encrypted backup:
+        .github/workflows/work-graph-database-backup.yml"
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-operational-check-work-graph-scheduled-encrypted-backup
+      status: pending
+    - action: Provision Encrypted archives and checksums for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-state-encrypted-archives-and-checksums
+      status: pending
+    - action: Provision Restore drill evidence for
+        database-backup-restore-encrypted-archives-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: database-backup-restore-encrypted-archives-2026-09-29-state-restore-drill-evidence
+      status: pending
+    - action: Configure CF_ACCESS_CLIENT_ID for
+        security-service-auth-cloudflare-access-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: security-service-auth-cloudflare-access-2026-09-29-configuration-cf-access-client-id
+      status: pending
+    - action: Configure CF_ACCESS_CLIENT_SECRET for
+        security-service-auth-cloudflare-access-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: security-service-auth-cloudflare-access-2026-09-29-configuration-cf-access-client-secret
+      status: pending
+    - action: Place each newly issued one-time service-token secret directly into its
+        owning runtime secret store before the provider value is lost.
+      evidence: []
+      fulfillment: manual
+      id: security-service-auth-cloudflare-access-2026-09-29-manual-setup-place-each-newly-issued-one-time-service-token-secret-directly-into-its-owning-runtime-secret-store-before-the-provider-value-is-lost
+      status: pending
+    - action: "Verify Declared bucket plan: //infra/public-platform:check"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-declared-bucket-plan
+      status: pending
+    - action: "Verify Use-case access and lifecycle check:
+        /projects/personal-engineering-platform/adrs/016-cloudflare-r2-object-s\
+        torage"
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-operational-check-use-case-access-and-lifecycle-check
+      status: pending
+    - action: Provision Bucket configuration and object contents for
+        storage-object-store-cloudflare-r2-2026-09-29
+      evidence: []
+      fulfillment: manual
+      id: storage-object-store-cloudflare-r2-2026-09-29-state-bucket-configuration-and-object-contents
+      status: pending
   nix:
     enabled: false
   opentelemetry:
@@ -244,18 +523,22 @@ blueprint:
       - pnpm-workspace.yaml#packages
       - ui/content/projects/personal-engineering-platform/platform.yaml#catalog.records
       - ui/content/projects/personal-engineering-platform/repository-layout.yaml#projects
-  profile_schema_version: 1
+  profile_schema_version: 3
   project:
     id: work-graph
     kind: service
     name: Work Graph
+    published: true
     stable_id: project:work-graph
   repository_paths:
     architecture_decisions: ui/content/projects/work-graph/adrs/{sequence}-{slug}.mdx
     copier_answers: .copier/projects/work-graph.yml
     product_decisions: ui/content/projects/work-graph/pdrs/{sequence}-{slug}.mdx
     project_index: ui/content/projects/work-graph/index.mdx
-  schema_version: 1
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 4
   selections:
     - decision: personal-engineering-platform:014-hono-openapi
       id: backend-api-contract-format-openapi-2026-09-29
@@ -391,6 +674,20 @@ blueprint:
       slot: governance.source-boundary
       source: default
       value: Shared personal-project monorepo
+    - decision: personal-engineering-platform:049-cedar-authorization-engine
+      id: identity-authorization-engine-cedar-2026-11-07
+      kind: technology
+      layer: identity
+      slot: identity.authorization-engine
+      source: default
+      value: cedar
+    - decision: personal-engineering-platform:034-identity-and-access-capability-contracts
+      id: identity-authorization-policy-server-side-resource-rules-2026-10-15
+      kind: policy
+      layer: identity
+      slot: identity.authorization-policy
+      source: default
+      value: Project-owned server-side resource and action policy
     - decision: personal-engineering-platform:009-infrastructure-operations
       id: infrastructure-linter-tflint-2026-09-15
       kind: technology

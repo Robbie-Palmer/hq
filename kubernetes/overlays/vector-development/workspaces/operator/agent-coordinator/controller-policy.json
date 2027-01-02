@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "policyId": "agent-coordinator:severe-vulnerability-controller",
+  "revision": 4,
+  "authorization": {
+    "engine": "cedar",
+    "principal": {
+      "type": "AgentCoordinator::Controller",
+      "id": "controller:severe-vulnerability"
+    },
+    "bundle": {
+      "schemaFile": "controller.cedarschema.json",
+      "policyFiles": [
+        "controller-admission.cedar",
+        "github.cedar",
+        "t3.cedar",
+        "work-graph.cedar",
+        "deployment.cedar"
+      ],
+      "sha256": "80d7d2bbef4485b0f40240f1d577f26cf16a3506863cda383f49a43351db72a1"
+    }
+  },
+  "repositories": [
+    {
+      "repository": "Robbie-Palmer/hq",
+      "authorityProfileId": "authority:personal-project-unattended"
+    }
+  ],
+  "admittedSeverities": ["high", "critical"],
+  "concurrency": {
+    "maximumActiveIncidents": 1
+  },
+  "reconciliation": {
+    "intervalSeconds": 900,
+    "maximumProviderAgeSeconds": 300
+  }
+}

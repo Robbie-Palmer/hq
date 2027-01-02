@@ -207,7 +207,7 @@ export function CookingLog() {
   }
 
   return (
-    <div className="container mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:py-12">
+    <div className="container mx-auto w-full max-w-5xl flex-1 px-4 py-5 md:py-12">
       <header className="border-b border-dashed border-[var(--line-strong)] pb-8">
         <p className="rt-mono text-[var(--terracotta)]">Cook log · all time</p>
         <h1 className="rt-display mt-2 text-5xl sm:text-6xl">

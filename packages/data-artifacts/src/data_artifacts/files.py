@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 from collections.abc import Iterable
+from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 from pydantic import BaseModel
@@ -18,28 +21,61 @@ def canonical_bytes(value: Any) -> bytes:
     ).encode()
 
 
-def pretty_bytes(value: Any) -> bytes:
+def pretty_bytes(value: Any, *, ensure_ascii: bool = False) -> bytes:
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json")
-    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+    return (json.dumps(value, ensure_ascii=ensure_ascii, sort_keys=True, indent=2) + "\n").encode()
 
 
-def write_json(path: Path, value: Any) -> None:
+class ReadableStream(Protocol):
+    def read(self, size: int = -1, /) -> bytes: ...
+
+
+def write_stream(path: Path, source: ReadableStream) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as destination:
-        destination.write(pretty_bytes(value))
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".artifact-", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        destination = os.fdopen(descriptor, "wb")
+        descriptor = -1
+        with destination:
+            while chunk := source.read(1024 * 1024):
+                destination.write(chunk)
+            destination.flush()
+            os.fsync(destination.fileno())
+        temporary.replace(path)
+    except BaseException:
+        if descriptor >= 0:
+            os.close(descriptor)
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def write_bytes(path: Path, content: bytes) -> None:
+    write_stream(path, BytesIO(content))
+
+
+def write_json(path: Path, value: Any, *, ensure_ascii: bool = False) -> None:
+    write_bytes(path, pretty_bytes(value, ensure_ascii=ensure_ascii))
 
 
 def write_jsonl(path: Path, values: Iterable[Any]) -> int:
     content = b"".join(canonical_bytes(value) for value in values)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as destination:
-        destination.write(content)
+    write_bytes(path, content)
     return len(content)
 
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_json_object(path: Path, error: type[Exception] = ValueError) -> dict[str, Any]:
+    value = read_json(path)
+    if not isinstance(value, dict):
+        raise error(f"{path} must contain a JSON object")
+    return value
 
 
 def read_yaml(path: Path) -> Any:
@@ -58,20 +94,18 @@ def sha256_bytes(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def md5_file(path: Path) -> str:
-    digest = hashlib.md5(usedforsecurity=False)
+def file_digest(path: Path, algorithm: str = "sha256") -> str:
     with path.open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+        digest = hashlib.file_digest(source, lambda: hashlib.new(algorithm, usedforsecurity=False))
+        return digest.hexdigest()
+
+
+def md5_file(path: Path) -> str:
+    return file_digest(path, "md5")
 
 
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return file_digest(path)
 
 
 def content_address(prefix: str, value: Any) -> str:

@@ -24,6 +24,7 @@ import {
 } from "@/components/recipes/auth-providers";
 import { RecipeAvatar } from "@/components/recipes/recipe-avatar";
 import { clearOfflineRecipeData } from "@/components/recipes/recipe-pwa";
+import { RecipeSectionLink } from "@/components/recipes/recipe-section-link";
 import { ApiError, apiRequest } from "@/lib/api/http";
 import { authClient } from "@/lib/auth-client";
 import { isPreviewDeployment } from "@/lib/preview-environment";
@@ -251,9 +252,9 @@ function AccountMenuLinks({
         asChild
         onClick={() => onOpenChange(false)}
       >
-        <a href="/recipes/profile">
+        <RecipeSectionLink href="/recipes/profile">
           <UserRound /> Profile
-        </a>
+        </RecipeSectionLink>
       </Button>
       <Button
         variant="ghost"
@@ -261,9 +262,9 @@ function AccountMenuLinks({
         asChild
         onClick={() => onOpenChange(false)}
       >
-        <a href="/recipes/settings">
+        <RecipeSectionLink href="/recipes/settings">
           <Settings /> Settings
-        </a>
+        </RecipeSectionLink>
       </Button>
       {isAdmin && (
         <Button
@@ -272,9 +273,9 @@ function AccountMenuLinks({
           asChild
           onClick={() => onOpenChange(false)}
         >
-          <a href="/recipes/admin/terms">
+          <RecipeSectionLink href="/recipes/admin/terms">
             <ListChecks /> Review terms
-          </a>
+          </RecipeSectionLink>
         </Button>
       )}
     </div>
@@ -283,12 +284,16 @@ function AccountMenuLinks({
 
 function AuthSessionLoading({
   intent,
-}: Readonly<{ intent: "signin" | "signup" }>) {
+  compact,
+}: Readonly<{ intent: "signin" | "signup"; compact: boolean }>) {
   return (
     <>
       <Skeleton
         aria-hidden="true"
-        className={intent === "signup" ? "h-9 w-20" : "h-9 w-16"}
+        className={cn(
+          intent === "signup" ? "h-8 w-20 rounded-full" : "h-8 w-16",
+          compact && "max-[480px]:size-9 max-[480px]:rounded-full",
+        )}
       />
       <output
         aria-label="Loading session"
@@ -383,7 +388,7 @@ export function AuthButton({
   }
 
   if (isPending) {
-    return <AuthSessionLoading intent={intent} />;
+    return <AuthSessionLoading intent={intent} compact={compactOnMobile} />;
   }
 
   if (session && intent === "signup") return null;

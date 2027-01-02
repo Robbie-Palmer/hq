@@ -36,9 +36,7 @@ export interface SatelliteSwarmObjective {
 }
 
 export type SatelliteSwarmScenario =
-  | "lost-assignment"
-  | "nominal"
-  | "safe-state-success";
+  "lost-assignment" | "nominal" | "safe-state-success";
 
 export interface SatelliteSwarmRunOptions {
   scenario?: SatelliteSwarmScenario;

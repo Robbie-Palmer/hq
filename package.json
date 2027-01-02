@@ -14,14 +14,13 @@
     "platform-contracts": "workspace:*",
     "recipe-domain": "workspace:*",
     "ts-base": "workspace:*",
-    "wedding-planner-domain": "workspace:*",
     "zod": "^4.2.1"
   },
   "scripts": {
     "prepare": "husky"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
+    "@biomejs/biome": "2.6.12",
     "@types/node": "^24",
     "c8": "12.0.0",
     "husky": "^9.1.7",

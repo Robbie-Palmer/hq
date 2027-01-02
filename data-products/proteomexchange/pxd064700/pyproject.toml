@@ -10,19 +10,8 @@ dependencies = [
   "pydantic>=2.12,<3",
 ]
 
-[tool.uv.sources]
-data-artifacts = { path = "../../../packages/data-artifacts", editable = true }
-
 [project.scripts]
 pxd064700-source = "pxd064700_source.cli:main"
-
-[dependency-groups]
-dev = [
-  "pytest>=9,<10",
-  "pytest-cov>=7,<8",
-  "ruff>=0.14,<0.15",
-  "ty>=0.0.75,<0.1",
-]
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
@@ -39,12 +28,7 @@ testpaths = ["tests"]
 omit = ["*/cli.py"]
 
 [tool.ruff]
-line-length = 100
-target-version = "py312"
-
-[tool.ruff.lint]
-select = ["A", "ANN", "ARG", "B", "C4", "C90", "E", "F", "I", "N", "PERF", "PTH", "RUF", "S", "SIM", "T20", "TRY", "UP"]
-ignore = ["T201", "TRY003"]
+extend = "../../ruff.toml"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105"]

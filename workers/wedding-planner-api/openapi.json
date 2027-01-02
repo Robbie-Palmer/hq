@@ -1,0 +1,5093 @@
+{
+  "openapi": "3.1.0",
+  "servers": [
+    {
+      "url": "https://robbiepalmer.me",
+      "x-internal": false
+    }
+  ],
+  "info": {
+    "contact": {
+      "name": "Wedding Planner",
+      "url": "https://robbiepalmer.me/projects/wedding-planner"
+    },
+    "title": "Wedding Planner API",
+    "version": "1.0.0",
+    "description": "Private wedding plans scoped to the authenticated owner."
+  },
+  "tags": [
+    {
+      "name": "plans",
+      "description": "Versioned plan snapshots."
+    },
+    {
+      "name": "playlists",
+      "description": "Guest requests and owner moderation."
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-wedding-planner.session_token"
+      },
+      "playlistToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Guest invite or private moderation token."
+      }
+    },
+    "schemas": {
+      "GuestPlaylist": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "default": "Our wedding playlist",
+            "maxLength": 4194304
+          },
+          "moments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "private": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4194304
+          },
+          "sharing": {
+            "type": "null"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "artist": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "service_url": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri",
+                      "maxLength": 4194304
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        ""
+                      ],
+                      "maxLength": 4194304
+                    }
+                  ],
+                  "default": ""
+                },
+                "moment_id": {
+                  "type": "string",
+                  "default": "reception",
+                  "maxLength": 4194304
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "default": ""
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "approved",
+                    "rejected"
+                  ],
+                  "default": "pending",
+                  "maxLength": 4194304
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "must_play",
+                    "do_not_play"
+                  ],
+                  "default": "normal",
+                  "maxLength": 4194304
+                },
+                "private": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "order": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 0,
+                  "format": "int64",
+                  "maximum": 9007199254740991
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 4194304
+                },
+                "contributors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 4194304
+                },
+                "vote_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "format": "int64",
+                  "maximum": 9007199254740991
+                },
+                "voted_by_you": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "artist",
+                "created_at",
+                "contributors",
+                "vote_count",
+                "voted_by_you"
+              ]
+            },
+            "maxItems": 4194304
+          }
+        },
+        "required": [
+          "moments",
+          "sharing",
+          "songs"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_request",
+                  "authentication_required",
+                  "access_denied",
+                  "plan_missing",
+                  "revision_conflict",
+                  "request_too_large",
+                  "song_missing",
+                  "rate_limited",
+                  "internal_error",
+                  "service_unavailable"
+                ],
+                "maxLength": 4194304
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 4194304
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "PlanSnapshot": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/WeddingPlan"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "maxLength": 4194304
+          },
+          "revision": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 4194304
+          }
+        },
+        "required": [
+          "plan",
+          "id",
+          "revision",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "WeddingPlan": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "enum": [
+              2
+            ]
+          },
+          "guests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "source_party": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 4194304
+                },
+                "attendance": {
+                  "type": "string",
+                  "enum": [
+                    "unknown",
+                    "yes",
+                    "no"
+                  ],
+                  "default": "unknown",
+                  "maxLength": 4194304
+                },
+                "wedding_roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "wedding_party",
+                      "bridesmaid",
+                      "groomsman",
+                      "maid_of_honour",
+                      "best_man",
+                      "parent_of_bride",
+                      "parent_of_groom",
+                      "flower_girl",
+                      "page_boy"
+                    ],
+                    "maxLength": 4194304
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "title": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 4194304
+                },
+                "first_name": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 4194304
+                },
+                "last_name": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 4194304
+                },
+                "suffix": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 4194304
+                },
+                "email": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 4194304
+                },
+                "phone": {
+                  "type": "string",
+                  "default": "",
+                  "maxLength": 4194304
+                },
+                "household_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "default": null,
+                  "maxLength": 4194304
+                },
+                "invitation_party_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "default": null,
+                  "maxLength": 4194304
+                },
+                "plus_one_of_guest_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "default": null,
+                  "maxLength": 4194304
+                },
+                "plus_one_allowance": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 0,
+                  "format": "int64",
+                  "maximum": 9007199254740991
+                },
+                "is_child": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "requires_high_chair": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "relationship_groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "dietary_needs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "allergies": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "accessibility_needs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "transport": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "not_needed",
+                        "needed",
+                        "arranged"
+                      ],
+                      "default": "unknown",
+                      "maxLength": 4194304
+                    },
+                    "mode": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "arrival": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "departure": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "notes": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    }
+                  },
+                  "default": {}
+                },
+                "accommodation_details": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "not_needed",
+                        "needed",
+                        "requested",
+                        "arranged"
+                      ],
+                      "default": "unknown",
+                      "maxLength": 4194304
+                    },
+                    "property": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "arrival_date": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "departure_date": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "notes": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    }
+                  },
+                  "default": {}
+                },
+                "seating_constraints": {
+                  "type": "object",
+                  "properties": {
+                    "prefer_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "avoid_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "requires_accessible_seat": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "notes": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    }
+                  },
+                  "default": {}
+                },
+                "event_responses": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "invitation": {
+                        "type": "string",
+                        "enum": [
+                          "not_invited",
+                          "invited",
+                          "waitlisted"
+                        ],
+                        "default": "not_invited",
+                        "maxLength": 4194304
+                      },
+                      "response": {
+                        "type": "string",
+                        "enum": [
+                          "unknown",
+                          "attending",
+                          "declined"
+                        ],
+                        "default": "unknown",
+                        "maxLength": 4194304
+                      },
+                      "responded_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time",
+                        "default": null,
+                        "maxLength": 4194304
+                      },
+                      "party_size": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "default": null,
+                        "format": "int64",
+                        "maximum": 9007199254740991
+                      },
+                      "notes": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 4194304
+                      }
+                    }
+                  },
+                  "default": {}
+                },
+                "custom_fields": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "default": {}
+                },
+                "private_notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "source_records": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "system": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "external_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "default": null,
+                        "maxLength": 4194304
+                      },
+                      "import_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "row_number": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "format": "int64",
+                        "maximum": 9007199254740991
+                      },
+                      "imported_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "maxLength": 4194304
+                      },
+                      "source_name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      }
+                    },
+                    "required": [
+                      "system",
+                      "import_id",
+                      "row_number",
+                      "imported_at",
+                      "source_name"
+                    ]
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "field_provenance": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "system": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "external_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "default": null,
+                          "maxLength": 4194304
+                        },
+                        "import_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "row_number": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "format": "int64",
+                          "maximum": 9007199254740991
+                        },
+                        "imported_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "maxLength": 4194304
+                        },
+                        "source_name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        }
+                      },
+                      "required": [
+                        "system",
+                        "import_id",
+                        "row_number",
+                        "imported_at",
+                        "source_name"
+                      ]
+                    },
+                    "maxItems": 4194304
+                  },
+                  "default": {}
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "maxItems": 4194304
+          },
+          "guest_directory": {
+            "type": "object",
+            "properties": {
+              "households": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "address_lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "city": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "region": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "postal_code": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "country": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "private_notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "invitation_parties": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "addressee": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "greeting": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "private_notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "starts_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "default": null,
+                      "maxLength": 4194304
+                    },
+                    "location": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "private_notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "custom_fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "number",
+                        "boolean",
+                        "date",
+                        "choice"
+                      ],
+                      "maxLength": 4194304
+                    },
+                    "choices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "access": {
+                      "type": "object",
+                      "properties": {
+                        "view": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "couple",
+                              "guest",
+                              "export_recipient"
+                            ],
+                            "maxLength": 4194304
+                          },
+                          "maxItems": 4194304
+                        },
+                        "edit": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "couple",
+                              "guest",
+                              "export_recipient"
+                            ],
+                            "maxLength": 4194304
+                          },
+                          "maxItems": 4194304
+                        }
+                      },
+                      "required": [
+                        "view",
+                        "edit"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "type",
+                    "access"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "guest_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "changed_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "maxLength": 4194304
+                    },
+                    "actor_type": {
+                      "type": "string",
+                      "enum": [
+                        "couple",
+                        "guest",
+                        "integration"
+                      ],
+                      "maxLength": 4194304
+                    },
+                    "actor_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "default": null,
+                      "maxLength": 4194304
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "create",
+                        "update",
+                        "import"
+                      ],
+                      "maxLength": 4194304
+                    },
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "before": {},
+                          "after": {},
+                          "provenance": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "provenance"
+                        ]
+                      },
+                      "minItems": 1,
+                      "maxItems": 4194304
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "guest_id",
+                    "changed_at",
+                    "actor_type",
+                    "kind",
+                    "changes"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "imports": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "system": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "source_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "fingerprint": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "imported_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "maxLength": 4194304
+                    },
+                    "created": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "format": "int64",
+                      "maximum": 9007199254740991
+                    },
+                    "merged": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "format": "int64",
+                      "maximum": 9007199254740991
+                    },
+                    "skipped": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "format": "int64",
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "system",
+                    "source_name",
+                    "fingerprint",
+                    "imported_at",
+                    "created",
+                    "merged",
+                    "skipped"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              }
+            },
+            "default": {}
+          },
+          "couples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "guest_ids": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    }
+                  ],
+                  "items": {},
+                  "maxItems": 2,
+                  "minItems": 2
+                }
+              },
+              "required": [
+                "id",
+                "guest_ids"
+              ]
+            },
+            "default": [],
+            "maxItems": 4194304
+          },
+          "reviewed_non_couples": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "maxLength": 4194304
+                },
+                {
+                  "type": "string",
+                  "maxLength": 4194304
+                }
+              ],
+              "items": {},
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "default": [],
+            "maxItems": 4194304
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4194304
+            },
+            "minItems": 1,
+            "maxItems": 4194304
+          },
+          "accommodation": {
+            "type": "object",
+            "properties": {
+              "nights": {
+                "type": "integer",
+                "default": 1,
+                "minimum": 1,
+                "format": "int64",
+                "maximum": 9007199254740991
+              },
+              "guests": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "overnight": {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "yes",
+                        "no"
+                      ],
+                      "default": "unknown",
+                      "maxLength": 4194304
+                    },
+                    "fixed_bed_group_id": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "requires_own_bed": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "safe_for_our_booking": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "may_share_bed_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "avoid_bed_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "can_share_room": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "room_share_mode": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "selected",
+                        "any"
+                      ],
+                      "default": "none",
+                      "maxLength": 4194304
+                    },
+                    "may_share_room_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "can_share_cottage": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "cottage_share_mode": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "selected",
+                        "any"
+                      ],
+                      "default": "any",
+                      "maxLength": 4194304
+                    },
+                    "may_share_cottage_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "avoid_room_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "avoid_cottage_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "priority": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "default": 3,
+                      "format": "int64",
+                      "maximum": 9007199254740991
+                    },
+                    "fixed_room_id": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "preferred_property_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "outside_cost_gbp": {
+                      "type": "string",
+                      "default": "",
+                      "maxLength": 4194304
+                    },
+                    "charge_cap_exempt": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "free_stay_reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "immediate_family",
+                          "wedding_party",
+                          "other"
+                        ],
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "include_partner_in_free_stay": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "stay": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "arrives_on": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date",
+                          "default": null,
+                          "maxLength": 4194304
+                        },
+                        "departs_on": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date",
+                          "default": null,
+                          "maxLength": 4194304
+                        },
+                        "must_share_with": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "must_not_share_with": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "accessibility_needs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "transport_needs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "needs_child_space": {
+                          "type": "boolean",
+                          "default": false
+                        },
+                        "custom_needs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        }
+                      },
+                      "default": null
+                    }
+                  }
+                },
+                "default": {}
+              },
+              "payment_modes": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "guests",
+                    "couple"
+                  ],
+                  "maxLength": 4194304
+                },
+                "default": {}
+              },
+              "cottage_options": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "availability": {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "available",
+                        "unavailable"
+                      ],
+                      "maxLength": 4194304
+                    },
+                    "booking_by": {
+                      "type": "string",
+                      "enum": [
+                        "guests",
+                        "couple"
+                      ],
+                      "maxLength": 4194304
+                    }
+                  },
+                  "required": [
+                    "availability",
+                    "booking_by"
+                  ]
+                },
+                "default": {}
+              },
+              "reservations": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "guest_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "maxItems": 4194304
+                    },
+                    "approved_guest_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "maxItems": 4194304
+                    }
+                  },
+                  "required": [
+                    "guest_ids",
+                    "approved_guest_ids"
+                  ]
+                },
+                "default": {}
+              },
+              "suite_billing_modes": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "by_bed",
+                    "full_room",
+                    "couple"
+                  ],
+                  "maxLength": 4194304
+                },
+                "default": {}
+              },
+              "cottage_paid_by_us_gbp": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 4194304
+                    },
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  ]
+                },
+                "default": {}
+              },
+              "guest_charge_cap_gbp": {
+                "type": "string",
+                "default": "",
+                "maxLength": 4194304
+              },
+              "max_cottage_spend_gbp": {
+                "type": "string",
+                "default": "",
+                "maxLength": 4194304
+              },
+              "default_outside_cost_gbp": {
+                "type": "string",
+                "default": "",
+                "maxLength": 4194304
+              },
+              "optimization_mode": {
+                "type": "string",
+                "enum": [
+                  "priority_first",
+                  "lowest_total_price"
+                ],
+                "default": "priority_first",
+                "maxLength": 4194304
+              },
+              "inventory": {
+                "type": "object",
+                "properties": {
+                  "properties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "hotel",
+                            "private_house",
+                            "room_block",
+                            "venue",
+                            "other"
+                          ],
+                          "maxLength": 4194304
+                        },
+                        "address": {
+                          "type": "string",
+                          "default": "",
+                          "maxLength": 4194304
+                        },
+                        "provider_name": {
+                          "type": "string",
+                          "default": "",
+                          "maxLength": 4194304
+                        },
+                        "provider_contact": {
+                          "type": "string",
+                          "default": "",
+                          "maxLength": 4194304
+                        },
+                        "check_in_on": {
+                          "type": "string",
+                          "format": "date",
+                          "maxLength": 4194304
+                        },
+                        "check_out_on": {
+                          "type": "string",
+                          "format": "date",
+                          "maxLength": 4194304
+                        },
+                        "booking_deadline": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date",
+                          "default": null,
+                          "maxLength": 4194304
+                        },
+                        "accessibility": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "custom_attributes": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 4194304
+                          },
+                          "default": {}
+                        },
+                        "cost": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "basis": {
+                              "type": "string",
+                              "enum": [
+                                "nightly",
+                                "fixed"
+                              ],
+                              "maxLength": 4194304
+                            },
+                            "amount_gbp": {
+                              "type": "string",
+                              "maxLength": 4194304
+                            }
+                          },
+                          "default": null,
+                          "required": [
+                            "basis",
+                            "amount_gbp"
+                          ]
+                        },
+                        "booking": {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "researching",
+                                "held",
+                                "booked",
+                                "cancelled"
+                              ],
+                              "maxLength": 4194304
+                            },
+                            "confirmation_reference": {
+                              "type": "string",
+                              "default": "",
+                              "maxLength": 4194304
+                            },
+                            "confirmation_details": {
+                              "type": "string",
+                              "default": "",
+                              "maxLength": 4194304
+                            },
+                            "payer": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "couple",
+                                    "guest",
+                                    "household",
+                                    "guest_direct"
+                                  ],
+                                  "maxLength": 4194304
+                                },
+                                "id": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "minLength": 1,
+                                  "default": null,
+                                  "maxLength": 4194304
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ]
+                            },
+                            "commitment_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "default": null,
+                              "maxLength": 4194304
+                            },
+                            "payment_ids": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4194304
+                              },
+                              "default": [],
+                              "maxItems": 4194304
+                            },
+                            "cancellation_state": {
+                              "type": "string",
+                              "enum": [
+                                "not_cancelled",
+                                "requested",
+                                "cancelled"
+                              ],
+                              "default": "not_cancelled",
+                              "maxLength": 4194304
+                            },
+                            "refund_state": {
+                              "type": "string",
+                              "enum": [
+                                "not_applicable",
+                                "pending",
+                                "partial",
+                                "refunded",
+                                "lost"
+                              ],
+                              "default": "not_applicable",
+                              "maxLength": 4194304
+                            }
+                          },
+                          "default": {
+                            "status": "researching",
+                            "confirmation_reference": "",
+                            "confirmation_details": "",
+                            "payer": {
+                              "kind": "couple",
+                              "id": null
+                            },
+                            "commitment_id": null,
+                            "payment_ids": [],
+                            "cancellation_state": "not_cancelled",
+                            "refund_state": "not_applicable"
+                          },
+                          "required": [
+                            "status",
+                            "payer"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "kind",
+                        "check_in_on",
+                        "check_out_on"
+                      ]
+                    },
+                    "default": [],
+                    "maxItems": 4194304
+                  },
+                  "rooms": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "property_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "capacity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "format": "int64",
+                          "maximum": 9007199254740991
+                        },
+                        "accessibility": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "custom_attributes": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 4194304
+                          },
+                          "default": {}
+                        },
+                        "beds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4194304
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4194304
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "single",
+                                  "double",
+                                  "sofa_bed",
+                                  "cot",
+                                  "other"
+                                ],
+                                "maxLength": 4194304
+                              },
+                              "capacity": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "format": "int64",
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "capacity"
+                            ]
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "property_id",
+                        "name",
+                        "capacity"
+                      ]
+                    },
+                    "default": [],
+                    "maxItems": 4194304
+                  },
+                  "assignments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "subject": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "guest",
+                                "household"
+                              ],
+                              "maxLength": 4194304
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4194304
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "room_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "bed_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "arrives_on": {
+                          "type": "string",
+                          "format": "date",
+                          "maxLength": 4194304
+                        },
+                        "departs_on": {
+                          "type": "string",
+                          "format": "date",
+                          "maxLength": 4194304
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "confirmed",
+                            "alternative"
+                          ],
+                          "default": "confirmed",
+                          "maxLength": 4194304
+                        },
+                        "alternative_to_assignment_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "default": null,
+                          "maxLength": 4194304
+                        },
+                        "locked": {
+                          "type": "boolean",
+                          "default": false
+                        },
+                        "notes": {
+                          "type": "string",
+                          "default": "",
+                          "maxLength": 4194304
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "subject",
+                        "room_id",
+                        "arrives_on",
+                        "departs_on"
+                      ]
+                    },
+                    "default": [],
+                    "maxItems": 4194304
+                  },
+                  "self_arranged_stays": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "subject": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "guest",
+                                "household"
+                              ],
+                              "maxLength": 4194304
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4194304
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id"
+                          ]
+                        },
+                        "arrives_on": {
+                          "type": "string",
+                          "format": "date",
+                          "maxLength": 4194304
+                        },
+                        "departs_on": {
+                          "type": "string",
+                          "format": "date",
+                          "maxLength": 4194304
+                        },
+                        "provider_name": {
+                          "type": "string",
+                          "default": "",
+                          "maxLength": 4194304
+                        },
+                        "address": {
+                          "type": "string",
+                          "default": "",
+                          "maxLength": 4194304
+                        },
+                        "confirmation_details": {
+                          "type": "string",
+                          "default": "",
+                          "maxLength": 4194304
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "subject",
+                        "arrives_on",
+                        "departs_on"
+                      ]
+                    },
+                    "default": [],
+                    "maxItems": 4194304
+                  },
+                  "household_requirements": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "arrives_on": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date",
+                          "default": null,
+                          "maxLength": 4194304
+                        },
+                        "departs_on": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date",
+                          "default": null,
+                          "maxLength": 4194304
+                        },
+                        "must_share_with": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "must_not_share_with": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "accessibility_needs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "transport_needs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        },
+                        "needs_child_space": {
+                          "type": "boolean",
+                          "default": false
+                        },
+                        "custom_needs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        }
+                      }
+                    },
+                    "default": {}
+                  }
+                },
+                "default": {}
+              }
+            },
+            "default": {}
+          },
+          "seating": {
+            "type": "object",
+            "properties": {
+              "event_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4194304
+              },
+              "table_layout": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "shape": {
+                      "type": "string",
+                      "enum": [
+                        "round",
+                        "long"
+                      ],
+                      "maxLength": 4194304
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": 100,
+                      "maximum": 900
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 100,
+                      "maximum": 10000
+                    },
+                    "rotation": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMaximum": 360
+                    },
+                    "accessible_seat_indexes": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 99,
+                        "format": "int64"
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "high_chair_seat_indexes": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 99,
+                        "format": "int64"
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    }
+                  }
+                }
+              },
+              "venue_elements": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dance_floor",
+                        "stage",
+                        "bar",
+                        "door",
+                        "pillar",
+                        "other"
+                      ],
+                      "maxLength": 4194304
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "width": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1000
+                    },
+                    "height": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 10000
+                    },
+                    "rotation": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMaximum": 360,
+                      "default": 0
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "kind",
+                    "x",
+                    "y",
+                    "width",
+                    "height"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "top_table_capacity": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 100,
+                "format": "int64"
+              },
+              "top_table_guest_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 4194304
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "table_capacities": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "format": "int64"
+                },
+                "maxItems": 100
+              },
+              "locked_assignments": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "table_id": {
+                      "type": "string",
+                      "pattern": "^(top|table-[1-9]\\d*)$",
+                      "maxLength": 4194304
+                    },
+                    "seat_index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 99,
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "table_id"
+                  ]
+                },
+                "default": {}
+              },
+              "locked_table_guest_ids": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 4194304
+                  },
+                  "maxItems": 4194304
+                },
+                "default": {}
+              },
+              "role_table_preferences": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(top|table-[1-9]\\d*)$",
+                    "maxLength": 4194304
+                  },
+                  "maxItems": 4194304
+                },
+                "default": {}
+              },
+              "relationship_group_table_preferences": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(top|table-[1-9]\\d*)$",
+                    "maxLength": 4194304
+                  },
+                  "maxItems": 4194304
+                },
+                "default": {}
+              },
+              "keep_invitation_parties_together": {
+                "type": "boolean",
+                "default": false
+              },
+              "keep_relationship_groups_together": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 4194304
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "preferences": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "prefer_table_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "avoid_table_with": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    }
+                  }
+                },
+                "default": {}
+              },
+              "dismissed_accommodation_suggestions": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "string",
+                      "maxLength": 4194304
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 4194304
+                    }
+                  ],
+                  "items": {},
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "saved_plans": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "event_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "maxLength": 4194304
+                    },
+                    "allocation": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "optimal",
+                            "provisional"
+                          ],
+                          "maxLength": 4194304
+                        },
+                        "score": {
+                          "type": "object",
+                          "properties": {
+                            "earned": {
+                              "type": "number"
+                            },
+                            "possible": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "earned",
+                            "possible"
+                          ]
+                        },
+                        "tables": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 4194304
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 4194304
+                              },
+                              "capacity": {
+                                "type": "integer",
+                                "maximum": 100,
+                                "minimum": 1,
+                                "format": "int64"
+                              },
+                              "guest_ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 4194304
+                                },
+                                "maxItems": 4194304
+                              },
+                              "fixed_guests": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 4194304
+                                },
+                                "maxItems": 4194304
+                              },
+                              "seats": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "format": "int64",
+                                      "maximum": 9007199254740991
+                                    },
+                                    "guest_id": {
+                                      "type": "string",
+                                      "maxLength": 4194304
+                                    },
+                                    "accessible": {
+                                      "type": "boolean"
+                                    },
+                                    "high_chair": {
+                                      "type": "boolean"
+                                    },
+                                    "locked": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "index",
+                                    "accessible",
+                                    "high_chair",
+                                    "locked"
+                                  ]
+                                },
+                                "maxItems": 4194304
+                              },
+                              "locked": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "capacity",
+                              "guest_ids",
+                              "fixed_guests",
+                              "seats",
+                              "locked"
+                            ]
+                          },
+                          "maxItems": 4194304
+                        },
+                        "preferences_met": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "format": "int64",
+                          "maximum": 9007199254740991
+                        },
+                        "preferences_total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "format": "int64",
+                          "maximum": 9007199254740991
+                        },
+                        "unmet_preferences": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string",
+                                "maxLength": 4194304
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 4194304
+                              }
+                            ],
+                            "items": {},
+                            "maxItems": 2,
+                            "minItems": 2
+                          },
+                          "maxItems": 4194304
+                        },
+                        "unsatisfied_preferences": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "guest_ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 4194304
+                                },
+                                "maxItems": 4194304
+                              },
+                              "description": {
+                                "type": "string",
+                                "maxLength": 4194304
+                              },
+                              "weight": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "guest_ids",
+                              "description",
+                              "weight"
+                            ]
+                          },
+                          "maxItems": 4194304
+                        },
+                        "explanations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "guest_id": {
+                                "type": "string",
+                                "maxLength": 4194304
+                              },
+                              "table_id": {
+                                "type": "string",
+                                "maxLength": 4194304
+                              },
+                              "seat_index": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "format": "int64",
+                                "maximum": 9007199254740991
+                              },
+                              "factors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 4194304
+                                },
+                                "maxItems": 4194304
+                              }
+                            },
+                            "required": [
+                              "guest_id",
+                              "table_id",
+                              "seat_index",
+                              "factors"
+                            ]
+                          },
+                          "maxItems": 4194304
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 4194304
+                          },
+                          "default": [],
+                          "maxItems": 4194304
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "score",
+                        "tables",
+                        "preferences_met",
+                        "preferences_total",
+                        "unmet_preferences",
+                        "unsatisfied_preferences",
+                        "explanations"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "created_at",
+                    "allocation"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "chosen_plan_id": {
+                "type": "string",
+                "maxLength": 4194304
+              }
+            },
+            "required": [
+              "top_table_capacity",
+              "table_capacities"
+            ]
+          },
+          "playlist": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "default": "Our wedding playlist",
+                "maxLength": 4194304
+              },
+              "moments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "private": {
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 4194304
+              },
+              "songs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "artist": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "service_url": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri",
+                          "maxLength": 4194304
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ],
+                          "maxLength": 4194304
+                        }
+                      ],
+                      "default": ""
+                    },
+                    "moment_id": {
+                      "type": "string",
+                      "default": "reception",
+                      "maxLength": 4194304
+                    },
+                    "note": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "default": ""
+                    },
+                    "contributors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      },
+                      "minItems": 1,
+                      "maxItems": 4194304
+                    },
+                    "voter_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "approved",
+                        "rejected"
+                      ],
+                      "default": "pending",
+                      "maxLength": 4194304
+                    },
+                    "priority": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "must_play",
+                        "do_not_play"
+                      ],
+                      "default": "normal",
+                      "maxLength": 4194304
+                    },
+                    "private": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "order": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "default": 0,
+                      "format": "int64",
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "maxLength": 4194304
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "artist",
+                    "contributors",
+                    "created_at"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "sharing": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "guest_token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "admin_token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "synced_song_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "default": [],
+                    "maxItems": 4194304
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "format": "int64",
+                    "maximum": 9007199254740991
+                  },
+                  "merges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        },
+                        "target": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4194304
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "target"
+                      ]
+                    },
+                    "maxItems": 4194304
+                  }
+                },
+                "default": null,
+                "required": [
+                  "id",
+                  "guest_token",
+                  "admin_token",
+                  "revision"
+                ]
+              }
+            },
+            "required": [
+              "moments"
+            ]
+          },
+          "readiness": {
+            "type": "object",
+            "properties": {
+              "active_milestone_id": {
+                "type": "string",
+                "minLength": 1,
+                "default": "wedding-day",
+                "maxLength": 4194304
+              },
+              "milestones": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "due_on": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date",
+                      "default": null,
+                      "maxLength": 4194304
+                    },
+                    "check_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "guest_responses",
+                          "guest_metadata",
+                          "guest_follow_up",
+                          "accommodation",
+                          "accommodation_bookings",
+                          "seating",
+                          "seating_exports"
+                        ],
+                        "maxLength": 4194304
+                      },
+                      "default": [
+                        "guest_responses",
+                        "guest_metadata",
+                        "guest_follow_up",
+                        "accommodation",
+                        "accommodation_bookings",
+                        "seating",
+                        "seating_exports"
+                      ],
+                      "maxItems": 4194304
+                    },
+                    "required_guest_fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "required_seating_exports": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "venue",
+                          "caterer",
+                          "floor_plan"
+                        ],
+                        "maxLength": 4194304
+                      },
+                      "default": [
+                        "venue",
+                        "caterer",
+                        "floor_plan"
+                      ],
+                      "maxItems": 4194304
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "minItems": 1,
+                "default": [
+                  {
+                    "id": "wedding-day",
+                    "name": "Wedding day",
+                    "due_on": null,
+                    "check_ids": [
+                      "guest_responses",
+                      "guest_metadata",
+                      "guest_follow_up",
+                      "accommodation",
+                      "accommodation_bookings",
+                      "seating",
+                      "seating_exports"
+                    ],
+                    "required_guest_fields": [],
+                    "required_seating_exports": [
+                      "venue",
+                      "caterer",
+                      "floor_plan"
+                    ]
+                  }
+                ],
+                "maxItems": 4194304
+              },
+              "seating_exports": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "venue",
+                        "caterer",
+                        "floor_plan"
+                      ],
+                      "maxLength": 4194304
+                    },
+                    "plan_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "exported_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "maxLength": 4194304
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "plan_id",
+                    "exported_at"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              }
+            },
+            "default": {}
+          },
+          "extensions": {
+            "type": "object",
+            "additionalProperties": {},
+            "default": {}
+          }
+        },
+        "required": [
+          "version",
+          "guests",
+          "hosts",
+          "seating"
+        ],
+        "additionalProperties": false
+      },
+      "MissingPlan": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "plan_missing"
+                ],
+                "maxLength": 4194304
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          "ownerEmail": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 4194304
+          }
+        },
+        "required": [
+          "error",
+          "ownerEmail"
+        ],
+        "additionalProperties": false
+      },
+      "PlaylistSharing": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4194304
+          },
+          "guest_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4194304
+          },
+          "admin_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4194304
+          },
+          "synced_song_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4194304
+            },
+            "default": [],
+            "maxItems": 4194304
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "format": "int64",
+            "maximum": 9007199254740991
+          },
+          "merges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "target": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                }
+              },
+              "required": [
+                "source",
+                "target"
+              ]
+            },
+            "maxItems": 4194304
+          }
+        },
+        "required": [
+          "id",
+          "guest_token",
+          "admin_token",
+          "revision"
+        ]
+      },
+      "PublishedPlaylist": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "moments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "private": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4194304
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "artist": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4194304
+                },
+                "service_url": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri",
+                      "maxLength": 4194304
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        ""
+                      ],
+                      "maxLength": 4194304
+                    }
+                  ],
+                  "default": ""
+                },
+                "moment_id": {
+                  "type": "string",
+                  "default": "reception",
+                  "maxLength": 4194304
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "default": ""
+                },
+                "contributors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 4194304
+                },
+                "voter_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4194304
+                  },
+                  "default": [],
+                  "maxItems": 4194304
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "approved",
+                    "rejected"
+                  ],
+                  "default": "pending",
+                  "maxLength": 4194304
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "must_play",
+                    "do_not_play"
+                  ],
+                  "default": "normal",
+                  "maxLength": 4194304
+                },
+                "private": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "order": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 0,
+                  "format": "int64",
+                  "maximum": 9007199254740991
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 4194304
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "artist",
+                "contributors",
+                "created_at"
+              ]
+            },
+            "default": [],
+            "maxItems": 4194304
+          },
+          "sharing": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "title",
+          "moments"
+        ],
+        "additionalProperties": false
+      },
+      "Publication": {
+        "type": "object",
+        "properties": {
+          "playlist": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "moments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "private": {
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 4194304
+              },
+              "songs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "artist": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4194304
+                    },
+                    "service_url": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri",
+                          "maxLength": 4194304
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            ""
+                          ],
+                          "maxLength": 4194304
+                        }
+                      ],
+                      "default": ""
+                    },
+                    "moment_id": {
+                      "type": "string",
+                      "default": "reception",
+                      "maxLength": 4194304
+                    },
+                    "note": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "default": ""
+                    },
+                    "contributors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4194304
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      },
+                      "minItems": 1,
+                      "maxItems": 4194304
+                    },
+                    "voter_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4194304
+                      },
+                      "default": [],
+                      "maxItems": 4194304
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "approved",
+                        "rejected"
+                      ],
+                      "default": "pending",
+                      "maxLength": 4194304
+                    },
+                    "priority": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "must_play",
+                        "do_not_play"
+                      ],
+                      "default": "normal",
+                      "maxLength": 4194304
+                    },
+                    "private": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "order": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "default": 0,
+                      "format": "int64",
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "maxLength": 4194304
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "artist",
+                    "contributors",
+                    "created_at"
+                  ]
+                },
+                "default": [],
+                "maxItems": 4194304
+              },
+              "sharing": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "title",
+              "moments"
+            ],
+            "additionalProperties": false
+          },
+          "revision": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int64"
+          }
+        },
+        "required": [
+          "playlist",
+          "revision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/wedding-plans/v1/guest-playlists/{id}": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "security": [
+          {
+            "playlistToken": []
+          }
+        ],
+        "operationId": "getGuestPlaylist",
+        "description": "Read the guest projection for an invite.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "x-wedding-guest-id",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public songs and the current guest's votes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPlaylist"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wedding-plans/v1/guest-playlists/{id}/suggestions": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "security": [
+          {
+            "playlistToken": []
+          }
+        ],
+        "operationId": "suggestSong",
+        "description": "Suggest a song for a public moment.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "x-wedding-guest-id",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "artist": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "moment_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "default": ""
+                  },
+                  "service_url": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uri",
+                        "maxLength": 4194304
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ],
+                        "maxLength": 4194304
+                      }
+                    ],
+                    "default": ""
+                  },
+                  "contributor": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "title",
+                  "artist",
+                  "moment_id",
+                  "contributor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Public songs and the current guest's votes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPlaylist"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wedding-plans/v1/guest-playlists/{id}/votes": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "security": [
+          {
+            "playlistToken": []
+          }
+        ],
+        "operationId": "setGuestVote",
+        "description": "Set or clear one guest vote on a public song.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "x-wedding-guest-id",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "song_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "selected": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "song_id",
+                  "selected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Public songs and the current guest's votes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestPlaylist"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wedding-plans/v1/plan": {
+      "get": {
+        "tags": [
+          "plans"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "operationId": "getWeddingPlan",
+        "description": "Read the signed-in owner's plan.",
+        "responses": {
+          "200": {
+            "description": "Current owner snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No plan yet. Use the signed-in email for initial creation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingPlan"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "plans"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "operationId": "createWeddingPlan",
+        "description": "Create the first plan without overwriting an existing plan.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan": {
+                    "$ref": "#/components/schemas/WeddingPlan"
+                  },
+                  "expectedEmail": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 4194304
+                  }
+                },
+                "required": [
+                  "plan",
+                  "expectedEmail"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Current owner snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "plans"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "operationId": "replaceWeddingPlan",
+        "description": "Replace only the previously loaded plan and revision.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan": {
+                    "$ref": "#/components/schemas/WeddingPlan"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "maxLength": 4194304
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "plan",
+                  "id",
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current owner snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wedding-plans/v1/playlists": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "operationId": "createPlaylist",
+        "description": "Publish a playlist and issue independent guest and moderation tokens.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishedPlaylist"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Keep the moderation token private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistSharing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wedding-plans/v1/playlists/{id}": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "security": [
+          {
+            "sessionCookie": [],
+            "playlistToken": []
+          }
+        ],
+        "operationId": "readPublication",
+        "description": "Review guest activity and private moderation data.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published songs and moderation revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "playlists"
+        ],
+        "security": [
+          {
+            "sessionCookie": [],
+            "playlistToken": []
+          }
+        ],
+        "operationId": "publishPlaylist",
+        "description": "Publish moderation edits while preserving concurrent guest activity.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$",
+              "maxLength": 4194304
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "playlist": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "moments": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4194304
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4194304
+                            },
+                            "private": {
+                              "type": "boolean",
+                              "default": false
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 4194304
+                      },
+                      "songs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4194304
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4194304
+                            },
+                            "artist": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4194304
+                            },
+                            "service_url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "maxLength": 4194304
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    ""
+                                  ],
+                                  "maxLength": 4194304
+                                }
+                              ],
+                              "default": ""
+                            },
+                            "moment_id": {
+                              "type": "string",
+                              "default": "reception",
+                              "maxLength": 4194304
+                            },
+                            "note": {
+                              "type": "string",
+                              "maxLength": 500,
+                              "default": ""
+                            },
+                            "contributors": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 4194304
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 4194304
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ]
+                              },
+                              "minItems": 1,
+                              "maxItems": 4194304
+                            },
+                            "voter_ids": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4194304
+                              },
+                              "default": [],
+                              "maxItems": 4194304
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "approved",
+                                "rejected"
+                              ],
+                              "default": "pending",
+                              "maxLength": 4194304
+                            },
+                            "priority": {
+                              "type": "string",
+                              "enum": [
+                                "normal",
+                                "must_play",
+                                "do_not_play"
+                              ],
+                              "default": "normal",
+                              "maxLength": 4194304
+                            },
+                            "private": {
+                              "type": "boolean",
+                              "default": false
+                            },
+                            "order": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "default": 0,
+                              "format": "int64",
+                              "maximum": 9007199254740991
+                            },
+                            "created_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "maxLength": 4194304
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "artist",
+                            "contributors",
+                            "created_at"
+                          ]
+                        },
+                        "default": [],
+                        "maxItems": 4194304
+                      },
+                      "sharing": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "moments"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "format": "int64"
+                  },
+                  "merges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "target": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "target"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 500,
+                    "default": []
+                  }
+                },
+                "required": [
+                  "playlist",
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Published songs and moderation revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid plan or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Unapproved owner or request origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reload the latest plan before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 4 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not process the plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or sign-in is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

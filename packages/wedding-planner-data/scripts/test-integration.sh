@@ -19,6 +19,14 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+browser=false
+if [[ "${1:-}" == "--browser" || "${1:-}" == "--preview-browser" ]]; then
+  browser=true
+fi
+if [[ "$browser" == true && -n "${TEST_DATABASE_URL:-}" ]]; then
+  echo "Browser integration requires a disposable Docker database." >&2
+  exit 1
+fi
 if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
   if [[ "${ALLOW_INTEGRATION_DATABASE:-}" != "1" ]]; then
     echo "ALLOW_INTEGRATION_DATABASE=1 is required with TEST_DATABASE_URL." >&2
@@ -71,6 +79,27 @@ else
     exit 1
   fi
   export DATABASE_URL="postgresql://postgres:${db_password}@127.0.0.1:${published_port}/wedding_planner_integration"
+fi
+
+if [[ "$browser" == true ]]; then
+  mode="$1"
+  shift
+  mise //packages/wedding-planner-data:db:migrate
+  export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$DATABASE_URL"
+  unset DATABASE_URL
+  if [[ "$mode" == "--preview-browser" ]]; then
+    pnpm test:e2e:preview "$@"
+  else
+    pnpm test:e2e:wedding "$@"
+  fi
+  exit 0
+fi
+
+if [[ "${1:-}" == "--worker" ]]; then
+  shift
+  mise //packages/wedding-planner-data:db:migrate
+  WEDDING_INTEGRATION_DATABASE_URL="$DATABASE_URL" pnpm exec vitest run --config vitest.integration.config.ts "$@"
+  exit 0
 fi
 
 pnpm db:migrate

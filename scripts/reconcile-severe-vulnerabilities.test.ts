@@ -33,7 +33,7 @@ const policy = VulnerabilityControllerPolicySchema.parse(
   JSON.parse(
     readFileSync(
       new URL(
-        "../homelab/k3s/overlays/vector-development/workspaces/operator/agent-coordinator/controller-policy.json",
+        "../kubernetes/overlays/vector-development/workspaces/operator/agent-coordinator/controller-policy.json",
         import.meta.url,
       ),
       "utf8",
@@ -284,7 +284,7 @@ function readyProvider() {
     auth: { status: "authenticated" },
     models: [
       {
-        slug: "gpt-5.6-sol",
+        slug: "gpt-6.2-sol",
         capabilities: {
           optionDescriptors: [
             {
@@ -345,6 +345,10 @@ describe("severe vulnerability reconciliation", () => {
     expect(prompt).toContain("Repair Renovate pull request #42");
     expect(prompt).toContain("agent-coordinator-hq-delivery.md");
     expect(prompt).toContain("merge, deployment, production proof");
+    expect(prompt).toContain("Attach the implementation PR early");
+    expect(prompt).toContain("ancestry, the retained fix, and production health");
+    expect(prompt).toContain("final alert recheck");
+    expect(prompt).toContain("without waiting for missing audit events");
     expect(prompt.length).toBeLessThan(1_000);
   });
 
@@ -412,6 +416,7 @@ describe("severe vulnerability reconciliation", () => {
     });
 
     expect(result).toEqual({ admitted: [], launched: [], observed: 0 });
+    expect(graph.client.listWorkItems).not.toHaveBeenCalled();
     expect(launchWorker).not.toHaveBeenCalled();
   });
 
@@ -479,6 +484,7 @@ describe("severe vulnerability reconciliation", () => {
       workGraph: graph.client,
     });
 
+    expect(graph.client.listWorkItems).toHaveBeenCalledOnce();
     const launchedId = "github:repository:123:dependabot-alert:8";
     expect(result).toEqual({
       admitted: [launchedId],
@@ -665,12 +671,13 @@ describe("severe vulnerability reconciliation", () => {
         workGraph: graph.client,
       }),
     ).resolves.toEqual({ admitted: [], launched: [], observed: 0 });
+    expect(graph.client.listWorkItems).not.toHaveBeenCalled();
   });
 
   it("loads and verifies the checked-in Cedar policy bundle", () => {
     const loaded = loadPolicy(
       new URL(
-        "../homelab/k3s/overlays/vector-development/workspaces/operator/agent-coordinator",
+        "../kubernetes/overlays/vector-development/workspaces/operator/agent-coordinator",
         import.meta.url,
       ).pathname,
     );
@@ -825,6 +832,14 @@ describe("severe vulnerability reconciliation", () => {
     });
     expect(client.threads.launch).toHaveBeenCalledWith(
       expect.objectContaining({
+        modelSelection: {
+          instanceId: "codex",
+          model: "gpt-6.2-sol",
+          options: [
+            { id: "reasoningEffort", value: "high" },
+            { id: "serviceTier", value: "priority" },
+          ],
+        },
         workspace: {
           type: "worktree",
           baseRef: "main",

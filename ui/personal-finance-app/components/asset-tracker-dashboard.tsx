@@ -2,6 +2,7 @@
 
 import { Button } from "@hq/ui/button";
 import Link from "next/link";
+import { useState } from "react";
 import { realRate } from "@/personal-finance-app/domain";
 import {
   formatAccountCurrency,
@@ -11,8 +12,8 @@ import { AccountBalanceChart } from "./account-balance-chart";
 import { AssetAllocationChart } from "./asset-allocation-chart";
 import { useAssetTracker } from "./asset-tracker-provider";
 import { selectAssetTrackerFields } from "./asset-tracker-selectors";
+import { DataQuality } from "./data-quality";
 import { HousingValueDisclosure } from "./housing-value-disclosure";
-
 import { NetWorthHistory } from "./net-worth-history";
 import { NextSaving } from "./next-saving";
 import { WealthAttribution } from "./wealth-attribution";
@@ -28,6 +29,18 @@ function staleObservationMessage(
   return `${count} ${noun} ${verb} missing or stale. `;
 }
 
+function DataQualityPanel() {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="space-y-4"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-semibold">Data quality</summary>
+      {open && <DataQuality />}
+    </details>
+  );
+}
 function PropertyValuesInNetWorth() {
   const { propertyValueHistories = [] } = useAssetTracker(
     ({ propertyValueHistories }) => ({ propertyValueHistories }),
@@ -199,6 +212,7 @@ export function AssetTrackerDashboard() {
       <PropertyValuesInNetWorth />
       <WealthAttribution />
       <NextSaving />
+      <DataQualityPanel />
       <div className="grid gap-8 lg:grid-cols-2">
         <AssetAllocationChart data={assetAllocation} currency={baseCurrency} />
         <AccountBalanceChart accounts={accountDetails} />

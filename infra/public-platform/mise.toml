@@ -54,6 +54,14 @@ depends = ["//infra/public-platform:init"]
 run = "bash scripts/doppler-terraform-env.sh terraform plan -out .planfile"
 outputs = [".planfile"]
 
+[tasks."check:automatic-plan"]
+description = "Reject unsafe changes in the saved Public Platform deployment plan"
+run = "bash scripts/check-automatic-plan.sh"
+
+[tasks."test:automatic-plan"]
+description = "Test the automatic deployment guard without provider credentials"
+run = "bash scripts/test-automatic-plan.sh"
+
 [tasks.apply]
 description = "Apply Terraform changes"
 depends = ["//infra/public-platform:init"]
@@ -66,3 +74,7 @@ depends = ["//infra/public-platform:format:check", "//infra/public-platform:lint
 [tasks."test:finance-proxy"]
 description = "Verify Pages Finance proxy credentials using mocked providers"
 run = "terraform test -filter=tests/finance_proxy.tftest.hcl"
+
+[tasks."test:wedding-proxy"]
+description = "Verify Wedding Planner Pages isolation using mocked providers"
+run = "terraform test -filter=tests/wedding_proxy.tftest.hcl"

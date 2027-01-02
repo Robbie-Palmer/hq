@@ -1,0 +1,24 @@
+[tools]
+python = "3.12"
+
+[task_config]
+includes = ["../../tasks.toml", "../../dvc-tasks.toml", "../../r2-tasks.toml"]
+
+[tasks.refresh]
+description = "Refresh public repository metadata without downloading data artifacts"
+depends = ["sync"]
+run = "uv run --locked cptac-lscc-source refresh"
+
+[tasks."verify:live"]
+description = "Compare official live release identities with the pinned snapshot"
+depends = ["sync"]
+run = "uv run --locked cptac-lscc-source verify-live"
+
+[tasks.publish]
+description = "Validate and publish the source-native CPTAC-LSCC linkage indexes"
+depends = ["sync"]
+run = "uv run --locked cptac-lscc-source publish"
+
+[tasks.check]
+description = "Run deterministic metadata-only CPTAC-LSCC checks"
+depends = ["lint", "typecheck", "test:coverage"]

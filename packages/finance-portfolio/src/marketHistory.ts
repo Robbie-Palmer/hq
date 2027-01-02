@@ -63,7 +63,15 @@ export function positionHistory(
   const changes = new Set(movements.filter(m => m.amount !== 0).map(m => m.date));
   const dates = new Set([...prices.keys(), ...observations.keys(), ...recorded.keys(), ...changes]);
   const ordered = [...positions].sort(byDate);
-  const uncertain = new Set(ordered.filter((p,i) => ordered[i+1] && ordered[i+1]?.units !== p.units));
+  const uncertain = new Set(
+    ordered.filter((position, index) => {
+      const next = ordered[index + 1];
+      return (
+        next !== undefined &&
+        (next.units !== position.units || next.cashMinor !== position.cashMinor)
+      );
+    }),
+  );
   let last: Position | undefined;
   return [...dates].sort((a, b) => a.localeCompare(b)).map(date => {
     if (changes.has(date)) last = undefined;

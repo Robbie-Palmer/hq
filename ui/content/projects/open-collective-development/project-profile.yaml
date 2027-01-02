@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "open-collective-development"
+  name: "Open Collective Development"
+  kind: "platform"
+
+components:
+  - id: "publication"
+    name: "Open Collective Development publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

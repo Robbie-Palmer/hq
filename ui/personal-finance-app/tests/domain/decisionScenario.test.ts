@@ -221,6 +221,44 @@ function comparison(decisionIds: string[], horizonMonths = 12) {
 }
 
 describe("decision scenario comparison", () => {
+  it("requires eligible capital to stay funded through the remaining projection", () => {
+    const data = scenarioData();
+    data.recurringFlows = [];
+    data.futureCashFlows = [];
+    data.accounts.push({
+      id: "house",
+      name: "Home",
+      provider: "Private",
+      currency: "GBP",
+      assetType: "property",
+      liquidity: "illiquid",
+      expectedAnnualReturn: 0,
+      createdAt: "2025-01-01",
+    });
+    data.snapshots.push({
+      accountId: "house",
+      date: "2026-01-01",
+      balance: 250000,
+    });
+    const project = (annualExpenditure: number) =>
+      compareDecisionScenarios(buildRepository(data), {
+        decisionIds: [],
+        horizonMonths: 6,
+        reserveMonths: null,
+        startDate: "2026-01-01",
+        annualExpenditure,
+        annualCurrentExpenditure: annualExpenditure,
+        financialIndependenceTarget: 14000,
+        emergencyFundAnalysis: null,
+      });
+    expect(project(1200).goalDates.expected).toBe("2026-01-01");
+    const result = project(12000);
+    expect(result.timeline.at(-1)?.expected.totalBalance).toBeGreaterThan(
+      14000,
+    );
+    expect(result.goalDates.expected).toBeNull();
+  });
+
   it("uses active commitments as the baseline and expands decision dependencies", () => {
     const result = comparison(["extension"]);
     const horizon = result.timeline.at(-1);

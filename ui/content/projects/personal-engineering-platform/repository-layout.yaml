@@ -58,6 +58,60 @@ projects:
   - id: annotation-workbench
     kind: application
     catalog_record: system:annotation-workbench/application
+  - id: agent-coordinator
+    kind: platform
+    catalog_record: system:agent-coordinator/platform
+  - id: inbox-signal
+    kind: application
+    catalog_record: system:inbox-signal/application
+  - id: pathologize
+    kind: data-pipeline
+    catalog_record: system:pathologize/data-pipeline
+  - id: ai-assisted-macrodissection
+    kind: platform
+    catalog_record: system:ai-assisted-macrodissection/platform
+  - id: automated-macrodissection
+    kind: application
+    catalog_record: system:automated-macrodissection/application
+  - id: bioinformatics-platform
+    kind: platform
+    catalog_record: system:bioinformatics-platform/platform
+  - id: chatbot
+    kind: application
+    catalog_record: system:chatbot/application
+  - id: commercial-knowledge-graph
+    kind: application
+    catalog_record: system:commercial-knowledge-graph/application
+  - id: confluent-python-udfs
+    kind: platform
+    catalog_record: system:confluent-python-udfs/platform
+  - id: customer-health-forecasting
+    kind: application
+    catalog_record: system:customer-health-forecasting/application
+  - id: genomic-prediction
+    kind: application
+    catalog_record: system:genomic-prediction/application
+  - id: multi-modal-product-search
+    kind: application
+    catalog_record: system:multi-modal-product-search/application
+  - id: open-collective-development
+    kind: platform
+    catalog_record: system:open-collective-development/platform
+  - id: pathology-viewer
+    kind: application
+    catalog_record: system:pathology-viewer/application
+  - id: pii-detection
+    kind: application
+    catalog_record: system:pii-detection/application
+  - id: agent-friendly-remote-development
+    kind: infrastructure
+    catalog_record: system:agent-friendly-remote-development/infrastructure
+  - id: autonomic-satellite-swarm
+    kind: embedded-system
+    catalog_record: system:autonomic-satellite-swarm/embedded-system
+  - id: homelab
+    kind: infrastructure
+    catalog_record: system:homelab/infrastructure
 
 component_kinds:
   - id: "ui"
@@ -121,9 +175,18 @@ component_kinds:
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited
+  - id: "python-data-product"
+    description: "A project-owned uv workspace member identified by namespace and product."
+    technology: "python"
+    directory: "python/data-products/{component}"
+    migration_directories: [ "data-products/{component}" ]
+    mise_config_root: true
+    pnpm_workspace_package: false
+    task_ownership: inherited
   - id: "python-package"
     technology: "python"
     directory: "python/packages/{component}"
+    migration_directories: [ "packages/{component}" ]
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited
@@ -151,6 +214,7 @@ component_kinds:
   - id: "terraform-module"
     technology: "terraform"
     directory: "terraform/modules/{component}"
+    migration_directories: [ "infra/{component}" ]
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited
@@ -158,7 +222,13 @@ component_kinds:
     description: "A reusable Kubernetes package consumed by one or more applications."
     technology: "kubernetes"
     directory: "kubernetes/packages/{component}"
-    migration_directories: [ "homelab/k3s/components/{component}" ]
+    mise_config_root: true
+    pnpm_workspace_package: false
+    task_ownership: inherited
+  - id: "kubernetes-overlays"
+    description: "Deployment overlays composing Kubernetes applications and reusable packages."
+    technology: "kubernetes"
+    directory: "kubernetes/overlays"
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited
@@ -181,6 +251,13 @@ component_kinds:
     technology: "nix"
     directory: "homelab/{component}"
     migration_only: true
+    mise_config_root: false
+    pnpm_workspace_package: false
+    task_ownership: inherited
+  - id: "shell-app"
+    description: "Shell application with operator tasks and isolated behavioral tests."
+    technology: "shell"
+    directory: "shell/apps/{component}"
     mise_config_root: false
     pnpm_workspace_package: false
     task_ownership: inherited
@@ -223,7 +300,7 @@ component_kinds:
   - id: "container-image"
     technology: "containers"
     directory: "containers/images/{component}"
-    mise_config_root: true
+    mise_config_root: false
     pnpm_workspace_package: false
     task_ownership: inherited
 
@@ -261,11 +338,11 @@ shared_manifests:
 workspace_policy:
   node_workspace: "pnpm-workspace.yaml"
   node_lockfile: "pnpm-lock.yaml"
-  standalone_node_roots: [ "homelab/images/t3-code" ]
+  standalone_node_roots: [ "containers/images/t3-code-image" ]
   approved_npm_lockfiles:
-    - "homelab/images/t3-code/package-lock.json"
+    - "containers/images/t3-code-image/package-lock.json"
     - "packages/agent-auth-mcp/package-lock.json"
-  local_mise_roots: [ "homelab/images/t3-code" ]
+  local_mise_roots: [ "containers/images/t3-code-image" ]
   technology_roots:
     - { id: "typescript", directory: "typescript", workspace: "pnpm" }
     - { id: "python", directory: "python", workspace: "uv" }
@@ -276,3 +353,4 @@ workspace_policy:
     - { id: "ansible", directory: "ansible", workspace: "ansible" }
     - { id: "containers", directory: "containers", workspace: "container" }
     - { id: "content", directory: "content", workspace: "content" }
+    - { id: "shell", directory: "shell", workspace: "shell" }

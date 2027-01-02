@@ -3,6 +3,22 @@ stages:
   acquire_mpp20:
     cmd: uv run --locked grandqc-source-data acquire
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: .python-version
       hash: md5
       md5: 61939823fbcc7e8de3b61ab105331baf
@@ -13,17 +29,13 @@ stages:
       size: 1627
     - path: pyproject.toml
       hash: md5
-      md5: d51a4bd1618d251c3fb604e3084d9f13
-      size: 1099
+      md5: bf2c3a367ba86835194dfe64590d7054
+      size: 724
     - path: src/grandqc_source_data
       hash: md5
-      md5: 999af07b2bf5cfa5772ea76fa0b0d552.dir
-      size: 12044
+      md5: b626ad5be0278e77917f6c16d0d16493.dir
+      size: 11618
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 072b4bfc3aabd2ace02de1622cc228a9
-      size: 39554
     outs:
     - path: data/raw/MPP20.tar
       hash: md5
@@ -32,6 +44,22 @@ stages:
   index_mpp20:
     cmd: uv run --locked grandqc-source-data index
     deps:
+    - path: ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      hash: md5
+      md5: aec964c2faa6585e4dc5b8c4c91e1f00
+      size: 2522
+    - path: ../../../packages/data-artifacts/src/data_artifacts/files.py
+      hash: md5
+      md5: 8c8e009fde158eed1cc352e3a0b83c5e
+      size: 4357
+    - path: ../../../packages/data-artifacts/src/data_artifacts/models.py
+      hash: md5
+      md5: bf1835a0d53fcbffd4fb44f9f3e51d01
+      size: 134
+    - path: ../../../uv.lock
+      hash: md5
+      md5: 0ea770b1d32276cba615187f17e8d404
+      size: 88185
     - path: data/raw/MPP20.tar
       hash: md5
       md5: f60d546bd711808b8781d93e491283e5
@@ -42,17 +70,13 @@ stages:
       size: 1627
     - path: pyproject.toml
       hash: md5
-      md5: d51a4bd1618d251c3fb604e3084d9f13
-      size: 1099
+      md5: bf2c3a367ba86835194dfe64590d7054
+      size: 724
     - path: src/grandqc_source_data
       hash: md5
-      md5: 999af07b2bf5cfa5772ea76fa0b0d552.dir
-      size: 12044
+      md5: b626ad5be0278e77917f6c16d0d16493.dir
+      size: 11618
       nfiles: 4
-    - path: uv.lock
-      hash: md5
-      md5: 072b4bfc3aabd2ace02de1622cc228a9
-      size: 39554
     outs:
     - path: data/native/mpp20
       hash: md5

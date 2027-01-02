@@ -2,70 +2,24 @@
 
 import { Button } from "@hq/ui/button";
 import { ArrowRight } from "lucide-react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { type ReactNode, useRef, useState } from "react";
 import type { PlannerApplication } from "../application/application";
 import type { TableAllocation, WeddingPlanDraft } from "../application/types";
 import { DataControls } from "../components/data-controls";
+import { MilestoneSettings } from "../components/milestone-settings";
+import { PlanStatus, StartPlan } from "../components/plan-status";
 import { PlaylistEditor } from "../components/playlist-editor";
 import { ReadinessDashboard } from "../components/readiness-dashboard";
 import { TableEditor } from "../components/table-editor";
 import { useWeddingPlan } from "../components/use-wedding-plan";
 import {
   WorkflowDataTable,
-  WorkflowEmptyState,
   WorkflowErrorState,
   WorkflowFormSection,
-  WorkflowLoadingState,
   WorkflowPage,
 } from "../components/workflow-patterns";
 import { workflowHref } from "./workflow-paths";
-
-function WorkflowBoundary({
-  children,
-  loading,
-  error,
-  state,
-  onLoadSample,
-  onImport,
-}: Readonly<{
-  children: ReactNode;
-  loading: boolean;
-  error: string;
-  state: WeddingPlanDraft | null;
-  onLoadSample(): Promise<void>;
-  onImport(file: File): Promise<void>;
-}>) {
-  if (loading) return <WorkflowLoadingState />;
-  if (!state)
-    return (
-      <>
-        {error && <WorkflowErrorState message={error} />}
-        <WorkflowEmptyState
-          title="No plan loaded"
-          description="Plans stay in this browser. Start with fictional data or import a JSON backup."
-          action={
-            <>
-              <Button className="mb-4" onClick={onLoadSample}>
-                Use sample plan
-              </Button>
-              <DataControls
-                hasData={false}
-                onImport={onImport}
-                onExport={() => {}}
-              />
-            </>
-          }
-        />
-      </>
-    );
-  return (
-    <>
-      {error && <WorkflowErrorState message={error} />}
-      {children}
-    </>
-  );
-}
 
 function RouteMain({ children }: Readonly<{ children: ReactNode }>) {
   return (
@@ -110,26 +64,26 @@ function ExportContentsTable({ state }: Readonly<{ state: WeddingPlanDraft }>) {
   );
 }
 
-export function ReadinessWorkflow() {
+export function ReadinessWorkflow({
+  settings = false,
+}: Readonly<{ settings?: boolean }>) {
   const plan = useWeddingPlan();
-  const router = useRouter();
   return (
     <RouteMain>
-      <WorkflowBoundary
-        {...plan}
-        onLoadSample={plan.loadSample}
-        onImport={plan.importPlan}
-      >
-        {plan.state && (
-          <ReadinessDashboard
-            state={plan.state}
-            onUpdate={plan.update}
-            onNavigate={(destination, targetId) =>
-              router.push(workflowHref(destination, targetId))
+      <PlanStatus {...plan} onImport={plan.importPlan} />
+      {plan.state &&
+        (settings ? (
+          <WorkflowPage
+            title="Milestone settings"
+            actions={
+              <Link href={workflowHref("readiness")}>Back to readiness</Link>
             }
-          />
-        )}
-      </WorkflowBoundary>
+          >
+            <MilestoneSettings state={plan.state} onUpdate={plan.update} />
+          </WorkflowPage>
+        ) : (
+          <ReadinessDashboard state={plan.state} />
+        ))}
     </RouteMain>
   );
 }
@@ -138,19 +92,34 @@ export function MusicWorkflow() {
   const plan = useWeddingPlan();
   return (
     <RouteMain>
-      <WorkflowBoundary
-        {...plan}
-        onLoadSample={plan.loadSample}
-        onImport={plan.importPlan}
-      >
-        {plan.state && (
-          <PlaylistEditor
-            playlist={plan.state.playlist}
-            onUpdate={plan.update}
-          />
-        )}
-      </WorkflowBoundary>
+      <PlanStatus {...plan} onImport={plan.importPlan} />
+      {plan.state && (
+        <PlaylistEditor playlist={plan.state.playlist} onUpdate={plan.update} />
+      )}
     </RouteMain>
+  );
+}
+
+function SavedSeating({
+  state,
+  open,
+}: Readonly<{
+  state: WeddingPlanDraft;
+  open(allocation: TableAllocation): void;
+}>) {
+  const plan = state.table_plan;
+  const chosen = plan?.saved_plans?.find(
+    (item) =>
+      item.id === plan.chosen_plan_id && item.event_id === plan.event_id,
+  );
+  if (!chosen) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <Button variant="outline" onClick={() => open(chosen.allocation)}>
+        Open saved plan · {chosen.name}
+      </Button>
+      <span className="editor-hint">Recalculate to include later changes.</span>
+    </div>
   );
 }
 
@@ -193,24 +162,47 @@ export function SeatingWorkflow({
 
   return (
     <RouteMain>
-      <WorkflowBoundary
-        {...plan}
-        onLoadSample={plan.loadSample}
-        onImport={plan.importPlan}
-      >
-        {calculationError && <WorkflowErrorState message={calculationError} />}
-        {plan.state && (
-          <TableEditor
-            state={plan.state}
-            allocation={allocation}
-            onLayoutUpdate={(change) => update(change, true)}
-            busy={busy}
-            onUpdate={update}
-            onCalculate={calculate}
-          />
-        )}
-      </WorkflowBoundary>
+      <PlanStatus {...plan} onImport={plan.importPlan} />
+      {plan.state && !allocation && !busy && (
+        <SavedSeating state={plan.state} open={setAllocation} />
+      )}
+      {calculationError && <WorkflowErrorState message={calculationError} />}
+      {plan.state && (
+        <TableEditor
+          state={plan.state}
+          allocation={allocation}
+          onLayoutUpdate={(change) => update(change, true)}
+          busy={busy}
+          onUpdate={update}
+          onCalculate={calculate}
+        />
+      )}
     </RouteMain>
+  );
+}
+
+function ReplaceSample({
+  startPlan,
+}: Readonly<{ startPlan(hosts: string[]): Promise<void> }>) {
+  return (
+    <details className="my-4">
+      <summary className="cursor-pointer">
+        Start fresh after exploring the sample
+      </summary>
+      <p className="my-3">
+        Export a backup above to keep any changes to the sample.
+      </p>
+      <StartPlan
+        onStart={async (hosts) => {
+          if (
+            window.confirm(
+              "Replace the sample and all its changes with a new plan?",
+            )
+          )
+            await startPlan(hosts);
+        }}
+      />
+    </details>
   );
 }
 
@@ -218,16 +210,13 @@ export function ExportsWorkflow() {
   const plan = useWeddingPlan();
   return (
     <RouteMain>
-      <WorkflowBoundary
-        {...plan}
-        onLoadSample={plan.loadSample}
-        onImport={plan.importPlan}
+      <PlanStatus {...plan} onImport={plan.importPlan} />
+      <WorkflowPage
+        title="Exports"
+        description="Download a private backup or restore a plan from a file."
       >
         {plan.state && (
-          <WorkflowPage
-            title="Exports"
-            description="Move the private plan between browsers or prepare a handoff from the workflow that owns it."
-          >
+          <>
             <WorkflowFormSection
               title="Plan backup"
               description="The JSON backup contains the current guest, accommodation, seating, readiness, and music data."
@@ -238,15 +227,18 @@ export function ExportsWorkflow() {
                 onExport={plan.exportPlan}
               />
             </WorkflowFormSection>
+            {plan.state.sample_plan === true && (
+              <ReplaceSample startPlan={plan.startPlan} />
+            )}
             <ExportContentsTable state={plan.state} />
             <p className="editor-hint mt-5">
               Venue, caterer, floor-plan, and DJ files stay with the seating and
               music workflows that produce them.{" "}
               <ArrowRight aria-hidden="true" size={14} />
             </p>
-          </WorkflowPage>
+          </>
         )}
-      </WorkflowBoundary>
+      </WorkflowPage>
     </RouteMain>
   );
 }

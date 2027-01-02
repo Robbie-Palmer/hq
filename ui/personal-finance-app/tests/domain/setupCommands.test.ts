@@ -48,6 +48,38 @@ describe("Asset Tracker setup commands", () => {
     ]);
   });
 
+  it("keeps recorded repayments when a borrower updates the remaining term", () => {
+    const recordedPayments = [{ date: "2026-10-01", amount: 715.05 }];
+    const data = AssetTrackerDataSchema.parse({
+      accounts: [
+        {
+          id: "mortgage",
+          name: "Mortgage",
+          provider: "Bank",
+          currency: "GBP",
+          assetType: "mortgage",
+          expectedAnnualReturn: 0.04,
+          createdAt: "2020-01-01",
+          mortgageTerms: {
+            firstPaymentDate: "2026-10-01",
+            remainingTermMonths: 217,
+            recordedPayments,
+          },
+        },
+      ],
+      snapshots: [],
+    });
+    const next = applySetMortgageTerms(data, {
+      accountId: "mortgage",
+      firstPaymentDate: "2026-11-01",
+      remainingTermMonths: 216,
+    });
+    expect(next.accounts[0]?.mortgageTerms).toMatchObject({
+      remainingTermMonths: 216,
+      recordedPayments,
+    });
+  });
+
   it("distinguishes a missing tax profile from a zero and protects setup across tabs", () => {
     const data = AssetTrackerDataSchema.parse({ accounts: [], snapshots: [] });
     expect(getHouseholdTaxOverview(data).taxMemberIds).toEqual([]);

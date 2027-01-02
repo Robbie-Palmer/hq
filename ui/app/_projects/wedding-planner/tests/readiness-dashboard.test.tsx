@@ -4,57 +4,59 @@ import type { WeddingReadinessPreferences } from "wedding-planner-domain";
 import { toEditorState } from "@/app/_projects/wedding-planner/application/editor-projection";
 import { createSampleWeddingPlan } from "@/app/_projects/wedding-planner/application/sample-plan";
 import { ReadinessDashboard } from "@/app/_projects/wedding-planner/components/readiness-dashboard";
+import { MilestoneSettings } from "../components/milestone-settings";
 
 describe("readiness dashboard", () => {
   it("shows wedding readiness with resolvable links", () => {
-    const onNavigate = vi.fn();
-    render(
-      <ReadinessDashboard
-        state={toEditorState(createSampleWeddingPlan())}
-        onUpdate={vi.fn()}
-        onNavigate={onNavigate}
-      />,
-    );
-
-    const guestWarning = screen.getAllByRole("button", {
-      name: /Uma Hart/,
-    })[0];
-    if (!guestWarning) throw new Error("Expected a guest readiness warning");
-    fireEvent.click(guestWarning);
-    expect(onNavigate).toHaveBeenCalledWith("guests", "uma");
+    const state = toEditorState(createSampleWeddingPlan());
+    state.guests[0]!.private_notes = ["Secret speech"];
+    const { container } = render(<ReadinessDashboard state={state} />);
+    expect(container).not.toHaveTextContent("Secret speech");
+    expect(screen.queryByRole("textbox")).toBeNull();
     expect(
-      guestWarning.querySelector(".readiness-issue-area"),
-    ).toHaveTextContent("guests");
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((node) => node.textContent),
+    ).toEqual(["Resolve first", "Follow up"]);
+    expect(container.querySelectorAll("details").length).toBeLessThanOrEqual(9);
+    expect(container.querySelector("details[open]")).toBeNull();
+    fireEvent.click(screen.getByText("Guest responses"));
+    expect(
+      screen.getByRole("link", { name: /Uma Hart.*Invitation/ }),
+    ).toHaveAttribute("href", "/wedding-planner/guests?guest=uma");
+    expect(screen.getByRole("link", { name: /Need a room/ })).toHaveAttribute(
+      "href",
+      "/wedding-planner/accommodation/inventory",
+    );
   });
 
   it("lets the couple configure the checks used by a milestone", () => {
     const state = toEditorState(createSampleWeddingPlan());
     state.readiness = undefined;
+    state.guest_directory?.custom_fields.push({
+      id: "meal",
+      label: "Meal choice",
+      type: "text",
+      choices: [],
+      access: { view: ["couple"], edit: ["couple"] },
+    });
     const onUpdate = vi.fn((change: (draft: typeof state) => void) =>
       change(state),
     );
-    render(
-      <ReadinessDashboard
-        state={state}
-        onUpdate={onUpdate}
-        onNavigate={vi.fn()}
-      />,
-    );
-    fireEvent.click(screen.getByText("Milestone checks"));
+    render(<MilestoneSettings state={state} onUpdate={onUpdate} />);
     fireEvent.change(screen.getByLabelText("Milestone name"), {
       target: { value: "One month out" },
     });
     fireEvent.change(screen.getByLabelText("Milestone due date"), {
       target: { value: "2027-05-01" },
     });
-    fireEvent.change(screen.getByLabelText("Required guest fields"), {
-      target: { value: "email, custom_fields.meal" },
-    });
+    fireEvent.click(screen.getByLabelText("Email"));
+    fireEvent.click(screen.getByLabelText("Meal choice"));
     fireEvent.click(screen.getByLabelText("Guest responses"));
     fireEvent.click(screen.getByLabelText("Venue CSV"));
     fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
 
-    expect(onUpdate).toHaveBeenCalledTimes(6);
+    expect(onUpdate).toHaveBeenCalledTimes(7);
     const readiness = state.readiness as
       | WeddingReadinessPreferences
       | undefined;
@@ -75,20 +77,20 @@ describe("readiness dashboard", () => {
     expect(readiness?.milestones).toHaveLength(2);
   });
 
-  it("shows an all-clear state when a milestone has no enabled checks", () => {
-    const state = toEditorState(createSampleWeddingPlan());
-    const milestone = state.readiness?.milestones[0];
-    if (!milestone) throw new Error("Expected a readiness milestone");
-    milestone.check_ids = [];
-    render(
-      <ReadinessDashboard
-        state={state}
-        onUpdate={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("Ready")).toBeVisible();
-    expect(screen.getByText("No warnings for this milestone")).toBeVisible();
-  });
+  it.each([true, false])(
+    "distinguishes clear checks from disabled checks (%s)",
+    (enabled) => {
+      const state = toEditorState(createSampleWeddingPlan());
+      const milestone = state.readiness?.milestones[0];
+      if (!milestone) throw new Error("Missing milestone");
+      milestone.check_ids = enabled ? ["guest_metadata"] : [];
+      milestone.required_guest_fields = [];
+      render(<ReadinessDashboard state={state} />);
+      expect(
+        screen.getByText(
+          enabled ? /All enabled checks are clear/ : /No checks enabled/,
+        ),
+      ).toBeVisible();
+    },
+  );
 });

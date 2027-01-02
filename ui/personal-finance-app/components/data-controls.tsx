@@ -24,6 +24,7 @@ import {
   SUPPORTED_CURRENCIES,
 } from "@/personal-finance-app/domain";
 import { useAssetTracker } from "./asset-tracker-provider";
+import { useWorkspaceMode } from "./demo-session";
 
 type DataControlsMode = "all" | "data" | "settings";
 type DestructiveConfirmation = "clear" | "reset" | null;
@@ -60,6 +61,7 @@ function useDataControlActions() {
     setBaseCurrency,
     downloadBackup,
     exportCsv,
+    fundScenarios,
     previewBackup,
     restoreBackup,
     clearData,
@@ -73,6 +75,7 @@ function useDataControlActions() {
       setBaseCurrency,
       downloadBackup,
       exportCsv,
+      fundScenarios,
       previewBackup,
       restoreBackup,
       clearData,
@@ -85,6 +88,7 @@ function useDataControlActions() {
       setBaseCurrency,
       downloadBackup,
       exportCsv,
+      fundScenarios,
       previewBackup,
       restoreBackup,
       clearData,
@@ -204,6 +208,7 @@ function useDataControlActions() {
     baseCurrency,
     downloadBackup: handleDownload,
     exportCsv,
+    requiresCurrentBackupReader: !!fundScenarios?.length,
     fileInputRef,
     error,
     notice,
@@ -232,6 +237,8 @@ function RestoreCompatibility({
     features.push("household relationships");
   if (data.householdScenarios?.length) features.push("household timelines");
   if (data.savingScenarios?.length) features.push("saving scenarios");
+  if (data.fundScenarios?.length)
+    features.push("taxable fund comparisons and broker history");
   if (data.retirementDraft) features.push("a household retirement plan");
   if (features.length === 0) return null;
   return (
@@ -402,6 +409,7 @@ function PortableDataActions({
   onCsv(): void;
   onFile(event: ChangeEvent<HTMLInputElement>): void;
 }>) {
+  const mode = useWorkspaceMode();
   return (
     <>
       <Button variant="ghost" size="sm" onClick={onDownload}>
@@ -412,14 +420,16 @@ function PortableDataActions({
         <FileSpreadsheetIcon />
         CSV
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => inputRef.current?.click()}
-      >
-        <UploadIcon />
-        Restore backup
-      </Button>
+      {mode === "local" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => inputRef.current?.click()}
+        >
+          <UploadIcon />
+          Restore backup
+        </Button>
+      )}
       <input
         ref={inputRef}
         type="file"
@@ -429,6 +439,26 @@ function PortableDataActions({
         onChange={onFile}
       />
     </>
+  );
+}
+
+function BackupNotice({
+  requiresCurrentReader,
+}: Readonly<{ requiresCurrentReader: boolean }>) {
+  return (
+    <div className="space-y-1 text-sm text-muted-foreground">
+      <p>
+        Clearing browser data can remove the working copy. Keep a downloaded
+        backup somewhere appropriate.
+      </p>
+      {requiresCurrentReader && (
+        <p>
+          Backups with taxable fund comparisons or broker history require this
+          version of Asset Tracker or newer. Keep an earlier backup if you may
+          roll back the app.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -469,31 +499,59 @@ function DestructiveDataActions({
   );
 }
 
+function WorkspaceResetActions({
+  actions,
+}: Readonly<{ actions: ReturnType<typeof useDataControlActions> }>) {
+  const workspace = useWorkspaceMode();
+  const { confirming, handleReset, handleClear, hasLocalChanges } = actions;
+  if (workspace === "private") return null;
+  if (workspace === "demo")
+    return (
+      <Button
+        type="button"
+        variant={confirming === "reset" ? "destructive" : "outline"}
+        onClick={handleReset}
+      >
+        {confirming === "reset"
+          ? "Discard demo edits and restart?"
+          : "Start fresh demo"}
+      </Button>
+    );
+  return (
+    <DestructiveDataActions
+      hasLocalChanges={hasLocalChanges}
+      confirming={confirming}
+      clearLabel={clearButtonText(hasLocalChanges, confirming)}
+      onClear={handleClear}
+      onReset={handleReset}
+    />
+  );
+}
+
 export function DataControls({
   mode = "all",
 }: Readonly<{ mode?: DataControlsMode }>) {
   const actions = useDataControlActions();
+  const workspace = useWorkspaceMode();
   const {
     hasLocalChanges,
     inflation,
     baseCurrency,
     downloadBackup,
     exportCsv,
+    requiresCurrentBackupReader,
     fileInputRef,
     error,
     notice,
     restorePreview,
     confirmingRestore,
-    confirming,
     handleInflationChange,
     handleBaseCurrencyChange,
     handleBackupFile,
     handleRestore,
-    handleReset,
-    handleClear,
     cancelRestore,
   } = actions;
-  const clearButtonLabel = clearButtonText(hasLocalChanges, confirming);
+
   const showData = showsMode(mode, "data");
   const showSettings = showsMode(mode, "settings");
 
@@ -501,7 +559,11 @@ export function DataControls({
     <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 px-4 py-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          {storageMessage(hasLocalChanges)}
+          {workspace === "demo"
+            ? "This temporary demo expires after 24 hours."
+            : workspace === "private"
+              ? "Changes are saved to your household."
+              : storageMessage(hasLocalChanges)}
         </p>
         <div className="flex flex-wrap items-center gap-1">
           {showSettings && (
@@ -520,22 +582,11 @@ export function DataControls({
               onFile={handleBackupFile}
             />
           )}
-          {showSettings && (
-            <DestructiveDataActions
-              hasLocalChanges={hasLocalChanges}
-              confirming={confirming}
-              clearLabel={clearButtonLabel}
-              onClear={handleClear}
-              onReset={handleReset}
-            />
-          )}
+          {showSettings && <WorkspaceResetActions actions={actions} />}
         </div>
       </div>
-      {showData && (
-        <p className="text-sm text-muted-foreground">
-          Clearing browser data can remove the working copy. Keep a downloaded
-          backup somewhere appropriate.
-        </p>
+      {showData && workspace === "local" && (
+        <BackupNotice requiresCurrentReader={requiresCurrentBackupReader} />
       )}
       {restorePreview && (
         <RestorePreview

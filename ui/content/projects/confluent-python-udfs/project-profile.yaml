@@ -1,0 +1,23 @@
+schema_version: 1
+
+project:
+  id: "confluent-python-udfs"
+  name: "Python UDFs for Confluent Platform"
+  kind: "platform"
+
+components:
+  - id: "publication"
+    name: "Python UDFs for Confluent Platform publication"
+    kind: "project-content"
+
+layers:
+  - layer: "governance"
+
+reconciliation:
+  mode: "tracking"
+
+nix:
+  boundary: "none"
+
+opentelemetry:
+  enabled: false

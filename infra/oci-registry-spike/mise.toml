@@ -56,3 +56,16 @@ run = "bash scripts/check-scorecard.sh evidence/scorecard.json"
 description = "Validate inputs for the explicitly separate, unrun live R2 check"
 depends = ["install"]
 run = "bash scripts/live-r2-check.sh"
+
+[tasks."contract:test"]
+description = "Round-trip the OCI v1 fixtures through disposable zot or an explicit canary repository"
+run = "bash scripts/contract-test.sh"
+
+[tasks."modelpack:test"]
+description = "Check ModelPack v0.0.7 inputs and signed KitOps delivery through disposable zot"
+tools = { uv = "0.12.22" }
+run = "bash scripts/modelpack-local.sh"
+
+[tasks."trust:test"]
+description = "Exercise offline Cosign admission against disposable TLS zot with the installed spike clients"
+run = "bash scripts/trust-test.sh"

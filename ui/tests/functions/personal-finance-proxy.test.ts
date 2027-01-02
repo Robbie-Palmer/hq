@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { onRequest as middleware } from "../../../functions/_middleware";
 import type { PersonalFinanceApiProxyEnv } from "../../../functions/api/auth/routing";
 import { onRequest } from "../../../functions/api/finance/[[path]]";
+import { onRequest as standalone } from "../../personal-finance-app/functions/api/[[path]]";
 
 const originalFetch = globalThis.fetch;
 
@@ -107,6 +108,9 @@ describe("Personal Finance API proxy", () => {
     requestContext.request = new Request(requestContext.request, {
       headers: {
         cookie: "personal-finance.session_token=test",
+        "x-finance-demo": "selected-demo",
+        "x-finance-source": "untrusted",
+        "cf-connecting-ip": "192.0.2.15",
         "idempotency-key": "40000000-0000-4000-8000-000000000001",
       },
     });
@@ -116,6 +120,8 @@ describe("Personal Finance API proxy", () => {
     const forwarded = fetchMock.mock.calls[0]?.[0];
     if (!(forwarded instanceof Request)) throw new Error("Expected a Request");
     expect(forwarded.headers.get("cookie")).toContain("personal-finance");
+    expect(forwarded.headers.get("x-finance-demo")).toBe("selected-demo");
+    expect(forwarded.headers.get("x-finance-source")).toBe("192.0.2.15");
     expect(forwarded.headers.get("idempotency-key")).toBe(
       "40000000-0000-4000-8000-000000000001",
     );
@@ -254,5 +260,82 @@ describe("Personal Finance API proxy", () => {
     expect(forwarded.url).toBe(
       "https://personal-finance-api-pr-42.example.workers.dev/api/v1/households",
     );
+  });
+});
+
+describe("The Long Sum production proxy", () => {
+  const env = {
+    DEPLOYMENT_ENV: "production",
+    PERSONAL_FINANCE_API_URL: "https://worker.example.test",
+    CF_ACCESS_CLIENT_ID: "test-id",
+    CF_ACCESS_CLIENT_SECRET: "test-secret",
+  } as const;
+
+  it.each([
+    "/api/auth/callback/google?code=test",
+    "/api/v1/households/private-id/projection",
+  ])("preserves %s while redacting the trace", async (path) => {
+    const server = vi.spyOn(observability, "withPostHogRequest");
+    const client = vi.spyOn(observability, "withPostHogSpan");
+    const fetchMock = vi.fn(async (_request: Request) => new Response("ok"));
+    globalThis.fetch = fetchMock as typeof fetch;
+    const response = await standalone({
+      request: new Request(`https://thelongsum.com${path}`),
+      env,
+    });
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls[0]?.[0].url).toBe(
+      `https://worker.example.test${path}`,
+    );
+    for (const options of [
+      server.mock.calls[0]?.[0],
+      client.mock.calls[0]?.[0],
+    ]) {
+      expect(options?.serviceName).toBe("personal-finance-pages");
+      expect(options?.attributes?.["url.path"]).toBe("/api/finance/*");
+      expect(options?.spanName).not.toContain("private-id");
+      expect(options?.spanName).not.toContain("code=");
+    }
+  });
+
+  it("records a proxy configuration failure on the standalone request", async () => {
+    const server = vi.spyOn(observability, "withPostHogRequest");
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+    const response = await standalone({
+      request: new Request(
+        "https://thelongsum.com/api/v1/households/private-id",
+        {
+          headers: {
+            "x-posthog-distinct-id": "private-id",
+            "x-posthog-session-id": "private-session",
+          },
+        },
+      ),
+      env: { ...env, CF_ACCESS_CLIENT_SECRET: undefined },
+    });
+
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(server).toHaveBeenCalledOnce();
+    expect(server.mock.calls[0]?.[0].attributes).toEqual({
+      "url.path": "/api/finance/*",
+      posthogDistinctId: undefined,
+      sessionId: undefined,
+    });
+  });
+
+  it.each([
+    "https://thelongsum.com/api/finance/auth/get-session",
+    "https://thelongsum.com/api/recipes",
+    "https://thelongsum.com/api/canary/household",
+    "https://other.test/api/auth/get-session",
+  ])("rejects %s before forwarding", async (url) => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+    expect((await standalone({ request: new Request(url), env })).status).toBe(
+      404,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

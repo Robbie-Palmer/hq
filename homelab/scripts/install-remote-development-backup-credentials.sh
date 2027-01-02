@@ -3,7 +3,7 @@ set -euo pipefail
 
 target=${REMOTE_DEVELOPMENT_TAILNET_TARGET:-root@remote-development}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-inventory_file=${REMOTE_DEVELOPMENT_BACKUP_INVENTORY:-${script_dir}/../remote-development-backup/inventory.json}
+inventory_file=${REMOTE_DEVELOPMENT_BACKUP_INVENTORY:-${script_dir}/../../shell/apps/remote-development-backup/inventory.json}
 doppler_project=${DOPPLER_REMOTE_DEVELOPMENT_BACKUP_PROJECT:-homelab}
 doppler_config=${DOPPLER_REMOTE_DEVELOPMENT_BACKUP_CONFIG:-prd_remote_development_backup}
 
@@ -26,6 +26,7 @@ temporary_directory=$(mktemp -d)
 credentials_file=${temporary_directory}/restic.env
 password_file=${temporary_directory}/restic-password
 cleanup() {
+  unset managed_credentials account_id access_key_id secret_access_key restic_password
   if command -v shred >/dev/null 2>&1; then
     shred --remove "${credentials_file}" "${password_file}" 2>/dev/null || true
   else
@@ -43,9 +44,21 @@ read_secret() {
     --plain
 }
 
-account_id=$(read_secret CLOUDFLARE_ACCOUNT_ID)
-access_key_id=$(read_secret R2_ACCESS_KEY_ID)
-secret_access_key=$(read_secret R2_SECRET_ACCESS_KEY)
+managed_credentials=$(doppler secrets get CLOUDFLARE_R2_CREDENTIALS \
+  --project "${doppler_project}" \
+  --config "${doppler_config}" \
+  --no-exit-on-missing-secret \
+  --plain)
+if [[ -n "${managed_credentials}" ]]; then
+  account_id=$(jq -er 'select(.schemaVersion == 1) | .accountId | strings | select(length > 0)' <<<"${managed_credentials}")
+  access_key_id=$(jq -er 'select(.schemaVersion == 1) | .accessKeyId | strings | select(length > 0)' <<<"${managed_credentials}")
+  secret_access_key=$(jq -er 'select(.schemaVersion == 1) | .secretAccessKey | strings | select(length > 0)' <<<"${managed_credentials}")
+  unset managed_credentials
+else
+  account_id=$(read_secret CLOUDFLARE_ACCOUNT_ID)
+  access_key_id=$(read_secret R2_ACCESS_KEY_ID)
+  secret_access_key=$(read_secret R2_SECRET_ACCESS_KEY)
+fi
 restic_password=$(read_secret RESTIC_PASSWORD)
 bucket=$(jq --raw-output '.destination.bucket' "${inventory_file}")
 prefix=$(jq --raw-output '.destination.repositoryPrefix' "${inventory_file}")

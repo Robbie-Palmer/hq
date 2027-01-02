@@ -52,11 +52,11 @@ export type RunwayForecastPoint = {
   baselineCashMonths: number;
   baselineLiquidMonths: number;
   baselineTotalMonths: number;
+  shortfallDebt?: number;
   monthlyBreakdown: MonthlyForecastBreakdown;
 };
 
 export type RunwayScenarioPoint = RunwayForecastPoint & {
-  shortfallDebt?: number;
   accountBalances: Record<string, number>;
 };
 
@@ -649,6 +649,7 @@ function monthMovements(
   return { cashMovement, spendingDrawdown };
 }
 type BalanceProjection = {
+  openingBalances?: ReadonlyMap<string, number>;
   calendarMovements?: readonly AccountMovement[];
   shortfallBorrowingRate?: number;
   repository: AssetTrackerRepository;
@@ -858,7 +859,8 @@ function forecastPeriods(
 }
 
 export function projectBalances(input: BalanceProjection): BalancePoint[] {
-  const latest = latestValuedBalances(input.repository);
+  const latest =
+    input.openingBalances ?? latestValuedBalances(input.repository);
   if (latest == null) return [];
   const valuationDate = valuationDates(input.repository).at(-1);
   if (valuationDate == null) return [];
@@ -972,6 +974,8 @@ export function buildRunwayForecast(input: {
     repository: input.repository,
     annualExpenditure: input.annualExpenditure,
     months,
+    // Carry uncovered costs at their value in today's money on both paths.
+    shortfallBorrowingRate: input.repository.settings.expectedAnnualInflation,
     startDate: input.startDate,
   };
   const planned = projectBalances({

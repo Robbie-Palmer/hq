@@ -20,6 +20,7 @@ import {
   ShoppingBasket,
   UserRound,
 } from "lucide-react";
+import { RecipeSectionLink } from "@/components/recipes/recipe-section-link";
 
 const primary = [
   { href: "/recipes", label: "Recipes", icon: BookOpenText },
@@ -107,7 +108,7 @@ function MoreDrawer({
         <div className="px-3 pb-3">
           {more.map(({ href, label, description, icon: Icon }) => (
             <DrawerClose key={href} asChild>
-              <a
+              <RecipeSectionLink
                 href={href}
                 aria-current={isActive(pathname, href) ? "page" : undefined}
                 className="flex items-center gap-3 border-t border-[var(--line)] px-2 py-3 text-left"
@@ -123,7 +124,7 @@ function MoreDrawer({
                     {description}
                   </span>
                 </span>
-              </a>
+              </RecipeSectionLink>
             </DrawerClose>
           ))}
         </div>
@@ -140,12 +141,13 @@ export function RecipeMobileNav({
   return (
     <nav
       aria-label="Primary recipe sections"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--line-strong)] bg-[var(--card)] px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
+      data-recipe-nav=""
+      className="peer fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--line-strong)] bg-[var(--card)] px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {primary.map(({ href, label, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
-          <a
+          <RecipeSectionLink
             key={href}
             href={href}
             aria-label={
@@ -159,7 +161,7 @@ export function RecipeMobileNav({
             <Icon aria-hidden="true" className="size-5" />
             <span>{label}</span>
             {href === "/recipes/shopping" && <CountBadge count={count} />}
-          </a>
+          </RecipeSectionLink>
         );
       })}
       <MoreDrawer active={moreActive} pathname={pathname} />

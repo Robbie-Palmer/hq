@@ -108,3 +108,26 @@ run "shared_access_ownership" {
     error_message = "The root must declare one reusable Cloudflare account-member policy."
   }
 }
+
+run "wedding_worker_only_accepts_its_pages_identity" {
+  command = plan
+
+  override_resource {
+    target          = cloudflare_zero_trust_access_policy.wedding_pages
+    override_during = plan
+    values          = { id = "fd859a7d-82fc-42b2-bec2-658ba7f275ce" }
+  }
+
+  assert {
+    condition = (
+      cloudflare_zero_trust_access_application.wedding_planner.domain == "wedding-planner-api.robbiepalmer95.workers.dev" &&
+      !cloudflare_zero_trust_access_application.wedding_planner.options_preflight_bypass &&
+      !cloudflare_zero_trust_access_application.wedding_planner.app_launcher_visible &&
+      one(cloudflare_zero_trust_access_application.wedding_planner.policies).id == cloudflare_zero_trust_access_policy.wedding_pages.id &&
+      cloudflare_zero_trust_access_policy.wedding_pages.decision == "non_identity" &&
+      one(cloudflare_zero_trust_access_policy.wedding_pages.include).service_token.token_id == local.wedding_pages_token_id &&
+      !contains([local.preview_agent_token_id, local.preview_workflow_token_id], local.wedding_pages_token_id)
+    )
+    error_message = "Only the dedicated production Pages token may access the Wedding Planner Worker."
+  }
+}

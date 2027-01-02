@@ -2,14 +2,16 @@ stages:
   publish_source_product:
     cmd: uv run --locked pxd064700-source publish
     deps:
+      - ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
+      - ../../../packages/data-artifacts/src/data_artifacts/cli.py
+      - ../../../packages/data-artifacts/src/data_artifacts/files.py
+      - ../../../packages/data-artifacts/src/data_artifacts/models.py
       - .python-version
       - contracts
-      - ../../../packages/data-artifacts/src/data_artifacts/acquisition.py
-      - ../../../packages/data-artifacts/src/data_artifacts/files.py
       - pyproject.toml
       - snapshots
       - src/pxd064700_source
-      - uv.lock
+      - ../../../uv.lock
     outs:
       - outputs/artifact-index.jsonl
       - outputs/pairing-index.jsonl

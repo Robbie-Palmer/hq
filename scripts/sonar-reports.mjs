@@ -133,7 +133,9 @@ export function plan(paths, event, groups = coverageGroups()) {
     tasks,
     shards,
     cpp: tasks.includes("//cpp/autonomic-satellite-swarm:coverage"),
-    homelab: full || paths.some((path) => path.startsWith("homelab/")),
+    homelab: full || paths.some((path) =>
+      ["homelab/", "ansible/", "kubernetes/", "shell/apps/", "containers/images/", "python/apps/virgin-tv-remote/"].some((root) => path.startsWith(root)),
+    ),
   };
 }
 
@@ -210,8 +212,15 @@ export function codecovInputs(reports) {
   return `junit=${junit.join(",")}\ncoverage=${coverage.join(",")}\n`;
 }
 
-export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, GITHUB_WORKSPACE }) {
+export function scannerArguments({ LCOV, CPP, PROJECT_VERSION, PROFILE_JASMIN, GITHUB_WORKSPACE, GITHUB_EVENT_NAME }) {
   const args = [];
+  // Let SonarJS discover projects during its existing walk. An explicit list
+  // adds a pattern check per config per file and still requires that walk.
+  // Reuse mise's Node LTS on PRs while the installed major is compatible.
+  if (GITHUB_EVENT_NAME === "pull_request" && process.versions.node.startsWith("24.") &&
+      /^[a-zA-Z0-9_./-]+$/.test(process.execPath)) {
+    args.push(`-Dsonar.nodejs.executable=${process.execPath}`);
+  }
   if (LCOV) args.push(`-Dsonar.javascript.lcov.reportPaths=${LCOV}`);
   if (CPP === "true") {
     args.push(

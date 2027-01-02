@@ -34,7 +34,7 @@ import { resolveClientConfig } from "../packages/work-graph-cli/src/config.js";
 
 const POLICY_PROJECT = "agent-coordinator";
 const CONTROLLER_ID = "controller:severe-vulnerability";
-const WORKER_MODEL = "gpt-5.6-sol";
+const WORKER_MODEL = "gpt-6.2-sol";
 const INCIDENT_ID_PATTERN = /^github:repository:\d+:dependabot-alert:\d+$/;
 
 const GithubAlertListItemSchema = z.looseObject({
@@ -141,7 +141,8 @@ export function buildVulnerabilityWorkerPrompt(
     `The current ${decision.alert.severity} Dependabot alert is #${String(decision.alert.number)} for ${decision.alert.package.name} in ${decision.repository.fullName}.`,
     proposal,
     "Claim only this incident and follow AGENTS.md plus docs/runbooks/agent-coordinator-hq-delivery.md.",
-    "Complete the implementation, review loop, merge, deployment, production proof, and final alert recheck. Record exact evidence or request precise attention when policy or authority blocks a safe result.",
+    "Attach the implementation PR early. Complete the review loop, merge, deployment, production proof, and final alert recheck.",
+    "Accept a deployed descendant only after verifying ancestry, the retained fix, and production health. Summarize proof in one Work Graph note and release without waiting for missing audit events. Request attention if safe resolution is blocked.",
   ].join(" ");
 }
 
@@ -248,7 +249,7 @@ async function reconcileAlert(
   input: {
     alertNumber: number;
     configured: VulnerabilityControllerPolicy["repositories"][number];
-    items: z.infer<typeof WorkItemPageSchema>["items"];
+    loadItems: () => Promise<z.infer<typeof WorkItemPageSchema>["items"]>;
     owner: string;
     repository: string;
     result: ReconciliationResult;
@@ -269,15 +270,17 @@ async function reconcileAlert(
       maxProviderAgeMs: policy.reconciliation.maximumProviderAgeSeconds * 1_000,
     },
   );
-  const evaluatedAt = now();
   const incidentId = createVulnerabilityIncidentId(
     snapshot.repository.id,
     snapshot.alert.number,
   );
   const correlation = decideVulnerabilityCorrelation(snapshot, {
-    now: evaluatedAt.getTime(),
+    now: now().getTime(),
   });
   if (!workerRequired(correlation)) return false;
+
+  const items = await input.loadItems();
+  const evaluatedAt = now();
 
   const admission = decideVulnerabilityAdmission(
     policy,
@@ -290,7 +293,7 @@ async function reconcileAlert(
         observedAt: snapshot.observedAt,
       },
       activeIncidentCount: currentIncidentCount(
-        input.items,
+        items,
         incidentId,
         evaluatedAt.getTime(),
       ),
@@ -300,11 +303,7 @@ async function reconcileAlert(
   );
   if (admission.decision === "reject") return false;
 
-  const existing = input.items.find(({ id }) => id === incidentId);
-  const transitions =
-    existing === undefined
-      ? new Set<string>()
-      : await incidentTransitions(workGraph, incidentId);
+  const existing = items.find(({ id }) => id === incidentId);
   if (
     existing !== undefined &&
     !["ready", "in_progress", "stale"].includes(existing.stage)
@@ -312,6 +311,10 @@ async function reconcileAlert(
     return false;
   }
 
+  const transitions =
+    existing === undefined
+      ? new Set<string>()
+      : await incidentTransitions(workGraph, incidentId);
   const ledger = new VulnerabilityIncidentLedger(
     workGraph as VulnerabilityIncidentWorkGraphPort,
     {
@@ -390,15 +393,22 @@ export async function reconcileSevereVulnerabilities(
   dependencies: ReconcilerDependencies,
 ): Promise<{ admitted: string[]; launched: string[]; observed: number }> {
   const { github, policy, workGraph } = dependencies;
-  const listed = WorkItemPageSchema.parse(
-    await workGraph.listWorkItems({
-      includeProjectIds: [POLICY_PROJECT],
-      limit: 100,
-    }),
-  );
-  if (listed.nextCursor !== null) {
-    throw new Error("Agent Coordinator incidents exceed the reconciliation page limit");
-  }
+  // Keep idle GitHub polls off Neon. Never reuse incident state across cycles.
+  let items: z.infer<typeof WorkItemPageSchema>["items"] | undefined;
+  const loadItems = async () => {
+    if (items !== undefined) return items;
+    const listed = WorkItemPageSchema.parse(
+      await workGraph.listWorkItems({
+        includeProjectIds: [POLICY_PROJECT],
+        limit: 100,
+      }),
+    );
+    if (listed.nextCursor !== null) {
+      throw new Error("Agent Coordinator incidents exceed the reconciliation page limit");
+    }
+    items = listed.items;
+    return items;
+  };
   const result: ReconciliationResult = {
     admitted: [],
     launched: [],
@@ -419,7 +429,7 @@ export async function reconcileSevereVulnerabilities(
       const admitted = await reconcileAlert(dependencies, {
         alertNumber,
         configured,
-        items: listed.items,
+        loadItems,
         owner,
         repository,
         result,

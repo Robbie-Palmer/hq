@@ -56,6 +56,14 @@ description = "Run the WSI analysis CLI (pass arguments after --)"
 depends = ["sync"]
 run = "uv run --locked wsi-analysis"
 
+[tasks.infer]
+description = "Run the local DICOM tile inference pilot (pass arguments after --)"
+run = "uv run --locked --extra model wsi-analysis infer-dicom"
+
+[tasks."infer:cuda"]
+description = "Run the DICOM inference pilot with the optional CUDA decoder installed"
+run = "uv run --locked --extra model --extra cuda-decode wsi-analysis infer-dicom"
+
 [tasks.dvc]
 description = "Run a DVC command against the R2-backed WSI dataset"
 run = "bash ../scripts/doppler-pipeline-env.sh ../scripts/dvc.sh"

@@ -28,7 +28,28 @@ test("renders a one-page A4 résumé with professional and independent work", as
   expect(text).toContain("MSI/MSS");
   expect(text).toContain("Microsoft");
   expect(text).toContain("CAREER PROJECTS");
-  expect(text).toContain("INDEPENDENT BUILDS");
+  expect(text).toContain("Agentic Code Review");
+  expect(text).toContain("Personal Finance App");
+  expect(text).toContain("INDEPENDENT PROJECTS");
+
+  await expect(
+    page.getByRole("link", { name: "Agentic Code Review", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://robbiepalmer.me/projects/agentic-code-review",
+  );
+  await expect(
+    page.getByRole("link", { name: "Agentic Code Review", exact: true }),
+  ).toHaveCSS("text-decoration-line", "underline");
+  await expect(
+    page.getByRole("link", {
+      name: "Agentic Code Review source",
+      exact: true,
+    }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/Robbie-Palmer/hq/tree/main/ai-review",
+  );
 
   const links = await page
     .getByLabel("Robbie Palmer résumé")

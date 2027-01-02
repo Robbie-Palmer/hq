@@ -20,6 +20,7 @@ import {
 } from "./assetTrackerViews";
 import type { BalanceSnapshot } from "./balanceSnapshot";
 import { DEFAULT_BASE_CURRENCY } from "./currency";
+import type { ExposureSource } from "./exposure";
 import {
   convertAccountAmountAtDate,
   valuationDates,
@@ -363,7 +364,8 @@ function convertExternalTransfer(
 function getExternalFlowsInBaseCurrency(
   repository: AssetTrackerRepository,
 ): BaseCurrencyFlow[] | null {
-  const flows: BaseCurrencyFlow[] = [];
+  const flows = convertCapitalFlows(repository);
+  if (flows == null) return null;
   for (const transfer of repository.transfers) {
     const converted = convertExternalTransfer(repository, transfer);
     if (converted == null) return null;
@@ -379,10 +381,8 @@ function getExternalFlowsInBaseCurrency(
 export function getPortfolioContributionTimeSeries(
   repository: AssetTrackerRepository,
 ): PortfolioContributionDataPoint[] {
-  const capitalFlows = convertCapitalFlows(repository);
-  const externalTransfers = getExternalFlowsInBaseCurrency(repository);
-  if (capitalFlows == null || externalTransfers == null) return [];
-  const flows = [...capitalFlows, ...externalTransfers];
+  const flows = getExternalFlowsInBaseCurrency(repository);
+  if (flows == null) return [];
   flows.sort((a, b) => a.date.localeCompare(b.date));
 
   const points: PortfolioContributionDataPoint[] = [];
@@ -526,6 +526,82 @@ function buildValuedAllocationPoint(
   return point;
 }
 
+function exposureSources(
+  repository: AssetTrackerRepository,
+  account: Account,
+  item: ReturnType<typeof valueAccountAtDate>,
+  amount: number,
+): ExposureSource[] {
+  const { assetType } = account;
+  if (item.instrumentValues && assetType !== "property") {
+    return item.instrumentValues.flatMap(({ instrumentId, value }) => {
+      if (value == null || value <= 0) return [];
+      const instrument = repository.instruments.get(instrumentId);
+      return [
+        {
+          id: `instrument-${instrumentId}`,
+          name: instrument?.name ?? instrumentId,
+          accountName: account.name,
+          accountKey: `account-${account.id}`,
+          assetType,
+          amount: value,
+          cashCurrency: assetType === "cash" ? account.currency : undefined,
+          instrument: true,
+          symbol: instrument?.symbol,
+        },
+      ];
+    });
+  }
+  return [
+    {
+      id: `account-${account.id}`,
+      name: account.name,
+      amount,
+      assetType,
+      cashCurrency: assetType === "cash" ? account.currency : undefined,
+      propertyCountry: account.propertyProfile?.country,
+      propertyRegion: account.propertyProfile?.region,
+      propertyCurrency:
+        assetType === "property"
+          ? (item.nativeCurrency ?? undefined)
+          : undefined,
+    },
+  ];
+}
+
+/** Positive assets grouped for allocation and underlying-exposure analysis. */
+export function getDiversification(
+  repository: AssetTrackerRepository,
+  valuation = getLatestPortfolioValuation(repository),
+) {
+  if (!valuation) return null;
+  const accounts = Array.from(repository.accounts.values());
+  const { absorbedIds, deductionsByProperty } = allocationLinkage(accounts);
+  const sources: ExposureSource[] = [];
+  const missing: string[] = [];
+  for (const account of accounts) {
+    if (isExcludedFromAllocation(account, valuation.date, absorbedIds))
+      continue;
+    const item = valuation.byAccount.get(account.id);
+    if (!item) continue;
+    const ids = [
+      account.id,
+      ...(deductionsByProperty.get(account.id) ?? []).filter((id) =>
+        valuation.byAccount.has(id),
+      ),
+    ];
+    const values = ids.map((id) => valuation.byAccount.get(id)?.value ?? null);
+    if (values.some((value) => value == null)) {
+      missing.push(account.name);
+      continue;
+    }
+    const amount = values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+    if (amount <= 0) continue;
+    sources.push(...exposureSources(repository, account, item, amount));
+  }
+  return { date: valuation.date, sources, missing };
+}
+
 /**
  * Deduct mortgages and outgoing equity shares from each home before
  * excluding negative balances and standalone liabilities from allocation.
@@ -582,7 +658,7 @@ export function getAssetAllocationTimeSeries(
 
 /**
  * Annualised growth of the whole portfolio, excluding external money in/out
- * (recorded transfers with an external side). Internal transfers between
+ * (capital flows and transfers with an external side). Internal transfers between
  * accounts cancel out of the net worth total, so they need no adjustment.
  */
 export function getPortfolioAnnualReturn(

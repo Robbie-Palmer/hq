@@ -323,6 +323,112 @@ describe("createLocalAssetTrackerApi", () => {
     expect(window.localStorage.getItem("assettracker:data:v9")).toBeTruthy();
   });
 
+  it("reserves new workspace and backup versions for move rent", async () => {
+    mockLocks();
+    const api = createApi();
+    const scenario = {
+      id: "rent-after-move",
+      name: "Rent after moving",
+      currency: "GBP" as const,
+      annualSpending: 24000,
+      endDate: "2060-01-01",
+      members: ["alex", "sam"].map((memberId) => ({
+        memberId,
+        monthlyTakeHome: 2000,
+        monthlyPension: 0,
+        monthlyLaterIncome: 0,
+        stopDate: "2040-05-01",
+      })),
+      events: [
+        {
+          id: "move",
+          kind: "move" as const,
+          label: "Move home",
+          date: "2030-01-01",
+          propertyId: "cardiff-property",
+          cashId: "nationwide-current",
+          salePrice: 250000,
+          replacementPrice: 0,
+          monthlyRent: 1250,
+          fees: 2500,
+          tax: 0,
+        },
+      ],
+    };
+
+    const saved = await api.saveHouseholdScenario({
+      scenario,
+      localDatasetId: undefined,
+    });
+
+    expect(window.localStorage.getItem("assettracker:data:v12")).toContain(
+      '"monthlyRent":1250',
+    );
+    expect(window.localStorage.getItem("assettracker:data:v11")).toContain(
+      "assettracker-moved-to-v12",
+    );
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(14);
+    expect((await api.restoreBackup(backup)).householdScenarios).toContainEqual(
+      scenario,
+    );
+  });
+
+  it("reserves new workspace and backup versions for a role paused in its first month", async () => {
+    mockLocks();
+    const api = createApi();
+    const scenario = {
+      id: "protected-role",
+      name: "Protected role",
+      currency: "GBP" as const,
+      annualSpending: 24000,
+      endDate: "2060-01-01",
+      members: ["alex", "sam"].map((memberId) => ({
+        memberId,
+        monthlyTakeHome: 2000,
+        monthlyPension: 0,
+        monthlyLaterIncome: 0,
+        stopDate: "2040-05-01",
+      })),
+      events: [
+        {
+          id: "hours",
+          kind: "work" as const,
+          label: "New hours",
+          memberId: "alex",
+          date: "2030-03-15",
+          monthlyTakeHome: 1500,
+          monthlyPension: 0,
+        },
+        {
+          id: "leave",
+          kind: "break" as const,
+          label: "Protection leave",
+          memberId: "alex",
+          date: "2030-03-15",
+          through: "2030-09-01",
+        },
+      ],
+    };
+
+    const saved = await api.saveHouseholdScenario({
+      scenario,
+      localDatasetId: undefined,
+    });
+
+    expect(window.localStorage.getItem("assettracker:data:v13")).toContain(
+      '"id":"protected-role"',
+    );
+    expect(window.localStorage.getItem("assettracker:data:v12")).toContain(
+      "assettracker-moved-to-v13",
+    );
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(15);
+    expect((await api.restoreBackup(backup)).householdScenarios).toContainEqual(
+      scenario,
+    );
+  });
+
   it("keeps other members’ saving scenarios and rejects stale saves and deletes", async () => {
     mockLocks();
     const api = createApi();
@@ -387,6 +493,194 @@ describe("createLocalAssetTrackerApi", () => {
     expect(removed.savingScenarios).toEqual([other]);
   });
 
+  it("stores member-scoped taxable fund comparisons without replacing another member", async () => {
+    mockLocks();
+    const api = createApi();
+    const loaded = (await api.load()).data;
+    const fund = {
+      id: "fund",
+      memberId: "alex",
+      name: "Taxable fund",
+      date: "2026-12-27",
+      jurisdiction: "england-and-northern-ireland" as const,
+      fund: "uk-accumulation" as const,
+      rules: "reviewed" as const,
+      amount: 10_000,
+      pooledCost: 8_000,
+      isa: 0,
+      pay: 60_000,
+      totalReturn: 0.05,
+      incomeYield: 0.02,
+      dividends: 0,
+      interest: 0,
+      gains: 0,
+      workingYears: 10,
+      retirementYears: 30,
+      retirementIncome: 0,
+      draw: 0,
+      firstRoom: 0,
+      laterRoom: 0,
+      exemptOnly: true,
+    };
+    const first = await api.saveFundScenarios({
+      localDatasetId: loaded.localDatasetId,
+      memberId: "alex",
+      previous: [],
+      scenarios: [fund],
+    });
+    const other = { ...fund, id: "other", memberId: "sam" };
+    await api.saveFundScenarios({
+      localDatasetId: first.localDatasetId,
+      memberId: "sam",
+      previous: [],
+      scenarios: [other],
+    });
+    const updated = { ...fund, amount: 12_000 };
+    const saved = await api.saveFundScenarios({
+      localDatasetId: first.localDatasetId,
+      memberId: "alex",
+      previous: [fund],
+      scenarios: [updated],
+    });
+    expect(saved.fundScenarios).toEqual([other, updated]);
+    expect(window.localStorage.getItem("assettracker:data:v14")).toBeTruthy();
+    await expect(
+      api.saveFundScenarios({
+        localDatasetId: first.localDatasetId,
+        memberId: "alex",
+        previous: [fund],
+        scenarios: [],
+      }),
+    ).rejects.toThrow(/changed/);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(16);
+    const restored = await api.restoreBackup(backup);
+    expect(restored.fundScenarios).toEqual([other, updated]);
+    const scoped = await api.setActiveHouseholdScope({
+      kind: "member",
+      memberId: "alex",
+    });
+    expect(scopeAssetTrackerData(scoped).fundScenarios).toEqual([updated]);
+  });
+
+  it("preserves legacy forecast titles on load and backup restore", async () => {
+    mockLocks();
+    const data = getDemoAssetTrackerData();
+    const title = "x".repeat(4001);
+    const record = data.decisionRecords?.find(
+      (d) => d.kind === "adopted-forecast",
+    );
+    if (!record) throw new Error("Missing demo forecast");
+    const legacy = {
+      ...data,
+      decisionRecords: data.decisionRecords?.map((d) =>
+        d.id === record.id ? { ...d, title } : d,
+      ),
+    };
+    window.localStorage.setItem(
+      ASSET_TRACKER_STORAGE_KEY,
+      JSON.stringify(legacy),
+    );
+    const api = createApi();
+    const loaded = (await api.load()).data;
+    const expected = expect.objectContaining({ id: record.id, title });
+    expect(loaded.decisionRecords).toContainEqual(expected);
+    const restored = await api.restoreBackup(createAssetTrackerBackup(loaded));
+    expect(restored.decisionRecords).toContainEqual(expected);
+  });
+
+  it("reserves the workspace and backup version for saved FI projections", async () => {
+    mockLocks();
+    const data = getDemoAssetTrackerData();
+    const fiProjection = {
+      target: 200000,
+      through: "2040-06-01",
+      expectedDate: "2035-01-01",
+    };
+    const updated = {
+      ...data,
+      decisionRecords: data.decisionRecords?.map((d) =>
+        d.kind === "adopted-forecast" ? { ...d, fiProjection } : d,
+      ),
+    };
+    const api = createApi();
+    const backup = createAssetTrackerBackup(updated);
+    expect(backup.schemaVersion).toBe(12);
+    await api.restoreBackup(backup);
+    expect(window.localStorage.getItem("assettracker:data:v10")).toContain(
+      "fiProjection",
+    );
+    expect(window.localStorage.getItem("assettracker:data:v9")).toContain(
+      "assettracker-moved-to-v10",
+    );
+    await api.setActiveHouseholdScope({ kind: "member", memberId: "alex" });
+    const saved = (await createApi().load()).data;
+    expect(saved.decisionRecords).toContainEqual(
+      expect.objectContaining({ fiProjection }),
+    );
+  });
+
+  it("protects property edits across tabs, local reloads and backup restores", async () => {
+    mockLocks();
+    const api = createApi();
+    const { data } = await api.load();
+    const accountId = "cardiff-property";
+    const reviewedAccountKey = balanceReviewKey(data, accountId);
+    if (!reviewedAccountKey) throw new Error("Missing demo property");
+    const period = {
+      date: "2024-06-01",
+      use: "rental" as const,
+      rent: 1200,
+      vacancy: 2,
+      management: 9,
+      insurance: 250,
+      repairs: 400,
+    };
+    const profile = {
+      country: "Wales",
+      region: "Cardiff",
+      purchasePrice: 220000,
+      allowableCosts: 2000,
+      receiptId: "nationwide-current",
+      history: [period],
+    };
+    const edit = { accountId, reviewedAccountKey, profile };
+    await expect(
+      api.setPropertyProfile({
+        ...edit,
+        profile: { ...profile, history: [{ ...period, date: "2099-01-01" }] },
+      }),
+    ).rejects.toThrow(/earlier date/);
+    await expect(
+      api.setPropertyProfile({
+        ...edit,
+        profile: { ...profile, expenseId: "home" },
+      }),
+    ).rejects.toThrow(/cash account/);
+    const saved = await api.setPropertyProfile(edit);
+    expect(window.localStorage.getItem("assettracker:data:v11")).toContain(
+      "propertyProfile",
+    );
+    expect(window.localStorage.getItem("assettracker:data:v10")).toContain(
+      "assettracker-moved-to-v11",
+    );
+    const read = async () =>
+      (await createApi().load()).data.accounts.find((a) => a.id === accountId)
+        ?.propertyProfile;
+    expect(await read()).toEqual(profile);
+    await expect(
+      createApi().setPropertyProfile({ ...edit, profile: null }),
+    ).rejects.toThrow(/changed/);
+    const backup = createAssetTrackerBackup(saved);
+    expect(backup.schemaVersion).toBe(13);
+    const remove = { ...edit, previous: profile, profile: null };
+    await api.setPropertyProfile(remove);
+    expect(await read()).toBeUndefined();
+    await api.restoreBackup(backup);
+    expect(await read()).toEqual(profile);
+    await expect(api.setPropertyProfile(remove)).rejects.toThrow(/changed/);
+  });
+
   it("refuses queued replacements when a newer build owns the workspace", async () => {
     mockLocks();
     const api = createApi();
@@ -394,7 +688,7 @@ describe("createLocalAssetTrackerApi", () => {
     const clear = api.clear();
     const reset = api.reset();
     const restore = api.restoreBackup(backup);
-    window.localStorage.setItem("assettracker:data:v10", "newer workspace");
+    window.localStorage.setItem("assettracker:data:v15", "newer workspace");
     for (const operation of [
       clear,
       reset,
@@ -404,7 +698,7 @@ describe("createLocalAssetTrackerApi", () => {
     ]) {
       await expect(operation).rejects.toThrow(/newer version/);
     }
-    expect(window.localStorage.getItem("assettracker:data:v10")).toBe(
+    expect(window.localStorage.getItem("assettracker:data:v15")).toBe(
       "newer workspace",
     );
     expect(window.localStorage).toHaveLength(1);

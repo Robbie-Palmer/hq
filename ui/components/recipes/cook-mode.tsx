@@ -3,6 +3,8 @@
 import { Button } from "@hq/ui/button";
 import {
   ArrowLeft,
+  Box,
+  Check,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -20,16 +22,11 @@ import { normalizeSlug } from "ts-base/strings";
 import { AddTimerPopover } from "@/components/recipes/add-timer-popover";
 import { CookingOutcomeDialog } from "@/components/recipes/cooking-outcome-dialog";
 import { useCookModeNavigation } from "@/hooks/use-cook-mode-navigation";
-import { useCookingTimer } from "@/hooks/use-cooking-timers";
 import {
-  type CookingTimer,
-  dismissTimer,
-  extendTimer,
-  formatCountdown,
-  pauseTimer,
-  resumeTimer,
-  startTimer,
-} from "@/lib/cooking/timerStore";
+  useCookingTimer,
+  useCookingTimerCommands,
+} from "@/hooks/use-cooking-timers";
+import { type CookingTimer, formatCountdown } from "@/lib/cooking/timerStore";
 import { isWakeLockSupported } from "@/lib/cooking/wakeLock";
 import {
   formatIngredient,
@@ -79,43 +76,39 @@ function timerStatusLabel(state: CookingTimer["state"] | "idle"): string {
   }
 }
 
-function CookCompletionControls({
+function LeftoverPrompt({
   recipeTitle,
   servings,
   onComplete,
 }: Readonly<{
   recipeTitle: string;
   servings: number;
-  onComplete: (outcome: CookingOutcome | null) => void;
+  onComplete: (outcome: CookingOutcome) => void;
 }>) {
   const [showOutcome, setShowOutcome] = useState(false);
-  const completionReportedRef = useRef(false);
-  const complete = (outcome: CookingOutcome | null) => {
-    if (completionReportedRef.current) return;
-    completionReportedRef.current = true;
-    onComplete(outcome);
-  };
   return (
     <>
       <Button
         variant="outline"
+        aria-label="Track leftovers"
         onClick={() => setShowOutcome(true)}
-        className="h-12 flex-1 text-base md:max-w-44"
+        className="mt-8 h-auto w-full max-w-md justify-start gap-3 whitespace-normal bg-[var(--paper-warm)] py-3 text-left"
       >
-        Track leftovers
-      </Button>
-      <Button
-        onClick={() => complete(null)}
-        className="h-12 flex-1 bg-[var(--terracotta)] text-base text-white hover:bg-[var(--terracotta-deep)] md:max-w-44"
-      >
-        Finish ✓
+        <Box className="size-5 text-[var(--terracotta)]" />
+        <span className="flex-1">
+          <span className="rt-display block text-xl">Track leftovers</span>
+          <span className="rt-body block text-sm text-[var(--ink-3)]">
+            Save portions to your kitchen and finish cooking
+          </span>
+        </span>
+        <ChevronRight className="size-5" />
       </Button>
       {showOutcome && (
         <CookingOutcomeDialog
           recipeTitle={recipeTitle}
           servings={servings}
           onBack={() => setShowOutcome(false)}
-          onSave={complete}
+          onSave={onComplete}
         />
       )}
     </>
@@ -218,6 +211,13 @@ export function CookMode({
     }
     return names;
   }, [current]);
+
+  const completionReportedRef = useRef(false);
+  const complete = (outcome: CookingOutcome | null) => {
+    if (completionReportedRef.current) return;
+    completionReportedRef.current = true;
+    onComplete(outcome);
+  };
 
   if (!current) return null;
 
@@ -394,6 +394,13 @@ export function CookMode({
                 )}
               </div>
             )}
+            {isLastStep && (
+              <LeftoverPrompt
+                recipeTitle={recipeTitle}
+                servings={servings}
+                onComplete={complete}
+              />
+            )}
           </div>
 
           {/* persistent muted preview of the next step; tap to advance */}
@@ -467,20 +474,22 @@ export function CookMode({
                 <ChevronLeft className="size-5" />
                 Prev
               </Button>
-              {isLastStep ? (
-                <CookCompletionControls
-                  recipeTitle={recipeTitle}
-                  servings={servings}
-                  onComplete={onComplete}
-                />
-              ) : (
-                <Button
-                  onClick={() => goTo(clampedStep + 1)}
-                  className="h-12 flex-1 bg-[var(--terracotta)] text-base text-white hover:bg-[var(--terracotta-deep)] md:max-w-44"
-                >
-                  Next <ChevronRight className="size-5" />
-                </Button>
-              )}
+              <Button
+                onClick={() =>
+                  isLastStep ? complete(null) : goTo(clampedStep + 1)
+                }
+                className="h-12 flex-1 bg-[var(--terracotta)] text-base text-white hover:bg-[var(--terracotta-deep)] md:max-w-44"
+              >
+                {isLastStep ? (
+                  <>
+                    Finish <Check className="size-5" />
+                  </>
+                ) : (
+                  <>
+                    Next <ChevronRight className="size-5" />
+                  </>
+                )}
+              </Button>
             </div>
           </div>
         </main>
@@ -585,16 +594,17 @@ function IngredientReference({
   );
 }
 
-/** Large timer control for the current step, bound to the global store. */
+/** Large timer control for the current step, bound to the Recipe store. */
 function TimerResetButton({
   timerId,
   label,
 }: Readonly<{ timerId: string; label: string }>) {
+  const { dismiss } = useCookingTimerCommands();
   return (
     <Button
       size="sm"
       variant="ghost"
-      onClick={() => dismissTimer(timerId)}
+      onClick={() => dismiss(timerId)}
       aria-label={`Reset ${label} timer`}
     >
       <RotateCcw className="size-4" />
@@ -614,6 +624,7 @@ function CookModeTimerActions({
   label: string;
   onStart: () => void;
 }>) {
+  const { dismiss, extend, pause, resume } = useCookingTimerCommands();
   if (state === "idle") {
     return (
       <Button
@@ -630,7 +641,7 @@ function CookModeTimerActions({
     return (
       <Button
         size="sm"
-        onClick={() => dismissTimer(timerId)}
+        onClick={() => dismiss(timerId)}
         className="bg-[var(--terracotta)] text-white hover:bg-[var(--terracotta-deep)]"
       >
         Dismiss
@@ -643,12 +654,12 @@ function CookModeTimerActions({
       <Button
         size="sm"
         variant="outline"
-        onClick={() => (isRunning ? pauseTimer(timerId) : resumeTimer(timerId))}
+        onClick={() => (isRunning ? pause(timerId) : resume(timerId))}
       >
         {isRunning ? <Pause className="size-4" /> : <Play className="size-4" />}
         {isRunning ? "Pause" : "Resume"}
       </Button>
-      <Button size="sm" variant="outline" onClick={() => extendTimer(timerId)}>
+      <Button size="sm" variant="outline" onClick={() => extend(timerId)}>
         +1 min
       </Button>
       <TimerResetButton timerId={timerId} label={label} />
@@ -674,6 +685,7 @@ function CookModeTimer({
   stepText: string;
 }>) {
   const timer = useCookingTimer(timerId);
+  const cookingTimers = useCookingTimerCommands();
   const state: CookingTimer["state"] | "idle" = timer?.state ?? "idle";
   const remaining = timer?.remainingSeconds ?? durationSeconds;
 
@@ -685,7 +697,7 @@ function CookModeTimer({
 
   const start = useCallback(
     () =>
-      startTimer({
+      cookingTimers.start({
         id: timerId,
         recipeSlug,
         recipeTitle,
@@ -695,6 +707,7 @@ function CookModeTimer({
         durationSeconds,
       }),
     [
+      cookingTimers,
       timerId,
       recipeSlug,
       recipeTitle,

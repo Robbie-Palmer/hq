@@ -291,7 +291,7 @@ accepted by the benchmark launcher:
 
 ```bash
 mise run //ml-pipelines/pathologize-tiling-benchmark:gpu-image-build-check
-mise run //homelab:pathologize-gpu-image-load-vector
+mise run //homelab:pathologize-gpu-image-load-local
 ```
 
 Run the experiment with the resolved manifest digest. Its JSON log compares
@@ -312,13 +312,26 @@ measurements used a 20-core quota, and device decoding consumed up to about 17
 cores, so results from this launcher command are not directly comparable with
 the report.
 
-The local import requires the guarded root SSH path because Docker and K3s use
-separate image stores. It verifies Vector's hostname and location label before
-writing to containerd, then checks the digest through the CRI. For shared or CI
-runs, the optional `//ml-pipelines/pathologize-tiling-benchmark:gpu-image-push` task can publish the same image
-to GHCR when a `write:packages` credential is available. The `ghcr.io` prefix
-remains in the local image name so the admission contract has a stable,
-repository-qualified OCI reference; the import path does not contact GHCR.
+Docker and K3s use separate image stores. From Vector's T3 workspace,
+`pathologize-gpu-image-load-local` streams the bench image to a Unix socket
+owned by the host. The importer accepts the workspace UID, one upload at a
+time, and at most 16 GiB of archive data. It accepts Docker OCI exports of
+`ghcr.io/robbie-palmer/pathologize-gpu-benchmark:0.2.0` and
+`ghcr.io/robbie-palmer/pathologize-dicom-inference-pilot:vector`. To send a
+saved inference pilot image, set `PATHOLOGIZE_VECTOR_INFERENCE_ARCHIVE` to the
+path of the archive when invoking the same task. The host checks the node
+identity and verifies the digest alias in containerd and the CRI. It writes the
+reference to stdout. Import errors are recorded in the host journal for
+`vector-pathologize-image-import@*.service`. K3s unpacks new layers when
+the first Job starts, so time that separately from inference.
+
+Activate the NixOS socket before applying the Vector overlay. To disable the
+importer, stop `vector-pathologize-image-import.socket` on the host. For imports
+from another machine, `pathologize-gpu-image-load-vector` uses the existing
+guarded root SSH path. For shared or CI runs, the optional
+`//ml-pipelines/pathologize-tiling-benchmark:gpu-image-push` task publishes to
+GHCR with a `write:packages` credential. Local imports use the same
+repository-qualified OCI name for admission and require no registry connection.
 
 Use a unique run ID for each Job. The launcher writes the same run ID to the
 Job and pod under `gpu-benchmark.homelab.dev/run-id`. DCGM emits the generated
@@ -382,17 +395,25 @@ to `Robbie-Palmer/hq`, with repository contents, pull requests, workflows,
 Deployments read/write, and the read permissions needed for checks. Do not
 paste it into chat or a shell argument.
 
+The severe-vulnerability sidecar uses a different fine-grained token. Grant it
+read-only repository metadata, Dependabot alerts, pull requests, checks, and
+commit statuses. Do not grant repository contents or any write permission. The
+installer rejects the token unless every required read succeeds and GitHub
+forbids inert write probes for each required permission family.
+
 Wait until the Vector server has no active T3 work, then run the guarded
 interactive installer from the controller:
 
 ```bash
 mise run //homelab:vector-agent-auth-install
+mise run //homelab:vector-vulnerability-controller-credential-install
 mise run //homelab:vector-agent-auth-health
 ```
 
-The installer refuses to continue while T3 has active work. It accepts the
-GitHub credential without echoing it, creates four config-scoped Doppler
-tokens, and uploads all five credentials plus a revision marker to
+The agent installer refuses to continue while T3 has active work. It accepts
+the write-enabled GitHub credential without echoing it, creates four
+config-scoped Doppler tokens, and uploads all five credentials plus a revision
+marker to
 `homelab/prd_vector_development` in one request. It waits through the configured
 Doppler sync interval for the managed Secret and a replacement `t3-code`
 Deployment pod to load that revision, then configures Git to use GitHub CLI as
@@ -404,7 +425,27 @@ a separate read-only Doppler token. Agent sessions inherit that ready-to-use
 command and do not need a personal Doppler login. The installer revokes the
 previous four service tokens only after those checks pass.
 
+The vulnerability-controller installer has the same idle guard. It uploads only
+the read-only controller token and its revision marker, waits for Doppler to
+replace the pod, then proves the token can read controller inputs but cannot
+write repository contents, pull requests, checks, commit statuses, or
+Dependabot alerts. The general agent health check reports an absent controller
+token without failing so the installer remains usable during first
+commissioning and recovery.
+
 ## Connect and operate
+
+On the Mac mini, install the **Reconnect to Vector** Spotlight launcher with:
+
+```bash
+mise run //homelab:ansible-configure-t3-vector-reconnect
+```
+
+The role builds and installs the launcher in `~/Applications` using the macOS
+Command Line Tools. When you run it, the launcher uses your existing Tailscale
+SSH access to create a fresh one-time pairing link and opens it in T3 Code.
+Approve the pairing prompt in T3 Code. The direct session renews automatically
+while T3 Code can reach Vector. Use the launcher when re-pairing is needed.
 
 The T3 Code desktop application appears in GNOME. Create a pairing URL inside
 the running pod with `t3 pair`. The command prints the pod address; replace only
@@ -453,7 +494,7 @@ The installed emulator families are:
 | Systems | Emulator |
 | --- | --- |
 | Nintendo 64 | Mupen64Plus through RetroArch |
-| PlayStation | PCSX-ReARMed through RetroArch with HLE BIOS |
+| PlayStation | Beetle PSX through RetroArch with RPCS3's PS3-derived PS1 BIOS |
 | PlayStation 2 | Play! through RetroArch with high-level emulation |
 | Dreamcast | Flycast through RetroArch |
 | Nintendo DS | melonDS DS through RetroArch |
@@ -465,10 +506,38 @@ The installed emulator families are:
 | Xbox 360 | Xenia Canary's Windows build through GE-Proton and UMU |
 
 The couch library omits Saturn and original Xbox because their practical Linux
-emulators require proprietary console firmware. PlayStation and PlayStation 2
-use high-level emulation to avoid proprietary firmware, with lower
-compatibility than firmware-backed emulators. RPCS3 uses Sony's published PS3
-firmware. Nintendo 3DS dumps must be decrypted before copying them to Vector.
+emulators require proprietary console firmware. PlayStation 2 uses high-level
+emulation, with lower compatibility than a firmware-backed emulator. RPCS3
+uses Sony's published PS3 firmware. Beetle PSX reuses the region-free
+`ps1_rom.bin` installed with that firmware instead of requiring a separate
+retail PlayStation BIOS. Nintendo 3DS dumps must be decrypted before copying
+them to Vector.
+
+Install the PS3 firmware in RPCS3 before the first PlayStation or PlayStation 3
+launch. Download `PS3UPDAT.PUP` from [Sony's PS3 system software
+page](https://www.playstation.com/en-us/support/hardware/ps3/system-software/),
+open RPCS3 in the `gaming` desktop session, choose **File → Install Firmware**,
+select the downloaded file, and let installation finish. The
+`ps1-emulation-config` user service accepts only the pinned `ps1_rom.bin`
+checksum, copies that file into RetroArch's system directory, installs the
+Beetle PSX options, and migrates missing PCSX-ReARMed memory cards without
+overwriting Beetle saves.
+
+If the gaming session started before firmware installation, exit any running
+game, close RPCS3, and retry the dependent services from a terminal in that
+session. Steam must be stopped while its generated shortcut database changes:
+
+```bash
+systemctl --user stop steam-big-picture.service
+systemctl --user restart ps1-emulation-config.service
+systemctl --user restart steam-rom-library.service
+systemctl --user start steam-big-picture.service
+```
+
+`systemctl --user status ps1-emulation-config.service` reports a missing BIOS
+or an unexpected checksum. Reinstall the current Sony PS3 firmware in RPCS3
+before retrying; do not bypass the checksum check or substitute a downloaded
+retail PlayStation BIOS.
 
 The primary couch controller is an 8BitDo Ultimate 2 Wireless Controller using
 its 2.4 GHz receiver in DInput mode. Hold B while powering it on to choose that
@@ -503,28 +572,28 @@ Dolphin, and PPSSPP without retaining the password. Softcore achievements stay
 enabled so save states continue to work.
 
 RPCN provides RPCS3's online-network account. RetroAchievements is a separate
-service. The recoverable RPCN login lives in the independent `gaming/prd`
-Doppler project and config as `RPCN_USERNAME`, `RPCN_PASSWORD`, and
-`RPCN_TOKEN`. Install it with:
+service. The recoverable RPCN login lives in the `Agent access` vault in
+Proton Pass as `RPCN`. Its fields are `username`, `password` and a hidden
+custom field named `token` for the activation token. Run this from an
+[enrolled operator machine](../README.md#enrol-a-pass-agent).
 
 ```bash
 mise run //homelab:vector-rpcn-configure
 ```
 
-This separate config is not synchronized to the `t3-code-runtime` Kubernetes
-secret used by agents. The installer derives RPCS3's one-way password locally
-and sends only that derived value and the activation token over verified
-tailnet SSH. The resulting `/home/gaming/.config/rpcs3/rpcn.yml` belongs to
-`gaming` with mode `0600` and continues to work offline. Neither the raw
-password nor a Doppler service token is installed on Vector. Proton Pass can be
-selected instead with `VECTOR_RPCN_SECRET_PROVIDER=proton-pass` when the account
-includes CLI access.
+The launcher records the reason for the read. The installer derives
+RPCS3's one-way password locally and sends the username, derived value
+and activation token over verified tailnet SSH. The resulting
+`/home/gaming/.config/rpcs3/rpcn.yml` belongs to `gaming` with mode
+`0600` and continues to work offline. The gaming account receives
+neither the raw password nor the Pass agent token.
 
 The system supplies no games, console firmware, encryption keys, or
-copyrighted BIOS images. Put dumps from hardware and media you own in the
-matching folder below `~/ROMs`; the next gaming login refreshes Steam. `igir`,
-7-Zip, and `chdman` are installed for staging, verification, and lossless disc
-compression.
+copyrighted BIOS images. It only copies the checksum-verified PS1 BIOS from a
+firmware installation performed by the operator. Put dumps from hardware and
+media you own in the matching folder below `~/ROMs`; the next gaming login
+refreshes Steam. `igir`, 7-Zip, and `chdman` are installed for staging,
+verification, and lossless disc compression.
 
 The 10 TB media drive remains attached to the Mac mini. Keep Vector's playable
 set locally so couch gaming does not depend on the Mac or network. An external
@@ -541,9 +610,13 @@ playable library.
 
 RomM's database, artwork, configuration, and cache use
 `/srv/vector-development/romm`, which has an independent 20 GiB project quota.
-The Kubernetes claim describes 250 GiB for Vector's local playable subset; it
-does not claim the Mac mini's 10 TB media drive as local storage. Failure of the
-RomM layout or quota unit does not block K3s, Steam, emulators, or Attic.
+The already-bound Kubernetes claims retain their historical metadata: 100 GiB
+for state and 10 TiB for the library. Those values neither provision nor expand
+the local paths. The project quota enforces the state limit, and the library
+claim exposes only Vector's existing `/home/gaming/ROMs` path through a
+read-only container mount. It does not claim the Mac mini's 10 TB media drive
+as local storage. Failure of the RomM layout or quota unit does not block K3s,
+Steam, emulators, or Attic.
 
 The service has the fixed cluster-only address `10.43.80.80:8080`. Tailscale
 Serve publishes it only to the tailnet at:
@@ -581,7 +654,7 @@ be added later by storing them in `gaming/prd` and extending the explicit
 
 The Vector overlay mounts the versioned controller policy, Cedar schema, and
 subsystem policy modules at `/etc/agent-coordinator`. A dedicated sidecar runs
-the checked-in reconciler every 60 seconds. It reads the current open
+the checked-in reconciler every 15 minutes. It reads the current open
 Dependabot alerts from GitHub and therefore catches up after Vector has been
 offline without replaying webhook text. The JSON manifest pins the exact Cedar
 bundle digest. The controller stops if the digest, schema validation, request
@@ -596,9 +669,10 @@ thread or scheduled controller task.
 
 T3 Code remains a private NodePort reached through the tailnet. Do not add a
 public Kubernetes Ingress, Gateway, LoadBalancer, webhook, or second Cloudflare
-Tunnel for this controller. The sidecar receives GitHub and Work Graph
-credentials from the existing scoped Kubernetes secrets. It does not copy
-those values into Work Graph, logs, prompts, or repository files.
+Tunnel for this controller. The sidecar receives its dedicated read-only
+GitHub credential and the Work Graph credentials from scoped Kubernetes
+secrets. It does not copy those values into Work Graph, logs, prompts, or
+repository files.
 
 The controller uses one Cedar decision point with separate policy modules for
 GitHub, T3 Code, Work Graph, and deployment operations. It evaluates concrete
@@ -723,6 +797,9 @@ full Vector health check over the first reachable path. Staging avoids
 activating a new NVIDIA userspace against the old running kernel module. The
 controller then verifies that
 `nixos-version --configuration-revision` exactly matches the polled commit.
+It checks for a running configured emulator before the rebuild and again before
+the reboot. An active game leaves the update pending for a later timer run; the
+second check protects a game launched while the new generation is building.
 TCP probes cannot distinguish a powered-off machine from one that is booting,
 so an unreachable initial state remains unknown. The controller leaves Vector
 awake after the update rather than shut down a machine that may already have

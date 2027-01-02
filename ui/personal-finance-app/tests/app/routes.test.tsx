@@ -16,7 +16,7 @@ vi.mock("@/personal-finance-app/components/accounts-route", () => ({
 }));
 
 vi.mock("@/personal-finance-app/components/history-route", () => ({
-  HistoryRoute: () => <h1>History</h1>,
+  HistoryRoute: () => <h1>Portfolio history</h1>,
 }));
 
 vi.mock("@/personal-finance-app/components/income-route", () => ({
@@ -54,7 +54,7 @@ vi.mock("@/personal-finance-app/components/asset-tracker-dashboard", () => ({
 import { AssetTrackerApp } from "@/personal-finance-app/components/asset-tracker-app";
 
 const routes: Array<{ title: string; page: () => ReactNode }> = [
-  { title: "History", page: HistoryPage },
+  { title: "Portfolio history", page: HistoryPage },
   { title: "Income", page: IncomePage },
   { title: "Cash flow", page: CashFlowPage },
   { title: "Financial independence", page: PlanningPage },

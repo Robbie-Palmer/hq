@@ -92,7 +92,11 @@ import {
   type DeleteSnapshotInput,
   getEmptyData,
   type HouseholdScope,
+  hasHousingRentAssumptions,
   hasPayrollSettings,
+  hasPropertyProfiles,
+  hasSameMonthRoleBreaks,
+  hasSavedFiProjection,
   type ImportAccountHistoryInput,
   type ImportIncomeHistoryInput,
   type ImportSalaryHistoryInput,
@@ -137,6 +141,10 @@ import {
   type ReviewedBalances,
 } from "../domain/balanceImport";
 import {
+  type FundScenarioEdit,
+  saveFundScenarios,
+} from "../domain/fundScenario";
+import {
   applyCashAccount,
   type CashAccountEdit,
 } from "../domain/householdCash";
@@ -149,6 +157,10 @@ import {
   saveHouseholdScenario,
 } from "../domain/householdScenarioEdit";
 import { applyPositionEdit, type PositionEdit } from "../domain/positionEdits";
+import {
+  type PropertyEdit,
+  savePropertyProfile,
+} from "../domain/recordedProperties";
 import {
   type RetirementPlanEdit,
   saveRetirementPlan,
@@ -166,6 +178,7 @@ import { type SavingEdit, saveSavingScenario } from "../domain/savingScenario";
 export interface AssetTrackerApi {
   saveHouseholdScenario(edit: HouseholdScenarioEdit): Promise<AssetTrackerData>;
   saveSavingScenario(edit: SavingEdit): Promise<AssetTrackerData>;
+  saveFundScenarios(edit: FundScenarioEdit): Promise<AssetTrackerData>;
   saveRetirementDraft(edit: RetirementPlanEdit): Promise<AssetTrackerData>;
   load(): Promise<AssetTrackerLoadResult>;
   createAccount(input: CreateAccountInput): Promise<AssetTrackerData>;
@@ -246,6 +259,7 @@ export interface AssetTrackerApi {
   setAccountLiquidity(
     input: SetAccountLiquidityInput,
   ): Promise<AssetTrackerData>;
+  setPropertyProfile(edit: PropertyEdit): Promise<AssetTrackerData>;
   setMortgageTerms(input: SetMortgageTermsInput): Promise<AssetTrackerData>;
   setPropertyValueSelection(
     input: SetPropertyValueSelectionInput,
@@ -322,7 +336,13 @@ const retirementStorageVersion = 5;
 const savingStorageVersion = 6;
 const relationshipStorageVersion = 7;
 const payrollStorageVersion = 8;
-const latestStorageVersion = 9;
+const scenarioStorageVersion = 9;
+const fiStorageVersion = 10;
+const propertyStorageVersion = 11;
+const housingStrategyStorageVersion = 12;
+const protectionStorageVersion = 13;
+const fundStorageVersion = 14;
+const latestStorageVersion = fundStorageVersion;
 
 function workspaceKey(version: number) {
   return `assettracker:data:v${version}`;
@@ -344,7 +364,12 @@ function storedWorkspace(storage: Storage) {
 }
 
 function requiredVersion(data: AssetTrackerData) {
-  if (data.householdScenarios?.length) return latestStorageVersion;
+  if (data.fundScenarios?.length) return fundStorageVersion;
+  if (hasSameMonthRoleBreaks(data)) return protectionStorageVersion;
+  if (hasHousingRentAssumptions(data)) return housingStrategyStorageVersion;
+  if (hasPropertyProfiles(data)) return propertyStorageVersion;
+  if (hasSavedFiProjection(data)) return fiStorageVersion;
+  if (data.householdScenarios?.length) return scenarioStorageVersion;
   if (hasPayrollSettings(data)) return payrollStorageVersion;
   if (data.household.relationships?.length) return relationshipStorageVersion;
   if (data.savingScenarios?.length) return savingStorageVersion;
@@ -515,7 +540,7 @@ function commit(operation: () => AssetTrackerData, requireLock = false) {
     return Promise.reject(
       new AssetTrackerCommandError(
         "SNAPSHOT_LOCK_UNAVAILABLE",
-        "Saving loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans, household timelines, saving scenarios, default cash accounts, relationships or consultancy comparisons requires a browser with Web Locks.",
+        "Saving property details, loans, equity, reviewed balances, income history, tax wrappers, birth months, State Pension forecasts, retirement plans, household timelines, saving scenarios, default cash accounts, relationships or consultancy comparisons requires a browser with Web Locks.",
       ),
     );
   return promiseFromSync(operation);
@@ -588,6 +613,9 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     },
     saveSavingScenario(edit) {
       return commit(() => write(saveSavingScenario(current(), edit)), true);
+    },
+    saveFundScenarios(edit) {
+      return commit(() => write(saveFundScenarios(current(), edit)), true);
     },
     saveRetirementDraft(edit) {
       return commit(() => write(saveRetirementPlan(current(), edit)), true);
@@ -804,6 +832,12 @@ export function createLocalAssetTrackerApi(storage: Storage): AssetTrackerApi {
     },
     setAccountLiquidity(input) {
       return commit(() => write(applySetAccountLiquidity(current(), input)));
+    },
+    setPropertyProfile(edit) {
+      return commit(
+        () => write(savePropertyProfile(current(), edit, currentDate())),
+        true,
+      );
     },
     setMortgageTerms(input) {
       return commit(() => write(applySetMortgageTerms(current(), input)));

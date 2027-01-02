@@ -1,8 +1,17 @@
-_commit: 6d9f9044e7d74e50270f61eccc19001b54cd317a
+_commit: 4f4ae9c888cf4a6af0d4dc41d243ea48dd0243f4
 _src_path: https://github.com/Robbie-Palmer/hq.git
 blueprint:
   catalog:
     components:
+      - id: component:agent-first-writing/publication
+        kind: component
+        name: Agent-first Writing Editor publication
+        project: project:agent-first-writing
+        relations:
+          - target: system:agent-first-writing/data-pipeline
+            type: part_of
+        source_paths:
+          - ui/content/projects/agent-first-writing
       - id: component:agent-first-writing/writing-editor-domain
         kind: component
         name: Writing editor domain
@@ -29,7 +38,35 @@ blueprint:
       source_paths:
         - ml-pipelines/writing-editor-evaluation
         - packages/writing-editor-domain
+        - ui/content/projects/agent-first-writing
   components:
+    - id: publication
+      kind: project-content
+      name: Agent-first Writing Editor publication
+      path: ui/content/projects/agent-first-writing
+      stable_id: component:agent-first-writing/publication
+      tasks:
+        - disposition: delegated
+          name: build
+          target: //ui:build
+        - disposition: delegated
+          name: clean
+          target: //ui:clean
+        - disposition: delegated
+          name: format
+          target: //ui:format
+        - disposition: delegated
+          name: install
+          target: //ui:install
+        - disposition: delegated
+          name: lint
+          target: //ui:lint
+        - disposition: delegated
+          name: test
+          target: //ui:test
+        - disposition: delegated
+          name: typecheck-or-compile
+          target: //ui:typecheck
     - id: writing-editor-domain
       kind: typescript-package
       name: Writing editor domain
@@ -70,8 +107,8 @@ blueprint:
           name: test
         - disposition: inherited
           name: typecheck-or-compile
-  effective_at: 2026-10-23 14:00:00+00:00
-  manual_checkpoints: []
+  effective_at: 2027-01-01 12:00:00+00:00
+  fulfillment_checkpoints: []
   nix:
     enabled: false
   opentelemetry:
@@ -91,13 +128,17 @@ blueprint:
     id: agent-first-writing
     kind: data-pipeline
     name: Agent-first Writing Editor
+    published: true
     stable_id: project:agent-first-writing
   repository_paths:
     architecture_decisions: ui/content/projects/agent-first-writing/adrs/{sequence}-{slug}.mdx
     copier_answers: .copier/projects/agent-first-writing.yml
     product_decisions: ui/content/projects/agent-first-writing/pdrs/{sequence}-{slug}.mdx
     project_index: ui/content/projects/agent-first-writing/index.mdx
-  schema_version: 1
+  rollout:
+    migration_checkpoints: []
+    operational_checks: []
+  schema_version: 2
   selections:
     - decision: personal-engineering-platform:006-repository-delivery-baseline
       id: content-spell-check-typos-2026-09-15

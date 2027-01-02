@@ -23,6 +23,26 @@ EOF
 chmod +x "${fixture_bin}/kubectl" "${fixture_bin}/curl"
 
 fixture_path="${fixture_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+(
+  app="${fixture_root}/python/apps/virgin-tv-remote"
+  mkdir -p "${fixture_root}/homelab" "${fixture_root}/kubernetes/overlays" "${app}/test-results"
+  cd "${fixture_root}/homelab"
+  export PATH="${fixture_path}"
+  unset VIRGIN_TV_IMAGE_TAG
+  echo "original" >"${app}/app.py"
+  KUSTOMIZATION_CAPTURE=original.yaml "${script}" render
+  echo "coverage" >"${app}/coverage.xml"
+  echo "results" >"${app}/test-results/codecov.junit.xml"
+  KUSTOMIZATION_CAPTURE=reports.yaml "${script}" render
+  cmp original.yaml reports.yaml
+  echo "changed" >"${app}/app.py"
+  KUSTOMIZATION_CAPTURE=changed.yaml "${script}" render
+  if cmp -s original.yaml changed.yaml; then
+    echo "Source edits must change the Virgin TV image tag" >&2
+    exit 1
+  fi
+)
+
 for tag in 20261221 null; do
   capture="${fixture_root}/${tag}.yaml"
   PATH="${fixture_path}" \
