@@ -214,6 +214,7 @@ in
     ./disk-config.nix
     ./gaming.nix
     ./hardware-configuration.nix
+    ./inbox-signal.nix
   ];
 
   homelab.hostLifecycle = {

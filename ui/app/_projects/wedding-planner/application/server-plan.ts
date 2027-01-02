@@ -48,16 +48,22 @@ async function snapshot(response: Response) {
   return checked.data;
 }
 
+export class SharedPlanPendingError extends Error {}
+
 export async function checkServerPlan() {
   const response = await send(planPath, "GET");
+  const access = response.headers.get("X-Wedding-Plan-Access");
+  if (response.status === 403 && access === "owner-pending")
+    throw new SharedPlanPendingError();
+  const shared = access === "shared";
   if (response.status === 404) {
     const missing = missingPlanSchema.safeParse(
       await response.json().catch(() => null),
     );
     if (!missing.success) throw new PlanServiceError(404);
-    return { plan: null, ownerEmail: missing.data.ownerEmail };
+    return { plan: null, ownerEmail: missing.data.ownerEmail, shared };
   }
-  return snapshot(response);
+  return { ...(await snapshot(response)), shared };
 }
 
 type OwnerPlan = PlanSnapshot | { plan: null; ownerEmail: string };

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -8,6 +9,8 @@ import {
   handoffCloudflareAccountTokenAuthority,
 } from "../src/cloudflare-account-token.js";
 import {
+  executeSecretBootstrap,
+  parseSecretBootstrapPlan,
   secretBootstrapPlanSchema,
   type CredentialFetch,
   type SecretSourceValue,
@@ -172,7 +175,10 @@ function jsonResponse(result: unknown) {
   };
 }
 
-function conformantFetch(createdValue = "generated-secret") {
+function conformantFetch(
+  createdValue = "generated-secret",
+  downstreamId = DOWNSTREAM_PERMISSION_ID,
+) {
   const requests: { url: URL; init: RequestInit }[] = [];
   const fetchCredential: CredentialFetch = async (url, init) => {
     requests.push({ url, init });
@@ -185,7 +191,7 @@ function conformantFetch(createdValue = "generated-secret") {
           scopes: ["com.cloudflare.api.account"],
         },
         {
-          id: DOWNSTREAM_PERMISSION_ID,
+          id: downstreamId,
           name: "Workers Scripts Write",
           is_selectable: true,
           scopes: ["com.cloudflare.api.account"],
@@ -852,5 +858,71 @@ describe("Cloudflare account-token provisioner", () => {
         fetch: withoutPolicy,
       }),
     ).rejects.toThrow(/exactly one policy/);
+  });
+});
+
+describe("Inbox Signal deployment bootstrap", () => {
+  const writer = "DOPPLER_BOOTSTRAP_TOKEN_PERSONAL_SITE_OPS_INBOX_SIGNAL_DEPLOY";
+  const workersWrite = "e086da7e2179491d91ee5f35b3ca210a";
+  async function inboxPlan() {
+    const file = new URL(
+      "../../../infra/account-foundation/cloudflare-token-plans/inbox-signal-deploy.yaml",
+      import.meta.url,
+    );
+    return parseSecretBootstrapPlan(await readFile(file, "utf8"));
+  }
+
+  it("requires confirmation and a config writer before issuing anything", async () => {
+    const input = {
+      plan: await inboxPlan(),
+      environment,
+      persist: vi.fn(),
+      fetch: vi.fn(),
+      runCommand: vi.fn(),
+      extensions: { "cloudflare-account-token": createCloudflareAccountToken },
+    };
+    const waiting = await executeSecretBootstrap(input);
+    expect(waiting.plan.secrets.map(({ status }) => status)).toEqual(["waiting"]);
+    await expect(executeSecretBootstrap({
+      ...input,
+      acknowledge: ["provision-inbox-signal-deploy"],
+    })).rejects.toThrow(writer);
+    expect(input.fetch).not.toHaveBeenCalled();
+    expect(input.runCommand).not.toHaveBeenCalled();
+  });
+
+  it("issues only Workers Scripts Write and delivers only to the deploy config", async () => {
+    const { fetchCredential, requests } = conformantFetch("fixture-token", workersWrite);
+    const runCommand = vi.fn();
+    const result = await executeSecretBootstrap({
+      plan: await inboxPlan(),
+      environment: { ...environment, [writer]: "fixture-writer" },
+      acknowledge: ["provision-inbox-signal-deploy"],
+      persist: vi.fn(),
+      fetch: fetchCredential,
+      runCommand,
+      extensions: { "cloudflare-account-token": createCloudflareAccountToken },
+    });
+    const writes = requests.filter(({ init }) => init.method === "POST");
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0]?.init.body))).toEqual({
+      name: "hq-inbox-signal-deploy",
+      policies: [{
+        effect: "allow",
+        permission_groups: [{ id: workersWrite }],
+        resources: { "com.cloudflare.api.account.account-123": "*" },
+      }],
+    });
+    expect(runCommand).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      command: "doppler",
+      args: expect.arrayContaining([
+        "CLOUDFLARE_API_TOKEN", "personal-site", "ops_inbox_signal_deploy", "masked",
+      ]),
+      environment: expect.objectContaining({ DOPPLER_TOKEN: "fixture-writer" }),
+      stdin: "fixture-token",
+    }));
+    expect(result.plan.secrets[0]?.consumers).toEqual([]);
+    expect(result.state.completed_secrets).toEqual(["inbox-signal-deploy"]);
+    expect(JSON.stringify(result)).not.toMatch(/fixture-token|fixture-writer|bootstrap-secret/);
   });
 });

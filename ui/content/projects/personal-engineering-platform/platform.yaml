@@ -1574,6 +1574,7 @@ catalog:
       name: Inbox Signal
       project: project:inbox-signal
       source_paths:
+        - infra/inbox-signal
         - packages/inbox-signal-data
         - ui/content/projects/inbox-signal
     - id: component:inbox-signal/data
@@ -2616,6 +2617,15 @@ catalog:
       relations:
         - type: part_of
           target: system:homelab/infrastructure
+    - id: component:inbox-signal/inbox-signal
+      kind: component
+      name: Inbox Signal infrastructure
+      project: project:inbox-signal
+      source_paths:
+        - infra/inbox-signal
+      relations:
+        - type: part_of
+          target: system:inbox-signal/application
 layers:
   - slug: "base"
     title: "Base"

@@ -63,7 +63,7 @@ describe("Inbox Signal schema contract", () => {
       ),
     );
 
-    expect(references).toHaveLength(21);
+    expect(references).toHaveLength(20);
     expect(references.every((reference) => reference.foreignTable)).toBe(true);
     expect(updateValues).not.toHaveLength(0);
     expect(updateValues.every((value) => value instanceof Date)).toBe(true);

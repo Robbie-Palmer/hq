@@ -16,6 +16,7 @@ import {
 export const mailboxProviderEnum = pgEnum("mailbox_provider", [
   "microsoft_graph",
   "gmail",
+  "proton_bridge",
 ]);
 
 export const providerMailboxStateEnum = pgEnum("provider_mailbox_state", [
@@ -485,9 +486,8 @@ export const auditEvent = pgTable(
   "audit_event",
   {
     id: uuid().primaryKey().defaultRandom(),
-    accountId: uuid()
-      .notNull()
-      .references(() => mailboxAccount.id, { onDelete: "restrict" }),
+    // Audit entries must survive account erasure without retaining a link to the mailbox.
+    accountId: uuid(),
     eventType: text().notNull(),
     actorType: text().notNull(),
     actorId: text(),
@@ -500,14 +500,18 @@ export const auditEvent = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("audit_event_account_hash_uidx").on(
-      table.accountId,
-      table.eventHash,
-    ),
-    index("audit_event_account_occurred_idx").on(
-      table.accountId,
-      table.occurredAt,
-      table.id,
+    uniqueIndex("audit_event_hash_uidx").on(table.eventHash),
+    index("audit_event_occurred_idx").on(table.occurredAt, table.id),
+    check(
+      "audit_event_content_free_check",
+      sql`${table.accountId} IS NULL AND ${table.actorId} IS NULL
+        AND ${table.eventType} IN ('started','completed','failed','blocked')
+        AND ${table.actorType} IN ('system','operator')
+        AND ${table.subjectType} IN ('rehearsal','ingestion','archive_purge','mailbox_cleanup','key_rotation')
+        AND ${table.subjectId} = ${table.id}::text
+        AND ${table.payload} = '{}'::jsonb
+        AND ${table.previousEventHash} IS NULL
+        AND ${table.eventHash} = encode(sha256(convert_to(${table.id}::text, 'UTF8')), 'hex')`,
     ),
     check(
       "audit_event_type_not_blank_check",

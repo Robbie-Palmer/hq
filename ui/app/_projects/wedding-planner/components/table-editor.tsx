@@ -47,6 +47,7 @@ import type {
 
 import { SeatingLocks } from "./seating-locks";
 import { TableRoomMap } from "./table-room-map";
+import { useUnsavedChangesWarning } from "./use-unsaved-changes-warning";
 
 function SeatInput({
   label,
@@ -736,6 +737,7 @@ function SavedPlansAndExports({
   onUpdate: (change: (draft: WeddingPlanDraft) => void) => void;
 }>) {
   const [name, setName] = useState("");
+  useUnsavedChangesWarning(Boolean(name));
   const eventPlans = plan.saved_plans?.filter(
     (savedPlan) => savedPlan.event_id === plan.event_id,
   );

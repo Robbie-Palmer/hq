@@ -12,17 +12,14 @@ import {
   WeddingPlanConflictError,
   WeddingPlanNotFoundError,
   type WeddingPlanStore,
+  type WeddingPlannerDb,
 } from "wedding-planner-data";
-import {
-  approvedOwner,
-  createAuth,
-  isSyntheticPreview,
-  type AuthEnv,
-} from "./auth";
+import { createAuth, type AuthEnv } from "./auth";
 import {
   registerGuestPlaylists,
   registerOwnerPlaylists,
 } from "./playlist-routes";
+import { planAccess } from "./plan-access";
 import { registerPlanRoutes } from "./plan-routes";
 
 type Bindings = AuthEnv & {
@@ -34,6 +31,7 @@ type RuntimeEnv = {
   Variables: {
     plans: WeddingPlanStore;
     playlists: PlaylistRepository;
+    db: WeddingPlannerDb;
     ownerId: string;
     ownerEmail: string;
     auth: ReturnType<typeof createAuth>;
@@ -115,6 +113,7 @@ export function createRuntime() {
   app.use("/api/*", async (c, next) => {
     const { client, db } = connect(c.env);
     try {
+      c.set("db", db);
       c.set("auth", createAuth(db, c.env));
       c.set("playlists", createPlaylistRepository(db));
       c.set("plans", createWeddingPlanRepository(db));
@@ -152,14 +151,15 @@ export function createRuntime() {
     });
     if (!session)
       return c.json({ error: { code: "authentication_required" } }, 401);
-    const { id, email, emailVerified } = session.user;
-    if (
-      !isSyntheticPreview(c.env) &&
-      !approvedOwner(c.env, email, emailVerified)
-    )
+    const access = await planAccess(c.var.db, c.env, session.user);
+    if (!access) return c.json({ error: { code: "access_denied" } }, 403);
+    if (!access.ownerId) {
+      c.header("X-Wedding-Plan-Access", "owner-pending");
       return c.json({ error: { code: "access_denied" } }, 403);
-    c.set("ownerId", id);
-    c.set("ownerEmail", email);
+    }
+    if (access.shared) c.header("X-Wedding-Plan-Access", "shared");
+    c.set("ownerId", access.ownerId);
+    c.set("ownerEmail", session.user.email);
     await next();
   });
   registerPlanRoutes(app);

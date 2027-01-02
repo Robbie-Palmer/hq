@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
+import { databaseStores } from "../src/store-inventory";
 
 const client = new PGlite();
 const accountId = "018f3118-8cba-7c21-a411-4a7b76f3e652";
@@ -55,12 +56,12 @@ async function seedMailbox(): Promise<void> {
 }
 
 beforeAll(async () => {
-  await client.exec(
-    readFileSync(
-      resolve("drizzle/0000_create_inbox_signal_data_foundation.sql"),
-      "utf8",
-    ),
-  );
+  const journal = JSON.parse(readFileSync(resolve("drizzle/meta/_journal.json"), "utf8")) as {
+    entries: { tag: string }[];
+  };
+  for (const { tag } of journal.entries) {
+    await client.exec(readFileSync(resolve("drizzle", `${tag}.sql`), "utf8"));
+  }
 });
 
 beforeEach(async () => {
@@ -71,7 +72,7 @@ beforeEach(async () => {
 afterAll(async () => client.close());
 
 describe("Inbox Signal data migration", () => {
-  it("creates every foundation table", async () => {
+  it("inventories every migrated table exactly once", async () => {
     const tables = await client.query<{ table_name: string }>(`
       SELECT table_name
       FROM information_schema.tables
@@ -79,23 +80,8 @@ describe("Inbox Signal data migration", () => {
       ORDER BY table_name
     `);
 
-    expect(tables.rows.map((row) => row.table_name)).toEqual(
-      expect.arrayContaining([
-        "action_manifest",
-        "action_outcome",
-        "action_proposal",
-        "approval",
-        "audit_event",
-        "content_hash",
-        "content_object",
-        "evidence",
-        "idempotency_key",
-        "mail_attachment",
-        "mail_message",
-        "mailbox_account",
-        "provider_sync_state",
-      ]),
-    );
+    const inventory = databaseStores.flatMap((store) => [...store.tables]);
+    expect(inventory.sort()).toEqual(tables.rows.map((row) => row.table_name));
   });
 
   it("enforces provider IDs within an account", async () => {
@@ -122,43 +108,48 @@ describe("Inbox Signal data migration", () => {
       VALUES ('${accountId}', 'sync-message', 'request-1', '${"b".repeat(64)}')
     `;
     await client.exec(insert);
-    await expect(client.exec(insert)).rejects.toThrow(
-      /idempotency_key_account_scope_key_uidx/,
+    await expect(client.exec(insert)).rejects.toThrow(/idempotency_key_account_scope_key_uidx/);
+  });
+
+  function auditInsert(overrides: Record<string, string> = {}) {
+    const fields = {
+      id: `'${auditId}'`,
+      event_type: "'completed'",
+      actor_type: "'system'",
+      subject_type: "'ingestion'",
+      subject_id: `'${auditId}'`,
+      payload: "'{}'",
+      event_hash: `encode(sha256(convert_to('${auditId}', 'UTF8')), 'hex')`,
+      occurred_at: "now()",
+      ...overrides,
+    };
+    return `INSERT INTO audit_event (${Object.keys(fields)}) VALUES (${Object.values(fields)})`;
+  }
+
+  it.each([
+    ["account_id", `'${accountId}'`],
+    ["actor_id", "'private@example.invalid'"],
+    ["event_type", "'arbitrary text'"],
+    ["actor_type", "'arbitrary text'"],
+    ["subject_type", "'mail_message'"],
+    ["subject_id", `'${messageId}'`],
+    ["payload", `'{"source":"synthetic"}'`],
+    ["previous_event_hash", "'private'"],
+    ["event_hash", `'${"c".repeat(64)}'`],
+  ])("rejects unsafe audit field %s", async (column, value) => {
+    await expect(client.exec(auditInsert({ [column]: value }))).rejects.toThrow(
+      /audit_event_content_free_check/,
     );
   });
 
-  it("allows audit inserts but rejects updates and deletes", async () => {
-    await client.exec(`
-      INSERT INTO audit_event (
-        id,
-        account_id,
-        event_type,
-        actor_type,
-        subject_type,
-        subject_id,
-        payload,
-        event_hash,
-        occurred_at
-      ) VALUES (
-        '${auditId}',
-        '${accountId}',
-        'message.observed',
-        'system',
-        'mail_message',
-        '${messageId}',
-        '{"source":"sync"}',
-        '${"c".repeat(64)}',
-        '2026-10-29T12:02:00Z'
-      )
-    `);
-
+  it("allows content-free events and rejects mutation and truncation", async () => {
+    await client.exec(auditInsert());
+    await expect(client.exec("TRUNCATE audit_event")).rejects.toThrow(/audit_event is append-only/);
     await expect(
-      client.exec(
-        `UPDATE audit_event SET event_type = 'changed' WHERE id = '${auditId}'`,
-      ),
+      client.exec(`UPDATE audit_event SET event_type = 'changed' WHERE id = '${auditId}'`),
     ).rejects.toThrow(/audit_event is append-only/);
-    await expect(
-      client.exec(`DELETE FROM audit_event WHERE id = '${auditId}'`),
-    ).rejects.toThrow(/audit_event is append-only/);
+    await expect(client.exec(`DELETE FROM audit_event WHERE id = '${auditId}'`)).rejects.toThrow(
+      /audit_event is append-only/,
+    );
   });
 });

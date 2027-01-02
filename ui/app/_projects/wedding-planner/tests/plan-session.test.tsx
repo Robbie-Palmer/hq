@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { authPath, planPath } from "wedding-planner-contracts";
 import { newEditorPlan } from "../application/bootstrap";
@@ -216,4 +223,72 @@ it("revokes the cookie before removing the plan on logout", async () => {
     expect.objectContaining({ method: "POST" }),
   );
   expect(screen.queryByText("Alex and Casey")).toBeNull();
+});
+
+it("keeps the partner out of the editor until the owner has signed in once", async () => {
+  show(
+    Response.json(
+      { error: { code: "access_denied" } },
+      { status: 403, headers: { "X-Wedding-Plan-Access": "owner-pending" } },
+    ),
+    Response.json({ success: true }),
+  );
+  expect(
+    await screen.findByText(/partner needs to sign in once/),
+  ).toBeVisible();
+  expect(screen.queryByText("Use sample plan")).toBeNull();
+  await click("Sign out");
+  expect(await screen.findByText("Sign in with Google")).toBeVisible();
+});
+
+it("keeps shared plan context stable across parent renders and publishes edits", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(snapshot, {
+          headers: { "X-Wedding-Plan-Access": "shared" },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ ...snapshot, revision: 2 })),
+  );
+  const { result, rerender } = renderHook(() => useWeddingPlan(), {
+    wrapper: PlanSession,
+  });
+  await waitFor(() =>
+    expect(result.current?.state?.hosts).toEqual(["Alex", "Casey"]),
+  );
+  const loaded = result.current;
+  expect(loaded.shared).toBe(true);
+  rerender();
+  expect(result.current).toBe(loaded);
+
+  await act(async () => {
+    loaded.update((draft) => {
+      draft.hosts = ["Alex", "Sam"];
+    });
+    await loaded.flush();
+  });
+  expect(result.current.state?.hosts).toEqual(["Alex", "Sam"]);
+  expect(result.current.saving).toBe(false);
+});
+
+it("marks a shared plan and protects the partner's draft during a conflict", async () => {
+  show(
+    Response.json(snapshot, { headers: { "X-Wedding-Plan-Access": "shared" } }),
+    new Response(null, { status: 409 }),
+  );
+  const refresh = await screen.findByRole("button", { name: "Refresh plan" });
+  expect(refresh).toBeEnabled();
+  await click("Edit hosts");
+  expect(await screen.findByText(/server plan changed/)).toBeVisible();
+  expect(refresh).toBeDisabled();
+});
+
+it("shows both partners that the first plan will be shared", async () => {
+  const empty = missing();
+  empty.headers.set("X-Wedding-Plan-Access", "shared");
+  show(empty);
+  expect(await screen.findByText(/You and your partner share/)).toBeVisible();
 });

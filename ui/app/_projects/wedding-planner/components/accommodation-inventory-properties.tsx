@@ -27,6 +27,7 @@ import {
   EditorField as Field,
   EditorSelect as Select,
 } from "./editor-controls";
+import { useUnsavedChangesWarning } from "./use-unsaved-changes-warning";
 
 function bookingPayerChoices(
   property: AccommodationProperty,
@@ -609,6 +610,7 @@ function propertyCard({
 
 function AddProperty({ update }: Readonly<{ update: AccommodationUpdate }>) {
   const [name, setName] = useState("");
+  useUnsavedChangesWarning(Boolean(name));
   const [kind, setKind] = useState<AccommodationProperty["kind"]>("hotel");
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");

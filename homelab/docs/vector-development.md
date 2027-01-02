@@ -433,6 +433,17 @@ Dependabot alerts. The general agent health check reports an absent controller
 token without failing so the installer remains usable during first
 commissioning and recovery.
 
+## Proton INBOX counts
+
+The T3 workspace can request total and unread counts through
+`/run/vector-inbox-signal/status.sock`. The host owns the socket and keeps
+Bridge on loopback. Once the operator provisions host-encrypted systemd
+credentials, the whole workspace can request counts across operator logouts
+and reboots. Follow the
+[Inbox Signal runbook](../../docs/runbooks/inbox-signal-proton-status.md)
+to activate the host socket before deploying the overlay and to control
+when the workspace can read counts.
+
 ## Connect and operate
 
 On the Mac mini, install the **Reconnect to Vector** Spotlight launcher with:

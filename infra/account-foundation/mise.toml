@@ -146,3 +146,12 @@ description = "Plan missing public-platform zone permissions, or add them with -
 depends = ["//:install"]
 dir = "{{config_root}}/../.."
 run = "pnpm exec tsx scripts/bootstrap-public-zones.ts"
+
+[tasks."inbox-signal:plan"]
+description = "Plan only the Inbox Signal Doppler configs"
+depends = ["init"]
+run = "bash scripts/doppler-terraform-env.sh plan bash scripts/inbox-signal.sh plan"
+
+[tasks."inbox-signal:apply"]
+description = "Adopt the isolated Inbox Signal Doppler containers from a reviewed plan"
+run = "bash scripts/doppler-terraform-env.sh apply bash scripts/inbox-signal.sh apply"

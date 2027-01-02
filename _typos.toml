@@ -16,6 +16,7 @@ nd = "nd" # NoDerivatives token in the CC BY-NC-ND SPDX identifier
 sav = "sav" # common emulator save-file extension
 
 [default.extend-identifiers]
+applyable = "applyable" # Terraform JSON plan field
 CelesTrak = "CelesTrak" # orbital-data and reference-software publisher
 PS3UPDAT = "PS3UPDAT" # Sony's fixed PS3 firmware update filename
 rgb2hed = "rgb2hed" # scikit-image RGB-to-HED color conversion API

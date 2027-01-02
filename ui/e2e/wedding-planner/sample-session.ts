@@ -41,7 +41,11 @@ async function connectOwner(page: Page) {
   });
 }
 
-export async function signInOwner(page: Page, existingEmail?: string) {
+export async function signInOwner(
+  page: Page,
+  existingEmail?: string,
+  newEmail?: string,
+) {
   const denied = page.waitForResponse((response) =>
     response.url().endsWith(planPath),
   );
@@ -53,7 +57,8 @@ export async function signInOwner(page: Page, existingEmail?: string) {
   await expect(
     page.getByRole("button", { name: "Use sample plan" }),
   ).toHaveCount(0);
-  const email = existingEmail ?? `${crypto.randomUUID()}@example.test`;
+  const email =
+    existingEmail ?? newEmail ?? `${crypto.randomUUID()}@example.test`;
   const status = await page.evaluate(
     async ({ email, action }) =>
       (

@@ -131,4 +131,22 @@ describe("encrypted object purge verification", () => {
       purgeAndVerifyEncryptedObject(bucket, "another-project/object.enc"),
     ).rejects.toThrow("outside the allowed prefix");
   });
+
+  it.each(["lookup", "listing", "unavailable"])(
+    "keeps the object key out of %s failures",
+    async (failure) => {
+      const bucket: EncryptedObjectBucket = {
+        async delete() {
+          if (failure === "unavailable") throw new Error(`Failed to delete ${key}`);
+        },
+        async get() { return failure === "lookup" ? { key } : null; },
+        async list() {
+          return { objects: failure === "listing" ? [{ key }] : [], truncated: false };
+        },
+      };
+      await expect(purgeAndVerifyEncryptedObject(bucket, key)).rejects.toThrow(
+        /^Inbox Signal object purge could not be verified$/,
+      );
+    },
+  );
 });

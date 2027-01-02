@@ -13,6 +13,7 @@ export interface AuthEnv {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   WEDDING_ALLOWED_EMAILS?: string;
+  WEDDING_SHARED_PLAN?: string;
 }
 
 export function isSyntheticPreview(env: AuthEnv) {

@@ -691,6 +691,14 @@ components:
     receipt: { path: ".copier/projects/inbox-signal.yml" }
     adoption: { state: "managed", batch: null }
 
+  - id: "component:inbox-signal/inbox-signal"
+    project: "project:inbox-signal"
+    paths: [ "infra/inbox-signal" ]
+    toolchains: [ "terraform" ]
+    profile: { path: "ui/content/projects/inbox-signal/project-profile.yaml", component_id: "inbox-signal" }
+    receipt: { path: ".copier/projects/inbox-signal.yml" }
+    adoption: { state: "managed", batch: null }
+
   - id: "component:intelligent-document-processing/evaluation"
     project: "project:intelligent-document-processing"
     paths: [ "ml-pipelines/financial-document-idp-evaluation" ]
