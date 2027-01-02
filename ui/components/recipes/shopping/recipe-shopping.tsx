@@ -16,7 +16,10 @@ export function RecipeShopping() {
     enabled: !isPending && Boolean(session),
     select: ({ diet, recipeBox }) => ({
       ingredients: diet.options.ingredients,
-      recipes: recipeRecordsToShoppingRecipes(recipeBox.recipes),
+      recipes: recipeRecordsToShoppingRecipes(
+        recipeBox.recipes,
+        diet.options.ingredients,
+      ),
     }),
   });
 

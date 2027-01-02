@@ -1,5 +1,5 @@
 import { ingredients as definedIngredients } from "@/content/recipes/ingredients";
-import type { IngredientCategory } from "@/lib/domain/recipe/ingredient";
+import type { DietIngredientOption } from "@/lib/api/diet";
 import { resolveIngredientSlug } from "@/lib/domain/recipe/ingredient";
 import {
   parseSavedRecipe,
@@ -19,14 +19,19 @@ export type ShoppingRecipe = {
   cookware?: string[];
 };
 
+const bundledIngredientCategories = new Map(
+  definedIngredients.map((ingredient) => [
+    resolveIngredientSlug(ingredient),
+    ingredient.category,
+  ]),
+);
+
 export function recipeRecordsToShoppingRecipes(
   records: SavedRecipeApiRecord[],
+  ingredientCatalog: readonly DietIngredientOption[],
 ): ShoppingRecipe[] {
   const ingredientCategories = new Map(
-    definedIngredients.map((ingredient) => [
-      resolveIngredientSlug(ingredient),
-      ingredient.category as IngredientCategory,
-    ]),
+    ingredientCatalog.map(({ slug, category }) => [slug, category]),
   );
 
   return records.flatMap((record) => {
@@ -44,7 +49,9 @@ export function recipeRecordsToShoppingRecipes(
         ingredients: recipe.ingredientGroups.flatMap((group) =>
           group.items.map((item) => ({
             ...item,
-            category: ingredientCategories.get(item.ingredient),
+            category:
+              ingredientCategories.get(item.ingredient) ??
+              bundledIngredientCategories.get(item.ingredient),
           })),
         ),
         cookware: recipe.cookware,

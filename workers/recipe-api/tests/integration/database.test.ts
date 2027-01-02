@@ -286,7 +286,7 @@ beforeAll(async () => {
     )
     order by group_key, ingredient_slug
   `;
-  expect(migrationCount?.count).toBe(34);
+  expect(migrationCount?.count).toBe(36);
   expect(tableCount?.count).toBe(73);
   expect(catalogRows).toEqual([
     { category: "dairy", name: "almond milk", slug: "almond-milk" },
@@ -2538,6 +2538,26 @@ describe("recipe API PostgreSQL integration", () => {
       }>;
     };
     expect(options.ingredients.length).toBeGreaterThan(100);
+    expect(options.ingredients).toContainEqual({
+      slug: "black-beans",
+      name: "black beans",
+      category: "legume",
+    });
+    expect(options.ingredients).toContainEqual({
+      slug: "celery-sticks",
+      name: "celery sticks",
+      category: "vegetable",
+    });
+    expect(options.ingredients).toContainEqual({
+      slug: "refried-beans",
+      name: "refried beans",
+      category: "legume",
+    });
+    expect(options.ingredients).toContainEqual({
+      slug: "wheaten-bread",
+      name: "wheaten bread",
+      category: "grain",
+    });
     expect(options.presets.find((preset) => preset.key === "vegan")).toEqual(
       expect.objectContaining({
         excludedGroupKeys: expect.arrayContaining([
@@ -2611,6 +2631,11 @@ describe("recipe API PostgreSQL integration", () => {
     ).toContain("crunchy-peanut-butter");
     expect(wheat?.ingredientSlugs).toContain("spaghetti");
     expect(gluten?.ingredientSlugs).toContain("spaghetti");
+    expect(wheat?.ingredientSlugs).toContain("wheaten-bread");
+    expect(gluten?.ingredientSlugs).toContain("wheaten-bread");
+    expect(
+      options.groups.find((group) => group.key === "legumes")?.ingredientSlugs,
+    ).toEqual(expect.arrayContaining(["black-beans", "refried-beans"]));
 
     const diet = {
       presetDietKeys: ["vegan"],

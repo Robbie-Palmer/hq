@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ShoppingRecipe } from "@/lib/api/shopping";
+import {
+  recipeRecordsToShoppingRecipes,
+  type ShoppingRecipe,
+} from "@/lib/api/shopping";
 import type { RecipeIngredientView } from "@/lib/domain/recipe";
 import {
   aggregateShoppingList,
@@ -45,6 +48,57 @@ function lineFor(
 }
 
 describe("aggregateShoppingList", () => {
+  it("uses database catalog categories to sort saved recipe ingredients into aisles", () => {
+    const title = "Soup and Bread";
+    const date = "2026-07-22";
+    const source = "Serve @celery sticks{2} with @wheaten bread{}.";
+    const savedRecipes = recipeRecordsToShoppingRecipes(
+      [
+        {
+          slug: "soup-and-bread",
+          title,
+          description: null,
+          visibility: "private",
+          createdAt: date,
+          updatedAt: date,
+          body: JSON.stringify({
+            version: 1,
+            source,
+            recipe: {
+              title,
+              description: "A light lunch.",
+              date,
+              cuisine: [],
+              servings: 2,
+              tags: [],
+              ingredientGroups: [
+                {
+                  items: [
+                    { ingredient: "celery-sticks", amount: 2 },
+                    { ingredient: "wheaten-bread" },
+                  ],
+                },
+              ],
+              instructions: ["Serve together."],
+              cookware: [],
+              cookBody: source,
+            },
+          }),
+        },
+      ],
+      [
+        { slug: "celery-sticks", name: "celery sticks", category: "vegetable" },
+        { slug: "wheaten-bread", name: "wheaten bread", category: "grain" },
+      ],
+    );
+
+    const lines = aggregateShoppingList(
+      savedRecipes.map((savedRecipe) => select(savedRecipe)),
+    );
+    expect(lineFor(lines, "celery-sticks").aisle).toBe("produce");
+    expect(lineFor(lines, "wheaten-bread").aisle).toBe("bakery-grains");
+  });
+
   it("sums the same ingredient across recipes when units match", () => {
     const lines = aggregateShoppingList([
       select(recipe("a", [ing("garlic", { amount: 2, unit: "clove" })])),
