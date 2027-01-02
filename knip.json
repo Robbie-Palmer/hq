@@ -15,7 +15,7 @@
         "homelab/scripts/codex-add-provider.mjs",
         "homelab/finance-signoff/{gate,key,pi,register,vector,*.test}.mjs",
         "homelab/tests/**/*.test.ts",
-        "infra/oci-registry-spike/scripts/contract-fixtures.mjs",
+        "infra/oci-registry-spike/scripts/{contract-fixtures,trust}.mjs",
         "infra/project-modules/examples/minimal-bootstrap/scripts/*.ts",
         "scripts/launch-work-graph-agent.ts",
         "scripts/renovate-repair.mjs",
