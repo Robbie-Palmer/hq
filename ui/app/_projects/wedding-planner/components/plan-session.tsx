@@ -56,12 +56,8 @@ function ActivePlan({
   shared: boolean;
   children: ReactNode;
 }>) {
-  const plan = usePlanState(application);
-  return (
-    <PlanContext.Provider value={{ ...plan, shared }}>
-      {children}
-    </PlanContext.Provider>
-  );
+  const plan = usePlanState(application, { shared });
+  return <PlanContext.Provider value={plan}>{children}</PlanContext.Provider>;
 }
 
 type Session =
