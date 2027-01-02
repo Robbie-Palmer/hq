@@ -717,6 +717,7 @@ describe("Project publication adoption", () => {
     ["homelab", "shelfbridge", "containers/images/shelfbridge"],
     ["homelab", "virgin-tv-remote", "python/apps/virgin-tv-remote"],
     ["agent-friendly-remote-development", "t3-code-image", "containers/images/t3-code-image"],
+    ["homelab", "k3s", "kubernetes/overlays"],
     ["homelab", "personal-archive-backup", "shell/apps/personal-archive-backup"],
     ["homelab", "remote-development-backup", "shell/apps/remote-development-backup"],
     ["recipe-site", "recipe-parsing-pipeline", "ml-pipelines/recipe-parsing"],

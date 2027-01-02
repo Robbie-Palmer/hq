@@ -65,7 +65,7 @@ request attention.
   the init container can retain the old checkout. Run `//homelab:vector-health`
   and `//homelab:vector-agent-auth-health`. Check two successful reconciliations
   for duplicate incidents or workers. See the
-  [deployment manifest](../../homelab/k3s/overlays/vector-development/workspaces/operator/deployment-patch.yaml)
+  [deployment manifest](../../kubernetes/overlays/vector-development/workspaces/operator/deployment-patch.yaml)
   for the checkout and container configuration.
 - **Shared T3 Code image:** Follow the
   [image delivery contract](agent-coordinator-t3-code-image-delivery.md).

@@ -7,7 +7,7 @@ mise_version="$(<"${script_dir}/../../.github/actions/setup-mise/mise-version.tx
 image_directory="${script_dir}/../../containers/images/t3-code-image"
 package_json="${image_directory}/package.json"
 dockerfile="${image_directory}/Dockerfile"
-operator_patch="${script_dir}/../k3s/overlays/remote-development/workspaces/operator/deployment-patch.yaml"
+operator_patch="${script_dir}/../../kubernetes/overlays/remote-development/workspaces/operator/deployment-patch.yaml"
 
 mise_tool_version() {
   mise -C "$image_directory" current "$1"

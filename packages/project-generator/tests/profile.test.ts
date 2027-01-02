@@ -131,8 +131,15 @@ function contracts(overrides: {
         task_ownership: "inherited",
       },
       {
+        id: "kubernetes-overlays",
+        directory: "kubernetes/overlays",
+        mise_config_root: true,
+        pnpm_workspace_package: false,
+        task_ownership: "inherited",
+      },
+      {
         id: "kubernetes-component",
-        directory: "homelab/k3s/components/{component}",
+        directory: "kubernetes/packages/{component}",
         mise_config_root: true,
         pnpm_workspace_package: false,
         task_ownership: "inherited",
@@ -624,6 +631,20 @@ describe("project profile resolution", () => {
     expect(blueprint.ownership.owned_paths).toContain(
       "ui/app/_projects/personal-finance-app",
     );
+  });
+
+  it("resolves a Kubernetes overlay collection under its stable ID", () => {
+    const input = profile({
+      project: { id: "homelab", name: "Home Lab", kind: "infrastructure" },
+      components: [{ id: "k3s", name: "K3s workloads", kind: "kubernetes-overlays" }],
+      layers: [{ layer: "base" }],
+      requirements: [],
+      nix: { boundary: "none" },
+      opentelemetry: { enabled: false },
+    });
+    expect(resolveProjectProfile(input, contracts(), effectiveAt).components).toMatchObject([
+      { stable_id: "component:homelab/k3s", path: "kubernetes/overlays" },
+    ]);
   });
 
   it("inherits task applicability from an ancestor mise project", () => {

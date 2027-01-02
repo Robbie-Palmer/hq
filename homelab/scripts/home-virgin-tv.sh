@@ -30,7 +30,7 @@ test_image="localhost/virgin-tv-remote:${tag}-test"
 apply_overlay() {
   local mode=$1
   local render_dir
-  render_dir=$(mktemp -d k3s/overlays/.virgin-tv-render.XXXXXX)
+  render_dir=$(mktemp -d ../kubernetes/overlays/.virgin-tv-render.XXXXXX)
   printf '%s\n' \
     'apiVersion: kustomize.config.k8s.io/v1beta1' \
     'kind: Kustomization' \
@@ -137,7 +137,7 @@ case "${action}" in
     apply_overlay dry-run
     ;;
   render)
-    render_dir=$(mktemp -d k3s/overlays/.virgin-tv-render.XXXXXX)
+    render_dir=$(mktemp -d ../kubernetes/overlays/.virgin-tv-render.XXXXXX)
     trap 'rm -rf -- "${render_dir}"' EXIT
     printf '%s\n' \
       'apiVersion: kustomize.config.k8s.io/v1beta1' \

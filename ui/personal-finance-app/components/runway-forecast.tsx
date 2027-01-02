@@ -67,15 +67,15 @@ export function formatRunwayDuration(months: number): string {
   const years = Math.floor(wholeMonths / 12);
   const remainingMonths = wholeMonths % 12;
   const days = Math.round((positiveMonths - wholeMonths) * (365.25 / 12));
-  const unit = (value: number, singular: string) => {
-    const label = value === 1 ? singular : `${singular}s`;
-    return `${value} ${label}`;
-  };
-  return [
-    unit(years, "year"),
-    unit(remainingMonths, "month"),
-    unit(days, "day"),
-  ].join(", ");
+  return (
+    [
+      years && `${years}y`,
+      remainingMonths && `${remainingMonths}mo`,
+      days && `${days}d`,
+    ]
+      .filter(Boolean)
+      .join(" ") || "0 days"
+  );
 }
 
 function formatAxisRunway(months: number): string {
@@ -136,7 +136,7 @@ export function RunwayChartTooltip({
   );
 
   return (
-    <div className="grid min-w-64 gap-2 rounded-lg border bg-background px-3 py-2 text-xs shadow-xl">
+    <div className="grid min-w-0 gap-2 [overflow-wrap:anywhere] rounded-lg border bg-background px-3 py-2 text-xs shadow-xl">
       <p className="font-medium">
         {format(parseISO(point.date), "d MMM yyyy")}
       </p>
@@ -152,7 +152,7 @@ export function RunwayChartTooltip({
                 style={{ backgroundColor: item.color ?? config.color }}
               />
               <span className="font-medium">{config.label}</span>
-              <span className="ml-auto pl-3 text-right font-mono tabular-nums">
+              <span className="ml-auto shrink-0 text-right tabular-nums">
                 {formatRunwayDuration(item.value)}
               </span>
             </div>
@@ -353,6 +353,7 @@ export function RunwayForecast() {
       ),
     [chartData, forecastCashFlows, horizonEnd],
   );
+  const firstGap = chartData.find((point) => (point.shortfallDebt ?? 0) > 0);
   const selectedPoint = pointOnOrAfter(chartData, selectedDate);
 
   function handleHorizon(value: string) {
@@ -432,6 +433,16 @@ export function RunwayForecast() {
 
       {chartData.length > 1 ? (
         <>
+          {firstGap && (
+            <p className="rounded-md border p-3 text-sm">
+              <strong>
+                Funding gap from {format(parseISO(firstGap.date), "MMM yyyy")}.
+              </strong>{" "}
+              Liquid assets can’t cover all spending. Net worth includes locked
+              assets and deducts each shortfall as debt in today’s money, with
+              no repayments assumed.
+            </p>
+          )}
           <ChartContainer
             config={CHART_CONFIG}
             className="aspect-auto w-full"
@@ -455,7 +466,10 @@ export function RunwayForecast() {
                   }
                 />
                 <YAxis width={48} tickFormatter={formatAxisRunway} />
-                <ChartTooltip content={<RunwayChartTooltip />} />
+                <ChartTooltip
+                  wrapperStyle={{ width: "min(18rem, 100% - 66px)" }}
+                  content={<RunwayChartTooltip />}
+                />
                 <ChartLegend content={<ChartLegendContent />} />
                 {visibleForecastCashFlows.map((cashFlow) => (
                   <ReferenceLine
@@ -574,6 +588,15 @@ export function RunwayForecast() {
                     </div>
                   ))}
                 </div>
+                {!!selectedPoint.shortfallDebt && (
+                  <p className="text-sm">
+                    Cumulative funding gap deducted from net worth:{" "}
+                    {formatCurrency(
+                      Math.round(selectedPoint.shortfallDebt),
+                      baseCurrency,
+                    )}
+                  </p>
+                )}
                 <MonthlyBreakdown
                   breakdown={selectedPoint.monthlyBreakdown}
                   currency={baseCurrency}

@@ -5,13 +5,13 @@ blueprint:
     components:
       - id: component:homelab/k3s
         kind: component
-        name: Home Lab K3s workloads
+        name: Home Lab deployment overlays
         project: project:homelab
         relations:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/k3s
+          - kubernetes/overlays
       - id: component:homelab/personal-archive-backup
         kind: component
         name: Personal archive backup
@@ -80,6 +80,39 @@ blueprint:
           - homelab/hosts
           - homelab/modules
           - homelab/packages
+      - id: component:homelab/kubernetes-apps
+        kind: component
+        name: Kubernetes workloads
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - kubernetes/apps/media
+          - kubernetes/apps/observability
+          - kubernetes/apps/t3-code
+          - kubernetes/apps/virgin-tv-remote
+      - id: component:homelab/kubernetes-packages
+        kind: component
+        name: Reusable Kustomize components
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - kubernetes/packages/remote-workspace-policy
+          - kubernetes/packages/t3-code-operator-profile
+          - kubernetes/packages/workspace-ingress-policy
+      - id: component:homelab/kubernetes-tooling
+        kind: component
+        name: Kubernetes validation and provisioning
+        project: project:homelab
+        relations:
+          - target: system:homelab/infrastructure
+            type: part_of
+        source_paths:
+          - kubernetes/schemas
+          - kubernetes/scripts
       - id: component:homelab/operations
         kind: component
         name: Home Lab operations
@@ -113,7 +146,6 @@ blueprint:
         - homelab/flake.lock
         - homelab/flake.nix
         - homelab/hosts
-        - homelab/k3s
         - homelab/mise.toml
         - homelab/modules
         - homelab/packages
@@ -121,15 +153,25 @@ blueprint:
         - homelab/tests
         - homelab/tsconfig.json
         - homelab/vector-development-update-paths.txt
+        - kubernetes/apps/media
+        - kubernetes/apps/observability
+        - kubernetes/apps/t3-code
+        - kubernetes/apps/virgin-tv-remote
+        - kubernetes/overlays
+        - kubernetes/packages/remote-workspace-policy
+        - kubernetes/packages/t3-code-operator-profile
+        - kubernetes/packages/workspace-ingress-policy
+        - kubernetes/schemas
+        - kubernetes/scripts
         - python/apps/virgin-tv-remote
         - shell/apps/personal-archive-backup
         - shell/apps/remote-development-backup
         - ui/content/projects/homelab
   components:
     - id: k3s
-      kind: homelab-subsystem
-      name: Home Lab K3s workloads
-      path: homelab/k3s
+      kind: kubernetes-overlays
+      name: Home Lab deployment overlays
+      path: kubernetes/overlays
       stable_id: component:homelab/k3s
       tasks:
         - disposition: inherited
@@ -297,7 +339,7 @@ blueprint:
   ownership:
     owned_paths:
       - containers/images/shelfbridge
-      - homelab/k3s
+      - kubernetes/overlays
       - python/apps/virgin-tv-remote
       - shell/apps/personal-archive-backup
       - shell/apps/remote-development-backup
