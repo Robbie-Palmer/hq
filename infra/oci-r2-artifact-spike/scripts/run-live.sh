@@ -30,7 +30,7 @@ if [[ $# -ne 0 ]]; then
   echo "Unknown argument: $1" >&2
   exit 2
 fi
-for command in curl docker helm jq openssl oras sha256sum; do
+for command in curl docker helm jq kit openssl oras sha256sum; do
   command -v "$command" >/dev/null || {
     echo "$command is required" >&2
     exit 2
@@ -246,19 +246,13 @@ r2 s3api get-object --bucket "$bucket" --key direct/multipart.bin \
 cmp "$fixture_root/direct/part-2.bin" "$fixture_root/direct/range.bin"
 record multipart-and-range-reads "A two-part upload completed and a byte-range read returned the exact tail"
 
-mkdir -p "$fixture_root/release" "$fixture_root/model" "$fixture_root/chart/pull" "$fixture_root/export"
+mkdir -p "$fixture_root/release" "$fixture_root/chart/pull" "$fixture_root/export"
 printf 'bounded release bundle\n' > "$fixture_root/release/bundle.txt"
-dd if=/dev/zero of="$fixture_root/model/model.bin" bs=1M count=16 status=none
 (cd "$fixture_root/release" && oras push "${oras_auth[@]}" \
   --artifact-type application/vnd.example.release-bundle.v1 \
   "$registry_endpoint/spike/release:v1" bundle.txt:application/octet-stream)
-(cd "$fixture_root/model" && oras push "${oras_auth[@]}" \
-  --artifact-type application/vnd.cncf.model.file.v1 \
-  "$registry_endpoint/spike/model:v1" model.bin:application/octet-stream)
-mkdir -p "$fixture_root/model/pull"
-oras pull "${oras_auth[@]}" --output "$fixture_root/model/pull" \
-  "$registry_endpoint/spike/model:v1"
-cmp "$fixture_root/model/model.bin" "$fixture_root/model/pull/model.bin"
+printf "%s\n" "$registry_password" | env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+  bash "$repository_root/infra/oci-registry-spike/scripts/modelpack.sh" "$state_root/auth/modelpack" "$registry_endpoint"
 helm package fixtures/chart --destination "$fixture_root/chart" >/dev/null
 export HELM_REGISTRY_CONFIG="$state_root/helm/config.json"
 printf '%s' "$registry_password" | helm registry login "$registry_endpoint" \
@@ -280,7 +274,7 @@ discover="$(oras discover "${oras_auth[@]}" --format json \
 [[ "$(curl --silent --output /dev/null --write-out "$curl_http_code_format" \
   --user "$registry_username:$registry_password" \
   "$registry_url/v2/spike/release/referrers/$release_digest")" == 200 ]]
-record referrers-and-artifacts "ORAS release and model artifacts, Helm, and a native OCI 1.1 SBOM referrer round-tripped"
+record referrers-and-artifacts "ORAS release and signed KitOps ModelPack, Helm, and a native OCI 1.1 SBOM referrer round-tripped"
 
 objects="$(r2 s3api list-objects-v2 --bucket "$bucket" --output json)"
 [[ "$(jq '[.Contents[]?] | length' <<<"$objects")" -gt 0 ]]
