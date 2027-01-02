@@ -4,6 +4,8 @@ umask 077
 source versions.env
 bin=$PWD/.cache/bin
 signer=$PWD/scripts/flux-signer.jq
+fixtures=$PWD/fixtures/recovery
+recovery=$PWD/scripts/flux-recovery.sh
 work=$(mktemp -d)
 cluster="pep-trust-$(openssl rand -hex 6)"
 export KUBECONFIG="$work/kubeconfig" KIND_EXPERIMENTAL_PROVIDER=docker
@@ -19,7 +21,7 @@ cleanup() {
 trap cleanup EXIT
 kind create cluster --name "$cluster" --wait 120s
 k() { kubectl --context "kind-$cluster" "$@"; }
-flux install --context "kind-$cluster" --components source-controller --watch-all-namespaces=false --timeout=4m
+flux install --context "kind-$cluster" --components source-controller,kustomize-controller --watch-all-namespaces=false --timeout=4m
 jq 'del(.storage.storageDriver,.http.auth,.http.accessControl,.extensions) |
   .http.tls = {cert:"/etc/zot/tls.crt", key:"/etc/zot/tls.key"}' config/zot.json > "$work/config.json"
 cd "$work"
@@ -31,6 +33,7 @@ k run zot --image="$ZOT_IMAGE" --port=5000 --expose --overrides='{
   "spec":{"automountServiceAccountToken":false,
     "volumes":[{"name":"tls","secret":{"secretName":"zot"}}],
     "containers":[{"name":"zot","image":"'"$ZOT_IMAGE"'","ports":[{"containerPort":5000}],
+      "readinessProbe":{"tcpSocket":{"port":5000},"periodSeconds":2},
       "volumeMounts":[{"name":"tls","mountPath":"/etc/zot","readOnly":true}]}]}}'
 k wait pod/zot --for=condition=Ready --timeout=180s
 k -n flux-system create secret generic registry-ca --from-file=ca.crt=tls.crt
@@ -42,12 +45,16 @@ for _ in {1..60}; do
   sleep 1
 done
 [[ "$port" =~ ^[0-9]+$ ]] || { cat forward.log; exit 1; }
+curl --disable --proto '=https' --cacert tls.crt --fail --silent --show-error \
+  --retry 5 --retry-all-errors --max-time 5 "https://127.0.0.1:$port/v2/" >/dev/null
 repo="127.0.0.1:$port/pep/config"
 # Keep kind on the original Docker context during teardown.
 publish() {
   local tag=$1
-  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\n' "$tag" > config.yaml
-  tar -czf config.tgz config.yaml
+  sed "s/RELEASE_NAME/$tag/" "$fixtures/deployment.yaml" > config.yaml
+  # Exclude AppleDouble sidecars which Flux would parse as additional YAML.
+  COPYFILE_DISABLE=1 tar --format=ustar -czf config.tgz config.yaml
+  [[ "$(tar -tzf config.tgz)" == config.yaml ]]
   DOCKER_CONFIG="$work/docker" "$bin/oras" push --ca-file tls.crt --export-manifest manifest.json "$repo:$tag" \
     config.tgz:application/vnd.cncf.flux.content.v1.tar+gzip
   digest="sha256:$(openssl dgst -sha256 -r manifest.json | cut -d' ' -f1)"
@@ -140,6 +147,9 @@ k -n flux-system get ocirepository/builder-only -o json | jq -e --arg digest "$d
 check_source old-trust release False
 digest=$candidate
 check_source approved release True
+# shellcheck source=scripts/flux-recovery.sh
+source "$recovery"
+exercise_delivery
 k -n flux-system patch ocirepository/approved --type=merge \
   -p '{"spec":{"verify":{"secretRef":{"name":"replacement"}}}}'
 k -n flux-system wait ocirepository/approved --for=condition=SourceVerified=False --timeout=90s
@@ -149,6 +159,8 @@ k -n flux-system get ocirepository/approved -o json | jq -e --arg digest "$candi
   (["Ready", "SourceVerified"] - [.status.conditions[] |
     select(.observedGeneration == $generation and .status == "False" and
       .reason == "VerificationError") | .type]) == []'
+
+recover_delivery
 
 # A failed verification can leave the previous artifact in storage.
 cache=/api/v1/namespaces/flux-system/services/http:source-controller:http/proxy/ocirepository/flux-system
@@ -165,3 +177,4 @@ grep -Ei 'NotFound|404|could not find the requested resource' cache-error
 k get --raw "$current" | tar -tzf - > current-files
 grep -q 'config.yaml' current-files
 check_source retired replacement False
+assert_running rotated

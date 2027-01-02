@@ -71,7 +71,7 @@ The chart exercise checks a digest-only source spec before reconciliation.
 The separate `trust:flux` task runs a real [Flux OCIRepository](https://fluxcd.io/flux/components/source/ocirepositories/)
 against synthetic configuration bundles. Use a Docker host that can run
 privileged kind nodes. The task creates a randomly named kind cluster with a
-temporary kubeconfig, installs only the Flux source controller and runs zot
+temporary kubeconfig, installs the Flux source and Kustomize controllers and runs zot
 with a disposable TLS certificate. The host publishes through a loopback port
 forward. Flux reads the registry through its cluster service. The task deletes
 the cluster and local TLS files on exit.
@@ -117,6 +117,44 @@ cannot recall copies held by other consumers or undo applied resources.
 Before a production withdrawal, stop reconciliation of the revoked pin in
 Git, identify affected consumers and provide a verified replacement. Confirm
 that downstream rollbacks and controller outages fail safely before rollout.
+
+## Downstream rollback drill
+
+The live test publishes two versions of a Deployment to the disposable
+registry. Both use the same pinned BusyBox image. A pod label identifies the
+configuration revision. The builder signs the digest with an authority and
+target audience. Both promotion pods check those signed claims before signing.
+The delivery step independently checks the release public key, authority and
+audience. A valid signature for a different target must fail.
+
+The runner checks that the source URL, pin, observed artifact, verification
+provider and key match its expectations. Both Ready and SourceVerified must
+be true for the current generation. The runner records a decision in a
+ConfigMap using the current resource version and the next sequence number.
+A Kubernetes admission policy binds writes to the consumer Kustomization to
+that source and sequence, a fixed target namespace and a dedicated service
+account. A second policy blocks changes to the registry and digest on existing
+sources while allowing the test to rotate between the two release keys.
+The service account can manage Deployments in the restricted recovery
+namespace. The drill checks that it cannot read the trust secrets or update
+decisions in the Flux namespace. Server-side dry runs check denied requests.
+
+| Decision | Expected observation |
+| --- | --- |
+| 1. Apply the retained release | Flux records the exact digest and the retained pod becomes ready. |
+| 2. Apply the candidate | The candidate replaces the retained pod. Replaying decision 1 fails. |
+| Stop the Kustomize controller and withdraw the candidate key | Source verification fails. The existing candidate pod keeps running. |
+| 3. Select the retained digest again | The API accepts the new decision during the outage. Both old decisions fail. |
+| Restart reconciliation | Flux returns to the original digest and a ready retained pod. The withdrawn cache entry can then be deleted. |
+
+Rollback requires a new decision even when reusing an unchanged signed
+artifact. No rebuild or retag occurs. The test keeps a single administrator
+and a single decision writer. It assumes trusted source definitions and
+protected writes to policy, trust and decision objects. The admission policy
+does not verify signatures itself, constrain every possible Kustomization
+field or stop existing pods. A production operator must separately restrict
+those writes, enforce evidence freshness and decide when to isolate a
+running workload instead of waiting for a replacement.
 
 ## Rotation and recovery
 

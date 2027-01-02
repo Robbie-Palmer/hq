@@ -17,9 +17,9 @@ def client($name; $args):
 def registry: ["--registry-cacert", "/trust/ca.crt"];
 def pin($digest): "zot.default.svc:5000/pep/config@" + $digest;
 def verify: client("verify-builder"; ["verify"] + registry +
-  ["--key", "/trust/builder.pub", "--insecure-ignore-tlog", pin($digests[0])]);
+  ["--key", "/trust/builder.pub", "-a", "authority=builder", "-a", "audience=recovery", "--insecure-ignore-tlog", pin($digests[0])]);
 def sign($index): client("sign-\($index)"; ["sign"] + registry +
-  ["--key", "cosign.key", "--yes", "--tlog-upload=false", "--use-signing-config=false",
+  ["--key", "cosign.key", "--yes", "-a", ("authority=" + $role), "-a", "audience=recovery", "--tlog-upload=false", "--use-signing-config=false",
    "--new-bundle-format=false", "--registry-referrers-mode=legacy", pin($digests[$index])]);
 
 if ($digests | length) != (if $role == "builder" then 2 else 1 end)
