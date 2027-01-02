@@ -1,0 +1,68 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: fixture-promotion
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["kustomizations"]
+  validations:
+    - expression: >-
+        object.metadata.namespace == 'flux-system' &&
+        object.metadata.name == 'consumer' &&
+        object.spec.serviceAccountName == 'fixture-reconciler' &&
+        object.spec.targetNamespace == 'recovery' &&
+        !has(object.spec.kubeConfig) &&
+        object.spec.sourceRef.kind == 'OCIRepository' &&
+        !has(object.spec.sourceRef.namespace) &&
+        object.spec.sourceRef.name == params.data.source &&
+        object.metadata.annotations['fixture.pep/sequence'] == params.data.sequence
+      message: "Fixture promotion does not match the active decision"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: fixture-promotion
+spec:
+  policyName: fixture-promotion
+  validationActions: [Deny]
+  paramRef:
+    name: active-decision
+    namespace: flux-system
+    parameterNotFoundAction: Deny
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: fixture-pin
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["source.toolkit.fluxcd.io"]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["ocirepositories"]
+  validations:
+    - expression: >-
+        object.spec.url == oldObject.spec.url &&
+        object.spec.ref == oldObject.spec.ref &&
+        object.spec.verify.provider == 'cosign' &&
+        has(object.spec.verify.secretRef) &&
+        object.spec.verify.secretRef.name in ['release', 'replacement']
+      message: "Fixture source must retain its registry, pin and verification policy"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: fixture-pin
+spec:
+  policyName: fixture-pin
+  validationActions: [Deny]

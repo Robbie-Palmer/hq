@@ -23,6 +23,7 @@ case "$mode" in
     docker compose --env-file versions.env config --quiet
     ;;
   test)
+    bash scripts/test-flux-recovery.sh
     grep -Eq '^FROM scratch$' fixtures/container/Dockerfile
     grep -Eq '^CONFORMANCE_COMMIT=[0-9a-f]{40}$' versions.env
     runtime_dockerfiles=(
