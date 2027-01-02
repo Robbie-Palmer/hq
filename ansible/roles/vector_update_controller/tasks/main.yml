@@ -82,7 +82,7 @@
         vector_update_controller_public_key in
         lookup(
           'ansible.builtin.file',
-          role_path + '/../../../hosts/vector-development/default.nix'
+          role_path + '/../../../homelab/hosts/vector-development/default.nix'
         )
     fail_msg: >-
       The Raspberry Pi Vector controller identity must match the Ansible pin

@@ -6,8 +6,6 @@ python = "3.12.14"
 uv = "0.12.22"
 "aqua:abiosoft/colima" = "0.10.3"
 "aqua:lima-vm/lima" = "2.3.2"
-"pipx:ansible-core" = "2.21.4"
-"pipx:ansible-lint" = "26.9.0"
 "aqua:kubernetes/kubernetes/kubectl" = "1.38.0"
 "aqua:kubernetes-sigs/kustomize" = "5.8.1"
 "aqua:koalaman/shellcheck" = "0.12.0"
@@ -20,83 +18,63 @@ uv = "0.12.22"
 
 [tasks.ansible-inventory]
 description = "Show the Ansible fleet inventory without connecting to hosts"
-dir = "ansible"
-run = "ansible-inventory --graph"
+run = "mise run //ansible:inventory --"
 
 [tasks.ansible-syntax]
 description = "Validate the Ansible inventory and playbooks"
-dir = "ansible"
-run = '''
-ansible-inventory --list >/dev/null
-for playbook in playbooks/*.yml; do
-  ansible-playbook --syntax-check "$playbook"
-done
-'''
+run = "mise run //ansible:syntax --"
 
 [tasks.ansible-lint]
 description = "Lint the Ansible playbooks and roles"
-dir = "ansible"
-run = "ansible-lint playbooks roles"
+run = "mise run //ansible:lint --"
 
 [tasks.ansible-test]
 description = "Test standalone Ansible helper scripts"
-dir = "ansible"
-run = "uv run --python 3.12 --with fire==0.7.1 --with pydantic==2.13.5 python3 -m unittest discover -s scripts -p 'test_*.py'"
+run = "mise run //ansible:test --"
 
 [tasks.ansible-facts]
 description = "Gather host facts and report missing fleet prerequisites"
-dir = "ansible"
-run = "ansible-playbook playbooks/facts.yml"
+run = "mise run //ansible:facts --"
 
 [tasks.ansible-discover-pi]
 description = "Inventory Raspberry Pi packages, storage, boot mounts, and services"
-dir = "ansible"
-run = "ansible-playbook playbooks/discover-pi.yml"
+run = "mise run //ansible:discover-pi --"
 
 [tasks.ansible-verify]
 description = "Run the read-only fleet health report"
-dir = "ansible"
-run = "ansible-playbook playbooks/verify.yml"
+run = "mise run //ansible:verify --"
 
 [tasks.ansible-check-mac]
 description = "Preview Ansible-managed Mac host changes"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --check --diff"
+run = "mise run //ansible:check-mac --"
 
 [tasks.ansible-configure-mac]
 description = "Apply Mac host and isolated K3s pilot configuration"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --diff"
+run = "mise run //ansible:configure-mac --"
 
 [tasks.ansible-configure-netdata]
 description = "Install or update the Mac Netdata policy and log maintenance job"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --diff --tags mac_netdata"
+run = "mise run //ansible:configure-netdata --"
 
 [tasks.ansible-check-pi]
 description = "Preview Raspberry Pi Vector update controller changes"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-pi.yml --check --diff"
+run = "mise run //ansible:check-pi --"
 
 [tasks.ansible-bootstrap-vector-controller-identity]
 description = "Generate or display the Raspberry Pi Vector controller public key"
-dir = "ansible"
-run = "ansible-playbook playbooks/bootstrap-vector-update-controller-identity.yml --diff"
+run = "mise run //ansible:bootstrap-vector-controller-identity --"
 
 [tasks.ansible-configure-pi]
 description = "Install or update the Raspberry Pi Vector update controller"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-pi.yml --diff"
+run = "mise run //ansible:configure-pi --"
 
 [tasks.ansible-configure-t3-worktree-cleanup]
 description = "Install or update only the Mac T3 worktree cleanup job"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_worktree_cleanup"
+run = "mise run //ansible:configure-t3-worktree-cleanup --"
 
 [tasks.ansible-configure-t3-vector-reconnect]
 description = "Install or update the Reconnect to Vector launcher on the Mac"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_vector_reconnect"
+run = "mise run //ansible:configure-t3-vector-reconnect --"
 
 [tasks.proton-agent-test]
 description = "Check isolated Pass sessions and failure handling with local test doubles"
@@ -104,33 +82,27 @@ run = "bash tests/proton-agent.test.sh"
 
 [tasks.ansible-configure-proton]
 description = "Install Proton Pass CLI and Mail Bridge on the Mac without account credentials"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --tags proton_access --skip-tags colima_k3s"
+run = "mise run //ansible:configure-proton --"
 
 [tasks.ansible-configure-media-download-health]
 description = "Install or update only the Mac media download health job"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --diff --tags media_download_health"
+run = "mise run //ansible:configure-media-download-health --"
 
 [tasks.ansible-configure-adguard-exporter-log-rotation]
 description = "Install or update only the AdGuard exporter log rotation job"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --diff --tags launchd_log_rotation"
+run = "mise run //ansible:configure-adguard-exporter-log-rotation --"
 
 [tasks.ansible-remove-adguard-exporter-log-rotation]
 description = "Unload the AdGuard rotation job and remove its managed artifacts"
-dir = "ansible"
-run = "ansible-playbook playbooks/remove-adguard-exporter-log-rotation.yml --diff"
+run = "mise run //ansible:remove-adguard-exporter-log-rotation --"
 
 [tasks.ansible-configure-dvd-import-receiver]
 description = "Install the restricted Mac mini DVD import receiver"
-dir = "ansible"
-run = "ansible-playbook playbooks/configure-mac.yml --diff --tags dvd_import_receiver"
+run = "mise run //ansible:configure-dvd-import-receiver --"
 
 [tasks.ansible-verify-ente-fail-closed]
 description = "Prove the Ente wrapper rejects an absent volume and enforces its runtime limit"
-dir = "ansible"
-run = "ansible-playbook playbooks/verify-ente-fail-closed.yml"
+run = "mise run //ansible:verify-ente-fail-closed --"
 
 [tasks.t3-worktree-cleanup-dry-run]
 description = "Report T3 worktrees eligible for cleanup without changing them"
@@ -258,8 +230,7 @@ run = "PATH=\"$HOME/.local/bin:$PATH\" bm reset"
 
 [tasks.asus-deploy]
 description = "Recovery-only deploy for the retiring Asus desktop"
-dir = "."
-run = "ansible/scripts/deploy_asus.sh"
+run = "mise run //ansible:asus-deploy --"
 
 # ---------------------------------------------------------------------------
 # remote-development NixOS host and K3s workload
@@ -492,12 +463,11 @@ for script in \
   scripts/shutdown-vector-development.sh \
   scripts/vector-development-game-active.sh \
   scripts/install-vector-update-controller-credentials.sh \
-  ansible/roles/vector_update_controller/files/apply-vector-development-update.sh
+  ../ansible/roles/vector_update_controller/files/apply-vector-development-update.sh
 do
   bash -n "${script}"
 done
 shellcheck \
-  --enable=SC2329 \
   --exclude=SC2154 \
   hosts/vector-development/scripts/launch-xenia-canary-proton.bash
 shellcheck \
@@ -509,13 +479,13 @@ node --check \
 uv run --with fire==0.7.1 --with pydantic==2.13.5 \
   python3 -m py_compile \
   scripts/vector_network.py \
-  ansible/roles/vector_update_controller/files/reconcile_vector_development_update.py
+  ../ansible/roles/vector_update_controller/files/reconcile_vector_development_update.py
 grep -F 'VECTOR_DEVELOPMENT_INSTALL:-' scripts/install-vector-development.sh >/dev/null
 grep -F 'nvme-eui.e8238fa6bf530001001b448b4a0a7d9e' scripts/install-vector-development.sh >/dev/null
 grep -F '23304R801651' scripts/install-vector-development.sh >/dev/null
 grep -F '1024209543168' scripts/install-vector-development.sh >/dev/null
 grep -F 'VECTOR_DEVELOPMENT_REBUILD_ACTION=boot' \
-  ansible/roles/vector_update_controller/files/apply-vector-development-update.sh >/dev/null
+  ../ansible/roles/vector_update_controller/files/apply-vector-development-update.sh >/dev/null
 grep -F 'VECTOR_DEVELOPMENT_REBUILD_ACTION must be switch or boot' \
   scripts/rebuild-vector-development.sh >/dev/null
 grep -F 'VECTOR_DEVELOPMENT_SKIP_HEALTH must be 0 or 1' \

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 remote_url="$(git -C "$repo_root" remote get-url origin)"
 
 case "$remote_url" in
@@ -31,5 +31,5 @@ fi
 export HOMELAB_GIT_REPOSITORY="$repository"
 export HOMELAB_GIT_REVISION="$revision"
 
-cd "$repo_root/homelab/ansible"
+cd "$repo_root/ansible"
 exec ansible-playbook playbooks/deploy-asus.yml "$@"

@@ -7,6 +7,7 @@ from unittest import mock
 
 PROVISION_PATH = (
     pathlib.Path(__file__).parents[2]
+    / "homelab"
     / "hosts"
     / "mac-mini"
     / "media-automation"
@@ -14,7 +15,7 @@ PROVISION_PATH = (
     / "provision.py"
 )
 K3S_PROVISION_PATH = (
-    pathlib.Path(__file__).parents[3]
+    pathlib.Path(__file__).parents[2]
     / "kubernetes"
     / "scripts"
     / "provision-media.sh"

@@ -1,0 +1,38 @@
+name: Ansible CI
+
+on:
+  pull_request:
+    paths:
+      - "ansible/**"
+      - "homelab/mise.toml"
+      - "homelab/tests/dvd-import.test.sh"
+      - "homelab/hosts/asus-desktop/dvd-import/**"
+      - "homelab/vector-development-update-paths.txt"
+      - "homelab/hosts/vector-development/default.nix"
+      - "homelab/hosts/mac-mini/media-automation/scripts/provision.py"
+      - "homelab/scripts/**"
+      - "kubernetes/overlays/home-media/**"
+      - "kubernetes/scripts/**"
+      - ".github/workflows/ansible-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # The launchd maintenance fixtures exercise BSD stat and macOS system SQLite.
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - name: Validate inventory and playbooks
+        run: mise run //ansible:syntax
+      - name: Lint playbooks and roles
+        run: mise run //ansible:lint
+      - name: Test helper scripts through the Home Lab entrypoint
+        run: mise run //homelab:ansible-test
+      - name: Check the Mac DVD receiver
+        run: mise run //homelab:dvd-import-check

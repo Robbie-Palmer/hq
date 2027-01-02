@@ -101,6 +101,7 @@ config_roots = [
     "workers/finance-tax-monitor",
     "workers/work-graph-api",
     "workers/work-graph-observer",
+    "ansible",
     "homelab",
     "kubernetes/overlays",
     "python/apps/virgin-tv-remote",

@@ -65,7 +65,7 @@ blueprint:
           - target: system:homelab/infrastructure
             type: part_of
         source_paths:
-          - homelab/ansible
+          - ansible
           - homelab/vector-development-update-paths.txt
       - id: component:homelab/hosts
         kind: component
@@ -136,11 +136,11 @@ blueprint:
       name: Home Lab
       project: project:homelab
       source_paths:
+        - ansible
         - containers/images/shelfbridge
         - homelab/.fluxschema.yml
         - homelab/.gitignore
         - homelab/README.md
-        - homelab/ansible
         - homelab/docs
         - homelab/finance-signoff
         - homelab/flake.lock

@@ -1114,7 +1114,7 @@ components:
 
   - id: "component:homelab/ansible"
     project: "project:homelab"
-    paths: [ "homelab/ansible", "homelab/vector-development-update-paths.txt" ]
+    paths: [ "ansible", "homelab/vector-development-update-paths.txt" ]
     toolchains: [ "ansible" ]
     profile: { path: "ui/content/projects/homelab/project-profile.yaml", component_id: "ansible" }
     receipt: { path: ".copier/projects/homelab.yml" }

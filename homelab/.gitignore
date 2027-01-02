@@ -6,7 +6,7 @@ hosts/mac-mini/media-automation/.env
 hosts/mac-mini/jellyfin/data/
 hosts/mac-mini/media-automation/data/
 
-# Ansible runtime state and optional local overrides
+# Protect local overrides and facts left by pre-migration checkouts
 ansible/.facts/
 ansible/inventory/host_vars/
 ansible/inventory/group_vars/*/local.yml

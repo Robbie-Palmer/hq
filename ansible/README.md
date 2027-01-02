@@ -1,28 +1,32 @@
 # Ansible migration bridge
 
 This directory implements the host-side bridge from
-[ADR 019](../../ui/content/projects/homelab/adrs/019-ansible-k3s-migration-bridge.mdx).
+[ADR 019](../ui/content/projects/homelab/adrs/019-ansible-k3s-migration-bridge.mdx).
 It inventories the configured hosts, gathers facts, configures native Mac
 services, prepares an isolated K3s server, and checks fleet health. It does not
 configure workloads.
 
-Ansible Core is pinned in `homelab/mise.toml`. Run every command through mise
-from the repository root:
+Ansible Core is pinned in `ansible/mise.toml`. Run these commands from the
+repository root. The existing `//homelab:ansible-*` commands forward to the
+same tasks. The inventory lives in `ansible/inventories/homelab`. If you use
+local host variables or group overrides, move them from `homelab/ansible/inventory`
+to the corresponding ignored paths under the new inventory before operating
+the fleet. Let Ansible rebuild its local facts cache.
 
 ```bash
-mise run //homelab:ansible-inventory
-mise run //homelab:ansible-syntax
-mise run //homelab:ansible-lint
-mise run //homelab:ansible-test
-mise run //homelab:ansible-facts
-mise run //homelab:ansible-discover-pi
-mise run //homelab:ansible-verify
-mise run //homelab:ansible-bootstrap-vector-controller-identity
-mise run //homelab:ansible-check-pi
-mise run //homelab:ansible-configure-pi
-mise run //homelab:ansible-check-mac
-mise run //homelab:ansible-configure-mac
-mise run //homelab:ansible-verify-ente-fail-closed
+mise run //ansible:inventory
+mise run //ansible:syntax
+mise run //ansible:lint
+mise run //ansible:test
+mise run //ansible:facts
+mise run //ansible:discover-pi
+mise run //ansible:verify
+mise run //ansible:bootstrap-vector-controller-identity
+mise run //ansible:check-pi
+mise run //ansible:configure-pi
+mise run //ansible:check-mac
+mise run //ansible:configure-mac
+mise run //ansible:verify-ente-fail-closed
 ```
 
 The facts and verification playbooks only read remote state. They connect to
@@ -33,6 +37,9 @@ through its MagicDNS name. Test Tailscale SSH before the first Ansible run:
 tailscale ssh pi@raspberrypi.tailaa0e46.ts.net true
 ```
 
+Run the complete helper suite on macOS. It exercises the native SQLite CLI
+and BSD file utilities used by the Mac maintenance jobs.
+
 The inventory keeps normal SSH host-key checking enabled. Accept each Linux
 host key with a direct `ssh` connection after the Tailscale SSH test confirms
 the node identity. Do not disable host-key checking to skip this step.
@@ -41,7 +48,7 @@ The Pi discovery command prints its operating system, SD-card and boot mounts,
 relevant package versions, matching systemd units, and CUPS queues. It does not
 read service configuration files, which may contain credentials.
 The dated findings live in
-[`hosts/raspberry-pi/README.md`](../hosts/raspberry-pi/README.md).
+[`hosts/raspberry-pi/README.md`](../homelab/hosts/raspberry-pi/README.md).
 
 ## Vector update controller
 
@@ -84,7 +91,7 @@ For a first installation or replacement Pi, bootstrap the identity before
 configuring the controller:
 
 ```bash
-mise run //homelab:ansible-bootstrap-vector-controller-identity
+mise run //ansible:bootstrap-vector-controller-identity
 ```
 
 The playbook prints only the public key. Pin that exact key in
@@ -97,8 +104,8 @@ Preview and apply the controller, then create the config-scoped, read-only
 Doppler token through the authenticated workstation:
 
 ```bash
-mise run //homelab:ansible-check-pi
-mise run //homelab:ansible-configure-pi
+mise run //ansible:check-pi
+mise run //ansible:configure-pi
 mise run //homelab:vector-update-controller-credentials
 ```
 
@@ -227,11 +234,11 @@ at registration.
 Run these commands from a clean checkout on the Mac mini:
 
 ```bash
-mise run //homelab:ansible-check-mac
-mise run //homelab:ansible-configure-mac
-mise run //homelab:ansible-configure-mac
-mise run //homelab:ansible-verify-ente-fail-closed
-mise run //homelab:ansible-verify
+mise run //ansible:check-mac
+mise run //ansible:configure-mac
+mise run //ansible:configure-mac
+mise run //ansible:verify-ente-fail-closed
+mise run //ansible:verify
 ```
 
 The second configuration run must report `changed=0`. The fail-closed test
@@ -245,8 +252,8 @@ verbose mode and inspect the output for account identifiers, tokens, and
 credentials:
 
 ```bash
-mise run //homelab:ansible-verify-ente-fail-closed -- -vvv
-mise run //homelab:ansible-verify -- -vvv
+mise run //ansible:verify-ente-fail-closed -- -vvv
+mise run //ansible:verify -- -vvv
 ```
 
 Do not save that verbose output in the repository.

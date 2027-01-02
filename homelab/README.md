@@ -128,7 +128,7 @@ library.
 The private transfer key must exist on the ASUS as
 `~/.ssh/id_ed25519_dvd_import` with mode `0600`. Restore the private key that
 matches `dvd_import_receiver_asus_public_key` in
-`ansible/roles/dvd_import_receiver/defaults/main.yml` over a secure channel.
+`../ansible/roles/dvd_import_receiver/defaults/main.yml` over a secure channel.
 Keep the private key out of this repository.
 
 To rotate the key instead, generate it on the ASUS, replace the tracked public
@@ -750,7 +750,7 @@ changing remote state. The Mac configuration command owns the native Ente job,
 daily T3 worktree cleanup, and a separate `homelab-k3s` Colima profile. The
 cleanup retains branches and archives dirty tracked and untracked files in
 durable `refs/t3-worktree-archive/...` refs before removing a checkout. See
-[`ansible/README.md`](ansible/README.md) for first-connection setup and the
+[`../ansible/README.md`](../ansible/README.md) for first-connection setup and the
 reviewed apply command, cleanup policy, profile boundaries, and ADR 019
 acceptance run.
 

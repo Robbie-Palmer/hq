@@ -2358,11 +2358,11 @@ catalog:
       name: Home Lab
       project: project:homelab
       source_paths:
+        - ansible
         - containers/images/shelfbridge
         - homelab/.fluxschema.yml
         - homelab/.gitignore
         - homelab/README.md
-        - homelab/ansible
         - homelab/docs
         - homelab/finance-signoff
         - homelab/flake.lock
@@ -2430,7 +2430,7 @@ catalog:
       name: Home Lab Ansible automation
       project: project:homelab
       source_paths:
-        - homelab/ansible
+        - ansible
         - homelab/vector-development-update-paths.txt
       relations:
         - type: part_of

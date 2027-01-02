@@ -25,7 +25,7 @@
 
 - name: Install the restricted Proton agent launcher
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../../scripts/proton-agent.sh"
+    src: "{{ playbook_dir }}/../../homelab/scripts/proton-agent.sh"
     dest: "{{ proton_access_brew_prefix }}/bin/proton-agent"
     mode: "0700"
     validate: /bin/bash -n %s

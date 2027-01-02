@@ -13,7 +13,7 @@ ROLE_FILES = (
 SCRIPT = ROLE_FILES / "reconcile_vector_development_update.py"
 APPLY_SCRIPT = ROLE_FILES / "apply-vector-development-update.sh"
 ROLE_DIRECTORY = ROLE_FILES.parent
-HOMELAB_DIRECTORY = ROLE_DIRECTORY.parents[2]
+HOMELAB_DIRECTORY = ROLE_DIRECTORY.parents[2] / "homelab"
 
 
 class VectorUpdateControllerTest(unittest.TestCase):
