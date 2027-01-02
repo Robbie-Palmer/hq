@@ -595,7 +595,7 @@ test("the public WireGuard settings pin Proton's generated NL-880 endpoint", () 
 
 test("the host starts K3s without an interactive VPN and no longer scales media on route state", () => {
   const wrapper = readFileSync(
-    new URL("../ansible/roles/colima_k3s/templates/start-colima-k3s.sh.j2", import.meta.url),
+    new URL("../../ansible/roles/colima_k3s/templates/start-colima-k3s.sh.j2", import.meta.url),
     "utf8",
   );
   const reconciler = readFileSync(

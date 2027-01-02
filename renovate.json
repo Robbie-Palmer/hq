@@ -30,7 +30,7 @@
       "customType": "regex",
       "description": "Track annotated versions in homelab shell scripts",
       "managerFilePatterns": [
-        "/^(?:homelab|kubernetes)/.+\\.sh$/"
+        "/^(?:homelab|ansible|kubernetes)/.+\\.sh$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+[A-Z][A-Z0-9_]*=\"(?<currentValue>[^\"]+)\""
@@ -480,6 +480,7 @@
       ],
       "matchFileNames": [
         "homelab/**/*.sh",
+        "ansible/**/*.sh",
         "kubernetes/**/*.sh"
       ],
       "automerge": false

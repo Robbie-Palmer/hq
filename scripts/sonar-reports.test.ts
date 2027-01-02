@@ -329,6 +329,7 @@ it.each([
   "shell/apps/remote-development-backup/inventory.json",
   "containers/images/t3-code-image/Dockerfile",
   "containers/images/shelfbridge/reliability.patch",
+  "ansible/inventories/homelab/hosts.yml",
   "kubernetes/overlays/home/kustomization.yaml",
   "python/apps/virgin-tv-remote/app.py",
 ])("checks Home Lab for changes to %s", (file) => {

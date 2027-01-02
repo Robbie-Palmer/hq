@@ -1,0 +1,4 @@
+# Local Ansible facts and untracked per-host overrides
+/.facts/
+/inventories/*/host_vars/
+/inventories/*/group_vars/*/local.yml

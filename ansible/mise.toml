@@ -1,0 +1,93 @@
+[tools]
+python = "3.12.14"
+uv = "0.12.22"
+"pipx:ansible-core" = "2.21.4"
+"pipx:ansible-lint" = "26.9.0"
+
+[tasks.inventory]
+description = "Show the Ansible fleet inventory without connecting to hosts"
+run = "ansible-inventory --graph"
+
+[tasks.syntax]
+description = "Validate the Ansible inventory and playbooks"
+run = "bash scripts/check-syntax.sh"
+
+[tasks.lint]
+description = "Lint the Ansible playbooks and roles"
+run = "ansible-lint playbooks roles"
+
+[tasks.test]
+description = "Test standalone Ansible helper scripts"
+run = "uv run --python 3.12 --with fire==0.7.1 --with pydantic==2.13.5 python3 -m unittest discover -s scripts -p 'test_*.py'"
+
+[tasks.facts]
+description = "Gather host facts and report missing fleet prerequisites"
+run = "ansible-playbook playbooks/facts.yml"
+
+[tasks.discover-pi]
+description = "Inventory Raspberry Pi packages, storage, boot mounts, and services"
+run = "ansible-playbook playbooks/discover-pi.yml"
+
+[tasks.verify]
+description = "Run the read-only fleet health report"
+run = "ansible-playbook playbooks/verify.yml"
+
+[tasks.check-mac]
+description = "Preview Ansible-managed Mac host changes"
+run = "ansible-playbook playbooks/configure-mac.yml --check --diff"
+
+[tasks.configure-mac]
+description = "Apply Mac host and isolated K3s pilot configuration"
+run = "ansible-playbook playbooks/configure-mac.yml --diff"
+
+[tasks.configure-netdata]
+description = "Install or update the Mac Netdata policy and log maintenance job"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags mac_netdata"
+
+[tasks.check-pi]
+description = "Preview Raspberry Pi Vector update controller changes"
+run = "ansible-playbook playbooks/configure-pi.yml --check --diff"
+
+[tasks.bootstrap-vector-controller-identity]
+description = "Generate or display the Raspberry Pi Vector controller public key"
+run = "ansible-playbook playbooks/bootstrap-vector-update-controller-identity.yml --diff"
+
+[tasks.configure-pi]
+description = "Install or update the Raspberry Pi Vector update controller"
+run = "ansible-playbook playbooks/configure-pi.yml --diff"
+
+[tasks.configure-t3-worktree-cleanup]
+description = "Install or update only the Mac T3 worktree cleanup job"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_worktree_cleanup"
+
+[tasks.configure-t3-vector-reconnect]
+description = "Install or update the Reconnect to Vector launcher on the Mac"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags t3_vector_reconnect"
+
+[tasks.configure-proton]
+description = "Install Proton Pass CLI and Mail Bridge on the Mac without account credentials"
+run = "ansible-playbook playbooks/configure-mac.yml --tags proton_access --skip-tags colima_k3s"
+
+[tasks.configure-media-download-health]
+description = "Install or update only the Mac media download health job"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags media_download_health"
+
+[tasks.configure-adguard-exporter-log-rotation]
+description = "Install or update only the AdGuard exporter log rotation job"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags launchd_log_rotation"
+
+[tasks.remove-adguard-exporter-log-rotation]
+description = "Unload the AdGuard rotation job and remove its managed artifacts"
+run = "ansible-playbook playbooks/remove-adguard-exporter-log-rotation.yml --diff"
+
+[tasks.configure-dvd-import-receiver]
+description = "Install the restricted Mac mini DVD import receiver"
+run = "ansible-playbook playbooks/configure-mac.yml --diff --tags dvd_import_receiver"
+
+[tasks.verify-ente-fail-closed]
+description = "Prove the Ente wrapper rejects an absent volume and enforces its runtime limit"
+run = "ansible-playbook playbooks/verify-ente-fail-closed.yml"
+
+[tasks.asus-deploy]
+description = "Recovery-only deploy for the retiring Asus desktop"
+run = "scripts/deploy_asus.sh"

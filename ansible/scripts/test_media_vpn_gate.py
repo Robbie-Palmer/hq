@@ -7,7 +7,7 @@ import unittest
 
 
 GATE_PATH = (
-    pathlib.Path(__file__).parents[3]
+    pathlib.Path(__file__).parents[2]
     / "kubernetes"
     / "overlays"
     / "home-media"

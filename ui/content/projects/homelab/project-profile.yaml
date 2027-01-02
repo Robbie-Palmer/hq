@@ -36,7 +36,7 @@ source_groups:
   - id: "ansible"
     name: "Home Lab Ansible automation"
     paths:
-      - "homelab/ansible"
+      - "ansible"
       - "homelab/vector-development-update-paths.txt"
   - id: "hosts"
     name: "Home Lab host configurations"

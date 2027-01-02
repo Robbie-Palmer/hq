@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 from pydantic import ValidationError
 
 NETWORK_HELPER_PATH = (
-    Path(__file__).resolve().parents[2] / "scripts" / "vector_network.py"
+    Path(__file__).resolve().parents[2] / "homelab" / "scripts" / "vector_network.py"
 )
 NETWORK_HELPER_SPEC = importlib.util.spec_from_file_location(
     "vector_network",
