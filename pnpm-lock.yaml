@@ -1921,7 +1921,7 @@ importers:
         version: 1.2.3(supports-color@10.2.2)
       cloudflare:
         specifier: ^7.0.0
-        version: 7.2.0
+        version: 7.5.0
       jsdom:
         specifier: ^30.0.0
         version: 30.1.3(@noble/hashes@2.4.0)
@@ -7431,8 +7431,8 @@ packages:
     resolution: {integrity: sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w==}
     engines: {node: '>=20'}
 
-  cloudflare@7.2.0:
-    resolution: {integrity: sha512-Y0ieFi/VOGsUeJmOWwuzztTQZ5HgvNqa7I6IaGBf9wS4Q2xjNmRfyHls741HlveI4DSTribs7YHaTjhKvNcRsw==}
+  cloudflare@7.5.0:
+    resolution: {integrity: sha512-7r26p4k+FFZn766K/ItIV/XLZ40AUHcsgdMGfUeNvP81sVbIH69CNQE3q6Nwpt/+GBDomWANaYy0ctjnu+eKRg==}
     hasBin: true
 
   clsx@2.1.1:
@@ -17020,7 +17020,7 @@ snapshots:
       strip-ansi: 7.2.0
       wrap-ansi: 9.0.2
 
-  cloudflare@7.2.0: {}
+  cloudflare@7.5.0: {}
 
   clsx@2.1.1: {}
 
