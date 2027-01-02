@@ -27,8 +27,36 @@ mise run //ml-pipelines/wsi-analysis:check
 ```
 
 The `wsi-analysis` command uses Python Fire. Its public commands are
-`inventory`, `validate`, `tile`, `prepare`, and `infer-dicom`; application settings are not exposed as
+`inventory`, `validate`, `tile`, `prepare`, `infer-dicom`, and `infer-aperio`; application settings are not exposed as
 CLI members.
+
+## Aperio batch inference pilot
+
+Run the seeded local ResNet-18 with OpenSlide and optional pinned transfer to CUDA.
+The model extra is for Linux x86-64.
+
+```bash
+mise run //ml-pipelines/wsi-analysis:infer:aperio -- /path/to/slide.tif --device=cuda
+```
+
+For an accelerated run, use the verified Vector runtime with the source-built
+cuCIM core from the provenance comparison and the Aperio-only TIFF plugin from
+[the fork's Aperio fix](https://github.com/Robbie-Palmer/cucim/pull/3). Set
+`CUCIM_PLUGINS` to the plugin's absolute path and add `--decode=cucim`. The
+pilot checks the binary hashes of the loaded core and plugin. A stock cuCIM
+install uses OpenSlide. The default WSI Analysis environment has no cuCIM dependency.
+
+The allowlist covers two [WSILabs v8 public fixtures](https://github.com/WSILabs/wsi-fixtures/releases/tag/v8),
+`590_crop_lzw_imagescope.tif` and `590_crop_none_imagescope.tif`, keyed by file
+content. Use read-only inputs. Acceleration is limited to batches of 32
+complete 224 × 224 tiles on the level-zero grid. A request outside this scope
+or a short final batch uses OpenSlide. The pilot checks geometry, color-profile
+eligibility, and exact RGB agreement on the first batch. A recoverable CUDA
+decode error switches to OpenSlide for the rest of the run. A CUDA context
+failure aborts the run.
+
+The JSON report separates preflight and warm-up from measured inference and reports
+CPU and CUDA batch counts. The model has randomly initialized weights.
 
 ## DICOM batch inference pilot
 
