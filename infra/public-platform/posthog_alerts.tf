@@ -19,6 +19,19 @@ locals {
     value    = "production"
   }
 
+  # Pages request logs use the public path. Some Recipe proxy spans use
+  # the upstream path with /api stripped by proxyLeaf.
+  recipe_pages_path_filter = {
+    key      = "url.path"
+    type     = "log_attribute"
+    operator = "regex"
+    value = join("|", [
+      "^/(api/)?(households|notifications|pantry|recipe-drafts|recipe-import-batches|recipe-imports|recipes|shopping-lists)(/|$)",
+      "^/api/(admin/term-resolutions|auth|profile)(/|$)",
+      "^/[.]well-known/agent-configuration$",
+    ])
+  }
+
   posthog_log_alerts = {
     recipe_api_sustained_errors = {
       name                = "Recipe API sustained errors"
@@ -27,7 +40,7 @@ locals {
       evaluation_periods  = 3
       datapoints_to_alarm = 2
       cooldown_minutes    = 30
-      excluded_paths      = []
+      additional_filters  = []
     }
     recipe_ingest_errors = {
       name                = "Recipe ingestion errors"
@@ -36,7 +49,7 @@ locals {
       evaluation_periods  = 1
       datapoints_to_alarm = 1
       cooldown_minutes    = 30
-      excluded_paths      = []
+      additional_filters  = []
     }
     recipe_pages_errors = {
       name                = "Recipe Pages errors"
@@ -45,8 +58,7 @@ locals {
       evaluation_periods  = 1
       datapoints_to_alarm = 1
       cooldown_minutes    = 30
-      # Match the literal redacted paths emitted by the shared Pages proxy.
-      excluded_paths = ["/api/wedding-plans/*", "/api/finance/*"]
+      additional_filters  = [local.recipe_pages_path_filter]
     }
   }
 
@@ -60,15 +72,8 @@ locals {
         filterGroup = {
           type = "AND"
           values = [{
-            type = "AND"
-            values = concat([local.posthog_production_filter], [
-              for path in alert.excluded_paths : {
-                key      = "url.path"
-                type     = "log_attribute"
-                operator = "is_not"
-                value    = path
-              }
-            ])
+            type   = "AND"
+            values = concat([local.posthog_production_filter], alert.additional_filters)
           }]
         }
       }

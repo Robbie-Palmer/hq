@@ -280,9 +280,8 @@ Alert API, so these use the `Mastercard/restapi` provider until first-class
 support is available. The alerts cover error/fatal logs for `recipe-pages`,
 `recipe-api`, and `recipe-ingest`; application errors recorded on traces also
 emit a correlated error log and are therefore covered by the same alerts.
-The Recipe Pages alert excludes the redacted Wedding Planner and Personal
-Finance API routes. Their logs share the Pages service name and remain
-searchable in PostHog.
+The Recipe Pages alert also requires a known Recipe request or upstream path.
+Update the path filter when adding a Recipe route outside the existing prefixes.
 
 PostHog log-alert notification destinations are managed in the PostHog UI.
 The API models each Slack, Teams, or webhook destination as a group of internal
