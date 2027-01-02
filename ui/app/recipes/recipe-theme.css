@@ -211,3 +211,10 @@
   color: var(--ink-2);
   border-radius: 0.5rem;
 }
+
+/* Extend the Sync status button across the toast card. */
+.recipe-theme [data-sonner-toast] .recipe-sync-toast-action::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
