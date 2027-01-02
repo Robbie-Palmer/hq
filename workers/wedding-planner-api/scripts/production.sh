@@ -39,6 +39,15 @@ esac
 jq -en 'env.WEDDING_ALLOWED_EMAILS | fromjson | type == "array" and length > 0 and all(.[]; type == "string" and test("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$"))' >/dev/null 2>&1 ||
   fail "Configure at least one approved Google account."
 
+if [[ -n "${WEDDING_SHARED_PLAN:-}" ]]; then
+  jq -en '
+    (env.WEDDING_ALLOWED_EMAILS | fromjson | map(ascii_downcase)) as $approved |
+    (env.WEDDING_SHARED_PLAN | fromjson) |
+    (keys == ["owner","partner"]) and
+    ([.owner,.partner] | map(ascii_downcase) | unique | length == 2 and (. - $approved | length == 0))
+  ' >/dev/null 2>&1 || fail "Choose two different approved accounts for the shared plan."
+fi
+
 if [[ "$1" == preflight ]]; then
   echo "Wedding Planner production settings passed validation."
   exit 0
@@ -53,9 +62,10 @@ jq -n '{
   BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
   GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
-  WEDDING_ALLOWED_EMAILS: env.WEDDING_ALLOWED_EMAILS
+  WEDDING_ALLOWED_EMAILS: env.WEDDING_ALLOWED_EMAILS,
+  WEDDING_SHARED_PLAN: (env.WEDDING_SHARED_PLAN // "null")
 }' > "$tmp/secrets.json"
-unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET WEDDING_ALLOWED_EMAILS BETTER_AUTH_SECRET
+unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET WEDDING_ALLOWED_EMAILS WEDDING_SHARED_PLAN BETTER_AUTH_SECRET
 wrangler="$PWD/node_modules/.bin/wrangler"
 args=(--config "$tmp/wrangler.toml" --secrets-file "$tmp/secrets.json")
 "$wrangler" deploy "${args[@]}" --dry-run --outdir "$tmp/bundle"

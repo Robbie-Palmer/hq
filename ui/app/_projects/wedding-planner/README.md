@@ -13,7 +13,14 @@ canonical `WeddingPlan` model belong to `packages/wedding-planner-domain`.
 `application/plan-codec.ts` is the boundary for saved plan text. It parses the
 current versioned backup into `WeddingPlan`, while `WeddingPlanDraft` remains an
 editor-only projection. PostgreSQL stores the versioned plan for each authenticated
-owner. No private plan is loaded from or written to browser storage.
+owner. An explicitly paired partner edits the same plan from a separate Google
+session. No private plan is loaded from or written to browser storage.
+
+The owner signs in once before the partner can open the shared plan.
+Either person can then start it. Use **Refresh plan** to load the other
+person's saved changes. The button is disabled during a save and while
+a draft needs recovery. Concurrent edits use the same revision checks
+as edits in separate tabs.
 
 Private workflow URLs are `/wedding-planner/readiness`, `/guests`,
 `/accommodation`, `/seating`, `/music`, and `/exports`. Accommodation has

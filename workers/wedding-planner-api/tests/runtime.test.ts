@@ -33,6 +33,7 @@ const store = vi.hoisted(() => ({
   getSession: vi.fn(),
   handler: vi.fn(),
   end: vi.fn(),
+  where: vi.fn(),
 }));
 vi.mock("better-auth", () => ({
   betterAuth: () => ({
@@ -42,7 +43,10 @@ vi.mock("better-auth", () => ({
 }));
 vi.mock("wedding-planner-data", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wedding-planner-data")>()),
-  createWeddingPlannerDb: () => ({ client: { end: store.end }, db: {} }),
+  createWeddingPlannerDb: () => ({
+    client: { end: store.end },
+    db: { select: () => ({ from: () => ({ where: store.where }) }) },
+  }),
   createWeddingPlanRepository: () => store.plans,
   createPlaylistRepository: () => store.playlists,
 }));
@@ -384,5 +388,84 @@ describe("playlist requests", () => {
       error: { code: "rate_limited" },
     });
     expect(store.playlists.guest).not.toHaveBeenCalled();
+  });
+});
+
+describe("shared plan scope", () => {
+  const partner = { ...user, id: "ash", email: "ash@example.test" };
+  const other = { ...user, id: "other", email: "other@example.test" };
+  const shared = {
+    ...env,
+    WEDDING_ALLOWED_EMAILS: JSON.stringify([
+      partner.email,
+      other.email,
+      user.email,
+    ]),
+    WEDDING_SHARED_PLAN: JSON.stringify({
+      owner: user.email.toUpperCase(),
+      partner: partner.email,
+    }),
+  };
+
+  it("labels the owner's plan without exposing the partner address or sharing with other approved users", async () => {
+    store.plans.load.mockResolvedValue(stored);
+    const response = await app.request(planPath, {}, shared);
+    expect(response.headers.get("X-Wedding-Plan-Access")).toBe("shared");
+    expect(await response.text()).not.toContain(partner.email);
+    expect(store.plans.load).toHaveBeenCalledWith(user.id);
+    store.getSession.mockResolvedValue({ user: other });
+    expect(
+      (await app.request(planPath, {}, shared)).headers.has(
+        "X-Wedding-Plan-Access",
+      ),
+    ).toBe(false);
+    expect(store.plans.load).toHaveBeenLastCalledWith(other.id);
+  });
+
+  it("never falls back to a separate plan before the owner signs in", async () => {
+    store.getSession.mockResolvedValue({ user: partner });
+    store.where
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: user.id }]);
+    const pending = await app.request(planPath, {}, shared);
+    expect(pending.status).toBe(403);
+    expect(pending.headers.get("X-Wedding-Plan-Access")).toBe("owner-pending");
+    expect(store.plans.load).not.toHaveBeenCalled();
+    const missing = await app.request(planPath, {}, shared);
+    expect(await missing.json()).toMatchObject({ ownerEmail: partner.email });
+    expect(store.plans.load).toHaveBeenCalledWith(user.id);
+    expect(missing.headers.get("X-Wedding-Plan-Access")).toBe("shared");
+  });
+
+  it("denies access after owner removal and rejects invalid pairings", async () => {
+    store.getSession.mockResolvedValue({ user: partner });
+    expect(
+      (
+        await app.request(
+          planPath,
+          {},
+          {
+            ...shared,
+            WEDDING_ALLOWED_EMAILS: JSON.stringify([partner.email]),
+          },
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(
+          planPath,
+          {},
+          {
+            ...shared,
+            WEDDING_SHARED_PLAN: JSON.stringify({
+              owner: partner.email,
+              partner: partner.email,
+            }),
+          },
+        )
+      ).status,
+    ).toBe(403);
+    expect(store.plans.load).not.toHaveBeenCalled();
   });
 });

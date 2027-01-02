@@ -2,7 +2,16 @@ import { env } from "cloudflare:workers";
 import { signJWT } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authPath, planPath } from "wedding-planner-contracts";
+import {
+  authPath,
+  planPath,
+  playlistsPath,
+  snapshotSchema,
+} from "wedding-planner-contracts";
+import {
+  createCollaborativePlaylist,
+  playlistSharingSchema,
+} from "wedding-planner-domain";
 import { createWeddingPlannerDb } from "wedding-planner-data";
 import { account } from "wedding-planner-data/schema";
 import { createRuntime } from "../../src/runtime";
@@ -22,13 +31,21 @@ const settings = {
   WEDDING_ALLOWED_EMAILS: JSON.stringify([owner]),
 };
 
-function send(path: string, cookie = "", body?: object, config = settings) {
+function send(
+  path: string,
+  cookie = "",
+  body?: object,
+  config = settings,
+  method = body ? "POST" : "GET",
+  bearer = "",
+) {
   return runtime.request(
     new URL(path, worker),
     {
-      method: body ? "POST" : "GET",
+      method,
       headers: {
         cookie,
+        ...(bearer ? { authorization: "Bearer " + bearer } : {}),
         "cf-connecting-ip": "192.0.2.100",
         ...(body ? { origin, "content-type": "application/json" } : {}),
       },
@@ -230,4 +247,87 @@ describe("production authentication", () => {
       readinessPage + "?signIn=retry",
     );
   });
+});
+
+it("shares a plan and moderation across two Google sessions while enforcing revocation and revisions", async () => {
+  const primary = "river@example.test";
+  const partner = "ash@example.test";
+  const other = "third@example.test";
+  const config = {
+    ...settings,
+    WEDDING_ALLOWED_EMAILS: JSON.stringify([other, partner, primary]),
+    WEDDING_SHARED_PLAN: JSON.stringify({ owner: primary, partner }),
+  };
+  async function login(email: string) {
+    await google(email);
+    const { cookies, callback } = await startLogin();
+    const cookie = sessionHeader(
+      await send(callback, cookies, undefined, config),
+    )?.split(";")[0];
+    if (!cookie) throw new Error("Expected a session");
+    return cookie;
+  }
+
+  const b = await login(partner);
+  const pending = await send(planPath, b, undefined, config);
+  expect(pending.status).toBe(403);
+  expect(pending.headers.get("X-Wedding-Plan-Access")).toBe("owner-pending");
+  const a = await login(primary);
+  const c = await login(other);
+  const plan = {
+    version: 2,
+    hosts: ["River", "Ash"],
+    guests: [],
+    seating: { top_table_capacity: 2, table_capacities: [4] },
+  };
+  expect(
+    (await send(planPath, b, { plan, expectedEmail: primary }, config)).status,
+  ).toBe(403);
+  const created = await send(
+    planPath,
+    b,
+    { plan, expectedEmail: partner },
+    config,
+  );
+  expect(created.status).toBe(201);
+  const { id, revision } = snapshotSchema.parse(await created.json());
+  const shared = await send(planPath, a, undefined, config);
+  expect(shared.headers.get("X-Wedding-Plan-Access")).toBe("shared");
+  expect(await shared.json()).toMatchObject({ id, revision });
+  const edit = {
+    id,
+    expectedRevision: revision,
+    plan: { ...plan, hosts: ["River", "Ashley"] },
+  };
+  expect((await send(planPath, a, edit, config, "PUT")).status).toBe(200);
+  expect((await send(planPath, b, edit, config, "PUT")).status).toBe(409);
+  expect(
+    await (await send(planPath, b, undefined, config)).json(),
+  ).toMatchObject({ revision: 2, plan: edit.plan });
+  expect((await send(planPath, c, undefined, config)).status).toBe(404);
+  expect((await send(planPath, c, edit, config, "PUT")).status).toBe(404);
+  const playlist = await send(
+    playlistsPath,
+    b,
+    createCollaborativePlaylist("Reception"),
+    config,
+  );
+  const link = playlistSharingSchema.parse(await playlist.json());
+  const moderation = (cookie: string) =>
+    send(
+      playlistsPath + "/" + link.id,
+      cookie,
+      undefined,
+      config,
+      "GET",
+      link.admin_token,
+    );
+  expect((await moderation(a)).status).toBe(200);
+  expect((await moderation(c)).status).toBe(403);
+  const revoked = {
+    ...config,
+    WEDDING_ALLOWED_EMAILS: JSON.stringify([primary]),
+  };
+  expect((await send(planPath, b, undefined, revoked)).status).toBe(403);
+  expect((await send(planPath, a, undefined, revoked)).status).toBe(200);
 });

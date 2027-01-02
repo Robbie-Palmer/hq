@@ -15,6 +15,7 @@ import { PlanServiceError } from "../application/server-plan";
 import type { WeddingPlanDraft } from "../application/types";
 
 export interface WeddingPlanRouteState {
+  shared?: boolean;
   state: WeddingPlanDraft | null;
   loading: boolean;
   saving: boolean;

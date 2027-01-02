@@ -37,3 +37,9 @@ expect_rejection preflight "Configure at least one approved Google account." WED
 expect_rejection deploy "Use the protected Wedding Planner production workflow."
 expect_rejection deploy "Use the protected Wedding Planner production workflow." \
   GITHUB_ACTIONS=true GITHUB_REF=refs/heads/other
+pair='WEDDING_SHARED_PLAN={"owner":"owner@example.test","partner":"partner@example.test"}'
+emails='WEDDING_ALLOWED_EMAILS=["Partner@example.test","owner@example.test"]'
+env -i "${settings[@]}" "$emails" "$pair" bash scripts/production.sh preflight
+expect_rejection preflight "Choose two different approved accounts for the shared plan." "$pair"
+expect_rejection preflight "Choose two different approved accounts for the shared plan." "$emails" \
+  'WEDDING_SHARED_PLAN={"owner":"owner@example.test","partner":"Owner@example.test"}'

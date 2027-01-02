@@ -6,6 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = false
 
 [vars]
+WEDDING_SHARED_PLAN = '{"owner":"river@example.test","partner":"ash@example.test"}'
 DEPLOYMENT_ENV = "preview"
 CF_PAGES_HOST = "wedding.example.test"
 BETTER_AUTH_URL = "https://pr-42.wedding.example.test"

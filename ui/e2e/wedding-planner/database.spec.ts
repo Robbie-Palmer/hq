@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { authenticate, connect } from "./owner-api";
+import { signInOwner } from "./sample-session";
 
 async function signInAndCreate(page: Page) {
   await authenticate(page);
@@ -155,6 +156,64 @@ test("a fresh browser opens the same owner's saved guest list after signing in",
         localStorage.getItem("wedding-planner:plan:v2"),
       ),
     ).toBeNull();
+  } finally {
+    await device.close();
+  }
+});
+
+test("two partners sign in separately, share changes and keep a conflicting draft", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const device = await browser.newContext({ baseURL });
+  try {
+    const partner = await device.newPage();
+    await connect(device);
+    await signInOwner(partner, undefined, "ash@example.test");
+    await partner.reload();
+    await expect(
+      partner.getByText(/partner needs to sign in once/),
+    ).toBeVisible();
+    await expect(partner.getByText("Use sample plan")).toHaveCount(0);
+    await connect(page.context());
+    await signInOwner(page, undefined, "river@example.test");
+    await page.reload();
+    await expect(page.getByText(/You and your partner share/)).toBeVisible();
+    await partner.getByRole("button", { name: "Try again" }).click();
+    await partner.getByRole("button", { name: "Use sample plan" }).click();
+    await expect(partner.getByText(/fictional guests/)).toBeVisible();
+    const path = "/wedding-planner/readiness/settings";
+    const field = "#readiness-milestone-name";
+    for (const tab of [page, partner]) {
+      await tab.goto(path);
+      await expect(tab.locator(field)).toBeVisible();
+    }
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.url().endsWith("/v1/plan"),
+    );
+    await page.locator(field).fill("Ceremony booked");
+    expect((await saved).status()).toBe(200);
+    const refresh = partner.getByRole("button", { name: "Refresh plan" });
+    await refresh.click();
+    await expect(partner.locator(field)).toHaveValue("Ceremony booked");
+    const next = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.url().endsWith("/v1/plan"),
+    );
+    await page.locator(field).fill("Venue booked");
+    expect((await next).status()).toBe(200);
+    await partner.locator(field).fill("Unsaved edit");
+    await expect(
+      partner.getByRole("button", { name: "Download unsaved draft" }),
+    ).toBeVisible();
+    await expect(refresh).toBeDisabled();
+    await page.reload();
+    await expect(page.locator(field)).toHaveValue("Venue booked");
   } finally {
     await device.close();
   }

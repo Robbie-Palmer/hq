@@ -13,6 +13,7 @@ import {
 
 type StatusProps = Pick<
   WeddingPlanRouteState,
+  | "shared"
   | "loading"
   | "saving"
   | "failedSave"
@@ -24,6 +25,7 @@ type StatusProps = Pick<
 > & { onImport(file: File): Promise<void> };
 
 export function PlanStatus({
+  shared,
   loading,
   saving,
   failedSave,
@@ -40,7 +42,11 @@ export function PlanStatus({
     return (
       <WorkflowEmptyState
         title="No plan loaded"
-        description="Start a plan, try a fictional wedding or import a JSON backup. Changes save to your account."
+        description={
+          shared
+            ? "You and your partner share this plan. Either of you can start it. Refresh if your partner has already started."
+            : "Start a plan, try a fictional wedding or import a JSON backup. Changes save to your account."
+        }
         action={
           <>
             {error && <WorkflowErrorState message={error} />}
@@ -64,6 +70,19 @@ export function PlanStatus({
     );
   return (
     <>
+      {shared && (
+        <div className="editor-hint mb-4 flex flex-wrap items-center gap-2">
+          <span>Shared plan · Refresh to see your partner’s changes.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={saving || !!failedSave}
+            onClick={() => window.location.reload()}
+          >
+            Refresh plan
+          </Button>
+        </div>
+      )}
       {failedSave && (
         <SaveFailure failedSave={failedSave} exportPlan={exportPlan} />
       )}
