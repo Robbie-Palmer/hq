@@ -225,10 +225,10 @@ component_kinds:
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited
-  - id: "kubernetes-workspace"
-    description: "Kustomize workspace for applications, reusable packages and deployment overlays."
+  - id: "kubernetes-overlays"
+    description: "Deployment overlays composing Kubernetes applications and reusable packages."
     technology: "kubernetes"
-    directory: "kubernetes"
+    directory: "kubernetes/overlays"
     mise_config_root: true
     pnpm_workspace_package: false
     task_ownership: inherited

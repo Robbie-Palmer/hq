@@ -88,7 +88,7 @@ const componentKindSchema = z.enum([
   "terraform-root",
   "kubernetes-component",
   "kubernetes-app",
-  "kubernetes-workspace",
+  "kubernetes-overlays",
   "homelab-system",
   "homelab-subsystem",
   "shell-app",
@@ -643,7 +643,7 @@ function validateProfile(profile: ProjectProfileInput, context: z.RefinementCtx)
     library: ["typescript-package", "python-package", "cpp-project"],
     "data-pipeline": ["python-pipeline", "python-data-product"],
     "embedded-system": ["cpp-project"],
-    infrastructure: ["terraform-root", "kubernetes-component", "kubernetes-app", "kubernetes-workspace", "homelab-system", "homelab-subsystem"],
+    infrastructure: ["terraform-root", "kubernetes-component", "kubernetes-app", "kubernetes-overlays", "homelab-system", "homelab-subsystem"],
     platform: componentKindSchema.options,
   };
   if (!profile.components.some(({ kind }) => compatibleKinds[profile.project.kind].includes(kind))) {
