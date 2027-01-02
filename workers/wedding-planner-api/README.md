@@ -1,6 +1,6 @@
 # Wedding Planner API
 
-The private planner stores one versioned plan per signed-in owner. The Pages
+The private planner stores a versioned plan for an owner and an optional partner. The Pages
 function forwards requests on the site's own origin to the Wedding Planner
 Worker. PostgreSQL stores published playlists separately from private plans.
 Guest links never grant access to a plan.
@@ -10,8 +10,8 @@ Guest links never grant access to a plan.
 The [OpenAPI document](openapi.json) covers plans and playlists under
 `/api/wedding-plans/v1`.
 The browser and Worker share validation from `wedding-planner-contracts`.
-The Worker derives ownership from the session on every request. Only owners
-can use these whole-plan routes. Guest field access belongs to the separate
+The Worker checks each session and resolves the plan owner on every request.
+The owner and their configured partner have equal editing rights. Guest field access belongs to the separate
 authorization service.
 
 - GET returns the current plan, ID, revision and timestamp. A signed-in owner
@@ -24,11 +24,33 @@ authorization service.
 - Writes require the site's origin. Requests are limited to 4 MiB. Never log
   request bodies, session cookies, authorization codes or database exceptions.
 
+### Sharing one plan
+
+The optional `WEDDING_SHARED_PLAN` setting pairs two approved Google accounts.
+Set it in the isolated production config using this format.
+
+```json
+{"owner":"river@example.test","partner":"ash@example.test"}
+```
+
+The owner must sign in once so PostgreSQL has their verified account ID.
+Until then the partner receives `403 access_denied` with `X-Wedding-Plan-Access: owner-pending` and can retry or sign out.
+After that either person can create the first plan. Both use the owner's
+existing plan and playlist permissions. Each keeps their own session.
+The Worker marks shared responses with `X-Wedding-Plan-Access: shared`.
+Additional approved accounts stay separate. Pairing does not merge, copy
+or delete any existing plans.
+
+To revoke a partner, remove the pairing and their approved email, then
+redeploy. Keeping both emails approved without the pairing restores separate
+access. The original owner retains the wedding. Never put real addresses
+in the disposable browser fixture.
+
 ### Music sharing
 
-An approved owner can create a publication at `POST /playlists`. Keep the
+Either editor can create a publication at `POST /playlists`. Keep the
 returned tokens in the private plan and protect exported backups. Reading or
-updating `/playlists/{id}` requires both the owner's session and the moderation
+updating `/playlists/{id}` requires both an editor's session and the moderation
 bearer token. An update must supply the current publication revision. Guest
 activity leaves that revision unchanged. Publishing preserves new requests,
 contributors and votes, including votes on tracks the owner merged.
@@ -50,7 +72,7 @@ songs, rejected songs, voter IDs and contributor IDs.
    `DEPLOYMENT_ENV=production`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and
    `WEDDING_ALLOWED_EMAILS`, a JSON array of verified Google email addresses.
    Register `/api/wedding-plans/auth/callback/google` on the site origin.
-   Each allowlisted account has its own plan.
+   Accounts have independent plans unless paired using `WEDDING_SHARED_PLAN`.
 3. Protect the Worker origin with Cloudflare Access. Configure Pages with
    `DEPLOYMENT_ENV`, the dedicated Access service token bindings
    `WEDDING_ACCESS_CLIENT_ID` and `WEDDING_ACCESS_CLIENT_SECRET`, and the HTTPS Worker
@@ -87,6 +109,7 @@ in the environment's `DOPPLER_TOKEN` secret. Populate the config with these valu
 - `DATABASE_URL` for migrations and `WEDDING_HYPERDRIVE_ID` for the same database
 - `BETTER_AUTH_SECRET` with at least 32 random bytes
 - `WEDDING_ALLOWED_EMAILS` as a nonempty JSON array of approved addresses
+- Optional `WEDDING_SHARED_PLAN` as described in [Sharing one plan](#sharing-one-plan)
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for a web application with
   `https://robbiepalmer.me/api/wedding-plans/auth/callback/google` registered
 

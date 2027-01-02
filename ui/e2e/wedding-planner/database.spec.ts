@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { authenticate, connect } from "./owner-api";
+import { signInOwner } from "./sample-session";
 
 async function signInAndCreate(page: Page) {
   await authenticate(page);
@@ -155,6 +157,93 @@ test("a fresh browser opens the same owner's saved guest list after signing in",
         localStorage.getItem("wedding-planner:plan:v2"),
       ),
     ).toBeNull();
+  } finally {
+    await device.close();
+  }
+});
+
+async function checkDraftWarning(page: Page, label: string) {
+  const input = page.getByLabel(label, { exact: true });
+  await input.fill("Unsubmitted draft");
+  const [warning] = await Promise.all([
+    page.waitForEvent("dialog", { timeout: 5_000 }).then(async (dialog) => {
+      await dialog.dismiss();
+      return dialog.type();
+    }),
+    page.getByRole("button", { name: "Refresh plan" }).click(),
+  ]);
+  expect(warning).toBe("beforeunload");
+  await expect(input).toHaveValue("Unsubmitted draft");
+  await input.clear();
+}
+
+test("two partners sign in separately, share changes and keep a conflicting draft", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  // Retries share the database. Recreate the partner-before-owner condition.
+  execFileSync("bash", [
+    "../packages/wedding-planner-data/scripts/reset-browser-pair.sh",
+  ]);
+  const device = await browser.newContext({ baseURL });
+  try {
+    const partner = await device.newPage();
+    await connect(device);
+    await signInOwner(partner, undefined, "ash@example.test");
+    await partner.reload();
+    await expect(
+      partner.getByText(/partner needs to sign in once/),
+    ).toBeVisible();
+    await expect(partner.getByText("Use sample plan")).toHaveCount(0);
+    await connect(page.context());
+    await signInOwner(page, undefined, "river@example.test");
+    await page.reload();
+    await expect(page.getByText(/You and your partner share/)).toBeVisible();
+    await partner.getByRole("button", { name: "Try again" }).click();
+    await partner.getByRole("button", { name: "Use sample plan" }).click();
+    await expect(partner.getByText(/fictional guests/)).toBeVisible();
+    await partner.goto("/wedding-planner/guests");
+    await checkDraftWarning(partner, "New guest name");
+    await partner.goto("/wedding-planner/music");
+    await partner
+      .getByRole("button", { name: "Create playlist", exact: true })
+      .click();
+    await expect(
+      partner.getByRole("button", { name: "Refresh plan" }),
+    ).toBeEnabled();
+    await checkDraftWarning(partner, "Song title");
+    const path = "/wedding-planner/readiness/settings";
+    const field = "#readiness-milestone-name";
+    for (const tab of [page, partner]) {
+      await tab.goto(path);
+      await expect(tab.locator(field)).toBeVisible();
+    }
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.url().endsWith("/v1/plan"),
+    );
+    await page.locator(field).fill("Ceremony booked");
+    expect((await saved).status()).toBe(200);
+    const refresh = partner.getByRole("button", { name: "Refresh plan" });
+    await refresh.click();
+    await expect(partner.locator(field)).toHaveValue("Ceremony booked");
+    const next = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.url().endsWith("/v1/plan"),
+    );
+    await page.locator(field).fill("Venue booked");
+    expect((await next).status()).toBe(200);
+    await partner.locator(field).fill("Unsaved edit");
+    await expect(
+      partner.getByRole("button", { name: "Download unsaved draft" }),
+    ).toBeVisible();
+    await expect(refresh).toBeDisabled();
+    await page.reload();
+    await expect(page.locator(field)).toHaveValue("Venue booked");
   } finally {
     await device.close();
   }

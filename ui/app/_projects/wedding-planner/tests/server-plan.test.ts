@@ -32,6 +32,7 @@ describe("authenticated plan repository", () => {
     const empty = await checkServerPlan();
     expect(empty).toEqual({
       plan: null,
+      shared: false,
       ownerEmail: "owner@example.test",
     });
     expect(send).toHaveBeenCalledTimes(2);

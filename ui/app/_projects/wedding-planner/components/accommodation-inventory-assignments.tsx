@@ -23,6 +23,7 @@ import {
   EditorSelect as Select,
   EditorToggle as Toggle,
 } from "./editor-controls";
+import { useUnsavedChangesWarning } from "./use-unsaved-changes-warning";
 
 function assignmentBedChangeHandler(
   update: AccommodationUpdate,
@@ -62,6 +63,7 @@ function useAssignmentEditorView(
   const [selfProvider, setSelfProvider] = useState("");
   const [selfArrival, setSelfArrival] = useState("");
   const [selfDeparture, setSelfDeparture] = useState("");
+  useUnsavedChangesWarning(Boolean(subject || selfSubject || selfProvider));
   const room = inventory.rooms.find((item) => item.id === roomId);
   const property = inventory.properties.find(
     (item) => item.id === room?.property_id,

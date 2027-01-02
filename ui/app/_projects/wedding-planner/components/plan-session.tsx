@@ -16,6 +16,7 @@ import {
 import {
   checkServerPlan,
   PlanServiceError,
+  SharedPlanPendingError,
   serverRepository,
   signIn,
   signOut,
@@ -48,9 +49,14 @@ export function SignOutButton() {
 
 function ActivePlan({
   application,
+  shared,
   children,
-}: Readonly<{ application: PlannerApplication; children: ReactNode }>) {
-  const plan = usePlanState(application);
+}: Readonly<{
+  application: PlannerApplication;
+  shared: boolean;
+  children: ReactNode;
+}>) {
+  const plan = usePlanState(application, { shared });
   return <PlanContext.Provider value={plan}>{children}</PlanContext.Provider>;
 }
 
@@ -58,7 +64,8 @@ type Session =
   | { status: "loading" }
   | { status: "signed-out"; message?: string }
   | { status: "unavailable" }
-  | { status: "ready"; application: PlannerApplication };
+  | { status: "pending" }
+  | { status: "ready"; application: PlannerApplication; shared: boolean };
 
 function consumeSignInResult() {
   const url = new URL(window.location.href);
@@ -104,6 +111,7 @@ const channelName = "wedding-planner:sign-out";
 const denied = "Choose a verified Google account approved for this planner.";
 
 function sessionFailure(cause: unknown, result: string | null): Session {
+  if (cause instanceof SharedPlanPendingError) return { status: "pending" };
   if (
     !(cause instanceof PlanServiceError) ||
     ![401, 403].includes(cause.status)
@@ -145,6 +153,7 @@ function useOwnerSession() {
         consumeSignInResult();
         setSession({
           status: "ready",
+          shared: snapshot.shared,
           application: createPlannerApplication(
             serverRepository(snapshot, lock),
           ),
@@ -186,7 +195,9 @@ export function PlanSession({ children }: Readonly<{ children: ReactNode }>) {
     return (
       <LogoutContext.Provider value={logout}>
         {logoutError && <p role="alert">Could not sign out. Try again.</p>}
-        <ActivePlan application={session.application}>{children}</ActivePlan>
+        <ActivePlan application={session.application} shared={session.shared}>
+          {children}
+        </ActivePlan>
       </LogoutContext.Provider>
     );
   return (
@@ -195,6 +206,18 @@ export function PlanSession({ children }: Readonly<{ children: ReactNode }>) {
         {session.status === "loading" && <WorkflowLoadingState />}
         {session.status === "signed-out" && (
           <SignInPanel message={session.message} />
+        )}
+        {session.status === "pending" && (
+          <>
+            <WorkflowErrorState
+              message="Your partner needs to sign in once to set up the shared plan. Then try again."
+              onRetry={() => window.location.reload()}
+            />
+            {logoutError && <p role="alert">Could not sign out. Try again.</p>}
+            <Button variant="outline" onClick={logout}>
+              Sign out
+            </Button>
+          </>
         )}
         {session.status === "unavailable" && (
           <WorkflowErrorState

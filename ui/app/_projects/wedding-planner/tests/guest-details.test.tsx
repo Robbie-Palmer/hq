@@ -25,7 +25,13 @@ it("adds a named guest to an empty plan and selects only the new record", () => 
   fireEvent.submit(screen.getByLabelText("New guest name"));
   expect(select).not.toHaveBeenCalled();
   change("New guest name", "  Rowan  ");
+  expect(
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  ).toBe(false);
   fireEvent.click(submit);
+  expect(
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  ).toBe(true);
   expect(state.guests).toMatchObject([
     { name: "Rowan", attendance: "unknown" },
   ]);

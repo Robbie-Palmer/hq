@@ -45,7 +45,8 @@ export const failures = {
   400: { description: "Invalid plan or request.", content: content(error) },
   401: { description: "Sign in again.", content: content(error) },
   403: {
-    description: "Unapproved owner or request origin.",
+    description:
+      "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
     content: content(error),
   },
   404: { description: "No saved plan.", content: content(error) },
@@ -75,12 +76,14 @@ export function registerPlanRoutes(app: RuntimeApp) {
       ...common,
       method: "get",
       operationId: "getWeddingPlan",
-      description: "Read the signed-in owner's plan.",
+      description:
+        "Read the personal or shared plan for the signed-in account.",
       responses: {
         200: success,
         ...failures,
         404: {
-          description: "No plan yet. Use the signed-in email for initial creation.",
+          description:
+            "No plan yet. Use the signed-in email for initial creation.",
           content: content(missingPlanSchema.clone().openapi("MissingPlan")),
         },
       },

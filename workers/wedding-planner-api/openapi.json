@@ -3669,7 +3669,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3877,7 +3877,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4040,7 +4040,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4123,7 +4123,7 @@
           }
         ],
         "operationId": "getWeddingPlan",
-        "description": "Read the signed-in owner's plan.",
+        "description": "Read the personal or shared plan for the signed-in account.",
         "responses": {
           "200": {
             "description": "Current owner snapshot.",
@@ -4156,7 +4156,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4285,7 +4285,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4421,7 +4421,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4537,7 +4537,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4666,7 +4666,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5016,7 +5016,7 @@
             }
           },
           "403": {
-            "description": "Unapproved owner or request origin.",
+            "description": "Access denied. X-Wedding-Plan-Access is owner-pending if the owner must sign in first.",
             "content": {
               "application/json": {
                 "schema": {

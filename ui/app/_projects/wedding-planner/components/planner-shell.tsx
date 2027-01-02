@@ -150,9 +150,7 @@ export function PlannerShell({ children }: Readonly<{ children: ReactNode }>) {
         </aside>
         {children}
       </div>
-      <footer className="wedding-footer">
-        Changes save automatically to your account.
-      </footer>
+      <footer className="wedding-footer">Changes save automatically.</footer>
     </div>
   );
 }

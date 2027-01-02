@@ -90,7 +90,7 @@ if [[ "$browser" == true ]]; then
   if [[ "$mode" == "--preview-browser" ]]; then
     pnpm test:e2e:preview "$@"
   else
-    pnpm test:e2e:wedding "$@"
+    WEDDING_TEST_CONTAINER="$container_id" pnpm test:e2e:wedding "$@"
   fi
   exit 0
 fi

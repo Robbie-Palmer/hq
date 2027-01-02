@@ -11,59 +11,77 @@ import {
   WorkflowLoadingState,
 } from "./workflow-patterns";
 
-type StatusProps = Pick<
+type EmptyPlanProps = Pick<
   WeddingPlanRouteState,
-  | "loading"
-  | "saving"
-  | "failedSave"
-  | "exportPlan"
-  | "error"
-  | "state"
-  | "loadSample"
-  | "startPlan"
+  "shared" | "saving" | "error" | "loadSample" | "startPlan"
 > & { onImport(file: File): Promise<void> };
 
-export function PlanStatus({
-  loading,
+type StatusProps = EmptyPlanProps &
+  Pick<
+    WeddingPlanRouteState,
+    "loading" | "state" | "failedSave" | "exportPlan"
+  >;
+
+function EmptyPlan({
+  shared,
   saving,
-  failedSave,
-  exportPlan,
   error,
-  state,
   loadSample,
   startPlan,
   onImport,
-}: Readonly<StatusProps>) {
-  if (loading) return <WorkflowLoadingState />;
+}: Readonly<EmptyPlanProps>) {
+  return (
+    <WorkflowEmptyState
+      title="No plan loaded"
+      description={
+        shared
+          ? "You and your partner share this plan. Either of you can start it. Refresh if your partner has already started."
+          : "Start a plan, try a fictional wedding or import a JSON backup. Changes save to your account."
+      }
+      action={
+        <>
+          {error && <WorkflowErrorState message={error} />}
+          <StartPlan onStart={startPlan} />
+          <Button
+            className="mb-4"
+            variant="outline"
+            onClick={loadSample}
+            disabled={saving}
+          >
+            Use sample plan
+          </Button>
+          <DataControls
+            hasData={false}
+            onImport={onImport}
+            onExport={() => {}}
+          />
+        </>
+      }
+    />
+  );
+}
 
-  if (!state)
-    return (
-      <WorkflowEmptyState
-        title="No plan loaded"
-        description="Start a plan, try a fictional wedding or import a JSON backup. Changes save to your account."
-        action={
-          <>
-            {error && <WorkflowErrorState message={error} />}
-            <StartPlan onStart={startPlan} />
-            <Button
-              className="mb-4"
-              variant="outline"
-              onClick={loadSample}
-              disabled={saving}
-            >
-              Use sample plan
-            </Button>
-            <DataControls
-              hasData={false}
-              onImport={onImport}
-              onExport={() => {}}
-            />
-          </>
-        }
-      />
-    );
+export function PlanStatus(props: Readonly<StatusProps>) {
+  const { loading, state, shared, saving, failedSave, exportPlan, error } =
+    props;
+  if (loading) return <WorkflowLoadingState />;
+  if (!state) return <EmptyPlan {...props} />;
+
   return (
     <>
+      {shared && (
+        <div className="editor-hint mb-4 flex flex-wrap items-center gap-2">
+          <span>Shared plan · Refresh to see your partner’s changes.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={saving || !!failedSave}
+            onClick={() => window.location.reload()}
+          >
+            Refresh plan
+          </Button>
+        </div>
+      )}
       {failedSave && (
         <SaveFailure failedSave={failedSave} exportPlan={exportPlan} />
       )}

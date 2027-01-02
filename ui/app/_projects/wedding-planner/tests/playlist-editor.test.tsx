@@ -96,6 +96,26 @@ afterEach(() => {
 });
 
 describe("playlist editor", () => {
+  it.each(["Song title", "Song artist", "Song note", "New playlist moment"])(
+    "warns before discarding a draft in %s until it is cleared",
+    (label) => {
+      const { unmount } = render(
+        <PlaylistHarness initialPlaylist={createCollaborativePlaylist()} />,
+      );
+      const input = screen.getByLabelText(label);
+      const canLeave = () =>
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+      expect(canLeave()).toBe(true);
+      fireEvent.change(input, { target: { value: "Draft" } });
+      expect(canLeave()).toBe(false);
+      fireEvent.change(input, { target: { value: "" } });
+      expect(canLeave()).toBe(true);
+      fireEvent.change(input, { target: { value: "Another draft" } });
+      unmount();
+      expect(canLeave()).toBe(true);
+    },
+  );
+
   it("creates a playlist, edits moments, adds songs, and exports the DJ brief", async () => {
     const createObjectUrl = vi.fn(() => "blob:playlist");
     const revokeObjectUrl = vi.fn();

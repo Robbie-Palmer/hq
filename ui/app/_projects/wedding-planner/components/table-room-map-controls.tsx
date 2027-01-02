@@ -9,6 +9,7 @@ import {
   tableAppearance,
 } from "@/app/_projects/wedding-planner/application/room-layout";
 import type { TablePlan } from "@/app/_projects/wedding-planner/application/types";
+import { useUnsavedChangesWarning } from "./use-unsaved-changes-warning";
 
 export type RoomTableOption = { id: string; capacity: number };
 
@@ -238,6 +239,7 @@ function VenueElementForm({
 }: Readonly<{ onAdd: (name: string, kind: VenueKind) => void }>) {
   const nameId = useId();
   const [name, setName] = useState("");
+  useUnsavedChangesWarning(Boolean(name));
   const [kind, setKind] = useState<VenueKind>("dance_floor");
   const kinds: VenueKind[] = [
     "dance_floor",
