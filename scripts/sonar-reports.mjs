@@ -133,7 +133,9 @@ export function plan(paths, event, groups = coverageGroups()) {
     tasks,
     shards,
     cpp: tasks.includes("//cpp/autonomic-satellite-swarm:coverage"),
-    homelab: full || paths.some((path) => path.startsWith("homelab/") || path.startsWith("shell/apps/")),
+    homelab: full || paths.some((path) =>
+      ["homelab/", "kubernetes/", "shell/apps/", "containers/images/", "python/apps/virgin-tv-remote/"].some((root) => path.startsWith(root)),
+    ),
   };
 }
 

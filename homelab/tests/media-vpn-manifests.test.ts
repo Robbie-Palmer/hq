@@ -20,7 +20,7 @@ const homelabDirectory = fileURLToPath(new URL("..", import.meta.url));
 function render(): Resource[] {
   const result = spawnSync(
     "kubectl",
-    ["kustomize", "k3s/overlays/home-media"],
+    ["kustomize", "../kubernetes/overlays/home-media"],
     { cwd: homelabDirectory, encoding: "utf8", timeout: 30_000 },
   );
   assert.equal(result.status, 0, result.stderr);
@@ -507,8 +507,8 @@ test("the deployment path applies FlareSolverr policies before creating the brow
     tasks.indexOf("[tasks.k3s-deploy-home-media]"),
     tasks.indexOf("[tasks.media-k3s-provision]"),
   );
-  const policyApply = deployTask.indexOf("k3s/overlays/home-media/flaresolverr-policies");
-  const workloadApply = deployTask.lastIndexOf("k3s/overlays/home-media");
+  const policyApply = deployTask.indexOf("../kubernetes/overlays/home-media/flaresolverr-policies");
+  const workloadApply = deployTask.lastIndexOf("../kubernetes/overlays/home-media");
 
   assert.ok(policyApply >= 0, "the FlareSolverr policies must be applied separately");
   assert.ok(workloadApply > policyApply, "the browser workload must be applied after its policies");
@@ -521,8 +521,8 @@ test("the deployment path prepares ebook secrets and egress policy before its wo
     tasks.indexOf("[tasks.media-k3s-provision]"),
   );
   const secretPreparation = deployTask.indexOf("prepare-ebook-acquisition-secrets.sh");
-  const policyApply = deployTask.indexOf("k3s/overlays/home-media/ebook-acquisition-policies");
-  const workloadApply = deployTask.lastIndexOf("k3s/overlays/home-media");
+  const policyApply = deployTask.indexOf("../kubernetes/overlays/home-media/ebook-acquisition-policies");
+  const workloadApply = deployTask.lastIndexOf("../kubernetes/overlays/home-media");
 
   assert.ok(secretPreparation >= 0, "the ebook API keys must exist before deployment");
   assert.ok(policyApply > secretPreparation, "the egress policy must follow secret preparation");
@@ -542,7 +542,7 @@ test("ebook secret values enter kubectl through stdin", () => {
 
 test("media provisioning reconciles book indexers after the core applications and Jellyfin", () => {
   const script = readFileSync(
-    new URL("../k3s/scripts/provision-media.sh", import.meta.url),
+    new URL("../../kubernetes/scripts/provision-media.sh", import.meta.url),
     "utf8",
   );
   const coreProvisioning = script.indexOf("scripts/provision.py");
@@ -599,11 +599,11 @@ test("the host starts K3s without an interactive VPN and no longer scales media 
     "utf8",
   );
   const reconciler = readFileSync(
-    new URL("../k3s/overlays/home-media/media-vpn-gate.sh", import.meta.url),
+    new URL("../../kubernetes/overlays/home-media/media-vpn-gate.sh", import.meta.url),
     "utf8",
   );
   const provisioner = readFileSync(
-    new URL("../k3s/scripts/provision-media.sh", import.meta.url),
+    new URL("../../kubernetes/scripts/provision-media.sh", import.meta.url),
     "utf8",
   );
   assert.doesNotMatch(wrapper, /route -n get|utun/);
@@ -680,7 +680,7 @@ test("qBittorrent preferences preserve escaped keys inside the Preferences secti
 
 test("the benchmark authenticates directly and rejects absent transfer metrics", () => {
   const benchmark = readFileSync(
-    new URL("../k3s/scripts/benchmark-programmable-vpn.sh", import.meta.url),
+    new URL("../../kubernetes/scripts/benchmark-programmable-vpn.sh", import.meta.url),
     "utf8",
   );
   assert.match(benchmark, /api\/v2\/auth\/login/);
@@ -691,7 +691,7 @@ test("the benchmark authenticates directly and rejects absent transfer metrics",
 
 test("the live verifier avoids early-exit pipelines under pipefail", () => {
   const verifier = readFileSync(
-    new URL("../k3s/scripts/verify-programmable-vpn.sh", import.meta.url),
+    new URL("../../kubernetes/scripts/verify-programmable-vpn.sh", import.meta.url),
     "utf8",
   );
   assert.match(verifier, /gluetun_logs=/);
@@ -714,7 +714,7 @@ test("the live verifier avoids early-exit pipelines under pipefail", () => {
 test("the tunnel readiness probe honours disruptive-test holds", () => {
   const probe = readFileSync(
     new URL(
-      "../k3s/overlays/home-media/scripts/check-tunnel-ready.sh",
+      "../../kubernetes/overlays/home-media/scripts/check-tunnel-ready.sh",
       import.meta.url,
     ),
     "utf8",

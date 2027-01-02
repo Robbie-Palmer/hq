@@ -156,7 +156,7 @@ function owners(path) {
   }
   if (path.startsWith("ai-review/")) return ["ai-review"];
   if (path.startsWith("cpp/")) return [swarm];
-  const depth = path.startsWith("data-products/") ? 3 : 2;
+  const depth = matches(path, ["data-products/", "python/apps/"]) ? 3 : 2;
   return [path.split("/").slice(0, depth).join("/")];
 }
 

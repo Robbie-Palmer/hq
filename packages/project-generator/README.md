@@ -208,6 +208,12 @@ component `bootstrap-infrastructure` uses `bootstrap` to resolve to
 `terraform/roots/bootstrap-infrastructure`. The layout contract supplies the
 parent directory in both cases.
 
+To move one component while its kind still has a migration directory, set
+`use_target_path: true` and remove `migration_name`. The component resolves
+to its final directory while peers keep their current paths. Review the
+Copier move before applying it. Migration-only kinds need a permanent kind
+before they can use a target path.
+
 Use `source_groups` for shared files that have no single movable root.
 Each group has an `id`, a `name` and repository-relative `paths`. The catalog
 and receipt record the group as a component. Its paths must match the source

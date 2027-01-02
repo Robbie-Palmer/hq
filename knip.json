@@ -10,8 +10,8 @@
         "api-governance/spectral-functions/*.js",
         "cpp/autonomic-satellite-swarm/browser/tests/browser_parity.mjs",
         "cpp/autonomic-satellite-swarm/scripts/*.ts",
-        "homelab/services/virgin-tv-remote/app.js",
-        "homelab/services/virgin-tv-remote/tests/test_app_js.mjs",
+        "python/apps/virgin-tv-remote/app.js",
+        "python/apps/virgin-tv-remote/tests/test_app_js.mjs",
         "homelab/scripts/codex-add-provider.mjs",
         "homelab/finance-signoff/{gate,key,pi,register,vector,*.test}.mjs",
         "homelab/tests/**/*.test.ts",
@@ -36,7 +36,7 @@
       ],
       "ignoreDependencies": ["cloudflare"]
     },
-    "homelab/images/t3-code": {
+    "containers/images/t3-code-image": {
       "entry": ["bootstrap-settings.mjs"],
       "ignoreDependencies": [
         "@anthropic-ai/claude-code",

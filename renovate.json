@@ -30,7 +30,7 @@
       "customType": "regex",
       "description": "Track annotated versions in homelab shell scripts",
       "managerFilePatterns": [
-        "/^homelab/.+\\.sh$/"
+        "/^(?:homelab|kubernetes)/.+\\.sh$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+[A-Z][A-Z0-9_]*=\"(?<currentValue>[^\"]+)\""
@@ -63,7 +63,7 @@
       "customType": "regex",
       "description": "Track exact Debian packages in the t3-code bindep manifest",
       "managerFilePatterns": [
-        "/^homelab/images/t3-code/bindep\\.txt$/"
+        "/^containers/images/t3-code-image/bindep\\.txt$/"
       ],
       "matchStrings": [
         "(?<depName>[a-z0-9][a-z0-9+.-]*) ==(?<currentValue>\\S+)"
@@ -75,8 +75,8 @@
       "customType": "regex",
       "description": "Keep t3-code image references aligned with the bundled T3 release",
       "managerFilePatterns": [
-        "/^homelab/images/t3-code/README\\.md$/",
-        "/^homelab/k3s/base/t3-code/deployment\\.yaml$/",
+        "/^containers/images/t3-code-image/README\\.md$/",
+        "/^kubernetes/apps/t3-code/deployment\\.yaml$/",
         "/^homelab/mise\\.toml$/",
         "/^homelab/scripts/(?:check-t3-image|load-remote-development-image)\\.sh$/"
       ],
@@ -237,7 +237,7 @@
     {
       "description": "Pause t3-code Debian package lookups until renovatebot/renovate#44330 adds Packages.xz support",
       "matchFileNames": [
-        "homelab/images/t3-code/bindep.txt"
+        "containers/images/t3-code-image/bindep.txt"
       ],
       "matchDatasources": [
         "deb"
@@ -410,7 +410,7 @@
     {
       "description": "Auto-merge coding-agent and t3 orchestrator updates after the runtime image checks pass",
       "matchFileNames": [
-        "homelab/images/t3-code/package.json"
+        "containers/images/t3-code-image/package.json"
       ],
       "matchDepTypes": [
         "dependencies"
@@ -430,7 +430,7 @@
     {
       "description": "Keep the bundled Claude Code, Codex, Grok, and OpenCode CLIs in one update",
       "matchFileNames": [
-        "homelab/images/t3-code/package.json"
+        "containers/images/t3-code-image/package.json"
       ],
       "matchPackageNames": [
         "@anthropic-ai/claude-code",
@@ -479,7 +479,8 @@
         "custom.regex"
       ],
       "matchFileNames": [
-        "homelab/**/*.sh"
+        "homelab/**/*.sh",
+        "kubernetes/**/*.sh"
       ],
       "automerge": false
     },
@@ -505,7 +506,7 @@
     {
       "description": "Auto-merge every t3-code development image dependency after its image checks pass",
       "matchFileNames": [
-        "homelab/images/t3-code/**"
+        "containers/images/t3-code-image/**"
       ],
       "minimumReleaseAge": "3 days",
       "dependencyDashboardApproval": false,
