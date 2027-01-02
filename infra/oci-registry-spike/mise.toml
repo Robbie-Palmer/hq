@@ -69,3 +69,8 @@ run = "bash scripts/modelpack-local.sh"
 [tasks."trust:test"]
 description = "Exercise offline Cosign admission against disposable TLS zot with the installed spike clients"
 run = "bash scripts/trust-test.sh"
+
+[tasks."trust:flux"]
+description = "Exercise Flux source verification in a disposable kind cluster"
+tools = { "aqua:fluxcd/flux2" = "2.10.2", "aqua:kubernetes-sigs/kind" = "0.33.0", "aqua:kubernetes/kubernetes/kubectl" = "1.38.0" }
+run = "bash scripts/flux-trust.sh"
