@@ -1,6 +1,9 @@
 import type { Source } from "../scripts/pinned-imap";
 import { verifyStatus } from "../scripts/production/mac-bridge";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer, type Socket } from "node:net";
 import { createSecureContext, TLSSocket } from "node:tls";
 import { randomUUID } from "node:crypto";
@@ -8,31 +11,40 @@ import { randomUUID } from "node:crypto";
 import { readFixture } from "../scripts/rehearsal/imap-reader";
 
 function generateCertificate() {
-  const key = execFileSync(
-    "openssl",
-    ["genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:prime256v1"],
-    { stdio: "pipe" },
-  );
-  const certificate = execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-new",
-      "-key",
-      "/dev/stdin",
-      "-days",
-      "1",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=IP:127.0.0.1",
-    ],
-    { input: key, stdio: "pipe" },
-  );
-  const ctx = createSecureContext({ key, cert: certificate });
-  key.fill(0);
-  return { ctx, certificate };
+  // Linux cannot reopen Node's child-process socket through /dev/stdin.
+  const directory = mkdtempSync(join(tmpdir(), "imap-fixture-"));
+  const path = join(directory, "key.pem");
+  try {
+    const certificate = execFileSync(
+      "openssl",
+      [
+        "req",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:prime256v1",
+        "-nodes",
+        "-keyout",
+        path,
+        "-days",
+        "1",
+        "-subj",
+        "/CN=localhost",
+        "-addext",
+        "subjectAltName=IP:127.0.0.1",
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const key = readFileSync(path);
+    try {
+      return { ctx: createSecureContext({ key, cert: certificate }), certificate };
+    } finally {
+      key.fill(0);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 const { ctx, certificate } = generateCertificate();
 const otherCertificate = generateCertificate().certificate;
