@@ -335,9 +335,15 @@ def test_account_protection_screen_is_detected() -> None:
     assert account_protection_blocked(FakePage()) is True  # type: ignore[arg-type]
 
 
-def test_refresh_token_validation_rejects_short_or_multiline_values() -> None:
-    assert decode_stored_refresh_token(json.dumps(STORED_TEST_TOKEN)) == TEST_TOKEN
+def test_refresh_token_decoding_preserves_the_full_signed_token() -> None:
+    assert (
+        decode_stored_refresh_token(json.dumps(STORED_TEST_TOKEN)) == STORED_TEST_TOKEN
+    )
+    assert decode_stored_refresh_token(STORED_TEST_TOKEN) == STORED_TEST_TOKEN
     assert decode_stored_refresh_token(TEST_TOKEN) == TEST_TOKEN
+
+
+def test_refresh_token_validation_rejects_short_or_multiline_values() -> None:
     assert validate_refresh_token(TEST_TOKEN) == TEST_TOKEN
     with pytest.raises(ValueError, match="invalid refresh token"):
         validate_refresh_token("short")
@@ -535,6 +541,6 @@ def test_browser_flow_signs_in_and_reuses_profile(
         finally:
             context.close()
 
-    assert token == TEST_TOKEN
-    assert persisted_token == ROTATED_TEST_TOKEN
-    assert authenticated_token == TEST_TOKEN
+    assert token == STORED_TEST_TOKEN
+    assert persisted_token == ROTATED_STORED_TEST_TOKEN
+    assert authenticated_token == STORED_TEST_TOKEN

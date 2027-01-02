@@ -1143,8 +1143,8 @@ The command asks `doppler run` to inject only those two secrets into a browser
 child process, with Doppler's local fallback cache disabled. It signs in at the
 canonical Virgin TV Go origin, accepts credential fields only on HTTPS pages
 under `virginmedia.com` or `virginmediao2.co.uk`, waits for TV Go to rotate and
-replace the refresh token from the profile's previous value, decodes Flutter's
-JSON-wrapped JWT container to its inner Horizon refresh token, pipes it to the
+replace the refresh token from the profile's previous value, removes Flutter's
+JSON string encoding while preserving the full signed token, pipes it to the
 existing Kubernetes Secret installer, and verifies the restarted controller. If
 the trusted profile is already authenticated, recovery reads its current token
 through a harmless same-origin favicon page without loading TV Go and consuming

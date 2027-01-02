@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
@@ -281,6 +280,7 @@ def read_refresh_token(pages: Sequence[Page], origin: str) -> str | None:
 
 
 def decode_stored_refresh_token(value: str) -> str:
+    # TV Go may JSON-encode its token as a string. Preserve the signed token.
     token = value.strip()
     if token.startswith('"') and token.endswith('"'):
         try:
@@ -288,19 +288,7 @@ def decode_stored_refresh_token(value: str) -> str:
         except json.JSONDecodeError:
             return token
         if isinstance(decoded, str):
-            token = decoded.strip()
-
-    parts = token.split(".")
-    if len(parts) == 3:
-        try:
-            payload = json.loads(
-                base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4))
-            )
-        except (ValueError, json.JSONDecodeError):
-            return token
-        nested = payload.get("refreshToken") if isinstance(payload, dict) else None
-        if isinstance(nested, str) and nested.strip():
-            return nested.strip()
+            return decoded.strip()
     return token
 
 
